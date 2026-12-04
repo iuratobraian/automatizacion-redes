@@ -168,9 +168,19 @@ export function calculateQuotePrice(params = {}) {
     extraPlatformsCost: Math.max(0, platforms.length - 1) * PRICING_CONFIG.extraPlatformUSD
   };
 
-  const totalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
+  const subtotalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
+  const activeServicesCount = [
+    params.communityManagement,
+    params.dmAutomation,
+    params.growthOutreach,
+    params.includeWebBundle
+  ].filter(Boolean).length;
+  const bundleDiscountUSD = activeServicesCount >= 2 ? Math.round(subtotalUSD * 0.1) : 0;
+  const totalUSD = Math.max(0, subtotalUSD - bundleDiscountUSD);
 
   return {
+    subtotalUSD,
+    bundleDiscountUSD,
     totalUSD,
     totalARS: Math.round(totalUSD * PRICING_CONFIG.currencies.ARS.rate),
     totalBRL: Math.round(totalUSD * PRICING_CONFIG.currencies.BRL.rate),
@@ -508,6 +518,7 @@ export function readAgencyDB() {
   try {
     const db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
     db.clients = (db.clients || []).map(normalizeClientRecord);
+    if (typeof db.adminNotes !== 'string') db.adminNotes = '';
     return db;
   } catch (e) {
     console.error('[AGENCY-MANAGER] Error leyendo agency-db.json:', e.message);
@@ -841,5 +852,215 @@ export function generateAccountGrowthAudit(client) {
     recommendedUpsell: isSalesNiche ? 'srv_tiendacloud' : 'srv_landingpage'
   };
 }
+
+export function computeWalletSummary(db) {
+  const clients = db?.clients || [];
+  let totalCollectedUSD = 0;
+  let pendingCollectionUSD = 0;
+  let overdueCount = 0;
+  const recentPayments = [];
+  const upcomingDueDates = [];
+
+  for (const c of clients) {
+    const b = c.billing || {};
+    const amt = Number(b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
+    if (b.paymentStatus === 'paid') totalCollectedUSD += amt;
+    else {
+      pendingCollectionUSD += amt;
+      if (b.paymentStatus === 'overdue') overdueCount++;
+    }
+    if (b.dueDate) {
+      upcomingDueDates.push({
+        clientId: c.id,
+        businessName: c.businessName,
+        dueDate: b.dueDate,
+        amountUSD: amt,
+        paymentStatus: b.paymentStatus || 'pending'
+      });
+    }
+    for (const p of b.payments || []) {
+      recentPayments.push({
+        clientId: c.id,
+        businessName: c.businessName,
+        ...p
+      });
+    }
+  }
+
+  // Sumar extras / servicios de pago único
+  for (const q of db?.quotes || []) {
+    if (q.billingType === 'one_time') {
+      if (q.status === 'paid') totalCollectedUSD += Number(q.priceUSD || 0);
+      else pendingCollectionUSD += Number(q.priceUSD || 0);
+    }
+  }
+
+  recentPayments.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  upcomingDueDates.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
+
+  return {
+    totalCollectedUSD,
+    pendingCollectionUSD,
+    overdueCount,
+    totalMRR: clients.reduce((s, c) => s + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0),
+    recentPayments: recentPayments.slice(0, 8),
+    upcomingDueDates: upcomingDueDates.slice(0, 8)
+  };
+}
+
+function loadAuroraEnvKey(name) {
+  if (process.env[name]) return process.env[name];
+  const envPaths = [
+    path.resolve(__dirname, '../aurora-os/.env.aurora'),
+    path.resolve(__dirname, '../../aurora-os/.env.aurora')
+  ];
+  for (const p of envPaths) {
+    if (!fs.existsSync(p)) continue;
+    const raw = fs.readFileSync(p, 'utf-8');
+    const m = raw.match(new RegExp(`^${name}=(.+)$`, 'm'));
+    if (m && m[1]?.trim()) return m[1].trim();
+  }
+  return '';
+}
+
+const VISION_CACHE_FILE = path.join(DATA_DIR, 'vision-copy-cache.json');
+
+function readVisionCache() {
+  try {
+    if (fs.existsSync(VISION_CACHE_FILE)) return JSON.parse(fs.readFileSync(VISION_CACHE_FILE, 'utf-8'));
+  } catch {}
+  return {};
+}
+
+function saveVisionCache(cache) {
+  try { fs.writeFileSync(VISION_CACHE_FILE, JSON.stringify(cache, null, 2)); } catch {}
+}
+
+async function resolveImageToBase64(imageUrl) {
+  const cleanUrl = String(imageUrl || '').trim();
+  if (cleanUrl.startsWith('/agency-uploads/')) {
+    const rel = cleanUrl.replace(/^\/agency-uploads\//, '');
+    const abs = path.join(CLIENT_UPLOADS_DIR, rel);
+    if (fs.existsSync(abs)) {
+      const ext = path.extname(abs).toLowerCase();
+      const mime = ext === '.png' ? 'image/png' : ext === '.webp' ? 'image/webp' : 'image/jpeg';
+      return { mime, base64: fs.readFileSync(abs).toString('base64') };
+    }
+  }
+  if (/^https?:\/\//i.test(cleanUrl)) {
+    const resp = await fetch(cleanUrl);
+    if (resp.ok) {
+      const mime = resp.headers.get('content-type')?.split(';')[0] || 'image/jpeg';
+      const buf = Buffer.from(await resp.arrayBuffer());
+      return { mime, base64: buf.toString('base64') };
+    }
+  }
+  return null;
+}
+
+export async function analyzeImageAndDraftCopy({ imageUrl, client, format = 'feed', notes = '' }) {
+  const cacheKey = crypto.createHash('sha256').update(`${client?.id}|${format}|${imageUrl}|${notes}`).digest('hex').slice(0, 16);
+  const cache = readVisionCache();
+  if (cache[cacheKey]) {
+    return { ...cache[cacheKey], cached: true };
+  }
+
+  const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
+  const biz = client?.businessName || 'nuestra marca';
+  const niche = client?.niche || 'servicios';
+  const tone = client?.brandTone || 'cercano, elegante y profesional';
+  const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+
+  let result = null;
+  if (geminiKey) {
+    try {
+      const img = await resolveImageToBase64(imageUrl);
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Analizá la imagen adjunta para el cliente "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${notes ? `Indicaciones: ${notes}.` : ''} Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"copy persuasivo de 3 párrafos breves acorde a lo que muestra la foto + CTA directo a DM","ctaDm":"frase CTA a DM"}`;
+
+      const parts = [{ text: promptText }];
+      if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
+
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.65, maxOutputTokens: 450, responseMimeType: 'application/json' }
+        })
+      });
+      const data = await resp.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (rawText) {
+        const parsed = JSON.parse(rawText);
+        if (parsed?.caption) {
+          result = { ...parsed, engine: 'Aurora Vision Agent (Gemini 2.0 Flash)', cached: false };
+        }
+      }
+    } catch (e) {
+      console.warn('[VISION-AGENT] Fallback por error:', e.message);
+    }
+  }
+
+  if (!result) {
+    result = {
+      visualSummary: notes ? `Pieza visual del cliente sobre: ${notes}` : `Contenido visual de ${biz} (${niche}) listo para publicar`,
+      title: `${format.toUpperCase()}: ${biz}`,
+      caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Cuando trabajás con constancia y propósito, tu marca se vuelve la primera opción en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
+      ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
+      engine: 'Aurora CMO Fallback',
+      cached: false
+    };
+  }
+
+  cache[cacheKey] = result;
+  saveVisionCache(cache);
+  return result;
+}
+
+export async function runTrainedMarketingAgent({ client, prompt, format = 'feed' }) {
+  const cleanPrompt = String(prompt || '').trim();
+  const cacheKey = crypto.createHash('sha256').update(`mkt|${client?.id}|${format}|${cleanPrompt}`).digest('hex').slice(0, 16);
+  const cache = readVisionCache();
+  if (cache[cacheKey]) {
+    return { ...cache[cacheKey], cached: true };
+  }
+
+  const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
+  const biz = client?.businessName || 'la marca';
+  const niche = client?.niche || 'marketing y ventas';
+  const tone = client?.brandTone || 'estratégico, elegante y cercano';
+  const audience = client?.targetAudience || 'clientes ideales';
+
+  if (geminiKey) {
+    try {
+      const sysPrompt = `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}. Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: sysPrompt }] }],
+          generationConfig: { temperature: 0.6, maxOutputTokens: 500 }
+        })
+      });
+      const data = await resp.json();
+      const answer = data?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (answer) {
+        const out = { answer, engine: 'Aurora Marketing Specialist (Token-Optimized)', cached: false };
+        cache[cacheKey] = out;
+        saveVisionCache(cache);
+        return out;
+      }
+    } catch (e) {
+      console.warn('[MARKETING-AGENT] Fallback:', e.message);
+    }
+  }
+
+  return {
+    answer: `Estrategia recomendada para ${biz} (${niche}):\n1. Gancho inicial directo al problema de ${audience}.\n2. Desarrollo breve en 3 puntos con prueba visual real.\n3. Cierre con CTA claro a DM ("Escribinos INFO para coordinar").`,
+    engine: 'Aurora Playbook Local',
+    cached: false
+  };
+}
+
 
 

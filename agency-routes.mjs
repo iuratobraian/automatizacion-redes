@@ -23,6 +23,9 @@ import {
   saveRawClientUploadFile,
   generateAiDmReply,
   generateAccountGrowthAudit,
+  computeWalletSummary,
+  analyzeImageAndDraftCopy,
+  runTrainedMarketingAgent,
   uploadBase64ToCloudinary
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
@@ -656,7 +659,94 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, audit });
   });
 
-  // ── 3. ADMIN PANEL: MULTI-CLIENT, NOTIFICATIONS & BOT ORCHESTRATION ────
+  // ── 2G. CLIENT OBJECTIVES & IMMEDIATE EXTRA CHECKOUT ──────────────────
+  app.post('/api/agency/client/objectives', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const { title, target, unit } = req.body || {};
+    if (!title) return res.status(400).json({ success: false, error: 'Describí tu objetivo.' });
+
+    client.objectives = client.objectives || [];
+    const obj = {
+      id: `obj_${Date.now().toString(36)}`,
+      title: String(title).trim().slice(0, 120),
+      target: Math.max(1, Number(target) || 100),
+      current: 0,
+      unit: String(unit || '%').slice(0, 20),
+      status: 'on_track',
+      createdBy: 'client',
+      createdAt: new Date().toISOString()
+    };
+    client.objectives.push(obj);
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'new_objective',
+      message: `🎯 ${client.businessName} planteó un nuevo objetivo: "${obj.title}" (Meta: ${obj.target} ${obj.unit}).`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, objective: obj });
+  });
+
+  app.post('/api/agency/client/extra-checkout', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const { serviceId, paymentMethod, reference, network, notes } = req.body || {};
+    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+    if (!reference) return res.status(400).json({ success: false, error: 'Ingresá el N° de comprobante o TxHash para activar el trabajo.' });
+
+    const now = new Date().toISOString();
+    const item = {
+      id: `srvreq_${Date.now().toString(36)}`,
+      serviceId: srv.id,
+      title: srv.title,
+      priceUSD: srv.priceUSD,
+      billingType: 'one_time',
+      paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
+      network: network || (paymentMethod === 'usdt' ? 'ERC20' : 'CBU/Alias'),
+      reference: String(reference).trim(),
+      notes: String(notes || '').slice(0, 300),
+      status: 'paid_in_progress',
+      requestedAt: now
+    };
+    client.extras = client.extras || [];
+    client.extras.unshift(item);
+
+    client.billing = client.billing || {};
+    client.billing.payments = client.billing.payments || [];
+    client.billing.payments.unshift({
+      id: `pay_${Date.now().toString(36)}`,
+      method: item.paymentMethod,
+      network: item.network,
+      amountUSD: srv.priceUSD,
+      reference: item.reference,
+      notes: `Extra: ${srv.title}`,
+      status: 'pending_verification',
+      createdAt: now
+    });
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'extra_paid',
+      message: `💳 ¡PAGO DE EXTRA! ${client.businessName} abonó ${srv.title} (US$ ${srv.priceUSD} vía ${item.paymentMethod.toUpperCase()}) — Ref: ${item.reference}`
+    });
+    saveAgencyDB(db);
+    res.json({
+      success: true,
+      item,
+      confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.`
+    });
+  });
+
+  // ── 3. ADMIN PANEL: MULTI-CLIENT, WALLET, NOTES & AI AGENTS ────────────
   app.get('/api/agency/admin/overview', (req, res) => {
     const db = readAgencyDB();
     const clients = db.clients.map(c => {
@@ -681,9 +771,57 @@ export function mountAgencyRoutes(app, orchestrator) {
       clients,
       notifications: db.notifications,
       unreadCount: db.notifications.filter(n => !n.read).length,
+      walletSummary: computeWalletSummary(db),
+      adminNotes: db.adminNotes || '',
       bots,
       auroraAvailable: fs.existsSync(AURORA_ROOT)
     });
+  });
+
+  app.put('/api/agency/admin/notes', (req, res) => {
+    const db = readAgencyDB();
+    db.adminNotes = String(req.body?.notes || '').slice(0, 5000);
+    saveAgencyDB(db);
+    res.json({ success: true, adminNotes: db.adminNotes });
+  });
+
+  app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const { uploadId, imageUrl, format = 'feed', notes = '' } = req.body || {};
+      const upload = uploadId ? (client.uploads || []).find(u => u.id === uploadId) : null;
+      const targetUrl = upload?.url || imageUrl;
+      if (!targetUrl) return res.status(400).json({ success: false, error: 'Falta imagen para analizar.' });
+
+      const analysis = await analyzeImageAndDraftCopy({
+        imageUrl: targetUrl,
+        client,
+        format,
+        notes: notes || upload?.notes || ''
+      });
+      res.json({ success: true, analysis });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const { prompt, format = 'feed' } = req.body || {};
+      if (!prompt) return res.status(400).json({ success: false, error: 'Escribí una consulta para el agente de marketing.' });
+
+      const result = await runTrainedMarketingAgent({ client, prompt, format });
+      res.json({ success: true, ...result });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   app.post('/api/agency/admin/clients/:id/instagram-scrape', async (req, res) => {

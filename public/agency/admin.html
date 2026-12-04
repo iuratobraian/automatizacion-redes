@@ -3,29 +3,33 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Centro de Mando Admin — Karen Studio</title>
+  <title>Centro de Mando — Karen Studio</title>
   <link rel="icon" href="/agency-assets/karen-logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css" />
   <style>
-    .portfolio-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; margin-bottom:18px; }
-    .portfolio-kpi { padding:16px 18px; border:1px solid var(--border-subtle); border-radius:18px; background:linear-gradient(150deg,rgba(19,29,58,.86),rgba(8,13,29,.9)); }
-    .portfolio-kpi span { display:block; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:.08em; }
-    .portfolio-kpi strong { display:block; margin-top:6px; font-size:1.75rem; }
-    @media (max-width:900px) { .portfolio-kpis { grid-template-columns:repeat(2,1fr); } }
-    .admin-tabs { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px; }
-    .admin-tab { padding:9px 15px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); color:var(--text-muted); font-weight:700; font-size:12.5px; cursor:pointer; }
-    .admin-tab.active { background:linear-gradient(135deg,var(--magenta),#9d174d); color:#fff; border-color:transparent; }
-    .two-col { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
-    @media (max-width:960px) { .two-col { grid-template-columns:1fr; } }
-    .pending-card { display:flex; gap:12px; align-items:center; padding:12px; border-radius:14px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); }
-    .pending-card img { width:62px; height:62px; border-radius:10px; object-fit:cover; flex-shrink:0; }
-    .dm-card { padding:14px; border-radius:14px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); display:flex; flex-direction:column; gap:8px; }
-    .social-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
-    @media (max-width:760px) { .social-grid { grid-template-columns:1fr; } }
-    .hidden { display:none !important; }
+    .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(11, 18, 40, 0.78); display: flex; flex-direction: column; gap: 12px; }
+    .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 10px; }
+    .sector-head h2 { margin: 0; font-size: 1.05rem; }
+    .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 370px; overflow-y: auto; padding-right: 4px; }
+    .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
+    .client-overview-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); display: flex; flex-direction: column; gap: 10px; transition: border-color .2s, transform .2s; }
+    .client-overview-card:hover { border-color: var(--border-gold); transform: translateY(-2px); }
+    .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 12px; }
+    @media (max-width: 900px) { .wallet-grid { grid-template-columns: repeat(2, 1fr); } }
+    .wallet-stat { padding: 12px 14px; border-radius: 14px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.07); }
+    .wallet-stat span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
+    .wallet-stat strong { display: block; font-size: 1.45rem; margin-top: 4px; }
+    .kpis-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
+    @media (max-width: 900px) { .kpis-row { grid-template-columns: repeat(2, 1fr); } }
+    .kpi-mini { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); }
+    .kpi-mini span { display: block; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; }
+    .kpi-mini strong { display: block; font-size: 1.35rem; margin-top: 3px; }
+    .upload-work-card { display: flex; gap: 12px; padding: 11px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.025); align-items: flex-start; }
+    .upload-work-card img, .upload-work-card video { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: #000; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
@@ -34,249 +38,245 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/agency" class="brand">
-        <div class="brand-mark"><img src="/agency-assets/karen-logo.jpg" alt="Karen Studio" /></div>
-        <div class="brand-text"><strong>Karen Studio</strong><span>Centro de Mando & Bots</span></div>
+        <span class="brand-ks" aria-hidden="true">KS</span>
+        <div class="brand-text">
+          <strong>Karen Studio</strong>
+          <span>Centro de Mando Privado</span>
+        </div>
       </a>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <button type="button" id="newClientBtn" class="btn btn-gold btn-sm">➕ Nuevo Cliente</button>
-        <a href="/agency" class="btn btn-outline btn-sm">Portal</a>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="viewOverviewBtn" class="btn btn-gold btn-sm">📊 Paneo General</button>
+        <select id="quickClientSelect" aria-label="Cambiar cliente" style="width:auto; min-width:190px; padding:7px 11px; font-size:12.5px;"></select>
+        <button type="button" id="newClientBtn" class="btn btn-outline btn-sm">➕ Nuevo Cliente</button>
+        <button type="button" id="notifsBtn" class="btn btn-outline btn-sm">🔔 <span id="unreadBadge">0</span></button>
         <a href="/client" class="btn btn-outline btn-sm">Panel Cliente</a>
       </div>
     </div>
   </header>
 
-  <div class="admin-layout">
-    <!-- SIDEBAR CLIENTES -->
-    <aside class="glass-card" style="padding:18px; align-self:start;">
-      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-        <strong style="font-size:14px;">Cuentas en Cartera</strong>
-        <button type="button" id="refreshBtn" class="btn btn-outline btn-sm" title="Actualizar">↻</button>
+  <main class="admin-shell">
+    <!-- BARRA DE ESTADO PUENTE PC + AURORA OS -->
+    <section class="glass-card" style="padding:12px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <span id="bridgeStatusBadge" class="badge">⚪ Verificando Puente Local…</span>
+        <input type="text" id="bridgeUrlInput" style="width:200px; padding:5px 10px; font-size:12px;" aria-label="URL puente local" />
+        <span id="auroraBadge" class="badge badge-magenta hidden">✦ Aurora OS Activo</span>
       </div>
-      <input id="clientSearch" type="search" placeholder="Buscar marca o @usuario..." style="margin-bottom:12px;" />
-      <div id="clientSidebarList"></div>
-    </aside>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="saveBridgeBtn" class="btn btn-outline btn-sm">Reconectar PC</button>
+        <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">↻ Actualizar</button>
+      </div>
+    </section>
 
-    <main style="display:flex; flex-direction:column; gap:18px; min-width:0;">
-      <!-- BRIDGE STATUS -->
-      <section class="glass-card" style="padding:14px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; border-color:rgba(56,189,248,.35);">
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <span id="bridgeStatusBadge" class="badge">⚪ Verificando Puente Local…</span>
-          <input type="text" id="bridgeUrlInput" style="width:210px; padding:6px 10px; font-size:12px;" aria-label="URL del puente local" />
-          <span id="auroraBadge" class="badge badge-magenta hidden">✦ Aurora OS Conectado</span>
-        </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" id="saveBridgeBtn" class="btn btn-outline btn-sm">Reconectar PC</button>
-          <button type="button" id="syncCloudToLocalBtn" class="btn btn-gold btn-sm">⇄ Nube → PC</button>
-          <button type="button" id="syncLocalToCloudBtn" class="btn btn-outline btn-sm">⇄ PC → Nube</button>
-        </div>
-      </section>
-
-      <!-- PORTFOLIO KPIs -->
-      <section class="portfolio-kpis">
-        <article class="portfolio-kpi"><span>Clientes activos</span><strong id="kpiClients" class="tabular">0</strong></article>
-        <article class="portfolio-kpi"><span>Pendientes de publicar</span><strong id="kpiPendingPosts" class="tabular">0</strong></article>
-        <article class="portfolio-kpi"><span>DMs en bandeja</span><strong id="kpiDms" class="tabular">0</strong></article>
-        <article class="portfolio-kpi"><span>Facturación mensual</span><strong id="kpiRevenue" class="tabular">US$ 0</strong></article>
-      </section>
-
-      <!-- CLIENT HEADER + QUICK ACTIONS -->
-      <section class="glass-card gold-accent" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
-        <div>
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <h1 id="wBizName" class="font-serif" style="margin:0; font-size:1.65rem;">Seleccioná un cliente</h1>
-            <span id="wSessionBadge" class="badge">Sesión IG</span>
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         VISTA 1: PANEO GENERAL (BILLETERA + NOTAS + CARTERA DE CLIENTES)
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="overviewView" style="display:flex; flex-direction:column; gap:18px;">
+      <!-- BILLETERA DE INGRESOS -->
+      <div class="wallet-banner">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <span class="badge badge-success">💼 BILLETERA DE AGENCIA</span>
+            <h1 class="font-serif" style="margin:6px 0 0; font-size:1.6rem;">Ingresos, Cobros &amp; Vencimientos</h1>
           </div>
-          <div id="wMeta" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;"></div>
+          <div style="font-size:12px; color:var(--text-soft);" id="walletNextDueLine"></div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" id="launchBrowserBtn" class="btn btn-outline btn-sm">🌐 Abrir Perfil IG</button>
-          <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar Datos de IG</button>
-          <button type="button" id="dailyStatsBtn" class="btn btn-primary btn-sm">📊 Bot Estadísticas Hoy</button>
+        <div class="wallet-grid">
+          <div class="wallet-stat"><span>Recaudado del mes</span><strong id="wCollected" class="tabular" style="color:#6ee7b7;">US$ 0</strong></div>
+          <div class="wallet-stat"><span>Pendiente a cobrar</span><strong id="wPending" class="tabular" style="color:#fde68a;">US$ 0</strong></div>
+          <div class="wallet-stat"><span>MRR Proyectado</span><strong id="wMrr" class="tabular">US$ 0</strong></div>
+          <div class="wallet-stat"><span>Cuentas vencidas</span><strong id="wOverdue" class="tabular" style="color:#fda4af;">0</strong></div>
         </div>
-      </section>
+        <div id="walletRecentPayments" style="margin-top:12px; font-size:12px; color:var(--text-soft);"></div>
+      </div>
 
-      <!-- TABS DE OPERACIÓN -->
-      <nav class="admin-tabs" role="tablist">
-        <button type="button" class="admin-tab active" data-tab="tab-content">✨ IA + Pendientes Publicar</button>
-        <button type="button" class="admin-tab" data-tab="tab-dms">💬 Bandeja DM & Rondas Bot</button>
-        <button type="button" class="admin-tab" data-tab="tab-reusable">♻️ Carrusel Utilizado & Media</button>
-        <button type="button" class="admin-tab" data-tab="tab-networks">🌐 Redes & Estadísticas 24h</button>
-        <button type="button" class="admin-tab" data-tab="tab-advisor">🧠 Asesor & Escaneo Cuenta</button>
-        <button type="button" class="admin-tab" data-tab="tab-billing">💳 Cobros, Fechas & Plan</button>
-      </nav>
-
-      <!-- TAB 1: AGENTE IA + COMPOSER + PENDIENTES PARA PUBLICAR -->
-      <section id="tab-content" class="tab-panel">
-        <div class="two-col">
-          <!-- AGENTE IA AURORA + COMPOSER -->
-          <div class="glass-card" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <h2 style="margin:0; font-size:1.15rem;">🤖 Agente IA Copy + CTA a DM</h2>
-              <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div class="form-group" style="margin:0;">
-                <label for="postType">Formato de Publicación</label>
-                <select id="postType">
-                  <option value="feed">⊞ Publicación Feed</option>
-                  <option value="reel">▶ Reel</option>
-                  <option value="story">◎ Historia (Story)</option>
-                </select>
-              </div>
-              <div class="form-group" style="margin:0;">
-                <label for="postTitle">Tema / Título</label>
-                <input id="postTitle" placeholder="Ej: Beneficios de limpieza facial" />
-              </div>
-            </div>
-            <div class="form-group" style="margin:0;">
-              <label for="postMediaUrl">URL de Imagen o Video (o elegí de la galería)</label>
-              <input id="postMediaUrl" placeholder="https://... o /agency-uploads/..." />
-            </div>
-            <div class="form-group" style="margin:0;">
-              <label for="postCaption">Copy + CTA a DM (generado por IA o manual)</label>
-              <textarea id="postCaption" rows="5" placeholder="Presioná 'Autogenerar Copy + CTA' para que Aurora IA redacte gancho + cuerpo + CTA a DM..."></textarea>
-            </div>
-            <div id="aiFeedbackBox" class="hidden" style="padding:10px 12px; border-radius:12px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.25); font-size:12px;"></div>
-            <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <button type="button" id="savePendingPostBtn" class="btn btn-gold" style="flex:1;">💾 Guardar en Pendientes</button>
-              <button type="button" id="publishNowBtn" class="btn btn-primary" style="flex:1;">🚀 Publicar y Lanzar Bot</button>
-            </div>
-          </div>
-
-          <!-- BOX: PENDIENTES PARA PUBLICAR -->
-          <div class="glass-card magenta-accent" style="display:flex; flex-direction:column; gap:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-              <h2 style="margin:0; font-size:1.15rem;">📦 Pendientes para Publicar</h2>
-              <span id="pendingCountBadge" class="badge badge-pending">0</span>
-            </div>
-            <p style="margin:0; font-size:12px; color:var(--text-muted);">Cada pieza guardada queda aquí diferenciada como Feed, Historia o Reel lista para lanzar al bot publicador.</p>
-            <div id="pendingPostsBox" style="display:flex; flex-direction:column; gap:10px; max-height:420px; overflow-y:auto;"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 2: BANDEJA DM & RONDAS DE BOT -->
-      <section id="tab-dms" class="tab-panel hidden">
-        <div class="glass-card" style="display:flex; flex-direction:column; gap:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-              <h2 style="margin:0; font-size:1.2rem;">💬 Bandeja de Entrada DM + Rondas Automáticas</h2>
-              <p style="margin:3px 0 0; font-size:12.5px; color:var(--text-muted);">El bot revisa DMs, nuestra IA pre-redacta la respuesta y en la próxima ronda el bot contesta las respuestas aprobadas.</p>
-            </div>
-            <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ejecutar Ronda DM Ahora</button>
-          </div>
-          <div id="dmInboxList" style="display:flex; flex-direction:column; gap:10px;"></div>
-        </div>
-      </section>
-
-      <!-- TAB 3: CARRUSEL CONTENIDO UTILIZADO & REUTILIZABLE -->
-      <section id="tab-reusable" class="tab-panel hidden">
-        <div class="glass-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <div>
-              <h2 style="margin:0; font-size:1.2rem;">♻️ Carrusel de Contenido Utilizado & Reutilizable</h2>
-              <p style="margin:3px 0 0; font-size:12.5px; color:var(--text-muted);">Controlá qué fotos y videos ya se usaron, cuántas veces se publicaron y marcá si son aptos para volver a utilizar.</p>
-            </div>
-          </div>
-          <div id="adminMediaCarousel" class="carousel-track-modern"></div>
-        </div>
-      </section>
-
-      <!-- TAB 4: REDES DEL CLIENTE & ESTADÍSTICAS DIARIAS -->
-      <section id="tab-networks" class="tab-panel hidden">
-        <div class="two-col">
-          <form id="socialAccountsForm" class="glass-card" style="display:flex; flex-direction:column; gap:12px;">
-            <h2 style="margin:0; font-size:1.15rem;">🌐 Redes Sociales del Cliente</h2>
-            <div class="social-grid">
-              <div class="form-group" style="margin:0;"><label>Instagram</label><input id="socIg" placeholder="@usuario" /></div>
-              <div class="form-group" style="margin:0;"><label>Facebook</label><input id="socFb" placeholder="Página o URL" /></div>
-              <div class="form-group" style="margin:0;"><label>Threads</label><input id="socTh" placeholder="@usuario" /></div>
-              <div class="form-group" style="margin:0;"><label>TikTok</label><input id="socTt" placeholder="@usuario" /></div>
-              <div class="form-group" style="margin:0;"><label>X (Twitter)</label><input id="socX" placeholder="@usuario" /></div>
-              <div class="form-group" style="margin:0;"><label>YouTube</label><input id="socYt" placeholder="Canal" /></div>
-            </div>
-            <button type="submit" class="btn btn-gold btn-sm" style="align-self:flex-start;">Guardar Redes del Cliente</button>
-          </form>
-
-          <div class="glass-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-              <h2 style="margin:0; font-size:1.15rem;">📊 Historial Estadísticas Diarias (Bot 24h)</h2>
-            </div>
-            <div id="statsHistoryBox" style="font-size:12.5px; display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto;"></div>
-          </div>
-        </div>
-      </section>
-
-      <!-- TAB 5: ADMINISTRACIÓN DE CLIENTES, FECHAS Y COBROS -->
-      <section id="tab-billing" class="tab-panel hidden">
-        <form id="billingForm" class="glass-card" style="display:flex; flex-direction:column; gap:14px;">
-          <h2 style="margin:0; font-size:1.2rem;">💳 Administración de Contrato, Vencimientos & Cobros</h2>
-          <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:12px;">
-            <div class="form-group" style="margin:0;"><label>Fecha de Inicio</label><input type="date" id="billStart" /></div>
-            <div class="form-group" style="margin:0;"><label>Próximo Vencimiento</label><input type="date" id="billDue" /></div>
-            <div class="form-group" style="margin:0;"><label>Monto a Pagar (USD)</label><input type="number" id="billAmount" /></div>
-            <div class="form-group" style="margin:0;">
-              <label>Estado de Pago</label>
-              <select id="billStatus">
-                <option value="paid">✅ Al día (Pagado)</option>
-                <option value="pending">🟡 Pendiente</option>
-                <option value="pending_verification">🔍 Verificar comprobante</option>
-                <option value="overdue">🔴 Vencido</option>
-              </select>
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 2fr; gap:12px;">
-            <div class="form-group" style="margin:0;">
-              <label>Método habitual</label>
-              <select id="billMethod">
-                <option value="transfer">Transferencia CBU/Alias</option>
-                <option value="usdt">USDT (ERC20/TRC20/BEP20)</option>
-              </select>
-            </div>
-            <div class="form-group" style="margin:0;"><label>Lo Contratado (Resumen)</label><input id="billSummary" /></div>
-          </div>
-          <button type="submit" class="btn btn-gold btn-sm" style="align-self:flex-start;">Guardar Facturación & Contrato</button>
-          <div id="paymentsLogBox" style="font-size:12px; color:var(--text-muted);"></div>
-        </form>
-      </section>
-
-      <!-- TAB 6: ASESOR DE CRECIMIENTO & ESCANEO DE CUENTA -->
-      <section id="tab-advisor" class="tab-panel hidden">
-        <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-            <div>
-              <h2 style="margin:0; font-size:1.2rem;">🧠 Asesor IA de Crecimiento & Auditoría de Perfil</h2>
-              <p style="margin:3px 0 0; font-size:12.5px; color:var(--text-muted);">Escanea la cuenta para diagnosticar nombre, descripción (bio), cuellos de botella y plan de crecimiento real.</p>
-            </div>
-            <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Cuenta Ahora</button>
-          </div>
-          <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:12px;"></div>
-        </div>
-      </section>
-
-      <!-- TERMINAL DE LOGS EN VIVO -->
-      <section class="glass-card">
+      <!-- NOTAS RÁPIDAS DEL ADMIN -->
+      <div class="glass-card" style="padding:16px 20px;">
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <strong style="font-size:13px;">🖥️ Monitor de Bots en Vivo</strong>
-          <span id="activeBotsBadge" class="badge">0 bots activos</span>
+          <strong style="font-size:13.5px;">📝 Notas Rápidas de Operaciones (visibles al ingresar)</strong>
+          <button type="button" id="saveNotesBtn" class="btn btn-gold btn-sm">Guardar Nota</button>
         </div>
-        <div id="botTerminal" class="terminal-log">Esperando ejecución de bots...</div>
+        <textarea id="adminNotesInput" rows="2" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+      </div>
+
+      <!-- CARTERA DE CLIENTES (PANEO COMPLETO) -->
+      <div>
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
+          <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Cuentas en Gestión — Elegí con quién trabajar</h2>
+          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:260px; padding:8px 12px;" />
+        </div>
+        <div id="portfolioCardsGrid" class="client-grid-cards"></div>
+      </div>
+    </section>
+
+    <!-- ═══════════════════════════════════════════════════════════════════════
+         VISTA 2: ESPACIO DEL CLIENTE (TODO EN UNA MISMA PANTALLA)
+         ═══════════════════════════════════════════════════════════════════════ -->
+    <section id="workspaceView" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
+      <!-- HEADER DEL CLIENTE + ESTADÍSTICAS -->
+      <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.7rem;">Cliente</h1>
+              <span id="cSessionBadge" class="badge">Sesión IG</span>
+              <span id="cBillingBadge" class="badge">Pago</span>
+            </div>
+            <div id="cMetaLine" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;"></div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="launchBrowserBtn" class="btn btn-outline btn-sm">🌐 Perfil IG</button>
+            <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
+            <button type="button" id="dailyStatsBtn" class="btn btn-outline btn-sm">📊 Stats Hoy</button>
+            <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor &amp; Escaneo</button>
+            <button type="button" id="openSettingsBtn" class="btn btn-outline btn-sm">⚙️ Redes &amp; Cobros</button>
+          </div>
+        </div>
+
+        <div class="kpis-row">
+          <div class="kpi-mini"><span>Seguidores</span><strong id="kFollowers" class="tabular">0</strong></div>
+          <div class="kpi-mini"><span>Alcance Mes</span><strong id="kReach" class="tabular">0</strong></div>
+          <div class="kpi-mini"><span>Engagement</span><strong id="kEng" class="tabular">0%</strong></div>
+          <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
+          <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
+        </div>
+      </div>
+
+      <!-- GRID UNIFICADO EN LA MISMA PANTALLA -->
+      <div class="admin-workspace-grid">
+        <!-- SECTOR A: MENSAJES RECIBIDOS POR CONTESTAR -->
+        <article class="sector-card">
+          <div class="sector-head">
+            <h2>💬 Mensajes Recibidos (Bandeja DM)</h2>
+            <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
+          </div>
+          <div id="dmInboxList" class="scroll-box"></div>
+        </article>
+
+        <!-- SECTOR B: CONTENIDO SUBIDO POR EL CLIENTE (CON VISIÓN IA PARA SUBIR TAL CUAL) -->
+        <article class="sector-card">
+          <div class="sector-head">
+            <h2>📸 Contenido Subido para Trabajar</h2>
+            <span id="pendingUploadsCount" class="badge badge-gold">0</span>
+          </div>
+          <div id="clientUploadsList" class="scroll-box"></div>
+        </article>
+
+        <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO (AURORA OS) -->
+        <article class="sector-card" style="border-color:var(--border-gold);">
+          <div class="sector-head">
+            <h2>✍️ Crear Publicación + Agente Marketing</h2>
+            <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <select id="postType">
+              <option value="feed">⊞ Feed</option>
+              <option value="reel">▶ Reel</option>
+              <option value="story">◎ Historia</option>
+            </select>
+            <input id="postTitle" placeholder="Título / Tema" />
+          </div>
+          <input id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
+          <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / Agente IA)..."></textarea>
+          <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="savePendingPostBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar en Pendientes</button>
+            <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar &amp; Lanzar Bot</button>
+          </div>
+
+          <hr style="border:0; border-top:1px solid rgba(255,255,255,.07); margin:4px 0;" />
+          <div>
+            <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (Aurora OS)</strong>
+            <div style="display:flex; gap:6px;">
+              <input id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia para este cliente..." style="font-size:12.5px;" />
+              <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
+            </div>
+            <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
+          </div>
+        </article>
+
+        <!-- SECTOR D: PUBLICACIONES PENDIENTES & REALIZADAS -->
+        <article class="sector-card">
+          <div class="sector-head">
+            <h2>📦 Publicaciones: Pendientes &amp; Realizadas</h2>
+            <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
+          </div>
+          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase;">Pendientes para lanzar Bot</strong>
+          <div id="pendingPostsBox" class="scroll-box" style="max-height:175px;"></div>
+          <strong style="font-size:11.5px; color:#6ee7b7; text-transform:uppercase; margin-top:4px;">Publicadas</strong>
+          <div id="publishedPostsBox" class="scroll-box" style="max-height:165px;"></div>
+        </article>
+      </div>
+
+      <!-- MONITOR DE BOTS -->
+      <section class="glass-card" style="padding:14px 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+          <strong style="font-size:12.5px;">🖥️ Monitor de Bots en Vivo</strong>
+          <span id="activeBotsBadge" class="badge">0 activos</span>
+        </div>
+        <div id="botTerminal" class="terminal-log" style="max-height:130px;">Esperando ejecución de bots...</div>
       </section>
-    </main>
-  </div>
+    </section>
+  </main>
+
+  <!-- MODAL ASESOR & ESCANEO -->
+  <dialog id="advisorDialog" class="premium-dialog" style="max-width:700px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 class="font-serif" style="margin:0;">🧠 Asesor de Crecimiento &amp; Escaneo de Perfil</h2>
+      <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Ahora</button>
+    </div>
+    <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:10px;"></div>
+    <button type="button" onclick="document.getElementById('advisorDialog').close()" class="btn btn-outline btn-sm" style="margin-top:14px;">Cerrar</button>
+  </dialog>
+
+  <!-- MODAL REDES & COBROS -->
+  <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+    <h2 class="font-serif" style="margin:0 0 12px;">⚙️ Redes Sociales &amp; Contrato del Cliente</h2>
+    <form id="socialAccountsForm" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
+      <input id="socIg" placeholder="Instagram @usuario" />
+      <input id="socFb" placeholder="Facebook" />
+      <input id="socTh" placeholder="Threads" />
+      <input id="socTt" placeholder="TikTok" />
+      <input id="socX" placeholder="X (Twitter)" />
+      <input id="socYt" placeholder="YouTube" />
+      <button type="submit" class="btn btn-gold btn-sm" style="grid-column:1/-1;">Guardar Redes</button>
+    </form>
+    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
+    <form id="billingForm" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+      <input type="date" id="billStart" title="Inicio" />
+      <input type="date" id="billDue" title="Vencimiento" />
+      <input type="number" id="billAmount" placeholder="Monto USD" />
+      <select id="billStatus">
+        <option value="paid">✅ Pagado</option>
+        <option value="pending">🟡 Pendiente</option>
+        <option value="pending_verification">🔍 Verificar</option>
+        <option value="overdue">🔴 Vencido</option>
+      </select>
+      <input id="billSummary" placeholder="Lo contratado" style="grid-column:1/-1;" />
+      <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1/-1;">Guardar Facturación</button>
+    </form>
+    <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
+  </dialog>
+
+  <!-- MODAL NOTIFICACIONES -->
+  <dialog id="notifsDialog" class="premium-dialog" style="max-width:520px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+    <h2 class="font-serif" style="margin:0 0 12px;">🔔 Notificaciones de Clientes</h2>
+    <div id="notifsList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;"></div>
+    <button type="button" onclick="document.getElementById('notifsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
+  </dialog>
 
   <!-- MODAL NUEVO CLIENTE -->
-  <dialog id="newClientDialog" class="premium-dialog" style="max-width:480px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+  <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
     <h2 class="font-serif" style="margin:0 0 12px;">Alta Rápida de Cliente</h2>
     <form id="newClientForm" style="display:flex; flex-direction:column; gap:10px;">
       <input id="ncBiz" required placeholder="Nombre de la Marca" />
       <input id="ncName" required placeholder="Nombre del Contacto" />
-      <input id="ncEmail" type="email" required placeholder="Email de acceso" />
+      <input id="ncEmail" type="email" required placeholder="Email" />
       <input id="ncIg" required placeholder="@instagram" />
       <input id="ncNiche" placeholder="Rubro / Nicho" />
-      <div style="display:flex; gap:10px; margin-top:6px;">
+      <div style="display:flex; gap:8px;">
         <button type="button" onclick="document.getElementById('newClientDialog').close()" class="btn btn-outline" style="flex:1;">Cancelar</button>
-        <button type="submit" class="btn btn-primary" style="flex:1;">Crear Cliente</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Crear</button>
       </div>
     </form>
   </dialog>
@@ -285,14 +285,12 @@
 
   <script>
     const $ = id => document.getElementById(id);
-    const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1'
-      ? location.origin
-      : 'http://localhost:5680';
+    const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'http://localhost:5680';
     $('bridgeUrlInput').value = localStorage.getItem('karen_bridge_url') || defaultBridge;
     const bridge = () => ($('bridgeUrlInput').value || defaultBridge).replace(/\/+$/, '');
 
-    let overviewData = { clients: [], bots: {}, auroraAvailable: false };
-    let selectedClientId = localStorage.getItem('karen_admin_client') || '';
+    let overviewData = { clients: [], notifications: [], walletSummary: {}, adminNotes: '', bots: {} };
+    let activeClientId = '';
     let selectedUploadId = null;
 
     function showToast(msg) {
@@ -304,7 +302,7 @@
 
     function explainFetchError(err) {
       if (String(err?.message || '').includes('Failed to fetch') || err?.name === 'TypeError') {
-        return 'El servidor local (puerto 5680) está apagado. Hacé doble clic en "Karen Studio — Puente Local & Bots" en tu Escritorio para encenderlo.';
+        return 'Puente local apagado. Abrí "Karen Studio — Puente Local & Bots" en tu Escritorio para usar bots y visión local.';
       }
       return err.message || 'Error de conexión';
     }
@@ -313,12 +311,12 @@
       try {
         const res = await fetch(`${bridge()}/api/agency/bridge/status`).then(r => r.json());
         if (res.connected) {
-          $('bridgeStatusBadge').textContent = `🟢 PC Conectada (Puerto ${res.port || 5680})`;
+          $('bridgeStatusBadge').textContent = `🟢 PC Conectada (${res.port || 5680})`;
           $('bridgeStatusBadge').className = 'badge badge-success';
           return true;
         }
       } catch {}
-      $('bridgeStatusBadge').textContent = '🔴 Puente Local Apagado (Usá el acceso directo)';
+      $('bridgeStatusBadge').textContent = '🔴 Puente Local Apagado';
       $('bridgeStatusBadge').className = 'badge badge-danger';
       return false;
     }
@@ -327,259 +325,261 @@
       await checkBridge();
       try {
         const res = await fetch(`${bridge()}/api/agency/admin/overview`).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
-        overviewData = res;
+        if (res.success) overviewData = res;
       } catch {
-        // Fallback a API del mismo origen si estamos en Vercel sin puente local
         try {
           const res = await fetch('/api/agency/admin/overview').then(r => r.json());
           if (res.success) overviewData = res;
         } catch {}
       }
-
       if (overviewData.auroraAvailable) $('auroraBadge').classList.remove('hidden');
-      const clients = overviewData.clients || [];
-      if (!selectedClientId && clients.length) selectedClientId = clients[0].id;
-      renderSidebar();
-      renderPortfolioKpis();
-      renderSelectedClient();
+      $('unreadBadge').textContent = overviewData.unreadCount || 0;
+      $('adminNotesInput').value = overviewData.adminNotes || '';
+      renderQuickClientSelect();
+      renderWalletAndPortfolio();
+      if (activeClientId) renderClientWorkspace();
       renderBotsTerminal();
     }
 
-    function currentClient() {
-      return (overviewData.clients || []).find(c => c.id === selectedClientId) || null;
-    }
-
-    function renderPortfolioKpis() {
+    function renderQuickClientSelect() {
       const clients = overviewData.clients || [];
-      $('kpiClients').textContent = clients.length;
-      const pending = clients.reduce((acc, c) => acc + (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled').length, 0);
-      const dms = clients.reduce((acc, c) => acc + (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied').length, 0);
-      const rev = clients.reduce((acc, c) => acc + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0);
-      $('kpiPendingPosts').textContent = pending;
-      $('kpiDms').textContent = dms;
-      $('kpiRevenue').textContent = `US$ ${rev.toLocaleString('es-AR')}`;
+      $('quickClientSelect').innerHTML = `<option value="">-- Elegir cliente (${clients.length}) --</option>` +
+        clients.map(c => `<option value="${c.id}" ${c.id === activeClientId ? 'selected' : ''}>${c.businessName} (@${c.igHandle})</option>`).join('');
     }
 
-    function renderSidebar() {
+    function renderWalletAndPortfolio() {
+      const w = overviewData.walletSummary || {};
+      $('wCollected').textContent = `US$ ${Number(w.totalCollectedUSD || 0).toLocaleString('es-AR')}`;
+      $('wPending').textContent = `US$ ${Number(w.pendingCollectionUSD || 0).toLocaleString('es-AR')}`;
+      $('wMrr').textContent = `US$ ${Number(w.totalMRR || 0).toLocaleString('es-AR')}`;
+      $('wOverdue').textContent = w.overdueCount || 0;
+
+      const nextDue = (w.upcomingDueDates || [])[0];
+      $('walletNextDueLine').textContent = nextDue ? `Próximo vencimiento: ${nextDue.businessName} (${nextDue.dueDate})` : '';
+      const rec = w.recentPayments || [];
+      $('walletRecentPayments').innerHTML = rec.length
+        ? '<b>Últimos ingresos:</b> ' + rec.slice(0, 4).map(p => `${p.businessName} US$${p.amountUSD} (${p.method.toUpperCase()})`).join(' · ')
+        : 'Sin movimientos registrados recientemente.';
+
       const q = $('clientSearch').value.toLowerCase().trim();
-      const list = (overviewData.clients || []).filter(c =>
-        !q || c.businessName.toLowerCase().includes(q) || (c.igHandle || '').toLowerCase().includes(q)
-      );
-      $('clientSidebarList').innerHTML = list.map(c => `
-        <button type="button" class="client-pill ${c.id === selectedClientId ? 'active' : ''}" onclick="selectClient('${c.id}')">
-          <div style="display:flex; justify-content:space-between; align-items:center;">
-            <strong style="font-size:13.5px;">${c.businessName}</strong>
-            <span>${c.igConnected ? '🟢' : '🟡'}</span>
-          </div>
-          <div style="font-size:11.5px; color:var(--text-muted); margin-top:2px;">@${c.igHandle} · US$ ${c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}</div>
-        </button>`).join('');
-    }
-
-    window.selectClient = (id) => {
-      selectedClientId = id;
-      localStorage.setItem('karen_admin_client', id);
-      renderSidebar();
-      renderSelectedClient();
-    };
-
-    function renderSelectedClient() {
-      const c = currentClient();
-      if (!c) return;
-      $('wBizName').textContent = c.businessName;
-      $('wSessionBadge').textContent = c.igConnected ? '🟢 Sesión IG Activa' : '🟡 Sin sesión IG';
-      $('wSessionBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
-      $('wMeta').textContent = `@${c.igHandle} · ${c.niche || 'Sin rubro'} · ${c.metrics?.followers || 0} seguidores`;
-
-      // Pending posts
-      const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
-      $('pendingCountBadge').textContent = pending.length;
-      $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => {
-        const tc = p.type === 'reel' ? 'badge-reel' : p.type === 'story' ? 'badge-story' : 'badge-feed';
+      const clients = (overviewData.clients || []).filter(c => !q || c.businessName.toLowerCase().includes(q) || (c.igHandle || '').toLowerCase().includes(q));
+      $('portfolioCardsGrid').innerHTML = clients.map(c => {
+        const unreadDms = (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length;
+        const pendingUploads = (c.uploads || []).filter(u => (u.usageCount || 0) === 0 && u.status !== 'used').length;
+        const pendingPosts = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled').length;
+        const b = c.billing || {};
         return `
-          <div class="pending-card">
-            <img src="${p.mediaUrl}" alt="" />
-            <div style="flex:1; min-width:0;">
-              <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-                <span class="badge ${tc}">${(p.type || 'feed').toUpperCase()}</span>
-                <strong style="font-size:13px;">${p.title}</strong>
+          <article class="client-overview-card">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div>
+                <strong style="font-size:1.05rem;">${c.businessName}</strong>
+                <div style="font-size:12px; color:var(--text-muted);">@${c.igHandle} · ${c.niche || 'General'}</div>
               </div>
-              <div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.caption || ''}</div>
+              <span class="badge ${b.paymentStatus === 'paid' ? 'badge-success' : 'badge-pending'}">US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}</span>
             </div>
-            <button type="button" class="btn btn-primary btn-sm" onclick="launchPostBot('${p.id}')">🤖 Publicar</button>
-          </div>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:13px;">No hay publicaciones pendientes. Creá una con Aurora IA y guardala aquí.</div>';
-
-      // DM Inbox
-      const incoming = (c.dms || []).filter(d => d.direction === 'received');
-      $('dmInboxList').innerHTML = incoming.length ? incoming.map(d => {
-        const stBadge = d.status === 'replied' || d.status === 'auto_replied'
-          ? '<span class="badge badge-success">Respondido</span>'
-          : d.status === 'queued_reply'
-          ? '<span class="badge badge-gold">En cola Próx. Ronda</span>'
-          : '<span class="badge badge-pending">Borrador IA / Pendiente</span>';
-        return `
-          <div class="dm-card">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <strong>@${d.username}</strong>
-              ${stBadge}
+            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:6px; font-size:11.5px; text-align:center;">
+              <div style="padding:6px; border-radius:8px; background:rgba(255,255,255,.03);"><b>${(c.metrics?.followers || 0).toLocaleString('es-AR')}</b><div style="color:var(--text-muted);">Seguidores</div></div>
+              <div style="padding:6px; border-radius:8px; background:rgba(255,255,255,.03);"><b>${unreadDms}</b><div style="color:var(--text-muted);">DMs x resp.</div></div>
+              <div style="padding:6px; border-radius:8px; background:rgba(255,255,255,.03);"><b>${pendingUploads + pendingPosts}</b><div style="color:var(--text-muted);">Pendientes</div></div>
             </div>
-            <div style="font-size:13px; color:var(--text-soft); background:rgba(0,0,0,.3); padding:8px 10px; border-radius:10px;">"${d.message}"</div>
-            <textarea id="dmReply_${d.id}" rows="2" placeholder="Respuesta sugerida por IA...">${d.aiSuggestedReply || d.replyText || ''}</textarea>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-gold btn-sm" onclick="queueDmReply('${d.id}')">✅ Encolar para Próxima Ronda</button>
-              <button type="button" class="btn btn-outline btn-sm" onclick="sendDmNow('${d.username}', '${d.id}')">📨 Enviar Ahora</button>
-            </div>
-          </div>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:13px;">Sin DMs entrantes aún. Ejecutá una ronda para revisar la bandeja.</div>';
-
-      // Reusable Media Carousel
-      const uploads = c.uploads || [];
-      $('adminMediaCarousel').innerHTML = uploads.length ? uploads.map(u => {
-        const count = Number(u.usageCount || (u.status === 'used' ? 1 : 0));
-        const mediaEl = u.type === 'video'
-          ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:180px; object-fit:cover;"></video>`
-          : `<img src="${u.url}" alt="${u.filename}" style="width:100%; height:180px; object-fit:cover;" />`;
-        return `
-          <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
-            ${mediaEl}
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px;">
-              <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Reutilizable' : '⛔ No reusar'}</span>
-              <strong class="tabular">Usado ${count}x</strong>
-            </div>
-            <div style="font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.filename}</div>
-            <div style="display:flex; gap:6px;">
-              <button type="button" class="btn btn-outline btn-sm" style="flex:1;" onclick="toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
-              <button type="button" class="btn btn-gold btn-sm" onclick="useAssetInComposer('${u.id}', '${u.url}')">Usar</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted);">
+              <span>Vence: ${b.dueDate || '—'}</span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="enterClientSpace('${c.id}')">Trabajar Cuenta →</button>
             </div>
           </article>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:13px;">El cliente aún no subió archivos.</div>';
+      }).join('');
+    }
 
-      // Social Accounts
-      const sa = c.socialAccounts || {};
-      $('socIg').value = sa.instagram?.handle || c.igHandle || '';
-      $('socFb').value = sa.facebook?.handle || '';
-      $('socTh').value = sa.threads?.handle || '';
-      $('socTt').value = sa.tiktok?.handle || '';
-      $('socX').value = sa.x?.handle || '';
-      $('socYt').value = sa.youtube?.handle || '';
+    window.enterClientSpace = (id) => {
+      activeClientId = id;
+      $('overviewView').classList.add('hidden');
+      $('workspaceView').classList.remove('hidden');
+      renderQuickClientSelect();
+      renderClientWorkspace();
+    };
 
-      // Stats History
-      const hist = c.statsHistory || [];
-      $('statsHistoryBox').innerHTML = hist.length ? hist.map(h => `
-        <div style="display:flex; justify-content:space-between; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
-          <span><b>${h.date}</b> · ${h.source}</span>
-          <span class="tabular">${h.followers} seg · ${h.postsPublished} posts</span>
-        </div>`).join('') : '<div style="color:var(--text-muted);">Sin capturas diarias aún. Tocá "Bot Estadísticas Hoy".</div>';
+    $('viewOverviewBtn').onclick = () => {
+      activeClientId = '';
+      $('workspaceView').classList.add('hidden');
+      $('overviewView').classList.remove('hidden');
+      renderQuickClientSelect();
+    };
 
-      // Billing
-      const b = c.billing || {};
-      $('billStart').value = b.startDate || '';
-      $('billDue').value = b.dueDate || '';
-      $('billAmount').value = b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0;
-      $('billStatus').value = b.paymentStatus || 'paid';
-      $('billMethod').value = b.paymentMethod || 'transfer';
-      $('billSummary').value = b.contractedSummary || '';
-      $('paymentsLogBox').innerHTML = (b.payments || []).length
-        ? '<b>Últimos comprobantes:</b> ' + b.payments.map(p => `${p.method.toUpperCase()} US$${p.amountUSD} (${p.reference})`).join(' · ')
-        : 'Sin comprobantes informados aún.';
+    $('quickClientSelect').onchange = (e) => {
+      if (e.target.value) enterClientSpace(e.target.value);
+      else $('viewOverviewBtn').click();
+    };
+
+    function currentClient() {
+      return (overviewData.clients || []).find(c => c.id === activeClientId) || null;
+    }
+
+    function renderClientWorkspace() {
+      const c = currentClient();
+      if (!c) return;
+      $('cBizName').textContent = c.businessName;
+      $('cSessionBadge').textContent = c.igConnected ? '🟢 IG Activa' : '🟡 Sin sesión IG';
+      $('cSessionBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
+      $('cBillingBadge').textContent = `${c.billing?.paymentStatus === 'paid' ? '✅ Al día' : '🟡 Pago pend.'} · Vence ${c.billing?.dueDate || '—'}`;
+      $('cBillingBadge').className = c.billing?.paymentStatus === 'paid' ? 'badge badge-success' : 'badge badge-pending';
+      $('cMetaLine').textContent = `@${c.igHandle} · ${c.niche || ''} · Tono: ${c.brandTone || 'Profesional'}`;
+
+      const incoming = (c.dms || []).filter(d => d.direction === 'received');
+      const unreadCount = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied').length;
+      $('kFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
+      $('kReach').textContent = (c.metrics?.reachMonthly || 0).toLocaleString('es-AR');
+      $('kEng').textContent = `${c.metrics?.engagementRate || 0}%`;
+      $('kPubs').textContent = c.metrics?.postsPublished || 0;
+      $('kUnreadDms').textContent = unreadCount;
+
+      // SECTOR A: DMs
+      $('dmInboxList').innerHTML = incoming.length ? incoming.map(d => `
+        <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
+          <div style="display:flex; justify-content:space-between; font-size:12px;">
+            <strong>@${d.username}</strong>
+            <span class="badge ${d.status === 'replied' || d.status === 'auto_replied' ? 'badge-success' : 'badge-pending'}">${d.status}</span>
+          </div>
+          <div style="font-size:12.5px; color:var(--text-soft);">"${d.message}"</div>
+          <textarea id="dmReply_${d.id}" rows="2" style="font-size:12px;" placeholder="Respuesta...">${d.aiSuggestedReply || d.replyText || ''}</textarea>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn btn-gold btn-sm" onclick="queueDmReply('${d.id}')">✅ Encolar Ronda</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="sendDmNow('${d.username}', '${d.id}')">📨 Enviar</button>
+          </div>
+        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin mensajes recibidos.</div>';
+
+      // SECTOR B: UPLOADS DEL CLIENTE
+      const uploads = c.uploads || [];
+      $('pendingUploadsCount').textContent = `${uploads.length} archivos`;
+      $('clientUploadsList').innerHTML = uploads.length ? uploads.map(u => {
+        const isAsIs = u.processingMode === 'as_is';
+        const thumb = u.type === 'video'
+          ? `<video src="${u.url}" preload="metadata"></video>`
+          : `<img src="${u.url}" alt="${u.filename}" />`;
+        return `
+          <div class="upload-work-card">
+            ${thumb}
+            <div style="flex:1; min-width:0;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="badge ${isAsIs ? 'badge-success' : 'badge-gold'}">${isAsIs ? 'SUBIR TAL CUAL' : 'PARA EDITAR'}</span>
+                <span class="badge">Usado ${u.usageCount || 0}x</span>
+              </div>
+              <strong style="font-size:12.5px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.filename}</strong>
+              <p style="margin:2px 0 6px; font-size:11.5px; color:var(--text-muted);">${u.notes || 'Sin indicaciones'}</p>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${isAsIs && u.type !== 'video' ? `<button type="button" class="btn btn-primary btn-sm" onclick="analyzeUploadImage('${u.id}', '${u.url}')">👁️ Analizar Imagen &amp; Crear Copy</button>` : ''}
+                <button type="button" class="btn btn-outline btn-sm" onclick="loadAssetToComposer('${u.id}', '${u.url}')">Usar en Composer</button>
+              </div>
+            </div>
+          </div>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió contenido.</div>';
+
+      // SECTOR D: PENDIENTES & PUBLICADAS
+      const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
+      const published = (c.posts || []).filter(p => p.status === 'published');
+      $('postsCounterBadge').textContent = `${pending.length} pend.`;
+
+      $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => `
+        <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+          <img src="${p.mediaUrl}" alt="" style="width:44px; height:44px; border-radius:8px; object-fit:cover;" />
+          <div style="flex:1; min-width:0;">
+            <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
+            <strong style="font-size:12.5px; margin-left:4px;">${p.title}</strong>
+          </div>
+          <button type="button" class="btn btn-primary btn-sm" onclick="launchPostBot('${p.id}')">🤖 Lanzar Bot</button>
+        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin pendientes.</div>';
+
+      $('publishedPostsBox').innerHTML = published.length ? published.map(p => `
+        <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(16,185,129,.05); border:1px solid rgba(16,185,129,.2);">
+          <img src="${p.mediaUrl}" alt="" style="width:40px; height:40px; border-radius:8px; object-fit:cover;" />
+          <div style="flex:1; min-width:0; font-size:12px;">
+            <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
+            <strong style="margin-left:4px;">${p.title}</strong>
+            <div style="color:var(--text-muted); font-size:11px;">${p.publishedAt ? new Date(p.publishedAt).toLocaleDateString() : ''}</div>
+          </div>
+        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin publicaciones aún.</div>';
     }
 
     function renderBotsTerminal() {
       const bots = overviewData.bots || {};
       const keys = Object.keys(bots);
-      const running = keys.filter(k => bots[k].status === 'running').length;
-      $('activeBotsBadge').textContent = `${running} bots activos`;
+      $('activeBotsBadge').textContent = `${keys.filter(k => bots[k].status === 'running').length} activos`;
       const logs = keys.flatMap(k => bots[k].logs || []);
-      if (logs.length) $('botTerminal').textContent = logs.slice(-25).join('\n');
+      if (logs.length) $('botTerminal').textContent = logs.slice(-20).join('\n');
     }
 
-    // Tab switching
-    document.querySelectorAll('.admin-tab').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('.admin-tab').forEach(b => b.classList.remove('active'));
-        document.querySelectorAll('.tab-panel').forEach(p => p.classList.add('hidden'));
-        btn.classList.add('active');
-        $(btn.dataset.tab).classList.remove('hidden');
-      };
-    });
-
-    $('saveBridgeBtn').onclick = () => {
-      localStorage.setItem('karen_bridge_url', bridge());
-      loadOverview();
+    $('saveNotesBtn').onclick = async () => {
+      try {
+        await fetch(`${bridge()}/api/agency/admin/notes`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ notes: $('adminNotesInput').value })
+        });
+        showToast('Notas guardadas');
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
-    $('refreshBtn').onclick = loadOverview;
-    $('clientSearch').oninput = renderSidebar;
-
-    // Recolectar datos de IG (con manejo claro de Failed to fetch)
-    $('scrapeIgBtn').onclick = async () => {
-      const c = currentClient();
-      if (!c) return;
-      $('scrapeIgBtn').disabled = true;
-      $('scrapeIgBtn').textContent = '⏳ Recolectando...';
-      try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }).then(r => r.json());
-        if (!res.success) throw new Error(res.error || 'No se pudo recolectar');
-        showToast(`✅ Datos IG actualizados: ${res.snapshot?.followers ?? '?'} seguidores`);
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      } finally {
-        $('scrapeIgBtn').disabled = false;
-        $('scrapeIgBtn').textContent = '🔍 Recolectar Datos de IG';
-      }
+    window.loadAssetToComposer = (id, url) => {
+      selectedUploadId = id;
+      $('postMediaUrl').value = url;
+      showToast('Archivo cargado en el Composer');
     };
 
-    $('dailyStatsBtn').onclick = async () => {
+    window.analyzeUploadImage = async (uploadId, url) => {
       const c = currentClient();
       if (!c) return;
+      selectedUploadId = uploadId;
+      $('postMediaUrl').value = url;
+      $('visionSummaryTag').classList.remove('hidden');
+      $('visionSummaryTag').textContent = '👁️ Analizando la imagen con Visión IA (Aurora OS)...';
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }).then(r => r.json());
+        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/analyze-image`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ uploadId, format: $('postType').value })
+        }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
-        showToast(`📊 Estadísticas del día guardadas (${res.entry.followers} seguidores)`);
-        loadOverview();
+        const a = res.analysis;
+        $('postTitle').value = a.title || '';
+        $('postCaption').value = a.caption || '';
+        $('visionSummaryTag').textContent = `👁️ ${a.visualSummary} (${a.engine}${a.cached ? ' · caché 0 tokens' : ''})`;
+        showToast('Imagen analizada y copy creado');
       } catch (err) {
+        $('visionSummaryTag').classList.add('hidden');
         showToast(explainFetchError(err));
       }
     };
 
-    $('launchBrowserBtn').onclick = async () => {
+    $('askMktAgentBtn').onclick = async () => {
       const c = currentClient();
-      if (!c) return;
+      const prompt = $('mktAgentPrompt').value.trim();
+      if (!c || !prompt) return;
+      $('mktAgentAnswer').classList.remove('hidden');
+      $('mktAgentAnswer').textContent = 'Consultando al Agente de Marketing Aurora OS...';
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST' }).then(r => r.json());
-        showToast(res.message || 'Perfil abierto');
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/marketing-agent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ prompt, format: $('postType').value })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        $('mktAgentAnswer').textContent = `${res.answer}\n\n— ${res.engine}${res.cached ? ' (caché)' : ''}`;
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
-    // Aurora AI Copy + CTA a DM
     $('auroraGenerateBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
-      $('auroraGenerateBtn').disabled = true;
       try {
         const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/aurora-generate`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            format: $('postType').value,
-            topic: $('postTitle').value.trim() || c.niche || c.businessName
-          })
+          body: JSON.stringify({ format: $('postType').value, topic: $('postTitle').value.trim() || c.niche || c.businessName })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         $('postTitle').value = res.title;
         $('postCaption').value = res.caption;
-        $('aiFeedbackBox').classList.remove('hidden');
-        $('aiFeedbackBox').innerHTML = `✦ <b>${res.auroraEngine}</b> · Hook Score: <b>${res.hookScore?.score ?? 'OK'}</b> · CTA a DM integrado`;
-        showToast('Copy + CTA a DM generado con Aurora IA');
-      } catch (err) {
-        showToast(explainFetchError(err));
-      } finally {
-        $('auroraGenerateBtn').disabled = false;
-      }
+        showToast('Copy + CTA a DM generado');
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     async function savePost(publishNow) {
@@ -602,11 +602,9 @@
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         selectedUploadId = null;
-        showToast(publishNow ? '🚀 Publicación lanzada al bot!' : '📦 Guardada en Pendientes para Publicar');
+        showToast(publishNow ? '🚀 Publicación lanzada al bot' : '💾 Guardada en Pendientes');
         loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      } catch (err) { showToast(explainFetchError(err)); }
     }
 
     $('savePendingPostBtn').onclick = () => savePost(false);
@@ -618,11 +616,9 @@
       try {
         const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/posts/${postId}/publish-bot`, { method: 'POST' }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
-        showToast(`🤖 Bot ${res.botType} lanzado para publicar`);
+        showToast(`🤖 Bot ${res.botType} lanzado`);
         loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     $('runDmRoundBtn').onclick = async () => {
@@ -633,214 +629,169 @@
         if (!res.success) throw new Error(res.error);
         showToast(`🔄 Ronda DM: ${res.sentCount} enviados, ${res.draftedCount} borradores IA`);
         loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     window.queueDmReply = async (dmId) => {
       const c = currentClient();
       if (!c) return;
-      const replyText = $(`dmReply_${dmId}`).value.trim();
-      try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ aiSuggestedReply: replyText, status: 'queued_reply' })
-        }).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
-        showToast('✅ Respuesta encolada para la próxima ronda del bot');
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ aiSuggestedReply: $(`dmReply_${dmId}`).value.trim(), status: 'queued_reply' })
+      });
+      showToast('Encolado para próxima ronda');
+      loadOverview();
     };
 
     window.sendDmNow = async (username, dmId) => {
       const c = currentClient();
       if (!c) return;
-      const message = $(`dmReply_${dmId}`).value.trim();
-      try {
-        await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/send`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ username, message, triggerLocalBot: true })
-        });
-        await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ aiSuggestedReply: message, status: 'replied' })
-        });
-        showToast(`📨 DM enviado a @${username}`);
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
-    };
-
-    window.toggleReusable = async (uploadId, nextVal) => {
-      const c = currentClient();
-      if (!c) return;
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/uploads/${uploadId}`, {
+      const msg = $(`dmReply_${dmId}`).value.trim();
+      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/send`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, message: msg, triggerLocalBot: true })
+      });
+      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ reusable: nextVal })
+        body: JSON.stringify({ aiSuggestedReply: msg, status: 'replied' })
       });
+      showToast(`📨 Enviado a @${username}`);
       loadOverview();
     };
 
-    window.useAssetInComposer = (uploadId, url) => {
-      selectedUploadId = uploadId;
-      $('postMediaUrl').value = url;
-      document.querySelector('[data-tab="tab-content"]').click();
-      showToast('Archivo cargado en el Composer');
+    $('scrapeIgBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        showToast(`✅ IG actualizado: ${res.snapshot?.followers ?? '?'} seguidores`);
+        loadOverview();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    $('dailyStatsBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        showToast(`📊 Stats guardadas (${res.entry.followers} seg.)`);
+        loadOverview();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    $('launchBrowserBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST' }).then(r => r.json());
+        showToast(res.message || 'Perfil abierto');
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    $('openAdvisorBtn').onclick = () => {
+      const c = currentClient();
+      if (!c) return;
+      const a = c.growthAudit;
+      $('advisorAuditResult').innerHTML = a
+        ? `<div><b>Score:</b> ${a.score}/100 · ${a.needsNameChange ? '⚠️ Optimizar Nombre' : '✅ Nombre sólido'}</div>
+           <div><b>Sugerencias Nombre:</b> ${(a.nameRecommendations || []).join(' / ')}</div>
+           <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12.5px;">${a.recommendedBio}</pre>`
+        : '<div style="color:var(--text-muted);">Presioná "🔍 Escanear Ahora" para analizar el perfil.</div>';
+      $('advisorDialog').showModal();
+    };
+
+    $('runAccountAuditBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/account-audit`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liveScrape: true })
+      }).then(r => r.json());
+      if (res.success) { c.growthAudit = res.audit; $('openAdvisorBtn').click(); showToast('Escaneo completado'); }
+    };
+
+    $('openSettingsBtn').onclick = () => {
+      const c = currentClient();
+      if (!c) return;
+      const sa = c.socialAccounts || {};
+      $('socIg').value = sa.instagram?.handle || c.igHandle || '';
+      $('socFb').value = sa.facebook?.handle || '';
+      $('socTh').value = sa.threads?.handle || '';
+      $('socTt').value = sa.tiktok?.handle || '';
+      $('socX').value = sa.x?.handle || '';
+      $('socYt').value = sa.youtube?.handle || '';
+      const b = c.billing || {};
+      $('billStart').value = b.startDate || '';
+      $('billDue').value = b.dueDate || '';
+      $('billAmount').value = b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0;
+      $('billStatus').value = b.paymentStatus || 'paid';
+      $('billSummary').value = b.contractedSummary || '';
+      $('settingsDialog').showModal();
     };
 
     $('socialAccountsForm').onsubmit = async (e) => {
       e.preventDefault();
       const c = currentClient();
       if (!c) return;
-      try {
-        await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/social-accounts`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            igHandle: $('socIg').value,
-            socialAccounts: {
-              instagram: { handle: $('socIg').value, connected: c.igConnected },
-              facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
-              threads: { handle: $('socTh').value, connected: Boolean($('socTh').value) },
-              tiktok: { handle: $('socTt').value, connected: Boolean($('socTt').value) },
-              x: { handle: $('socX').value, connected: Boolean($('socX').value) },
-              youtube: { handle: $('socYt').value, connected: Boolean($('socYt').value) }
-            }
-          })
-        });
-        showToast('Redes del cliente guardadas');
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/social-accounts`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          igHandle: $('socIg').value,
+          socialAccounts: {
+            instagram: { handle: $('socIg').value, connected: c.igConnected },
+            facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
+            threads: { handle: $('socTh').value, connected: Boolean($('socTh').value) },
+            tiktok: { handle: $('socTt').value, connected: Boolean($('socTt').value) },
+            x: { handle: $('socX').value, connected: Boolean($('socX').value) },
+            youtube: { handle: $('socYt').value, connected: Boolean($('socYt').value) }
+          }
+        })
+      });
+      showToast('Redes actualizadas');
+      loadOverview();
     };
 
     $('billingForm').onsubmit = async (e) => {
       e.preventDefault();
       const c = currentClient();
       if (!c) return;
-      try {
-        await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/billing`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            startDate: $('billStart').value,
-            dueDate: $('billDue').value,
-            amountDueUSD: Number($('billAmount').value),
-            paymentStatus: $('billStatus').value,
-            paymentMethod: $('billMethod').value,
-            contractedSummary: $('billSummary').value
-          })
-        });
-        showToast('Facturación y contrato actualizados');
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/billing`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          startDate: $('billStart').value, dueDate: $('billDue').value,
+          amountDueUSD: Number($('billAmount').value), paymentStatus: $('billStatus').value,
+          contractedSummary: $('billSummary').value
+        })
+      });
+      showToast('Facturación actualizada');
+      loadOverview();
+    };
+
+    $('notifsBtn').onclick = () => {
+      $('notifsList').innerHTML = (overviewData.notifications || []).map(n => `
+        <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,.03); font-size:12.5px;">
+          <b>${n.clientName || 'Portal'}</b> · ${n.message}
+        </div>`).join('') || 'Sin notificaciones.';
+      $('notifsDialog').showModal();
     };
 
     $('newClientBtn').onclick = () => $('newClientDialog').showModal();
     $('newClientForm').onsubmit = async (e) => {
       e.preventDefault();
-      try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            businessName: $('ncBiz').value,
-            name: $('ncName').value,
-            email: $('ncEmail').value,
-            igHandle: $('ncIg').value,
-            niche: $('ncNiche').value
-          })
-        }).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
-        selectedClientId = res.client.id;
-        $('newClientDialog').close();
-        showToast(`Cliente ${res.client.businessName} creado`);
-        loadOverview();
-      } catch (err) {
-        showToast(explainFetchError(err));
-      }
+      const res = await fetch(`${bridge()}/api/agency/admin/clients`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ businessName: $('ncBiz').value, name: $('ncName').value, email: $('ncEmail').value, igHandle: $('ncIg').value, niche: $('ncNiche').value })
+      }).then(r => r.json());
+      if (res.success) { $('newClientDialog').close(); showToast('Cliente creado'); loadOverview(); enterClientSpace(res.client.id); }
     };
 
-    function renderGrowthAudit() {
-      const c = currentClient();
-      const box = $('advisorAuditResult');
-      if (!box || !c) return;
-      const a = c.growthAudit;
-      if (!a) {
-        box.innerHTML = '<div style="color:var(--text-muted); font-size:13px;">Todavía no se realizó un escaneo de esta cuenta. Presioná <b>"🔍 Escanear Cuenta Ahora"</b> para generar recomendaciones de Nombre, Bio/Descripción y Hoja de Ruta de Crecimiento.</div>';
-        return;
-      }
-      box.innerHTML = `
-        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px;">
-          <div class="pay-box active"><small style="color:var(--text-muted);">Score de Salud</small><strong class="tabular" style="display:block; font-size:1.5rem; color:var(--gold-light);">${a.score}/100</strong></div>
-          <div class="pay-box"><small style="color:var(--text-muted);">Cambio de Nombre</small><strong style="display:block; font-size:13px;">${a.needsNameChange ? '⚠️ Recomendado optimizar' : '✅ Nombre sólido'}</strong></div>
-          <div class="pay-box"><small style="color:var(--text-muted);">Último escaneo</small><strong style="display:block; font-size:12.5px;">${new Date(a.scannedAt).toLocaleString()}</strong></div>
-        </div>
-        <div class="two-col">
-          <div class="pay-box">
-            <strong style="display:block; margin-bottom:6px;">🏷️ Recomendación de Nombre / @Usuario</strong>
-            <p style="margin:0 0 8px; font-size:12px; color:var(--text-muted);">${a.nameReason}</p>
-            <ul style="margin:0; padding-left:18px; font-size:12.5px; color:var(--gold-light);">
-              ${(a.nameRecommendations || []).map(r => `<li>${r}</li>`).join('')}
-            </ul>
-          </div>
-          <div class="pay-box">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-              <strong>📝 Descripción / Bio Recomendada</strong>
-              <button type="button" class="copy-chip" onclick="navigator.clipboard.writeText(${JSON.stringify(a.recommendedBio)});showToast('Bio copiada')">Copiar Bio 📋</button>
-            </div>
-            <pre style="margin:0; white-space:pre-wrap; font-family:inherit; font-size:12.5px; color:var(--text-soft); background:rgba(0,0,0,.3); padding:10px; border-radius:10px;">${a.recommendedBio}</pre>
-            <small style="display:block; margin-top:6px; color:var(--text-muted);">Bio actual detectada: ${a.currentBio}</small>
-          </div>
-        </div>
-        <div class="pay-box">
-          <strong style="display:block; margin-bottom:6px;">🚀 Hoja de Ruta para Crecer & Cuellos de Botella</strong>
-          <ul style="margin:0 0 8px; padding-left:18px; font-size:12.5px; color:var(--text-soft);">
-            ${(a.growthRoadmap || []).map(s => `<li>${s}</li>`).join('')}
-          </ul>
-          ${(a.bottlenecks || []).length ? `<div style="font-size:12px; color:var(--rose);"><b>Puntos a corregir:</b> ${a.bottlenecks.join(' · ')}</div>` : ''}
-        </div>`;
-    }
-
-    const _origRenderSelectedClient = renderSelectedClient;
-    renderSelectedClient = function() {
-      _origRenderSelectedClient();
-      renderGrowthAudit();
-    };
-
-    $('runAccountAuditBtn').onclick = async () => {
-      const c = currentClient();
-      if (!c) return;
-      $('runAccountAuditBtn').disabled = true;
-      $('runAccountAuditBtn').textContent = '⏳ Escaneando...';
-      try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/account-audit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ liveScrape: true })
-        }).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
-        c.growthAudit = res.audit;
-        renderGrowthAudit();
-        showToast(`🧠 Escaneo completado · Score ${res.audit.score}/100`);
-      } catch (err) {
-        showToast(explainFetchError(err));
-      } finally {
-        $('runAccountAuditBtn').disabled = false;
-        $('runAccountAuditBtn').textContent = '🔍 Escanear Cuenta Ahora';
-      }
-    };
+    $('saveBridgeBtn').onclick = () => { localStorage.setItem('karen_bridge_url', bridge()); loadOverview(); };
+    $('refreshBtn').onclick = loadOverview;
+    $('clientSearch').oninput = renderWalletAndPortfolio;
 
     loadOverview();
   </script>

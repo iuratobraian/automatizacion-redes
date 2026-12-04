@@ -716,6 +716,17 @@ app.use('/api/agency/sync', (req, res, next) => {
 
 app.get('/api/agency/admin/overview', async (req, res) => {
   const db = await readDB();
+  let totalCollectedUSD = 0;
+  let pendingCollectionUSD = 0;
+  const recentPayments = [];
+  const upcomingDueDates = [];
+  for (const c of db.clients || []) {
+    const amt = Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
+    if (c.billing?.paymentStatus === 'paid') totalCollectedUSD += amt;
+    else pendingCollectionUSD += amt;
+    if (c.billing?.dueDate) upcomingDueDates.push({ clientId: c.id, businessName: c.businessName, dueDate: c.billing.dueDate, amountUSD: amt, paymentStatus: c.billing.paymentStatus || 'pending' });
+    for (const p of c.billing?.payments || []) recentPayments.push({ clientId: c.id, businessName: c.businessName, ...p });
+  }
   res.json({
     success: true,
     clients: db.clients.map(client => {
@@ -728,7 +739,86 @@ app.get('/api/agency/admin/overview', async (req, res) => {
     }),
     notifications: db.notifications,
     unreadCount: db.notifications.filter(n => !n.read).length,
+    walletSummary: {
+      totalCollectedUSD,
+      pendingCollectionUSD,
+      totalMRR: (db.clients || []).reduce((s, c) => s + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0),
+      recentPayments: recentPayments.slice(0, 8),
+      upcomingDueDates: upcomingDueDates.slice(0, 8)
+    },
+    adminNotes: db.adminNotes || '',
     bots: {}
+  });
+});
+
+app.put('/api/agency/admin/notes', async (req, res) => {
+  const db = await readDB();
+  db.adminNotes = String(req.body?.notes || '').slice(0, 5000);
+  await saveDB(db);
+  res.json({ success: true, adminNotes: db.adminNotes });
+});
+
+app.post('/api/agency/client/objectives', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const { title, target, unit } = req.body || {};
+  if (!title) return res.status(400).json({ success: false, error: 'Describí tu objetivo.' });
+  client.objectives = client.objectives || [];
+  const obj = { id: generateId('obj'), title: String(title).trim().slice(0, 120), target: Math.max(1, Number(target) || 100), current: 0, unit: String(unit || '%').slice(0, 20), status: 'on_track', createdBy: 'client', createdAt: new Date().toISOString() };
+  client.objectives.push(obj);
+  await saveDB(db);
+  res.json({ success: true, objective: obj });
+});
+
+app.post('/api/agency/client/extra-checkout', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const { serviceId, paymentMethod, reference, network, notes } = req.body || {};
+  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === serviceId);
+  if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+  if (!reference) return res.status(400).json({ success: false, error: 'Comprobante o TxHash requerido.' });
+  const now = new Date().toISOString();
+  const item = { id: generateId('srvreq'), serviceId: srv.id, title: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time', paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer', network: network || 'ERC20', reference: String(reference).trim(), notes: String(notes || '').slice(0, 300), status: 'paid_in_progress', requestedAt: now };
+  client.extras = client.extras || [];
+  client.extras.unshift(item);
+  client.billing = client.billing || {};
+  client.billing.payments = client.billing.payments || [];
+  client.billing.payments.unshift({ id: generateId('pay'), method: item.paymentMethod, network: item.network, amountUSD: srv.priceUSD, reference: item.reference, notes: `Extra: ${srv.title}`, status: 'pending_verification', createdAt: now });
+  await saveDB(db);
+  res.json({ success: true, item, confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.` });
+});
+
+app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const { format = 'feed', notes = '' } = req.body || {};
+  const biz = client.businessName || 'nuestra marca';
+  res.json({
+    success: true,
+    analysis: {
+      visualSummary: notes ? `Pieza visual: ${notes}` : `Imagen de ${biz} (${client.niche || 'marca'})`,
+      title: `${format.toUpperCase()}: ${biz}`,
+      caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Constancia y dirección estratégica para crecer todos los días.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
+      ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
+      engine: 'Cloud CMO Fallback'
+    }
+  });
+});
+
+app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const biz = client.businessName || 'la marca';
+  res.json({
+    success: true,
+    answer: `Recomendación para ${biz} (${client.niche || 'marca'}):\n1. Gancho claro enfocado en el problema real del cliente.\n2. Desarrollo directo con prueba visual.\n3. CTA específico a DM ("Escribinos INFO para coordinar").`,
+    engine: 'Cloud Playbook'
   });
 });
 
