@@ -65,10 +65,16 @@ export async function scrapeInstagramAccount({ handle, profileDir, maxPosts = 18
       return textMatch ? countFromLabel(textMatch[1]) : null;
     };
     const title = await page.title().catch(() => '');
-    const profileName = headerText.split('\n').map(x => x.trim()).find(x => x && x.toLowerCase() !== username.toLowerCase()) || null;
+    const headerLines = headerText.split('\n').map(x => x.trim()).filter(Boolean);
+    const profileName = headerLines.find(x => x.toLowerCase() !== username.toLowerCase() && !/^(seguir|follow|mensaje|message|publicaciones|posts|seguidores|followers|seguidos|following)$/i.test(x)) || null;
+    const bio = headerLines
+      .filter(l => l !== username && l !== profileName && !/^\d[\d.,\s]*(mil|m|k)?\s*(publicaciones|posts|seguidores|followers|seguidos|following)$/i.test(l) && !/^(seguir|follow|siguiendo|following|mensaje|message|editar perfil|edit profile)$/i.test(l))
+      .slice(0, 6)
+      .join(' · ') || null;
     return {
       handle: username,
       profileName,
+      bio,
       followers: extractStat('followers|seguidores'),
       following: extractStat('following|seguidos'),
       postsTotal: extractStat('posts|publicaciones'),

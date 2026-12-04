@@ -216,6 +216,14 @@
             <button type="submit" class="btn btn-gold">Informar Pago</button>
           </form>
         </section>
+
+        <!-- 5. POTENCIÁ TU NEGOCIO: TIENDA ONLINE (TIENDACLOUD) / LANDING PAGE / ADS -->
+        <section class="glass-card gold-accent">
+          <span class="badge badge-gold">POTENCIÁ TUS VENTAS · PAGO POR ÚNICA VEZ</span>
+          <h2 class="font-serif" style="margin:8px 0 4px; font-size:1.35rem;">¿Querés multiplicar tus conversiones?</h2>
+          <p id="upsellSubtitle" style="margin:0 0 14px; font-size:12.5px; color:var(--text-muted);">Sumá tu propia web o campañas de pauta paga integradas directamente con tu Instagram.</p>
+          <div id="clientUpsellGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;"></div>
+        </section>
       </div>
 
       <!-- MOCKUP DE INSTAGRAM EN VIVO -->
@@ -552,6 +560,61 @@
         $('importDriveBtn').disabled = false;
         $('importDriveBtn').textContent = 'Traer de Drive →';
       }
+    };
+
+    async function renderClientUpsells() {
+      const grid = $('clientUpsellGrid');
+      if (!grid || !clientData) return;
+      try {
+        const res = await fetch('/api/agency/one-time-services').then(r => r.json());
+        if (!res.success) return;
+        const text = `${clientData.niche || ''} ${clientData.businessName || ''}`.toLowerCase();
+        const isSales = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/.test(text);
+        $('upsellSubtitle').textContent = isSales
+          ? 'Detectamos que tu marca tiene perfil comercial/ventas: te recomendamos lanzar tu Tienda Online en TiendaCloud para vender 24/7.'
+          : 'Conectá una Landing Page de alta conversión a tu Instagram y multiplicá tus consultas con Meta & Google Ads.';
+
+        const requestedIds = new Set((clientData.extras || []).map(e => e.serviceId));
+        grid.innerHTML = (res.services || []).map(s => {
+          const isRecommended = (isSales && s.id === 'srv_tiendacloud') || (!isSales && s.id === 'srv_landingpage');
+          const already = requestedIds.has(s.id);
+          return `
+            <article class="pay-box ${isRecommended ? 'active' : ''}" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
+              <div>
+                <div style="display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;">
+                  <span class="badge ${isRecommended ? 'badge-gold' : 'badge-feed'}">${isRecommended ? '⭐ RECOMENDADO' : s.badge}</span>
+                </div>
+                <strong style="display:block; margin:8px 0 4px; font-size:13.5px;">${s.title}</strong>
+                <p style="margin:0; font-size:12px; color:var(--text-muted);">${s.description}</p>
+              </div>
+              <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid var(--border-subtle);">
+                <strong class="tabular" style="color:var(--gold-light);">US$ ${s.priceUSD} <small style="font-weight:400; color:var(--text-muted);">único</small></strong>
+                <button type="button" class="btn ${already ? 'btn-outline' : 'btn-gold'} btn-sm" ${already ? 'disabled' : ''} onclick="requestOneTimeService('${s.id}')">${already ? '✓ Solicitado' : 'Solicitar →'}</button>
+              </div>
+            </article>`;
+        }).join('');
+      } catch {}
+    }
+
+    window.requestOneTimeService = async (serviceId) => {
+      try {
+        const res = await fetch('/api/agency/client/one-time-service', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ serviceId })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        showToast(`✅ Solicitud enviada: ${res.item.title}`);
+        loadMe();
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    const _origRenderDashboard = renderDashboard;
+    renderDashboard = function() {
+      _origRenderDashboard();
+      renderClientUpsells();
     };
 
     loadMe();

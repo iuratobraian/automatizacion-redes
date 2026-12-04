@@ -144,6 +144,16 @@
       </div>
     </section>
 
+    <!-- SOLUCIONES WEB & PAUTA PAGA (PAGO POR ÚNICA VEZ) -->
+    <section id="web-ads" style="padding: 10px 0 46px;">
+      <div class="section-head">
+        <span class="badge badge-gold">TIENDACLOUD · LANDING PAGES · META & GOOGLE ADS</span>
+        <h2 class="font-serif">Sitios Web, Tiendas Online & Tráfico Pago (Pago por Única Vez)</h2>
+        <p>¿Necesitás tu propia tienda online o una página de aterrizaje conectada a campañas de Meta y Google Ads? Lo desarrollamos llave en mano con pago único.</p>
+      </div>
+      <div id="oneTimeServicesGrid" class="bento-grid"></div>
+    </section>
+
     <!-- COTIZADOR + PASARELA DE PAGO -->
     <section id="cotizador" style="padding: 10px 0 60px;">
       <div class="section-head">
@@ -377,6 +387,93 @@
 
     loadGateway();
     recalculate();
+
+    let oneTimeServices = [];
+    let selectedOneTimeId = '';
+
+    async function loadOneTimeServices() {
+      try {
+        const res = await fetch('/api/agency/one-time-services').then(r => r.json());
+        if (res.success) oneTimeServices = res.services || [];
+      } catch {}
+      const grid = $('oneTimeServicesGrid');
+      if (!grid) return;
+      grid.innerHTML = oneTimeServices.map(s => `
+        <article class="bento-card" style="display:flex; flex-direction:column; justify-content:space-between; gap:14px;">
+          <div>
+            <span class="badge ${s.category === 'ecommerce' ? 'badge-gold' : s.category === 'ads' ? 'badge-magenta' : 'badge-feed'}">${s.badge}</span>
+            <h3 style="margin:12px 0 8px;">${s.title}</h3>
+            <p style="color:var(--text-muted); font-size:13.5px; margin:0;">${s.description}</p>
+          </div>
+          <div style="border-top:1px solid var(--border-subtle); padding-top:14px; display:flex; justify-content:space-between; align-items:center; gap:10px;">
+            <div>
+              <strong class="font-serif tabular" style="font-size:1.55rem; color:var(--gold-light);">US$ ${s.priceUSD}</strong>
+              <span style="display:block; font-size:11px; color:var(--text-muted);">Pago único · Entrega ${s.deliveryDays}</span>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('${s.id}')">Contratar →</button>
+          </div>
+        </article>`).join('');
+    }
+
+    window.openOneTimeOrder = (id) => {
+      selectedOneTimeId = id;
+      const s = oneTimeServices.find(x => x.id === id);
+      if (!s) return;
+      $('otTitle').textContent = s.title;
+      $('otPrice').textContent = `US$ ${s.priceUSD} (Pago por única vez)`;
+      $('otOrderResult').classList.add('hidden');
+      $('oneTimeDialog').showModal();
+    };
+
+    window.submitOneTimeOrder = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch('/api/agency/one-time-orders', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            serviceId: selectedOneTimeId,
+            name: $('otName').value.trim(),
+            businessName: $('otBiz').value.trim(),
+            email: $('otEmail').value.trim(),
+            igHandle: $('otIg').value.trim(),
+            paymentMethod: $('otMethod').value,
+            notes: $('otNotes').value.trim()
+          })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        const box = $('otOrderResult');
+        box.classList.remove('hidden');
+        box.innerHTML = `✅ Pedido registrado (#${res.order.id}). Nuestro equipo ya recibió tu solicitud y te contactará a <b>${res.order.email}</b> para iniciar el desarrollo.`;
+        showToast('¡Pedido enviado correctamente!');
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    loadOneTimeServices();
   </script>
+
+  <dialog id="oneTimeDialog" class="premium-dialog" style="max-width:480px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+    <span class="badge badge-gold">PAGO POR ÚNICA VEZ</span>
+    <h2 id="otTitle" class="font-serif" style="margin:8px 0 4px;">Servicio</h2>
+    <div id="otPrice" style="color:var(--gold-light); font-weight:700; margin-bottom:14px;"></div>
+    <form onsubmit="submitOneTimeOrder(event)" style="display:flex; flex-direction:column; gap:10px;">
+      <input id="otName" required placeholder="Tu Nombre" />
+      <input id="otBiz" required placeholder="Nombre de tu Marca / Negocio" />
+      <input id="otEmail" type="email" required placeholder="Email de contacto" />
+      <input id="otIg" placeholder="Instagram (@tu.marca)" />
+      <select id="otMethod">
+        <option value="transfer">🏦 Transferencia Bancaria (CBU / Alias)</option>
+        <option value="usdt">₮ Cripto USDT (ERC-20 / TRC-20 / BEP-20)</option>
+      </select>
+      <textarea id="otNotes" rows="2" placeholder="Contanos brevemente qué querés vender o lograr..."></textarea>
+      <div id="otOrderResult" class="hidden" style="padding:10px; border-radius:10px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
+      <div style="display:flex; gap:10px; margin-top:4px;">
+        <button type="button" onclick="document.getElementById('oneTimeDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Confirmar Pedido →</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

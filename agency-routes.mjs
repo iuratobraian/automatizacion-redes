@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
+  ONE_TIME_SERVICES_CATALOG,
   PAYMENT_GATEWAY_CONFIG,
   CLIENT_UPLOADS_DIR,
   BROWSER_PROFILES_DIR,
@@ -21,6 +22,7 @@ import {
   saveClientUploadFile,
   saveRawClientUploadFile,
   generateAiDmReply,
+  generateAccountGrowthAudit,
   uploadBase64ToCloudinary
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
@@ -552,6 +554,106 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
     saveAgencyDB(db);
     res.json({ success: true, payment });
+  });
+
+  // ── 2E. SERVICIOS WEB & PAUTA (TIENDACLOUD, LANDING PAGE, META/GOOGLE ADS) ─
+  app.get('/api/agency/one-time-services', (req, res) => {
+    res.json({ success: true, services: ONE_TIME_SERVICES_CATALOG });
+  });
+
+  app.post('/api/agency/one-time-orders', (req, res) => {
+    const { serviceId, name, businessName, email, igHandle, paymentMethod, notes } = req.body || {};
+    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+    if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
+
+    const db = readAgencyDB();
+    const order = {
+      id: `ord_${Date.now().toString(36)}`,
+      serviceId: srv.id,
+      serviceTitle: srv.title,
+      priceUSD: srv.priceUSD,
+      billingType: 'one_time',
+      name: String(name || businessName).trim(),
+      businessName: String(businessName).trim(),
+      email: String(email).trim().toLowerCase(),
+      igHandle: String(igHandle || '').replace(/^@/, '').trim(),
+      paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
+      notes: String(notes || '').slice(0, 500),
+      status: 'pending_payment',
+      createdAt: new Date().toISOString()
+    };
+    db.quotes = db.quotes || [];
+    db.quotes.unshift(order);
+    addAdminNotification(db, {
+      clientId: null,
+      clientName: order.businessName,
+      type: 'one_time_order',
+      message: `🛒 Nuevo pedido pago único: ${srv.title} (US$ ${srv.priceUSD}) — ${order.businessName} (${order.email})`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, order, service: srv });
+  });
+
+  app.post('/api/agency/client/one-time-service', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const { serviceId, notes } = req.body || {};
+    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+
+    client.extras = client.extras || [];
+    const item = {
+      id: `srvreq_${Date.now().toString(36)}`,
+      serviceId: srv.id,
+      title: srv.title,
+      priceUSD: srv.priceUSD,
+      billingType: 'one_time',
+      notes: String(notes || '').slice(0, 300),
+      status: 'requested',
+      requestedAt: new Date().toISOString()
+    };
+    client.extras.unshift(item);
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'client_upsell',
+      message: `🚀 ${client.businessName} (@${client.igHandle}) solicitó: ${srv.title} (US$ ${srv.priceUSD} pago único).`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, item });
+  });
+
+  // ── 2F. ASESOR DE CRECIMIENTO & ESCANEO DE CUENTA ──────────────────────
+  app.post('/api/agency/admin/clients/:id/account-audit', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    // Si el admin pide escanear en vivo y no hay navegador abierto, intentar scrape rápido
+    if (req.body?.liveScrape && client.igHandle && !activeBrowsers.has(client.id)) {
+      try {
+        const profileDir = client.browserProfileDir || path.join(BROWSER_PROFILES_DIR, client.id);
+        if (fs.existsSync(profileDir)) {
+          const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir });
+          if (snapshot) {
+            client.instagramSnapshot = snapshot;
+            if (Number.isFinite(snapshot.followers)) client.metrics.followers = snapshot.followers;
+          }
+        }
+      } catch (e) {
+        console.warn('[ACCOUNT-AUDIT] Live scrape fallback:', e.message);
+      }
+    }
+
+    const audit = generateAccountGrowthAudit(client);
+    client.growthAudit = audit;
+    saveAgencyDB(db);
+    res.json({ success: true, audit });
   });
 
   // ── 3. ADMIN PANEL: MULTI-CLIENT, NOTIFICATIONS & BOT ORCHESTRATION ────

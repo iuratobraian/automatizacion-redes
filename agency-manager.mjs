@@ -87,6 +87,40 @@ export const EXTRAS_CATALOG = [
   }
 ];
 
+// Catálogo de Servicios Web & Tráfico (Pago por Única Vez / Setup)
+export const ONE_TIME_SERVICES_CATALOG = [
+  {
+    id: 'srv_tiendacloud',
+    category: 'ecommerce',
+    billingType: 'one_time',
+    title: 'Tienda Online Personalizada (TiendaCloud)',
+    badge: 'PAGO ÚNICO · TIENDACLOUD',
+    description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago, diseño premium y dominio conectado.',
+    priceUSD: 240,
+    deliveryDays: '7 a 10 días'
+  },
+  {
+    id: 'srv_landingpage',
+    category: 'web',
+    billingType: 'one_time',
+    title: 'Landing Page Personalizada de Alta Conversión',
+    badge: 'PAGO ÚNICO · CONVERSIÓN',
+    description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel de medición para captar leads y turnos todos los días.',
+    priceUSD: 150,
+    deliveryDays: '4 a 6 días'
+  },
+  {
+    id: 'srv_meta_google_ads',
+    category: 'ads',
+    billingType: 'one_time',
+    title: 'Configuración & Lanzamiento Meta Ads + Google Ads',
+    badge: 'PAUTA PAGA · TRÁFICO',
+    description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search, segmentación por intención de compra y seguimiento de conversiones.',
+    priceUSD: 130,
+    deliveryDays: '3 a 5 días'
+  }
+];
+
 // Precios competitivos reales de mercado (base USD, con conversión referencial ARS / BRL)
 export const PRICING_CONFIG = {
   currencies: {
@@ -724,4 +758,88 @@ export function generateAiDmReply(client, incomingMessage, senderUsername = '') 
   }
   return `¡Hola ${nameHint}! 💖 Gracias por contactarte con ${biz}. Contanos qué estás buscando y te asesoramos personalmente al instante.`;
 }
+
+export function generateAccountGrowthAudit(client) {
+  const snap = client?.instagramSnapshot || {};
+  const handle = String(client?.igHandle || snap.handle || '').replace(/^@/, '').trim();
+  const biz = client?.businessName || 'Tu Marca';
+  const niche = client?.niche || 'Servicios Profesionales';
+  const currentName = snap.profileName || biz;
+  const currentBio = snap.bio || '';
+  const followers = Number(snap.followers ?? client?.metrics?.followers ?? 0);
+  const following = Number(snap.following ?? 0);
+  const postsTotal = Number(snap.postsTotal ?? client?.metrics?.postsPublished ?? 0);
+  const engagement = Number(client?.metrics?.engagementRate ?? 0);
+
+  // 1. Evaluación de Nombre / @handle
+  const dotCount = (handle.match(/[._]/g) || []).length;
+  const hasNumbers = /\d{2,}/.test(handle);
+  const nameHasNicheKeyword = currentName.toLowerCase().includes(niche.split(' ')[0].toLowerCase()) || currentName.includes('|') || currentName.includes('·');
+  const needsNameChange = dotCount >= 2 || hasNumbers || !nameHasNicheKeyword;
+
+  const cleanSlug = biz.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '').slice(0, 16);
+  const nicheKey = niche.split(/[&,]/)[0].trim();
+
+  const nameRecommendations = [
+    `${biz} | ${nicheKey}`,
+    `${biz} · Especialistas en ${nicheKey}`,
+    hasNumbers || dotCount >= 2 ? `Sugerencia @handle: @${cleanSlug}.ok o @${cleanSlug}oficial` : `Mantener @${handle} y optimizar el Nombre visible con "${biz} | ${nicheKey}"`
+  ];
+
+  // 2. Evaluación de Descripción / Bio
+  const bioIssues = [];
+  if (!currentBio || currentBio.length < 25) bioIssues.push('Falta una biografía clara visible en el escaneo o es demasiado breve.');
+  if (!/dm|mensaje|turnos|link|wa\.me|whatsapp|tienda|compr/i.test(currentBio)) bioIssues.push('No tiene un Llamado a la Acción (CTA) claro hacia DM o Link.');
+  if (!/env[ií]o|argentina|brasil|caba|palermo|online|100%|años|especial/i.test(currentBio)) bioIssues.push('Falta diferenciador geográfico o propuesta de valor específica.');
+
+  const isSalesNiche = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/i.test(`${niche} ${biz}`);
+  const recommendedBio = isSalesNiche
+    ? `✨ ${nicheKey} con identidad propia\n🚀 Calidad premium · Atención personalizada\n🛒 Comprá online 24/7 o consultanos por stock\n👇 Pedí catálogo / asesoría por DM o en el link`
+    : `✨ Ayudamos a lograr resultados reales en ${nicheKey}\n🎯 Método probado + acompañamiento profesional\n📍 Atención presencial y online\n👇 Escribinos "INFO" por DM o reservá tu lugar abajo`;
+
+  // 3. Score de Salud & Diagnóstico de Crecimiento
+  let score = 52;
+  if (followers >= 1000) score += 10;
+  if (followers >= 10000) score += 8;
+  if (engagement >= 3) score += 10;
+  if (postsTotal >= 12) score += 8;
+  if (client?.igConnected) score += 7;
+  if (!needsNameChange) score += 5;
+  score = Math.min(98, score);
+
+  const bottlenecks = [];
+  if (!client?.igConnected) bottlenecks.push('La sesión de Instagram aún no está conectada en el perfil de navegador local.');
+  if (following > followers && followers > 0) bottlenecks.push(`Relación seguidos/seguidores desbalanceada (${following} seguidos vs ${followers} seguidores): conviene priorizar contenido de descubrimiento (Reels).`);
+  if (postsTotal < 15) bottlenecks.push('Bajo volumen histórico de piezas publicadas: aumentar cadencia a 4 Reels + 3 Feed semanales.');
+  if (bioIssues.length) bottlenecks.push(...bioIssues);
+
+  const growthRoadmap = [
+    `1. Optimización de Perfil: ${needsNameChange ? 'Actualizar Nombre visible con palabra clave del rubro + aplicar la Bio recomendada.' : 'Aplicar CTA directo a DM en la Bio.'}`,
+    `2. Motor de Alcance (Reels): Publicar 3-4 Reels/semana con gancho en los primeros 2 segundos y palabra clave en DM.`,
+    `3. Captura & Conversión: ${isSalesNiche ? 'Implementar Tienda Online en TiendaCloud + catálogo conectado al link de la bio.' : 'Conectar una Landing Page personalizada para convertir visitas del perfil en turnos/leads.'}`,
+    `4. Aceleración Paga: Activar Meta Ads (tráfico a DM / Landing) + Google Ads de búsqueda local para multiplicar consultas.`
+  ];
+
+  return {
+    scannedAt: new Date().toISOString(),
+    score,
+    handle,
+    currentName,
+    currentBio: currentBio || '(Sin bio detectada — ejecutá "Recolectar Datos de IG" con sesión activa para leerla en vivo)',
+    followers,
+    following,
+    postsTotal,
+    needsNameChange,
+    nameReason: needsNameChange
+      ? 'El nombre visible o @usuario no incluye palabra clave buscable del rubro o contiene separadores/números que restan claridad.'
+      : 'El @usuario es limpio; solo conviene reforzar el Nombre visible con tu palabra clave principal.',
+    nameRecommendations,
+    bioIssues,
+    recommendedBio,
+    bottlenecks,
+    growthRoadmap,
+    recommendedUpsell: isSalesNiche ? 'srv_tiendacloud' : 'srv_landingpage'
+  };
+}
+
 

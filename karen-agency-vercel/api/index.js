@@ -815,6 +815,77 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   res.json({ success: true, post });
 });
 
+const VERCEL_ONE_TIME_SERVICES = [
+  { id: 'srv_tiendacloud', category: 'ecommerce', billingType: 'one_time', title: 'Tienda Online Personalizada (TiendaCloud)', badge: 'PAGO ÚNICO · TIENDACLOUD', description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago y dominio.', priceUSD: 240, deliveryDays: '7 a 10 días' },
+  { id: 'srv_landingpage', category: 'web', billingType: 'one_time', title: 'Landing Page Personalizada de Alta Conversión', badge: 'PAGO ÚNICO · CONVERSIÓN', description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel para captar leads y turnos.', priceUSD: 150, deliveryDays: '4 a 6 días' },
+  { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' }
+];
+
+app.get('/api/agency/one-time-services', (req, res) => {
+  res.json({ success: true, services: VERCEL_ONE_TIME_SERVICES });
+});
+
+app.post('/api/agency/one-time-orders', async (req, res) => {
+  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes } = req.body || {};
+  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === serviceId);
+  if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+  if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
+  const db = await readDB();
+  const order = {
+    id: generateId('ord'), serviceId: srv.id, serviceTitle: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time',
+    name: String(name || businessName).trim(), businessName: String(businessName).trim(), email: String(email).trim().toLowerCase(),
+    igHandle: String(igHandle || '').replace(/^@/, '').trim(), paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
+    notes: String(notes || '').slice(0, 500), status: 'pending_payment', createdAt: new Date().toISOString()
+  };
+  db.quotes = db.quotes || [];
+  db.quotes.unshift(order);
+  await saveDB(db);
+  res.json({ success: true, order, service: srv });
+});
+
+app.post('/api/agency/client/one-time-service', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === req.body?.serviceId);
+  if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
+  client.extras = client.extras || [];
+  const item = { id: generateId('srvreq'), serviceId: srv.id, title: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time', notes: String(req.body?.notes || '').slice(0, 300), status: 'requested', requestedAt: new Date().toISOString() };
+  client.extras.unshift(item);
+  await saveDB(db);
+  res.json({ success: true, item });
+});
+
+app.post('/api/agency/admin/clients/:id/account-audit', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const niche = client.niche || 'Servicios';
+  const biz = client.businessName || 'Tu Marca';
+  const handle = String(client.igHandle || '').replace(/^@/, '');
+  const isSales = /tienda|venta|ropa|moda|est[eé]tica|cosmet|ecom|producto|fit|shop/i.test(`${niche} ${biz}`);
+  const audit = {
+    scannedAt: new Date().toISOString(),
+    score: client.igConnected ? 74 : 62,
+    handle,
+    currentName: client.instagramSnapshot?.profileName || biz,
+    currentBio: client.instagramSnapshot?.bio || '(Conectá el puente local para leer la bio en vivo)',
+    needsNameChange: !/\|/.test(client.instagramSnapshot?.profileName || ''),
+    nameReason: 'Conviene reforzar el Nombre visible con tu palabra clave principal del rubro.',
+    nameRecommendations: [`${biz} | ${niche}`, `${biz} · ${niche}`],
+    recommendedBio: isSales
+      ? `✨ ${niche} con identidad propia\n🛒 Comprá online 24/7 o consultanos\n👇 Pedí catálogo por DM o en el link`
+      : `✨ Resultados reales en ${niche}\n📍 Atención presencial y online\n👇 Escribinos "INFO" por DM`,
+    bottlenecks: ['Conectá el puente local para auditoría en vivo de seguidores y bio.'],
+    growthRoadmap: ['1. Optimizar Nombre y Bio con CTA a DM', '2. Publicar 3-4 Reels/semana', isSales ? '3. Lanzar Tienda Online en TiendaCloud' : '3. Conectar Landing Page + Meta/Google Ads'],
+    recommendedUpsell: isSales ? 'srv_tiendacloud' : 'srv_landingpage'
+  };
+  client.growthAudit = audit;
+  await saveDB(db);
+  res.json({ success: true, audit });
+});
+
 app.get('/api/agency/payment-gateway', (req, res) => {
   res.json({
     success: true,
