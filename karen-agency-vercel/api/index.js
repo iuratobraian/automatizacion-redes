@@ -1,0 +1,825 @@
+import express from 'express';
+import cors from 'cors';
+import fs from 'fs';
+import path from 'path';
+import crypto from 'crypto';
+
+const app = express();
+app.use(cors());
+app.use(express.json({ limit: '25mb' }));
+
+const DB_FILE = '/tmp/karen-agency-db.json';
+const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
+const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
+
+export const EXTRAS_CATALOG = [
+  {
+    id: 'extra_reels_4',
+    title: 'Pack +4 Reels Editados',
+    titlePt: 'Pacote +4 Reels Editados',
+    titleEn: 'Pack +4 Edited Reels',
+    description: 'Guión, edición dinámica, subtítulos y portada personalizada.',
+    priceUSD: 52
+  },
+  {
+    id: 'extra_stories_pack',
+    title: 'Refuerzo +2 Historias Diarias',
+    titlePt: 'Reforço +2 Stories Diários',
+    titleEn: 'Boost +2 Daily Stories',
+    description: 'Mayor presencia diaria con encuestas, stickers y CTA a DM.',
+    priceUSD: 45
+  },
+  {
+    id: 'extra_ads_meta',
+    title: 'Configuración Meta Ads / Pauta',
+    titlePt: 'Gestão de Tráfego Meta Ads',
+    titleEn: 'Meta Ads Campaign Setup',
+    description: 'Segmentación en Argentina/Brasil para acelerar consultas.',
+    priceUSD: 90
+  },
+  {
+    id: 'extra_ai_shoot',
+    title: 'Estudio Visual IA (10 Creativos)',
+    titlePt: 'Estúdio Visual IA (10 Criativos)',
+    titleEn: 'AI Visual Studio (10 Assets)',
+    description: 'Sesión visual fotorrealista generada para tu marca sin cámara.',
+    priceUSD: 65
+  },
+  {
+    id: 'extra_growth_outreach',
+    title: 'Prospección & Alcance Orgánico',
+    titlePt: 'Prospecção & Alcance Orgânico',
+    titleEn: 'Organic Outreach & Growth',
+    description: 'Interacción diaria con cuentas afines para atraer seguidores reales.',
+    priceUSD: 60
+  }
+];
+
+async function uploadBase64ToCloudinary(base64Data, filename = 'asset.jpg') {
+  try {
+    const isVideo = /\.(mp4|mov|webm|m4v)$/i.test(filename) || String(base64Data).startsWith('data:video/');
+    const dataUri = String(base64Data).startsWith('data:')
+      ? base64Data
+      : `data:${isVideo ? 'video/mp4' : 'image/jpeg'};base64,${base64Data}`;
+
+    const fd = new FormData();
+    fd.append('file', dataUri);
+    fd.append('upload_preset', CLOUDINARY_UPLOAD_PRESET);
+    fd.append('folder', 'karen-studio');
+
+    const endpoint = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/${isVideo ? 'video' : 'image'}/upload`;
+    const res = await fetch(endpoint, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data?.secure_url) {
+      return { url: data.secure_url, provider: 'cloudinary' };
+    }
+  } catch {}
+  return null;
+}
+
+export const PRICING_CONFIG = {
+  currencies: {
+    USD: { symbol: 'US$', rate: 1 },
+    ARS: { symbol: 'ARS $', rate: 1180 },
+    BRL: { symbol: 'R$', rate: 5.75 }
+  },
+  baseManagementUSD: 95,
+  perFeedPostUSD: 7,
+  perReelUSD: 14,
+  perDailyStorySlotUSD: 25,
+  contentCreationMultiplier: {
+    client_raw: 0,
+    hybrid: 45,
+    full_studio: 110
+  },
+  addons: {
+    communityManagement: 65,
+    dmAutomation: 75,
+    growthOutreach: 60
+  },
+  extraPlatformUSD: 40
+};
+
+export function calculateQuotePrice(params = {}) {
+  const postsPerMonth = Math.max(4, Math.min(60, Number(params.postsPerMonth) || 12));
+  const reelsPerMonth = Math.max(0, Math.min(30, Number(params.reelsPerMonth) || 4));
+  const storiesPerDay = Math.max(0, Math.min(5, Number(params.storiesPerDay) || 2));
+  const contentCreation = PRICING_CONFIG.contentCreationMultiplier[params.contentCreation] !== undefined
+    ? params.contentCreation
+    : 'hybrid';
+  const platforms = Array.isArray(params.platforms) && params.platforms.length > 0
+    ? params.platforms
+    : ['instagram'];
+
+  const breakdown = {
+    baseManagement: PRICING_CONFIG.baseManagementUSD,
+    postsCost: postsPerMonth * PRICING_CONFIG.perFeedPostUSD,
+    reelsCost: reelsPerMonth * PRICING_CONFIG.perReelUSD,
+    storiesCost: storiesPerDay * PRICING_CONFIG.perDailyStorySlotUSD,
+    creationCost: PRICING_CONFIG.contentCreationMultiplier[contentCreation],
+    communityCost: params.communityManagement ? PRICING_CONFIG.addons.communityManagement : 0,
+    dmAutomationCost: params.dmAutomation ? PRICING_CONFIG.addons.dmAutomation : 0,
+    growthOutreachCost: params.growthOutreach ? PRICING_CONFIG.addons.growthOutreach : 0,
+    extraPlatformsCost: Math.max(0, platforms.length - 1) * PRICING_CONFIG.extraPlatformUSD
+  };
+
+  const totalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
+  return {
+    totalUSD,
+    totalARS: Math.round(totalUSD * PRICING_CONFIG.currencies.ARS.rate),
+    totalBRL: Math.round(totalUSD * PRICING_CONFIG.currencies.BRL.rate),
+    breakdown
+  };
+}
+
+function hashPassword(password) {
+  return crypto.createHash('sha256').update(String(password || 'karen2026')).digest('hex');
+}
+
+function generateId(prefix = 'id') {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`;
+}
+
+function createInitialSeed() {
+  const now = new Date().toISOString();
+  const c1Id = 'cli_palermo_ba';
+  const c2Id = 'cli_brisa_rj';
+  return {
+    clients: [
+      {
+        id: c1Id,
+        name: 'Lucía Fernández',
+        businessName: 'Estudio Palermo Aesthetics',
+        email: 'lucia@estudiopalermo.com.ar',
+        passwordHash: hashPassword('cliente123'),
+        token: 'tok_palermo_demo',
+        country: 'AR',
+        language: 'es',
+        igHandle: 'estudio.palermo.ba',
+        igConnected: true,
+        browserProfileDir: `.agent/browser-profiles/${c1Id}`,
+        sessionFile: 'instagram_auth_estudio.palermo.ba.json',
+        brandTone: 'Elegante, cercano, femenino y profesional',
+        targetAudience: 'Mujeres 25-45 años en CABA y GBA interesadas en estética facial',
+        niche: 'Estética & Bienestar',
+        accessNotes: 'Cuenta principal verificada. Priorizar turnos por DM.',
+        status: 'active',
+        createdAt: now,
+        plan: {
+          postsPerMonth: 16,
+          reelsPerMonth: 8,
+          storiesPerDay: 2,
+          contentCreation: 'hybrid',
+          communityManagement: true,
+          dmAutomation: true,
+          growthOutreach: false,
+          platforms: ['instagram', 'threads'],
+          monthlyPriceUSD: 549,
+          currency: 'ARS',
+          acceptedAt: now
+        },
+        objectives: [
+          { id: 'obj_1', title: 'Publicaciones mensuales (Feed + Reels)', target: 24, current: 14, unit: 'posts', status: 'on_track' },
+          { id: 'obj_2', title: 'Consultas de turnos por DM', target: 60, current: 43, unit: 'DMs', status: 'on_track' },
+          { id: 'obj_3', title: 'Crecimiento de seguidores orgánicos', target: 800, current: 520, unit: 'seguidores', status: 'on_track' }
+        ],
+        metrics: {
+          followers: 14820,
+          followersStart: 14300,
+          reachMonthly: 48600,
+          engagementRate: 4.8,
+          postsPublished: 14,
+          dmsReceived: 67,
+          dmsSent: 64,
+          commentsReplied: 112
+        },
+        uploads: [
+          {
+            id: 'up_demo_1',
+            filename: 'tratamiento_facial_crudo.jpg',
+            url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&q=80',
+            type: 'image',
+            notes: 'Foto del nuevo equipo láser, armar carrusel con beneficios y promo mayo.',
+            status: 'pending',
+            uploadedAt: now
+          }
+        ],
+        posts: [
+          {
+            id: 'post_c1_1',
+            type: 'reel',
+            title: '3 secretos para una piel luminosa en otoño',
+            caption: '¿Sentís la piel más seca con el cambio de clima? Guardá estos 3 pasos que aplicamos en Estudio Palermo ✨ Agenda tu diagnóstico por DM.',
+            mediaUrl: 'https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?w=600&q=80',
+            scheduledAt: now,
+            publishedAt: now,
+            status: 'published',
+            likes: 342,
+            comments: 29
+          }
+        ],
+        dms: [
+          { id: 'dm_1', direction: 'received', username: 'sofia.mendez', message: 'Hola! Precio de la limpieza facial profunda?', timestamp: now, status: 'auto_replied' },
+          { id: 'dm_2', direction: 'sent', username: 'sofia.mendez', message: '¡Hola Sofía! 💖 Te paso info y horarios disponibles para esta semana...', timestamp: now, status: 'sent' }
+        ],
+        comments: [
+          { id: 'com_1', postTitle: '3 secretos para una piel luminosa', username: 'martu_g', text: 'Info por favor!', reply: '', timestamp: now, status: 'pending' }
+        ]
+      },
+      {
+        id: c2Id,
+        name: 'Rafael Costa',
+        businessName: 'Brisa Carioca Fitness',
+        email: 'rafael@brisacarioca.com.br',
+        passwordHash: hashPassword('cliente123'),
+        token: 'tok_brisa_demo',
+        country: 'BR',
+        language: 'pt',
+        igHandle: 'brisa.carioca.fit',
+        igConnected: false,
+        browserProfileDir: `.agent/browser-profiles/${c2Id}`,
+        sessionFile: 'instagram_auth_brisa.carioca.fit.json',
+        brandTone: 'Energético, motivador, lifestyle solar do Rio',
+        targetAudience: 'Público 20-38 anos no Rio de Janeiro e São Paulo',
+        niche: 'Fitness & Sportswear',
+        accessNotes: 'Aguardando conexão do perfil no navegador do admin.',
+        status: 'pending_setup',
+        createdAt: now,
+        plan: {
+          postsPerMonth: 20,
+          reelsPerMonth: 12,
+          storiesPerDay: 3,
+          contentCreation: 'full_studio',
+          communityManagement: true,
+          dmAutomation: true,
+          growthOutreach: true,
+          platforms: ['instagram', 'tiktok'],
+          monthlyPriceUSD: 828,
+          currency: 'BRL',
+          acceptedAt: now
+        },
+        objectives: [
+          { id: 'obj_b1', title: 'Reels virais de treino e lifestyle', target: 12, current: 5, unit: 'reels', status: 'on_track' },
+          { id: 'obj_b2', title: 'Leads para consultoria online', target: 100, current: 38, unit: 'leads', status: 'on_track' }
+        ],
+        metrics: {
+          followers: 8450,
+          followersStart: 8100,
+          reachMonthly: 31200,
+          engagementRate: 5.4,
+          postsPublished: 9,
+          dmsReceived: 41,
+          dmsSent: 39,
+          commentsReplied: 74
+        },
+        uploads: [],
+        posts: [],
+        dms: [
+          { id: 'dm_b1', direction: 'received', username: 'lucas_rj_fit', message: 'Oi! Como funciona a consultoria?', timestamp: now, status: 'unread' }
+        ],
+        comments: []
+      }
+    ],
+    quotes: [],
+    notifications: [
+      {
+        id: 'notif_seed_1',
+        clientId: c1Id,
+        clientName: 'Estudio Palermo Aesthetics',
+        type: 'new_upload',
+        message: 'Lucía Fernández subió "tratamiento_facial_crudo.jpg" para trabajar.',
+        read: false,
+        createdAt: now
+      },
+      {
+        id: 'notif_seed_2',
+        clientId: c2Id,
+        clientName: 'Brisa Carioca Fitness',
+        type: 'new_client',
+        message: 'Nuevo cliente desde Brasil aceptó presupuesto (US$ 828/mes). Pendiente conectar perfil IG.',
+        read: false,
+        createdAt: now
+      }
+    ]
+  };
+}
+
+let memoryDB = null;
+
+async function readDB() {
+  const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (kvUrl && kvToken) {
+    try {
+      const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
+        headers: { Authorization: `Bearer ${kvToken}` }
+      });
+      const data = await resp.json();
+      if (data && data.result) {
+        return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+      }
+    } catch {}
+  }
+
+  if (memoryDB) return memoryDB;
+  if (fs.existsSync(DB_FILE)) {
+    try {
+      memoryDB = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+      return memoryDB;
+    } catch {}
+  }
+  memoryDB = createInitialSeed();
+  try { fs.writeFileSync(DB_FILE, JSON.stringify(memoryDB, null, 2)); } catch {}
+  return memoryDB;
+}
+
+async function saveDB(db) {
+  memoryDB = db;
+  try { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); } catch {}
+
+  const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+  const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (kvUrl && kvToken) {
+    try {
+      await fetch(`${kvUrl}/set/karen_agency_db`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(db)
+      });
+    } catch {}
+  }
+}
+
+function sanitizeClient(c) {
+  if (!c) return null;
+  const { passwordHash, ...safe } = c;
+  return safe;
+}
+
+function getClientTokenFromReq(req) {
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
+  return req.headers['x-client-token'] || req.query.token || '';
+}
+
+function createAdminToken() {
+  const expiresAt = Date.now() + 8 * 60 * 60 * 1000;
+  const payload = Buffer.from(JSON.stringify({ exp: expiresAt })).toString('base64url');
+  const signature = crypto.createHmac('sha256', process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD).update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function isValidAdminToken(token) {
+  if (!process.env.ADMIN_PASSWORD || !process.env.ADMIN_SESSION_SECRET) return false;
+  const [payload, signature, extra] = String(token || '').split('.');
+  if (!payload || !signature || extra) return false;
+  const expected = crypto.createHmac('sha256', process.env.ADMIN_SESSION_SECRET).update(payload).digest();
+  let actual;
+  try { actual = Buffer.from(signature, 'base64url'); } catch { return false; }
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return false;
+  try { return JSON.parse(Buffer.from(payload, 'base64url').toString()).exp > Date.now(); } catch { return false; }
+}
+
+// ── ROUTES ────────────────────────────────────────────────────────────────
+app.get('/api/health', (req, res) => {
+  res.json({ ok: true, service: 'karen-studio-vercel', timestamp: new Date().toISOString() });
+});
+
+app.get('/api/agency/pricing-config', (req, res) => {
+  res.json({ success: true, config: PRICING_CONFIG });
+});
+
+app.post('/api/agency/quotes/calculate', (req, res) => {
+  res.json({ success: true, pricing: calculateQuotePrice(req.body || {}) });
+});
+
+app.post('/api/agency/quotes', async (req, res) => {
+  const payload = req.body || {};
+  if (!payload.email || !payload.businessName) {
+    return res.status(400).json({ success: false, error: 'Email and businessName are required.' });
+  }
+  const db = await readDB();
+  const pricing = calculateQuotePrice(payload.plan || {});
+  const clientId = generateId('cli');
+  const cleanHandle = String(payload.igHandle || payload.businessName || 'cliente')
+    .replace(/^@/, '')
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .toLowerCase() || clientId;
+  const token = `tok_${crypto.randomBytes(16).toString('hex')}`;
+  const now = new Date().toISOString();
+
+  const objectives = [
+    {
+      id: generateId('obj'),
+      title: payload.language === 'pt' ? 'Publicações mensais contratadas' : 'Publicaciones mensuales contratadas',
+      target: (Number(payload.plan?.postsPerMonth) || 12) + (Number(payload.plan?.reelsPerMonth) || 4),
+      current: 0,
+      unit: 'posts',
+      status: 'on_track'
+    }
+  ];
+  if (Array.isArray(payload.objectives)) {
+    for (const o of payload.objectives) {
+      if (o && o.title) {
+        objectives.push({
+          id: generateId('obj'),
+          title: String(o.title).slice(0, 120),
+          target: Number(o.target) || 100,
+          current: 0,
+          unit: String(o.unit || '%'),
+          status: 'on_track'
+        });
+      }
+    }
+  }
+
+  const newClient = {
+    id: clientId,
+    name: String(payload.name || 'Cliente').trim(),
+    businessName: String(payload.businessName).trim(),
+    email: String(payload.email).trim().toLowerCase(),
+    passwordHash: hashPassword(payload.password || 'karen2026'),
+    token,
+    country: payload.country || 'AR',
+    language: payload.language || 'es',
+    igHandle: cleanHandle,
+    igConnected: false,
+    browserProfileDir: `.agent/browser-profiles/${clientId}`,
+    sessionFile: `instagram_auth_${cleanHandle}.json`,
+    brandTone: payload.brandTone || '',
+    targetAudience: payload.targetAudience || '',
+    niche: payload.niche || '',
+    accessNotes: payload.accessNotes || '',
+    status: 'pending_setup',
+    createdAt: now,
+    plan: {
+      postsPerMonth: Number(payload.plan?.postsPerMonth) || 12,
+      reelsPerMonth: Number(payload.plan?.reelsPerMonth) || 4,
+      storiesPerDay: Number(payload.plan?.storiesPerDay) || 2,
+      contentCreation: payload.plan?.contentCreation || 'hybrid',
+      communityManagement: Boolean(payload.plan?.communityManagement),
+      dmAutomation: Boolean(payload.plan?.dmAutomation),
+      growthOutreach: Boolean(payload.plan?.growthOutreach),
+      platforms: Array.isArray(payload.plan?.platforms) ? payload.plan.platforms : ['instagram'],
+      monthlyPriceUSD: pricing.totalUSD,
+      currency: payload.currency || (payload.country === 'BR' ? 'BRL' : 'ARS'),
+      acceptedAt: now
+    },
+    objectives,
+    metrics: { followers: 0, followersStart: 0, reachMonthly: 0, engagementRate: 0, postsPublished: 0, dmsReceived: 0, dmsSent: 0, commentsReplied: 0 },
+    uploads: [],
+    posts: [],
+    dms: [],
+    comments: []
+  };
+
+  db.clients.unshift(newClient);
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId,
+    clientName: newClient.businessName,
+    type: 'new_client',
+    message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}.`,
+    read: false,
+    createdAt: now
+  });
+
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(newClient), token, pricing });
+});
+
+app.post('/api/agency/auth/login', async (req, res) => {
+  const { email, password } = req.body || {};
+  const db = await readDB();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  const hash = hashPassword(password);
+  const client = db.clients.find(c => c.email === cleanEmail && c.passwordHash === hash);
+  if (!client) {
+    return res.status(401).json({ success: false, error: 'Credenciales inválidas / Credenciais inválidas' });
+  }
+  res.json({ success: true, client: sanitizeClient(client), token: client.token });
+});
+
+app.get('/api/agency/client/me', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  res.json({ success: true, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/client/account', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const { igHandle, niche, brandTone, targetAudience, accessNotes } = req.body || {};
+  if (igHandle) {
+    client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
+    client.sessionFile = `instagram_auth_${client.igHandle}.json`;
+  }
+  if (niche !== undefined) client.niche = String(niche);
+  if (brandTone !== undefined) client.brandTone = String(brandTone);
+  if (targetAudience !== undefined) client.targetAudience = String(targetAudience);
+  if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
+
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'credentials_updated',
+    message: `${client.businessName} (@${client.igHandle}) actualizó los datos de su cuenta.`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
+
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(client) });
+});
+
+app.post('/api/agency/client/upload', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+  let finalUrl = url || '';
+  let provider = 'external';
+  if (base64Data) {
+    const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg');
+    if (!cloud?.url) return res.status(502).json({ success: false, error: 'No se pudo subir a Cloudinary.' });
+    finalUrl = cloud.url;
+    provider = 'cloudinary';
+  }
+  if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
+
+  const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+  const uploadItem = {
+    id: generateId('up'),
+    filename: filename || 'material_cliente.jpg',
+    url: finalUrl,
+    provider,
+    type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
+    processingMode: mode,
+    notes: String(notes || '').slice(0, 500),
+    status: 'pending',
+    uploadedAt: new Date().toISOString()
+  };
+
+  client.uploads.unshift(uploadItem);
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'new_upload',
+    message: `${client.businessName} (@${client.igHandle}) subió "${uploadItem.filename}" (${mode === 'edit' ? 'Para Editar' : 'Subir Tal Cual'}) en Cloudinary.`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
+
+  await saveDB(db);
+  res.json({ success: true, upload: uploadItem });
+});
+
+app.get('/api/agency/extras', (req, res) => {
+  res.json({ success: true, extras: EXTRAS_CATALOG });
+});
+
+app.post('/api/agency/client/extras', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const item = EXTRAS_CATALOG.find(e => e.id === req.body?.extraId);
+  if (!item) return res.status(404).json({ success: false, error: 'Extra no encontrado' });
+
+  if (!Array.isArray(client.extras)) client.extras = [];
+  const added = { id: generateId('ext'), extraId: item.id, title: item.title, priceUSD: item.priceUSD, addedAt: new Date().toISOString() };
+  client.extras.unshift(added);
+  client.plan.monthlyPriceUSD = (Number(client.plan.monthlyPriceUSD) || 0) + item.priceUSD;
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'extra_purchased',
+    message: `💎 ${client.businessName} (@${client.igHandle}) sumó el extra "${item.title}" (+US$ ${item.priceUSD}/mes).`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
+  await saveDB(db);
+  res.json({ success: true, extra: added, client: sanitizeClient(client) });
+});
+
+app.post('/api/agency/client/content-requests', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const { topic, format, description, styleReference } = req.body || {};
+  if (!topic || !description) return res.status(400).json({ success: false, error: 'Indicá el tema y qué buscás comunicar.' });
+
+  if (!Array.isArray(client.contentRequests)) client.contentRequests = [];
+  const item = {
+    id: generateId('creq'),
+    topic: String(topic).slice(0, 140),
+    format: format || 'reel',
+    description: String(description).slice(0, 800),
+    styleReference: String(styleReference || '').slice(0, 200),
+    status: 'pending',
+    createdAt: new Date().toISOString()
+  };
+  client.contentRequests.unshift(item);
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'content_request',
+    message: `✨ ${client.businessName} (@${client.igHandle}) solicitó creación de ${item.format.toUpperCase()}: "${item.topic}".`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
+  await saveDB(db);
+  res.json({ success: true, request: item });
+});
+
+app.put('/api/agency/admin/clients/:id/content-requests/:reqId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const item = (client.contentRequests || []).find(r => r.id === req.params.reqId);
+  if (!item) return res.status(404).json({ success: false, error: 'Solicitud no encontrada' });
+  if (req.body?.status) item.status = req.body.status;
+  await saveDB(db);
+  res.json({ success: true, request: item });
+});
+
+app.post('/api/agency/admin/login', (req, res) => {
+  if (!process.env.ADMIN_PASSWORD || !process.env.ADMIN_SESSION_SECRET) {
+    return res.status(503).json({ success: false, error: 'Configurá ADMIN_PASSWORD y ADMIN_SESSION_SECRET para habilitar el panel.' });
+  }
+  const supplied = Buffer.from(String(req.body?.password || ''));
+  const expected = Buffer.from(process.env.ADMIN_PASSWORD);
+  if (supplied.length !== expected.length || !crypto.timingSafeEqual(supplied, expected)) {
+    return res.status(401).json({ success: false, error: 'Contraseña incorrecta.' });
+  }
+  res.json({ success: true, token: createAdminToken(), expiresIn: 8 * 60 * 60 });
+});
+
+app.use('/api/agency/admin', (req, res, next) => {
+  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
+  next();
+});
+app.use('/api/agency/sync', (req, res, next) => {
+  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
+  next();
+});
+
+app.get('/api/agency/admin/overview', async (req, res) => {
+  const db = await readDB();
+  res.json({
+    success: true,
+    clients: db.clients.map(client => {
+      const safe = sanitizeClient(client);
+      delete safe.token;
+      delete safe.browserProfileDir;
+      delete safe.sessionFile;
+      delete safe.accessNotes;
+      return safe;
+    }),
+    notifications: db.notifications,
+    unreadCount: db.notifications.filter(n => !n.read).length,
+    bots: {}
+  });
+});
+
+app.post('/api/agency/admin/notifications/read', async (req, res) => {
+  const db = await readDB();
+  const { id } = req.body || {};
+  db.notifications.forEach(n => {
+    if (!id || n.id === id) n.read = true;
+  });
+  await saveDB(db);
+  res.json({ success: true });
+});
+
+app.put('/api/agency/admin/clients/:id/objectives', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  if (Array.isArray(req.body?.objectives)) client.objectives = req.body.objectives;
+  if (req.body?.metrics) client.metrics = { ...client.metrics, ...req.body.metrics };
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const up = client.uploads.find(u => u.id === req.params.uploadId);
+  if (!up) return res.status(404).json({ success: false, error: 'Upload no encontrado' });
+
+  if (req.body?.status) {
+    up.status = req.body.status;
+    if (req.body.status === 'used' || req.body.status === 'published') up.usedAt = new Date().toISOString();
+  }
+  await saveDB(db);
+  res.json({ success: true, upload: up });
+});
+
+app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const { type, title, caption, mediaUrl, scheduledAt, publishNow, sourceUploadId, sourceRequestId } = req.body || {};
+  const now = new Date().toISOString();
+  const post = {
+    id: generateId('post'),
+    type: type || 'feed',
+    title: title || 'Publicación',
+    caption: caption || '',
+    mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
+    scheduledAt: scheduledAt || now,
+    publishedAt: publishNow ? now : null,
+    status: publishNow ? 'published' : 'scheduled',
+    likes: 0,
+    comments: 0
+  };
+  client.posts.unshift(post);
+  if (publishNow) {
+    client.metrics.postsPublished = (client.metrics.postsPublished || 0) + 1;
+    const obj = client.objectives.find(o => o.unit === 'posts');
+    if (obj) obj.current = (obj.current || 0) + 1;
+  }
+  if (sourceUploadId) {
+    const up = (client.uploads || []).find(u => u.id === sourceUploadId);
+    if (up) { up.status = 'used'; up.usedAt = now; up.usedInPostId = post.id; }
+  }
+  if (sourceRequestId) {
+    const creq = (client.contentRequests || []).find(r => r.id === sourceRequestId);
+    if (creq) creq.status = 'completed';
+  }
+  await saveDB(db);
+  res.json({ success: true, post });
+});
+
+app.post('/api/agency/admin/clients/:id/dms/send', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const dm = {
+    id: generateId('dm'),
+    direction: 'sent',
+    username: String(req.body?.username || '').replace(/^@/, ''),
+    message: String(req.body?.message || ''),
+    timestamp: new Date().toISOString(),
+    status: 'sent'
+  };
+  client.dms.unshift(dm);
+  client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+  await saveDB(db);
+  res.json({ success: true, dm });
+});
+
+app.post('/api/agency/admin/clients/:id/comments/reply', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const com = client.comments.find(c => c.id === req.body?.commentId);
+  if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+  com.reply = String(req.body?.reply || '');
+  com.status = 'replied';
+  client.metrics.commentsReplied = (client.metrics.commentsReplied || 0) + 1;
+  await saveDB(db);
+  res.json({ success: true, comment: com });
+});
+
+// Sync endpoint for Local PC <-> Vercel Cloud
+app.get('/api/agency/sync/export', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, db });
+});
+
+app.post('/api/agency/sync/import', async (req, res) => {
+  if (!req.body?.db || !Array.isArray(req.body.db.clients)) {
+    return res.status(400).json({ success: false, error: 'Invalid sync payload' });
+  }
+  await saveDB(req.body.db);
+  res.json({ success: true, clientsCount: req.body.db.clients.length });
+});
+
+// Local dev fallback
+if (!process.env.VERCEL && process.argv[1] && process.argv[1].endsWith('index.js')) {
+  const publicDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
+  app.use(express.static(publicDir));
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => console.log(`Karen Studio Vercel dev server on http://localhost:${port}`));
+}
+
+export default app;

@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tu Panel — Karen Studio</title>
+  <link rel="icon" href="/agency-assets/karen-logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <style>
+    .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 340px; gap:24px; align-items:start; }
+    @media (max-width: 1080px){ .panel-grid { grid-template-columns: 1fr; } }
+    .phone-wrap { position:sticky; top:92px; }
+    .phone { width:300px; margin:0 auto; border-radius:44px; padding:11px; background:linear-gradient(160deg,#2a2f45,#0a0d1c); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.12), inset 0 0 0 2px rgba(255,255,255,.05); }
+    .phone-screen { position:relative; border-radius:34px; background:#000; overflow:hidden; height:600px; display:flex; flex-direction:column; }
+    .phone-notch { position:absolute; top:8px; left:50%; transform:translateX(-50%); width:86px; height:22px; background:#000; border-radius:14px; z-index:3; }
+    .ig-top { padding:38px 14px 8px; display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:14px; }
+    .ig-head { display:flex; align-items:center; gap:14px; padding:4px 14px 10px; }
+    .ig-avatar { width:62px; height:62px; border-radius:50%; padding:2px; background:conic-gradient(from 200deg,#f5b942,#e11d89,#7c3aed,#f5b942); flex-shrink:0; }
+    .ig-avatar img { width:100%; height:100%; border-radius:50%; object-fit:cover; object-position:center 40%; border:2px solid #000; background:#0b1228; transform:scale(1); }
+    .ig-stats { display:flex; gap:14px; flex:1; justify-content:space-around; text-align:center; font-size:11px; color:#a8a8a8; }
+    .ig-stats b { display:block; color:#fff; font-size:14px; }
+    .ig-bio { padding:0 14px 8px; font-size:11.5px; line-height:1.4; }
+    .ig-tabs { display:flex; border-top:1px solid #262626; }
+    .ig-tab { flex:1; text-align:center; padding:8px 0; font-size:15px; background:none; border:none; color:#777; cursor:pointer; border-bottom:2px solid transparent; }
+    .ig-tab.active { color:#fff; border-bottom-color:#fff; }
+    .ig-scroll { flex:1; overflow-y:auto; scrollbar-width:none; }
+    .ig-scroll::-webkit-scrollbar { display:none; }
+    .ig-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; }
+    .ig-cell { position:relative; aspect-ratio:1; background:#111; overflow:hidden; }
+    .ig-cell img { width:100%; height:100%; object-fit:cover; display:block; }
+    .ig-cell .tag { position:absolute; top:4px; right:4px; font-size:11px; text-shadow:0 1px 3px #000; }
+    .ig-cell.sched img { filter:grayscale(.6) brightness(.7); }
+    .ig-post { border-bottom:1px solid #1a1a1a; padding-bottom:10px; }
+    .ig-post header { display:flex; align-items:center; gap:8px; padding:8px 12px; font-size:12px; font-weight:700; }
+    .ig-post header i { width:24px; height:24px; border-radius:50%; background:linear-gradient(135deg,#e11d89,#f5b942); display:inline-block; }
+    .ig-post img { width:100%; aspect-ratio:4/5; object-fit:cover; display:block; }
+    .ig-post .cap { padding:6px 12px 0; font-size:11.5px; line-height:1.4; color:#e5e5e5; }
+    .ig-post .acts { padding:8px 12px 0; font-size:16px; letter-spacing:8px; }
+    .ig-empty { padding:40px 20px; text-align:center; color:#777; font-size:12px; }
+
+    .carousel-shell { position:relative; }
+    .carousel { display:flex; gap:14px; overflow-x:auto; scroll-snap-type:x mandatory; padding:6px 2px 14px; scrollbar-width:thin; scrollbar-color:var(--gold-deep) transparent; }
+    .asset { flex:0 0 218px; scroll-snap-align:start; border-radius:18px; overflow:hidden; background:rgba(255,255,255,.04); border:1px solid var(--border-subtle); position:relative; transition:transform .25s, border-color .25s; }
+    .asset:hover { transform:translateY(-3px); border-color:var(--border-gold); }
+    .asset .thumb { aspect-ratio:4/5; position:relative; background:#050814; }
+    .asset .thumb img, .asset .thumb video { width:100%; height:100%; object-fit:cover; display:block; }
+    .asset.used .thumb img, .asset.used .thumb video { filter:grayscale(.55) brightness(.6); }
+    .asset .ribbon { position:absolute; top:10px; left:10px; display:flex; flex-direction:column; gap:5px; }
+    .asset .used-stamp { position:absolute; inset:0; display:grid; place-items:center; pointer-events:none; }
+    .asset .used-stamp span { transform:rotate(-12deg); border:2px solid #6ee7b7; color:#6ee7b7; padding:5px 14px; border-radius:10px; font-weight:800; letter-spacing:.12em; font-size:13px; background:rgba(2,20,14,.7); }
+    .asset .meta { padding:11px 13px 13px; font-size:12.5px; }
+    .asset .meta p { margin:4px 0 0; color:var(--text-muted); font-size:11.5px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+    .car-btn { position:absolute; top:40%; z-index:2; width:38px; height:38px; border-radius:50%; border:1px solid var(--border-bright); background:rgba(4,7,18,.85); color:#fff; cursor:pointer; backdrop-filter:blur(8px); }
+    .car-btn.prev { left:-12px; } .car-btn.next { right:-12px; }
+
+    .mode-pick { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+    .mode-opt { position:relative; }
+    .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
+    .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:12px; font-size:12.5px; background:rgba(255,255,255,.03); transition:all .2s; }
+    .mode-opt div b { display:block; font-size:13.5px; margin-bottom:3px; }
+    .mode-opt input:checked + div { border-color:var(--gold); background:rgba(245,185,66,.1); box-shadow:0 0 0 3px rgba(245,185,66,.12); }
+    .mode-opt input:focus-visible + div { outline:2px solid var(--gold-light); }
+    .dropzone { border:1.5px dashed var(--border-gold); border-radius:16px; padding:22px; text-align:center; background:rgba(245,185,66,.04); cursor:pointer; transition:background .2s; }
+    .dropzone.drag { background:rgba(245,185,66,.14); }
+    .dropzone img { max-height:120px; border-radius:10px; margin-top:10px; }
+    .seg { display:inline-flex; background:rgba(255,255,255,.04); border:1px solid var(--border-subtle); border-radius:12px; padding:3px; gap:2px; margin-bottom:16px; flex-wrap:wrap; }
+    .seg button { border:none; background:transparent; color:var(--text-muted); padding:8px 14px; border-radius:9px; font-weight:600; font-size:13px; cursor:pointer; }
+    .seg button.active { background:linear-gradient(135deg,var(--magenta),#9d174d); color:#fff; }
+    .extra-card { display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
+    .extra-card.owned { border-color:rgba(16,185,129,.4); }
+    .req-item { display:flex; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:13px; }
+    .hidden { display:none !important; }
+  </style>
+</head>
+<body>
+  <div class="scroll-progress" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/agency" class="brand">
+        <div class="brand-mark"><img src="/agency-assets/karen-logo.jpg" alt="Karen Studio" /></div>
+        <div class="brand-text">
+          <strong>Karen Studio</strong>
+          <span data-t="tagline">Tu panel personal</span>
+        </div>
+      </a>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="lang-switcher">
+          <button type="button" class="lang-btn" data-lang="es">🇦🇷 ES</button>
+          <button type="button" class="lang-btn" data-lang="pt">🇧🇷 PT</button>
+          <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
+        </div>
+        <a href="/agency" class="btn btn-outline btn-sm" data-i18n="navPortal">Portal</a>
+        <button type="button" id="logoutBtn" class="btn btn-outline btn-sm hidden" data-i18n="btnLogout">Cerrar Sesión</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- AUTH -->
+  <main id="authSection" class="container hidden" style="max-width:480px; padding-top:60px;">
+    <div class="glass-card gold-accent">
+      <span class="badge badge-magenta" data-t="authBadge">Acceso Clientes</span>
+      <h1 class="font-serif" style="margin:12px 0 6px;" data-t="authTitle">Ingresá a tu espacio</h1>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">
+        Demo 🇦🇷 <code>lucia@estudiopalermo.com.ar</code> / <code>cliente123</code><br/>
+        Demo 🇧🇷 <code>rafael@brisacarioca.com.br</code> / <code>cliente123</code>
+      </p>
+      <form id="clientLoginForm">
+        <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required autocomplete="email" /></div>
+        <div class="form-group"><label for="cPass" data-t="password">Contraseña</label><input type="password" id="cPass" required autocomplete="current-password" /></div>
+        <div id="cLoginErr" style="color:var(--rose); font-size:13px; margin-bottom:10px;" class="hidden"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;" data-t="enter">Ingresar</button>
+      </form>
+    </div>
+  </main>
+
+  <!-- DASHBOARD -->
+  <main id="dashSection" class="container hidden">
+    <div class="glass-card magenta-accent" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:22px;">
+      <div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <h1 id="bizName" class="font-serif" style="margin:0; font-size:1.8rem;"></h1>
+          <span id="igStatusBadge" class="badge"></span>
+        </div>
+        <p id="welcomeLine" style="margin:6px 0 0; color:var(--text-soft); font-size:14px;"></p>
+        <p id="planSummary" class="tabular" style="margin:2px 0 0; color:var(--text-muted); font-size:12.5px;"></p>
+      </div>
+      <div style="text-align:right;">
+        <div style="font-size:11px; color:var(--gold-light); text-transform:uppercase; letter-spacing:.1em;" data-t="managedAcc">Cuenta gestionada</div>
+        <div id="igHandleDisplay" style="font-size:1.25rem; font-weight:800;"></div>
+      </div>
+    </div>
+
+    <div class="grid-4" style="margin-bottom:22px;">
+      <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mFollowers">Seguidores</div><div id="mFollowers" class="tabular" style="font-size:1.7rem; font-weight:800; color:var(--gold-light);">0</div><div id="mFollowersDelta" style="font-size:11.5px; color:var(--emerald);"></div></div>
+      <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mReach">Alcance mensual</div><div id="mReach" class="tabular" style="font-size:1.7rem; font-weight:800;">0</div></div>
+      <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mPosts">Publicaciones realizadas</div><div id="mPosts" class="tabular" style="font-size:1.7rem; font-weight:800; color:var(--magenta-glow);">0</div></div>
+      <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mInter">DMs y comentarios atendidos</div><div id="mInteractions" class="tabular" style="font-size:1.7rem; font-weight:800; color:var(--emerald);">0</div></div>
+    </div>
+
+    <div class="panel-grid">
+      <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
+
+        <!-- OBJECTIVES -->
+        <section class="glass-card gold-accent">
+          <h2 style="margin:0 0 14px; font-size:1.2rem;" data-i18n="clientObjectivesTitle">Tus objetivos</h2>
+          <div id="objectivesList" style="display:flex; flex-direction:column; gap:12px;"></div>
+        </section>
+
+        <!-- MATERIAL: carousel + upload -->
+        <section class="glass-card">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
+            <h2 style="margin:0; font-size:1.2rem;" data-t="matTitle">Tu material</h2>
+            <div id="matSummary" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+          </div>
+          <p style="margin:0 0 14px; font-size:13px; color:var(--text-muted);" data-t="matSub">Todo lo que subís queda guardado y marcado cuando el equipo ya lo utilizó.</p>
+
+          <div class="seg" role="tablist">
+            <button type="button" class="active" data-mtab="upload" data-t="tabUpload">Subir material</button>
+            <button type="button" data-mtab="create" data-t="tabCreate">Pedir contenido nuevo</button>
+          </div>
+
+          <div id="mtab-upload">
+            <form id="uploadForm">
+              <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="Seleccionar archivo">
+                <div style="font-size:26px;">☁️</div>
+                <strong data-t="dropTitle">Arrastrá tu foto o video, o tocá para elegir</strong>
+                <div style="font-size:12px; color:var(--text-muted); margin-top:4px;" data-t="dropSub">Se guarda de forma segura en la nube.</div>
+                <img id="dropPreview" class="hidden" alt="" />
+                <input type="file" id="upFile" accept="image/*,video/*" class="hidden" />
+              </div>
+              <div class="form-group" style="margin-top:14px;">
+                <label data-t="modeLabel">¿Cómo querés que lo usemos?</label>
+                <div class="mode-pick">
+                  <label class="mode-opt"><input type="radio" name="mode" value="edit" checked /><div><b>🎨 <span data-t="modeEdit">Para editar</span></b><span style="color:var(--text-muted);" data-t="modeEditD">Lo retocamos, diseñamos y armamos el copy.</span></div></label>
+                  <label class="mode-opt"><input type="radio" name="mode" value="as_is" /><div><b>📌 <span data-t="modeAsIs">Subir tal cual</span></b><span style="color:var(--text-muted);" data-t="modeAsIsD">Se publica exactamente como está.</span></div></label>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="upNotes" data-t="notesLabel">Indicaciones para Karen y el equipo</label>
+                <textarea id="upNotes" rows="2" placeholder="Ej: promo del viernes, destacar envío gratis..."></textarea>
+              </div>
+              <button type="submit" id="uploadBtn" class="btn btn-primary" style="width:100%;" data-t="sendTeam">Enviar al equipo</button>
+            </form>
+          </div>
+
+          <div id="mtab-create" class="hidden">
+            <p style="font-size:13.5px; color:var(--text-soft); margin-top:0;" data-t="createIntro">¿No tenés contenido? Contanos qué querés comunicar y lo creamos por vos.</p>
+            <form id="requestForm">
+              <div class="grid-2" style="gap:12px;">
+                <div class="form-group"><label for="rqTopic" data-t="rqTopic">Tema / idea</label><input type="text" id="rqTopic" required placeholder="Ej: Promo de invierno, presentación del equipo..." /></div>
+                <div class="form-group"><label for="rqFormat" data-t="rqFormat">Formato</label>
+                  <select id="rqFormat"><option value="reel">Reel</option><option value="carousel">Carrusel</option><option value="feed">Post único</option><option value="story">Historias</option></select></div>
+              </div>
+              <div class="form-group"><label for="rqDesc" data-t="rqDesc">¿Qué buscás lograr con este contenido?</label><textarea id="rqDesc" rows="3" required placeholder="Contanos objetivo, público, tono, qué querés que sientan o hagan..."></textarea></div>
+              <div class="form-group"><label for="rqStyle" data-t="rqStyle">Referencia de estilo (opcional)</label><input type="text" id="rqStyle" placeholder="Ej: @cuenta que te gusta, colores, mood" /></div>
+              <button type="submit" class="btn btn-gold" style="width:100%;" data-t="rqSend">Solicitar creación de contenido</button>
+            </form>
+            <div id="requestsList" style="display:flex; flex-direction:column; gap:8px; margin-top:16px;"></div>
+          </div>
+        </section>
+
+        <!-- CAROUSEL -->
+        <section class="glass-card">
+          <h2 style="margin:0 0 12px; font-size:1.2rem;" data-t="galleryTitle">Biblioteca de material</h2>
+          <div class="carousel-shell">
+            <button type="button" class="car-btn prev" aria-label="Anterior">‹</button>
+            <div id="carousel" class="carousel" tabindex="0" aria-label="Material subido"></div>
+            <button type="button" class="car-btn next" aria-label="Siguiente">›</button>
+          </div>
+        </section>
+
+        <!-- EXTRAS -->
+        <section class="glass-card magenta-accent">
+          <h2 style="margin:0 0 4px; font-size:1.2rem;" data-t="extrasTitle">Potenciá tu plan con extras</h2>
+          <p style="margin:0 0 14px; font-size:13px; color:var(--text-muted);" data-t="extrasSub">Sumalos cuando quieras. Se agregan a tu plan mensual y el equipo se pone en marcha.</p>
+          <div id="extrasGrid" class="grid-3"></div>
+        </section>
+
+        <!-- ACCOUNT -->
+        <section class="glass-card">
+          <h2 style="margin:0 0 14px; font-size:1.2rem;" data-i18n="clientAccountTitle">Tu cuenta de Instagram</h2>
+          <form id="accountForm">
+            <div class="grid-2" style="gap:12px;">
+              <div class="form-group"><label for="accHandle">Instagram (@)</label><input type="text" id="accHandle" required /></div>
+              <div class="form-group"><label for="accNiche" data-t="niche">Rubro</label><input type="text" id="accNiche" /></div>
+              <div class="form-group"><label for="accTone" data-t="tone">Tono de marca</label><input type="text" id="accTone" /></div>
+              <div class="form-group"><label for="accAudience" data-t="audience">Público objetivo</label><input type="text" id="accAudience" /></div>
+            </div>
+            <div class="form-group"><label for="accNotes" data-t="accNotes">Notas, horarios, link en bio</label><textarea id="accNotes" rows="2"></textarea></div>
+            <button type="submit" class="btn btn-gold" data-i18n="btnSaveAccount">Guardar y avisar al equipo</button>
+          </form>
+        </section>
+      </div>
+
+      <!-- PHONE -->
+      <aside class="phone-wrap">
+        <div style="text-align:center; margin-bottom:12px;">
+          <span class="badge" data-t="phoneBadge">Así se ve tu Instagram</span>
+        </div>
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="phone-notch"></div>
+            <div class="ig-top"><span id="phHandle">@cuenta ⌄</span><span>＋ ☰</span></div>
+            <div class="ig-head">
+              <div class="ig-avatar"><img id="phAvatar" src="/agency-assets/karen-logo.jpg" alt="" /></div>
+              <div class="ig-stats">
+                <div><b id="phPosts">0</b>posts</div>
+                <div><b id="phFollowers">0</b>seguidores</div>
+                <div><b id="phFollowing">312</b>seguidos</div>
+              </div>
+            </div>
+            <div class="ig-bio"><b id="phName"></b><br /><span id="phBio" style="color:#c8c8c8;"></span></div>
+            <div class="ig-tabs">
+              <button type="button" class="ig-tab active" data-igtab="grid" aria-label="Grilla">▦</button>
+              <button type="button" class="ig-tab" data-igtab="feed" aria-label="Feed">☰</button>
+            </div>
+            <div class="ig-scroll"><div id="igBody"></div></div>
+          </div>
+        </div>
+        <p style="text-align:center; font-size:11.5px; color:var(--text-muted); margin-top:12px;" data-t="phoneNote">🕒 Las publicaciones opacas están programadas.</p>
+      </aside>
+    </div>
+  </main>
+
+  <div id="toast" class="toast"></div>
+
+  <script type="module">
+    import { detectNativeLang, applyTranslations, formatMoney } from '/agency-assets/i18n.js';
+
+    const T = {
+      es: { tagline:'Tu panel personal', authBadge:'Acceso Clientes', authTitle:'Ingresá a tu espacio', password:'Contraseña', enter:'Ingresar', managedAcc:'Cuenta gestionada', mFollowers:'Seguidores', mReach:'Alcance mensual', mPosts:'Publicaciones realizadas', mInter:'DMs y comentarios atendidos', matTitle:'Tu material', matSub:'Todo lo que subís queda guardado y marcado cuando el equipo ya lo utilizó.', tabUpload:'Subir material', tabCreate:'Pedir contenido nuevo', dropTitle:'Arrastrá tu foto o video, o tocá para elegir', dropSub:'Se guarda de forma segura en la nube.', modeLabel:'¿Cómo querés que lo usemos?', modeEdit:'Para editar', modeEditD:'Lo retocamos, diseñamos y armamos el copy.', modeAsIs:'Subir tal cual', modeAsIsD:'Se publica exactamente como está.', notesLabel:'Indicaciones para Karen y el equipo', sendTeam:'Enviar al equipo', createIntro:'¿No tenés contenido? Contanos qué querés comunicar y lo creamos por vos.', rqTopic:'Tema / idea', rqFormat:'Formato', rqDesc:'¿Qué buscás lograr con este contenido?', rqStyle:'Referencia de estilo (opcional)', rqSend:'Solicitar creación de contenido', galleryTitle:'Biblioteca de material', extrasTitle:'Potenciá tu plan con extras', extrasSub:'Sumalos cuando quieras. Se agregan a tu plan mensual y el equipo se pone en marcha.', niche:'Rubro', tone:'Tono de marca', audience:'Público objetivo', accNotes:'Notas, horarios, link en bio', phoneBadge:'Así se ve tu Instagram', phoneNote:'🕒 Las publicaciones opacas están programadas.', welcome:'Hola', stPending:'En cola', stUsed:'Ya utilizado', stEdit:'Para editar', stAsIs:'Tal cual', stDone:'Listo', stProg:'En proceso', empty:'Todavía no subiste material. ¡Empezá arriba!', noReq:'Aún no pediste contenido.', add:'Sumar al plan', owned:'Incluido', noPosts:'Tu primera publicación aparecerá acá muy pronto.', sent:'Enviado al equipo ✓', saved:'Datos guardados ✓', extraOk:'Extra sumado a tu plan ✓', reqOk:'Solicitud enviada ✓', pickFile:'Elegí un archivo primero', uploading:'Subiendo a la nube…', connected:'IG conectado', pendingIg:'Conexión de IG pendiente', plan:'Plan', posts:'posts', reels:'reels', storiesDay:'historias/día', month:'mes', followersDelta:'desde que empezamos', followers:'seguidores', following:'seguidos' },
+      pt: { tagline:'Seu painel pessoal', authBadge:'Acesso Clientes', authTitle:'Entre no seu espaço', password:'Senha', enter:'Entrar', managedAcc:'Conta gerenciada', mFollowers:'Seguidores', mReach:'Alcance mensal', mPosts:'Publicações feitas', mInter:'DMs e comentários atendidos', matTitle:'Seu material', matSub:'Tudo que você envia fica guardado e marcado quando a equipe já usou.', tabUpload:'Enviar material', tabCreate:'Pedir conteúdo novo', dropTitle:'Arraste sua foto ou vídeo, ou toque para escolher', dropSub:'Salvo com segurança na nuvem.', modeLabel:'Como quer que usemos?', modeEdit:'Para editar', modeEditD:'Retocamos, desenhamos e criamos a legenda.', modeAsIs:'Publicar como está', modeAsIsD:'Será publicado exatamente assim.', notesLabel:'Instruções para a Karen e a equipe', sendTeam:'Enviar para a equipe', createIntro:'Sem conteúdo? Conte o que quer comunicar e criamos para você.', rqTopic:'Tema / ideia', rqFormat:'Formato', rqDesc:'O que você busca com esse conteúdo?', rqStyle:'Referência de estilo (opcional)', rqSend:'Solicitar criação de conteúdo', galleryTitle:'Biblioteca de material', extrasTitle:'Potencialize seu plano com extras', extrasSub:'Adicione quando quiser. Entram no seu plano mensal e a equipe começa.', niche:'Nicho', tone:'Tom de marca', audience:'Público-alvo', accNotes:'Notas, horários, link na bio', phoneBadge:'Assim fica seu Instagram', phoneNote:'🕒 Publicações opacas estão agendadas.', welcome:'Olá', stPending:'Na fila', stUsed:'Já utilizado', stEdit:'Para editar', stAsIs:'Como está', stDone:'Pronto', stProg:'Em andamento', empty:'Você ainda não enviou material. Comece acima!', noReq:'Você ainda não pediu conteúdo.', add:'Adicionar ao plano', owned:'Incluído', noPosts:'Sua primeira publicação aparecerá aqui em breve.', sent:'Enviado para a equipe ✓', saved:'Dados salvos ✓', extraOk:'Extra adicionado ao plano ✓', reqOk:'Solicitação enviada ✓', pickFile:'Escolha um arquivo primeiro', uploading:'Enviando para a nuvem…', connected:'IG conectado', pendingIg:'Conexão do IG pendente', plan:'Plano', posts:'posts', reels:'reels', storiesDay:'stories/dia', month:'mês', followersDelta:'desde que começamos', followers:'seguidores', following:'seguindo' },
+      en: { tagline:'Your personal panel', authBadge:'Client Access', authTitle:'Sign in to your space', password:'Password', enter:'Sign in', managedAcc:'Managed account', mFollowers:'Followers', mReach:'Monthly reach', mPosts:'Posts published', mInter:'DMs & comments handled', matTitle:'Your material', matSub:'Everything you upload is saved and marked once the team has used it.', tabUpload:'Upload material', tabCreate:'Request new content', dropTitle:'Drop your photo or video, or tap to choose', dropSub:'Securely stored in the cloud.', modeLabel:'How should we use it?', modeEdit:'To edit', modeEditD:'We retouch, design and write the copy.', modeAsIs:'Post as is', modeAsIsD:'Published exactly as provided.', notesLabel:'Notes for Karen and the team', sendTeam:'Send to team', createIntro:'No content? Tell us what you want to say and we will create it for you.', rqTopic:'Topic / idea', rqFormat:'Format', rqDesc:'What do you want this content to achieve?', rqStyle:'Style reference (optional)', rqSend:'Request content creation', galleryTitle:'Material library', extrasTitle:'Boost your plan with extras', extrasSub:'Add them anytime. They join your monthly plan and the team gets moving.', niche:'Niche', tone:'Brand tone', audience:'Target audience', accNotes:'Notes, hours, link in bio', phoneBadge:'Your Instagram preview', phoneNote:'🕒 Faded posts are scheduled.', welcome:'Hi', stPending:'Queued', stUsed:'Already used', stEdit:'To edit', stAsIs:'As is', stDone:'Done', stProg:'In progress', empty:'No material yet. Start above!', noReq:'No content requests yet.', add:'Add to plan', owned:'Included', noPosts:'Your first post will appear here very soon.', sent:'Sent to the team ✓', saved:'Saved ✓', extraOk:'Extra added to your plan ✓', reqOk:'Request sent ✓', pickFile:'Choose a file first', uploading:'Uploading to the cloud…', connected:'IG connected', pendingIg:'IG connection pending', plan:'Plan', posts:'posts', reels:'reels', storiesDay:'stories/day', month:'mo', followersDelta:'since we started', followers:'followers', following:'following' }
+    };
+    let lang = detectNativeLang();
+    const t = k => (T[lang] || T.es)[k] || k;
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const $ = id => document.getElementById(id);
+    let CLIENT = null, EXTRAS = [], igTab = 'grid', pickedFile = null;
+
+    function applyLang() {
+      applyTranslations(lang);
+      document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+      if (CLIENT) render();
+    }
+    document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => {
+      lang = b.dataset.lang; localStorage.setItem('karen_agency_lang', lang); applyLang();
+    }));
+
+    function toast(msg) { const el = $('toast'); el.textContent = msg; el.classList.add('show'); setTimeout(() => el.classList.remove('show'), 3200); }
+    const token = () => localStorage.getItem('karen_client_token') || '';
+    const authH = () => ({ 'Content-Type': 'application/json', Authorization: `Bearer ${token()}` });
+    const fmtN = n => Number(n || 0).toLocaleString(lang === 'pt' ? 'pt-BR' : lang === 'en' ? 'en-US' : 'es-AR');
+
+    async function load() {
+      if (!token()) { $('authSection').classList.remove('hidden'); $('dashSection').classList.add('hidden'); $('logoutBtn').classList.add('hidden'); return; }
+      const res = await fetch('/api/agency/client/me', { headers: authH() });
+      const data = await res.json();
+      if (!data.success) { localStorage.removeItem('karen_client_token'); return load(); }
+      CLIENT = data.client;
+      if (CLIENT.language && !localStorage.getItem('karen_agency_lang')) lang = CLIENT.language;
+      try { EXTRAS = (await (await fetch('/api/agency/extras')).json()).extras || []; } catch { EXTRAS = []; }
+      $('authSection').classList.add('hidden'); $('dashSection').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden');
+      applyLang();
+    }
+
+    function statusBadges(u) {
+      const mode = u.processingMode === 'as_is' ? `<span class="badge badge-emerald">📌 ${t('stAsIs')}</span>` : `<span class="badge badge-magenta">🎨 ${t('stEdit')}</span>`;
+      const st = (u.status === 'used' || u.status === 'published') ? `<span class="badge badge-emerald">✓ ${t('stUsed')}</span>` : `<span class="badge">⏳ ${t('stPending')}</span>`;
+      return `${mode}${st}`;
+    }
+
+    function render() {
+      const c = CLIENT;
+      $('bizName').textContent = c.businessName;
+      $('welcomeLine').textContent = `${t('welcome')} ${c.name.split(' ')[0]} 👋`;
+      $('igHandleDisplay').textContent = `@${c.igHandle}`;
+      const badge = $('igStatusBadge');
+      badge.textContent = c.igConnected ? `● ${t('connected')}` : `○ ${t('pendingIg')}`;
+      badge.className = c.igConnected ? 'badge badge-emerald' : 'badge';
+      const p = c.plan;
+      $('planSummary').textContent = `${t('plan')}: ${p.postsPerMonth} ${t('posts')} • ${p.reelsPerMonth} ${t('reels')} • ${p.storiesPerDay} ${t('storiesDay')} • ${formatMoney(p.monthlyPriceUSD, p.currency || 'USD')}/${t('month')}`;
+
+      const m = c.metrics || {};
+      $('mFollowers').textContent = fmtN(m.followers);
+      const delta = (m.followers || 0) - (m.followersStart || 0);
+      $('mFollowersDelta').textContent = delta > 0 ? `▲ +${fmtN(delta)} ${t('followersDelta')}` : '';
+      $('mReach').textContent = fmtN(m.reachMonthly);
+      $('mPosts').textContent = fmtN(m.postsPublished);
+      $('mInteractions').textContent = fmtN((m.dmsSent || 0) + (m.commentsReplied || 0));
+
+      $('objectivesList').innerHTML = (c.objectives || []).map(o => {
+        const pct = Math.min(100, Math.round(((o.current || 0) / (o.target || 1)) * 100));
+        return `<div style="background:rgba(255,255,255,.03); padding:14px; border-radius:14px; border:1px solid var(--border-subtle);">
+          <div style="display:flex; justify-content:space-between; gap:10px; margin-bottom:8px; font-size:13.5px; flex-wrap:wrap;"><strong>${esc(o.title)}</strong>
+          <span class="tabular" style="color:var(--gold-light); font-weight:700;">${fmtN(o.current)} / ${fmtN(o.target)} ${esc(o.unit)} · ${pct}%</span></div>
+          <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div></div>`;
+      }).join('');
+
+      ['accHandle:igHandle','accNiche:niche','accTone:brandTone','accAudience:targetAudience','accNotes:accessNotes'].forEach(pair => {
+        const [id, key] = pair.split(':'); if (document.activeElement !== $(id)) $(id).value = c[key] || '';
+      });
+
+      // carousel
+      const ups = c.uploads || [];
+      const usedN = ups.filter(u => u.status === 'used' || u.status === 'published').length;
+      $('matSummary').innerHTML = `<span class="badge">⏳ ${ups.length - usedN} ${t('stPending')}</span><span class="badge badge-emerald">✓ ${usedN} ${t('stUsed')}</span>`;
+      $('carousel').innerHTML = ups.length ? ups.map(u => {
+        const used = u.status === 'used' || u.status === 'published';
+        const media = u.type === 'video' ? `<video src="${esc(u.url)}" muted playsinline preload="metadata"></video>` : `<img src="${esc(u.url)}" alt="${esc(u.filename)}" loading="lazy" onerror="this.style.opacity=.2" />`;
+        return `<article class="asset ${used ? 'used' : ''}"><div class="thumb">${media}
+          <div class="ribbon">${statusBadges(u)}</div>${used ? `<div class="used-stamp"><span>✓ ${t('stUsed').toUpperCase()}</span></div>` : ''}</div>
+          <div class="meta"><strong>${esc(u.filename)}</strong>${u.notes ? `<p>${esc(u.notes)}</p>` : ''}</div></article>`;
+      }).join('') : `<p style="color:var(--text-muted); font-size:13.5px; padding:14px;">${t('empty')}</p>`;
+
+      // requests
+      const reqs = c.contentRequests || [];
+      const stLabel = s => s === 'completed' ? `<span class="badge badge-emerald">✓ ${t('stDone')}</span>` : s === 'in_progress' ? `<span class="badge badge-magenta">⚙ ${t('stProg')}</span>` : `<span class="badge">⏳ ${t('stPending')}</span>`;
+      $('requestsList').innerHTML = reqs.length ? reqs.map(r => `<div class="req-item"><div><strong>${esc(r.topic)}</strong> <span style="color:var(--text-muted);">· ${esc(r.format)}</span><div style="color:var(--text-muted); font-size:12px; margin-top:3px;">${esc(r.description)}</div></div>${stLabel(r.status)}</div>`).join('') : `<p style="color:var(--text-muted); font-size:13px;">${t('noReq')}</p>`;
+
+      // extras
+      const owned = new Set((c.extras || []).map(e => e.extraId));
+      const ek = lang === 'pt' ? 'titlePt' : lang === 'en' ? 'titleEn' : 'title';
+      $('extrasGrid').innerHTML = EXTRAS.map(e => `<div class="glass-card spotlight extra-card ${owned.has(e.id) ? 'owned' : ''}" style="padding:18px;">
+        <div><strong style="font-size:14px; color:var(--gold-light);">${esc(e[ek] || e.title)}</strong><p style="margin:6px 0 0; font-size:12.5px; color:var(--text-muted);">${esc(e.description)}</p></div>
+        <div style="display:flex; justify-content:space-between; align-items:center;"><span class="tabular" style="font-weight:800;">+${formatMoney(e.priceUSD, p.currency || 'USD')}</span>
+        ${owned.has(e.id) ? `<span class="badge badge-emerald">✓ ${t('owned')}</span>` : `<button type="button" class="btn btn-gold btn-sm buy-extra" data-id="${esc(e.id)}">${t('add')}</button>`}</div></div>`).join('');
+      document.querySelectorAll('.buy-extra').forEach(b => b.addEventListener('click', async () => {
+        b.disabled = true;
+        const r = await (await fetch('/api/agency/client/extras', { method:'POST', headers: authH(), body: JSON.stringify({ extraId: b.dataset.id }) })).json();
+        if (r.success) { toast(t('extraOk')); load(); } else { toast(r.error || 'Error'); b.disabled = false; }
+      }));
+
+      renderPhone();
+    }
+
+    function renderPhone() {
+      const c = CLIENT, m = c.metrics || {};
+      const posts = (c.posts || []).slice().sort((a, b) => new Date(b.scheduledAt) - new Date(a.scheduledAt));
+      $('phHandle').textContent = `${c.igHandle} ⌄`;
+      $('phName').textContent = c.businessName;
+      $('phBio').textContent = [c.niche, c.targetAudience].filter(Boolean).join(' • ') || c.brandTone || '';
+      $('phPosts').textContent = fmtN(m.postsPublished || posts.filter(p => p.status === 'published').length);
+      $('phFollowers').textContent = (m.followers || 0) >= 10000 ? (m.followers / 1000).toFixed(1) + 'K' : fmtN(m.followers);
+      const body = $('igBody');
+      if (!posts.length) { body.innerHTML = `<div class="ig-empty">📷<br />${t('noPosts')}</div>`; return; }
+      if (igTab === 'grid') {
+        body.innerHTML = `<div class="ig-grid">${posts.map(p => `<div class="ig-cell ${p.status === 'published' ? '' : 'sched'}"><img src="${esc(p.mediaUrl)}" alt="${esc(p.title)}" loading="lazy" /><span class="tag">${p.type === 'reel' ? '🎬' : p.type === 'story' ? '◉' : ''}${p.status !== 'published' ? '🕒' : ''}</span></div>`).join('')}</div>`;
+      } else {
+        body.innerHTML = posts.map(p => `<div class="ig-post"><header><i></i>${esc(c.igHandle)}</header><img src="${esc(p.mediaUrl)}" alt="${esc(p.title)}" loading="lazy" /><div class="acts">♡ ◌ ➤</div><div class="cap"><b>${esc(c.igHandle)}</b> ${esc(p.caption)}${p.status !== 'published' ? '<br><span style="color:#f5b942;">🕒 programado</span>' : `<br><span style="color:#888;">♡ ${fmtN(p.likes)}</span>`}</div></div>`).join('');
+      }
+    }
+    document.querySelectorAll('.ig-tab').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('.ig-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); igTab = b.dataset.igtab; if (CLIENT) renderPhone();
+    }));
+
+    // carousel nav
+    document.querySelector('.car-btn.prev').addEventListener('click', () => $('carousel').scrollBy({ left: -240, behavior: 'smooth' }));
+    document.querySelector('.car-btn.next').addEventListener('click', () => $('carousel').scrollBy({ left: 240, behavior: 'smooth' }));
+
+    // material tabs
+    document.querySelectorAll('[data-mtab]').forEach(b => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-mtab]').forEach(x => x.classList.toggle('active', x === b));
+      $('mtab-upload').classList.toggle('hidden', b.dataset.mtab !== 'upload');
+      $('mtab-create').classList.toggle('hidden', b.dataset.mtab !== 'create');
+    }));
+
+    // dropzone
+    const dz = $('dropzone'), fileIn = $('upFile');
+    function setFile(f) {
+      pickedFile = f; if (!f) return;
+      const prev = $('dropPreview');
+      if (f.type.startsWith('image/')) { prev.src = URL.createObjectURL(f); prev.classList.remove('hidden'); } else { prev.classList.add('hidden'); }
+      dz.querySelector('strong').textContent = f.name;
+    }
+    dz.addEventListener('click', () => fileIn.click());
+    dz.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileIn.click(); } });
+    fileIn.addEventListener('change', () => setFile(fileIn.files[0]));
+    ['dragenter','dragover'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.add('drag'); }));
+    ['dragleave','drop'].forEach(ev => dz.addEventListener(ev, e => { e.preventDefault(); dz.classList.remove('drag'); }));
+    dz.addEventListener('drop', e => setFile(e.dataTransfer.files[0]));
+
+    $('uploadForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      if (!pickedFile) return toast(t('pickFile'));
+      const btn = $('uploadBtn'); btn.disabled = true; const old = btn.textContent; btn.textContent = t('uploading');
+      const b64 = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(pickedFile); });
+      try {
+        const r = await (await fetch('/api/agency/client/upload', { method:'POST', headers: authH(), body: JSON.stringify({
+          filename: pickedFile.name, base64Data: b64, notes: $('upNotes').value,
+          processingMode: document.querySelector('input[name=mode]:checked').value }) })).json();
+        if (r.success) { toast(t('sent')); $('uploadForm').reset(); pickedFile = null; $('dropPreview').classList.add('hidden'); dz.querySelector('strong').textContent = t('dropTitle'); load(); }
+        else toast(r.error || 'Error');
+      } catch { toast('Error de red'); }
+      btn.disabled = false; btn.textContent = old;
+    });
+
+    $('requestForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const r = await (await fetch('/api/agency/client/content-requests', { method:'POST', headers: authH(), body: JSON.stringify({
+        topic: $('rqTopic').value, format: $('rqFormat').value, description: $('rqDesc').value, styleReference: $('rqStyle').value }) })).json();
+      if (r.success) { toast(t('reqOk')); $('requestForm').reset(); load(); } else toast(r.error || 'Error');
+    });
+
+    $('accountForm').addEventListener('submit', async e => {
+      e.preventDefault();
+      const r = await (await fetch('/api/agency/client/account', { method:'PUT', headers: authH(), body: JSON.stringify({
+        igHandle: $('accHandle').value, niche: $('accNiche').value, brandTone: $('accTone').value, targetAudience: $('accAudience').value, accessNotes: $('accNotes').value }) })).json();
+      if (r.success) { toast(t('saved')); load(); }
+    });
+
+    $('clientLoginForm').addEventListener('submit', async e => {
+      e.preventDefault(); const err = $('cLoginErr'); err.classList.add('hidden');
+      const r = await (await fetch('/api/agency/auth/login', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({ email: $('cEmail').value, password: $('cPass').value }) })).json();
+      if (r.success && r.token) { localStorage.setItem('karen_client_token', r.token); load(); }
+      else { err.textContent = r.error || 'Error'; err.classList.remove('hidden'); }
+    });
+    $('logoutBtn').addEventListener('click', () => { localStorage.removeItem('karen_client_token'); CLIENT = null; load(); });
+
+    applyLang();
+    load();
+    setInterval(() => { if (token() && CLIENT && !document.hidden) fetch('/api/agency/client/me', { headers: authH() }).then(r => r.json()).then(d => { if (d.success) { CLIENT = d.client; render(); } }).catch(() => {}); }, 15000);
+  </script>
+</body>
+</html>
