@@ -99,7 +99,7 @@
       <article class="portfolio-kpi"><span>Publicaciones</span><strong id="summaryPosts" class="tabular">—</strong><small>Marcadas como publicadas en el gestor</small></article>
       <article class="portfolio-kpi"><span>Respuestas registradas</span><strong id="summaryReplies" class="tabular">—</strong><small>DMs y comentarios guardados aquí</small></article>
     </div>
-    <div class="data-integrity" role="status"><span aria-hidden="true">ⓘ</span><div><b>La cuenta de Instagram aún no está sincronizada.</b> Estos totales describen registros internos del gestor y no deben interpretarse como métricas verificadas por Meta. Para mostrar alcance, publicaciones e interacciones reales hay que conectar cada cuenta profesional con la API oficial.</div></div>
+    <div class="data-integrity" role="status"><span aria-hidden="true">ⓘ</span><div><b>Datos verificables por método.</b> El recolector local puede leer seguidores y publicaciones visibles con el perfil de navegador autorizado. Alcance, Insights privados y conteos fiables de DMs/comentarios respondidos requieren acceso oficial de Meta; los registros manuales se identifican como datos del gestor.</div></div>
   </section>
 
   <div class="admin-layout">
@@ -137,14 +137,26 @@
           <div id="wMeta" style="font-size:13px; color:var(--text-muted); margin-top:4px;"></div>
           <div id="wBrief" style="font-size:12.5px; color:var(--text-soft); margin-top:4px;"></div>
         </div>
-        <button type="button" id="launchBrowserBtn" class="btn btn-gold" data-i18n="adminBrowserBtn">🌐 Abrir perfil de navegador</button>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" id="scrapeInstagramBtn" class="btn btn-primary">↻ Recolectar datos IG</button>
+          <button type="button" id="launchBrowserBtn" class="btn btn-gold" data-i18n="adminBrowserBtn">🌐 Abrir perfil de navegador</button>
+        </div>
+      </section>
+
+      <section id="instagramSnapshotCard" class="glass-card" style="display:none;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div><strong>Datos visibles de Instagram</strong><div id="instagramSnapshotMeta" style="font-size:12px; color:var(--text-muted); margin-top:4px;"></div></div>
+          <div id="instagramSnapshotStats" style="display:flex; gap:7px; flex-wrap:wrap;"></div>
+        </div>
+        <div id="instagramSnapshotPosts" style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;"></div>
+        <p style="font-size:11px; color:var(--text-muted); margin:10px 0 0;">Lectura de interfaz con sesión del perfil. No incluye Insights privados ni permite confirmar DMs respondidos. Las cifras dependen de lo que Instagram muestre.</p>
       </section>
 
       <section class="client-metrics" aria-label="Indicadores del cliente seleccionado">
-        <article class="client-metric"><span>Seguidores registrados</span><strong id="clientFollowers" class="tabular">—</strong></article>
-        <article class="client-metric"><span>Alcance registrado</span><strong id="clientReach" class="tabular">—</strong></article>
-        <article class="client-metric"><span>Publicaciones registradas</span><strong id="clientPosts" class="tabular">—</strong></article>
-        <article class="client-metric"><span>DMs / comentarios respondidos</span><strong id="clientReplies" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Seguidores · captura IG</span><strong id="clientFollowers" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Alcance · Meta Insights</span><strong id="clientReach" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Publicaciones visibles · IG</span><strong id="clientPosts" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Respuestas registradas aquí</span><strong id="clientReplies" class="tabular">—</strong></article>
       </section>
 
       <section class="glass-card">
@@ -289,7 +301,7 @@
     const bridgeInput = $('bridgeUrlInput');
     bridgeInput.value = localStorage.getItem('karen_bridge_url') || 'http://localhost:5680';
     const bridge = () => (bridgeInput.value || 'http://localhost:5680').replace(/\/+$/, '');
-    let bridgeOk = false, bridgeBots = {}, auroraOk = false, lastBridgeCheck = 0, loading = false;
+    let bridgeOk = false, bridgeBots = {}, auroraOk = false, bridgeSnapshots = {}, lastBridgeCheck = 0, loading = false;
     let data = { clients: [], notifications: [] };
     let selected = sessionStorage.getItem('karen_admin_selected_client') || null, queueFilter = 'todo', source = { uploadId: null, requestId: null };
 
@@ -317,7 +329,10 @@
         if (r.connected) {
           bridgeOk = true; badge.textContent = `🟢 PC conectada (:${r.port})`; badge.className = 'badge badge-emerald';
           const ov = await (await fetch(`${bridge()}/api/agency/admin/overview`)).json();
-          if (ov.success) { bridgeBots = ov.bots || {}; auroraOk = !!ov.auroraAvailable; }
+          if (ov.success) {
+            bridgeBots = ov.bots || {}; auroraOk = !!ov.auroraAvailable;
+            bridgeSnapshots = Object.fromEntries((ov.clients || []).filter(c => c.instagramSnapshot).map(c => [c.id, c.instagramSnapshot]));
+          }
           $('auroraBadge').classList.toggle('hidden', !auroraOk);
           return true;
         }
@@ -467,6 +482,7 @@
       const c = cur();
       if (!c) {
         ['clientFollowers','clientReach','clientPosts','clientReplies'].forEach(id => { $(id).textContent = '—'; });
+        $('instagramSnapshotCard').style.display = 'none';
         $('clientPostHistory').innerHTML = '<div class="empty-state"><strong>Elegí una cuenta</strong><p>El historial de publicaciones aparece al seleccionar un cliente.</p></div>';
         $('wBizName').textContent = data.clients.length ? 'Seleccioná un cliente' : 'Bienvenida al centro de mando';
         $('wMeta').textContent = data.clients.length ? 'Elegí un cliente de la lista para ver su actividad.' : 'Los clientes, solicitudes y publicaciones se organizarán acá.';
@@ -477,11 +493,20 @@
       $('wBizName').textContent = `${c.businessName} (@${c.igHandle})`;
       const b = $('wSessionBadge'); b.textContent = c.igConnected ? '🟢 Sesión local lista' : '🟡 Sesión local pendiente'; b.className = c.igConnected ? 'badge badge-emerald' : 'badge';
       $('wMeta').textContent = `${c.name} · ${c.email} · Plan ${c.plan.postsPerMonth} posts / ${c.plan.reelsPerMonth} reels · ${c.niche || 'sin rubro'}`;
+      const snapshot = bridgeSnapshots[c.id] || c.instagramSnapshot;
+      $('instagramSnapshotCard').style.display = snapshot ? '' : 'none';
+      if (snapshot) {
+        $('instagramSnapshotMeta').textContent = `@${snapshot.handle} · captura ${new Date(snapshot.scrapedAt).toLocaleString('es-AR')} · ${snapshot.source}`;
+        $('instagramSnapshotStats').innerHTML = [['Seguidores', snapshot.followers], ['Seguidos', snapshot.following], ['Publicaciones visibles', snapshot.postsTotal ?? snapshot.postsVisibleCount]]
+          .filter(([, value]) => value !== null && value !== undefined)
+          .map(([label, value]) => `<span class="badge">${esc(label)}: ${Number(value).toLocaleString('es-AR')}</span>`).join('') || '<span class="badge">Instagram no mostró contadores</span>';
+        $('instagramSnapshotPosts').innerHTML = (snapshot.visiblePosts || []).map((post, index) => `<a class="btn btn-outline btn-sm" href="${esc(post.url)}" target="_blank" rel="noopener">Abrir publicación ${index + 1} ↗</a>`).join('') || '<span style="font-size:12px;color:var(--text-muted);">No hay publicaciones visibles.</span>';
+      }
       $('wBrief').textContent = [c.brandTone && `Tono: ${c.brandTone}`, c.targetAudience && `Público: ${c.targetAudience}`].filter(Boolean).join(' · ');
-      const metrics = c.metrics || {};
-      $('clientFollowers').textContent = Number(metrics.followers || 0).toLocaleString('es-AR');
-      $('clientReach').textContent = Number(metrics.reachMonthly || 0).toLocaleString('es-AR');
-      $('clientPosts').textContent = (c.posts || []).filter(p => p.status === 'published').length;
+      $('clientFollowers').textContent = snapshot?.followers == null ? '—' : Number(snapshot.followers).toLocaleString('es-AR');
+      $('clientReach').textContent = '—';
+      const actualPostCount = snapshot?.postsTotal ?? snapshot?.postsVisibleCount;
+      $('clientPosts').textContent = actualPostCount == null ? '—' : Number(actualPostCount).toLocaleString('es-AR');
       $('clientReplies').textContent = (c.dms || []).filter(d => d.direction === 'sent').length + (c.comments || []).filter(cm => cm.status === 'replied').length;
       const postRows = (c.posts || []).slice().sort((a, b) => new Date(b.publishedAt || b.scheduledAt || 0) - new Date(a.publishedAt || a.scheduledAt || 0));
       $('clientPostHistory').innerHTML = postRows.length ? `<table class="activity-table"><thead><tr><th>Contenido</th><th>Estado</th><th>Fecha</th><th>Me gusta</th><th>Comentarios</th></tr></thead><tbody>${postRows.slice(0,12).map(p => {
@@ -514,6 +539,17 @@
     $('launchBrowserBtn').addEventListener('click', async () => {
       if (!selected) return;
       try { const r = await (await fetch(`${bridge()}/api/agency/admin/clients/${selected}/browser-profile/launch`, { method:'POST' })).json(); toast(r.message || 'Perfil abierto en tu PC'); } catch { toast('⚠️ Conectá el puente de tu PC primero'); }
+    });
+    $('scrapeInstagramBtn').addEventListener('click', async () => {
+      const c = cur(); if (!c) return;
+      const button = $('scrapeInstagramBtn'); button.disabled = true; button.textContent = '⏳ Recolectando…';
+      try {
+        const response = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/instagram-scrape`, { method:'POST' });
+        const result = await response.json();
+        if (!response.ok || !result.success) throw new Error(result.error || 'No se pudo recolectar');
+        bridgeSnapshots[c.id] = result.snapshot; renderWorkspace(); toast('Datos visibles de Instagram actualizados');
+      } catch (error) { toast(error.message || 'Conectá el puente local e iniciá sesión en el perfil'); }
+      finally { button.disabled = false; button.textContent = '↻ Recolectar datos IG'; }
     });
     document.querySelectorAll('.bot-run').forEach(btn => btn.addEventListener('click', async () => {
       if (!selected) return;
