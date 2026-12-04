@@ -762,8 +762,12 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
 
   if (req.body?.status) {
     up.status = req.body.status;
-    if (req.body.status === 'used' || req.body.status === 'published') up.usedAt = new Date().toISOString();
+    if (req.body.status === 'used' || req.body.status === 'published') {
+      up.usedAt = new Date().toISOString();
+      up.usageCount = (Number(up.usageCount) || 0) + 1;
+    }
   }
+  if (req.body?.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
   await saveDB(db);
   res.json({ success: true, upload: up });
 });
@@ -773,17 +777,18 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { type, title, caption, mediaUrl, scheduledAt, publishNow, sourceUploadId, sourceRequestId } = req.body || {};
+  const { type, title, caption, mediaUrl, scheduledAt, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
   const now = new Date().toISOString();
   const post = {
     id: generateId('post'),
-    type: type || 'feed',
+    type: ['feed', 'story', 'reel'].includes(type) ? type : 'feed',
     title: title || 'Publicación',
     caption: caption || '',
     mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
+    sourceUploadId: sourceUploadId || null,
     scheduledAt: scheduledAt || now,
     publishedAt: publishNow ? now : null,
-    status: publishNow ? 'published' : 'scheduled',
+    status: publishNow ? 'published' : (reqStatus || 'pending_publish'),
     likes: 0,
     comments: 0
   };
@@ -795,7 +800,12 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   }
   if (sourceUploadId) {
     const up = (client.uploads || []).find(u => u.id === sourceUploadId);
-    if (up) { up.status = 'used'; up.usedAt = now; up.usedInPostId = post.id; }
+    if (up) {
+      up.status = 'used';
+      up.usedAt = now;
+      up.usedInPostId = post.id;
+      up.usageCount = (Number(up.usageCount) || 0) + 1;
+    }
   }
   if (sourceRequestId) {
     const creq = (client.contentRequests || []).find(r => r.id === sourceRequestId);
@@ -803,6 +813,74 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   }
   await saveDB(db);
   res.json({ success: true, post });
+});
+
+app.get('/api/agency/payment-gateway', (req, res) => {
+  res.json({
+    success: true,
+    gateway: {
+      transfer: {
+        enabled: true,
+        bankName: process.env.AGENCY_BANK_NAME || 'Banco Galicia / Brubank ARS',
+        holder: process.env.AGENCY_BANK_HOLDER || 'Karen Studio & TradeShare SAS',
+        cbu: process.env.AGENCY_BANK_CBU || '0070000030004012345678',
+        alias: process.env.AGENCY_BANK_ALIAS || 'KAREN.STUDIO.AGENCIA',
+        cuit: process.env.AGENCY_BANK_CUIT || '30-71849201-9'
+      },
+      usdt: {
+        enabled: true,
+        networks: [
+          { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' },
+          { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9' },
+          { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' }
+        ]
+      }
+    }
+  });
+});
+
+app.post('/api/agency/client/payment-proof', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const { method, amountUSD, reference, network, notes } = req.body || {};
+  if (!method || !reference) return res.status(400).json({ success: false, error: 'Método y comprobante requeridos.' });
+  const payment = {
+    id: generateId('pay'),
+    method: method === 'usdt' ? 'usdt' : 'transfer',
+    network: network || 'ERC20',
+    amountUSD: Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0,
+    reference: String(reference).trim(),
+    notes: String(notes || '').slice(0, 300),
+    status: 'pending_verification',
+    createdAt: new Date().toISOString()
+  };
+  client.billing = client.billing || {};
+  client.billing.payments = client.billing.payments || [];
+  client.billing.payments.unshift(payment);
+  client.billing.paymentStatus = 'pending_verification';
+  await saveDB(db);
+  res.json({ success: true, payment });
+});
+
+app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@/, '').trim();
+  if (req.body?.socialAccounts) client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/billing', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.billing = { ...(client.billing || {}), ...(req.body || {}) };
+  await saveDB(db);
+  res.json({ success: true, billing: client.billing });
 });
 
 app.post('/api/agency/admin/clients/:id/dms/send', async (req, res) => {

@@ -31,7 +31,12 @@ const __dirname = path.dirname(__filename);
 
 // Rutas de proyectos
 export const TRADESHARE_ROOT = path.resolve(__dirname, '..');
-export const AURORA_ROOT = path.resolve(__dirname, '../../aurora-os');
+const AURORA_CANDIDATES = [
+  path.resolve(__dirname, '../aurora-os'),
+  path.resolve(__dirname, '../../aurora-os'),
+  '/home/biurato/Documentos/tradeshare/trade-share/aurora-os'
+];
+export const AURORA_ROOT = AURORA_CANDIDATES.find(p => fs.existsSync(p)) || AURORA_CANDIDATES[0];
 export const DATA_DIR = path.join(TRADESHARE_ROOT, '.agent');
 export const TRENDS_DB_PATH = path.join(DATA_DIR, 'trends-radar-db.json');
 export const LOCAL_TRENDS_DB_PATH = path.join(__dirname, 'trends-radar-db.json');

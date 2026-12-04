@@ -1,0 +1,12 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Karen Studio — Puente Local & Bots
+GenericName=Agency Local Bot Server
+Comment=Encender el servidor local de Karen Studio (Puerto 5680) para bots de Instagram, DM, Estadísticas y subida de videos HD
+Path=/home/biurato/Documentos/tradeshare/trade-share/automatizacion-redes
+Exec=bash -c "cd /home/biurato/Documentos/tradeshare/trade-share/automatizacion-redes && ./start-agency-bridge.sh; exec bash"
+Icon=/home/biurato/Documentos/tradeshare/trade-share/automatizacion-redes/public/agency/karen-logo.jpg
+Terminal=true
+Categories=Development;Network;Utility;
+StartupNotify=true

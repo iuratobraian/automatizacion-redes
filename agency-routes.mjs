@@ -6,6 +6,7 @@ import { fileURLToPath } from 'url';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
+  PAYMENT_GATEWAY_CONFIG,
   CLIENT_UPLOADS_DIR,
   BROWSER_PROFILES_DIR,
   DATA_DIR,
@@ -18,6 +19,8 @@ import {
   getClientByToken,
   addAdminNotification,
   saveClientUploadFile,
+  saveRawClientUploadFile,
+  generateAiDmReply,
   uploadBase64ToCloudinary
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
@@ -52,9 +55,13 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // Permitir que la web en Vercel (HTTPS) se conecte directo al puente local (http://localhost:5680)
   app.use((req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Notes, X-Media-Type');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
   });
 
@@ -325,6 +332,228 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  // ── 2B. SERVIDOR DE VIDEOS / MEDIA SIN PÉRDIDA DE CALIDAD ──────────────
+  app.post('/api/agency/media/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), (req, res) => {
+    try {
+      const token = getClientTokenFromReq(req);
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.token === token) || (req.query.clientId ? db.clients.find(c => c.id === req.query.clientId) : null);
+      if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+      const rawName = decodeURIComponent(String(req.headers['x-filename'] || req.query.filename || `video_${Date.now()}.mp4`));
+      const mode = req.headers['x-processing-mode'] === 'as_is' ? 'as_is' : 'edit';
+      const notes = decodeURIComponent(String(req.headers['x-notes'] || '')).slice(0, 500);
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+
+      if (!buffer.length) {
+        return res.status(400).json({ success: false, error: 'Archivo vacío.' });
+      }
+
+      const saved = saveRawClientUploadFile(client.id, rawName, buffer);
+      const isVideo = /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(rawName) || String(req.headers['x-media-type'] || '').includes('video');
+      const uploadItem = {
+        id: `up_${Date.now().toString(36)}`,
+        filename: saved.filename,
+        url: saved.url,
+        provider: 'local-lossless',
+        type: isVideo ? 'video' : 'image',
+        processingMode: mode,
+        notes,
+        sizeBytes: saved.sizeBytes,
+        status: 'pending',
+        usageCount: 0,
+        reusable: true,
+        usedInPostIds: [],
+        uploadedAt: new Date().toISOString()
+      };
+
+      client.uploads.unshift(uploadItem);
+      addAdminNotification(db, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'new_upload',
+        message: `${client.businessName} subió ${isVideo ? 'video HD' : 'imagen'} sin pérdida: "${saved.filename}" (${(saved.sizeBytes / (1024 * 1024)).toFixed(1)} MB).`
+      });
+      saveAgencyDB(db);
+      res.json({ success: true, upload: uploadItem });
+    } catch (err) {
+      console.error('[AGENCY] Error en upload-raw:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  // ── 2C. IMPORTACIÓN AUTOMÁTICA DESDE GOOGLE DRIVE ───────────────────────
+  async function downloadGoogleDriveFile(fileId, clientId, fallbackName = '') {
+    let downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
+    let resp = await fetch(downloadUrl, { redirect: 'follow' });
+    let contentType = resp.headers.get('content-type') || '';
+
+    // Si Drive devuelve página de confirmación de virus para archivos grandes
+    if (contentType.includes('text/html')) {
+      const html = await resp.text();
+      const confirmMatch = html.match(/confirm=([0-9A-Za-z_-]+)/) || html.match(/name="confirm"\s+value="([^"]+)"/);
+      const uuidMatch = html.match(/name="uuid"\s+value="([^"]+)"/);
+      if (confirmMatch) {
+        const confirmUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=${encodeURIComponent(confirmMatch[1])}${uuidMatch ? `&uuid=${encodeURIComponent(uuidMatch[1])}` : ''}`;
+        resp = await fetch(confirmUrl, { redirect: 'follow' });
+        contentType = resp.headers.get('content-type') || '';
+      }
+    }
+
+    if (!resp.ok || contentType.includes('text/html')) {
+      throw new Error('El archivo de Google Drive no es público o requiere permisos ("Cualquier persona con el enlace").');
+    }
+
+    const disposition = resp.headers.get('content-disposition') || '';
+    const nameMatch = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";\n]+)"?/i);
+    const extFromMime = contentType.includes('video/mp4') ? '.mp4'
+      : contentType.includes('video/quicktime') ? '.mov'
+      : contentType.includes('video/') ? '.mp4'
+      : contentType.includes('image/png') ? '.png'
+      : contentType.includes('image/webp') ? '.webp' : '.jpg';
+    const filename = nameMatch ? decodeURIComponent(nameMatch[1]) : (fallbackName || `drive_${fileId}${extFromMime}`);
+    const arrayBuf = await resp.arrayBuffer();
+    const buffer = Buffer.from(arrayBuf);
+    const saved = saveRawClientUploadFile(clientId, filename, buffer);
+    const isVideo = contentType.startsWith('video/') || /\.(mp4|mov|webm|m4v)$/i.test(filename);
+    return { saved, isVideo, filename };
+  }
+
+  async function handleDriveImportForClient(db, client, driveUrl, notes = '', processingMode = 'edit') {
+    const cleanUrl = String(driveUrl || '').trim();
+    if (!cleanUrl) throw new Error('Pegá un link válido de Google Drive.');
+
+    const folderMatch = cleanUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+    const fileMatch = cleanUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || cleanUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+
+    const fileIds = [];
+    if (folderMatch) {
+      const folderPage = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`).then(r => r.text());
+      const idMatches = [...folderPage.matchAll(/\["([a-zA-Z0-9_-]{25,45})"/g)].map(m => m[1]);
+      for (const id of new Set(idMatches)) {
+        if (id !== folderMatch[1] && fileIds.length < 15) fileIds.push(id);
+      }
+      if (!fileIds.length) {
+        throw new Error('No se encontraron archivos públicos en esa carpeta de Drive. Verificá que la carpeta esté compartida como "Cualquier persona con el enlace".');
+      }
+    } else if (fileMatch) {
+      fileIds.push(fileMatch[1]);
+    } else {
+      throw new Error('Formato de link de Google Drive no reconocido.');
+    }
+
+    const imported = [];
+    const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+    for (const fid of fileIds) {
+      try {
+        const { saved, isVideo, filename } = await downloadGoogleDriveFile(fid, client.id);
+        const item = {
+          id: `up_${Date.now().toString(36)}_${fid.slice(0, 4)}`,
+          filename: saved.filename,
+          url: saved.url,
+          provider: 'google-drive',
+          source: 'google_drive',
+          type: isVideo ? 'video' : 'image',
+          processingMode: mode,
+          notes: notes || `Importado desde Google Drive (${filename})`,
+          sizeBytes: saved.sizeBytes,
+          status: 'pending',
+          usageCount: 0,
+          reusable: true,
+          usedInPostIds: [],
+          uploadedAt: new Date().toISOString()
+        };
+        client.uploads.unshift(item);
+        imported.push(item);
+      } catch (e) {
+        console.warn('[DRIVE-IMPORT] Saltando archivo', fid, e.message);
+      }
+    }
+
+    if (!imported.length) {
+      throw new Error('No se pudo descargar ningún archivo. Asegurate que el enlace de Google Drive sea público.');
+    }
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'new_upload',
+      message: `${client.businessName} importó ${imported.length} archivo(s) desde Google Drive a la galería.`
+    });
+    saveAgencyDB(db);
+    return imported;
+  }
+
+  app.post('/api/agency/client/import-drive', async (req, res) => {
+    try {
+      const token = getClientTokenFromReq(req);
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.token === token);
+      if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+      const { driveUrl, notes, processingMode } = req.body || {};
+      const imported = await handleDriveImportForClient(db, client, driveUrl, notes, processingMode);
+      res.json({ success: true, imported, count: imported.length });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/import-drive', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const { driveUrl, notes, processingMode } = req.body || {};
+      const imported = await handleDriveImportForClient(db, client, driveUrl, notes, processingMode);
+      res.json({ success: true, imported, count: imported.length });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  // ── 2D. PASARELA DE PAGOS (TRANSFERENCIA + USDT TRADESHARE) ────────────
+  app.get('/api/agency/payment-gateway', (req, res) => {
+    res.json({ success: true, gateway: PAYMENT_GATEWAY_CONFIG });
+  });
+
+  app.post('/api/agency/client/payment-proof', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const { method, amountUSD, reference, network, notes } = req.body || {};
+    if (!method || !reference) {
+      return res.status(400).json({ success: false, error: 'Método y comprobante/TxHash requeridos.' });
+    }
+
+    const payment = {
+      id: `pay_${Date.now().toString(36)}`,
+      method: method === 'usdt' ? 'usdt' : 'transfer',
+      network: network || (method === 'usdt' ? 'ERC20' : 'ARS/CBU'),
+      amountUSD: Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0,
+      reference: String(reference).trim(),
+      notes: String(notes || '').slice(0, 300),
+      status: 'pending_verification',
+      createdAt: new Date().toISOString()
+    };
+
+    client.billing = client.billing || {};
+    client.billing.payments = client.billing.payments || [];
+    client.billing.payments.unshift(payment);
+    client.billing.paymentMethod = payment.method;
+    client.billing.paymentStatus = 'pending_verification';
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'payment_proof',
+      message: `${client.businessName} informó pago (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Ref: ${payment.reference.slice(0, 24)}`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, payment });
+  });
+
   // ── 3. ADMIN PANEL: MULTI-CLIENT, NOTIFICATIONS & BOT ORCHESTRATION ────
   app.get('/api/agency/admin/overview', (req, res) => {
     const db = readAgencyDB();
@@ -421,8 +650,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       up.status = req.body.status;
       if (req.body.status === 'used' || req.body.status === 'published') {
         up.usedAt = new Date().toISOString();
+        up.usageCount = (Number(up.usageCount) || 0) + 1;
       }
     }
+    if (req.body.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
     if (req.body.adminNotes !== undefined) up.adminNotes = req.body.adminNotes;
     saveAgencyDB(db);
     res.json({ success: true, upload: up });
@@ -457,18 +688,18 @@ export function mountAgencyRoutes(app, orchestrator) {
         en: [`3 mistakes people make with ${targetTopic} (and how to avoid them)`, `What nobody tells you about ${targetTopic}`, `If you care about ${targetTopic}, watch this before deciding`, `Save this: your simple guide to ${targetTopic}`]
       };
       const BODY = {
-        es: `${brief ? brief + '\n\n' : ''}En ${client.businessName} cuidamos cada detalle para vos ✨`,
+        es: `${brief ? brief + '\n\n' : ''}En ${client.businessName} (${client.niche || 'marca profesional'}) cuidamos cada detalle con un enfoque ${client.brandTone || 'estratégico y cercano'} ✨`,
         pt: `${brief ? brief + '\n\n' : ''}Na ${client.businessName} cuidamos de cada detalhe para você ✨`,
         en: `${brief ? brief + '\n\n' : ''}At ${client.businessName} we care about every detail for you ✨`
       };
-      const CTA = {
-        es: '💬 Escribinos por DM y te asesoramos personalmente.',
-        pt: '💬 Chame no DM e te atendemos pessoalmente.',
-        en: '💬 DM us and we will guide you personally.'
+      const CTA_DM = {
+        es: `💬 Escribinos "${targetTopic.split(' ')[0].toUpperCase()}" por DM y te asesoramos personalmente al instante.`,
+        pt: `💬 Chame no DM com "${targetTopic.split(' ')[0].toUpperCase()}" e te atendemos pessoalmente.`,
+        en: `💬 DM us "${targetTopic.split(' ')[0].toUpperCase()}" and we will guide you personally.`
       };
       const hooks = HOOKS[L];
       const bestHook = hooks[Math.floor(Math.random() * hooks.length)];
-      const rawCaption = `${bestHook}\n\n${BODY[L]}\n\n${CTA[L]}`;
+      const rawCaption = `${bestHook}\n\n${BODY[L]}\n\n${CTA_DM[L]}`;
 
       let finalCaption = rawCaption;
       let hookScore = null;
@@ -494,6 +725,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         auroraEngine: fs.existsSync(AURORA_ROOT) ? 'Aurora OS + IG Agent Skill' : 'Karen CMO Engine',
         title: `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
         hook: bestHook,
+        ctaDm: CTA_DM[L],
         caption: finalCaption,
         hookScore,
         captionLint,
@@ -510,17 +742,19 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { type, title, caption, mediaUrl, scheduledAt, publishNow, sourceUploadId, sourceRequestId } = req.body || {};
+    const { type, title, caption, mediaUrl, scheduledAt, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
     const now = new Date().toISOString();
+    const postStatus = publishNow ? 'published' : (reqStatus || 'pending_publish');
     const post = {
       id: `post_${Date.now().toString(36)}`,
-      type: type || 'feed',
+      type: ['feed', 'story', 'reel'].includes(type) ? type : 'feed',
       title: title || 'Publicación',
       caption: caption || '',
       mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
+      sourceUploadId: sourceUploadId || null,
       scheduledAt: scheduledAt || now,
       publishedAt: publishNow ? now : null,
-      status: publishNow ? 'published' : 'scheduled',
+      status: postStatus,
       likes: 0,
       comments: 0
     };
@@ -532,13 +766,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (postObj) postObj.current = (postObj.current || 0) + 1;
     }
 
-    // Marcar imagen subida como ya utilizada si vino de un upload
     if (sourceUploadId) {
       const up = (client.uploads || []).find(u => u.id === sourceUploadId);
       if (up) {
         up.status = 'used';
         up.usedAt = now;
         up.usedInPostId = post.id;
+        up.usageCount = (Number(up.usageCount) || 0) + 1;
+        up.usedInPostIds = Array.isArray(up.usedInPostIds) ? [...up.usedInPostIds, post.id] : [post.id];
       }
     }
     if (sourceRequestId) {
@@ -548,17 +783,16 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     saveAgencyDB(db);
 
-    // Si se solicita publicación real inmediata en la PC con el bot de IG
     let botTriggered = false;
     if (publishNow && req.body.triggerLocalBot) {
-      const key = `${client.id}:ig_publish`;
+      const key = `${client.id}:ig_publish_${post.type}`;
       const child = spawn('node', [
         path.join(__dirname, 'ig-publisher.mjs'),
         `--type=${post.type}`,
         `--account=${client.igHandle}`
       ], { cwd: __dirname });
 
-      const procInfo = { pid: child.pid, status: 'running', startedAt: now, logs: [`🚀 Publicando ${post.type} para @${client.igHandle}...`] };
+      const procInfo = { pid: child.pid, status: 'running', startedAt: now, logs: [`🚀 Publicando ${post.type.toUpperCase()} para @${client.igHandle}...`] };
       activeProcesses.set(key, procInfo);
       child.stdout.on('data', d => appendLog(key, d.toString().trim()));
       child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
@@ -570,6 +804,51 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     res.json({ success: true, post, botTriggered });
+  });
+
+  app.post('/api/agency/admin/clients/:id/posts/:postId/publish-bot', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    const now = new Date().toISOString();
+    const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';
+    const key = `${client.id}:ig_publish_${postType}`;
+
+    const absScript = path.join(__dirname, 'ig-publisher.mjs');
+    let pid = null;
+    if (fs.existsSync(absScript)) {
+      const child = spawn('node', [
+        absScript,
+        `--type=${postType}`,
+        `--account=${client.igHandle}`,
+        `--caption=${post.caption || ''}`,
+        `--media=${post.mediaUrl || ''}`
+      ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+      pid = child.pid;
+      const procInfo = { pid, status: 'running', startedAt: now, logs: [`🤖 Bot ${postType.toUpperCase()} lanzado para "${post.title}" (@${client.igHandle})...`] };
+      activeProcesses.set(key, procInfo);
+      child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      child.on('close', code => {
+        procInfo.status = code === 0 ? 'completed' : 'error';
+        appendLog(key, `Finalizado con código ${code}`);
+      });
+    }
+
+    if (post.status !== 'published') {
+      post.status = 'published';
+      post.publishedAt = now;
+      client.metrics.postsPublished = (client.metrics.postsPublished || 0) + 1;
+      const postObj = client.objectives.find(o => o.unit === 'posts');
+      if (postObj) postObj.current = (postObj.current || 0) + 1;
+    }
+
+    saveAgencyDB(db);
+    res.json({ success: true, post, pid, botType: `ig_publish_${postType}` });
   });
 
   app.post('/api/agency/admin/clients/:id/dms/send', (req, res) => {
@@ -613,6 +892,189 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     res.json({ success: true, dm });
+  });
+
+  // ── RONDAS DE BOT DM + BANDEJA DE ENTRADA + RESPUESTA IA ───────────────
+  app.post('/api/agency/admin/clients/:id/dms/round', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const now = new Date().toISOString();
+    const roundId = `rnd_${Date.now().toString(36)}`;
+    let sentCount = 0;
+    let draftedCount = 0;
+
+    // 1. Enviar respuestas que quedaron en cola (queued_reply) de la ronda anterior
+    for (const dm of client.dms || []) {
+      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply) {
+        dm.status = 'replied';
+        dm.replyText = dm.aiSuggestedReply;
+        dm.repliedAt = now;
+        dm.roundId = roundId;
+        client.dms.unshift({
+          id: `dm_${Date.now().toString(36)}_${sentCount}`,
+          direction: 'sent',
+          username: dm.username,
+          message: dm.aiSuggestedReply,
+          timestamp: now,
+          status: 'sent',
+          roundId
+        });
+        client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+        sentCount++;
+      }
+    }
+
+    // 2. Generar respuesta IA automática para DMs entrantes sin borrador
+    for (const dm of client.dms || []) {
+      if (dm.direction === 'received' && (dm.status === 'unread' || !dm.aiSuggestedReply) && dm.status !== 'replied' && dm.status !== 'auto_replied') {
+        dm.aiSuggestedReply = generateAiDmReply(client, dm.message, dm.username);
+        dm.status = 'ai_drafted';
+        draftedCount++;
+      }
+    }
+
+    // 3. Lanzar script local dm-monitor.mjs para revisar bandeja real en IG
+    const key = `${client.id}:dm_monitor`;
+    const dmScript = path.join(__dirname, 'dm-monitor.mjs');
+    let botPid = null;
+    if (fs.existsSync(dmScript)) {
+      const child = spawn('node', [dmScript, `--account=${client.igHandle}`, `--round=${roundId}`], {
+        cwd: __dirname,
+        env: { ...process.env, IG_ACCOUNT: client.igHandle }
+      });
+      botPid = child.pid;
+      const procInfo = {
+        pid: botPid,
+        status: 'running',
+        startedAt: now,
+        logs: [`🔄 Ronda DM ${roundId} iniciada para @${client.igHandle} (${sentCount} en cola enviados, ${draftedCount} borradores IA)...`]
+      };
+      activeProcesses.set(key, procInfo);
+      child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      child.on('close', code => {
+        procInfo.status = code === 0 ? 'completed' : 'error';
+        appendLog(key, `Ronda DM finalizada con código ${code}`);
+      });
+    }
+
+    saveAgencyDB(db);
+    res.json({ success: true, roundId, sentCount, draftedCount, botPid, dms: client.dms });
+  });
+
+  app.put('/api/agency/admin/clients/:id/dms/:dmId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+    if (!dm) return res.status(404).json({ success: false, error: 'DM no encontrado' });
+
+    if (req.body.aiSuggestedReply !== undefined) dm.aiSuggestedReply = String(req.body.aiSuggestedReply);
+    if (req.body.status) dm.status = req.body.status;
+    saveAgencyDB(db);
+    res.json({ success: true, dm });
+  });
+
+  // ── ESTADÍSTICAS DIARIAS (1 VEZ POR DÍA) ───────────────────────────────
+  app.post('/api/agency/admin/clients/:id/stats/collect', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const profileDir = client.browserProfileDir || path.join(BROWSER_PROFILES_DIR, client.id);
+    const today = new Date().toISOString().slice(0, 10);
+    let snapshot = null;
+    try {
+      if (!activeBrowsers.has(client.id) && client.igHandle) {
+        snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir });
+      }
+    } catch (e) {
+      console.warn('[STATS-BOT] Scrape fallback:', e.message);
+    }
+
+    const freshDb = readAgencyDB();
+    const target = freshDb.clients.find(c => c.id === client.id);
+    if (snapshot) {
+      target.instagramSnapshot = snapshot;
+      if (Number.isFinite(snapshot.followers)) target.metrics.followers = snapshot.followers;
+    }
+
+    const entry = {
+      date: today,
+      followers: target.metrics.followers || 0,
+      postsPublished: target.metrics.postsPublished || 0,
+      engagementRate: target.metrics.engagementRate || 0,
+      reachMonthly: target.metrics.reachMonthly || 0,
+      source: snapshot ? 'IG Live Scraper Bot' : 'Gestor Interno',
+      collectedAt: new Date().toISOString()
+    };
+
+    target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
+    const idx = target.statsHistory.findIndex(s => s.date === today);
+    if (idx >= 0) target.statsHistory[idx] = entry;
+    else target.statsHistory.unshift(entry);
+    target.statsHistory = target.statsHistory.slice(0, 30);
+
+    saveAgencyDB(freshDb);
+    res.json({ success: true, entry, statsHistory: target.statsHistory, snapshot: target.instagramSnapshot });
+  });
+
+  // ── GESTIÓN DE REDES, FACTURACIÓN Y ALTA DE CLIENTES ───────────────────
+  app.post('/api/agency/admin/clients', (req, res) => {
+    try {
+      const payload = req.body || {};
+      if (!payload.businessName || !payload.email) {
+        return res.status(400).json({ success: false, error: 'businessName y email son requeridos.' });
+      }
+      const created = createClientFromQuote({ ...payload, acceptImmediately: true });
+      res.json({ success: true, ...created });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put('/api/agency/admin/clients/:id/social-accounts', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { socialAccounts, igHandle } = req.body || {};
+    if (igHandle !== undefined) client.igHandle = String(igHandle).replace(/^@/, '').trim();
+    if (socialAccounts && typeof socialAccounts === 'object') {
+      client.socialAccounts = { ...(client.socialAccounts || {}), ...socialAccounts };
+      if (socialAccounts.instagram?.handle) {
+        client.igHandle = String(socialAccounts.instagram.handle).replace(/^@/, '').trim();
+      }
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/billing', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { startDate, dueDate, amountDueUSD, paymentStatus, paymentMethod, contractedSummary } = req.body || {};
+    client.billing = client.billing || {};
+    if (startDate !== undefined) client.billing.startDate = startDate;
+    if (dueDate !== undefined) {
+      client.billing.dueDate = dueDate;
+      client.billing.nextBillingDate = dueDate;
+    }
+    if (amountDueUSD !== undefined) client.billing.amountDueUSD = Number(amountDueUSD);
+    if (paymentStatus !== undefined) {
+      client.billing.paymentStatus = paymentStatus;
+      if (paymentStatus === 'paid') client.billing.lastPaymentAt = new Date().toISOString();
+    }
+    if (paymentMethod !== undefined) client.billing.paymentMethod = paymentMethod;
+    if (contractedSummary !== undefined) client.billing.contractedSummary = contractedSummary;
+
+    saveAgencyDB(db);
+    res.json({ success: true, billing: client.billing });
   });
 
   app.post('/api/agency/admin/clients/:id/comments/reply', (req, res) => {

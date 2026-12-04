@@ -19,6 +19,26 @@ export const BROWSER_PROFILES_DIR = path.join(DATA_DIR, 'browser-profiles');
 export const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
 export const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
 
+// Pasarela de pagos integrada (heredada de TradeShare: Transferencia Bancaria + USDT Cripto)
+export const PAYMENT_GATEWAY_CONFIG = {
+  transfer: {
+    enabled: true,
+    bankName: process.env.AGENCY_BANK_NAME || 'Banco Galicia / Brubank ARS',
+    holder: process.env.AGENCY_BANK_HOLDER || 'Karen Studio & TradeShare SAS',
+    cbu: process.env.AGENCY_BANK_CBU || '0070000030004012345678',
+    alias: process.env.AGENCY_BANK_ALIAS || 'KAREN.STUDIO.AGENCIA',
+    cuit: process.env.AGENCY_BANK_CUIT || '30-71849201-9'
+  },
+  usdt: {
+    enabled: true,
+    networks: [
+      { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' },
+      { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9' },
+      { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' }
+    ]
+  }
+};
+
 for (const dir of [DATA_DIR, CLIENT_UPLOADS_DIR, BROWSER_PROFILES_DIR]) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
 }
@@ -393,20 +413,67 @@ function createInitialSeed() {
   };
 }
 
+function normalizeClientRecord(c) {
+  const now = new Date().toISOString();
+  const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
+  const startDate = c.billing?.startDate || (c.createdAt ? String(c.createdAt).slice(0, 10) : now.slice(0, 10));
+  const dueDate = c.billing?.dueDate || nextMonth;
+  const monthlyPriceUSD = c.plan?.monthlyPriceUSD ?? 0;
+
+  const uploads = (c.uploads || []).map(u => ({
+    ...u,
+    usageCount: Number.isFinite(Number(u.usageCount)) ? Number(u.usageCount) : (u.status === 'used' || u.status === 'published' ? 1 : 0),
+    reusable: u.reusable !== false,
+    usedInPostIds: Array.isArray(u.usedInPostIds) ? u.usedInPostIds : (u.usedInPostId ? [u.usedInPostId] : [])
+  }));
+
+  const dms = (c.dms || []).map(d => ({
+    ...d,
+    aiSuggestedReply: d.aiSuggestedReply || '',
+    replyText: d.replyText || '',
+    repliedAt: d.repliedAt || null
+  }));
+
+  return {
+    extras: [],
+    contentRequests: [],
+    statsHistory: [],
+    socialAccounts: {
+      instagram: { handle: c.igHandle || '', connected: Boolean(c.igConnected) },
+      facebook: { handle: '', connected: false },
+      threads: { handle: c.igHandle || '', connected: Boolean(c.plan?.platforms?.includes('threads')) },
+      tiktok: { handle: '', connected: false },
+      x: { handle: '', connected: false },
+      youtube: { handle: '', connected: false }
+    },
+    billing: {
+      startDate,
+      dueDate,
+      nextBillingDate: dueDate,
+      amountDueUSD: monthlyPriceUSD,
+      currency: c.plan?.currency || 'USD',
+      paymentStatus: c.billing?.paymentStatus || 'paid',
+      paymentMethod: c.billing?.paymentMethod || 'transfer',
+      contractedSummary: c.billing?.contractedSummary || `${c.plan?.postsPerMonth || 12} Feed · ${c.plan?.reelsPerMonth || 4} Reels · ${c.plan?.storiesPerDay || 2} Historias/día`,
+      lastPaymentAt: c.billing?.lastPaymentAt || now,
+      payments: Array.isArray(c.billing?.payments) ? c.billing.payments : []
+    },
+    ...c,
+    uploads,
+    dms
+  };
+}
+
 export function readAgencyDB() {
   if (!fs.existsSync(AGENCY_DB_PATH)) {
     const seed = createInitialSeed();
+    seed.clients = seed.clients.map(normalizeClientRecord);
     fs.writeFileSync(AGENCY_DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
     return seed;
   }
   try {
     const db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
-    // Asegurar compatibilidad con clientes antiguos
-    db.clients = (db.clients || []).map(c => ({
-      extras: [],
-      contentRequests: [],
-      ...c
-    }));
+    db.clients = (db.clients || []).map(normalizeClientRecord);
     return db;
   } catch (e) {
     console.error('[AGENCY-MANAGER] Error leyendo agency-db.json:', e.message);
@@ -603,3 +670,58 @@ export function saveClientUploadFile(clientId, filename, base64Data) {
     url: `/agency-uploads/${clientId}/${safeName}`
   };
 }
+
+export function saveRawClientUploadFile(clientId, filename, buffer) {
+  const clientDir = path.join(CLIENT_UPLOADS_DIR, clientId);
+  if (!fs.existsSync(clientDir)) fs.mkdirSync(clientDir, { recursive: true });
+
+  const safeName = `${Date.now()}_${String(filename || 'video.mp4').replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+  const absPath = path.join(clientDir, safeName);
+  fs.writeFileSync(absPath, buffer);
+
+  return {
+    filename: safeName,
+    absPath,
+    sizeBytes: buffer.length,
+    url: `/agency-uploads/${clientId}/${safeName}`
+  };
+}
+
+export function generateAiDmReply(client, incomingMessage, senderUsername = '') {
+  const msg = String(incomingMessage || '').toLowerCase();
+  const biz = client?.businessName || 'nuestro estudio';
+  const lang = client?.language === 'pt' ? 'pt' : client?.language === 'en' ? 'en' : 'es';
+  const nameHint = senderUsername ? `@${String(senderUsername).replace(/^@/, '')}` : '';
+
+  if (lang === 'pt') {
+    if (/pre[çc]o|valor|quanto|custa|plano/i.test(msg)) {
+      return `Olá ${nameHint}! ✨ Na ${biz} temos opções personalizadas para o seu objetivo. Quer que eu te envie os detalhes e horários disponíveis hoje?`;
+    }
+    if (/hor[aá]rio|agend|turno|dispon/i.test(msg)) {
+      return `Oi ${nameHint}! 📅 Temos horários disponíveis esta semana na ${biz}. Qual dia e período ficam melhores para você?`;
+    }
+    return `Olá ${nameHint}! 💖 Obrigado por entrar em contato com a ${biz}. Como podemos ajudar você hoje?`;
+  }
+
+  if (lang === 'en') {
+    if (/price|cost|how much|plan|rate/i.test(msg)) {
+      return `Hi ${nameHint}! ✨ At ${biz} we tailor every option to your goals. Would you like me to share our current availability and packages?`;
+    }
+    if (/book|schedule|appointment|time|slot/i.test(msg)) {
+      return `Hey ${nameHint}! 📅 We have open slots this week at ${biz}. Which day works best for you?`;
+    }
+    return `Hi ${nameHint}! 💖 Thanks for reaching out to ${biz}. How can we help you today?`;
+  }
+
+  if (/precio|cu[aá]nto|valor|sale|info|plan|promo/i.test(msg)) {
+    return `¡Hola ${nameHint}! ✨ Gracias por escribir a ${biz}. Tenemos disponibilidad y promos vigentes esta semana. ¿Te paso las opciones y valores por acá?`;
+  }
+  if (/turno|horario|s[aá]bado|disponib|agend|reserv/i.test(msg)) {
+    return `¡Hola ${nameHint}! 📅 Sí, contamos con turnos disponibles en ${biz}. ¿Qué día y franja horaria te queda más cómoda para reservarte?`;
+  }
+  if (/ubic|d[oó]nde|direcci[oó]n|zona/i.test(msg)) {
+    return `¡Hola ${nameHint}! 📍 Estamos atendiendo en ${biz} con cita previa. ¿Querés que te pase la ubicación exacta y horarios disponibles?`;
+  }
+  return `¡Hola ${nameHint}! 💖 Gracias por contactarte con ${biz}. Contanos qué estás buscando y te asesoramos personalmente al instante.`;
+}
+

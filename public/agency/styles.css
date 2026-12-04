@@ -778,3 +778,96 @@ dialog.premium-dialog::backdrop {
 .toast.show {
   display: block;
 }
+
+/* ── Premium Agency Upgrades (Bento, Format Badges, Payment Gateway, Carousel) ── */
+.badge-feed { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+.badge-story { background: rgba(245, 185, 66, 0.15); color: #fde68a; border: 1px solid rgba(245, 185, 66, 0.4); }
+.badge-reel { background: rgba(225, 29, 137, 0.16); color: #f9a8d4; border: 1px solid rgba(225, 29, 137, 0.42); }
+.badge-pending { background: rgba(251, 191, 36, 0.14); color: #fcd34d; border: 1px solid rgba(251, 191, 36, 0.35); }
+.badge-success { background: rgba(16, 185, 129, 0.14); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+.badge-danger { background: rgba(251, 113, 133, 0.14); color: #fda4af; border: 1px solid rgba(251, 113, 133, 0.35); }
+
+.bento-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 18px;
+}
+@media (max-width: 960px) { .bento-grid { grid-template-columns: 1fr; } }
+
+.bento-card {
+  background: linear-gradient(160deg, rgba(16, 24, 52, 0.82), rgba(7, 11, 26, 0.92));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  padding: 24px;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.25s ease, border-color 0.25s ease, box-shadow 0.25s ease;
+}
+.bento-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--border-gold);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.45);
+}
+
+.carousel-track-modern {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  padding: 6px 2px 14px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--gold-deep) transparent;
+}
+.carousel-track-modern > * {
+  flex: 0 0 235px;
+  scroll-snap-align: start;
+}
+
+.pay-method-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+@media (max-width: 640px) { .pay-method-grid { grid-template-columns: 1fr; } }
+
+.pay-box {
+  padding: 16px;
+  border-radius: 16px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(255, 255, 255, 0.03);
+}
+.pay-box.active {
+  border-color: var(--gold);
+  background: rgba(245, 185, 66, 0.07);
+}
+.copy-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-bright);
+  color: var(--text-main);
+  font-family: ui-monospace, monospace;
+  font-size: 12px;
+  cursor: pointer;
+}
+.copy-chip:hover { border-color: var(--gold); }
+
+.upload-progress {
+  width: 100%;
+  height: 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+  margin-top: 8px;
+}
+.upload-progress > div {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, var(--magenta), var(--gold));
+  transition: width 0.2s ease;
+}
+
