@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Karen Studio — Gestión personalizada de redes sociales</title>
+  <link rel="icon" href="/agency-assets/karen-logo.jpg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css" />
+</head>
+<body>
+  <div class="scroll-progress" aria-hidden="true"></div>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/agency" class="brand">
+        <div class="brand-mark"><img src="/agency-assets/karen-logo.jpg" alt="Karen Studio" /></div>
+        <div class="brand-text">
+          <strong>Karen Studio</strong>
+          <span data-i18n="brandSub">Marketing Digital & Automatización</span>
+        </div>
+      </a>
+
+      <nav class="nav-links" aria-label="Navegación principal">
+        <a href="#karen" class="nav-link" data-i18n="heroCtaKaren">Karen & Equipo</a>
+        <a href="#tech" class="nav-link" data-i18n="navPillars">Tecnología & Servicios</a>
+        <a href="#quote" class="nav-link" data-i18n="navQuote">Presupuestador</a>
+        <a href="/client" class="nav-link" data-i18n="navClient">Panel Cliente</a>
+        <a href="/admin" class="nav-link" data-i18n="navAdmin">Panel Admin</a>
+      </nav>
+
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <div class="lang-switcher" aria-label="Language">
+          <button type="button" class="lang-btn" data-lang="es">🇦🇷 ES</button>
+          <button type="button" class="lang-btn" data-lang="pt">🇧🇷 PT</button>
+          <button type="button" class="lang-btn" data-lang="en">🇺🇸 EN</button>
+        </div>
+        <button type="button" id="openLoginBtn" class="btn btn-outline btn-sm" data-i18n="btnClientLogin">Ingresar a mi Panel</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- SPLIT LUXURY HERO -->
+    <section class="hero-split">
+      <div>
+        <span class="badge">
+          <span class="pulse-dot"></span>
+          <span data-i18n="heroBadge">Gestión personalizada • Argentina & Brasil</span>
+        </span>
+        <h1 class="font-serif gradient-text" style="font-size: clamp(2.5rem, 4.6vw, 3.9rem); line-height: 1.08; margin: 20px 0 18px;" data-i18n="heroTitle">
+          Tu marca merece una gestión hecha a tu medida.
+        </h1>
+        <p style="color: var(--text-soft); font-size: 1.08rem; max-width: 580px; margin: 0 0 28px;" data-i18n="heroDesc">
+          Karen y su equipo cuidan tu Instagram como si fuera propio: estrategia, contenido y una atención cercana, con la tecnología justa para que todo fluya y vos te dediques a tu negocio.
+        </p>
+
+        <div style="display:flex; gap:14px; flex-wrap:wrap; margin-bottom: 28px;">
+          <a href="#quote" class="btn btn-primary" data-i18n="heroCtaQuote">
+            Armá tu plan a medida
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M5 12h14M13 5l7 7-7 7"/></svg>
+          </a>
+          <a href="#karen" class="btn btn-outline" data-i18n="heroCtaKaren">Conocer a Karen</a>
+        </div>
+
+        <div style="display:flex; gap:24px; flex-wrap:wrap; padding-top: 16px; border-top: 1px solid var(--border-subtle);">
+          <div>
+            <div class="tabular" style="font-size:1.35rem; font-weight:800; color:var(--gold-light);">1 a 1</div>
+            <div style="font-size:12px; color:var(--text-muted);">Trato directo con Karen</div>
+          </div>
+          <div>
+            <div class="tabular" style="font-size:1.35rem; font-weight:800; color:var(--magenta-glow);">100%</div>
+            <div style="font-size:12px; color:var(--text-muted);">Tu marca, su propio espacio</div>
+          </div>
+          <div>
+            <div class="tabular" style="font-size:1.35rem; font-weight:800; color:var(--emerald);">24/7</div>
+            <div style="font-size:12px; color:var(--text-muted);">Atención cercana</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- RIGHT 3D VISUAL + TELEMETRY HUD -->
+      <div class="hero-visual-frame">
+        <img src="/agency-assets/hero-3d.jpg" alt="Karen Studio 3D Growth Architecture" fetchpriority="high" />
+        <div class="floating-telemetry">
+          <div>
+            <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted);">Alcance IG</div>
+            <div id="hudReach" class="tabular" style="font-size:1.15rem; font-weight:800; color:var(--gold-light);">48.6K</div>
+          </div>
+          <div>
+            <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted);">Consultas por mes</div>
+            <div id="hudDms" class="tabular" style="font-size:1.15rem; font-weight:800; color:var(--magenta-glow);">+124/mes</div>
+          </div>
+          <div>
+            <div style="font-size:10.5px; text-transform:uppercase; letter-spacing:0.08em; color:var(--text-muted);">Equipo</div>
+            <div class="tabular" style="font-size:1.15rem; font-weight:800; color:var(--emerald);">● En línea</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- TICKER MARQUEE WITH ACCESSIBLE PAUSE -->
+    <div class="ticker-wrap">
+      <div id="tickerTrack" class="ticker-track">
+        <span>✦ GESTIÓN PERSONALIZADA</span>
+        <span>✦ REELS DE ALTO IMPACTO</span>
+        <span>✦ ATENCIÓN CERCANA</span>
+        <span>✦ TU MARCA, SU PROPIO ESPACIO</span>
+        <span>✦ ARGENTINA & BRASIL</span>
+        <span>✦ TUS OBJETIVOS, A LA VISTA</span>
+        <span>✦ GESTIÓN PERSONALIZADA</span>
+        <span>✦ REELS DE ALTO IMPACTO</span>
+        <span>✦ ATENCIÓN CERCANA</span>
+        <span>✦ TU MARCA, SU PROPIO ESPACIO</span>
+        <span>✦ ARGENTINA & BRASIL</span>
+        <span>✦ TUS OBJETIVOS, A LA VISTA</span>
+      </div>
+      <button type="button" id="toggleTickerBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;" aria-label="Pausar animación">⏸</button>
+    </div>
+
+    <!-- KAREN EDITORIAL STORY -->
+    <section id="karen" class="reveal" style="margin-bottom: 72px;">
+      <div class="glass-card gold-accent grid-2" style="align-items: center; gap: 36px;">
+        <div class="portrait-frame">
+          <img src="/agency-assets/karen-portrait.jpg" alt="Karen — Directora de Karen Studio" loading="lazy" />
+          <div class="portrait-overlay">
+            <span class="badge badge-magenta" style="margin-bottom:8px;">Directora & Lead Strategist</span>
+            <h3 class="font-serif" style="margin:0; font-size:1.55rem;">Karen</h3>
+            <p style="margin:4px 0 0; font-size:13px; color:var(--gold-light);">+5 años escalando marcas en Argentina & Brasil</p>
+          </div>
+        </div>
+
+        <div>
+          <span class="badge" data-i18n="karenBadge">Directora & Administradora Profesional</span>
+          <h2 class="font-serif" style="font-size: clamp(1.75rem, 3vw, 2.35rem); line-height:1.18; margin: 14px 0 16px;" data-i18n="karenTitle">
+            La historia detrás de tu crecimiento: Karen & su Equipo
+          </h2>
+          <p style="color: var(--text-soft); margin-bottom: 14px;" data-i18n="karenStory1">
+            Hace varios años Karen comenzó gestionando cuentas locales con una convicción clara: las marcas no necesitan solo "subir fotos", necesitan estrategia, estética premium y respuesta inmediata.
+          </p>
+          <p style="color: var(--text-muted); margin-bottom: 24px;" data-i18n="karenStory2">
+            Hoy lidera un equipo de diseñadores, copywriters y especialistas en automatización que trabajan codo a codo para cumplir cada objetivo que nos proponés, atendiendo negocios en Argentina, Brasil y toda la región.
+          </p>
+
+          <div class="grid-2" style="gap: 12px;">
+            <div style="background:rgba(255,255,255,0.03); padding:14px; border-radius:14px; border:1px solid var(--border-subtle);">
+              <strong style="color:var(--gold-light); font-size:13.5px;">Estrategia & Dirección</strong>
+              <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Karen supervisa cada objetivo y calendario mensual.</p>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); padding:14px; border-radius:14px; border:1px solid var(--border-subtle);">
+              <strong style="color:var(--magenta-glow); font-size:13.5px;">Estudio Visual & Reels</strong>
+              <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Editores y diseñadores enfocados en retención.</p>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); padding:14px; border-radius:14px; border:1px solid var(--border-subtle);">
+              <strong style="color:var(--cyan); font-size:13.5px;">Copy & Embudos DM</strong>
+              <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Conversión natural en español y portugués nativo.</p>
+            </div>
+            <div style="background:rgba(255,255,255,0.03); padding:14px; border-radius:14px; border:1px solid var(--border-subtle);">
+              <strong style="color:var(--emerald); font-size:13.5px;">Ingeniería de Bots</strong>
+              <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Perfiles aislados 100% independientes por cliente.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- BENTO GRID: SERVICES + INTERACTIVE TECH PREVIEW -->
+    <section id="tech" class="reveal" style="margin-bottom: 72px;">
+      <div style="text-align: center; margin-bottom: 34px;">
+        <span class="badge badge-magenta" data-i18n="pillarsBadge">Nuestros Pilares & Tecnología</span>
+        <h2 class="font-serif" style="font-size: clamp(1.85rem, 3.2vw, 2.5rem); margin: 12px 0 10px;" data-i18n="pillarsTitle">
+          Puntos claros en los que trabajamos para tu negocio
+        </h2>
+        <p style="color: var(--text-muted); max-width: 680px; margin: 0 auto;" data-i18n="pillarsSub">
+          Cada acción está pensada para posicionar tu marca, atraer clientes reales y convertir seguidores en ventas.
+        </p>
+      </div>
+
+      <div class="bento-grid">
+        <!-- BIG INTERACTIVE TECH SIMULATOR -->
+        <div class="glass-card spotlight bento-span-7 magenta-accent">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <span class="badge">Simulador en Vivo</span>
+            <span style="font-size:12px; color:var(--text-muted);">Infraestructura Karen OS</span>
+          </div>
+
+          <div class="tech-tabs" role="tablist">
+            <button type="button" class="tech-tab active" data-tab="reels">1. Estrategia Reels & Feed</button>
+            <button type="button" class="tech-tab" data-tab="dm">2. Embudo DM & Comentarios</button>
+            <button type="button" class="tech-tab" data-tab="profiles">3. Perfiles Aislados 100%</button>
+          </div>
+
+          <div id="techPreviewBox" style="background: rgba(3, 6, 16, 0.85); border: 1px solid var(--border-subtle); border-radius: 16px; padding: 20px; min-height: 210px;">
+          </div>
+        </div>
+
+        <!-- PILLAR 1 -->
+        <div class="glass-card spotlight bento-span-5">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 1.15rem; color: var(--gold-light);" data-i18n="pillar1Title">Estrategia & Reels de Alto Impacto</h3>
+          <p style="margin: 0; font-size: 14px; color: var(--text-muted);" data-i18n="pillar1Desc">
+            Guiones, ganchos virales y edición profesional enfocada en Instagram para multiplicar tu alcance orgánico.
+          </p>
+        </div>
+
+        <!-- PILLAR 2 -->
+        <div class="glass-card spotlight bento-span-4">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 1.1rem; color: var(--gold-light);" data-i18n="pillar2Title">Feed, Carruseles & Historias Diarias</h3>
+          <p style="margin: 0; font-size: 13.5px; color: var(--text-muted);" data-i18n="pillar2Desc">
+            Estética cuidada y calendarios constantes para que tu marca transmita autoridad y confianza todos los días.
+          </p>
+        </div>
+
+        <!-- PILLAR 3 -->
+        <div class="glass-card spotlight bento-span-4">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 1.1rem; color: var(--gold-light);" data-i18n="pillar3Title">Gestión de Comentarios & DMs 24/7</h3>
+          <p style="margin: 0; font-size: 13.5px; color: var(--text-muted);" data-i18n="pillar3Desc">
+            Respondemos consultas al instante con tono humano y embudos inteligentes para no perder ni una sola venta.
+          </p>
+        </div>
+
+        <!-- PILLAR 4 -->
+        <div class="glass-card spotlight bento-span-4">
+          <div class="icon-box">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"/><path d="M18 9l-5 5-4-4-3 3"/></svg>
+          </div>
+          <h3 style="margin: 0 0 8px; font-size: 1.1rem; color: var(--gold-light);" data-i18n="pillar4Title">Panel Transparente & Objetivos Reales</h3>
+          <p style="margin: 0; font-size: 13.5px; color: var(--text-muted);" data-i18n="pillar4Desc">
+            Subís tu material, ves cada publicación realizada y seguís en tiempo real si estamos cumpliendo tus metas.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3-STEP WORKFLOW -->
+    <section class="reveal" style="margin-bottom: 72px;">
+      <div class="grid-3">
+        <div class="glass-card spotlight">
+          <div class="tabular" style="font-size:2.1rem; font-weight:800; color:rgba(245,185,66,0.35); line-height:1;">01</div>
+          <h3 style="margin:8px 0 6px;">Presupuesto Transparente</h3>
+          <p style="margin:0; font-size:13.5px; color:var(--text-muted);">Elegís la frecuencia diaria y mensual con precios reales competitivos. Sin costos ocultos.</p>
+        </div>
+        <div class="glass-card spotlight">
+          <div class="tabular" style="font-size:2.1rem; font-weight:800; color:rgba(225,29,137,0.45); line-height:1;">02</div>
+          <h3 style="margin:8px 0 6px;">Tu Panel Privado al Instante</h3>
+          <p style="margin:0; font-size:13.5px; color:var(--text-muted);">Al aceptar, se abre tu panel con tus objetivos, datos de Instagram y zona de carga de contenido.</p>
+        </div>
+        <div class="glass-card spotlight">
+          <div class="tabular" style="font-size:2.1rem; font-weight:800; color:rgba(16,185,129,0.45); line-height:1;">03</div>
+          <h3 style="margin:8px 0 6px;">Karen + Bots en Acción</h3>
+          <p style="margin:0; font-size:13.5px; color:var(--text-muted);">Recibimos aviso inmediato de tu material, lo trabajamos y lanzamos tus bots con perfil aislado.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- QUOTE BUILDER & INSTANT ONBOARDING -->
+    <section id="quote" class="reveal" style="margin-bottom: 48px;">
+      <div style="text-align: center; margin-bottom: 30px;">
+        <span class="badge badge-magenta" data-i18n="quoteBadge">Presupuestador Transparente</span>
+        <h2 class="font-serif" style="font-size: clamp(1.9rem, 3.2vw, 2.5rem); margin: 12px 0 8px;" data-i18n="quoteTitle">
+          Armá tu plan a medida con valores reales de mercado
+        </h2>
+        <p style="color: var(--text-muted); max-width: 720px; margin: 0 auto;" data-i18n="quoteSub">
+          Ajustá la frecuencia diaria y mensual. Si aceptás el presupuesto, se crea tu usuario al instante y accedés directo a tu Panel de Cliente.
+        </p>
+      </div>
+
+      <div class="grid-2" style="align-items: start;">
+        <!-- LEFT: VARIABLES & PRESETS -->
+        <div class="glass-card magenta-accent">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 16px; flex-wrap:wrap; gap:10px;">
+            <strong style="font-size: 1.1rem;">Configuración del Plan</strong>
+            <select id="currencySelect" style="width:auto; padding:6px 12px;">
+              <option value="USD">🇺🇸 USD (Dólares)</option>
+              <option value="ARS">🇦🇷 ARS (Pesos Arg)</option>
+              <option value="BRL">🇧🇷 BRL (Reales Br)</option>
+            </select>
+          </div>
+
+          <div class="preset-row">
+            <button type="button" class="preset-btn" data-preset="starter">Esencial<br><span style="font-size:11px; color:var(--text-muted);">8 posts • 2 reels</span></button>
+            <button type="button" class="preset-btn active" data-preset="growth">Growth Pro<br><span style="font-size:11px; color:var(--text-muted);">12 posts • 4 reels</span></button>
+            <button type="button" class="preset-btn" data-preset="elite">Elite Scale<br><span style="font-size:11px; color:var(--text-muted);">20 posts • 10 reels</span></button>
+          </div>
+
+          <div class="form-group">
+            <label><span data-i18n="lblPostsMonth">Publicaciones Feed / Carrusel por mes</span>: <strong id="postsVal" class="tabular" style="color:var(--gold-light);">12</strong></label>
+            <input type="range" id="postsRange" min="4" max="30" step="2" value="12" />
+          </div>
+
+          <div class="form-group">
+            <label><span data-i18n="lblReelsMonth">Reels / Videos cortos por mes</span>: <strong id="reelsVal" class="tabular" style="color:var(--gold-light);">4</strong></label>
+            <input type="range" id="reelsRange" min="0" max="20" step="2" value="4" />
+          </div>
+
+          <div class="form-group">
+            <label><span data-i18n="lblStoriesDay">Historias diarias (lunes a domingo)</span>: <strong id="storiesVal" class="tabular" style="color:var(--gold-light);">2</strong>/día</label>
+            <input type="range" id="storiesRange" min="0" max="5" step="1" value="2" />
+          </div>
+
+          <div class="form-group">
+            <label for="creationSelect" data-i18n="lblCreation">Creación de Contenido</label>
+            <select id="creationSelect">
+              <option value="client_raw" data-i18n="optRaw">Cliente aporta material listo (US$ 0)</option>
+              <option value="hybrid" selected data-i18n="optHybrid">Edición Pro + Diseño + Copywriting (+US$ 45)</option>
+              <option value="full_studio" data-i18n="optStudio">Producción Integral IA + Estudio Premium (+US$ 110)</option>
+            </select>
+          </div>
+
+          <div class="form-group">
+            <label data-i18n="lblAddons">Automatización & Comunidad</label>
+            <label style="display:flex; align-items:center; gap:10px; font-weight:400; color:var(--text-main); cursor:pointer;">
+              <input type="checkbox" id="chkCommunity" checked />
+              <span data-i18n="addonCommunity">Gestión diaria de comentarios (+US$ 65/mes)</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:10px; font-weight:400; color:var(--text-main); cursor:pointer;">
+              <input type="checkbox" id="chkDm" checked />
+              <span data-i18n="addonDm">Bots & Embudos de DM 24/7 (+US$ 75/mes)</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:10px; font-weight:400; color:var(--text-main); cursor:pointer;">
+              <input type="checkbox" id="chkGrowth" />
+              <span data-i18n="addonGrowth">Prospección y crecimiento orgánico (+US$ 60/mes)</span>
+            </label>
+          </div>
+
+          <div class="form-group">
+            <label>Plataformas (+US$ 40 c/u adicional a Instagram)</label>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:13.5px;">
+              <label><input type="checkbox" class="plat-chk" value="instagram" checked disabled /> Instagram</label>
+              <label><input type="checkbox" class="plat-chk" value="threads" /> Threads</label>
+              <label><input type="checkbox" class="plat-chk" value="tiktok" /> TikTok</label>
+              <label><input type="checkbox" class="plat-chk" value="facebook" /> Facebook</label>
+            </div>
+          </div>
+
+          <div style="margin-top: 20px; padding: 20px; border-radius: 18px; background: linear-gradient(135deg, rgba(225,29,137,0.18), rgba(245,185,66,0.12)); border: 1px solid var(--border-gold);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <div style="font-size:11.5px; text-transform:uppercase; letter-spacing:0.1em; color:var(--gold-light);" data-i18n="lblTotalMonthly">Inversión Mensual Estimada</div>
+                <div id="priceDisplay" class="tabular" style="font-size: 2.2rem; font-weight: 800; line-height:1.1;">US$ 420</div>
+                <div id="priceSubDisplay" class="tabular" style="font-size: 12px; color: var(--text-soft); margin-top:4px;"></div>
+              </div>
+              <div style="text-align:right;">
+                <span class="badge badge-emerald">✓ Plan Mensual</span>
+                <div id="roiProjection" class="tabular" style="font-size:12px; color:var(--gold-light); margin-top:6px;">Alcance est.: ~38K/mes</div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- RIGHT: ACCEPTANCE & ACCOUNT CREATION -->
+        <form id="quoteAcceptForm" class="glass-card gold-accent">
+          <h3 class="font-serif" style="margin-top: 0; font-size: 1.4rem;" data-i18n="lblClientForm">Tus datos y objetivos para comenzar</h3>
+          <p style="font-size:13.5px; color:var(--text-muted); margin-top:-6px; margin-bottom:18px;">
+            Al aceptar se crea tu cuenta segura, tu perfil aislado y accedés directo a tu panel.
+          </p>
+
+          <div class="grid-2" style="gap: 12px;">
+            <div class="form-group">
+              <label for="qName" data-i18n="lblName">Tu Nombre</label>
+              <input type="text" id="qName" required placeholder="Ej: Sofía Méndez" />
+            </div>
+            <div class="form-group">
+              <label for="qBusiness" data-i18n="lblBusiness">Nombre de tu Marca / Negocio</label>
+              <input type="text" id="qBusiness" required placeholder="Ej: Velvet Studio" />
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap: 12px;">
+            <div class="form-group">
+              <label for="qEmail" data-i18n="lblEmail">Email (será tu usuario)</label>
+              <input type="email" id="qEmail" required placeholder="sofia@velvet.com" />
+            </div>
+            <div class="form-group">
+              <label for="qPassword" data-i18n="lblPassword">Creá una contraseña</label>
+              <input type="password" id="qPassword" required minlength="6" placeholder="Mínimo 6 caracteres" />
+            </div>
+          </div>
+
+          <div class="grid-2" style="gap: 12px;">
+            <div class="form-group">
+              <label for="qIg" data-i18n="lblIgHandle">Usuario de Instagram (@)</label>
+              <input type="text" id="qIg" required placeholder="@velvet.studio" />
+            </div>
+            <div class="form-group">
+              <label for="qCountry">País</label>
+              <select id="qCountry">
+                <option value="AR">🇦🇷 Argentina</option>
+                <option value="BR">🇧🇷 Brasil</option>
+                <option value="OTHER">🌎 Otro país</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label for="qGoal" data-i18n="lblGoal">Objetivo principal que buscás lograr</label>
+            <input type="text" id="qGoal" required placeholder="Ej: Generar 50 consultas por DM al mes y posicionar la marca" />
+          </div>
+
+          <div class="form-group">
+            <label for="qTargetFollowers">Meta de crecimiento mensual (seguidores / leads)</label>
+            <input type="number" id="qTargetFollowers" value="500" min="50" />
+          </div>
+
+          <button type="submit" class="btn btn-gold" style="width: 100%; padding: 15px; font-size: 15px; margin-top:6px;" data-i18n="btnAcceptQuote">
+            Aceptar Presupuesto y Abrir Mi Panel
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <footer style="border-top: 1px solid var(--border-subtle); padding: 26px 24px; text-align:center; color:var(--text-dim); font-size:13px;">
+    Karen Studio © 2026 — Boutique Digital Marketing & Automation • Argentina & Brasil
+  </footer>
+
+  <!-- LOGIN DIALOG -->
+  <dialog id="loginDialog" class="premium-dialog" aria-labelledby="loginTitle">
+    <h2 id="loginTitle" class="font-serif" style="margin-top:0;">Ingresar a mi Panel de Cliente</h2>
+    <p style="font-size:13px; color:var(--text-muted); margin-top:-6px;">Demo AR: <code>lucia@estudiopalermo.com.ar</code> / <code>cliente123</code></p>
+    <form id="loginForm">
+      <div class="form-group">
+        <label for="loginEmail">Email</label>
+        <input type="email" id="loginEmail" required />
+      </div>
+      <div class="form-group">
+        <label for="loginPass">Contraseña</label>
+        <input type="password" id="loginPass" required />
+      </div>
+      <div id="loginError" style="color:var(--rose); font-size:13px; margin-bottom:10px; display:none;"></div>
+      <div style="display:flex; gap:10px; justify-content:flex-end;">
+        <button type="button" id="closeLoginBtn" class="btn btn-outline">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Entrar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script type="module">
+    import { detectNativeLang, detectNativeCurrency, applyTranslations, formatMoney } from '/agency-assets/i18n.js';
+
+    let currentLang = detectNativeLang();
+    let currentCurrency = detectNativeCurrency(currentLang);
+    let currentPricing = { totalUSD: 420 };
+
+    const currencySelect = document.getElementById('currencySelect');
+    currencySelect.value = currentCurrency;
+    applyTranslations(currentLang);
+    if (currentLang === 'pt') document.getElementById('qCountry').value = 'BR';
+
+    document.querySelectorAll('.lang-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentLang = btn.dataset.lang;
+        localStorage.setItem('karen_agency_lang', currentLang);
+        applyTranslations(currentLang);
+        updateQuoteUI();
+      });
+    });
+
+    currencySelect.addEventListener('change', () => {
+      currentCurrency = currencySelect.value;
+      localStorage.setItem('karen_agency_currency', currentCurrency);
+      updateQuoteUI();
+    });
+
+    // Spotlight cursor tracking
+    document.querySelectorAll('.spotlight').forEach(card => {
+      card.addEventListener('pointermove', (e) => {
+        const rect = card.getBoundingClientRect();
+        card.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+        card.style.setProperty('--my', `${e.clientY - rect.top}px`);
+      });
+    });
+
+    // IntersectionObserver scroll reveal
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach(entry => {
+        if (entry.isIntersecting) {
+          entry.target.classList.add('visible');
+          io.unobserve(entry.target);
+        }
+      });
+    }, { threshold: 0.12 });
+    document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+    // Accessible Ticker Pause
+    const tickerTrack = document.getElementById('tickerTrack');
+    const toggleTickerBtn = document.getElementById('toggleTickerBtn');
+    toggleTickerBtn.addEventListener('click', () => {
+      const paused = tickerTrack.classList.toggle('paused');
+      toggleTickerBtn.textContent = paused ? '▶' : '⏸';
+      toggleTickerBtn.setAttribute('aria-label', paused ? 'Reanudar animación' : 'Pausar animación');
+    });
+
+    // Interactive Tech Tabs Simulator
+    const TECH_VIEWS = {
+      reels: `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <strong style="color:var(--gold-light);">🎬 Pipeline Creativo Instagram</strong>
+          <span class="badge badge-emerald">Score Gancho: 9.4/10</span>
+        </div>
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px;">
+          <div style="background:rgba(255,255,255,0.04); padding:10px; border-radius:10px;">
+            <div style="font-size:11px; color:var(--text-muted);">Retención 3s</div>
+            <div class="tabular" style="font-size:1.15rem; font-weight:700; color:var(--magenta-glow);">78.4%</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.04); padding:10px; border-radius:10px;">
+            <div style="font-size:11px; color:var(--text-muted);">Guardados</div>
+            <div class="tabular" style="font-size:1.15rem; font-weight:700; color:var(--gold-light);">+412</div>
+          </div>
+          <div style="background:rgba(255,255,255,0.04); padding:10px; border-radius:10px;">
+            <div style="font-size:11px; color:var(--text-muted);">Formato</div>
+            <div style="font-size:1.05rem; font-weight:700;">4:5 & 9:16</div>
+          </div>
+        </div>
+        <p style="margin:0; font-size:13px; color:var(--text-muted);">Subís tus clips crudos en tu Panel de Cliente y nuestro equipo redacta hooks virales, edita subtítulos dinámicos y programa los horarios pico de tu país.</p>
+      `,
+      dm: `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <strong style="color:var(--magenta-glow);">💬 Embudo Conversacional 24/7</strong>
+          <span class="badge badge-emerald">Tiempo resp: 8s</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px;">
+          <div style="background:rgba(255,255,255,0.05); padding:8px 12px; border-radius:10px; align-self:flex-start;">
+            <strong>@cliente_potencial:</strong> Hola! Me pasás precios y horarios?
+          </div>
+          <div style="background:rgba(225,29,137,0.18); border:1px solid rgba(225,29,137,0.35); padding:8px 12px; border-radius:10px; align-self:flex-end;">
+            <strong>Karen Bot (Tu Marca):</strong> ¡Hola! 💖 Claro, acá tenés las opciones disponibles esta semana. ¿Querés que te reservemos un turno?
+          </div>
+        </div>
+      `,
+      profiles: `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+          <strong style="color:var(--cyan);">🛡️ Arquitectura Multi-Perfil Aislada</strong>
+          <span class="badge">Zero Cross-Contamination</span>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:8px; font-size:12.5px; font-family:ui-monospace, monospace;">
+          <div style="background:rgba(16,185,129,0.08); border:1px solid rgba(16,185,129,0.25); padding:8px 12px; border-radius:10px;">
+            [Perfil 01] @estudio.palermo.ba → .agent/browser-profiles/cli_palermo_ba ● ACTIVO
+          </div>
+          <div style="background:rgba(245,185,66,0.08); border:1px solid rgba(245,185,66,0.25); padding:8px 12px; border-radius:10px;">
+            [Perfil 02] @brisa.carioca.fit → .agent/browser-profiles/cli_brisa_rj ● AISLADO 100%
+          </div>
+        </div>
+      `
+    };
+    const previewBox = document.getElementById('techPreviewBox');
+    previewBox.innerHTML = TECH_VIEWS.reels;
+    document.querySelectorAll('.tech-tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tech-tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        previewBox.innerHTML = TECH_VIEWS[tab.dataset.tab];
+      });
+    });
+
+    // Presets
+    const PRESETS = {
+      starter: { posts: 8, reels: 2, stories: 1, creation: 'client_raw', comm: true, dm: false, growth: false },
+      growth: { posts: 12, reels: 4, stories: 2, creation: 'hybrid', comm: true, dm: true, growth: false },
+      elite: { posts: 20, reels: 10, stories: 3, creation: 'full_studio', comm: true, dm: true, growth: true }
+    };
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const p = PRESETS[btn.dataset.preset];
+        document.getElementById('postsRange').value = p.posts;
+        document.getElementById('reelsRange').value = p.reels;
+        document.getElementById('storiesRange').value = p.stories;
+        document.getElementById('creationSelect').value = p.creation;
+        document.getElementById('chkCommunity').checked = p.comm;
+        document.getElementById('chkDm').checked = p.dm;
+        document.getElementById('chkGrowth').checked = p.growth;
+        updateQuoteUI();
+      });
+    });
+
+    function getPlanPayload() {
+      const platforms = ['instagram'];
+      document.querySelectorAll('.plat-chk:checked').forEach(c => {
+        if (!platforms.includes(c.value)) platforms.push(c.value);
+      });
+      return {
+        postsPerMonth: Number(document.getElementById('postsRange').value),
+        reelsPerMonth: Number(document.getElementById('reelsRange').value),
+        storiesPerDay: Number(document.getElementById('storiesRange').value),
+        contentCreation: document.getElementById('creationSelect').value,
+        communityManagement: document.getElementById('chkCommunity').checked,
+        dmAutomation: document.getElementById('chkDm').checked,
+        growthOutreach: document.getElementById('chkGrowth').checked,
+        platforms
+      };
+    }
+
+    async function updateQuoteUI() {
+      const plan = getPlanPayload();
+      document.getElementById('postsVal').textContent = plan.postsPerMonth;
+      document.getElementById('reelsVal').textContent = plan.reelsPerMonth;
+      document.getElementById('storiesVal').textContent = plan.storiesPerDay;
+
+      const estReachK = Math.round((plan.postsPerMonth * 1.4) + (plan.reelsPerMonth * 4.2) + (plan.storiesPerDay * 2.5));
+      document.getElementById('roiProjection').textContent = `Alcance est.: ~${estReachK}K/mes`;
+
+      const res = await fetch('/api/agency/quotes/calculate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(plan)
+      });
+      const data = await res.json();
+      if (data.success) {
+        currentPricing = data.pricing;
+        document.getElementById('priceDisplay').textContent = formatMoney(currentPricing.totalUSD, currentCurrency);
+        document.getElementById('priceSubDisplay').textContent =
+          `Base US$ ${currentPricing.totalUSD}/mes • AR$ ${currentPricing.totalARS.toLocaleString('es-AR')} • R$ ${currentPricing.totalBRL.toLocaleString('pt-BR')}`;
+      }
+    }
+
+    ['postsRange', 'reelsRange', 'storiesRange', 'creationSelect', 'chkCommunity', 'chkDm', 'chkGrowth']
+      .forEach(id => document.getElementById(id).addEventListener('input', updateQuoteUI));
+    document.querySelectorAll('.plat-chk').forEach(el => el.addEventListener('change', updateQuoteUI));
+    updateQuoteUI();
+
+    document.getElementById('quoteAcceptForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const payload = {
+        acceptImmediately: true,
+        name: document.getElementById('qName').value,
+        businessName: document.getElementById('qBusiness').value,
+        email: document.getElementById('qEmail').value,
+        password: document.getElementById('qPassword').value,
+        igHandle: document.getElementById('qIg').value,
+        country: document.getElementById('qCountry').value,
+        language: currentLang,
+        currency: currentCurrency,
+        plan: getPlanPayload(),
+        objectives: [
+          { title: document.getElementById('qGoal').value, target: 100, unit: '%' },
+          { title: 'Crecimiento orgánico de seguidores', target: Number(document.getElementById('qTargetFollowers').value) || 500, unit: 'seguidores' }
+        ]
+      };
+
+      const res = await fetch('/api/agency/quotes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.success && data.token) {
+        localStorage.setItem('karen_client_token', data.token);
+        window.location.href = '/client';
+      } else {
+        alert(data.error || 'Error al crear tu cuenta');
+      }
+    });
+
+    const loginDialog = document.getElementById('loginDialog');
+    document.getElementById('openLoginBtn').addEventListener('click', () => loginDialog.showModal());
+    document.getElementById('closeLoginBtn').addEventListener('click', () => loginDialog.close());
+    loginDialog.addEventListener('click', (e) => {
+      if (e.target === loginDialog) loginDialog.close();
+    });
+
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const errEl = document.getElementById('loginError');
+      errEl.style.display = 'none';
+      const res = await fetch('/api/agency/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: document.getElementById('loginEmail').value,
+          password: document.getElementById('loginPass').value
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.token) {
+        localStorage.setItem('karen_client_token', data.token);
+        window.location.href = '/client';
+      } else {
+        errEl.textContent = data.error || 'Error de acceso';
+        errEl.style.display = 'block';
+      }
+    });
+  </script>
+</body>
+</html>
