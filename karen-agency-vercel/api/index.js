@@ -12,6 +12,30 @@ const DB_FILE = '/tmp/karen-agency-db.json';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
 const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
 
+function hasPersistentStorage() {
+  return Boolean(
+    (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) &&
+    (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN)
+  );
+}
+
+app.use('/api/agency', (req, res, next) => {
+  const pathOnly = req.originalUrl.split('?')[0];
+  const readOnlyPosts = new Set([
+    '/api/agency/quotes/calculate',
+    '/api/agency/auth/login',
+    '/api/agency/admin/login'
+  ]);
+  const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !readOnlyPosts.has(pathOnly);
+  if (isMutation && !hasPersistentStorage()) {
+    return res.status(503).json({
+      success: false,
+      error: 'El gestor todavía no tiene almacenamiento persistente configurado. No se guardó el cambio.'
+    });
+  }
+  next();
+});
+
 export const EXTRAS_CATALOG = [
   {
     id: 'extra_reels_4',
@@ -141,6 +165,9 @@ function generateId(prefix = 'id') {
 }
 
 function createInitialSeed() {
+  if (process.env.KAREN_DEMO_MODE !== 'true') {
+    return { clients: [], quotes: [], notifications: [] };
+  }
   const now = new Date().toISOString();
   const c1Id = 'cli_palermo_ba';
   const c2Id = 'cli_brisa_rj';
@@ -382,7 +409,18 @@ function isValidAdminToken(token) {
 
 // ── ROUTES ────────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
-  res.json({ ok: true, service: 'karen-studio-vercel', timestamp: new Date().toISOString() });
+  const persistentStorageConfigured = hasPersistentStorage();
+  res.json({
+    ok: true,
+    service: 'karen-studio-vercel',
+    timestamp: new Date().toISOString(),
+    capabilities: {
+      persistentStorage: persistentStorageConfigured,
+      adminLogin: Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SESSION_SECRET),
+      instagramApi: Boolean(process.env.META_APP_ID && process.env.META_APP_SECRET),
+      demoData: process.env.KAREN_DEMO_MODE === 'true'
+    }
+  });
 });
 
 app.get('/api/agency/pricing-config', (req, res) => {

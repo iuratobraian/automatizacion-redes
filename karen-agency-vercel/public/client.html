@@ -72,6 +72,11 @@
     .extra-card { display:flex; flex-direction:column; justify-content:space-between; gap:10px; }
     .extra-card.owned { border-color:rgba(16,185,129,.4); }
     .req-item { display:flex; justify-content:space-between; gap:10px; padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:13px; }
+    .client-section-nav { position:sticky; top:78px; z-index:20; display:flex; gap:6px; overflow-x:auto; margin:-4px 0 20px; padding:8px; border:1px solid var(--border-subtle); border-radius:16px; background:rgba(5,9,22,.9); backdrop-filter:blur(18px); scrollbar-width:none; }
+    .client-section-nav::-webkit-scrollbar { display:none; }
+    .client-section-nav a { flex:0 0 auto; padding:8px 13px; border-radius:10px; color:var(--text-muted); font-size:12px; font-weight:700; text-decoration:none; transition:background .2s,color .2s; }
+    .client-section-nav a:hover, .client-section-nav a:focus-visible { background:rgba(245,185,66,.12); color:var(--gold-light); }
+    .client-data-note { margin:-8px 0 22px; padding:12px 14px; border:1px solid rgba(245,185,66,.25); border-radius:14px; background:rgba(245,185,66,.05); color:var(--text-soft); font-size:12px; }
     .hidden { display:none !important; }
   </style>
 </head>
@@ -104,14 +109,13 @@
     <div class="glass-card gold-accent">
       <span class="badge badge-magenta" data-t="authBadge">Acceso Clientes</span>
       <h1 class="font-serif" style="margin:12px 0 6px;" data-t="authTitle">Ingresá a tu espacio</h1>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">
-        Demo 🇦🇷 <code>lucia@estudiopalermo.com.ar</code> / <code>cliente123</code><br/>
-        Demo 🇧🇷 <code>rafael@brisacarioca.com.br</code> / <code>cliente123</code>
-      </p>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Usá las credenciales que te compartió el equipo de Karen Studio.</p>
       <form id="clientLoginForm">
         <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required autocomplete="email" /></div>
         <div class="form-group"><label for="cPass" data-t="password">Contraseña</label><input type="password" id="cPass" required autocomplete="current-password" /></div>
         <div id="cLoginErr" style="color:var(--rose); font-size:13px; margin-bottom:10px;" class="hidden"></div>
+        <div id="clientLoadErr" class="hidden" role="alert" style="color:var(--rose); font-size:13px; margin-bottom:12px;"></div>
+        <button type="button" id="retryClientLoad" class="btn btn-outline hidden" style="width:100%; margin-bottom:10px;"></button>
         <button type="submit" class="btn btn-primary" style="width:100%;" data-t="enter">Ingresar</button>
       </form>
     </div>
@@ -134,6 +138,11 @@
       </div>
     </div>
 
+    <nav class="client-section-nav" aria-label="Secciones del panel">
+      <a href="#clientObjectives">Objetivos</a><a href="#clientMaterial">Enviar material</a><a href="#clientLibrary">Biblioteca</a><a href="#clientExtras">Extras</a><a href="#clientAccount">Cuenta</a>
+    </nav>
+    <div class="client-data-note"><strong>Datos del gestor.</strong> Los indicadores y la vista previa muestran la información registrada por el equipo. La cuenta todavía no está conectada a la API de Instagram para validar alcance o resultados.</div>
+
     <div class="grid-4" style="margin-bottom:22px;">
       <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mFollowers">Seguidores</div><div id="mFollowers" class="tabular" style="font-size:1.7rem; font-weight:800; color:var(--gold-light);">0</div><div id="mFollowersDelta" style="font-size:11.5px; color:var(--emerald);"></div></div>
       <div class="glass-card" style="padding:18px;"><div style="font-size:12px; color:var(--text-muted);" data-t="mReach">Alcance mensual</div><div id="mReach" class="tabular" style="font-size:1.7rem; font-weight:800;">0</div></div>
@@ -145,13 +154,13 @@
       <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
 
         <!-- OBJECTIVES -->
-        <section class="glass-card gold-accent">
+        <section id="clientObjectives" class="glass-card gold-accent">
           <h2 style="margin:0 0 14px; font-size:1.2rem;" data-i18n="clientObjectivesTitle">Tus objetivos</h2>
           <div id="objectivesList" style="display:flex; flex-direction:column; gap:12px;"></div>
         </section>
 
         <!-- MATERIAL: carousel + upload -->
-        <section class="glass-card">
+        <section id="clientMaterial" class="glass-card">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:6px;">
             <h2 style="margin:0; font-size:1.2rem;" data-t="matTitle">Tu material</h2>
             <div id="matSummary" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
@@ -204,7 +213,7 @@
         </section>
 
         <!-- CAROUSEL -->
-        <section class="glass-card">
+        <section id="clientLibrary" class="glass-card">
           <h2 style="margin:0 0 12px; font-size:1.2rem;" data-t="galleryTitle">Biblioteca de material</h2>
           <div class="carousel-shell">
             <button type="button" class="car-btn prev" aria-label="Anterior">‹</button>
@@ -214,14 +223,14 @@
         </section>
 
         <!-- EXTRAS -->
-        <section class="glass-card magenta-accent">
+        <section id="clientExtras" class="glass-card magenta-accent">
           <h2 style="margin:0 0 4px; font-size:1.2rem;" data-t="extrasTitle">Potenciá tu plan con extras</h2>
           <p style="margin:0 0 14px; font-size:13px; color:var(--text-muted);" data-t="extrasSub">Sumalos cuando quieras. Se agregan a tu plan mensual y el equipo se pone en marcha.</p>
           <div id="extrasGrid" class="grid-3"></div>
         </section>
 
         <!-- ACCOUNT -->
-        <section class="glass-card">
+        <section id="clientAccount" class="glass-card">
           <h2 style="margin:0 0 14px; font-size:1.2rem;" data-i18n="clientAccountTitle">Tu cuenta de Instagram</h2>
           <form id="accountForm">
             <div class="grid-2" style="gap:12px;">
@@ -281,10 +290,16 @@
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const $ = id => document.getElementById(id);
     let CLIENT = null, EXTRAS = [], igTab = 'grid', pickedFile = null;
+    const connectionCopy = {
+      es: { retry: 'Reintentar conexión', expired: 'Tu sesión venció. Ingresá nuevamente.', failed: 'Probá de nuevo en unos segundos.', accountReady: 'Sesión local lista', accountPending: 'Sesión local pendiente' },
+      pt: { retry: 'Tentar conexão novamente', expired: 'Sua sessão expirou. Entre novamente.', failed: 'Tente novamente em alguns segundos.', accountReady: 'Sessão local pronta', accountPending: 'Sessão local pendente' },
+      en: { retry: 'Retry connection', expired: 'Your session expired. Please sign in again.', failed: 'Please try again in a few seconds.', accountReady: 'Local session ready', accountPending: 'Local session pending' }
+    };
 
     function applyLang() {
       applyTranslations(lang);
       document.querySelectorAll('[data-t]').forEach(el => { el.textContent = t(el.dataset.t); });
+      $('retryClientLoad').textContent = (connectionCopy[lang] || connectionCopy.es).retry;
       if (CLIENT) render();
     }
     document.querySelectorAll('.lang-btn').forEach(b => b.addEventListener('click', () => {
@@ -297,16 +312,31 @@
     const fmtN = n => Number(n || 0).toLocaleString(lang === 'pt' ? 'pt-BR' : lang === 'en' ? 'en-US' : 'es-AR');
 
     async function load() {
+      const errorBox = $('clientLoadErr'), retryBtn = $('retryClientLoad');
+      errorBox.classList.add('hidden'); retryBtn.classList.add('hidden');
       if (!token()) { $('authSection').classList.remove('hidden'); $('dashSection').classList.add('hidden'); $('logoutBtn').classList.add('hidden'); return; }
-      const res = await fetch('/api/agency/client/me', { headers: authH() });
-      const data = await res.json();
-      if (!data.success) { localStorage.removeItem('karen_client_token'); return load(); }
-      CLIENT = data.client;
-      if (CLIENT.language && !localStorage.getItem('karen_agency_lang')) lang = CLIENT.language;
-      try { EXTRAS = (await (await fetch('/api/agency/extras')).json()).extras || []; } catch { EXTRAS = []; }
-      $('authSection').classList.add('hidden'); $('dashSection').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden');
-      applyLang();
+      try {
+        const res = await fetch('/api/agency/client/me', { headers: authH() });
+        if (res.status === 401) {
+          localStorage.removeItem('karen_client_token'); CLIENT = null;
+          $('authSection').classList.remove('hidden'); $('dashSection').classList.add('hidden'); $('logoutBtn').classList.add('hidden');
+          $('cLoginErr').textContent = (connectionCopy[lang] || connectionCopy.es).expired; $('cLoginErr').classList.remove('hidden');
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok || !data.success || !data.client) throw new Error(data.error || 'No pudimos cargar tu panel.');
+        CLIENT = data.client;
+        if (CLIENT.language && !localStorage.getItem('karen_agency_lang')) lang = CLIENT.language;
+        try { EXTRAS = (await (await fetch('/api/agency/extras')).json()).extras || []; } catch { EXTRAS = []; }
+        $('authSection').classList.add('hidden'); $('dashSection').classList.remove('hidden'); $('logoutBtn').classList.remove('hidden');
+        applyLang();
+      } catch (error) {
+        $('authSection').classList.remove('hidden'); $('dashSection').classList.add('hidden'); $('logoutBtn').classList.add('hidden');
+        errorBox.textContent = `${error.message || 'No pudimos conectar con el servicio.'} ${(connectionCopy[lang] || connectionCopy.es).failed}`;
+        errorBox.classList.remove('hidden'); retryBtn.classList.remove('hidden');
+      }
     }
+    $('retryClientLoad').addEventListener('click', load);
 
     function statusBadges(u) {
       const mode = u.processingMode === 'as_is' ? `<span class="badge badge-emerald">📌 ${t('stAsIs')}</span>` : `<span class="badge badge-magenta">🎨 ${t('stEdit')}</span>`;
@@ -320,7 +350,7 @@
       $('welcomeLine').textContent = `${t('welcome')} ${c.name.split(' ')[0]} 👋`;
       $('igHandleDisplay').textContent = `@${c.igHandle}`;
       const badge = $('igStatusBadge');
-      badge.textContent = c.igConnected ? `● ${t('connected')}` : `○ ${t('pendingIg')}`;
+      badge.textContent = c.igConnected ? `● ${(connectionCopy[lang] || connectionCopy.es).accountReady}` : `○ ${(connectionCopy[lang] || connectionCopy.es).accountPending}`;
       badge.className = c.igConnected ? 'badge badge-emerald' : 'badge';
       const p = c.plan;
       $('planSummary').textContent = `${t('plan')}: ${p.postsPerMonth} ${t('posts')} • ${p.reelsPerMonth} ${t('reels')} • ${p.storiesPerDay} ${t('storiesDay')} • ${formatMoney(p.monthlyPriceUSD, p.currency || 'USD')}/${t('month')}`;

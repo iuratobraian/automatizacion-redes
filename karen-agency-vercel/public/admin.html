@@ -33,6 +33,31 @@
     .step b { color:var(--gold-light); display:block; margin-bottom:2px; }
     .hidden { display:none !important; }
     .score { font-size:12px; color:var(--text-soft); background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.25); padding:8px 12px; border-radius:12px; }
+    .admin-overview { max-width:1440px; margin:22px auto 0; padding:0 24px; }
+    .admin-heading { display:flex; justify-content:space-between; align-items:flex-end; gap:18px; margin-bottom:16px; flex-wrap:wrap; }
+    .admin-heading h1 { margin:2px 0 4px; font-size:clamp(1.55rem,3vw,2.2rem); }
+    .admin-heading p { margin:0; color:var(--text-muted); font-size:13px; }
+    .portfolio-kpis { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:14px; }
+    .portfolio-kpi { min-width:0; padding:18px 20px; border:1px solid var(--border-subtle); border-radius:18px; background:linear-gradient(150deg,rgba(19,29,58,.86),rgba(8,13,29,.9)); }
+    .portfolio-kpi span { display:block; color:var(--text-muted); font-size:11px; text-transform:uppercase; letter-spacing:.1em; }
+    .portfolio-kpi strong { display:block; margin:7px 0 2px; font-size:1.8rem; line-height:1.1; }
+    .portfolio-kpi small { color:var(--text-dim); font-size:11px; }
+    .data-integrity { display:flex; gap:10px; align-items:flex-start; margin:14px 0 0; padding:12px 15px; border:1px solid rgba(245,185,66,.28); border-radius:14px; background:rgba(245,185,66,.055); color:var(--text-soft); font-size:12px; }
+    .data-integrity b { color:var(--gold-light); }
+    .client-search { width:100%; margin:0 0 12px; }
+    .client-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:10px; margin:0 0 16px; }
+    .client-metric { padding:13px 14px; border:1px solid var(--border-subtle); border-radius:14px; background:rgba(255,255,255,.025); min-width:0; }
+    .client-metric span { display:block; color:var(--text-muted); font-size:10px; text-transform:uppercase; letter-spacing:.08em; }
+    .client-metric strong { display:block; margin-top:5px; font-size:1.3rem; }
+    .activity-table { width:100%; border-collapse:collapse; font-size:12.5px; }
+    .activity-table th { text-align:left; padding:9px 10px; color:var(--text-muted); font-size:10px; letter-spacing:.08em; text-transform:uppercase; border-bottom:1px solid var(--border-subtle); }
+    .activity-table td { padding:11px 10px; border-bottom:1px solid rgba(255,255,255,.055); vertical-align:middle; }
+    .activity-table tr:last-child td { border-bottom:0; }
+    .activity-title { font-weight:700; color:var(--text-main); }
+    .activity-sub { display:block; color:var(--text-muted); font-size:11px; margin-top:2px; }
+    .table-scroll { overflow-x:auto; }
+    @media(max-width:900px){ .portfolio-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); } .client-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+    @media(max-width:600px){ .admin-overview { padding:0 16px; margin-top:16px; } .portfolio-kpis { gap:9px; } .portfolio-kpi { padding:14px; } .portfolio-kpi strong { font-size:1.5rem; } }
   </style>
 </head>
 <body>
@@ -63,12 +88,27 @@
     </div>
   </header>
 
+  <section class="admin-overview" aria-label="Resumen de operaciones">
+    <div class="admin-heading">
+      <div><span class="badge badge-magenta">OPERACIONES · MULTICUENTA</span><h1 class="font-serif">Centro de mando</h1><p>Estado de cartera, contenido e interacciones por cliente.</p></div>
+      <span id="metaDataStatus" class="badge">Meta API · sin conectar</span>
+    </div>
+    <div class="portfolio-kpis">
+      <article class="portfolio-kpi"><span>Cuentas en cartera</span><strong id="summaryClients" class="tabular">—</strong><small>Clientes registrados</small></article>
+      <article class="portfolio-kpi"><span>Sesiones locales</span><strong id="summaryConnected" class="tabular">—</strong><small>Perfiles de navegador listos</small></article>
+      <article class="portfolio-kpi"><span>Publicaciones</span><strong id="summaryPosts" class="tabular">—</strong><small>Marcadas como publicadas en el gestor</small></article>
+      <article class="portfolio-kpi"><span>Respuestas registradas</span><strong id="summaryReplies" class="tabular">—</strong><small>DMs y comentarios guardados aquí</small></article>
+    </div>
+    <div class="data-integrity" role="status"><span aria-hidden="true">ⓘ</span><div><b>La cuenta de Instagram aún no está sincronizada.</b> Estos totales describen registros internos del gestor y no deben interpretarse como métricas verificadas por Meta. Para mostrar alcance, publicaciones e interacciones reales hay que conectar cada cuenta profesional con la API oficial.</div></div>
+  </section>
+
   <div class="admin-layout">
     <aside class="glass-card" style="padding:18px; align-self:start;">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-        <strong style="font-size:14px;" data-i18n="adminClients">Clientes (100% Aislados)</strong>
+        <strong style="font-size:14px;" data-i18n="adminClients">Cuentas</strong>
         <button type="button" id="refreshBtn" class="btn btn-outline btn-sm" aria-label="Actualizar">↻</button>
       </div>
+      <input id="clientSearch" class="client-search" type="search" placeholder="Buscar marca o @usuario" aria-label="Buscar cuenta por marca o usuario" />
       <div id="clientSidebarList"></div>
     </aside>
 
@@ -98,6 +138,21 @@
           <div id="wBrief" style="font-size:12.5px; color:var(--text-soft); margin-top:4px;"></div>
         </div>
         <button type="button" id="launchBrowserBtn" class="btn btn-gold" data-i18n="adminBrowserBtn">🌐 Abrir perfil de navegador</button>
+      </section>
+
+      <section class="client-metrics" aria-label="Indicadores del cliente seleccionado">
+        <article class="client-metric"><span>Seguidores registrados</span><strong id="clientFollowers" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Alcance registrado</span><strong id="clientReach" class="tabular">—</strong></article>
+        <article class="client-metric"><span>Publicaciones registradas</span><strong id="clientPosts" class="tabular">—</strong></article>
+        <article class="client-metric"><span>DMs / comentarios respondidos</span><strong id="clientReplies" class="tabular">—</strong></article>
+      </section>
+
+      <section class="glass-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:8px;">
+          <div><h2 style="margin:0; font-size:1.08rem;">Registro de publicaciones</h2><p style="margin:3px 0 0; color:var(--text-muted); font-size:11.5px;">Estado y resultados anotados por cuenta</p></div>
+          <span class="badge">Datos del gestor</span>
+        </div>
+        <div id="clientPostHistory" class="table-scroll"></div>
       </section>
 
       <!-- WORK QUEUE -->
@@ -236,9 +291,22 @@
     const bridge = () => (bridgeInput.value || 'http://localhost:5680').replace(/\/+$/, '');
     let bridgeOk = false, bridgeBots = {}, auroraOk = false, lastBridgeCheck = 0, loading = false;
     let data = { clients: [], notifications: [] };
-    let selected = null, queueFilter = 'todo', source = { uploadId: null, requestId: null };
+    let selected = sessionStorage.getItem('karen_admin_selected_client') || null, queueFilter = 'todo', source = { uploadId: null, requestId: null };
 
     function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3500); }
+
+    fetch('/api/health').then(response => response.json()).then(({ capabilities = {} }) => {
+      const badge = $('metaDataStatus');
+      if (!capabilities.persistentStorage) {
+        badge.textContent = 'Datos no persistentes'; badge.className = 'badge';
+      } else if (!capabilities.instagramApi) {
+        badge.textContent = 'Meta API · sin configurar'; badge.className = 'badge';
+      } else {
+        badge.textContent = 'App Meta · configurada'; badge.className = 'badge badge-emerald';
+      }
+    }).catch(() => {
+      $('metaDataStatus').textContent = 'Estado de servicio no disponible';
+    });
 
     async function checkBridge() {
       if (Date.now() - lastBridgeCheck < 30000) return bridgeOk;
@@ -284,7 +352,9 @@
       data = await response.json();
       if (!data.success) return;
       $('unreadBadge').textContent = data.unreadCount || 0;
+      if (selected && !data.clients.some(client => client.id === selected)) selected = null;
       if (!selected && data.clients.length) selected = data.clients[0].id;
+      if (selected) sessionStorage.setItem('karen_admin_selected_client', selected);
       render();
       } catch (error) { toast(`No se pudo actualizar el panel: ${error.message}`); }
       finally { loading = false; }
@@ -292,18 +362,32 @@
     const cur = () => data.clients.find(c => c.id === selected);
     const isUsed = u => u.status === 'used' || u.status === 'published';
 
-    function render() { renderSidebar(); renderWorkspace(); renderNotifs(); }
+    function render() { renderPortfolioSummary(); renderSidebar(); renderWorkspace(); renderNotifs(); }
+
+    function renderPortfolioSummary() {
+      const clients = data.clients || [];
+      $('summaryClients').textContent = clients.length;
+      $('summaryConnected').textContent = clients.filter(c => c.igConnected).length;
+      $('summaryPosts').textContent = clients.reduce((sum, c) => sum + (c.posts || []).filter(p => p.status === 'published').length, 0);
+      $('summaryReplies').textContent = clients.reduce((sum, c) => sum + (c.dms || []).filter(d => d.direction === 'sent').length + (c.comments || []).filter(cm => cm.status === 'replied').length, 0);
+    }
 
     function renderSidebar() {
-      $('clientSidebarList').innerHTML = data.clients.map(c => {
+      if (!data.clients.length) {
+        $('clientSidebarList').innerHTML = '<div class="empty-state"><strong>Tu cartera empieza acá</strong><p>Cuando un cliente acepte un plan, su espacio de trabajo aparecerá en esta lista.</p></div>';
+        return;
+      }
+      const query = $('clientSearch').value.trim().toLowerCase();
+      const matches = data.clients.filter(c => `${c.businessName || ''} ${c.igHandle || ''} ${c.email || ''}`.toLowerCase().includes(query));
+      $('clientSidebarList').innerHTML = matches.length ? matches.map(c => {
         const flag = c.country === 'BR' ? '🇧🇷' : c.country === 'AR' ? '🇦🇷' : '🌎';
         const todo = (c.uploads || []).filter(u => !isUsed(u)).length + (c.contentRequests || []).filter(r => r.status !== 'completed').length;
         return `<button type="button" class="client-pill ${c.id === selected ? 'active' : ''}" data-cid="${esc(c.id)}">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;"><strong style="font-size:13.5px;">${flag} ${esc(c.businessName)}</strong>${todo ? `<span class="badge badge-magenta">${todo}</span>` : ''}</div>
           <div style="font-size:12px; color:var(--gold-light); margin-top:2px;">@${esc(c.igHandle)}</div>
-          <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">${c.igConnected ? '🟢 Sesión lista' : '🟡 Sin login IG'} • US$ ${c.plan?.monthlyPriceUSD || 0}/m</div></button>`;
-      }).join('');
-      document.querySelectorAll('.client-pill').forEach(b => b.addEventListener('click', () => { selected = b.dataset.cid; source = { uploadId: null, requestId: null }; $('srcLabel').classList.add('hidden'); render(); }));
+          <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">${c.igConnected ? '🟢 Navegador local listo' : '🟡 Navegador local sin sesión'} • US$ ${c.plan?.monthlyPriceUSD || 0}/m</div></button>`;
+      }).join('') : '<div class="empty-state"><strong>Sin coincidencias</strong><p>Probá con el nombre de la marca o su usuario de Instagram.</p></div>';
+      document.querySelectorAll('.client-pill').forEach(b => b.addEventListener('click', () => { selected = b.dataset.cid; sessionStorage.setItem('karen_admin_selected_client', selected); source = { uploadId: null, requestId: null }; $('srcLabel').classList.add('hidden'); render(); }));
     }
 
     function renderQueue(c) {
@@ -380,11 +464,31 @@
     $('auroraBtn').addEventListener('click', () => generateAurora());
 
     function renderWorkspace() {
-      const c = cur(); if (!c) return;
+      const c = cur();
+      if (!c) {
+        ['clientFollowers','clientReach','clientPosts','clientReplies'].forEach(id => { $(id).textContent = '—'; });
+        $('clientPostHistory').innerHTML = '<div class="empty-state"><strong>Elegí una cuenta</strong><p>El historial de publicaciones aparece al seleccionar un cliente.</p></div>';
+        $('wBizName').textContent = data.clients.length ? 'Seleccioná un cliente' : 'Bienvenida al centro de mando';
+        $('wMeta').textContent = data.clients.length ? 'Elegí un cliente de la lista para ver su actividad.' : 'Los clientes, solicitudes y publicaciones se organizarán acá.';
+        $('wBrief').textContent = '';
+        $('queueBox').innerHTML = '<div class="empty-state"><strong>Espacio de trabajo listo</strong><p>Al ingresar el primer cliente, vas a poder revisar materiales, solicitudes, calendario y métricas desde este panel.</p></div>';
+        return;
+      }
       $('wBizName').textContent = `${c.businessName} (@${c.igHandle})`;
-      const b = $('wSessionBadge'); b.textContent = c.igConnected ? '🟢 Perfil conectado' : '🟡 Pendiente login'; b.className = c.igConnected ? 'badge badge-emerald' : 'badge';
+      const b = $('wSessionBadge'); b.textContent = c.igConnected ? '🟢 Sesión local lista' : '🟡 Sesión local pendiente'; b.className = c.igConnected ? 'badge badge-emerald' : 'badge';
       $('wMeta').textContent = `${c.name} · ${c.email} · Plan ${c.plan.postsPerMonth} posts / ${c.plan.reelsPerMonth} reels · ${c.niche || 'sin rubro'}`;
       $('wBrief').textContent = [c.brandTone && `Tono: ${c.brandTone}`, c.targetAudience && `Público: ${c.targetAudience}`].filter(Boolean).join(' · ');
+      const metrics = c.metrics || {};
+      $('clientFollowers').textContent = Number(metrics.followers || 0).toLocaleString('es-AR');
+      $('clientReach').textContent = Number(metrics.reachMonthly || 0).toLocaleString('es-AR');
+      $('clientPosts').textContent = (c.posts || []).filter(p => p.status === 'published').length;
+      $('clientReplies').textContent = (c.dms || []).filter(d => d.direction === 'sent').length + (c.comments || []).filter(cm => cm.status === 'replied').length;
+      const postRows = (c.posts || []).slice().sort((a, b) => new Date(b.publishedAt || b.scheduledAt || 0) - new Date(a.publishedAt || a.scheduledAt || 0));
+      $('clientPostHistory').innerHTML = postRows.length ? `<table class="activity-table"><thead><tr><th>Contenido</th><th>Estado</th><th>Fecha</th><th>Me gusta</th><th>Comentarios</th></tr></thead><tbody>${postRows.slice(0,12).map(p => {
+        const published = p.status === 'published';
+        const date = p.publishedAt || p.scheduledAt;
+        return `<tr><td><span class="activity-title">${esc(p.title || 'Publicación')}</span><span class="activity-sub">${esc(p.type || 'feed').toUpperCase()}</span></td><td><span class="badge ${published ? 'badge-emerald' : ''}">${published ? 'Registrada como publicada' : p.status === 'scheduled' ? 'Programada' : esc(p.status || 'Borrador')}</span></td><td>${date ? new Date(date).toLocaleDateString('es-AR') : '—'}</td><td>${Number(p.likes || 0).toLocaleString('es-AR')}</td><td>${Number(p.comments || 0).toLocaleString('es-AR')}</td></tr>`;
+      }).join('')}</tbody></table>` : '<div class="empty-state"><strong>Todavía no hay publicaciones registradas</strong><p>Las publicaciones confirmadas por Instagram se mostrarán aquí cuando la cuenta esté conectada.</p></div>';
       renderQueue(c);
 
       const logs = []; for (const [k, v] of Object.entries(bridgeBots || {})) if (k.startsWith(c.id + ':')) { logs.push(`=== ${k.split(':')[1]} [${v.status}] ===`, ...(v.logs || [])); }
@@ -404,7 +508,7 @@
 
     function renderNotifs() {
       $('notifList').innerHTML = (data.notifications || []).map(n => `<div class="notif-item" data-cid="${esc(n.clientId || '')}" style="cursor:pointer; padding:10px 12px; border-radius:12px; background:${n.read ? 'rgba(255,255,255,.02)' : 'rgba(225,29,137,.14)'}; border:1px solid var(--border-subtle);"><div style="font-size:13px;"><strong>${esc(n.clientName)}</strong></div><div style="font-size:12.5px; color:var(--text-muted);">${esc(n.message)}</div></div>`).join('') || '<p style="color:var(--text-muted);">Sin notificaciones.</p>';
-      document.querySelectorAll('.notif-item').forEach(it => it.addEventListener('click', () => { if (it.dataset.cid) { selected = it.dataset.cid; render(); } $('notifDialog').close(); }));
+      document.querySelectorAll('.notif-item').forEach(it => it.addEventListener('click', () => { if (it.dataset.cid) { selected = it.dataset.cid; sessionStorage.setItem('karen_admin_selected_client', selected); render(); } $('notifDialog').close(); }));
     }
 
     $('launchBrowserBtn').addEventListener('click', async () => {
@@ -442,6 +546,7 @@
     $('markAllReadBtn').addEventListener('click', async () => { await fetch('/api/agency/admin/notifications/read', { method:'POST' }); load(); });
     $('refreshBtn').addEventListener('click', load);
 
+    $('clientSearch').addEventListener('input', renderSidebar);
     load(); setInterval(() => { if (!document.hidden) load(); }, 30000);
   </script>
 </body>
