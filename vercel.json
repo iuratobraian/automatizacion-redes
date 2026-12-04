@@ -1,0 +1,12 @@
+{
+  "version": 2,
+  "rewrites": [
+    { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/agency-assets/(.*)", "destination": "/agency/$1" },
+    { "source": "/agency", "destination": "/agency/index.html" },
+    { "source": "/portal", "destination": "/agency/index.html" },
+    { "source": "/client", "destination": "/agency/client.html" },
+    { "source": "/admin", "destination": "/agency/admin.html" },
+    { "source": "/", "destination": "/agency/index.html" }
+  ]
+}
