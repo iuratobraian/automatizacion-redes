@@ -163,10 +163,11 @@
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" id="launchBrowserBtn" class="btn btn-outline btn-sm">🌐 Perfil IG</button>
+            <button type="button" id="verifyBrowserBtn" class="btn btn-outline btn-sm">🔍 Verificar Sesión</button>
             <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
             <button type="button" id="dailyStatsBtn" class="btn btn-outline btn-sm">📊 Stats Hoy</button>
             <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor &amp; Escaneo</button>
-            <button type="button" id="openSettingsBtn" class="btn btn-outline btn-sm">⚙️ Redes &amp; Cobros</button>
+            <button type="button" id="openSettingsBtn" class="btn btn-outline btn-sm">⚙️ Redes, Perfil &amp; Cobros</button>
           </div>
         </div>
 
@@ -284,6 +285,22 @@
       <input type="text" id="socX" placeholder="X (Twitter)" />
       <input type="text" id="socYt" placeholder="YouTube" />
       <button type="submit" class="btn btn-gold btn-sm" style="grid-column:1/-1;">Guardar Redes</button>
+    </form>
+    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
+    <form id="browserProfileForm" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
+      <strong style="font-size:13px;">🌐 Perfil de Navegador asignado para los Bots</strong>
+      <select id="bpSelect" style="font-size:12.5px;"><option value="">Cargando perfiles del PC...</option></select>
+      <div style="display:grid; grid-template-columns:1.4fr 0.8fr; gap:8px;">
+        <input type="text" id="bpDirInput" placeholder="Ruta del perfil (User Data Dir)" style="font-size:12px;" />
+        <input type="text" id="bpNameInput" placeholder="Subperfil (ej: Profile 1)" style="font-size:12px;" />
+      </div>
+      <input type="text" id="bpExecInput" placeholder="Ejecutable navegador (opcional: /usr/bin/brave-browser)" style="font-size:12px;" />
+      <div id="bpVerifyStatus" style="font-size:12px; color:var(--text-muted);"></div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">💾 Asignar Perfil</button>
+        <button type="button" id="bpVerifyBtn" class="btn btn-outline btn-sm">🔍 Verificar Sesión</button>
+        <button type="button" id="bpResetBtn" class="btn btn-outline btn-sm">🔒 Usar Aislado</button>
+      </div>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
     <form id="billingForm" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -1009,6 +1026,101 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
+    async function verifyBrowserSession() {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        showToast(`🔍 Verificando sesión IG de @${c.igHandle}...`);
+        if ($('bpVerifyStatus')) $('bpVerifyStatus').textContent = 'Verificando sesión en el perfil asignado...';
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/verify`, { method: 'POST' }, true);
+        if (!res.success) throw new Error(res.error);
+        await pushBridgeToCloud();
+        if ($('bpVerifyStatus')) {
+          $('bpVerifyStatus').textContent = res.loggedIn
+            ? `🟢 ${res.message} (${res.profileName || res.profileDir})`
+            : `🟡 ${res.message}`;
+          $('bpVerifyStatus').style.color = res.loggedIn ? '#6ee7b7' : '#fcd34d';
+        }
+        showToast(res.loggedIn ? `🟢 ${res.message}` : `🟡 ${res.message}`);
+        loadOverview(true);
+      } catch (err) {
+        const msg = explainFetchError(err);
+        if ($('bpVerifyStatus')) $('bpVerifyStatus').textContent = msg;
+        showToast(msg);
+      }
+    }
+
+    $('verifyBrowserBtn').onclick = verifyBrowserSession;
+    $('bpVerifyBtn').onclick = verifyBrowserSession;
+
+    let discoveredProfiles = [];
+    async function loadBrowserProfilesIntoSettings(c) {
+      $('bpDirInput').value = c.browserProfileDir || `.agent/browser-profiles/${c.id}`;
+      $('bpNameInput').value = c.browserProfileName || '';
+      $('bpExecInput').value = c.browserExecutable || '';
+      $('bpVerifyStatus').textContent = c.loggedInAs
+        ? `Última sesión detectada: @${c.loggedInAs}`
+        : (c.igConnected ? '🟢 Sesión marcada como activa' : '🟡 Sin verificar aún');
+      $('bpVerifyStatus').style.color = c.igConnected ? '#6ee7b7' : 'var(--text-muted)';
+
+      if (!bridgeOnline) {
+        $('bpSelect').innerHTML = '<option value="">Puente PC apagado — conectá el puente para listar Chrome/Brave/Aislados</option>';
+        return;
+      }
+      try {
+        const res = await apiAdmin('/api/agency/admin/browser-profiles', {}, true);
+        discoveredProfiles = res.profiles || [];
+        $('bpSelect').innerHTML = '<option value="">-- Elegir perfil detectado en esta PC --</option>' +
+          discoveredProfiles.map(p => `<option value="${p.id}">${p.label}</option>`).join('');
+      } catch {
+        $('bpSelect').innerHTML = '<option value="">No se pudieron listar perfiles</option>';
+      }
+    }
+
+    $('bpSelect').onchange = () => {
+      const picked = discoveredProfiles.find(p => p.id === $('bpSelect').value);
+      if (!picked) return;
+      $('bpDirInput').value = picked.profileDir || '';
+      $('bpNameInput').value = picked.profileName || '';
+      $('bpExecInput').value = picked.executablePath || '';
+    };
+
+    $('browserProfileForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            browserProfileDir: $('bpDirInput').value.trim(),
+            browserProfileName: $('bpNameInput').value.trim(),
+            browserExecutable: $('bpExecInput').value.trim()
+          })
+        }, true);
+        if (!res.success) throw new Error(res.error);
+        await pushBridgeToCloud();
+        showToast('🌐 Perfil de navegador asignado al cliente');
+        loadOverview(true);
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    $('bpResetBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile`, {
+          method: 'PUT',
+          body: JSON.stringify({ resetToIsolated: true })
+        }, true);
+        if (!res.success) throw new Error(res.error);
+        await pushBridgeToCloud();
+        loadBrowserProfilesIntoSettings(res.client || c);
+        showToast('🔒 Restablecido a perfil aislado propio');
+        loadOverview(true);
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
     $('openSettingsBtn').onclick = () => {
       const c = currentClient();
       if (!c) return;
@@ -1025,6 +1137,7 @@
       $('billAmount').value = b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0;
       $('billStatus').value = b.paymentStatus || 'paid';
       $('billSummary').value = b.contractedSummary || '';
+      loadBrowserProfilesIntoSettings(c);
       $('settingsDialog').showModal();
     };
 

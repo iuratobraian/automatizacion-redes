@@ -33,6 +33,11 @@ import {
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
+import {
+  listAvailableBrowserProfiles,
+  resolveClientBrowserConfig,
+  verifyInstagramSessionInProfile
+} from './browser-profile-resolver.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -679,11 +684,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     // Si el admin pide escanear en vivo y no hay navegador abierto, intentar scrape rápido
     if (req.body?.liveScrape && client.igHandle && !activeBrowsers.has(client.id)) {
       try {
-        const profileDir = resolveClientProfileDir(client);
-        const sessionFile = resolveClientSessionFile(client);
-        if (fs.existsSync(profileDir) || fs.existsSync(sessionFile)) {
-          if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
-          const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
+        const cfg = resolveClientBrowserConfig(client);
+        if (fs.existsSync(cfg.profileDir) || fs.existsSync(cfg.sessionFile)) {
+          if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+          const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
           if (snapshot) {
             client.instagramSnapshot = snapshot;
             client.metrics = client.metrics || {};
@@ -985,20 +989,19 @@ export function mountAgencyRoutes(app, orchestrator) {
       return res.status(409).json({ success: false, error: 'Cerrá el perfil de Instagram de este cliente antes de iniciar la recolección.' });
     }
 
-    const profileDir = resolveClientProfileDir(client);
-    const sessionFile = resolveClientSessionFile(client);
-    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const scrapeKey = `${client.id}:ig_scrape`;
     const procInfo = {
       pid: process.pid,
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [`🔍 Recolectando perfil @${client.igHandle} desde Instagram...`]
+      logs: [`🔍 Recolectando perfil @${client.igHandle} desde Instagram (${cfg.profileName || path.basename(cfg.profileDir)})...`]
     };
     activeProcesses.set(scrapeKey, procInfo);
     activeScrapes.add(client.id);
     try {
-      const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
+      const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
       const freshDb = readAgencyDB();
       const target = freshDb.clients.find(c => c.id === client.id);
       if (!target) return res.status(404).json({ success: false, error: 'El cliente ya no existe.' });
@@ -1197,17 +1200,18 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     let botTriggered = false;
     if (publishNow && req.body.triggerLocalBot) {
-      const profileDir = resolveClientProfileDir(client);
-      const sessionFile = resolveClientSessionFile(client);
-      if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+      const cfg = resolveClientBrowserConfig(client);
+      if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       const key = `${client.id}:ig_publish_${post.type}`;
       const child = spawn('node', [
         path.join(__dirname, 'ig-publisher.mjs'),
         `--type=${post.type}`,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
-        `--profile-dir=${profileDir}`,
-        `--session-file=${sessionFile}`,
+        `--profile-dir=${cfg.profileDir}`,
+        `--session-file=${cfg.sessionFile}`,
+        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
         `--caption=${post.caption || ''}`,
         `--media=${post.mediaUrl || ''}`
       ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
@@ -1237,9 +1241,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const now = new Date().toISOString();
     const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';
     const key = `${client.id}:ig_publish_${postType}`;
-    const profileDir = resolveClientProfileDir(client);
-    const sessionFile = resolveClientSessionFile(client);
-    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
 
     const absScript = path.join(__dirname, 'ig-publisher.mjs');
     let pid = null;
@@ -1249,8 +1252,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         `--type=${postType}`,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
-        `--profile-dir=${profileDir}`,
-        `--session-file=${sessionFile}`,
+        `--profile-dir=${cfg.profileDir}`,
+        `--session-file=${cfg.sessionFile}`,
+        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
         `--caption=${post.caption || ''}`,
         `--media=${post.mediaUrl || ''}`
       ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
@@ -1300,9 +1305,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     saveAgencyDB(db);
 
     if (triggerLocalBot) {
-      const profileDir = resolveClientProfileDir(client);
-      const sessionFile = resolveClientSessionFile(client);
-      if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+      const cfg = resolveClientBrowserConfig(client);
+      if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       const key = `${client.id}:ig_dm`;
       const child = spawn('node', [
         path.join(__dirname, 'ig-dm.mjs'),
@@ -1310,8 +1314,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         `--message=${dm.message}`,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
-        `--profile-dir=${profileDir}`,
-        `--session-file=${sessionFile}`
+        `--profile-dir=${cfg.profileDir}`,
+        `--session-file=${cfg.sessionFile}`,
+        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])
       ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
       const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`📨 Enviando DM a @${dm.username} desde @${client.igHandle}...`] };
       activeProcesses.set(key, procInfo);
@@ -1357,17 +1363,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 3. Lanzar script local dm-monitor.mjs para revisar bandeja real en IG y enviar respuestas en cola
     const key = `${client.id}:dm_monitor`;
     const dmScript = path.join(__dirname, 'dm-monitor.mjs');
-    const profileDir = resolveClientProfileDir(client);
-    const sessionFile = resolveClientSessionFile(client);
-    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
     if (fs.existsSync(dmScript)) {
       const child = spawn('node', [
         dmScript,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
-        `--profile-dir=${profileDir}`,
-        `--session-file=${sessionFile}`,
+        `--profile-dir=${cfg.profileDir}`,
+        `--session-file=${cfg.sessionFile}`,
+        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
         `--round=${roundId}`,
         '--once'
       ], {
@@ -1414,9 +1421,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const profileDir = resolveClientProfileDir(client);
-    const sessionFile = resolveClientSessionFile(client);
-    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const today = new Date().toISOString().slice(0, 10);
     let snapshot = null;
     let scrapeError = null;
@@ -1424,7 +1430,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (activeBrowsers.has(client.id)) {
         scrapeError = 'Cerrá la ventana de 🌐 Perfil IG antes de recolectar estadísticas.';
       } else if (client.igHandle) {
-        snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
+        snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
       }
     } catch (e) {
       scrapeError = e.message;
@@ -1535,15 +1541,79 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, comment: com });
   });
 
-  // ── 4. ISOLATED BROWSER PROFILE LAUNCHER & LOCAL BOTS ──────────────────
+  // ── 4. ISOLATED & SYSTEM BROWSER PROFILE LAUNCHER & LOCAL BOTS ─────────
+  app.get('/api/agency/admin/browser-profiles', (req, res) => {
+    const db = readAgencyDB();
+    const discovered = listAvailableBrowserProfiles();
+    const assignedMap = {};
+    for (const c of db.clients || []) {
+      const cfg = resolveClientBrowserConfig(c);
+      assignedMap[c.id] = {
+        clientId: c.id,
+        businessName: c.businessName,
+        igHandle: c.igHandle,
+        igConnected: Boolean(c.igConnected),
+        loggedInAs: c.loggedInAs || null,
+        profileDir: cfg.profileDir,
+        profileName: cfg.profileName || 'Default',
+        executablePath: cfg.executablePath || ''
+      };
+    }
+    res.json({ success: true, profiles: discovered, clientAssignments: assignedMap });
+  });
+
+  app.put('/api/agency/admin/clients/:id/browser-profile', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { browserProfileDir, browserProfileName, browserExecutable, resetToIsolated } = req.body || {};
+    if (resetToIsolated) {
+      client.browserProfileDir = `.agent/browser-profiles/${client.id}`;
+      client.browserProfileName = '';
+      client.browserExecutable = '';
+    } else {
+      if (browserProfileDir !== undefined) client.browserProfileDir = String(browserProfileDir).trim();
+      if (browserProfileName !== undefined) client.browserProfileName = String(browserProfileName).trim();
+      if (browserExecutable !== undefined) client.browserExecutable = String(browserExecutable).trim();
+    }
+    saveAgencyDB(db);
+    const resolved = resolveClientBrowserConfig(client);
+    res.json({ success: true, client: sanitizeClientForPublic(client), resolved });
+  });
+
+  app.post('/api/agency/admin/clients/:id/browser-profile/verify', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (activeBrowsers.has(client.id)) {
+      return res.status(409).json({ success: false, error: 'Cerrá primero la ventana abierta de 🌐 Perfil IG para verificar la sesión.' });
+    }
+    try {
+      const result = await verifyInstagramSessionInProfile(client);
+      const freshDb = readAgencyDB();
+      const target = freshDb.clients.find(c => c.id === client.id);
+      if (target) {
+        target.igConnected = Boolean(result.loggedIn);
+        if (result.loggedInAs) target.loggedInAs = result.loggedInAs;
+        if (result.loggedIn && target.status === 'pending_setup') target.status = 'active';
+        saveAgencyDB(freshDb);
+      }
+      res.json({ success: true, ...result, client: sanitizeClientForPublic(target) });
+    } catch (err) {
+      res.status(502).json({ success: false, error: err.message });
+    }
+  });
+
   app.post('/api/agency/admin/clients/:id/browser-profile/launch', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const profileDir = resolveClientProfileDir(client);
+    const cfg = resolveClientBrowserConfig(client);
+    const profileDir = cfg.profileDir;
     if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
-    const sessionOut = resolveClientSessionFile(client);
+    const sessionOut = cfg.sessionFile;
 
     if (activeBrowsers.has(client.id)) {
       return res.json({ success: true, message: `El perfil de @${client.igHandle} ya está abierto en tu PC.` });
@@ -1551,21 +1621,27 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     activeBrowsers.set(client.id, { status: 'open', startedAt: new Date().toISOString() });
 
-    // Lanzar Playwright con perfil persistente 100% aislado en segundo plano
+    const launchArgs = ['--disable-blink-features=AutomationControlled'];
+    if (cfg.profileName) launchArgs.push(`--profile-directory=${cfg.profileName}`);
+    const launchOpts = {
+      headless: false,
+      viewport: { width: 1280, height: 820 },
+      args: launchArgs
+    };
+    if (cfg.executablePath && fs.existsSync(cfg.executablePath)) {
+      launchOpts.executablePath = cfg.executablePath;
+    }
+
+    // Lanzar Playwright con perfil persistente (aislado o perfil asignado) en segundo plano
     const runnerScript = `
       import { chromium } from 'playwright';
-      const context = await chromium.launchPersistentContext(${JSON.stringify(profileDir)}, {
-        headless: false,
-        viewport: { width: 1280, height: 820 },
-        args: ['--disable-blink-features=AutomationControlled']
-      });
+      const context = await chromium.launchPersistentContext(${JSON.stringify(profileDir)}, ${JSON.stringify(launchOpts)});
       const page = context.pages()[0] || await context.newPage();
       await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded' }).catch(() => {});
       context.on('close', async () => {
         try { await context.storageState({ path: ${JSON.stringify(sessionOut)} }); } catch {}
         process.exit(0);
       });
-      // Guardar estado cada 10s mientras esté abierto
       setInterval(async () => {
         try { await context.storageState({ path: ${JSON.stringify(sessionOut)} }); } catch {}
       }, 10000);
@@ -1577,9 +1653,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       pid: child.pid,
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [`🌐 Perfil aislado abierto para @${client.igHandle} en ${profileDir}`]
+      logs: [`🌐 Perfil abierto para @${client.igHandle}: ${profileDir}${cfg.profileName ? ` (${cfg.profileName})` : ''}`]
     });
 
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
     child.on('close', () => {
       activeBrowsers.delete(client.id);
       const proc = activeProcesses.get(key);
@@ -1587,7 +1664,6 @@ export function mountAgencyRoutes(app, orchestrator) {
         proc.status = 'completed';
         appendLog(key, 'Perfil cerrado y sesión guardada.');
       }
-      // Marcar conectado si existe archivo de sesión
       if (fs.existsSync(sessionOut)) {
         const freshDb = readAgencyDB();
         const c = freshDb.clients.find(x => x.id === client.id);
@@ -1601,8 +1677,9 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     res.json({
       success: true,
-      message: `Perfil de navegador aislado abierto para @${client.igHandle}. Inicia sesión en Instagram y al cerrar se guardará automáticamente.`,
-      profileDir
+      message: `Perfil abierto para @${client.igHandle} (${cfg.profileName || path.basename(profileDir)}). Iniciá sesión en Instagram y al cerrar se guardará automáticamente.`,
+      profileDir,
+      profileName: cfg.profileName || 'Default'
     });
   });
 
@@ -1613,10 +1690,16 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const { botType } = req.body || {};
     const key = `${client.id}:${botType}`;
-    const profileDir = resolveClientProfileDir(client);
-    const sessionFile = resolveClientSessionFile(client);
-    if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
-    const commonArgs = [`--account=${client.igHandle}`, `--client-id=${client.id}`, `--profile-dir=${profileDir}`, `--session-file=${sessionFile}`];
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+    const commonArgs = [
+      `--account=${client.igHandle}`,
+      `--client-id=${client.id}`,
+      `--profile-dir=${cfg.profileDir}`,
+      `--session-file=${cfg.sessionFile}`,
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])
+    ];
 
     let scriptFile = '';
     let args = [];

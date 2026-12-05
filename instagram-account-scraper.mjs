@@ -1,5 +1,5 @@
-import { chromium } from 'playwright';
 import fs from 'fs';
+import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const POST_URL = /\/(?:p|reel|reels|tv)\/[\w-]+/;
 
@@ -25,31 +25,15 @@ function countFromLabel(value) {
   return Math.round(amount * multiplier);
 }
 
-export async function scrapeInstagramAccount({ handle, profileDir, sessionFile, maxPosts = 18 }) {
+export async function scrapeInstagramAccount({ handle, profileDir, profileName, executablePath, sessionFile, maxPosts = 18 }) {
   const username = String(handle || '').replace(/^@/, '').trim();
   if (!/^[\w.]{1,30}$/.test(username)) throw new Error('El usuario de Instagram no tiene un formato válido.');
 
-  const context = await chromium.launchPersistentContext(profileDir, {
-    headless: true,
-    viewport: { width: 1365, height: 900 },
-    locale: 'es-AR',
-    args: ['--no-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled'],
-    timeout: 45_000
-  });
+  const { context, page } = await launchClientBrowserContext(
+    { profileDir, profileName, executablePath, sessionFile },
+    { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR' }
+  );
   try {
-    if (sessionFile && fs.existsSync(sessionFile)) {
-      try {
-        const existingCookies = await context.cookies('https://www.instagram.com/');
-        if (!existingCookies.some(c => c.name === 'sessionid')) {
-          const parsed = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
-          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
-            await context.addCookies(parsed.cookies);
-          }
-        }
-      } catch {}
-    }
-
-    const page = context.pages()[0] || await context.newPage();
     await page.goto(`https://www.instagram.com/${encodeURIComponent(username)}/`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await page.waitForTimeout(2800);
     if (/accounts\/(login|challenge|checkpoint)/i.test(page.url())) {

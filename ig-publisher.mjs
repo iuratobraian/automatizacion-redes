@@ -123,6 +123,8 @@ const DESKTOP_DEVICE = {
 let selectedAccount = 'braiurato';
 let activeSessionPath = '';
 let activeProfileDir = '';
+let activeProfileName = '';
+let activeExecutablePath = '';
 
 async function runPublisher() {
   console.log(`🚀 Publicador Instagram (iPhone 14 Pro Max) - Tipo: ${type.toUpperCase()}`);
@@ -136,6 +138,8 @@ async function runPublisher() {
 
   selectedAccount = args.account || config.selectedAccount || process.env.IG_ACCOUNT || 'braiurato';
   activeProfileDir = args['profile-dir'] || '';
+  activeProfileName = args['profile-name'] || '';
+  activeExecutablePath = args['executable-path'] || '';
   const cliSessionFile = args['session-file'] || '';
   const sessionPath = cliSessionFile && fs.existsSync(cliSessionFile)
     ? cliSessionFile
@@ -148,7 +152,7 @@ async function runPublisher() {
     process.exit(1);
   }
 
-  console.log(`🔑 Cuenta: @${selectedAccount} | Perfil: ${activeProfileDir || 'N/A'} | Sesión: ${activeSessionPath || 'Persistente'}`);
+  console.log(`🔑 Cuenta: @${selectedAccount} | Perfil: ${activeProfileDir || 'N/A'}${activeProfileName ? ` (${activeProfileName})` : ''} | Sesión: ${activeSessionPath || 'Persistente'}`);
 
   if (type === 'story') {
     await publishStory(activeSessionPath, config.headless);
@@ -171,13 +175,11 @@ async function createMobileBrowser(sessionPath, headless) {
 
   if (activeProfileDir) {
     if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
-    context = await localChromium.launchPersistentContext(activeProfileDir, {
-      ...IPHONE_DEVICE,
-      headless: headless === true,
-      locale: 'es-AR',
-      permissions: ['geolocation'],
-      args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
-    });
+    const pArgs = ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage'];
+    if (activeProfileName) pArgs.push(`--profile-directory=${activeProfileName}`);
+    const pOpts = { ...IPHONE_DEVICE, headless: headless === true, locale: 'es-AR', permissions: ['geolocation'], args: pArgs };
+    if (activeExecutablePath && fs.existsSync(activeExecutablePath)) pOpts.executablePath = activeExecutablePath;
+    context = await localChromium.launchPersistentContext(activeProfileDir, pOpts);
     if (sessionPath && fs.existsSync(sessionPath)) {
       try {
         const existing = await context.cookies('https://www.instagram.com/');
@@ -214,14 +216,12 @@ async function createDesktopBrowser(sessionPath, headless) {
 
   if (activeProfileDir) {
     if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
-    console.log(`🌐 Levantando perfil aislado del cliente en modo DESKTOP (${activeProfileDir})...`);
-    context = await localChromium.launchPersistentContext(activeProfileDir, {
-      ...DESKTOP_DEVICE,
-      headless: headless === true,
-      locale: 'es-AR',
-      permissions: ['geolocation'],
-      args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
-    });
+    console.log(`🌐 Levantando perfil del cliente en modo DESKTOP (${activeProfileDir}${activeProfileName ? ` / ${activeProfileName}` : ''})...`);
+    const pArgs = ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage'];
+    if (activeProfileName) pArgs.push(`--profile-directory=${activeProfileName}`);
+    const pOpts = { ...DESKTOP_DEVICE, headless: headless === true, locale: 'es-AR', permissions: ['geolocation'], args: pArgs };
+    if (activeExecutablePath && fs.existsSync(activeExecutablePath)) pOpts.executablePath = activeExecutablePath;
+    context = await localChromium.launchPersistentContext(activeProfileDir, pOpts);
     if (sessionPath && fs.existsSync(sessionPath)) {
       try {
         const existing = await context.cookies('https://www.instagram.com/');

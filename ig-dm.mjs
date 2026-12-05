@@ -26,6 +26,7 @@ import path from 'path';
 import fs from 'fs';
 import { ramTelemetry } from './ram-savings-tracker.mjs';
 import { DATA_DIR } from './agency-manager.mjs';
+import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const PROJECT_ROOT = path.dirname(DATA_DIR);
 const CONFIG_PATH = path.join(DATA_DIR, 'ig-config.json');
@@ -81,6 +82,8 @@ async function sendIGDM(username, message) {
   const cleanUser = username.replace('@', '').trim();
   const cliAccount = getCliArg('account') || process.env.IG_ACCOUNT || '';
   const cliProfileDir = getCliArg('profile-dir');
+  const cliProfileName = getCliArg('profile-name');
+  const cliExecutablePath = getCliArg('executable-path');
   const cliSessionFile = getCliArg('session-file');
 
   log(`📨 Preparando DM de Instagram para @${cleanUser}${cliAccount ? ` (cuenta @${cliAccount})` : ''}...`);
@@ -100,29 +103,16 @@ async function sendIGDM(username, message) {
     ? cliSessionFile
     : path.join(DATA_DIR, `instagram_auth_${selectedAccount}.json`);
 
-  // ── Si hay perfil aislado de cliente de agencia, usarlo directamente ──
+  // ── Si hay perfil de cliente de agencia, usarlo directamente ──
   if (cliProfileDir) {
-    if (!fs.existsSync(cliProfileDir)) fs.mkdirSync(cliProfileDir, { recursive: true });
-    log(`🌐 Abriendo perfil aislado del cliente en ${cliProfileDir}...`);
-    context = await localChromium.launchPersistentContext(cliProfileDir, {
-      headless: true,
-      viewport: { width: 1280, height: 820 },
-      locale: 'es-AR',
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
-    });
+    log(`🌐 Abriendo perfil del cliente en ${cliProfileDir}${cliProfileName ? ` (${cliProfileName})` : ''}...`);
+    const launched = await launchClientBrowserContext(
+      { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutablePath, sessionFile: AUTH_FILE },
+      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
+    );
+    context = launched.context;
     browser = context;
-    if (fs.existsSync(AUTH_FILE)) {
-      try {
-        const existing = await context.cookies('https://www.instagram.com/');
-        if (!existing.some(c => c.name === 'sessionid')) {
-          const parsed = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8'));
-          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
-            await context.addCookies(parsed.cookies);
-          }
-        }
-      } catch {}
-    }
-    page = context.pages()[0] || await context.newPage();
+    page = launched.page;
   } else {
     // ── Conectar a Playwriter o local Chromium de respaldo ──
     try {

@@ -9,6 +9,7 @@ import { readLeadsDB, saveLeadsDB } from './data-manager.mjs';
 import { scoreAndEnrichLead, scoreLeadMessage } from './lead-scoring-engine.mjs';
 import { ramTelemetry } from './ram-savings-tracker.mjs';
 import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, generateAiDmReply } from './agency-manager.mjs';
+import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = path.dirname(DATA_DIR);
@@ -23,6 +24,8 @@ function getArgValue(name) {
 const CLI_CLIENT_ID = getArgValue('client-id');
 const CLI_ACCOUNT = getArgValue('account') || process.env.IG_ACCOUNT || '';
 const CLI_PROFILE_DIR = getArgValue('profile-dir');
+const CLI_PROFILE_NAME = getArgValue('profile-name');
+const CLI_EXECUTABLE_PATH = getArgValue('executable-path');
 const CLI_SESSION_FILE = getArgValue('session-file');
 const CLI_ROUND_ID = getArgValue('round') || `rnd_${Date.now().toString(36)}`;
 const IS_ONCE = process.argv.includes('--once') || process.argv.includes('--test');
@@ -515,31 +518,21 @@ async function runAgencyDmRound() {
     process.exit(1);
   }
 
-  const profileDir = CLI_PROFILE_DIR || path.join(BROWSER_PROFILES_DIR, client.id);
+  const profileDir = CLI_PROFILE_DIR || client.browserProfileDir || path.join(BROWSER_PROFILES_DIR, client.id);
+  const profileName = CLI_PROFILE_NAME || client.browserProfileName || '';
+  const executablePath = CLI_EXECUTABLE_PATH || client.browserExecutable || '';
   const sessionFile = CLI_SESSION_FILE || path.join(DATA_DIR, client.sessionFile || `instagram_auth_${client.igHandle}.json`);
-  if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
 
-  log(`🔄 Ronda DM Agencia para @${client.igHandle} (Perfil: ${profileDir})...`);
+  log(`🔄 Ronda DM Agencia para @${client.igHandle} (Perfil: ${profileDir}${profileName ? ` / ${profileName}` : ''})...`);
 
   let ctx;
   try {
-    ctx = await localChromium.launchPersistentContext(profileDir, {
-      headless: true,
-      viewport: { width: 1280, height: 820 },
-      locale: 'es-AR',
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
-    });
-    if (fs.existsSync(sessionFile)) {
-      try {
-        const existing = await ctx.cookies('https://www.instagram.com/');
-        if (!existing.some(c => c.name === 'sessionid')) {
-          const parsed = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
-          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) await ctx.addCookies(parsed.cookies);
-        }
-      } catch {}
-    }
-
-    const pg = ctx.pages()[0] || await ctx.newPage();
+    const launched = await launchClientBrowserContext(
+      { profileDir, profileName, executablePath, sessionFile },
+      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
+    );
+    ctx = launched.context;
+    const pg = launched.page;
     await pg.goto('https://www.instagram.com/direct/inbox/', { waitUntil: 'domcontentloaded', timeout: 45000 });
     await pg.waitForTimeout(2200);
 

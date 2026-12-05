@@ -27,6 +27,13 @@ import {
   hasPostedContent, 
   isWithinHumanHours 
 } from './utils/social-db.mjs';
+import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
+
+function getThreadArg(name) {
+  const prefix = `--${name}=`;
+  const hit = process.argv.slice(2).find(a => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : '';
+}
 
 const PROJECT_ROOT = process.cwd();
 const STATE_FILE = path.join(PROJECT_ROOT, '.agent', 'threads_quotes_state.json');
@@ -38,7 +45,7 @@ const MARKETING_QUOTES = [
   
   "Indicadores tradicionales vs Acción del Precio pura:\nEl RSI y las EMAs calculan promedios del pasado; en tendencias con fuerte volumen institucional suelen quedarse sobrecomprados días enteros.\nLa vela, el volumen y los Order Blocks muestran la absorción en vivo.\n¿Tienen el gráfico completamente limpio o usan algún indicador de apoyo para confluencias?",
   
-  "El gran dilema del trader:\n¿Mover a Break Even rápido en 1:1 o dejar correr la posición hasta el Stop Loss / Take Profit original?\nMuchos protegen demasiado rápido por miedo a perder y terminan saliendo por spread justo antes de que el mercado vuele a su favor.\n¿Cómo lo manejan en su operativa?",
+  "El gran dilema del trader:\n¿Mover a Break Even rápido en 1:1 o dejar correr la posición hasta el Stop Loss / Take Profit original?\nMuchos protegen demasiado rápido por miedo a perder y terminan saliendo por spread justo antes del movimiento real.\n¿Cómo lo manejan en su operativa?",
   
   "Regla matemática de cuentas de fondeo que casi nadie respeta:\nSi tu pérdida máxima diaria es del 4%, tu riesgo por trade NO puede superar el 0.75%.\nCon 2 trades negativos seguidos en la misma sesión ya estás al borde de quemar la cuenta si arriesgas el 2%.\nEl daily drawdown se defiende con matemática, no con esperanza.\n¿Cuánto arriesgan por posición en evaluaciones?",
   
@@ -96,35 +103,49 @@ function saveState(nextIndex) {
   }
 }
 
-// ── Publicar en Threads via Playwriter ──
+// ── Publicar en Threads via Perfil del Cliente o Playwriter ──
 async function publishQuote(text) {
-  log(`🚀 Conectando a Playwriter para publicar Quote...`);
+  const cliProfileDir = getThreadArg('profile-dir');
+  const cliProfileName = getThreadArg('profile-name');
+  const cliExecutable = getThreadArg('executable-path');
+  const cliSessionFile = getThreadArg('session-file');
+  const cliAccount = getThreadArg('account');
+
+  log(`🚀 Publicando Quote en Threads${cliAccount ? ` para @${cliAccount}` : ''}...`);
   
   let browser;
   let context;
   let page;
 
   try {
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
-    browser = await coreChromium.connectOverCDP(cdpUrl);
-    context = browser.contexts()[0];
-    
-    // Cerrar proactivamente pestañas anteriores de Threads para no saturar el sistema
-    try {
-      const pages = context.pages();
-      for (const p of pages) {
-        const url = p.url();
-        if (url.includes('threads.net') || url === 'about:blank' || url === '') {
-          log(`🧹 Cerrando pestaña previa inactiva de Threads: ${url}`);
-          await p.close().catch(() => {});
+    if (cliProfileDir) {
+      const launched = await launchClientBrowserContext(
+        { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutable, sessionFile: cliSessionFile },
+        { headless: true }
+      );
+      context = launched.context;
+      browser = context;
+      page = launched.page;
+    } else {
+      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
+      browser = await coreChromium.connectOverCDP(cdpUrl);
+      context = browser.contexts()[0];
+      
+      try {
+        const pages = context.pages();
+        for (const p of pages) {
+          const url = p.url();
+          if (url.includes('threads.net') || url === 'about:blank' || url === '') {
+            log(`🧹 Cerrando pestaña previa inactiva de Threads: ${url}`);
+            await p.close().catch(() => {});
+          }
         }
+      } catch (err) {
+        log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
       }
-    } catch (err) {
-      log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
-    }
 
-    // Abrir nueva pestaña para la publicación
-    page = await context.newPage();
+      page = await context.newPage();
+    }
 
     log('🌐 Navegando a Threads.net...');
     await page.goto('https://www.threads.net/', { waitUntil: 'domcontentloaded', timeout: 35000 });

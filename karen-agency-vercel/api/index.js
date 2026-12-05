@@ -833,8 +833,6 @@ app.get('/api/agency/admin/overview', async (req, res) => {
     clients: db.clients.map(client => {
       const safe = sanitizeClient(client);
       delete safe.token;
-      delete safe.browserProfileDir;
-      delete safe.sessionFile;
       delete safe.accessNotes;
       return safe;
     }),

@@ -1,0 +1,254 @@
+import fs from 'fs';
+import path from 'path';
+import os from 'os';
+import { fileURLToPath } from 'url';
+import { chromium } from 'playwright';
+import { DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+const SYSTEM_BROWSER_CANDIDATES = [
+  {
+    id: 'chrome',
+    label: 'Google Chrome',
+    userDataDir: path.join(os.homedir(), '.config', 'google-chrome'),
+    executables: ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable']
+  },
+  {
+    id: 'chromium',
+    label: 'Chromium',
+    userDataDir: path.join(os.homedir(), '.config', 'chromium'),
+    executables: ['/usr/bin/chromium', '/usr/bin/chromium-browser']
+  },
+  {
+    id: 'brave',
+    label: 'Brave Browser',
+    userDataDir: path.join(os.homedir(), '.config', 'BraveSoftware', 'Brave-Browser'),
+    executables: ['/usr/bin/brave-browser', '/usr/bin/brave']
+  }
+];
+
+function findExistingExecutable(executables = []) {
+  return executables.find(p => fs.existsSync(p)) || '';
+}
+
+/**
+ * Descubre perfiles disponibles en la PC:
+ * 1) Perfiles aislados de Karen Studio (.agent/browser-profiles/*)
+ * 2) Perfiles existentes de Chrome / Chromium / Brave leyendo Local State
+ */
+export function listAvailableBrowserProfiles() {
+  const profiles = [];
+
+  if (fs.existsSync(BROWSER_PROFILES_DIR)) {
+    for (const entry of fs.readdirSync(BROWSER_PROFILES_DIR, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      const fullDir = path.join(BROWSER_PROFILES_DIR, entry.name);
+      const hasData = fs.existsSync(path.join(fullDir, 'Default')) || fs.readdirSync(fullDir).length > 0;
+      profiles.push({
+        id: `isolated:${entry.name}`,
+        kind: 'isolated',
+        label: `🔒 Perfil Aislado (${entry.name})${hasData ? ' · con datos' : ' · vacío'}`,
+        profileDir: fullDir,
+        profileName: 'Default',
+        executablePath: ''
+      });
+    }
+  }
+
+  for (const browser of SYSTEM_BROWSER_CANDIDATES) {
+    if (!fs.existsSync(browser.userDataDir)) continue;
+    const executablePath = findExistingExecutable(browser.executables);
+    let infoCache = {};
+    const localStatePath = path.join(browser.userDataDir, 'Local State');
+    if (fs.existsSync(localStatePath)) {
+      try {
+        const parsed = JSON.parse(fs.readFileSync(localStatePath, 'utf8'));
+        infoCache = parsed?.profile?.info_cache || {};
+      } catch {}
+    }
+
+    for (const entry of fs.readdirSync(browser.userDataDir, { withFileTypes: true })) {
+      if (!entry.isDirectory()) continue;
+      if (entry.name !== 'Default' && !/^Profile \d+$/i.test(entry.name)) continue;
+      const meta = infoCache[entry.name] || {};
+      const displayName = meta.name || meta.gaia_name || entry.name;
+      profiles.push({
+        id: `${browser.id}:${entry.name}`,
+        kind: 'system',
+        browser: browser.label,
+        label: `🌐 ${browser.label} — ${displayName} (${entry.name})`,
+        profileDir: browser.userDataDir,
+        profileName: entry.name,
+        executablePath
+      });
+    }
+  }
+
+  return profiles;
+}
+
+/**
+ * Resuelve la configuración exacta de navegador/perfil para un cliente.
+ */
+export function resolveClientBrowserConfig(client, overrides = {}) {
+  const fallbackDir = path.join(BROWSER_PROFILES_DIR, client?.id || 'default');
+  let profileDir = overrides.profileDir || client?.browserProfileDir || fallbackDir;
+
+  if (!path.isAbsolute(profileDir)) {
+    const inShared = path.join(BROWSER_PROFILES_DIR, path.basename(profileDir));
+    const fromProject = path.resolve(path.dirname(DATA_DIR), profileDir);
+    const fromLocal = path.resolve(__dirname, profileDir);
+    if (fs.existsSync(inShared)) profileDir = inShared;
+    else if (fs.existsSync(fromProject)) profileDir = fromProject;
+    else if (fs.existsSync(fromLocal)) profileDir = fromLocal;
+    else profileDir = inShared;
+  }
+
+  const sessionFilename = client?.sessionFile || (client?.igHandle ? `instagram_auth_${client.igHandle}.json` : 'instagram_auth.json');
+  let sessionFile = overrides.sessionFile || path.join(DATA_DIR, sessionFilename);
+  if (!fs.existsSync(sessionFile)) {
+    const alt = path.join(__dirname, '.agent', sessionFilename);
+    if (fs.existsSync(alt)) sessionFile = alt;
+  }
+
+  const profileName = overrides.profileName || client?.browserProfileName || '';
+  const executablePath = overrides.executablePath || client?.browserExecutable || '';
+
+  return {
+    profileDir,
+    profileName,
+    executablePath,
+    sessionFile,
+    isSystemProfile: Boolean(profileName && profileName !== 'Default' || executablePath)
+  };
+}
+
+/**
+ * Lanza un BrowserContext persistente usando exactamente el perfil configurado para el cliente.
+ */
+export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [] } = {}) {
+  const cfg = clientOrConfig?.profileDir
+    ? clientOrConfig
+    : resolveClientBrowserConfig(clientOrConfig);
+
+  if (!fs.existsSync(cfg.profileDir)) {
+    fs.mkdirSync(cfg.profileDir, { recursive: true });
+  }
+
+  const args = [
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+    '--disable-dev-shm-usage',
+    '--disable-blink-features=AutomationControlled',
+    ...extraArgs
+  ];
+
+  if (cfg.profileName) {
+    args.push(`--profile-directory=${cfg.profileName}`);
+  }
+
+  const launchOpts = {
+    headless,
+    viewport,
+    locale,
+    args,
+    timeout: 45_000
+  };
+
+  if (cfg.executablePath && fs.existsSync(cfg.executablePath)) {
+    launchOpts.executablePath = cfg.executablePath;
+  }
+
+  let context;
+  try {
+    context = await chromium.launchPersistentContext(cfg.profileDir, launchOpts);
+  } catch (err) {
+    if (/SingletonLock|ProcessSingleton|in use|lock/i.test(err.message)) {
+      throw new Error(`El perfil "${cfg.profileName || cfg.profileDir}" está en uso por otra ventana abierta. Cerrá esa ventana o usá un Perfil Aislado (🌐 Perfil IG).`);
+    }
+    throw err;
+  }
+
+  // Sembrar cookies de respaldo si es un perfil aislado recién creado sin sessionid
+  if (cfg.sessionFile && fs.existsSync(cfg.sessionFile)) {
+    try {
+      const existing = await context.cookies('https://www.instagram.com/');
+      if (!existing.some(c => c.name === 'sessionid')) {
+        const parsed = JSON.parse(fs.readFileSync(cfg.sessionFile, 'utf8'));
+        if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
+          await context.addCookies(parsed.cookies);
+        }
+      }
+    } catch {}
+  }
+
+  const page = context.pages()[0] || await context.newPage();
+  return { context, page, config: cfg };
+}
+
+/**
+ * Verifica en vivo si el perfil del cliente tiene sesión iniciada en Instagram y qué @usuario está logueado.
+ */
+export async function verifyInstagramSessionInProfile(client) {
+  const { context, page, config } = await launchClientBrowserContext(client, { headless: true });
+  try {
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 40_000 });
+    await page.waitForTimeout(2500);
+
+    if (/accounts\/(login|challenge|checkpoint)/i.test(page.url())) {
+      return {
+        loggedIn: false,
+        loggedInAs: null,
+        profileDir: config.profileDir,
+        profileName: config.profileName || 'Default',
+        message: 'Sin sesión iniciada. Abrí el perfil e iniciá sesión en Instagram.'
+      };
+    }
+
+    const detected = await page.evaluate(() => {
+      const hasNav = Boolean(document.querySelector('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]'));
+      // Buscar el enlace del perfil propio en la barra lateral/inferior
+      const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv', 'about', 'legal', 'privacy', 'terms']);
+      let username = null;
+      const profileLinks = [...document.querySelectorAll('nav a[href^="/"], a[role="link"][href^="/"]')];
+      for (const a of profileLinks) {
+        const href = a.getAttribute('href') || '';
+        const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
+        if (m && !reserved.has(m[1].toLowerCase())) {
+          const hasAvatarOrText = a.querySelector('img') || /perfil|profile/i.test(a.innerText || a.getAttribute('aria-label') || '');
+          if (hasAvatarOrText) {
+            username = m[1];
+            break;
+          }
+        }
+      }
+      return { hasNav, username };
+    });
+
+    if (!detected.hasNav) {
+      return {
+        loggedIn: false,
+        loggedInAs: null,
+        profileDir: config.profileDir,
+        profileName: config.profileName || 'Default',
+        message: 'No se detectó sesión activa de Instagram en este perfil.'
+      };
+    }
+
+    // Guardar storageState actualizado como respaldo
+    if (config.sessionFile) {
+      try { await context.storageState({ path: config.sessionFile }); } catch {}
+    }
+
+    return {
+      loggedIn: true,
+      loggedInAs: detected.username,
+      profileDir: config.profileDir,
+      profileName: config.profileName || 'Default',
+      message: detected.username ? `Sesión activa como @${detected.username}` : 'Sesión activa en Instagram'
+    };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
