@@ -1895,7 +1895,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         });
         dm.aiSuggestedReply = reply;
         recentReplies.push(reply);
-        dm.status = 'ai_drafted';
+        dm.status = reply ? 'queued_reply' : 'ai_drafted';
         draftedCount++;
       }
     }

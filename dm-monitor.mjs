@@ -620,14 +620,12 @@ async function runAgencyDmRound() {
             addedThisStep++;
           }
         }
-        if (collected.length >= 50) break;
+        if (collected.length >= 35 || step >= 8) break;
         if (addedThisStep === 0) stagnantSteps++;
         else stagnantSteps = 0;
         if (step > 0 && stagnantSteps >= 2) break;
 
-        // Scroll incremental usando mouse.wheel nativo sobre la columna izquierda + scrollTop del ancestro exacto
-        await pg.mouse.move(240, 420).catch(() => {});
-        await pg.mouse.wheel(0, 480).catch(() => {});
+        // Scroll suave de 1 bloque (~280px) sin doble desplazamiento para no saltear chats
         const scrolled = await pg.evaluate(() => {
           let moved = false;
           const anchor = document.querySelector('a[href*="/direct/t/"]') || document.querySelector('[role="listitem"]');
@@ -635,28 +633,20 @@ async function runAgencyDmRound() {
           while (p && p !== document.body) {
             if (p.scrollHeight > p.clientHeight + 20) {
               const prev = p.scrollTop;
-              p.scrollTop += 460;
+              p.scrollTop += 280;
               if (p.scrollTop > prev) { moved = true; break; }
             }
             p = p.parentElement;
           }
-          if (!moved) {
-            const candidates = [...document.querySelectorAll('div')].filter(el => {
-              const r = el.getBoundingClientRect();
-              return r.left < 180 && r.width > 180 && r.width < 520 && r.height > 200 && el.scrollHeight > el.clientHeight + 20;
-            });
-            for (const c of candidates) {
-              const prev = c.scrollTop;
-              c.scrollTop += 460;
-              if (c.scrollTop > prev) moved = true;
-            }
-          }
           return moved;
         });
-        await pg.waitForTimeout(900);
-        if (!scrolled && addedThisStep === 0 && step >= 2) break;
+        if (!scrolled) {
+          await pg.mouse.move(240, 420).catch(() => {});
+          await pg.mouse.wheel(0, 280).catch(() => {});
+        }
+        await pg.waitForTimeout(650);
       }
-      return collected.slice(0, 50);
+      return collected.slice(0, 35);
     };
 
     const unreadChats = [];
@@ -836,7 +826,7 @@ async function runAgencyDmRound() {
                 message: m.text,
                 aiSuggestedReply: draft,
                 timestamp: nowIso,
-                status: isExcluded ? 'filtered_manual' : 'ai_drafted',
+                status: isExcluded ? 'filtered_manual' : (draft ? 'queued_reply' : 'ai_drafted'),
                 priorityFollowUp: isPriority,
                 excluded: isExcluded,
                 roundId: CLI_ROUND_ID

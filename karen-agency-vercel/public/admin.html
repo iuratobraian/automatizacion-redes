@@ -179,7 +179,7 @@
       <!-- HERO SUPERIOR: IZQUIERDA (MENÚ COMPACTO + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid">
         <div style="display:flex; flex-direction:column; gap:14px; min-width:0;">
-          <div class="glass-card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div class="glass-card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; overflow:visible; position:relative; z-index:40;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
               <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.15rem;">Cliente</h1>
               <span id="cSessionBadge" class="badge" style="font-size:10px; padding:2px 7px;">IG</span>
@@ -240,25 +240,26 @@
             <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
           </article>
 
-          <!-- 2. BANDEJA DE MENSAJES RECIBIDOS (AGRUPADA POR USUARIO) -->
-          <article class="sector-card">
-            <div class="sector-head" style="flex-wrap:wrap; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <h2>💬 Bandeja de Mensajes Recibidos (por Usuario)</h2>
-                <div style="display:flex; gap:4px;" id="dmFilterTabs">
-                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="all">Todos</button>
-                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="unread">Sin resp.</button>
-                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="replied">Respondidos</button>
-                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="sales">Ventas 💰</button>
-                </div>
+          <!-- 2. BANDEJA DE MENSAJES RECIBIDOS (COLAPSABLE Y MINIMALISTA) -->
+          <details id="dmInboxDetails" class="sector-card" style="padding:12px 16px;">
+            <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
+                <span id="dmInboxCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
               </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm">🚫 Excluidos (<span id="dmExcludedBadge">0</span>)</button>
-                <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda DM</button>
+              <div style="display:flex; gap:6px; align-items:center;" onclick="event.stopPropagation()">
+                <select id="dmFilterSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
+                  <option value="all">Todos</option>
+                  <option value="unread">📩 Sin resp.</option>
+                  <option value="replied">✅ Respondidos</option>
+                  <option value="sales">💰 Ventas</option>
+                </select>
+                <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm" title="Usuarios excluidos">🚫 <span id="dmExcludedBadge">0</span></button>
+                <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda</button>
               </div>
-            </div>
-            <div id="dmInboxList" class="scroll-box" style="max-height:470px; min-height:360px; display:flex; flex-direction:column; gap:8px;"></div>
-          </article>
+            </summary>
+            <div id="dmInboxList" class="scroll-box" style="max-height:360px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
+          </details>
         </div>
 
         <!-- DERECHA SUPERIOR: CELULAR IG EN VIVO + NOTAS/RECORDATORIOS -->
@@ -320,13 +321,13 @@
             <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
             <button type="button" id="adminUploadMediaBtn" class="btn btn-outline btn-sm">📤 Subir Material</button>
           </div>
-          <div style="display:flex; gap:4px; flex-wrap:wrap;" id="carouselFormatTabs">
-            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="all">Todos</button>
-            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="feed">⊞ Feed</button>
-            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="story">◎ Historias</button>
-            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="reel">▶ Reels</button>
-            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="logo_business">🏢 Logo/Negocio</button>
-          </div>
+          <select id="carouselFormatSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
+            <option value="all">Todos los formatos</option>
+            <option value="feed">⊞ Feed</option>
+            <option value="story">◎ Historias</option>
+            <option value="reel">▶ Reels</option>
+            <option value="logo_business">🏢 Logo/Negocio</option>
+          </select>
           <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm" disabled>👁️ Analizar &amp; Copy</button>
             <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm" disabled>📥 Usar en Composer</button>
@@ -343,15 +344,24 @@
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
             <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm">📅 Calendario</button>
-            <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta en Publicadas</button>
+            <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta</button>
           </div>
         </div>
-        <div id="pendingPostsBox" class="carousel-track-modern" style="min-height:70px;"></div>
+        <div id="pendingPostsBox" class="carousel-track-modern" style="min-height:90px;"></div>
         <div id="publishedAdsDrawer" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle);">
-          <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
+          <strong style="font-size:11px; text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
           <div id="publishedPostsBox" class="scroll-box" style="max-height:170px;"></div>
         </div>
       </article>
+
+      <!-- 5. COLA DE ENVÍOS DM (RESPUESTAS LISTAS PARA ENVIAR) -->
+      <details id="dmQueueDetails" class="sector-card" style="padding:12px 16px;">
+        <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; list-style:none;">
+          <strong style="font-size:13.5px;">⏳ Cola de Envíos DM</strong>
+          <span id="dmQueueCountBadge" class="badge badge-pending">0 en cola</span>
+        </summary>
+        <div id="dmQueueList" class="scroll-box" style="max-height:260px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
+      </details>
     </section>
   </main>
 
@@ -1227,9 +1237,9 @@
         const isApproval = p.status === 'pending_approval';
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
         return `
-        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:162px; position:relative; border-color:${p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
+        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
-            <img src="${p.mediaUrl}" alt="" style="width:100%; height:112px; border-radius:9px; object-fit:cover; display:block;" />
+            <img src="${p.mediaUrl}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
             <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
@@ -1384,15 +1394,12 @@
       syncUploadSelectionUI();
     }
 
-    document.querySelectorAll('.cfmt-tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        activeCarouselFormat = btn.dataset.cfmt || 'all';
-        document.querySelectorAll('.cfmt-tab-btn').forEach(b => {
-          b.className = b === btn ? 'btn btn-outline btn-sm cfmt-tab-btn' : 'btn btn-outline btn-sm cfmt-tab-btn';
-        });
+    if ($('carouselFormatSelect')) {
+      $('carouselFormatSelect').onchange = () => {
+        activeCarouselFormat = $('carouselFormatSelect').value || 'all';
         renderCarouselByFormat(currentClient());
       };
-    });
+    }
 
     window.approveClientPost = async function(postId) {
       const c = currentClient();
@@ -1461,16 +1468,31 @@
     function renderDmInbox(c) {
       if (!c) return;
       const incoming = (c.dms || []).filter(d => d.direction === 'received');
-      let list = incoming;
-      if (activeDmFilter === 'unread') {
-        list = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied');
-      } else if (activeDmFilter === 'replied') {
-        list = incoming.filter(d => d.status === 'replied' || d.status === 'auto_replied');
-      } else if (activeDmFilter === 'sales') {
-        list = incoming.filter(d => d.saleGenerated);
+      const queuedDms = incoming.filter(d => d.status === 'queued_reply');
+
+      if ($('dmQueueCountBadge')) $('dmQueueCountBadge').textContent = `${queuedDms.length} en cola`;
+      if ($('dmQueueList')) {
+        $('dmQueueList').innerHTML = queuedDms.length ? queuedDms.map(d => `
+          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')" style="padding:8px 10px;">
+            <strong style="font-size:12.5px; min-width:120px;">@${d.username}</strong>
+            <div style="flex:1; min-width:0; font-size:12px;">
+              <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${d.message}</div>
+              <div style="color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${d.aiSuggestedReply || ''}</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')">✏️</button>
+          </div>
+        `).join('') : '<div style="color:var(--text-muted); font-size:12px;">No hay respuestas pendientes en cola.</div>';
       }
 
-      // Agrupar mensajes por usuario para que no aparezcan múltiples filas de la misma cuenta
+      let list = incoming.filter(d => d.status !== 'queued_reply');
+      if (activeDmFilter === 'unread') {
+        list = list.filter(d => d.status !== 'replied' && d.status !== 'auto_replied');
+      } else if (activeDmFilter === 'replied') {
+        list = list.filter(d => d.status === 'replied' || d.status === 'auto_replied');
+      } else if (activeDmFilter === 'sales') {
+        list = list.filter(d => d.saleGenerated);
+      }
+
       const groupedByUser = new Map();
       for (const d of list) {
         const uKey = String(d.username || 'usuario').toLowerCase().replace(/^@+/, '');
@@ -1487,48 +1509,39 @@
         }
       }
       const uniqueThreads = [...groupedByUser.values()];
+      if ($('dmInboxCountBadge')) $('dmInboxCountBadge').textContent = uniqueThreads.length;
 
       $('dmInboxList').innerHTML = uniqueThreads.length ? uniqueThreads.map(entry => {
         const d = entry.latest;
         const isReplied = !entry.hasUnread && (d.status === 'replied' || d.status === 'auto_replied');
         const isFiltered = d.status === 'filtered_manual' || d.excluded;
-        const badgeCls = entry.hasSale ? 'badge-gold' : isReplied ? 'badge-success' : isFiltered ? 'badge-outline' : 'badge-pending';
-        const statusLabel = entry.hasSale
-          ? `💰 Venta${d.saleAmountUSD ? ` US$${d.saleAmountUSD}` : ''}`
-          : isReplied ? '✅ Respondido'
-          : isFiltered ? '🚫 Excluido'
-          : d.status === 'queued_reply' ? '⏳ Respuesta en cola'
-          : d.aiSuggestedReply ? '⏳ Borrador IA pend.'
-          : '📩 Sin leer';
+        const statusIcon = entry.hasSale ? '💰' : isReplied ? '✅' : isFiltered ? '🚫' : '⏳';
+        const statusTitle = entry.hasSale ? 'Venta generada' : isReplied ? 'Respondido' : isFiltered ? 'Excluido' : 'Pendiente';
         const when = (d.timestamp || d.receivedAt) ? new Date(d.timestamp || d.receivedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const igProfileUrl = `https://www.instagram.com/${encodeURIComponent(String(d.username || '').replace(/^@/, ''))}/`;
         return `
-          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')">
-            <div style="min-width:145px;">
-              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:13px; font-weight:700; color:var(--text-main); text-decoration:none;" title="Ver perfil en Instagram">@${d.username} ↗</a>
-              ${entry.count > 1 ? `<span class="badge" style="font-size:9.5px; margin-left:4px;">${entry.count} msgs</span>` : ''}
-              <div style="font-size:11px; color:var(--text-muted);">${when}</div>
+          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')" style="padding:7px 10px;">
+            <span title="${statusTitle}" style="font-size:14px;">${statusIcon}</span>
+            <div style="min-width:125px;">
+              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:12.5px; font-weight:700; color:var(--text-main); text-decoration:none;">@${d.username}</a>
+              ${entry.count > 1 ? `<span style="font-size:10px; color:var(--text-muted); margin-left:3px;">(${entry.count})</span>` : ''}
+              <div style="font-size:10.5px; color:var(--text-muted);">${when}</div>
             </div>
-            <div style="flex:1; min-width:0;">
-              <div style="font-size:13px; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.message}</div>
-              ${d.replyText ? `<div style="font-size:11.5px; color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">↳ Tú: ${d.replyText}</div>` : ''}
+            <div style="flex:1; min-width:0; font-size:12.5px; color:var(--text-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              ${d.message}
             </div>
-            <span class="badge ${badgeCls}" style="white-space:nowrap;">${statusLabel}</span>
-            <button type="button" class="btn btn-outline btn-sm" title="No auto-responder a este usuario" onclick="event.stopPropagation(); excludeDmUser('${d.username}')">🚫</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')">💬 Abrir</button>
+            <button type="button" class="btn btn-outline btn-sm" title="No auto-responder" onclick="event.stopPropagation(); excludeDmUser('${d.username}')">🚫</button>
+            <button type="button" class="btn btn-outline btn-sm" title="Abrir chat" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')">💬</button>
           </div>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px; padding:10px;">Sin mensajes en esta vista.</div>';
     }
 
-    document.querySelectorAll('.dm-tab-btn').forEach(btn => {
-      btn.onclick = () => {
-        activeDmFilter = btn.dataset.dmfilter || 'all';
-        document.querySelectorAll('.dm-tab-btn').forEach(b => {
-          b.className = b === btn ? 'btn btn-outline btn-sm dm-tab-btn' : 'btn btn-outline btn-sm dm-tab-btn';
-        });
+    if ($('dmFilterSelect')) {
+      $('dmFilterSelect').onchange = () => {
+        activeDmFilter = $('dmFilterSelect').value || 'all';
         renderDmInbox(currentClient());
       };
-    });
+    }
 
     window.openDmThreadPopup = function(dmId) {
       const c = currentClient();
