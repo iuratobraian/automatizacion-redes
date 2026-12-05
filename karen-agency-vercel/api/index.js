@@ -664,14 +664,14 @@ app.post('/api/agency/client/content-requests', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
   const { topic, format, description, styleReference } = req.body || {};
-  if (!topic || !description) return res.status(400).json({ success: false, error: 'Indicá el tema y qué buscás comunicar.' });
+  if (!topic) return res.status(400).json({ success: false, error: 'Indicá el tema o cambio que buscás.' });
 
   if (!Array.isArray(client.contentRequests)) client.contentRequests = [];
   const item = {
     id: generateId('creq'),
     topic: String(topic).slice(0, 140),
     format: format || 'reel',
-    description: String(description).slice(0, 800),
+    description: String(description || topic).slice(0, 800),
     styleReference: String(styleReference || '').slice(0, 200),
     status: 'pending',
     createdAt: new Date().toISOString()
@@ -1226,8 +1226,20 @@ app.post('/api/agency/sync/import', async (req, res) => {
   if (!req.body?.db || !Array.isArray(req.body.db.clients)) {
     return res.status(400).json({ success: false, error: 'Invalid sync payload' });
   }
-  await saveDB(req.body.db);
-  res.json({ success: true, clientsCount: req.body.db.clients.length });
+  const existing = await readDB();
+  const existingMap = new Map((existing.clients || []).map(c => [c.id, c]));
+  const incoming = req.body.db;
+  incoming.clients = incoming.clients.map(c => {
+    const prev = existingMap.get(c.id);
+    return {
+      ...prev,
+      ...c,
+      token: c.token || prev?.token,
+      passwordHash: c.passwordHash || prev?.passwordHash
+    };
+  });
+  await saveDB(incoming);
+  res.json({ success: true, clientsCount: incoming.clients.length });
 });
 
 // Local dev fallback

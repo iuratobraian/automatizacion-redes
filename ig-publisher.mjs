@@ -6,6 +6,7 @@ import path from 'path';
 import fs from 'fs';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
+import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -40,23 +41,65 @@ function parseArgs() {
   }
 
   type = args.type || 'feed';
-  imagePath = args.image;
+  imagePath = args.image || args.media || '';
   caption = args.caption || '¡Mentalidad de Trading! 🚀 #tradeshare #trading #forex';
 
+  const preferredRatio = (type === 'story' || type === 'reel') ? 'vertical' : 'portrait';
   let resolvedList = [];
+
   if (args.images) {
-    resolvedList = args.images.split(',').map(s => path.resolve(s.trim())).filter(p => fs.existsSync(p));
-  } else if (imagePath && fs.existsSync(path.resolve(imagePath))) {
-    resolvedList = [path.resolve(imagePath)];
+    resolvedList = args.images.split(',')
+      .map(s => resolveMediaAbsolutePath(s.trim(), preferredRatio))
+      .filter(p => p && fs.existsSync(p));
+  } else if (imagePath) {
+    if (/^https?:\/\//i.test(imagePath)) {
+      resolvedList = [imagePath];
+    } else {
+      const resolved = resolveMediaAbsolutePath(imagePath, preferredRatio);
+      if (resolved && fs.existsSync(resolved)) {
+        resolvedList = [resolved];
+      }
+    }
   }
 
   if (resolvedList.length === 0) {
-    console.error('❌ Error: Falta --image o --images o los archivos especificados no existen.');
-    process.exit(1);
+    const fallback = resolveMediaAbsolutePath('', preferredRatio);
+    if (fallback && fs.existsSync(fallback)) {
+      resolvedList = [fallback];
+    } else {
+      console.error('❌ Error: Falta --image/--media o los archivos especificados no existen.');
+      process.exit(1);
+    }
   }
 
   resolvedImagePath = resolvedList[0];
   globalThis.resolvedImagePathsList = resolvedList;
+}
+
+async function ensureLocalMediaFiles() {
+  const tmpDir = path.join(ROOT, '.agent', 'tmp-media');
+  if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
+  const updated = [];
+  for (const item of globalThis.resolvedImagePathsList || []) {
+    if (/^https?:\/\//i.test(item)) {
+      console.log(`⬇️ Descargando media remota para publicar: ${item}`);
+      const resp = await fetch(item);
+      if (!resp.ok) throw new Error(`No se pudo descargar media (${resp.status}): ${item}`);
+      const buf = Buffer.from(await resp.arrayBuffer());
+      const ct = (resp.headers.get('content-type') || '').toLowerCase();
+      const extMatch = item.split('?')[0].match(/\.(jpg|jpeg|png|webp|mp4|mov|webm)$/i);
+      const ext = extMatch ? extMatch[0] : (ct.includes('video') ? '.mp4' : '.jpg');
+      const localPath = path.join(tmpDir, `pub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${ext}`);
+      fs.writeFileSync(localPath, buf);
+      updated.push(localPath);
+    } else {
+      updated.push(item);
+    }
+  }
+  if (updated.length > 0) {
+    globalThis.resolvedImagePathsList = updated;
+    resolvedImagePath = updated[0];
+  }
 }
 
 const IPHONE_DEVICE = {
@@ -79,9 +122,12 @@ const DESKTOP_DEVICE = {
 
 let selectedAccount = 'braiurato';
 let activeSessionPath = '';
+let activeProfileDir = '';
 
 async function runPublisher() {
   console.log(`🚀 Publicador Instagram (iPhone 14 Pro Max) - Tipo: ${type.toUpperCase()}`);
+
+  await ensureLocalMediaFiles();
 
   let config = { headless: false };
   if (fs.existsSync(CONFIG_PATH)) {
@@ -89,19 +135,25 @@ async function runPublisher() {
   }
 
   selectedAccount = args.account || config.selectedAccount || process.env.IG_ACCOUNT || 'braiurato';
-  const sessionPath = path.join(ROOT, '.agent', `instagram_auth_${selectedAccount}.json`);
+  activeProfileDir = args['profile-dir'] || '';
+  const cliSessionFile = args['session-file'] || '';
+  const sessionPath = cliSessionFile && fs.existsSync(cliSessionFile)
+    ? cliSessionFile
+    : path.join(ROOT, '.agent', `instagram_auth_${selectedAccount}.json`);
   const fallbackSessionPath = path.join(ROOT, '.agent', 'instagram_auth.json');
-  activeSessionPath = fs.existsSync(sessionPath) ? sessionPath : fallbackSessionPath;
+  activeSessionPath = fs.existsSync(sessionPath) ? sessionPath : (fs.existsSync(fallbackSessionPath) ? fallbackSessionPath : '');
 
-  if (!fs.existsSync(activeSessionPath)) {
-    console.error(`❌ No hay sesión para @${selectedAccount}.`);
+  if (!activeProfileDir && !activeSessionPath) {
+    console.error(`❌ No hay sesión ni perfil guardado para @${selectedAccount}. Abrí 🌐 Perfil IG e iniciá sesión primero.`);
     process.exit(1);
   }
 
-  console.log(`🔑 Cuenta: @${selectedAccount} | Sesión: ${activeSessionPath}`);
+  console.log(`🔑 Cuenta: @${selectedAccount} | Perfil: ${activeProfileDir || 'N/A'} | Sesión: ${activeSessionPath || 'Persistente'}`);
 
   if (type === 'story') {
     await publishStory(activeSessionPath, config.headless);
+  } else if (type === 'reel' || type === 'reels') {
+    await publishReel(activeSessionPath, config.headless);
   } else {
     await publishFeed(activeSessionPath, config.headless);
   }
@@ -113,10 +165,33 @@ async function createMobileBrowser(sessionPath, headless) {
   let browser;
   let context;
   let page;
-  
+
   isPlaywriterUsed = false;
   console.log('📱 Levantando Chromium local dedicado en modo MOBILE (iPhone 14 Pro Max)...');
-  
+
+  if (activeProfileDir) {
+    if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
+    context = await localChromium.launchPersistentContext(activeProfileDir, {
+      ...IPHONE_DEVICE,
+      headless: headless === true,
+      locale: 'es-AR',
+      permissions: ['geolocation'],
+      args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
+    });
+    if (sessionPath && fs.existsSync(sessionPath)) {
+      try {
+        const existing = await context.cookies('https://www.instagram.com/');
+        if (!existing.some(c => c.name === 'sessionid')) {
+          const parsed = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
+          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) await context.addCookies(parsed.cookies);
+        }
+      } catch {}
+    }
+    browser = context;
+    page = context.pages()[0] || await context.newPage();
+    return { browser, context, page };
+  }
+
   browser = await localChromium.launch({
     headless: headless === true,
     args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
@@ -128,7 +203,7 @@ async function createMobileBrowser(sessionPath, headless) {
     permissions: ['geolocation']
   });
   page = await context.newPage();
-  
+
   return { browser, context, page };
 }
 
@@ -136,7 +211,31 @@ async function createDesktopBrowser(sessionPath, headless) {
   let browser;
   let context;
   let page;
-  
+
+  if (activeProfileDir) {
+    if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
+    console.log(`🌐 Levantando perfil aislado del cliente en modo DESKTOP (${activeProfileDir})...`);
+    context = await localChromium.launchPersistentContext(activeProfileDir, {
+      ...DESKTOP_DEVICE,
+      headless: headless === true,
+      locale: 'es-AR',
+      permissions: ['geolocation'],
+      args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
+    });
+    if (sessionPath && fs.existsSync(sessionPath)) {
+      try {
+        const existing = await context.cookies('https://www.instagram.com/');
+        if (!existing.some(c => c.name === 'sessionid')) {
+          const parsed = JSON.parse(fs.readFileSync(sessionPath, 'utf8'));
+          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) await context.addCookies(parsed.cookies);
+        }
+      } catch {}
+    }
+    browser = context;
+    page = context.pages()[0] || await context.newPage();
+    return { browser, context, page };
+  }
+
   try {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
@@ -159,7 +258,7 @@ async function createDesktopBrowser(sessionPath, headless) {
     });
     page = await context.newPage();
   }
-  
+
   return { browser, context, page };
 }
 
@@ -807,6 +906,103 @@ async function publishFeed(sessionPath, headless) {
 }
 
 // ═══════════════════════════════════════════════════════════════
+// 📌 PUBLICAR EN REELS
+// ═══════════════════════════════════════════════════════════════
+async function publishReel(sessionPath, headless) {
+  console.log('🖥️ Reel: Iniciando subida de Reel (Escritorio)...');
+  const { browser, context, page } = await createDesktopBrowser(sessionPath, headless);
+
+  try {
+    console.log('🤖 Navegando a Instagram (escritorio)...');
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+    await page.waitForTimeout(6000);
+    await dismissAllPopups(page, context);
+
+    console.log('➕ Buscando botón Crear para Reel...');
+    let createClicked = false;
+    for (const sel of [
+      'svg[aria-label="Nueva publicación"]',
+      'svg[aria-label="New post"]',
+      'svg[aria-label="Crear"]',
+      'svg[aria-label="Create"]',
+      '[aria-label="Nueva publicación"]',
+      '[aria-label="New post"]'
+    ]) {
+      try {
+        const el = page.locator(sel).first();
+        if (await el.count() > 0) {
+          await el.click();
+          createClicked = true;
+          break;
+        }
+      } catch {}
+    }
+
+    if (!createClicked) {
+      for (const txt of ['Crear', 'Create']) {
+        try {
+          const el = page.locator(`nav span:has-text("${txt}"), a span:has-text("${txt}")`).first();
+          if (await el.count() > 0) {
+            await el.click();
+            createClicked = true;
+            break;
+          }
+        } catch {}
+      }
+    }
+
+    await page.waitForTimeout(2500);
+
+    await page.evaluate(() => {
+      const allEls = [...document.querySelectorAll('span, div[role="button"], a')];
+      for (const el of allEls) {
+        const text = (el.textContent || '').trim();
+        if (text === 'Publicación' || text === 'Post' || text === 'Reel') {
+          const clickTarget = el.closest('a, div[role="button"], button') || el;
+          clickTarget.click();
+          return true;
+        }
+      }
+      return false;
+    });
+
+    await page.waitForTimeout(4000);
+
+    const fileInput = page.locator('input[type="file"]').last();
+    if (await fileInput.count() === 0) {
+      throw new Error('No se abrió el modal de subida de archivo para Reel.');
+    }
+
+    console.log(`📥 Subiendo video de Reel: ${resolvedImagePath}`);
+    await fileInput.setInputFiles(resolvedImagePath);
+    await page.waitForTimeout(6000);
+
+    console.log('🔲 Configurando aspecto...');
+    for (const sel of ['svg[aria-label*="recort"]', 'button:has-text("9:16")', 'button:has-text("Original")']) {
+      try {
+        const el = page.locator(sel).first();
+        if (await el.count() > 0) { await el.click(); break; }
+      } catch {}
+    }
+
+    const shared = await navigateIGPostWizard(page, caption);
+    if (!shared) {
+      throw new Error('Fallo al compartir el Reel.');
+    }
+
+    console.log('⏳ Esperando procesamiento del Reel (15s)...');
+    await page.waitForTimeout(15000);
+    console.log('🎉 ¡Reel publicado con éxito!');
+  } catch (err) {
+    console.error('❌ Error publicando Reel:', err.message);
+    throw err;
+  } finally {
+    if (page) await page.close().catch(() => {});
+    if (browser) await browser.close().catch(() => {});
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════
 // 📌 PUBLICAR EN HISTORIAS
 // ═══════════════════════════════════════════════════════════════
 async function publishStory(sessionPath, headless) {
@@ -948,28 +1144,48 @@ function updateVault(data) {
 }
 
 export async function publishToIG(imagePathIn, captionIn, typeIn = 'feed', accountIn = 'braiurato', idIn = null, imagesIn = null) {
+  const preferredRatio = (typeIn === 'story' || typeIn === 'reel') ? 'vertical' : 'portrait';
   let list = [];
+
   if (Array.isArray(imagePathIn)) {
-    list = imagePathIn.map(p => path.resolve(p)).filter(p => fs.existsSync(p));
+    list = imagePathIn
+      .map(p => resolveMediaAbsolutePath(p, preferredRatio))
+      .filter(p => p && fs.existsSync(p));
   } else if (imagesIn && Array.isArray(imagesIn)) {
-    list = imagesIn.map(p => path.resolve(p)).filter(p => fs.existsSync(p));
+    list = imagesIn
+      .map(p => resolveMediaAbsolutePath(p, preferredRatio))
+      .filter(p => p && fs.existsSync(p));
   } else if (typeof imagePathIn === 'string' && imagePathIn.includes(',')) {
-    list = imagePathIn.split(',').map(s => path.resolve(s.trim())).filter(p => fs.existsSync(p));
-  } else if (typeof imagePathIn === 'string' && fs.existsSync(path.resolve(imagePathIn))) {
-    list = [path.resolve(imagePathIn)];
+    list = imagePathIn.split(',')
+      .map(s => resolveMediaAbsolutePath(s.trim(), preferredRatio))
+      .filter(p => p && fs.existsSync(p));
+  } else if (imagePathIn) {
+    const resolved = resolveMediaAbsolutePath(imagePathIn, preferredRatio);
+    if (resolved && fs.existsSync(resolved)) {
+      list = [resolved];
+    }
   }
 
+  if (list.length === 0) {
+    const fallback = resolveMediaAbsolutePath('', preferredRatio);
+    if (fallback && fs.existsSync(fallback)) {
+      list = [fallback];
+    }
+  }
+
+  const primaryImage = list[0] || resolveMediaAbsolutePath('', preferredRatio);
+
   args = {
-    image: list[0] || imagePathIn,
+    image: primaryImage,
     caption: captionIn,
     type: typeIn,
     account: accountIn,
     id: idIn
   };
   type = typeIn;
-  imagePath = list[0] || imagePathIn;
+  imagePath = primaryImage;
   caption = captionIn;
-  resolvedImagePath = list[0] || (imagePath ? path.resolve(imagePath) : '');
+  resolvedImagePath = primaryImage;
   globalThis.resolvedImagePathsList = list;
   
   await runPublisher();

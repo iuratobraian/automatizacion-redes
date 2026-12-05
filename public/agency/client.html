@@ -34,16 +34,11 @@
     .stat-tile { padding:16px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); }
     .stat-tile span { display:block; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; }
     .stat-tile strong { display:block; font-size:1.65rem; margin-top:4px; color:var(--gold-light); }
-    .carousel-shell { position:relative; }
-    .asset { border-radius:18px; overflow:hidden; background:rgba(255,255,255,.04); border:1px solid var(--border-subtle); position:relative; display:flex; flex-direction:column; transition:transform .25s, border-color .25s; }
-    .asset:hover { transform:translateY(-3px); border-color:var(--border-gold); }
-    .asset .thumb { aspect-ratio:4/5; position:relative; background:#050814; }
-    .asset .thumb img, .asset .thumb video { width:100%; height:100%; object-fit:cover; display:block; }
-    .asset .usage-pill { position:absolute; bottom:10px; right:10px; z-index:2; padding:4px 9px; border-radius:999px; font-size:11px; font-weight:800; background:rgba(4,7,18,.86); border:1px solid var(--border-gold); color:var(--gold-light); }
-    .asset .used-stamp { position:absolute; top:10px; right:10px; z-index:2; border:1.5px solid #6ee7b7; color:#6ee7b7; padding:3px 9px; border-radius:8px; font-weight:800; font-size:10.5px; background:rgba(2,20,14,.82); }
-    .asset .meta { padding:11px 13px; font-size:12.5px; }
-    .car-btn { position:absolute; top:38%; z-index:4; width:36px; height:36px; border-radius:50%; border:1px solid var(--border-bright); background:rgba(4,7,18,.9); color:#fff; cursor:pointer; }
-    .car-btn.prev { left:-10px; } .car-btn.next { right:-10px; }
+    .client-top-minimal { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px 18px; padding:4px 2px 14px; margin-bottom:14px; border-bottom:1px solid rgba(255,255,255,.06); }
+    .client-top-minimal .status-inline { font-size:11.5px; font-weight:500; letter-spacing:.02em; }
+    .disclosure-triggers { display:flex; flex-wrap:wrap; gap:10px; }
+    .disclosure-forms { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-top:12px; }
+    .disclosure-form-card { padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px; }
     .dropzone { border:1.5px dashed var(--border-gold); border-radius:16px; padding:22px; text-align:center; background:rgba(245,185,66,.04); cursor:pointer; }
     .mode-pick { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
     .mode-opt { position:relative; }
@@ -95,20 +90,20 @@
 
   <!-- DASHBOARD -->
   <main id="dashSection" class="container hidden" style="padding-bottom:60px;">
-    <!-- BIENVENIDA + RESUMEN -->
-    <section class="glass-card magenta-accent reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:16px; margin-bottom:20px;">
+    <!-- BIENVENIDA MINIMALISTA SIN BLOQUE -->
+    <div class="client-top-minimal reveal-section is-visible">
       <div>
-        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-          <h1 id="bizName" class="font-serif" style="margin:0; font-size:1.85rem;"></h1>
-          <span id="igStatusBadge" class="badge"></span>
+        <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
+          <h1 id="bizName" class="font-serif" style="margin:0; font-size:1.3rem; font-weight:600; letter-spacing:-0.01em;"></h1>
+          <span id="igStatusBadge" class="status-inline"></span>
         </div>
-        <p id="welcomeLine" style="margin:5px 0 0; color:var(--text-soft); font-size:13.5px;"></p>
+        <p id="welcomeLine" style="margin:2px 0 0; color:var(--text-muted); font-size:12px;"></p>
       </div>
       <div style="text-align:right;">
-        <div style="font-size:11px; color:var(--gold-light); text-transform:uppercase; letter-spacing:.1em;">Cuenta acompañada</div>
-        <div id="igHandleDisplay" style="font-size:1.2rem; font-weight:800;"></div>
+        <span style="display:block; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.09em;">Cuenta acompañada</span>
+        <span id="igHandleDisplay" style="font-size:13px; font-weight:700; color:var(--text-soft);"></span>
       </div>
-    </section>
+    </div>
 
     <!-- ESTADÍSTICAS A LA VISTA -->
     <section class="stats-strip reveal-section is-visible">
@@ -121,24 +116,32 @@
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
 
-        <!-- 1. OBJETIVOS & SOLICITUD DE CAMBIOS -->
+        <!-- 1. OBJETIVOS & SOLICITUD DE CAMBIOS (FORMULARIOS OCULTOS DETRÁS DE BOTONES) -->
         <section class="glass-card gold-accent reveal-section is-visible">
           <h2 class="font-serif" style="margin:0 0 12px; font-size:1.35rem;">Progreso de tus Objetivos &amp; Cambios</h2>
-          <div id="objectivesList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:16px;"></div>
+          <div id="objectivesList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;"></div>
 
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:14px;">
-            <form id="newObjectiveForm" style="padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
-              <strong style="font-size:13px;">🎯 Plantear un nuevo objetivo</strong>
+          <div class="disclosure-triggers">
+            <button type="button" id="toggleObjectiveFormBtn" class="btn btn-gold btn-sm" aria-expanded="false" aria-controls="newObjectiveForm">🎯 Plantear un nuevo objetivo</button>
+            <button type="button" id="toggleChangeReqFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="changeRequestForm">✏️ Solicitar cambio o nueva pieza</button>
+          </div>
+
+          <div id="disclosureFormsWrap" class="disclosure-forms hidden">
+            <form id="newObjectiveForm" class="disclosure-form-card hidden">
+              <strong style="font-size:13px;">🎯 Nuevo objetivo</strong>
               <input id="objTitle" required placeholder="Ej: Conseguir 40 consultas por semana" />
               <div style="display:flex; gap:8px;">
-                <input id="objTarget" type="number" required value="40" style="width:90px;" />
+                <input id="objTarget" type="number" min="1" required value="40" style="width:90px;" />
                 <input id="objUnit" required value="consultas" placeholder="unidad" />
               </div>
-              <button type="submit" class="btn btn-gold btn-sm">Agregar Objetivo</button>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Agregar Objetivo</button>
+                <button type="button" id="cancelObjectiveFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
+              </div>
             </form>
 
-            <form id="changeRequestForm" style="padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
-              <strong style="font-size:13px;">✏️ Solicitar cambio o nueva pieza</strong>
+            <form id="changeRequestForm" class="disclosure-form-card hidden">
+              <strong style="font-size:13px;">✏️ Cambio o nueva pieza</strong>
               <input id="reqTopic" required placeholder="Ej: Cambiar tono o armar promo fin de semana" />
               <select id="reqFormat">
                 <option value="feed">Post Feed</option>
@@ -146,29 +149,25 @@
                 <option value="story">Historia</option>
                 <option value="cambio">Ajuste / Cambio general</option>
               </select>
-              <button type="submit" class="btn btn-outline btn-sm">Enviar al Equipo</button>
+              <div style="display:flex; gap:8px;">
+                <button type="submit" class="btn btn-outline btn-sm" style="flex:1;">Enviar al Equipo</button>
+                <button type="button" id="cancelChangeReqFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
+              </div>
             </form>
           </div>
         </section>
 
-        <!-- 2. CARRUSEL DE ARCHIVOS SUBIDOS + VECES UTILIZADO -->
-        <section class="glass-card reveal-section is-visible">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <div>
-              <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Tu Galería de Material Subido</h2>
-              <p style="margin:3px 0 0; font-size:12.5px; color:var(--text-muted);">Mirá qué fotos y videos ya se usaron y cuántas veces fue utilizado cada uno.</p>
-            </div>
+        <!-- 2. GALERÍA DE MATERIAL SUBIDO (ESTILO CARRUSEL COMPACTO IGUAL AL ADMIN) -->
+        <section class="glass-card reveal-section is-visible" style="padding:16px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <strong style="font-size:13.5px;">♻️ Tu Galería de Material Subido</strong>
             <div style="display:flex; gap:6px;">
               <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Ya usados</button>
             </div>
           </div>
-          <div class="carousel-shell">
-            <button type="button" class="car-btn prev" id="carPrev" aria-label="Anterior">‹</button>
-            <div id="mediaCarousel" class="carousel-track-modern" tabindex="0"></div>
-            <button type="button" class="car-btn next" id="carNext" aria-label="Siguiente">›</button>
-          </div>
+          <div id="mediaCarousel" class="carousel-track-modern" tabindex="0"></div>
         </section>
 
         <!-- 3. SUBIDA SENCILLA + GOOGLE DRIVE -->
@@ -334,7 +333,7 @@
       $('igHandleDisplay').textContent = `@${c.igHandle}`;
       $('welcomeLine').textContent = `Hola ${c.name} · Equipo dedicado a tu crecimiento`;
       $('igStatusBadge').textContent = c.igConnected ? '🟢 Cuenta activa' : '🟡 En preparación';
-      $('igStatusBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
+      $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
 
       $('stFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
       $('stReach').textContent = (c.metrics?.reachMonthly || 0).toLocaleString('es-AR');
@@ -359,6 +358,34 @@
       renderClientUpsells();
     }
 
+    function syncDisclosureWrap() {
+      const anyOpen = !$('newObjectiveForm').classList.contains('hidden') || !$('changeRequestForm').classList.contains('hidden');
+      $('disclosureFormsWrap').classList.toggle('hidden', !anyOpen);
+    }
+
+    function toggleFormPanel(btnId, formId, focusInputId) {
+      const form = $(formId);
+      const btn = $(btnId);
+      const willOpen = form.classList.contains('hidden');
+      form.classList.toggle('hidden', !willOpen);
+      btn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      syncDisclosureWrap();
+      if (willOpen && focusInputId) setTimeout(() => $(focusInputId)?.focus(), 20);
+    }
+
+    $('toggleObjectiveFormBtn').onclick = () => toggleFormPanel('toggleObjectiveFormBtn', 'newObjectiveForm', 'objTitle');
+    $('toggleChangeReqFormBtn').onclick = () => toggleFormPanel('toggleChangeReqFormBtn', 'changeRequestForm', 'reqTopic');
+    $('cancelObjectiveFormBtn').onclick = () => {
+      $('newObjectiveForm').classList.add('hidden');
+      $('toggleObjectiveFormBtn').setAttribute('aria-expanded', 'false');
+      syncDisclosureWrap();
+    };
+    $('cancelChangeReqFormBtn').onclick = () => {
+      $('changeRequestForm').classList.add('hidden');
+      $('toggleChangeReqFormBtn').setAttribute('aria-expanded', 'false');
+      syncDisclosureWrap();
+    };
+
     $('newObjectiveForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
@@ -368,6 +395,7 @@
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         $('objTitle').value = '';
+        $('cancelObjectiveFormBtn').click();
         showToast('🎯 Objetivo agregado y notificado a tu equipo');
         loadMe();
       } catch (err) { showToast(err.message); }
@@ -376,12 +404,14 @@
     $('changeRequestForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const topic = $('reqTopic').value.trim();
         const res = await fetch('/api/agency/client/content-requests', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-          body: JSON.stringify({ topic: $('reqTopic').value, format: $('reqFormat').value })
+          body: JSON.stringify({ topic, format: $('reqFormat').value, description: topic })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         $('reqTopic').value = '';
+        $('cancelChangeReqFormBtn').click();
         showToast('✏️ Solicitud enviada a tu equipo');
         loadMe();
       } catch (err) { showToast(err.message); }
@@ -394,17 +424,20 @@
       $('mediaCarousel').innerHTML = items.length ? items.map(u => {
         const count = Number(u.usageCount || (u.status === 'used' ? 1 : 0));
         const isUsed = count > 0 || u.status === 'used';
-        const mediaEl = u.type === 'video' ? `<video src="${u.url}" controls preload="metadata"></video>` : `<img src="${u.url}" alt="${u.filename}" loading="lazy" />`;
+        const reusable = u.reusable !== false;
+        const mediaEl = u.type === 'video'
+          ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
+          : `<img src="${u.url}" alt="${u.filename}" loading="lazy" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
         return `
-          <article class="asset ${isUsed ? 'used' : ''}">
-            <div class="thumb">
-              ${mediaEl}
-              ${isUsed ? '<div class="used-stamp">UTILIZADO</div>' : ''}
-              <div class="usage-pill tabular">Usado ${count} ${count === 1 ? 'vez' : 'veces'}</div>
+          <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
+            ${mediaEl}
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:6px;">
+              <span class="badge ${reusable ? (isUsed ? 'badge-success' : 'badge-pending') : 'badge-danger'}">${reusable ? (isUsed ? '♻️ Usado' : '⏳ Sin usar') : '⛔ No reusar'}</span>
+              <strong class="tabular">${count} ${count === 1 ? 'uso' : 'usos'}</strong>
             </div>
-            <div class="meta"><strong>${u.filename}</strong></div>
+            <div style="font-size:11.5px; color:var(--text-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${u.filename}">${u.filename}</div>
           </article>`;
-      }).join('') : '<div style="padding:20px; color:var(--text-muted); font-size:13px;">Aún no subiste archivos en esta vista.</div>';
+      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Aún no subiste archivos en esta vista.</div>';
     }
 
     document.querySelectorAll('.gallery-filter').forEach(btn => {
@@ -415,8 +448,6 @@
         renderCarousel();
       };
     });
-    $('carPrev').onclick = () => $('mediaCarousel').scrollBy({ left: -260, behavior: 'smooth' });
-    $('carNext').onclick = () => $('mediaCarousel').scrollBy({ left: 260, behavior: 'smooth' });
 
     function renderMockup() {
       const c = clientData;

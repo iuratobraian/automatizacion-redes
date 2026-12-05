@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
-import { readAgencyDB, saveAgencyDB, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
+import { readAgencyDB, saveAgencyDB, BROWSER_PROFILES_DIR, DATA_DIR } from './agency-manager.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -32,15 +32,19 @@ async function runDailyStatsBot() {
       if (!client.igHandle || !client.igConnected) continue;
       const alreadyToday = (client.statsHistory || []).some(s => s.date === today);
       if (alreadyToday) continue;
-      const profileDir = client.browserProfileDir || path.join(BROWSER_PROFILES_DIR, client.id);
-      if (!fs.existsSync(profileDir)) continue;
+      const profileDir = path.join(BROWSER_PROFILES_DIR, client.id);
+      const sessionFile = path.join(DATA_DIR, client.sessionFile || `instagram_auth_${client.igHandle}.json`);
+      if (!fs.existsSync(profileDir) && !fs.existsSync(sessionFile)) continue;
+      if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
       try {
-        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir });
+        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
         const freshDb = readAgencyDB();
         const target = freshDb.clients.find(c => c.id === client.id);
         if (target && snapshot) {
           target.instagramSnapshot = snapshot;
+          target.metrics = target.metrics || {};
           if (Number.isFinite(snapshot.followers)) target.metrics.followers = snapshot.followers;
+          if (Number.isFinite(snapshot.postsTotal)) target.metrics.postsPublished = snapshot.postsTotal;
           target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
           target.statsHistory.unshift({
             date: today,
@@ -53,7 +57,7 @@ async function runDailyStatsBot() {
           });
           target.statsHistory = target.statsHistory.slice(0, 30);
           saveAgencyDB(freshDb);
-          console.log(`📊 [Stats Bot 24h] Actualizado @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores`);
+          console.log(`📊 [Stats Bot 24h] Actualizado @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores · ${snapshot.postsTotal ?? '?'} posts`);
         }
       } catch (err) {
         console.warn(`📊 [Stats Bot 24h] Saltando @${client.igHandle}: ${err.message}`);

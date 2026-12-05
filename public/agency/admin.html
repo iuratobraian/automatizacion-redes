@@ -352,9 +352,138 @@
       return err.message || 'Error de conexión';
     }
 
+    let syncInFlight = null;
+    let botPollTimer = null;
+
+    function mergeById(primary = [], secondary = []) {
+      const map = new Map();
+      for (const item of secondary || []) { if (item?.id) map.set(item.id, item); }
+      for (const item of primary || []) {
+        if (!item?.id) continue;
+        const prev = map.get(item.id);
+        if (!prev) { map.set(item.id, item); continue; }
+        const merged = { ...prev, ...item };
+        if (typeof prev.usageCount === 'number' || typeof item.usageCount === 'number') {
+          merged.usageCount = Math.max(Number(prev.usageCount || 0), Number(item.usageCount || 0));
+        }
+        if (prev.status === 'replied' || prev.status === 'published' || prev.status === 'used') {
+          if (item.status === 'unread' || item.status === 'pending' || item.status === 'pending_publish') {
+            merged.status = prev.status;
+          }
+        }
+        map.set(item.id, merged);
+      }
+      return Array.from(map.values());
+    }
+
+    function mergeClientRecords(cloudC, localC) {
+      if (!localC) return cloudC;
+      if (!cloudC) return localC;
+      const cloudSnapAt = cloudC.instagramSnapshot?.scrapedAt ? Date.parse(cloudC.instagramSnapshot.scrapedAt) : 0;
+      const localSnapAt = localC.instagramSnapshot?.scrapedAt ? Date.parse(localC.instagramSnapshot.scrapedAt) : 0;
+      const preferLocalStats = localSnapAt >= cloudSnapAt && (localSnapAt > 0 || (localC.metrics?.followers || 0) > (cloudC.metrics?.followers || 0));
+      const base = preferLocalStats ? { ...cloudC, ...localC } : { ...localC, ...cloudC };
+      return {
+        ...base,
+        token: cloudC.token || localC.token,
+        passwordHash: cloudC.passwordHash || localC.passwordHash,
+        igConnected: Boolean(cloudC.igConnected || localC.igConnected),
+        instagramSnapshot: localSnapAt >= cloudSnapAt ? (localC.instagramSnapshot || cloudC.instagramSnapshot) : (cloudC.instagramSnapshot || localC.instagramSnapshot),
+        metrics: {
+          ...(cloudC.metrics || {}),
+          ...(localC.metrics || {}),
+          followers: preferLocalStats ? (localC.metrics?.followers ?? cloudC.metrics?.followers ?? 0) : Math.max(cloudC.metrics?.followers || 0, localC.metrics?.followers || 0),
+          postsPublished: preferLocalStats ? (localC.metrics?.postsPublished ?? cloudC.metrics?.postsPublished ?? 0) : Math.max(cloudC.metrics?.postsPublished || 0, localC.metrics?.postsPublished || 0),
+          dmsReceived: Math.max(cloudC.metrics?.dmsReceived || 0, localC.metrics?.dmsReceived || 0),
+          dmsSent: Math.max(cloudC.metrics?.dmsSent || 0, localC.metrics?.dmsSent || 0)
+        },
+        uploads: mergeById(cloudC.uploads, localC.uploads),
+        posts: mergeById(localC.posts, cloudC.posts),
+        dms: mergeById(localC.dms, cloudC.dms),
+        objectives: mergeById(cloudC.objectives, localC.objectives),
+        contentRequests: mergeById(cloudC.contentRequests, localC.contentRequests),
+        comments: mergeById(localC.comments, cloudC.comments),
+        extras: mergeById(cloudC.extras, localC.extras),
+        statsHistory: mergeById(localC.statsHistory, cloudC.statsHistory)
+      };
+    }
+
+    function mergeAgencyDbs(cloudDb, localDb) {
+      const cClients = cloudDb?.clients || [];
+      const lClients = localDb?.clients || [];
+      const localById = new Map(lClients.map(c => [c.id, c]));
+      const mergedClients = [];
+      const seenIds = new Set();
+      for (const cc of cClients) {
+        const lc = localById.get(cc.id) || lClients.find(x => !seenIds.has(x.id) && ((cc.email && x.email === cc.email) || (cc.igHandle && x.igHandle === cc.igHandle)));
+        if (lc) seenIds.add(lc.id);
+        seenIds.add(cc.id);
+        mergedClients.push(mergeClientRecords(cc, lc));
+      }
+      for (const lc of lClients) {
+        if (!seenIds.has(lc.id)) mergedClients.push(lc);
+      }
+      return {
+        clients: mergedClients,
+        quotes: mergeById(cloudDb?.quotes, localDb?.quotes),
+        notifications: mergeById(cloudDb?.notifications, localDb?.notifications),
+        demoLeads: mergeById(cloudDb?.demoLeads, localDb?.demoLeads),
+        supportTickets: mergeById(cloudDb?.supportTickets, localDb?.supportTickets),
+        adminNotes: cloudDb?.adminNotes || localDb?.adminNotes || '',
+        portalMusic: cloudDb?.portalMusic || localDb?.portalMusic
+      };
+    }
+
+    async function syncCloudAndBridge() {
+      if (!bridgeOnline || location.origin === bridge()) return false;
+      if (syncInFlight) return syncInFlight;
+      syncInFlight = (async () => {
+        try {
+          const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
+          const [cloudRes, localRes] = await Promise.all([
+            fetch('/api/agency/sync/export', { headers: authHeader }).then(r => r.json()).catch(() => null),
+            fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null)
+          ]);
+          if (!cloudRes?.success || !localRes?.success) return false;
+          const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
+          const payload = JSON.stringify({ db: merged });
+          const headers = { 'Content-Type': 'application/json', ...authHeader };
+          await Promise.all([
+            fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers, body: payload }).catch(() => null),
+            fetch('/api/agency/sync/import', { method: 'POST', headers, body: payload }).catch(() => null)
+          ]);
+          return true;
+        } catch {
+          return false;
+        } finally {
+          syncInFlight = null;
+        }
+      })();
+      return syncInFlight;
+    }
+
+    async function pushBridgeToCloud() {
+      if (!bridgeOnline || location.origin === bridge()) return;
+      try {
+        const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
+        const localRes = await fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null);
+        if (localRes?.success && localRes.db) {
+          await fetch('/api/agency/sync/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', ...authHeader },
+            body: JSON.stringify({ db: localRes.db })
+          }).catch(() => null);
+        }
+      } catch {}
+    }
+
     async function apiAdmin(path, opts = {}, forceBridge = false) {
       const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken()}` };
       if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      if (forceBridge) {
+        if (!bridgeOnline) await checkBridge();
+        if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
+      }
       const base = forceBridge ? bridge() : (bridgeOnline ? bridge() : '');
       const resp = await fetch(`${base}${path}`, { ...opts, headers });
       const data = await resp.json();
@@ -412,13 +541,27 @@
       return false;
     }
 
-    async function loadOverview() {
+    function scheduleBotPoll() {
+      if (botPollTimer) clearTimeout(botPollTimer);
+      const hasRunning = Object.values(overviewData.bots || {}).some(b => b.status === 'running');
+      if (hasRunning) {
+        botPollTimer = setTimeout(async () => {
+          await pushBridgeToCloud();
+          await loadOverview(true);
+        }, 4000);
+      }
+    }
+
+    async function loadOverview(skipSync = false) {
       if (!getAdminToken()) return showAuthGate();
       $('adminAuthSection').classList.add('hidden');
       $('adminMainShell').classList.remove('hidden');
       $('adminTopControls').classList.remove('hidden');
 
       await checkBridge();
+      if (bridgeOnline && !skipSync) {
+        await syncCloudAndBridge();
+      }
       try {
         const res = await apiAdmin('/api/agency/admin/overview');
         if (res.success) overviewData = res;
@@ -438,6 +581,7 @@
       renderWalletAndPortfolio();
       if (activeClientId) renderClientWorkspace();
       renderBotsTerminal();
+      scheduleBotPoll();
     }
 
     $('musicConfigForm').onsubmit = async (e) => {
@@ -729,11 +873,12 @@
             triggerLocalBot: publishNow,
             status: publishNow ? 'published' : 'pending_publish'
           })
-        });
+        }, Boolean(publishNow && bridgeOnline));
         if (!res.success) throw new Error(res.error);
         selectedUploadId = null;
+        await pushBridgeToCloud();
         showToast(publishNow ? '🚀 Publicación registrada' : '💾 Guardada en Pendientes');
-        loadOverview();
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     }
 
@@ -746,8 +891,9 @@
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/publish-bot`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
+        await pushBridgeToCloud();
         showToast(`🤖 Bot ${res.botType} lanzado`);
-        loadOverview();
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -755,10 +901,12 @@
       const c = currentClient();
       if (!c) return;
       try {
+        showToast('🔄 Iniciando Ronda DM y escaneo de bandeja...');
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/round`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
-        showToast(`🔄 Ronda DM: ${res.sentCount} enviados, ${res.draftedCount} borradores IA`);
-        loadOverview();
+        await pushBridgeToCloud();
+        showToast(`🔄 Ronda DM lanzada (${res.sentCount} en cola, ${res.draftedCount} borradores IA)`);
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -769,30 +917,39 @@
         await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
           method: 'PUT', body: JSON.stringify({ aiSuggestedReply: $(`dmReply_${dmId}`).value.trim(), status: 'queued_reply' })
         }, true);
+        await pushBridgeToCloud();
         showToast('Encolado para próxima ronda');
-        loadOverview();
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
     window.sendDmNow = async (username, dmId) => {
       const c = currentClient();
       if (!c) return;
-      const msg = $(`dmReply_${dmId}`).value.trim();
-      await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/send`, {
-        method: 'POST', body: JSON.stringify({ username, message: msg, triggerLocalBot: bridgeOnline })
-      });
-      loadOverview();
-      showToast(`📨 Enviado a @${username}`);
+      try {
+        const msg = $(`dmReply_${dmId}`).value.trim();
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/send`, {
+          method: 'POST', body: JSON.stringify({ username, message: msg, triggerLocalBot: true })
+        }, true);
+        if (!res.success) throw new Error(res.error);
+        await pushBridgeToCloud();
+        loadOverview(true);
+        showToast(`📨 Enviado a @${username}`);
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     $('scrapeIgBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
       try {
+        showToast(`🔍 Recolectando perfil @${c.igHandle}...`);
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
-        showToast(`✅ IG actualizado: ${res.snapshot?.followers ?? '?'} seguidores`);
-        loadOverview();
+        await pushBridgeToCloud();
+        const seg = res.snapshot?.followers ?? '?';
+        const posts = res.snapshot?.postsTotal ?? '?';
+        showToast(`✅ IG actualizado: ${seg} seguidores · ${posts} publicaciones`);
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -800,10 +957,16 @@
       const c = currentClient();
       if (!c) return;
       try {
+        showToast(`📊 Recolectando estadísticas de @${c.igHandle}...`);
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
-        showToast(`📊 Stats guardadas (${res.entry.followers} seg.)`);
-        loadOverview();
+        await pushBridgeToCloud();
+        if (res.scrapeError) {
+          showToast(`⚠️ Stats locales guardadas, pero IG falló: ${res.scrapeError}`);
+        } else {
+          showToast(`📊 Stats guardadas (${res.entry.followers} seg. · ${res.entry.postsPublished} posts)`);
+        }
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -813,6 +976,7 @@
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST' }, true);
         showToast(res.message || 'Perfil abierto');
+        loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -831,10 +995,18 @@
     $('runAccountAuditBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
-      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/account-audit`, {
-        method: 'POST', body: JSON.stringify({ liveScrape: bridgeOnline })
-      });
-      if (res.success) { c.growthAudit = res.audit; $('openAdvisorBtn').click(); showToast('Escaneo completado'); }
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/account-audit`, {
+          method: 'POST', body: JSON.stringify({ liveScrape: true })
+        }, bridgeOnline);
+        if (res.success) {
+          await pushBridgeToCloud();
+          c.growthAudit = res.audit;
+          $('openAdvisorBtn').click();
+          showToast('Escaneo completado');
+          loadOverview(true);
+        }
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     $('openSettingsBtn').onclick = () => {

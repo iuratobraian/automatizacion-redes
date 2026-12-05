@@ -24,9 +24,17 @@ import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium } from 'playwright';
 import path from 'path';
 import fs from 'fs';
+import { ramTelemetry } from './ram-savings-tracker.mjs';
+import { DATA_DIR } from './agency-manager.mjs';
 
-const PROJECT_ROOT = process.cwd();
-const CONFIG_PATH = path.join(PROJECT_ROOT, '.agent', 'ig-config.json');
+const PROJECT_ROOT = path.dirname(DATA_DIR);
+const CONFIG_PATH = path.join(DATA_DIR, 'ig-config.json');
+
+function getCliArg(name) {
+  const prefix = `--${name}=`;
+  const hit = process.argv.slice(2).find(a => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : '';
+}
 
 function log(msg, type = 'INFO') {
   const ts = new Date().toLocaleTimeString('es-AR', { hour12: false });
@@ -44,11 +52,17 @@ const cleanUpAndExit = async (signal) => {
   try {
     if (page && typeof page.close === 'function') {
       await page.close().catch(() => {});
+      ramTelemetry.recordClosedTab(1);
     }
   } catch (e) {}
   try {
-    if (browser && typeof browser.close === 'function') {
-      await browser.close().catch(() => {});
+    if (browser) {
+      if (isPlaywriter && typeof browser.disconnect === 'function') {
+        await browser.disconnect().catch(() => {});
+      } else if (typeof browser.close === 'function') {
+        await browser.close().catch(() => {});
+      }
+      ramTelemetry.recordRecycledContext(1);
     }
   } catch (e) {}
   log("🏁 Recursos liberados. Saliendo del proceso.");
@@ -65,66 +79,111 @@ async function sendIGDM(username, message) {
   }
 
   const cleanUser = username.replace('@', '').trim();
-  log(`📨 Preparando DM de Instagram para @${cleanUser}...`);
+  const cliAccount = getCliArg('account') || process.env.IG_ACCOUNT || '';
+  const cliProfileDir = getCliArg('profile-dir');
+  const cliSessionFile = getCliArg('session-file');
+
+  log(`📨 Preparando DM de Instagram para @${cleanUser}${cliAccount ? ` (cuenta @${cliAccount})` : ''}...`);
   log(`📝 Mensaje: "${message.substring(0, 60)}${message.length > 60 ? '...' : ''}"`);
 
   isPlaywriter = false;
 
   // Configurar auth session file
-  let selectedAccount = "tradeshare.ok";
-  if (fs.existsSync(CONFIG_PATH)) {
+  let selectedAccount = cliAccount || "tradeshare.ok";
+  if (!cliAccount && fs.existsSync(CONFIG_PATH)) {
     try {
       const config = JSON.parse(fs.readFileSync(CONFIG_PATH, 'utf-8'));
       if (config.selectedAccount) selectedAccount = config.selectedAccount;
     } catch {}
   }
-  const AUTH_FILE = path.join(PROJECT_ROOT, '.agent', `instagram_auth_${selectedAccount}.json`);
+  const AUTH_FILE = cliSessionFile && fs.existsSync(cliSessionFile)
+    ? cliSessionFile
+    : path.join(DATA_DIR, `instagram_auth_${selectedAccount}.json`);
 
-  // ── Conectar a Playwriter o local Chromium de respaldo ──
-  try {
-    log('🔗 Conectando a Playwriter (Puerto 19988)...');
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
-    browser = await coreChromium.connectOverCDP(cdpUrl);
-    isPlaywriter = true;
-    context = browser.contexts()[0];
-    log('✅ Conectado a Playwriter exitosamente.');
-
-    // Cerrar proactivamente pestañas anteriores de Instagram para no saturar el sistema
-    try {
-      const pages = context.pages();
-      for (const p of pages) {
-        const url = p.url();
-        if (url.includes('instagram.com') || url === 'about:blank' || url === '') {
-          log(`🧹 Cerrando pestaña previa inactiva de Instagram: ${url}`);
-          await p.close().catch(() => {});
-        }
-      }
-    } catch (err) {
-      log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
-    }
-
-    // Abrir nueva pestaña para el DM
-    page = await context.newPage();
-  } catch (e) {
-    log(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium...`, "WARN");
-    if (!fs.existsSync(AUTH_FILE)) {
-      log(`❌ Archivo de autenticación no encontrado: ${AUTH_FILE}`, "ERROR");
-      return false;
-    }
-    browser = await localChromium.launch({
+  // ── Si hay perfil aislado de cliente de agencia, usarlo directamente ──
+  if (cliProfileDir) {
+    if (!fs.existsSync(cliProfileDir)) fs.mkdirSync(cliProfileDir, { recursive: true });
+    log(`🌐 Abriendo perfil aislado del cliente en ${cliProfileDir}...`);
+    context = await localChromium.launchPersistentContext(cliProfileDir, {
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox']
+      viewport: { width: 1280, height: 820 },
+      locale: 'es-AR',
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
     });
-    context = await browser.newContext({
-      storageState: AUTH_FILE,
-      viewport: { width: 390, height: 844 },
-      isMobile: true,
-      hasTouch: true,
-      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
-      locale: "es-AR"
-    });
-    page = await context.newPage();
+    browser = context;
+    if (fs.existsSync(AUTH_FILE)) {
+      try {
+        const existing = await context.cookies('https://www.instagram.com/');
+        if (!existing.some(c => c.name === 'sessionid')) {
+          const parsed = JSON.parse(fs.readFileSync(AUTH_FILE, 'utf8'));
+          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) {
+            await context.addCookies(parsed.cookies);
+          }
+        }
+      } catch {}
+    }
+    page = context.pages()[0] || await context.newPage();
+  } else {
+    // ── Conectar a Playwriter o local Chromium de respaldo ──
+    try {
+      log('🔗 Conectando a Playwriter (Puerto 19988)...');
+      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
+      browser = await coreChromium.connectOverCDP(cdpUrl);
+      isPlaywriter = true;
+      context = browser.contexts()[0];
+      log('✅ Conectado a Playwriter exitosamente.');
+
+      try {
+        const pages = context.pages();
+        let closed = 0;
+        for (const p of pages) {
+          const url = p.url();
+          if (url.includes('instagram.com') || url === 'about:blank' || url === '') {
+            log(`🧹 Cerrando pestaña previa inactiva de Instagram: ${url}`);
+            await p.close().catch(() => {});
+            closed++;
+          }
+        }
+        if (closed > 0) ramTelemetry.recordClosedTab(closed);
+      } catch (err) {
+        log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
+      }
+
+      page = await context.newPage();
+    } catch (e) {
+      log(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium...`, "WARN");
+      if (!fs.existsSync(AUTH_FILE)) {
+        log(`❌ Archivo de autenticación no encontrado: ${AUTH_FILE}`, "ERROR");
+        return false;
+      }
+      browser = await localChromium.launch({
+        headless: true,
+        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
+      });
+      context = await browser.newContext({
+        storageState: AUTH_FILE,
+        viewport: { width: 390, height: 844 },
+        isMobile: true,
+        hasTouch: true,
+        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
+        locale: "es-AR"
+      });
+      page = await context.newPage();
+    }
   }
+
+  // Optimización de recursos
+  try {
+    await page.route('**/*', (route) => {
+      const type = route.request().resourceType();
+      const url = route.request().url().toLowerCase();
+      if (['media', 'font'].includes(type) || url.includes('google-analytics') || url.includes('facebook.net')) {
+        ramTelemetry.recordBlockedRoute(1);
+        return route.abort();
+      }
+      return route.continue();
+    });
+  } catch {}
 
   try {
     // ── Paso 1: Navegar al Inbox de Instagram ──
@@ -157,7 +216,6 @@ async function sendIGDM(username, message) {
     // ── Paso 2: Abrir el diálogo "Nuevo mensaje" ──
     log('✏️ Abriendo modal de nuevo mensaje...');
     const clickedNewMsg = await page.evaluate(() => {
-      // Buscar el svg que tenga aria-label de nuevo mensaje
       const svgs = Array.from(document.querySelectorAll('svg'));
       const newMsgSvg = svgs.find(s => {
         const label = (s.getAttribute('aria-label') || '').toLowerCase();
@@ -172,7 +230,6 @@ async function sendIGDM(username, message) {
         }
       }
       
-      // Fallback por texto del div
       const divs = Array.from(document.querySelectorAll('div[role="button"]'));
       const newMsgDiv = divs.find(d => {
         const t = (d.innerText || '').toLowerCase();
@@ -229,21 +286,18 @@ async function sendIGDM(username, message) {
     await page.waitForTimeout(100);
     await searchInput.fill(cleanUser);
     log(`⌨️ Escribiendo "${cleanUser}" en el campo de búsqueda...`);
-    await page.waitForTimeout(800); // Esperar que cargue el dropdown
+    await page.waitForTimeout(800);
 
     // ── Paso 4: Seleccionar el usuario exacto de los resultados ──
     log(`🎯 Buscando @${cleanUser} en resultados...`);
-    await page.waitForTimeout(2000); // Esperar que Instagram renderice la lista de sugerencias
+    await page.waitForTimeout(2000);
 
     const selectionResult = await page.evaluate((uname) => {
       const lower = uname.toLowerCase();
-      
-      // Buscar elementos interactivos (filas de usuarios)
       const candidates = Array.from(document.querySelectorAll(
         'div[role="button"][tabindex="0"], div[role="button"], [role="button"], div[tabindex="0"]'
       ));
 
-      // 1. Prioridad: Coincidencia exacta de username en las líneas de la tarjeta
       for (const el of candidates) {
         const text = (el.innerText || '').toLowerCase();
         const lines = text.split('\n').map(l => l.trim());
@@ -253,7 +307,6 @@ async function sendIGDM(username, message) {
         }
       }
 
-      // 2. Coincidencia parcial que incluya el nombre exacto
       for (const el of candidates) {
         const text = (el.innerText || '').toLowerCase();
         if (text.includes(lower)) {
@@ -275,7 +328,7 @@ async function sendIGDM(username, message) {
     log(`✅ Usuario @${cleanUser} seleccionado (${selectionResult.mode}: "${selectionResult.info}").`);
     await page.waitForTimeout(2000);
 
-    // Hacer clic en "Chat" / "Siguiente" para abrir la conversación (en caso de modal flotante)
+    // Clic en "Chat"
     await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('[role="dialog"] button, [role="dialog"] div[role="button"], [role="dialog"] [role="link"]'));
       const chatBtn = btns.find(b => {
@@ -324,14 +377,12 @@ async function sendIGDM(username, message) {
       await page.waitForTimeout(500);
     }
 
-    // Fallback directo: si el chat no cargó, navegar al perfil del usuario
     if (!msgBox) {
       log(`🔄 Intentando fallback directo: navegando al perfil https://www.instagram.com/${cleanUser}/...`);
       try {
         await page.goto(`https://www.instagram.com/${cleanUser}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await page.waitForTimeout(2000);
         
-        // Buscar botón "Enviar mensaje" / "Message" en la cabecera del perfil
         const messageBtn = page.locator('header div[role="button"]:has-text("Enviar mensaje"), header button:has-text("Enviar mensaje"), header div[role="button"]:has-text("Message"), header button:has-text("Message")').first();
         if (await messageBtn.count() > 0 && await messageBtn.isVisible().catch(() => false)) {
           log('✅ Botón "Enviar mensaje" encontrado en la cabecera del perfil. Clickeando...');
@@ -382,7 +433,6 @@ async function sendIGDM(username, message) {
     await page.keyboard.press('Enter');
     await page.waitForTimeout(500);
 
-    // Clickeo de botón "Enviar" por si no se envió con Enter
     await page.evaluate(() => {
       const btns = Array.from(document.querySelectorAll('button, div[role="button"]'));
       const sBtn = btns.find(b => {
@@ -396,11 +446,9 @@ async function sendIGDM(username, message) {
 
     // ── Paso 7: Verificación estricta de entrega ──
     const deliveryConfirmed = await page.evaluate((sentText) => {
-      // 1. Textbox debería haberse vaciado
       const tb = document.querySelector('div[role="textbox"][contenteditable="true"], div[contenteditable="true"]');
       const tbText = (tb ? tb.innerText || tb.textContent || '' : '').trim();
 
-      // 2. Comprobar si nuestro mensaje aparece en las burbujas de chat
       const bodyText = document.body ? document.body.innerText : '';
       const snippet = sentText.substring(0, 25).trim();
       const appearsInChat = snippet ? bodyText.includes(snippet) : false;
@@ -414,7 +462,6 @@ async function sendIGDM(username, message) {
       return false;
     }
 
-    // Confirmación visual
     log(`✅ DM de Instagram enviado y verificado exitosamente a @${cleanUser}!`);
     await page.screenshot({ path: path.join(PROJECT_ROOT, '.agent', `ig-dm-ok-${cleanUser}-${Date.now()}.png`) }).catch(() => {});
     return true;
@@ -427,12 +474,28 @@ async function sendIGDM(username, message) {
     return false;
   } finally {
     if (page) {
-      log("🧹 Cerrando pestaña de trabajo de Instagram...");
+      log("🧹 Cerrando pestaña de trabajo de Instagram y liberando RAM...");
       await page.close().catch(() => {});
+      page = null;
+      ramTelemetry.recordClosedTab(1);
     }
     if (browser) {
       log("🔌 Desconectando de Playwriter / Cerrando navegador...");
-      await browser.close().catch(() => {});
+      if (isPlaywriter && typeof browser.disconnect === 'function') {
+        await browser.disconnect().catch(() => {});
+      } else if (typeof browser.close === 'function') {
+        await browser.close().catch(() => {});
+      }
+      browser = null;
+      ramTelemetry.recordRecycledContext(1);
+    }
+    context = null;
+
+    if (global.gc) {
+      try {
+        global.gc();
+        ramTelemetry.recordGCCycle(25);
+      } catch (e) {}
     }
   }
 }

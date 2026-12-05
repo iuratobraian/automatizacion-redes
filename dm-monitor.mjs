@@ -3,11 +3,29 @@ import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium } from 'playwright';
 import path from 'path';
 import fs from 'fs';
+import { fileURLToPath } from 'url';
 import { isWithinHumanHours } from './utils/social-db.mjs';
+import { readLeadsDB, saveLeadsDB } from './data-manager.mjs';
+import { scoreAndEnrichLead, scoreLeadMessage } from './lead-scoring-engine.mjs';
+import { ramTelemetry } from './ram-savings-tracker.mjs';
+import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, generateAiDmReply } from './agency-manager.mjs';
 
-const PROJECT_ROOT = process.cwd();
-const LEADS_FILE = path.join(PROJECT_ROOT, '.agent', 'leads-db.json');
-const CONFIG_PATH = path.join(PROJECT_ROOT, '.agent', 'ig-config.json');
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PROJECT_ROOT = path.dirname(DATA_DIR);
+const CONFIG_PATH = path.join(DATA_DIR, 'ig-config.json');
+
+function getArgValue(name) {
+  const prefix = `--${name}=`;
+  const hit = process.argv.slice(2).find(a => a.startsWith(prefix));
+  return hit ? hit.slice(prefix.length) : '';
+}
+
+const CLI_CLIENT_ID = getArgValue('client-id');
+const CLI_ACCOUNT = getArgValue('account') || process.env.IG_ACCOUNT || '';
+const CLI_PROFILE_DIR = getArgValue('profile-dir');
+const CLI_SESSION_FILE = getArgValue('session-file');
+const CLI_ROUND_ID = getArgValue('round') || `rnd_${Date.now().toString(36)}`;
+const IS_ONCE = process.argv.includes('--once') || process.argv.includes('--test');
 
 function log(msg, type = 'INFO') {
   const ts = new Date().toLocaleTimeString('es-AR', { hour12: false });
@@ -25,11 +43,17 @@ const cleanUpAndExit = async (signal) => {
   try {
     if (page && typeof page.close === 'function') {
       await page.close().catch(() => {});
+      ramTelemetry.recordClosedTab(1);
     }
   } catch (e) {}
   try {
-    if (browser && typeof browser.close === 'function') {
-      await browser.close().catch(() => {});
+    if (browser) {
+      if (isPlaywriter && typeof browser.disconnect === 'function') {
+        await browser.disconnect().catch(() => {});
+      } else if (typeof browser.close === 'function') {
+        await browser.close().catch(() => {});
+      }
+      ramTelemetry.recordRecycledContext(1);
     }
   } catch (e) {}
   log("🏁 Recursos liberados. Saliendo del proceso.");
@@ -42,19 +66,8 @@ process.on('SIGTERM', () => cleanUpAndExit('SIGTERM'));
 async function run() {
   log("🕵️‍♂️ Iniciando escaneo de respuestas en bandeja de entrada...");
 
-  if (!fs.existsSync(LEADS_FILE)) {
-    log("❌ Archivo de leads no encontrado.", "ERROR");
-    return;
-  }
-
-  // Leer leads de la base de datos
-  let leadsDb = { leads: [], b2b_leads: [] };
-  try {
-    leadsDb = JSON.parse(fs.readFileSync(LEADS_FILE, 'utf-8'));
-  } catch (e) {
-    log(`❌ Error leyendo base de datos de leads: ${e.message}`, "ERROR");
-    return;
-  }
+  // Leer leads de la base de datos (con caché debounced)
+  const leadsDb = readLeadsDB();
 
   // Cargar lista de DMs ya procesados para no responder dos veces
   const PROCESSED_PATH = path.join(PROJECT_ROOT, '.agent', 'processed_interactions.json');
@@ -69,7 +82,7 @@ async function run() {
   const watchedUsers = new Set();
   const allLeads = [...(leadsDb.leads || []), ...(leadsDb.b2b_leads || [])];
   allLeads.forEach(l => {
-    if (l.status === 'DM Enviado' || l.pipeline_stage === 'DM Enviado') {
+    if (l.status === 'DM Enviado' || l.pipeline_stage === 'DM Enviado' || l.pipeline_stage === 'Contactado') {
       watchedUsers.add(l.username.replace('@', '').toLowerCase().trim());
     }
   });
@@ -100,16 +113,19 @@ async function run() {
     log("✅ Conectado a Playwriter.");
     context = browser.contexts()[0];
 
-    // Cerrar proactivamente pestañas anteriores de Instagram para no saturar el sistema
+    // Cerrar proactivamente pestañas anteriores inactivas para no saturar RAM
     try {
       const pages = context.pages();
+      let closedCount = 0;
       for (const p of pages) {
         const url = p.url();
         if (url.includes('instagram.com') || url === 'about:blank' || url === '') {
           log(`🧹 Cerrando pestaña previa inactiva de Instagram: ${url}`);
           await p.close().catch(() => {});
+          closedCount++;
         }
       }
+      if (closedCount > 0) ramTelemetry.recordClosedTab(closedCount);
     } catch (err) {
       log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
     }
@@ -119,7 +135,14 @@ async function run() {
     log(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium...`, "WARN");
     browser = await localChromium.launch({
       headless: true,
-      args: ['--no-sandbox', '--disable-setuid-sandbox']
+      args: [
+        '--no-sandbox',
+        '--disable-setuid-sandbox',
+        '--disable-dev-shm-usage',
+        '--disable-gpu',
+        '--no-zygote',
+        '--single-process'
+      ]
     });
     context = await browser.newContext({
       storageState: AUTH_FILE,
@@ -130,6 +153,24 @@ async function run() {
       locale: "es-AR"
     });
     page = await context.newPage();
+  }
+
+  // 2. Optimización de Memoria RAM: Bloqueo de rutas pesadas en DMs (Imágenes, Fonts, Trackers)
+  try {
+    await page.route('**/*', (route) => {
+      const type = route.request().resourceType();
+      const url = route.request().url().toLowerCase();
+      if (['image', 'media', 'font'].includes(type) || 
+          url.includes('google-analytics') || 
+          url.includes('doubleclick') || 
+          url.includes('facebook.net/en_us/fbevents.js')) {
+        ramTelemetry.recordBlockedRoute(1);
+        return route.abort();
+      }
+      return route.continue();
+    });
+  } catch (routeErr) {
+    log(`⚠️ No se pudo inicializar route blocking: ${routeErr.message}`, "WARN");
   }
 
   try {
@@ -147,23 +188,17 @@ async function run() {
 
     // Escanear la lista de chats cargados en el inbox
     log("🔍 Escaneando la lista de conversaciones...");
-    
-    // Esperar a que la lista de chats cargue
     await page.waitForTimeout(600);
     
-    // Extraer TODOS los chats del inbox — estrategia múltiple para compatibilidad con el DOM variable de IG
+    // Extraer chats del inbox con múltiples selectores resilientes
     const chatData = await page.evaluate(() => {
       const results = [];
-      
-      // Estrategia 1: Links directos a conversaciones individuales
       let links = [...document.querySelectorAll('a[href*="/direct/t/"]')];
       
-      // Estrategia 2: Si no hay links, buscar en todos los elementos con href /direct/
       if (links.length === 0) {
         links = [...document.querySelectorAll('[href*="/direct/"]')].filter(el => el.href?.match(/\/direct\/t\/\d+/));
       }
       
-      // Estrategia 3: Buscar por rol de listitem (layout desktop)
       if (links.length === 0) {
         const listitems = [...document.querySelectorAll('[role="listitem"]')];
         for (const item of listitems) {
@@ -172,21 +207,17 @@ async function run() {
         }
       }
       
-      // Estrategia 4: Fallback — cualquier div/li que tenga texto parecido a un chat
       if (links.length === 0) {
-        // Intentar encontrar la lista de chats buscando contenedores con tiempo relativo
         const allDivs = [...document.querySelectorAll('div[style], li, section > div > div > div')];
         for (const d of allDivs) {
           const text = (d.innerText || '').trim();
           if (text.includes('min') || text.includes('hora') || text.includes('día') || text.includes('año')) {
-            // Probablemente es un ítem de chat
             const a = d.closest('a') || d.querySelector('a');
             if (a && a.href?.includes('/direct/')) links.push(a);
           }
         }
       }
       
-      // Desduplicar por href
       const seenHrefs = new Set();
       for (const el of links.slice(0, 25)) {
         try {
@@ -195,40 +226,32 @@ async function run() {
           seenHrefs.add(href);
           
           const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
-          
-          // Buscar en el padre del link para capturar todo el ítem del chat
           const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el.parentElement || el;
           
-          // Intentar extraer el nombre real del usuario desde spans específicos
-          // En IG el nombre suele estar en el PRIMER span con texto significativo
           let username = '';
           const spans = [...(container.querySelectorAll('span') || [])];
           for (const span of spans) {
             const t = (span.textContent || '').trim();
-            // El nombre de usuario no tiene espacios (o es poco probable), es corto y no contiene "·" ni tiempos
             if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !t.match(/\d+\s*(min|hora|día|año|seg|h\b)/i) && !t.match(/^(Tú|you|enviaste|sent|te|le):/i)) {
               username = t;
               break;
             }
           }
           
-          // Fallback: primer línea del texto completo excluyendo tiempos y previews
           if (!username) {
             const allText = (container.innerText || container.textContent || '').trim();
             const lines = allText.split('\n').map(s => s.trim()).filter(s => s.length > 1 && !s.match(/^\d+\s*(min|hora|día|año|seg)/i));
             username = lines[0] || '';
           }
           
-          // Detectar si hay mensaje no leído
           const hasUnreadStyle = container.querySelector('[style*="font-weight: 600"], [style*="font-weight:600"]') !== null;
-          const hasUnread = hasUnreadStyle;
           
           if (username && (threadId || href.includes('/direct/'))) {
             results.push({ 
               username: username.replace('@','').toLowerCase().trim(), 
               threadId, 
               href, 
-              hasUnread,
+              hasUnread: hasUnreadStyle,
               preview: ''
             });
           }
@@ -238,10 +261,8 @@ async function run() {
       return results;
     });
 
-    
     log(`🗣️ Encontradas ${chatData.length} conversaciones activas en pantalla.`);
     if (chatData.length === 0) {
-      // Tomar screenshot para diagnóstico
       try { await page.screenshot({ path: path.join(PROJECT_ROOT, '.agent', 'dm-inbox-debug.png') }); } catch {}
       log('⚠️ No se encontraron conversaciones. Screenshot guardado en .agent/dm-inbox-debug.png', 'WARN');
     }
@@ -253,13 +274,10 @@ async function run() {
         const chatUser = chatInfo.username;
         if (!chatUser) continue;
         
-        // Verificar si ya procesamos este chat recientemente (evitar responder dos veces)
         const processedKey = `dm_reply_${chatUser}`;
         const lastProcessed = processedDMs[processedKey];
         const hoursSinceProcessed = lastProcessed ? (Date.now() - new Date(lastProcessed).getTime()) / 3600000 : 999;
         
-        // Solo procesar si no lo hemos contestado en las últimas 4 horas
-        // Los usuarios de watchedUsers siempre se procesan; los nuevos también
         if (hoursSinceProcessed < 4) {
           log(`⏩ @${chatUser} ya fue respondido hace ${hoursSinceProcessed.toFixed(1)}h. Saltando.`);
           continue;
@@ -268,16 +286,11 @@ async function run() {
         const isWatched = watchedUsers.has(chatUser);
         const isUnread = chatInfo.hasUnread;
         
-        // Responder si: es un usuario vigilado (DM enviado por nosotros) O si hay mensaje no leído
         if (!isWatched && !isUnread) continue;
         
         log(`${isWatched ? '🎯' : '📩'} ${isWatched ? 'Match vigilado' : 'Nuevo DM no leído'}: @${chatUser}`);
-
-        // Abrir el chat
         log(`💬 Abriendo chat de @${chatUser}...`);
         
-        // Navegar al thread si tenemos el ID, si no, hacer click en el elemento
-        // Navegar al chat usando el ID o la URL completa (más confiable que buscar por texto)
         if (chatInfo.threadId) {
           await page.goto(`https://www.instagram.com/direct/t/${chatInfo.threadId}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
         } else if (chatInfo.href) {
@@ -288,7 +301,6 @@ async function run() {
           continue;
         }
         await page.waitForTimeout(800);
-
 
         // Extraer info de último mensaje
         const lastMsgData = await page.evaluate(() => {
@@ -314,28 +326,71 @@ async function run() {
           return { isThem, text };
         });
 
-
         // Responder si el último mensaje es de ellos (nos escribieron)
         if (lastMsgData.isThem && lastMsgData.text) {
           log(`🎉 ¡Confirmado! @${chatUser} escribió: "${lastMsgData.text}"`);
           repliesDetected++;
 
-          // Consultar respuesta a la IA local
-          log(`🤖 Generando respuesta IA en español rioplatense...`);
-          let replyText = "¡Hola! Qué bueno que te interese TradeShare. Contame, ¿hacés trading hace mucho? 🚀";
+          // 🎯 EJECUCIÓN DEL MOTOR DE LEAD SCORING INTELIGENTE (Zero-Token Heuristic)
+          let targetLead = (leadsDb.b2b_leads || []).find(l => l.username.toLowerCase().replace('@', '') === chatUser);
+          if (!targetLead) {
+            targetLead = (leadsDb.leads || []).find(l => l.username.toLowerCase().replace('@', '') === chatUser);
+          }
+          if (!targetLead) {
+            targetLead = {
+              id: `lead_${Date.now()}`,
+              username: `@${chatUser}`,
+              platform: "Instagram",
+              source: "DM Inbox Inbound",
+              status: "Respondió",
+              messages_sent: [],
+              createdAt: new Date().toISOString()
+            };
+            leadsDb.leads.push(targetLead);
+          }
+
+          // 🎯 PROCESAMIENTO DEL EMBUDO CONVERSACIONAL EN 4 PASOS
+          const currentFunnelStep = Number(targetLead.funnel_step || 1);
+          let nextFunnelStep = 2;
+          if (currentFunnelStep === 1) nextFunnelStep = 2;
+          else if (currentFunnelStep === 2) nextFunnelStep = 3;
+          else nextFunnelStep = 4;
+
+          log(`🔄 [Funnel Flow] Lead @${chatUser} en Paso ${currentFunnelStep} -> Avanzando a Paso ${nextFunnelStep}`);
+
+          // Importación y renderizado dinámico desde outreach-templates.mjs
+          const { getFunnelTemplate, renderTemplate, normalizeTopicKey } = await import('./outreach-templates.mjs');
+          const topicKey = normalizeTopicKey(targetLead.detectedCategory || lastMsgData.text || 'general');
+          const templateObj = getFunnelTemplate(nextFunnelStep, topicKey);
+          
+          let replyText = renderTemplate(templateObj.text, {
+            name: targetLead.username.replace('@', ''),
+            username: targetLead.username.replace('@', ''),
+            topic: topicKey,
+            category: scoring.category
+          });
+
+          // Si el servidor local de IA responde rápido, refinar contextualmente
           try {
-            const prompt = `El cliente @${chatUser} nos envió el siguiente mensaje en Instagram: "${lastMsgData.text}". Gerá una respuesta súper corta (máximo 1-2 oraciones), amigable, en español de Argentina (usando vos/sos). El objetivo es responder amablemente y mantener la conversación de ventas de TradeShare de forma cercana.`;
+            const prompt = `Actuá como trader experimentado de TradeShare. El prospecto @${chatUser} (Perfil: ${scoring.category}, Paso del embudo: ${nextFunnelStep}/4) nos escribió en Instagram DM: "${lastMsgData.text}". Ángulo: ${scoring.suggestedResponseAngle}. Mensaje base: "${replyText}". Generá una respuesta ultra corta (máximo 1-2 oraciones), empática, en español rioplatense (usando vos/sos). Mantén el objetivo del paso ${nextFunnelStep} (Paso 2=preguntar par/operativa, Paso 3=mencionar TradeShare y bitácora, Paso 4=invitación suave a trade-share.com sin presión).`;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 2000);
             const aiRes = await fetch('http://localhost:5680/api/ai/chat', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ message: prompt })
-            });
-            if (aiRes.ok) {
+              body: JSON.stringify({ message: prompt }),
+              signal: controller.signal
+            }).catch(() => null);
+            clearTimeout(timeoutId);
+
+            if (aiRes && aiRes.ok) {
               const aiData = await aiRes.json();
-              if (aiData.success && aiData.reply) replyText = aiData.reply;
+              if (aiData.success && aiData.reply && aiData.reply.trim().length > 15) {
+                replyText = aiData.reply.trim().replace(/^["']|["']$/g, '');
+              }
             }
           } catch (aiErr) {
-            log(`⚠️ Error generando respuesta con IA: ${aiErr.message}. Usando plantilla fallback.`, 'WARN');
+            log(`⚠️ IA no disponible (${aiErr.message}). Usando plantilla dinámica optimizada.`, 'INFO');
           }
 
           // Escribir y enviar respuesta
@@ -371,32 +426,26 @@ async function run() {
             if (sent) {
               log(`🚀 Respuesta enviada exitosamente a @${chatUser}.`);
               
-              // Guardar en processedDMs para no responder de nuevo en las próximas 4 horas
+              // Guardar en processedDMs
               processedDMs[`dm_reply_${chatUser}`] = new Date().toISOString();
               try { fs.writeFileSync(PROCESSED_PATH, JSON.stringify(processedDMs, null, 2)); } catch {}
               
-              // Actualizar estado del lead en la base de datos local
-              let updated = false;
-              if (leadsDb.b2b_leads) {
-                const leadObj = leadsDb.b2b_leads.find(l => l.username.toLowerCase().replace('@', '') === chatUser);
-                if (leadObj) {
-                  leadObj.status = "Respondió";
-                  leadObj.pipeline_stage = "Respondió";
-                  if (!leadObj.messages_sent) leadObj.messages_sent = [];
-                  leadObj.messages_sent.push({ message: replyText, sentAt: new Date().toISOString(), isAi: true });
-                  leadObj.notes = (leadObj.notes || "") + `\n🟢 Respuesta: "${lastMsgData.text}"\n🤖 IA: "${replyText.substring(0, 45)}..."`, leadObj.updatedAt = new Date().toISOString();
-                  updated = true;
-                }
-              }
-              if (!updated && leadsDb.leads) {
-                const leadObj = leadsDb.leads.find(l => l.username.toLowerCase().replace('@', '') === chatUser);
-                if (leadObj) {
-                  leadObj.status = "Respondió";
-                  if (!leadObj.messages_sent) leadObj.messages_sent = [];
-                  leadObj.messages_sent.push({ message: replyText, sentAt: new Date().toISOString(), isAi: true });
-                  leadObj.notes = (leadObj.notes || "") + `\n🟢 Respuesta: "${lastMsgData.text}"\n🤖 IA: "${replyText.substring(0, 45)}..."`, leadObj.updatedAt = new Date().toISOString();
-                }
-              }
+              // Actualizar estado del lead con el avance del embudo
+              targetLead.status = nextFunnelStep === 4 ? "Invitado" : "En Conversación";
+              targetLead.funnel_step = nextFunnelStep;
+              targetLead.pipeline_stage = nextFunnelStep === 4 ? "Paso 4: Invitación Enviada" : (nextFunnelStep === 3 ? "Paso 3: Pregunta TradeShare" : "Paso 2: DM Inicial Enviado");
+              if (!Array.isArray(targetLead.messages_sent)) targetLead.messages_sent = [];
+              targetLead.messages_sent.push({ 
+                step: nextFunnelStep, 
+                message: replyText, 
+                sentAt: new Date().toISOString(), 
+                isAi: true 
+              });
+              targetLead.notes = (targetLead.notes || "") + `\n🟢 Mensaje recibido: "${lastMsgData.text}"\n🤖 [Paso ${nextFunnelStep}] Respuesta enviada: "${replyText.substring(0, 50)}..."`;
+              targetLead.updatedAt = new Date().toISOString();
+
+              // Guardado debounced en CRM
+              saveLeadsDB(leadsDb);
             }
           } else {
             log(`⚠️ No se encontró la caja de mensaje en el chat de @${chatUser}.`);
@@ -414,8 +463,8 @@ async function run() {
     }
 
     if (repliesDetected > 0) {
-      fs.writeFileSync(LEADS_FILE, JSON.stringify(leadsDb, null, 2), 'utf-8');
-      log(`💾 Base de datos de leads guardada. ${repliesDetected} respuestas procesadas.`);
+      saveLeadsDB(leadsDb);
+      log(`💾 Base de datos de leads guardada (debounced). ${repliesDetected} respuestas procesadas.`);
     } else {
       log("✅ Escaneo completado. No se detectaron nuevas respuestas.");
     }
@@ -423,15 +472,215 @@ async function run() {
   } catch (err) {
     log(`❌ Error crítico en ejecución del monitor: ${err.message}`, "ERROR");
   } finally {
+    // 🧹 PREVENCIÓN ESTRICTA DE MEMORY LEAKS
     if (page) {
-      log("🧹 Cerrando pestaña de trabajo de Instagram...");
+      log("🧹 Cerrando pestaña de trabajo de Instagram y liberando memoria...");
       await page.close().catch(() => {});
+      page = null;
+      ramTelemetry.recordClosedTab(1);
     }
     if (browser) {
-      log("🔌 Cerrando conexión CDP...");
-      await browser.close().catch(() => {});
+      log("🔌 Desconectando / Cerrando sesión de navegador...");
+      if (isPlaywriter && typeof browser.disconnect === 'function') {
+        await browser.disconnect().catch(() => {});
+      } else if (typeof browser.close === 'function') {
+        await browser.close().catch(() => {});
+      }
+      browser = null;
+      ramTelemetry.recordRecycledContext(1);
     }
+    context = null;
+
+    // Ejecutar Garbage Collector de V8 si está disponible
+    if (global.gc) {
+      try {
+        const beforeMB = process.memoryUsage().heapUsed / 1024 / 1024;
+        global.gc();
+        const afterMB = process.memoryUsage().heapUsed / 1024 / 1024;
+        const freed = Math.max(0, beforeMB - afterMB);
+        ramTelemetry.recordGCCycle(freed);
+        log(`♻️ Garbage Collection ejecutado: ${freed.toFixed(1)}MB liberados.`);
+      } catch (gcErr) {}
+    }
+
     log("🏁 Proceso de vigilancia terminado.");
+  }
+}
+
+async function runAgencyDmRound() {
+  const db = readAgencyDB();
+  const client = db.clients.find(c => c.id === CLI_CLIENT_ID || (CLI_ACCOUNT && c.igHandle?.toLowerCase() === CLI_ACCOUNT.toLowerCase()));
+  if (!client) {
+    log(`❌ Cliente no encontrado en DB local (${CLI_CLIENT_ID || CLI_ACCOUNT}).`, 'ERROR');
+    process.exit(1);
+  }
+
+  const profileDir = CLI_PROFILE_DIR || path.join(BROWSER_PROFILES_DIR, client.id);
+  const sessionFile = CLI_SESSION_FILE || path.join(DATA_DIR, client.sessionFile || `instagram_auth_${client.igHandle}.json`);
+  if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+
+  log(`🔄 Ronda DM Agencia para @${client.igHandle} (Perfil: ${profileDir})...`);
+
+  let ctx;
+  try {
+    ctx = await localChromium.launchPersistentContext(profileDir, {
+      headless: true,
+      viewport: { width: 1280, height: 820 },
+      locale: 'es-AR',
+      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-blink-features=AutomationControlled']
+    });
+    if (fs.existsSync(sessionFile)) {
+      try {
+        const existing = await ctx.cookies('https://www.instagram.com/');
+        if (!existing.some(c => c.name === 'sessionid')) {
+          const parsed = JSON.parse(fs.readFileSync(sessionFile, 'utf8'));
+          if (Array.isArray(parsed?.cookies) && parsed.cookies.length > 0) await ctx.addCookies(parsed.cookies);
+        }
+      } catch {}
+    }
+
+    const pg = ctx.pages()[0] || await ctx.newPage();
+    await pg.goto('https://www.instagram.com/direct/inbox/', { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await pg.waitForTimeout(2200);
+
+    if (/accounts\/(login|challenge|checkpoint)/i.test(pg.url())) {
+      log(`❌ Sesión no iniciada para @${client.igHandle}. Abrí "🌐 Perfil IG" e iniciá sesión primero.`, 'ERROR');
+      process.exitCode = 1;
+      return;
+    }
+
+    const dismissSelectors = ['button:has-text("Ahora no")', 'button:has-text("Not Now")', 'button:has-text("Cancelar")'];
+    for (const sel of dismissSelectors) {
+      try {
+        const b = pg.locator(sel).first();
+        if (await b.count() > 0 && await b.isVisible()) await b.click({ timeout: 1200 }).catch(() => {});
+      } catch {}
+    }
+
+    await pg.waitForTimeout(1200);
+    const chats = await pg.evaluate(() => {
+      const results = [];
+      const seen = new Set();
+      const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
+      for (const el of anchors.slice(0, 15)) {
+        const href = el.getAttribute('href') || '';
+        const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
+        if (!href || seen.has(href)) continue;
+        seen.add(href);
+        const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
+        let username = '';
+        for (const sp of container.querySelectorAll('span')) {
+          const t = (sp.textContent || '').trim();
+          if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
+            username = t.replace(/^@/, '').trim();
+            break;
+          }
+        }
+        if (username) results.push({ username, threadId, href });
+      }
+      return results;
+    });
+
+    log(`🗣️ ${chats.length} conversaciones detectadas en bandeja de @${client.igHandle}.`);
+
+    const freshDb = readAgencyDB();
+    const target = freshDb.clients.find(c => c.id === client.id);
+    target.dms = Array.isArray(target.dms) ? target.dms : [];
+    target.metrics = target.metrics || {};
+    target.igConnected = true;
+    if (target.status === 'pending_setup') target.status = 'active';
+
+    let newInbound = 0;
+    let sentReplies = 0;
+    const queuedByUser = new Map();
+    for (const dm of target.dms) {
+      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply) {
+        queuedByUser.set(String(dm.username || '').toLowerCase().replace(/^@/, ''), dm);
+      }
+    }
+
+    for (const chat of chats.slice(0, 12)) {
+      try {
+        const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
+        await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        await pg.waitForTimeout(1400);
+
+        const lastMsg = await pg.evaluate(() => {
+          const rows = [...document.querySelectorAll('div[role="row"], div[style*="justify-content"]')];
+          if (!rows.length) return { isThem: false, text: '' };
+          const last = rows[rows.length - 1];
+          const st = window.getComputedStyle(last);
+          const justify = st.justifyContent || st.alignItems || '';
+          const isThem = !justify.includes('flex-end') && !justify.includes('end') && !justify.includes('right');
+          let text = '';
+          for (const node of last.querySelectorAll('span, div[dir="auto"]')) {
+            const t = (node.textContent || '').trim();
+            if (t && t.length > text.length) text = t;
+          }
+          if (!text) text = (last.innerText || '').trim();
+          return { isThem, text };
+        });
+
+        const unameLower = chat.username.toLowerCase().replace(/^@/, '');
+        if (lastMsg.isThem && lastMsg.text) {
+          const already = target.dms.some(d => d.direction === 'received' && d.username?.toLowerCase() === unameLower && d.message === lastMsg.text);
+          if (!already) {
+            const draft = generateAiDmReply(target, lastMsg.text, chat.username);
+            target.dms.unshift({
+              id: `dm_${Date.now().toString(36)}_${newInbound}`,
+              direction: 'received',
+              username: chat.username,
+              message: lastMsg.text.slice(0, 800),
+              aiSuggestedReply: draft,
+              timestamp: new Date().toISOString(),
+              status: 'ai_drafted',
+              roundId: CLI_ROUND_ID
+            });
+            target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
+            newInbound++;
+            log(`📩 Nuevo DM entrante de @${chat.username}: "${lastMsg.text.slice(0, 60)}"`);
+          }
+        }
+
+        const queued = queuedByUser.get(unameLower);
+        if (queued) {
+          const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
+          if (await input.count() > 0 && await input.isVisible()) {
+            await input.click({ force: true });
+            await input.fill(queued.aiSuggestedReply);
+            await pg.waitForTimeout(300);
+            const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
+            if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
+            else await pg.keyboard.press('Enter');
+            await pg.waitForTimeout(800);
+            queued.status = 'replied';
+            queued.replyText = queued.aiSuggestedReply;
+            queued.repliedAt = new Date().toISOString();
+            queued.roundId = CLI_ROUND_ID;
+            target.dms.unshift({
+              id: `dm_${Date.now().toString(36)}_s_${sentReplies}`,
+              direction: 'sent',
+              username: queued.username,
+              message: queued.aiSuggestedReply,
+              timestamp: new Date().toISOString(),
+              status: 'sent',
+              roundId: CLI_ROUND_ID
+            });
+            target.metrics.dmsSent = (target.metrics.dmsSent || 0) + 1;
+            sentReplies++;
+            queuedByUser.delete(unameLower);
+            log(`🚀 Respuesta en cola enviada a @${queued.username}.`);
+          }
+        }
+      } catch (err) {
+        log(`⚠️ Error leyendo chat @${chat.username}: ${err.message}`, 'WARN');
+      }
+    }
+
+    saveAgencyDB(freshDb);
+    log(`✅ Ronda DM ${CLI_ROUND_ID} completada: ${newInbound} nuevos DMs entrantes, ${sentReplies} respuestas enviadas.`);
+  } finally {
+    if (ctx) await ctx.close().catch(() => {});
   }
 }
 
@@ -439,8 +688,13 @@ async function run() {
 const isTestMode = process.argv.includes('--test');
 
 async function main() {
-  if (isTestMode) {
-    log("🧪 MODO TEST: Ejecutando un escaneo de prueba inmediatamente...");
+  if (CLI_CLIENT_ID || CLI_PROFILE_DIR) {
+    await runAgencyDmRound();
+    process.exit(process.exitCode || 0);
+  }
+
+  if (isTestMode || IS_ONCE) {
+    log("🧪 MODO TEST/ONCE: Ejecutando un escaneo inmediatamente...");
     await run();
     process.exit(0);
   }
