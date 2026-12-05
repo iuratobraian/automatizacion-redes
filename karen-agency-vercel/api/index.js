@@ -1079,6 +1079,37 @@ app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
   });
 });
 
+app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+  let finalUrl = url || '';
+  if (base64Data) {
+    const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg');
+    if (!cloud?.url) return res.status(502).json({ success: false, error: 'No se pudo subir a Cloudinary.' });
+    finalUrl = cloud.url;
+  }
+  if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
+
+  const uploadItem = {
+    id: generateId('up'),
+    filename: filename || 'material_estudio.jpg',
+    url: finalUrl,
+    provider: 'cloudinary',
+    type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
+    processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
+    notes: String(notes || '').slice(0, 500),
+    status: 'pending',
+    uploadedAt: new Date().toISOString()
+  };
+  client.uploads = client.uploads || [];
+  client.uploads.unshift(uploadItem);
+  await saveDB(db);
+  res.json({ success: true, upload: uploadItem });
+});
+
 app.post('/api/agency/admin/notifications/read', async (req, res) => {
   const db = await readDB();
   const { id } = req.body || {};

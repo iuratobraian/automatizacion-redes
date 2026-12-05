@@ -709,36 +709,58 @@ async function publishFeed(sessionPath, headless) {
     console.log('📋 Buscando opción "Publicación"...');
     let modalOpened = false;
     for (let attempt = 0; attempt < 3; attempt++) {
-      // Estrategia JS: encontrar el elemento "Publicación" y hacer click nativo
-      const clicked = await page.evaluate(() => {
-        // Buscar en spans y divs
-        const allEls = [...document.querySelectorAll('span, div[role="button"], a')];
-        for (const el of allEls) {
-          const text = (el.textContent || '').trim();
-          if (text === 'Publicación' || text === 'Post') {
-            // Click en el elemento más cercano que sea interactivo
-            const clickTarget = el.closest('a, div[role="button"], button') || el;
-            clickTarget.click();
-            return true;
-          }
-        }
-        return false;
-      });
-      if (clicked) console.log(`  ✅ "Publicación" clickeado via JS (intento ${attempt + 1}).`);
-      await page.waitForTimeout(4000);
-
-      // Verificar si el modal de subida apareció (tiene input[type=file])
-      const fileInput = page.locator('input[type="file"]');
-      if (await fileInput.count() > 0) {
+      // A veces "Crear" abre directamente el modal de subida sin submenú
+      if (await page.locator('input[type="file"]').count() > 0) {
         modalOpened = true;
         break;
       }
 
-      // Verificar si hay un dialog/modal abierto (el modal de crear tiene role="dialog")
+      // Intentar click via Playwright locators en "Publicación" / "Post"
+      let clicked = false;
+      for (const postSel of [
+        '[role="menuitem"]:has-text("Publicación")',
+        '[role="menuitem"]:has-text("Post")',
+        'a:has-text("Publicación")',
+        'div[role="button"]:has-text("Publicación")',
+        'span:text-is("Publicación")',
+        'span:text-is("Post")'
+      ]) {
+        try {
+          const opt = page.locator(postSel).first();
+          if (await opt.count() > 0 && await opt.isVisible()) {
+            await opt.click({ force: true, timeout: 2500 });
+            clicked = true;
+            break;
+          }
+        } catch {}
+      }
+
+      // Fallback JS evaluate
+      if (!clicked) {
+        clicked = await page.evaluate(() => {
+          const allEls = [...document.querySelectorAll('span, div[role="button"], a, [role="menuitem"]')];
+          for (const el of allEls) {
+            const text = (el.textContent || '').trim();
+            if (text === 'Publicación' || text === 'Post') {
+              const clickTarget = el.closest('a, div[role="button"], button, [role="menuitem"]') || el;
+              clickTarget.click();
+              return true;
+            }
+          }
+          return false;
+        });
+      }
+      if (clicked) console.log(`  ✅ "Publicación" clickeado (intento ${attempt + 1}).`);
+      await page.waitForTimeout(3000);
+
+      if (await page.locator('input[type="file"]').count() > 0) {
+        modalOpened = true;
+        break;
+      }
+
       const hasDialog = await page.locator('[role="dialog"]').count();
       if (hasDialog > 0) {
         console.log(`  ✅ Dialog detectado, buscando input file dentro...`);
-        // El input puede estar oculto — inyectar uno si no existe
         const fileCount = await page.locator('[role="dialog"] input[type="file"]').count();
         if (fileCount > 0) {
           modalOpened = true;
@@ -746,15 +768,15 @@ async function publishFeed(sessionPath, headless) {
         }
       }
 
-      // Si no apareció, volver a clickear Crear
       console.log(`  ⚠️ Modal no detectado. Reintentando Crear + Publicación (${attempt + 2}/3)...`);
       for (const sel of [
         'svg[aria-label="Nueva publicación"]', 'svg[aria-label="New post"]',
         'svg[aria-label="Crear"]', 'svg[aria-label="Create"]',
+        'a:has-text("Crear")', 'span:text-is("Crear")'
       ]) {
         try {
           const el = page.locator(sel).first();
-          if (await el.count() > 0) { await el.click(); break; }
+          if (await el.count() > 0 && await el.isVisible()) { await el.click({ force: true }); break; }
         } catch {}
       }
       await page.waitForTimeout(2500);

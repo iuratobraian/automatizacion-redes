@@ -1147,5 +1147,50 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
   };
 }
 
+export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'feed', brief = '', imageUrl = '' }) {
+  const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
+  const biz = client?.businessName || 'nuestra marca';
+  const niche = client?.niche || 'servicios';
+  const tone = client?.brandTone || 'estratégico, elegante y cercano';
+  const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+  const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY):\s*/i, '').trim();
+
+  if (geminiKey) {
+    try {
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} No menciones nombres de archivos. Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"copy persuasivo listo para Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`;
+      const parts = [{ text: promptText }];
+      if (imageUrl) {
+        const img = await resolveImageToBase64(imageUrl).catch(() => null);
+        if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
+      }
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { temperature: 0.7, maxOutputTokens: 550, responseMimeType: 'application/json' }
+        })
+      });
+      const data = await resp.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (rawText) {
+        const parsed = JSON.parse(rawText);
+        if (parsed?.caption) {
+          return {
+            auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
+            title: parsed.title || `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+            hook: parsed.hook || '',
+            ctaDm: parsed.ctaDm || '',
+            caption: parsed.caption
+          };
+        }
+      }
+    } catch (e) {
+      console.warn('[AURORA-GEN] Fallback:', e.message);
+    }
+  }
+  return null;
+}
+
 
 

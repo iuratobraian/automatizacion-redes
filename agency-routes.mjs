@@ -28,7 +28,8 @@ import {
   runTrainedMarketingAgent,
   DEFAULT_PORTAL_MUSIC,
   extractYoutubeVideoId,
-  uploadBase64ToCloudinary
+  uploadBase64ToCloudinary,
+  generateCopyAndCtaWithAI
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -1094,7 +1095,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { topic, format = 'reel', brief = '' } = req.body || {};
+      const { topic, format = 'reel', brief = '', imageUrl = '' } = req.body || {};
+      const aiResult = await generateCopyAndCtaWithAI({ client, topic, format, brief, imageUrl });
+      if (aiResult) {
+        return res.json({ success: true, ...aiResult });
+      }
+
       const targetTopic = String(topic || client.niche || client.businessName).replace(/^(REEL|FEED|STORY):\s*/i, '');
       const L = client.language === 'pt' ? 'pt' : client.language === 'en' ? 'en' : 'es';
       const HOOKS = {
@@ -1147,6 +1153,44 @@ export function mountAgencyRoutes(app, orchestrator) {
         beatSheet,
         hooksSuite: hooks
       });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+      let finalUrl = url || '';
+      if (base64Data) {
+        const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg').catch(() => null);
+        if (cloud?.url) {
+          finalUrl = cloud.url;
+        } else {
+          const saved = saveClientUploadFile({ clientId: client.id, filename: filename || 'asset.jpg', base64Data });
+          finalUrl = saved.url;
+        }
+      }
+      if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
+
+      const uploadItem = {
+        id: `up_${Date.now().toString(36)}`,
+        filename: filename || 'material_estudio.jpg',
+        url: finalUrl,
+        type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
+        processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
+        notes: String(notes || '').slice(0, 500),
+        status: 'pending',
+        uploadedAt: new Date().toISOString()
+      };
+      client.uploads = client.uploads || [];
+      client.uploads.unshift(uploadItem);
+      saveAgencyDB(db);
+      res.json({ success: true, upload: uploadItem });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }

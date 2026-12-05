@@ -172,14 +172,24 @@
           </div>
         </div>
 
-        <div class="kpis-row">
+        <div class="kpis-row" style="grid-template-columns:repeat(3,minmax(0,1fr));">
           <div class="kpi-mini"><span>Seguidores</span><strong id="kFollowers" class="tabular">0</strong></div>
-          <div class="kpi-mini"><span>Alcance Mes</span><strong id="kReach" class="tabular">0</strong></div>
-          <div class="kpi-mini"><span>Engagement</span><strong id="kEng" class="tabular">0%</strong></div>
           <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
           <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
         </div>
       </div>
+
+      <!-- BLOQUE EXPANDIBLE: ASESOR DE CRECIMIENTO & ESCANEO DE PERFIL -->
+      <section id="advisorBlock" class="glass-card gold-accent hidden" style="padding:18px 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <strong style="font-size:14.5px;">🧠 Asesor de Crecimiento &amp; Escaneo de Perfil</strong>
+          <div style="display:flex; gap:8px;">
+            <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Ahora</button>
+            <button type="button" id="closeAdvisorBlockBtn" class="btn btn-outline btn-sm">Cerrar</button>
+          </div>
+        </div>
+        <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:10px;"></div>
+      </section>
 
       <!-- GRID UNIFICADO EN LA MISMA PANTALLA -->
       <div class="admin-workspace-grid">
@@ -207,7 +217,11 @@
               </select>
               <input type="text" id="postTitle" placeholder="Título / Tema" />
             </div>
-            <input type="text" id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
+            <div style="display:flex; gap:8px; align-items:center;">
+              <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1;" />
+              <input type="file" id="composerFileInput" accept="image/*,video/*" class="hidden" />
+              <button type="button" id="pickComposerMediaBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📁 Elegir de PC</button>
+            </div>
             <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
             <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
             <div style="display:flex; gap:8px;">
@@ -253,7 +267,6 @@
                 <div class="ig-counters">
                   <div><b id="adminMockPostsCount">0</b>Posts</div>
                   <div><b id="adminMockFollowers">0</b>Seguidores</div>
-                  <div><b id="adminMockEng">0%</b>Eng.</div>
                 </div>
               </div>
               <div class="ig-bio-block">
@@ -327,25 +340,19 @@
     </div>
   </footer>
 
-  <!-- POPUP MONITOR DE BOTS EN VIVO (SE ABRE Y CIERRA AUTOMÁTICAMENTE) -->
-  <dialog id="botMonitorDialog" class="premium-dialog" style="max-width:640px; width:calc(100% - 32px);">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <strong style="font-size:14px;">🖥️ Monitor de Bots en Vivo</strong>
-      <span id="activeBotsBadge" class="badge">0 activos</span>
+  <!-- POPUP FLOTANTE CHICO MONITOR DE BOTS EN VIVO -->
+  <div id="botMonitorDialog" class="bot-float-popup hidden" role="status" aria-live="polite">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+      <strong style="font-size:13px;">🖥️ Monitor de Bots en Vivo</strong>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <span id="activeBotsBadge" class="badge">0 activos</span>
+        <button type="button" id="closeBotMonitorBtn" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">✕</button>
+      </div>
     </div>
-    <div id="botTerminal" class="terminal-log" style="max-height:240px;">Esperando ejecución de bots...</div>
-    <button type="button" onclick="document.getElementById('botMonitorDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
-  </dialog>
+    <div id="botTerminal" class="terminal-log" style="max-height:170px; font-size:11px;">Esperando ejecución de bots...</div>
+  </div>
 
   <!-- MODALES -->
-  <dialog id="advisorDialog" class="premium-dialog" style="max-width:700px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h2 class="font-serif" style="margin:0;">🧠 Asesor de Crecimiento &amp; Escaneo de Perfil</h2>
-      <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Ahora</button>
-    </div>
-    <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:10px;"></div>
-    <button type="button" onclick="document.getElementById('advisorDialog').close()" class="btn btn-outline btn-sm" style="margin-top:14px;">Cerrar</button>
-  </dialog>
 
   <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px;">
     <h2 class="font-serif" style="margin:0 0 12px;">⚙️ Redes Sociales &amp; Contrato del Cliente</h2>
@@ -579,7 +586,16 @@
       }
       const base = forceBridge ? bridge() : (bridgeOnline ? bridge() : '');
       const resp = await fetch(`${base}${path}`, { ...opts, headers });
-      const data = await resp.json();
+      const rawText = await resp.text();
+      let data = null;
+      try {
+        data = JSON.parse(rawText);
+      } catch {
+        if (rawText.trim().startsWith('<')) {
+          throw new Error(`El servidor (${base || 'nube'}) devolvió HTML en ${path} (${resp.status}). Si usás el puente local, reinicialo para cargar los últimos cambios.`);
+        }
+        throw new Error(`Respuesta inválida del servidor (${resp.status})`);
+      }
       if (resp.status === 401) {
         localStorage.removeItem('karen_admin_token');
         showAuthGate();
@@ -786,8 +802,6 @@
       const incoming = (c.dms || []).filter(d => d.direction === 'received');
       const unreadCount = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied').length;
       $('kFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
-      $('kReach').textContent = (c.metrics?.reachMonthly || 0).toLocaleString('es-AR');
-      $('kEng').textContent = `${c.metrics?.engagementRate || 0}%`;
       $('kPubs').textContent = c.metrics?.postsPublished || 0;
       $('kUnreadDms').textContent = unreadCount;
 
@@ -806,31 +820,29 @@
         </div>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin mensajes recibidos.</div>';
 
       const uploads = c.uploads || [];
-      // Limpiar selección de IDs que ya no existen en el cliente actual
       const validIds = new Set(uploads.map(u => u.id));
       for (const id of [...selectedUploadIds]) {
         if (!validIds.has(id)) selectedUploadIds.delete(id);
       }
 
-      // Carrusel unificado con selección múltiple + control de reutilización
+      // Carrusel unificado con selección múltiple + control de reutilización (sin nombre de archivo)
       $('reusableCarouselBox').innerHTML = uploads.length ? uploads.map(u => {
         const isSelected = selectedUploadIds.has(u.id);
         const isAsIs = u.processingMode === 'as_is';
         const thumb = u.type === 'video'
           ? `<video src="${u.url}" preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
-          : `<img src="${u.url}" alt="${u.filename}" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
+          : `<img src="${u.url}" alt="Material del cliente" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
         return `
           <article class="glass-card" onclick="toggleUploadSelection('${u.id}')" style="padding:10px; display:flex; flex-direction:column; gap:7px; cursor:pointer; position:relative; ${isSelected ? 'border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); background:rgba(245,185,66,.08);' : ''}">
             <div style="position:relative;">
               ${thumb}
-              <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleUploadSelection('${u.id}')" aria-label="Seleccionar ${u.filename}" style="position:absolute; top:8px; left:8px; width:18px; height:18px; accent-color:var(--gold); cursor:pointer;" />
+              <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleUploadSelection('${u.id}')" aria-label="Seleccionar material" style="position:absolute; top:8px; left:8px; width:18px; height:18px; accent-color:var(--gold); cursor:pointer;" />
               <span class="badge ${isAsIs ? 'badge-success' : 'badge-gold'}" style="position:absolute; top:8px; right:8px; font-size:10px;">${isAsIs ? 'TAL CUAL' : 'EDITAR'}</span>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:4px;">
               <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Apto reusar' : '⛔ No reusar'}</span>
               <strong class="tabular">${u.usageCount || 0} usos</strong>
             </div>
-            <div style="font-size:11.5px; color:var(--text-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${u.filename}">${u.filename}</div>
             <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
           </article>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió archivos a su galería.</div>';
@@ -861,7 +873,6 @@
       $('adminMockNiche').textContent = c.niche || '';
       $('adminMockPostsCount').textContent = c.metrics?.postsPublished || (c.posts || []).length;
       $('adminMockFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
-      $('adminMockEng').textContent = `${c.metrics?.engagementRate || 0}%`;
       let posts = c.posts || [];
       if (adminMockTab !== 'all') posts = posts.filter(p => p.type === adminMockTab);
       const profileHref = c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '';
@@ -923,11 +934,51 @@
       const items = (c.uploads || []).filter(u => selectedUploadIds.has(u.id));
       const primary = items.find(u => u.type !== 'video') || items[0];
       if (!primary) return;
-      const combinedNotes = items.map(i => i.notes || i.filename).filter(Boolean).join(' · ');
+      const combinedNotes = items.map(i => i.notes).filter(Boolean).join(' · ');
       await analyzeUploadImage(primary.id, primary.url, combinedNotes);
     };
 
-    $('openBotMonitorBtn').onclick = () => $('botMonitorDialog').showModal();
+    $('pickComposerMediaBtn').onclick = () => $('composerFileInput').click();
+    $('composerFileInput').onchange = async (e) => {
+      const file = e.target.files?.[0];
+      const c = currentClient();
+      if (!file || !c) return;
+      const btn = $('pickComposerMediaBtn');
+      btn.disabled = true;
+      btn.textContent = 'Subiendo...';
+      try {
+        const base64Data = await new Promise((res, rej) => {
+          const r = new FileReader();
+          r.onload = () => res(r.result);
+          r.onerror = rej;
+          r.readAsDataURL(file);
+        });
+        const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+          method: 'POST',
+          body: JSON.stringify({
+            filename: file.name,
+            base64Data,
+            type: file.type.startsWith('video') ? 'video' : 'image',
+            processingMode: 'as_is'
+          })
+        });
+        if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
+        selectedUploadId = resp.upload.id;
+        $('postMediaUrl').value = resp.upload.url;
+        await pushBridgeToCloud();
+        showToast('📁 Imagen/video listo en el Composer');
+        loadOverview(true);
+      } catch (err) {
+        showToast(explainFetchError(err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '📁 Elegir de PC';
+        e.target.value = '';
+      }
+    };
+
+    $('openBotMonitorBtn').onclick = () => $('botMonitorDialog').classList.toggle('hidden');
+    $('closeBotMonitorBtn').onclick = () => $('botMonitorDialog').classList.add('hidden');
 
     function renderBotsTerminal() {
       const bots = overviewData.bots || {};
@@ -938,16 +989,16 @@
       const logs = keys.flatMap(k => bots[k].logs || []);
       if (logs.length) $('botTerminal').textContent = logs.slice(-30).join('\n');
 
-      const dlg = $('botMonitorDialog');
+      const box = $('botMonitorDialog');
       if (runningCount > 0) {
         if (botAutoCloseTimer) { clearTimeout(botAutoCloseTimer); botAutoCloseTimer = null; }
         wasAnyBotRunning = true;
-        if (dlg && !dlg.open) dlg.showModal();
+        if (box) box.classList.remove('hidden');
       } else if (wasAnyBotRunning) {
         wasAnyBotRunning = false;
-        if (dlg && dlg.open) {
+        if (box && !box.classList.contains('hidden')) {
           botAutoCloseTimer = setTimeout(() => {
-            if (dlg.open) dlg.close();
+            box.classList.add('hidden');
           }, 2200);
         }
       }
@@ -1164,17 +1215,26 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
-    $('openAdvisorBtn').onclick = () => {
-      const c = currentClient();
-      if (!c) return;
-      const a = c.growthAudit;
+    function renderAdvisorBlockContent(c) {
+      const a = c?.growthAudit;
       $('advisorAuditResult').innerHTML = a
         ? `<div><b>Score:</b> ${a.score}/100 · ${a.needsNameChange ? '⚠️ Optimizar Nombre' : '✅ Nombre sólido'}</div>
            <div><b>Sugerencias Nombre:</b> ${(a.nameRecommendations || []).join(' / ')}</div>
-           <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12.5px;">${a.recommendedBio}</pre>`
-        : '<div style="color:var(--text-muted);">Presioná "🔍 Escanear Ahora" para analizar el perfil.</div>';
-      $('advisorDialog').showModal();
+           <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12.5px; margin:0;">${a.recommendedBio}</pre>`
+        : '<div style="color:var(--text-muted);">Presioná "🔍 Escanear Ahora" para analizar el perfil y ver recomendaciones.</div>';
+    }
+
+    $('openAdvisorBtn').onclick = () => {
+      const c = currentClient();
+      if (!c) return;
+      const block = $('advisorBlock');
+      const willOpen = block.classList.contains('hidden');
+      if (willOpen) renderAdvisorBlockContent(c);
+      block.classList.toggle('hidden', !willOpen);
+      if (willOpen) block.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
     };
+
+    $('closeAdvisorBlockBtn').onclick = () => $('advisorBlock').classList.add('hidden');
 
     $('runAccountAuditBtn').onclick = async () => {
       const c = currentClient();
@@ -1186,7 +1246,8 @@
         if (res.success) {
           await pushBridgeToCloud();
           c.growthAudit = res.audit;
-          $('openAdvisorBtn').click();
+          renderAdvisorBlockContent(c);
+          $('advisorBlock').classList.remove('hidden');
           showToast('Escaneo completado');
           loadOverview(true);
         }
