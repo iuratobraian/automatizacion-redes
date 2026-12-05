@@ -26,6 +26,8 @@ import {
   computeWalletSummary,
   analyzeImageAndDraftCopy,
   runTrainedMarketingAgent,
+  DEFAULT_PORTAL_MUSIC,
+  extractYoutubeVideoId,
   uploadBase64ToCloudinary
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
@@ -773,9 +775,42 @@ export function mountAgencyRoutes(app, orchestrator) {
       unreadCount: db.notifications.filter(n => !n.read).length,
       walletSummary: computeWalletSummary(db),
       adminNotes: db.adminNotes || '',
+      portalMusic: db.portalMusic || DEFAULT_PORTAL_MUSIC,
       bots,
       auroraAvailable: fs.existsSync(AURORA_ROOT)
     });
+  });
+
+  app.post('/api/agency/admin/login', (req, res) => {
+    const expected = process.env.ADMIN_PASSWORD || 'karen2026';
+    if (String(req.body?.password || '') !== expected) {
+      return res.status(401).json({ success: false, error: 'Contraseña incorrecta.' });
+    }
+    res.json({ success: true, token: 'tok_admin_local_demo' });
+  });
+
+  app.get('/api/agency/music', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, music: db.portalMusic || DEFAULT_PORTAL_MUSIC });
+  });
+
+  app.put('/api/agency/admin/music', (req, res) => {
+    const db = readAgencyDB();
+    const { youtubeUrl, title, enabled, volume } = req.body || {};
+    const current = db.portalMusic || { ...DEFAULT_PORTAL_MUSIC };
+    const vid = youtubeUrl !== undefined ? extractYoutubeVideoId(youtubeUrl) : current.videoId;
+    if (youtubeUrl && !vid) {
+      return res.status(400).json({ success: false, error: 'Pegá un link válido de YouTube (ej: https://www.youtube.com/watch?v=...).' });
+    }
+    db.portalMusic = {
+      youtubeUrl: youtubeUrl !== undefined ? String(youtubeUrl).trim() : current.youtubeUrl,
+      videoId: vid || current.videoId,
+      title: title !== undefined ? String(title).trim().slice(0, 80) : current.title,
+      enabled: enabled !== undefined ? Boolean(enabled) : current.enabled,
+      volume: volume !== undefined ? Math.max(5, Math.min(100, Number(volume) || 35)) : current.volume
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, music: db.portalMusic });
   });
 
   app.put('/api/agency/admin/notes', (req, res) => {

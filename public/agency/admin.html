@@ -4,19 +4,20 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Centro de Mando — Karen Studio</title>
-  <link rel="icon" href="/agency-assets/karen-logo.jpg" />
+  <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css" />
   <style>
-    .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(11, 18, 40, 0.78); display: flex; flex-direction: column; gap: 12px; }
+    .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(11, 18, 40, 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
+    .sector-card:hover { border-color: rgba(245, 185, 66, 0.28); }
     .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 10px; }
     .sector-head h2 { margin: 0; font-size: 1.05rem; }
-    .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 370px; overflow-y: auto; padding-right: 4px; }
+    .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
     .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
     .client-overview-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); display: flex; flex-direction: column; gap: 10px; transition: border-color .2s, transform .2s; }
-    .client-overview-card:hover { border-color: var(--border-gold); transform: translateY(-2px); }
+    .client-overview-card:hover { border-color: var(--border-gold); transform: translateY(-3px); }
     .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 12px; }
     @media (max-width: 900px) { .wallet-grid { grid-template-columns: repeat(2, 1fr); } }
     .wallet-stat { padding: 12px 14px; border-radius: 14px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.07); }
@@ -29,7 +30,8 @@
     .kpi-mini strong { display: block; font-size: 1.35rem; margin-top: 3px; }
     .upload-work-card { display: flex; gap: 12px; padding: 11px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.025); align-items: flex-start; }
     .upload-work-card img, .upload-work-card video { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: #000; }
-    .hidden { display: none !important; }
+    .notes-music-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
+    @media (max-width: 940px) { .notes-music-grid { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -38,23 +40,42 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/agency" class="brand">
-        <span class="brand-ks" aria-hidden="true">KS</span>
+        <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
         <div class="brand-text">
           <strong>Karen Studio</strong>
           <span>Centro de Mando Privado</span>
         </div>
       </a>
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <button type="button" id="viewOverviewBtn" class="btn btn-gold btn-sm">📊 Paneo General</button>
-        <select id="quickClientSelect" aria-label="Cambiar cliente" style="width:auto; min-width:190px; padding:7px 11px; font-size:12.5px;"></select>
+        <select id="quickClientSelect" aria-label="Cambiar cliente" style="width:auto; min-width:195px; padding:7px 11px; font-size:12.5px;"></select>
         <button type="button" id="newClientBtn" class="btn btn-outline btn-sm">➕ Nuevo Cliente</button>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm">🔔 <span id="unreadBadge">0</span></button>
         <a href="/client" class="btn btn-outline btn-sm">Panel Cliente</a>
+        <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm">Salir</button>
       </div>
     </div>
   </header>
 
-  <main class="admin-shell">
+  <!-- LOGIN ADMIN + ACCESO DEMO -->
+  <main id="adminAuthSection" class="container hidden" style="max-width:460px; padding-top:60px;">
+    <div class="glass-card gold-accent">
+      <span class="badge badge-gold">DIRECCIÓN DE AGENCIA</span>
+      <h1 class="font-serif" style="margin:12px 0 6px;">Centro de Mando</h1>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Ingresá la clave de administración para gestionar cartera, música del portal y agentes.</p>
+      <form id="adminLoginForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="form-group" style="margin:0;">
+          <label for="adminPassInput">Clave de Administración</label>
+          <input type="password" id="adminPassInput" required value="karen2026" />
+        </div>
+        <div id="adminAuthErr" class="hidden" style="color:var(--rose); font-size:13px;"></div>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar al Centro de Mando →</button>
+        <button type="button" id="demoAdminQuickBtn" class="btn btn-gold btn-sm" style="width:100%;">⚡ Acceso Demo Directo (karen2026)</button>
+      </form>
+    </div>
+  </main>
+
+  <main id="adminMainShell" class="admin-shell hidden">
     <!-- BARRA DE ESTADO PUENTE PC + AURORA OS -->
     <section class="glass-card" style="padding:12px 18px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -69,7 +90,7 @@
     </section>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         VISTA 1: PANEO GENERAL (BILLETERA + NOTAS + CARTERA DE CLIENTES)
+         VISTA 1: PANEO GENERAL (BILLETERA + NOTAS + MÚSICA YOUTUBE + CARTERA)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="overviewView" style="display:flex; flex-direction:column; gap:18px;">
       <!-- BILLETERA DE INGRESOS -->
@@ -90,16 +111,36 @@
         <div id="walletRecentPayments" style="margin-top:12px; font-size:12px; color:var(--text-soft);"></div>
       </div>
 
-      <!-- NOTAS RÁPIDAS DEL ADMIN -->
-      <div class="glass-card" style="padding:16px 20px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-          <strong style="font-size:13.5px;">📝 Notas Rápidas de Operaciones (visibles al ingresar)</strong>
-          <button type="button" id="saveNotesBtn" class="btn btn-gold btn-sm">Guardar Nota</button>
+      <!-- NOTAS RÁPIDAS + MÚSICA DE FONDO YOUTUBE -->
+      <div class="notes-music-grid">
+        <div class="glass-card" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <strong style="font-size:13.5px;">📝 Notas Rápidas de Operaciones (visibles al ingresar)</strong>
+            <button type="button" id="saveNotesBtn" class="btn btn-gold btn-sm">Guardar Nota</button>
+          </div>
+          <textarea id="adminNotesInput" rows="3" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
         </div>
-        <textarea id="adminNotesInput" rows="2" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+
+        <form id="musicConfigForm" class="glass-card gold-accent" style="padding:18px 20px; display:flex; flex-direction:column; gap:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <strong style="font-size:13.5px;">🎵 Música de Fondo del Portal (YouTube)</strong>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+              <input type="checkbox" id="musicEnabled" checked /> Activa
+            </label>
+          </div>
+          <input type="url" id="musicUrlInput" placeholder="https://www.youtube.com/watch?v=..." required />
+          <div style="display:grid; grid-template-columns:1fr 120px auto; gap:8px; align-items:center;">
+            <input type="text" id="musicTitleInput" placeholder="Nombre visible (ej: Lounge Studio)" />
+            <div style="display:flex; align-items:center; gap:6px; font-size:11.5px;">
+              <span>Vol</span>
+              <input type="range" id="musicVolInput" class="luxury-range" min="5" max="100" value="35" />
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+          </div>
+        </form>
       </div>
 
-      <!-- CARTERA DE CLIENTES (PANEO COMPLETO) -->
+      <!-- CARTERA DE CLIENTES -->
       <div>
         <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
           <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Cuentas en Gestión — Elegí con quién trabajar</h2>
@@ -153,7 +194,7 @@
           <div id="dmInboxList" class="scroll-box"></div>
         </article>
 
-        <!-- SECTOR B: CONTENIDO SUBIDO POR EL CLIENTE (CON VISIÓN IA PARA SUBIR TAL CUAL) -->
+        <!-- SECTOR B: CONTENIDO SUBIDO POR EL CLIENTE -->
         <article class="sector-card">
           <div class="sector-head">
             <h2>📸 Contenido Subido para Trabajar</h2>
@@ -162,7 +203,7 @@
           <div id="clientUploadsList" class="scroll-box"></div>
         </article>
 
-        <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO (AURORA OS) -->
+        <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO -->
         <article class="sector-card" style="border-color:var(--border-gold);">
           <div class="sector-head">
             <h2>✍️ Crear Publicación + Agente Marketing</h2>
@@ -174,9 +215,9 @@
               <option value="reel">▶ Reel</option>
               <option value="story">◎ Historia</option>
             </select>
-            <input id="postTitle" placeholder="Título / Tema" />
+            <input type="text" id="postTitle" placeholder="Título / Tema" />
           </div>
-          <input id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
+          <input type="text" id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
           <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / Agente IA)..."></textarea>
           <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
           <div style="display:flex; gap:8px;">
@@ -188,7 +229,7 @@
           <div>
             <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (Aurora OS)</strong>
             <div style="display:flex; gap:6px;">
-              <input id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia para este cliente..." style="font-size:12.5px;" />
+              <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
               <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
             </div>
             <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
@@ -202,11 +243,19 @@
             <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
           </div>
           <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase;">Pendientes para lanzar Bot</strong>
-          <div id="pendingPostsBox" class="scroll-box" style="max-height:175px;"></div>
+          <div id="pendingPostsBox" class="scroll-box" style="max-height:170px;"></div>
           <strong style="font-size:11.5px; color:#6ee7b7; text-transform:uppercase; margin-top:4px;">Publicadas</strong>
-          <div id="publishedPostsBox" class="scroll-box" style="max-height:165px;"></div>
+          <div id="publishedPostsBox" class="scroll-box" style="max-height:160px;"></div>
         </article>
       </div>
+
+      <!-- CARRUSEL DE CONTENIDO UTILIZADO & REUTILIZABLE -->
+      <section class="glass-card" style="padding:16px 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+          <strong style="font-size:13.5px;">♻️ Carrusel de Contenido del Cliente &amp; Control de Reutilización</strong>
+        </div>
+        <div id="reusableCarouselBox" class="carousel-track-modern"></div>
+      </section>
 
       <!-- MONITOR DE BOTS -->
       <section class="glass-card" style="padding:14px 18px;">
@@ -219,8 +268,8 @@
     </section>
   </main>
 
-  <!-- MODAL ASESOR & ESCANEO -->
-  <dialog id="advisorDialog" class="premium-dialog" style="max-width:700px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+  <!-- MODALES -->
+  <dialog id="advisorDialog" class="premium-dialog" style="max-width:700px;">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
       <h2 class="font-serif" style="margin:0;">🧠 Asesor de Crecimiento &amp; Escaneo de Perfil</h2>
       <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Ahora</button>
@@ -229,16 +278,15 @@
     <button type="button" onclick="document.getElementById('advisorDialog').close()" class="btn btn-outline btn-sm" style="margin-top:14px;">Cerrar</button>
   </dialog>
 
-  <!-- MODAL REDES & COBROS -->
-  <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+  <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px;">
     <h2 class="font-serif" style="margin:0 0 12px;">⚙️ Redes Sociales &amp; Contrato del Cliente</h2>
     <form id="socialAccountsForm" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
-      <input id="socIg" placeholder="Instagram @usuario" />
-      <input id="socFb" placeholder="Facebook" />
-      <input id="socTh" placeholder="Threads" />
-      <input id="socTt" placeholder="TikTok" />
-      <input id="socX" placeholder="X (Twitter)" />
-      <input id="socYt" placeholder="YouTube" />
+      <input type="text" id="socIg" placeholder="Instagram @usuario" />
+      <input type="text" id="socFb" placeholder="Facebook" />
+      <input type="text" id="socTh" placeholder="Threads" />
+      <input type="text" id="socTt" placeholder="TikTok" />
+      <input type="text" id="socX" placeholder="X (Twitter)" />
+      <input type="text" id="socYt" placeholder="YouTube" />
       <button type="submit" class="btn btn-gold btn-sm" style="grid-column:1/-1;">Guardar Redes</button>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
@@ -252,28 +300,26 @@
         <option value="pending_verification">🔍 Verificar</option>
         <option value="overdue">🔴 Vencido</option>
       </select>
-      <input id="billSummary" placeholder="Lo contratado" style="grid-column:1/-1;" />
+      <input type="text" id="billSummary" placeholder="Lo contratado" style="grid-column:1/-1;" />
       <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1/-1;">Guardar Facturación</button>
     </form>
     <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
   </dialog>
 
-  <!-- MODAL NOTIFICACIONES -->
-  <dialog id="notifsDialog" class="premium-dialog" style="max-width:520px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+  <dialog id="notifsDialog" class="premium-dialog" style="max-width:520px;">
     <h2 class="font-serif" style="margin:0 0 12px;">🔔 Notificaciones de Clientes</h2>
     <div id="notifsList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;"></div>
     <button type="button" onclick="document.getElementById('notifsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
   </dialog>
 
-  <!-- MODAL NUEVO CLIENTE -->
-  <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
+  <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px;">
     <h2 class="font-serif" style="margin:0 0 12px;">Alta Rápida de Cliente</h2>
     <form id="newClientForm" style="display:flex; flex-direction:column; gap:10px;">
-      <input id="ncBiz" required placeholder="Nombre de la Marca" />
-      <input id="ncName" required placeholder="Nombre del Contacto" />
-      <input id="ncEmail" type="email" required placeholder="Email" />
-      <input id="ncIg" required placeholder="@instagram" />
-      <input id="ncNiche" placeholder="Rubro / Nicho" />
+      <input type="text" id="ncBiz" required placeholder="Nombre de la Marca" />
+      <input type="text" id="ncName" required placeholder="Nombre del Contacto" />
+      <input type="email" id="ncEmail" required placeholder="Email" />
+      <input type="text" id="ncIg" required placeholder="@instagram" />
+      <input type="text" id="ncNiche" placeholder="Rubro / Nicho" />
       <div style="display:flex; gap:8px;">
         <button type="button" onclick="document.getElementById('newClientDialog').close()" class="btn btn-outline" style="flex:1;">Cancelar</button>
         <button type="submit" class="btn btn-primary" style="flex:1;">Crear</button>
@@ -289,9 +335,12 @@
     $('bridgeUrlInput').value = localStorage.getItem('karen_bridge_url') || defaultBridge;
     const bridge = () => ($('bridgeUrlInput').value || defaultBridge).replace(/\/+$/, '');
 
-    let overviewData = { clients: [], notifications: [], walletSummary: {}, adminNotes: '', bots: {} };
+    let bridgeOnline = false;
+    let overviewData = { clients: [], notifications: [], walletSummary: {}, adminNotes: '', portalMusic: {}, bots: {} };
     let activeClientId = '';
     let selectedUploadId = null;
+
+    function getAdminToken() { return localStorage.getItem('karen_admin_token') || ''; }
 
     function showToast(msg) {
       const t = $('toast');
@@ -302,44 +351,121 @@
 
     function explainFetchError(err) {
       if (String(err?.message || '').includes('Failed to fetch') || err?.name === 'TypeError') {
-        return 'Puente local apagado. Abrí "Karen Studio — Puente Local & Bots" en tu Escritorio para usar bots y visión local.';
+        return 'Puente local apagado. Abrí "Karen Studio — Puente Local & Bots" en tu PC para lanzar bots locales.';
       }
       return err.message || 'Error de conexión';
     }
+
+    async function apiAdmin(path, opts = {}, forceBridge = false) {
+      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken()}` };
+      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
+      const base = forceBridge ? bridge() : (bridgeOnline ? bridge() : '');
+      const resp = await fetch(`${base}${path}`, { ...opts, headers });
+      const data = await resp.json();
+      if (resp.status === 401) {
+        localStorage.removeItem('karen_admin_token');
+        showAuthGate();
+        throw new Error('Sesión expirada');
+      }
+      return data;
+    }
+
+    function showAuthGate() {
+      $('adminAuthSection').classList.remove('hidden');
+      $('adminMainShell').classList.add('hidden');
+      $('adminTopControls').classList.add('hidden');
+    }
+
+    async function doAdminLogin(password) {
+      $('adminAuthErr').classList.add('hidden');
+      try {
+        const res = await fetch('/api/agency/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Clave incorrecta');
+        localStorage.setItem('karen_admin_token', res.token);
+        $('adminAuthSection').classList.add('hidden');
+        $('adminMainShell').classList.remove('hidden');
+        $('adminTopControls').classList.remove('hidden');
+        loadOverview();
+      } catch (err) {
+        $('adminAuthErr').textContent = err.message;
+        $('adminAuthErr').classList.remove('hidden');
+      }
+    }
+
+    $('adminLoginForm').onsubmit = (e) => { e.preventDefault(); doAdminLogin($('adminPassInput').value); };
+    $('demoAdminQuickBtn').onclick = () => doAdminLogin('karen2026');
+    $('adminLogoutBtn').onclick = () => { localStorage.removeItem('karen_admin_token'); location.reload(); };
 
     async function checkBridge() {
       try {
         const res = await fetch(`${bridge()}/api/agency/bridge/status`).then(r => r.json());
         if (res.connected) {
-          $('bridgeStatusBadge').textContent = `🟢 PC Conectada (${res.port || 5680})`;
+          bridgeOnline = true;
+          $('bridgeStatusBadge').textContent = `🟢 PC Local Conectada (${res.port || 5680})`;
           $('bridgeStatusBadge').className = 'badge badge-success';
           return true;
         }
       } catch {}
-      $('bridgeStatusBadge').textContent = '🔴 Puente Local Apagado';
-      $('bridgeStatusBadge').className = 'badge badge-danger';
+      bridgeOnline = false;
+      $('bridgeStatusBadge').textContent = '☁️ Modo Nube Activo (Puente PC apagado)';
+      $('bridgeStatusBadge').className = 'badge badge-gold';
       return false;
     }
 
     async function loadOverview() {
+      if (!getAdminToken()) return showAuthGate();
+      $('adminAuthSection').classList.add('hidden');
+      $('adminMainShell').classList.remove('hidden');
+      $('adminTopControls').classList.remove('hidden');
+
       await checkBridge();
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/overview`).then(r => r.json());
+        const res = await apiAdmin('/api/agency/admin/overview');
         if (res.success) overviewData = res;
-      } catch {
-        try {
-          const res = await fetch('/api/agency/admin/overview').then(r => r.json());
-          if (res.success) overviewData = res;
-        } catch {}
-      }
+      } catch { return; }
+
       if (overviewData.auroraAvailable) $('auroraBadge').classList.remove('hidden');
       $('unreadBadge').textContent = overviewData.unreadCount || 0;
       $('adminNotesInput').value = overviewData.adminNotes || '';
+
+      const m = overviewData.portalMusic || {};
+      $('musicUrlInput').value = m.youtubeUrl || '';
+      $('musicTitleInput').value = m.title || '';
+      $('musicEnabled').checked = m.enabled !== false;
+      $('musicVolInput').value = m.volume || 35;
+
       renderQuickClientSelect();
       renderWalletAndPortfolio();
       if (activeClientId) renderClientWorkspace();
       renderBotsTerminal();
     }
+
+    $('musicConfigForm').onsubmit = async (e) => {
+      e.preventDefault();
+      try {
+        const payload = JSON.stringify({
+          youtubeUrl: $('musicUrlInput').value.trim(),
+          title: $('musicTitleInput').value.trim() || 'Ambient Studio',
+          enabled: $('musicEnabled').checked,
+          volume: Number($('musicVolInput').value) || 35
+        });
+        const res = await apiAdmin('/api/agency/admin/music', { method: 'PUT', body: payload });
+        if (!res.success) throw new Error(res.error);
+        // Si estamos en PC local y nube a la vez, sincronizar también al mismo origen
+        if (bridgeOnline && location.origin !== bridge()) {
+          fetch('/api/agency/admin/music', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getAdminToken()}` },
+            body: payload
+          }).catch(() => {});
+        }
+        showToast('🎵 Música de YouTube actualizada en el Portal');
+      } catch (err) { showToast(err.message); }
+    };
 
     function renderQuickClientSelect() {
       const clients = overviewData.clients || [];
@@ -432,7 +558,6 @@
       $('kPubs').textContent = c.metrics?.postsPublished || 0;
       $('kUnreadDms').textContent = unreadCount;
 
-      // SECTOR A: DMs
       $('dmInboxList').innerHTML = incoming.length ? incoming.map(d => `
         <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
           <div style="display:flex; justify-content:space-between; font-size:12px;">
@@ -447,14 +572,11 @@
           </div>
         </div>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin mensajes recibidos.</div>';
 
-      // SECTOR B: UPLOADS DEL CLIENTE
       const uploads = c.uploads || [];
       $('pendingUploadsCount').textContent = `${uploads.length} archivos`;
       $('clientUploadsList').innerHTML = uploads.length ? uploads.map(u => {
         const isAsIs = u.processingMode === 'as_is';
-        const thumb = u.type === 'video'
-          ? `<video src="${u.url}" preload="metadata"></video>`
-          : `<img src="${u.url}" alt="${u.filename}" />`;
+        const thumb = u.type === 'video' ? `<video src="${u.url}" preload="metadata"></video>` : `<img src="${u.url}" alt="${u.filename}" />`;
         return `
           <div class="upload-work-card">
             ${thumb}
@@ -473,7 +595,17 @@
           </div>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió contenido.</div>';
 
-      // SECTOR D: PENDIENTES & PUBLICADAS
+      // Carrusel reutilizable
+      $('reusableCarouselBox').innerHTML = uploads.length ? uploads.map(u => `
+        <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
+          <img src="${u.url}" alt="${u.filename}" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />
+          <div style="display:flex; justify-content:space-between; font-size:11px;">
+            <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Apto reusar' : '⛔ No reusar'}</span>
+            <strong class="tabular">${u.usageCount || 0} usos</strong>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" onclick="toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
+        </article>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin archivos en galería aún.</div>';
+
       const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
       const published = (c.posts || []).filter(p => p.status === 'published');
       $('postsCounterBadge').textContent = `${pending.length} pend.`;
@@ -509,13 +641,16 @@
 
     $('saveNotesBtn').onclick = async () => {
       try {
-        await fetch(`${bridge()}/api/agency/admin/notes`, {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ notes: $('adminNotesInput').value })
-        });
+        await apiAdmin('/api/agency/admin/notes', { method: 'PUT', body: JSON.stringify({ notes: $('adminNotesInput').value }) });
         showToast('Notas guardadas');
       } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    window.toggleReusable = async (uploadId, nextVal) => {
+      const c = currentClient();
+      if (!c) return;
+      await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${uploadId}`, { method: 'PUT', body: JSON.stringify({ reusable: nextVal }) });
+      loadOverview();
     };
 
     window.loadAssetToComposer = (id, url) => {
@@ -532,16 +667,14 @@
       $('visionSummaryTag').classList.remove('hidden');
       $('visionSummaryTag').textContent = '👁️ Analizando la imagen con Visión IA (Aurora OS)...';
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/analyze-image`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ uploadId, format: $('postType').value })
-        }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/analyze-image`, {
+          method: 'POST', body: JSON.stringify({ uploadId, imageUrl: url, format: $('postType').value })
+        });
         if (!res.success) throw new Error(res.error);
         const a = res.analysis;
         $('postTitle').value = a.title || '';
         $('postCaption').value = a.caption || '';
-        $('visionSummaryTag').textContent = `👁️ ${a.visualSummary} (${a.engine}${a.cached ? ' · caché 0 tokens' : ''})`;
+        $('visionSummaryTag').textContent = `👁️ ${a.visualSummary} (${a.engine}${a.cached ? ' · caché' : ''})`;
         showToast('Imagen analizada y copy creado');
       } catch (err) {
         $('visionSummaryTag').classList.add('hidden');
@@ -556,13 +689,11 @@
       $('mktAgentAnswer').classList.remove('hidden');
       $('mktAgentAnswer').textContent = 'Consultando al Agente de Marketing Aurora OS...';
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/marketing-agent`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ prompt, format: $('postType').value })
-        }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/marketing-agent`, {
+          method: 'POST', body: JSON.stringify({ prompt, format: $('postType').value })
+        });
         if (!res.success) throw new Error(res.error);
-        $('mktAgentAnswer').textContent = `${res.answer}\n\n— ${res.engine}${res.cached ? ' (caché)' : ''}`;
+        $('mktAgentAnswer').textContent = `${res.answer}\n\n— ${res.engine}`;
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -570,25 +701,28 @@
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/aurora-generate`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ format: $('postType').value, topic: $('postTitle').value.trim() || c.niche || c.businessName })
-        }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/aurora-generate`, {
+          method: 'POST', body: JSON.stringify({ format: $('postType').value, topic: $('postTitle').value.trim() || c.niche || c.businessName })
+        }, true);
         if (!res.success) throw new Error(res.error);
         $('postTitle').value = res.title;
         $('postCaption').value = res.caption;
         showToast('Copy + CTA a DM generado');
-      } catch (err) { showToast(explainFetchError(err)); }
+      } catch {
+        // Cloud fallback via marketing-agent
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/analyze-image`, {
+          method: 'POST', body: JSON.stringify({ format: $('postType').value, notes: $('postTitle').value.trim() })
+        });
+        if (res.success) { $('postTitle').value = res.analysis.title; $('postCaption').value = res.analysis.caption; showToast('Copy + CTA generado'); }
+      }
     };
 
     async function savePost(publishNow) {
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/posts`, {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             type: $('postType').value,
             title: $('postTitle').value.trim() || 'Publicación',
@@ -599,10 +733,10 @@
             triggerLocalBot: publishNow,
             status: publishNow ? 'published' : 'pending_publish'
           })
-        }).then(r => r.json());
+        });
         if (!res.success) throw new Error(res.error);
         selectedUploadId = null;
-        showToast(publishNow ? '🚀 Publicación lanzada al bot' : '💾 Guardada en Pendientes');
+        showToast(publishNow ? '🚀 Publicación registrada' : '💾 Guardada en Pendientes');
         loadOverview();
       } catch (err) { showToast(explainFetchError(err)); }
     }
@@ -614,7 +748,7 @@
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/posts/${postId}/publish-bot`, { method: 'POST' }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/publish-bot`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
         showToast(`🤖 Bot ${res.botType} lanzado`);
         loadOverview();
@@ -625,7 +759,7 @@
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/round`, { method: 'POST' }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/round`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
         showToast(`🔄 Ronda DM: ${res.sentCount} enviados, ${res.draftedCount} borradores IA`);
         loadOverview();
@@ -635,38 +769,31 @@
     window.queueDmReply = async (dmId) => {
       const c = currentClient();
       if (!c) return;
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aiSuggestedReply: $(`dmReply_${dmId}`).value.trim(), status: 'queued_reply' })
-      });
-      showToast('Encolado para próxima ronda');
-      loadOverview();
+      try {
+        await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
+          method: 'PUT', body: JSON.stringify({ aiSuggestedReply: $(`dmReply_${dmId}`).value.trim(), status: 'queued_reply' })
+        }, true);
+        showToast('Encolado para próxima ronda');
+        loadOverview();
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     window.sendDmNow = async (username, dmId) => {
       const c = currentClient();
       if (!c) return;
       const msg = $(`dmReply_${dmId}`).value.trim();
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/send`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, message: msg, triggerLocalBot: true })
+      await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/send`, {
+        method: 'POST', body: JSON.stringify({ username, message: msg, triggerLocalBot: bridgeOnline })
       });
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/dms/${dmId}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ aiSuggestedReply: msg, status: 'replied' })
-      });
-      showToast(`📨 Enviado a @${username}`);
       loadOverview();
+      showToast(`📨 Enviado a @${username}`);
     };
 
     $('scrapeIgBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
         showToast(`✅ IG actualizado: ${res.snapshot?.followers ?? '?'} seguidores`);
         loadOverview();
@@ -677,7 +804,7 @@
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
         showToast(`📊 Stats guardadas (${res.entry.followers} seg.)`);
         loadOverview();
@@ -688,7 +815,7 @@
       const c = currentClient();
       if (!c) return;
       try {
-        const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST' }).then(r => r.json());
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST' }, true);
         showToast(res.message || 'Perfil abierto');
       } catch (err) { showToast(explainFetchError(err)); }
     };
@@ -708,9 +835,9 @@
     $('runAccountAuditBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
-      const res = await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/account-audit`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ liveScrape: true })
-      }).then(r => r.json());
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/account-audit`, {
+        method: 'POST', body: JSON.stringify({ liveScrape: bridgeOnline })
+      });
       if (res.success) { c.growthAudit = res.audit; $('openAdvisorBtn').click(); showToast('Escaneo completado'); }
     };
 
@@ -737,8 +864,8 @@
       e.preventDefault();
       const c = currentClient();
       if (!c) return;
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/social-accounts`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      await apiAdmin(`/api/agency/admin/clients/${c.id}/social-accounts`, {
+        method: 'PUT',
         body: JSON.stringify({
           igHandle: $('socIg').value,
           socialAccounts: {
@@ -759,8 +886,8 @@
       e.preventDefault();
       const c = currentClient();
       if (!c) return;
-      await fetch(`${bridge()}/api/agency/admin/clients/${c.id}/billing`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+      await apiAdmin(`/api/agency/admin/clients/${c.id}/billing`, {
+        method: 'PUT',
         body: JSON.stringify({
           startDate: $('billStart').value, dueDate: $('billDue').value,
           amountDueUSD: Number($('billAmount').value), paymentStatus: $('billStatus').value,
@@ -782,11 +909,13 @@
     $('newClientBtn').onclick = () => $('newClientDialog').showModal();
     $('newClientForm').onsubmit = async (e) => {
       e.preventDefault();
-      const res = await fetch(`${bridge()}/api/agency/admin/clients`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ businessName: $('ncBiz').value, name: $('ncName').value, email: $('ncEmail').value, igHandle: $('ncIg').value, niche: $('ncNiche').value })
-      }).then(r => r.json());
-      if (res.success) { $('newClientDialog').close(); showToast('Cliente creado'); loadOverview(); enterClientSpace(res.client.id); }
+      try {
+        const res = await apiAdmin('/api/agency/quotes', {
+          method: 'POST',
+          body: JSON.stringify({ businessName: $('ncBiz').value, name: $('ncName').value, email: $('ncEmail').value, igHandle: $('ncIg').value, niche: $('ncNiche').value, acceptImmediately: true })
+        });
+        if (res.success) { $('newClientDialog').close(); showToast('Cliente creado'); await loadOverview(); enterClientSpace(res.client.id); }
+      } catch (err) { showToast(err.message); }
     };
 
     $('saveBridgeBtn').onclick = () => { localStorage.setItem('karen_bridge_url', bridge()); loadOverview(); };

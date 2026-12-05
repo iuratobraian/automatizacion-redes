@@ -59,7 +59,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/agency" class="brand">
-        <span class="brand-ks" aria-hidden="true">KS</span>
+        <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
         <div class="brand-text"><strong>Karen Studio</strong><span>Tu Espacio Dedicado</span></div>
       </a>
       <div style="display:flex; align-items:center; gap:10px;">
@@ -70,17 +70,24 @@
   </header>
 
   <!-- AUTH -->
-  <main id="authSection" class="container hidden" style="max-width:460px; padding-top:60px;">
+  <main id="authSection" class="container hidden" style="max-width:480px; padding-top:60px;">
     <div class="glass-card gold-accent">
       <span class="badge badge-gold">ACCESO PRIVADO DE MARCA</span>
       <h1 class="font-serif" style="margin:12px 0 6px;">Bienvenido a tu espacio</h1>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Ingresá con tu email y contraseña asignada.</p>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Ingresá con tus credenciales o probá cualquiera de las cuentas demo activas.</p>
       <form id="clientLoginForm">
         <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required value="lucia@estudiopalermo.com.ar" /></div>
         <div class="form-group"><label for="cPass">Contraseña</label><input type="password" id="cPass" required value="cliente123" /></div>
         <div id="cLoginErr" style="color:var(--rose); font-size:13px; margin-bottom:10px;" class="hidden"></div>
-        <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar</button>
+        <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar a mi Panel →</button>
       </form>
+      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
+        <small style="color:var(--gold-light); font-weight:700; text-transform:uppercase; letter-spacing:.08em; font-size:10.5px;">⚡ Accesos Demo Instantáneos (1 clic)</small>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+          <button type="button" class="btn btn-gold btn-sm" onclick="document.getElementById('cEmail').value='lucia@estudiopalermo.com.ar';document.getElementById('cPass').value='cliente123';document.getElementById('clientLoginForm').requestSubmit();">Demo Estética (AR)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('cEmail').value='rafael@brisacarioca.com.br';document.getElementById('cPass').value='cliente123';document.getElementById('clientLoginForm').requestSubmit();">Demo Fitness (BR)</button>
+        </div>
+      </div>
     </div>
   </main>
 
@@ -201,26 +208,43 @@
         </section>
       </div>
 
-      <!-- MOCKUP DE INSTAGRAM EN VIVO -->
+      <!-- MOCKUP DE INSTAGRAM EN VIVO (IPHONE REALISTA) -->
       <aside class="phone-wrap">
-        <div class="phone">
-          <div class="phone-screen">
-            <div class="ig-top"><span id="mockHandle">@marca</span><span>☰</span></div>
-            <div class="ig-head">
-              <div class="ig-avatar"><span class="brand-ks" style="font-size:1.1rem;">KS</span></div>
-              <div class="ig-stats">
+        <div class="iphone-shell pro-glow" style="width:312px;">
+          <div class="iphone-screen-ig" style="min-height:575px;">
+            <div class="ios-statusbar">
+              <span>9:41</span>
+              <div class="dynamic-island"></div>
+              <span>5G 🔋</span>
+            </div>
+            <div class="ig-app-nav">
+              <span>‹</span>
+              <span id="mockHandle">@marca</span>
+              <span>•••</span>
+            </div>
+            <div class="ig-profile-row">
+              <div class="ig-story-ring">
+                <img src="/agency-assets/karen-ks-logo.png" alt="Avatar" style="padding:8px; object-fit:contain;" />
+              </div>
+              <div class="ig-counters">
                 <div><b id="mockPostsCount">0</b>Posts</div>
                 <div><b id="mockFollowers">0</b>Seguidores</div>
                 <div><b id="mockEng">0%</b>Eng.</div>
               </div>
             </div>
-            <div class="ig-bio"><strong id="mockBiz">Marca</strong><br/><span id="mockNiche" style="color:#aaa;"></span></div>
+            <div class="ig-bio-block">
+              <strong id="mockBiz" style="color:#fff;">Marca</strong><br/>
+              <span id="mockNiche" style="color:#a8a8a8;"></span>
+            </div>
             <div class="ig-tabs">
               <button type="button" class="ig-tab active" data-mtab="all">⊞ Feed</button>
               <button type="button" class="ig-tab" data-mtab="reel">▶ Reels</button>
               <button type="button" class="ig-tab" data-mtab="story">◎ Historias</button>
             </div>
-            <div class="ig-scroll"><div id="mockGrid" class="ig-grid"></div></div>
+            <div class="ig-scroll"><div id="mockGrid" class="ig-feed-3x3"></div></div>
+            <div class="ig-bottom-nav">
+              <span>⌂</span><span>⌕</span><span>⊕</span><span>▶</span><span>●</span>
+            </div>
           </div>
         </div>
       </aside>
@@ -477,21 +501,45 @@
       const mode = document.querySelector('input[name="procMode"]:checked')?.value || 'edit';
       const notes = $('uploadNotes').value.trim();
       $('uploadProgressWrap').classList.remove('hidden');
-      $('uploadProgressBar').style.width = '5%';
+      $('uploadProgressBar').style.width = '10%';
       $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original...`;
-      return new Promise((resolve, reject) => {
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', '/api/agency/media/upload-raw');
-        xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
-        xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
-        xhr.setRequestHeader('X-Processing-Mode', mode);
-        xhr.setRequestHeader('X-Notes', encodeURIComponent(notes));
-        xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
-        xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('uploadProgressBar').style.width = `${Math.round((ev.loaded/ev.total)*100)}%`; };
-        xhr.onload = () => { const d = JSON.parse(xhr.responseText || '{}'); if (xhr.status < 300 && d.success) resolve(d.upload); else reject(new Error(d.error || 'Error')); };
-        xhr.onerror = () => reject(new Error('Error de red'));
-        xhr.send(file);
-      });
+      try {
+        return await new Promise((resolve, reject) => {
+          const xhr = new XMLHttpRequest();
+          xhr.open('POST', '/api/agency/media/upload-raw');
+          xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
+          xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+          xhr.setRequestHeader('X-Processing-Mode', mode);
+          xhr.setRequestHeader('X-Notes', encodeURIComponent(notes));
+          xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
+          xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('uploadProgressBar').style.width = `${Math.round((ev.loaded/ev.total)*100)}%`; };
+          xhr.onload = () => {
+            try {
+              const d = JSON.parse(xhr.responseText || '{}');
+              if (xhr.status < 300 && d.success) resolve(d.upload);
+              else reject(new Error(d.error || `HTTP_${xhr.status}`));
+            } catch { reject(new Error(`HTTP_${xhr.status}`)); }
+          };
+          xhr.onerror = () => reject(new Error('NET_ERR'));
+          xhr.send(file);
+        });
+      } catch (err) {
+        // Fallback automático a subida Cloud (Cloudinary) cuando se usa desde Vercel sin servidor local
+        const base64Data = await new Promise((res, rej) => {
+          const reader = new FileReader();
+          reader.onload = () => res(reader.result);
+          reader.onerror = rej;
+          reader.readAsDataURL(file);
+        });
+        const resp = await fetch('/api/agency/client/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ filename: file.name, base64Data, notes, processingMode: mode, type: file.type.startsWith('video') ? 'video' : 'image' })
+        }).then(r => r.json());
+        if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
+        $('uploadProgressBar').style.width = '100%';
+        return resp.upload;
+      }
     }
 
     async function handleFiles(files) {

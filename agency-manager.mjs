@@ -508,10 +508,26 @@ function normalizeClientRecord(c) {
   };
 }
 
+export const DEFAULT_PORTAL_MUSIC = {
+  youtubeUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
+  videoId: 'jfKfPfyJRdk',
+  title: 'Ambient Studio Lounge',
+  enabled: true,
+  volume: 35
+};
+
+export function extractYoutubeVideoId(url) {
+  const raw = String(url || '').trim();
+  if (/^[a-zA-Z0-9_-]{11}$/.test(raw)) return raw;
+  const m = raw.match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|shorts\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
+  return m ? m[1] : '';
+}
+
 export function readAgencyDB() {
   if (!fs.existsSync(AGENCY_DB_PATH)) {
     const seed = createInitialSeed();
     seed.clients = seed.clients.map(normalizeClientRecord);
+    seed.portalMusic = { ...DEFAULT_PORTAL_MUSIC };
     fs.writeFileSync(AGENCY_DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
     return seed;
   }
@@ -519,6 +535,9 @@ export function readAgencyDB() {
     const db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
     db.clients = (db.clients || []).map(normalizeClientRecord);
     if (typeof db.adminNotes !== 'string') db.adminNotes = '';
+    if (!db.portalMusic || typeof db.portalMusic !== 'object') {
+      db.portalMusic = { ...DEFAULT_PORTAL_MUSIC };
+    }
     return db;
   } catch (e) {
     console.error('[AGENCY-MANAGER] Error leyendo agency-db.json:', e.message);
