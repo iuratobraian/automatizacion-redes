@@ -154,18 +154,16 @@
       <!-- HERO SUPERIOR: IZQUIERDA (MENÚ + KPIS + PENDIENTES) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid">
         <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
-          <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-              <div>
-                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                  <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.65rem;">Cliente</h1>
-                  <span id="cSessionBadge" class="badge">Sesión IG</span>
-                  <span id="cBillingBadge" class="badge">Pago</span>
-                </div>
-                <div id="cMetaLine" style="font-size:12px; color:var(--text-muted); margin-top:4px;"></div>
+          <div class="glass-card" style="padding:12px 16px; display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.28rem;">Cliente</h1>
+                <span id="cSessionBadge" class="badge" style="font-size:10.5px; padding:2px 8px;">Sesión IG</span>
+                <span id="cBillingBadge" class="badge" style="font-size:10.5px; padding:2px 8px;">Pago</span>
+                <span id="cMetaLine" style="font-size:11.5px; color:var(--text-muted);"></span>
               </div>
 
-              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
                 <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor</button>
                 <div class="action-menu-wrap">
@@ -185,17 +183,10 @@
               </div>
             </div>
 
-            <div class="kpis-row" style="grid-template-columns:repeat(4,minmax(0,1fr));">
-              <div class="kpi-mini">
-                <span>Seguidores</span>
-                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
-                  <strong id="kFollowers" class="tabular">0</strong>
-                  <button type="button" id="kFollowersGainPill" class="growth-pill hidden" title="Ver crecimiento diario desde el inicio">+0</button>
-                </div>
-              </div>
-              <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
-              <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
-              <div class="kpi-mini"><span>Ventas por DM</span><strong id="kDmSales" class="tabular" style="color:#6ee7b7;">0</strong></div>
+            <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size:12px; color:var(--text-soft); padding-top:6px; border-top:1px solid var(--border-subtle);">
+              <span>📦 Publicados: <strong id="kPubs" class="tabular" style="color:#fff;">0</strong></span>
+              <span>💬 DMs sin responder: <strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></span>
+              <span>💰 Ventas DM: <strong id="kDmSales" class="tabular" style="color:#6ee7b7;">0</strong></span>
             </div>
           </div>
 
@@ -239,6 +230,16 @@
               <input id="adminObjUnit" value="posts" placeholder="unidad" style="width:90px;" />
               <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
             </form>
+            <div id="adminFollowersGrowthBox" style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.025); border:1px solid var(--border-subtle);">
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; gap:8px; flex-wrap:wrap;">
+                <span>👥 Crecimiento de Seguidores</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <strong id="kFollowers" class="tabular">0</strong>
+                  <button type="button" id="kFollowersGainPill" class="growth-pill hidden" title="Ver crecimiento diario desde el inicio">+0</button>
+                </div>
+              </div>
+              <div class="growth-bar-track"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
+            </div>
             <div id="adminObjectivesList" style="display:flex; flex-direction:column; gap:10px;"></div>
             <div id="adminChangeRequestsWrap" style="margin-top:6px;">
               <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
@@ -902,6 +903,12 @@
         } else {
           gainPill.classList.add('hidden');
         }
+      }
+      if ($('adminFollowersGrowthFill')) {
+        const baseStart = followersStart > 0 ? followersStart : followersNow;
+        const goal = Math.max(baseStart + 100, Math.round(baseStart * 1.15));
+        const pct = goal > baseStart ? Math.min(100, Math.max(6, Math.round(((followersNow - baseStart) / (goal - baseStart)) * 100))) : 6;
+        $('adminFollowersGrowthFill').style.width = `${followersNow > 0 ? pct : 0}%`;
       }
       $('kPubs').textContent = published.length;
       $('kUnreadDms').textContent = unreadCount;

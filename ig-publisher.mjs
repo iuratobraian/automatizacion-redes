@@ -636,6 +636,50 @@ async function navigateIGPostWizard(page, caption) {
 // ═══════════════════════════════════════════════════════════════
 // 📌 PUBLICAR EN EL FEED
 // ═══════════════════════════════════════════════════════════════
+async function clickCreateOrPostButton(page) {
+  const selectors = [
+    'svg[aria-label="Nueva publicación"]',
+    'svg[aria-label="New post"]',
+    'svg[aria-label="Publicación"]',
+    'svg[aria-label="Crear"]',
+    'svg[aria-label="Create"]',
+    '[aria-label="Nueva publicación"]',
+    '[aria-label="New post"]',
+    '[aria-label="Publicación"]',
+    '[aria-label="Crear"]',
+    '[aria-label="Create"]',
+    'a[role="link"]:has-text("Publicación")',
+    'span:text-is("Publicación")',
+    'a[role="link"]:has-text("Crear")',
+    'a[role="link"]:has-text("Create")',
+    'div[role="button"]:has-text("Crear")',
+    'div[role="button"]:has-text("Create")',
+    'span:text-is("Crear")',
+    'span:text-is("Create")',
+    'nav span:has-text("Crear")',
+    'nav span:has-text("Create")'
+  ];
+  for (const sel of selectors) {
+    try {
+      const el = page.locator(sel).first();
+      if (await el.count() > 0 && await el.isVisible()) {
+        await el.click();
+        console.log(`  ✅ Crear/Publicación (${sel})`);
+        return true;
+      }
+    } catch {}
+  }
+  try {
+    const byRole = page.getByRole('link', { name: /crear|create|nueva publicación|new post|publicación/i }).first();
+    if (await byRole.count() > 0 && await byRole.isVisible()) {
+      await byRole.click();
+      console.log('  ✅ Crear/Publicación por getByRole link');
+      return true;
+    }
+  } catch {}
+  return false;
+}
+
 async function publishFeed(sessionPath, headless) {
   console.log('🖥️ Feed: Iniciando (Escritorio)...');
   const { browser, context, page } = await createDesktopBrowser(sessionPath, headless);
@@ -653,71 +697,13 @@ async function publishFeed(sessionPath, headless) {
     await page.waitForSelector('nav, svg[aria-label], a[role="link"]', { timeout: 8000 }).catch(() => {});
     await debugScreenshot(page, 'feed_01_home');
 
-    // PASO 1: Botón CREAR en barra lateral de escritorio
-    console.log('➕ Buscando botón Crear...');
-    let createClicked = false;
-
-    // Estrategia A: aria-label SVG / contenedor (inglés y español)
-    for (const sel of [
-      'svg[aria-label="Nueva publicación"]',
-      'svg[aria-label="New post"]',
-      'svg[aria-label="Crear"]',
-      'svg[aria-label="Create"]',
-      '[aria-label="Nueva publicación"]',
-      '[aria-label="New post"]',
-      '[aria-label="Crear"]',
-      '[aria-label="Create"]',
-    ]) {
-      try {
-        const el = page.locator(sel).first();
-        if (await el.count() > 0 && await el.isVisible()) {
-          await el.click();
-          createClicked = true;
-          console.log(`  ✅ Crear (${sel})`);
-          break;
-        }
-      } catch {}
-    }
-
-    // Estrategia B: span o link con texto exacto en el nav lateral
-    if (!createClicked) {
-      for (const sel of [
-        'a[role="link"]:has-text("Crear")',
-        'a[role="link"]:has-text("Create")',
-        'div[role="button"]:has-text("Crear")',
-        'div[role="button"]:has-text("Create")',
-        'span:text-is("Crear")',
-        'span:text-is("Create")',
-        'nav span:has-text("Crear")',
-        'nav span:has-text("Create")'
-      ]) {
-        try {
-          const el = page.locator(sel).first();
-          if (await el.count() > 0 && await el.isVisible()) {
-            await el.click();
-            createClicked = true;
-            console.log(`  ✅ Crear (${sel})`);
-            break;
-          }
-        } catch {}
-      }
-    }
-
-    // Estrategia C: getByRole link/button
-    if (!createClicked) {
-      try {
-        const byRole = page.getByRole('link', { name: /crear|create|nueva publicación|new post/i }).first();
-        if (await byRole.count() > 0 && await byRole.isVisible()) {
-          await byRole.click();
-          createClicked = true;
-          console.log('  ✅ Crear por getByRole link');
-        }
-      } catch {}
-    }
+    // PASO 1: Botón CREAR / PUBLICACIÓN en barra lateral de escritorio
+    console.log('➕ Buscando botón Crear / Publicación...');
+    const createClicked = await clickCreateOrPostButton(page);
 
     if (!createClicked) {
       await debugScreenshot(page, 'feed_crear_notfound');
-      throw new Error('No se pudo encontrar el botón Crear. Revisá el navegador abierto o debug screenshot.');
+      throw new Error('No se pudo encontrar el botón Crear/Publicación. Revisá el navegador abierto.');
     }
 
     await page.waitForTimeout(2500);
@@ -955,40 +941,14 @@ async function publishReel(sessionPath, headless) {
   try {
     console.log('🤖 Navegando a Instagram (escritorio)...');
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(4500);
     await dismissAllPopups(page, context);
+    await page.waitForTimeout(1500);
 
-    console.log('➕ Buscando botón Crear para Reel...');
-    let createClicked = false;
-    for (const sel of [
-      'svg[aria-label="Nueva publicación"]',
-      'svg[aria-label="New post"]',
-      'svg[aria-label="Crear"]',
-      'svg[aria-label="Create"]',
-      '[aria-label="Nueva publicación"]',
-      '[aria-label="New post"]'
-    ]) {
-      try {
-        const el = page.locator(sel).first();
-        if (await el.count() > 0) {
-          await el.click();
-          createClicked = true;
-          break;
-        }
-      } catch {}
-    }
-
+    console.log('➕ Buscando botón Crear / Publicación para Reel...');
+    const createClicked = await clickCreateOrPostButton(page);
     if (!createClicked) {
-      for (const txt of ['Crear', 'Create']) {
-        try {
-          const el = page.locator(`nav span:has-text("${txt}"), a span:has-text("${txt}")`).first();
-          if (await el.count() > 0) {
-            await el.click();
-            createClicked = true;
-            break;
-          }
-        } catch {}
-      }
+      throw new Error('No se pudo encontrar el botón Crear/Publicación para Reel.');
     }
 
     await page.waitForTimeout(2500);

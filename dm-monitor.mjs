@@ -542,15 +542,28 @@ async function runAgencyDmRound() {
       return;
     }
 
-    const dismissSelectors = ['button:has-text("Ahora no")', 'button:has-text("Not Now")', 'button:has-text("Cancelar")'];
-    for (const sel of dismissSelectors) {
-      try {
-        const b = pg.locator(sel).first();
-        if (await b.count() > 0 && await b.isVisible()) await b.click({ timeout: 1200 }).catch(() => {});
-      } catch {}
+    const dismissSelectors = [
+      '[role="dialog"] button:has-text("Ahora no")',
+      '[role="dialog"] button:has-text("Not Now")',
+      'button:has-text("Ahora no")',
+      'button:has-text("Not Now")',
+      'button:has-text("Cancelar")'
+    ];
+    for (let pass = 0; pass < 2; pass++) {
+      for (const sel of dismissSelectors) {
+        try {
+          const b = pg.locator(sel).first();
+          if (await b.count() > 0 && await b.isVisible()) {
+            await b.click({ force: true, timeout: 1500 }).catch(() => {});
+            log('🔇 Popup de notificaciones/diálogo cerrado.');
+            await pg.waitForTimeout(600);
+          }
+        } catch {}
+      }
+      await pg.waitForTimeout(800);
     }
 
-    await pg.waitForSelector('a[href*="/direct/t/"], [role="listitem"]', { timeout: 9000 }).catch(() => {});
+    await pg.waitForSelector('a[href*="/direct/t/"], [role="listitem"], [role="button"] img', { timeout: 9000 }).catch(() => {});
     await pg.waitForTimeout(1000);
 
     let chats = await pg.evaluate(() => {
@@ -571,7 +584,7 @@ async function runAgencyDmRound() {
             break;
           }
         }
-        if (username) results.push({ username, threadId, href, listIdx: -1 });
+        if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
       }
       return results;
     });
@@ -579,24 +592,29 @@ async function runAgencyDmRound() {
     if (chats.length === 0) {
       chats = await pg.evaluate(() => {
         const results = [];
-        const rows = [...document.querySelectorAll('[role="listitem"], [role="list"] [role="button"][tabindex="0"]')];
+        const allBtns = [...document.querySelectorAll('[role="button"]')];
         const seenNames = new Set();
-        rows.slice(0, 25).forEach((row, idx) => {
-          if (!row.querySelector('img')) return;
-          let username = '';
-          for (const sp of row.querySelectorAll('span')) {
-            const t = (sp.textContent || '').trim();
-            if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(t) && !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen):?/i.test(t)) {
-              username = t.replace(/^@/, '').trim();
-              break;
+        allBtns.forEach((row, idx) => {
+          const r = row.getBoundingClientRect();
+          if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 190) return;
+          const fullTxt = (row.innerText || '').trim();
+          if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
+          const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
+            s && s.length > 1 && s.length < 50 && s !== '·' &&
+            !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
+            !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
+          );
+          if (firstLine) {
+            const uname = firstLine.replace(/^@/, '').trim();
+            if (!seenNames.has(uname.toLowerCase())) {
+              seenNames.add(uname.toLowerCase());
+              results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
             }
           }
-          if (username && !seenNames.has(username.toLowerCase())) {
-            seenNames.add(username.toLowerCase());
-            results.push({ username, threadId: '', href: '', listIdx: idx });
-          }
         });
-        return results;
+        // Priorizar chats con "No leído" primero
+        results.sort((a, b) => Number(b.isUnread) - Number(a.isUnread));
+        return results.slice(0, 25);
       });
     }
 
@@ -633,31 +651,36 @@ async function runAgencyDmRound() {
         if (chat.threadId || chat.href) {
           const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
           await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        } else if (chat.listIdx >= 0) {
-          const rowLoc = pg.locator('[role="listitem"], [role="list"] [role="button"][tabindex="0"]').nth(chat.listIdx);
-          await rowLoc.click({ timeout: 5000 });
+        } else if (chat.btnIdx >= 0) {
+          const rowLoc = pg.locator('[role="button"]').nth(chat.btnIdx);
+          await rowLoc.click({ force: true, timeout: 5000 });
         }
-        await pg.waitForTimeout(1400);
+        await pg.waitForTimeout(1500);
 
         const threadMsgs = await pg.evaluate(() => {
-          const rows = [...document.querySelectorAll('div[role="row"], div[style*="justify-content"]')];
-          const recent = rows.slice(-12);
+          const nodes = [...document.body.querySelectorAll('div[dir="auto"], span[dir="auto"]')];
+          const winW = window.innerWidth;
+          const paneLeft = 475;
+          const paneCenter = paneLeft + (winW - paneLeft) / 2;
+          const seen = new Set();
           const out = [];
-          for (const row of recent) {
-            const st = window.getComputedStyle(row);
-            const justify = st.justifyContent || st.alignItems || '';
-            const isThem = !justify.includes('flex-end') && !justify.includes('end') && !justify.includes('right');
-            let text = '';
-            for (const node of row.querySelectorAll('span, div[dir="auto"]')) {
-              const t = (node.textContent || '').trim();
-              if (t && t.length > text.length) text = t;
-            }
-            if (!text) text = (row.innerText || '').trim();
-            if (text && text.length > 0 && !/^(Visto|Seen|Activo hace|Active \d+)/i.test(text)) {
-              out.push({ isThem, text: text.slice(0, 800) });
-            }
+          for (const el of nodes) {
+            const r = el.getBoundingClientRect();
+            const txt = (el.innerText || '').trim();
+            if (!txt || r.width === 0 || r.height === 0) continue;
+            if (r.x < paneLeft || r.y < 85 || r.y > window.innerHeight - 55) continue;
+            // Ignorar timestamps centrados de ancho completo o burbujas de notas horizontales (w <= 105 en y ~ 240-330)
+            if (r.width > (winW - paneLeft) * 0.72) continue;
+            if (r.width <= 105 && r.y >= 220 && r.y <= 340 && el.closest('[role="button"]')) continue;
+            if (/^(\d{1,2}:\d{2}|Visto|Seen|Activo hace|Active \d+|Hoy|Ayer|Today|Yesterday|Enviando)/i.test(txt)) continue;
+            const key = `${Math.round(r.y / 6)}:${txt}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+            const msgCenter = r.x + r.width / 2;
+            const isThem = msgCenter < paneCenter + 60;
+            out.push({ isThem, text: txt.slice(0, 800) });
           }
-          return out;
+          return out.slice(-12);
         });
 
         const unameLower = chat.username.toLowerCase().replace(/^@/, '');
