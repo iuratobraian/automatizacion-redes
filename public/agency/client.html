@@ -48,6 +48,12 @@
       .iphone-shell { width:100% !important; max-width:312px; }
       .topbar-inner { flex-wrap:wrap; gap:8px; }
     }
+    dialog::backdrop { background:rgba(4,6,12,.72); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
+    .clean-carousel-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:10px; }
+    .clean-photo-item { position:relative; border-radius:10px; overflow:hidden; background:#090b10; transition:transform .15s; }
+    .clean-photo-item:hover { transform:translateY(-2px); }
+    .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.85; }
+    .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.85); color:#fff; }
     .mode-opt { position:relative; }
     .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
     .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }
@@ -128,12 +134,6 @@
       </div>
     </form>
 
-    <!-- ESTADÍSTICAS A LA VISTA -->
-    <section class="stats-strip reveal-section is-visible" style="grid-template-columns:repeat(2,minmax(0,1fr));">
-      <div class="stat-tile"><span>Seguidores</span><strong id="stFollowers" class="tabular">0</strong></div>
-      <div class="stat-tile"><span>Piezas publicadas</span><strong id="stPubs" class="tabular">0</strong></div>
-    </section>
-
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
 
@@ -178,15 +178,11 @@
           </div>
         </section>
 
-        <!-- 2. GALERÍA DE MATERIAL SUBIDO DIVIDIDA POR FORMATO + UNIFICAR CARRUSEL -->
+        <!-- 2. TU GALERÍA (BOTÓN SUBIR MATERIAL ARRIBA + VISTA TIPO APP DE FOTOS) -->
         <section class="glass-card reveal-section is-visible" style="padding:16px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
-            <strong style="font-size:13.5px;">♻️ Tu Galería de Material Subido</strong>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
-              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
-              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Ya usados</button>
-            </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <strong style="font-size:14px;">📸 Tu Galería</strong>
+            <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div style="display:flex; gap:5px; flex-wrap:wrap;" id="galleryFormatTabs">
@@ -194,23 +190,25 @@
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="feed">⊞ Feed</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
-              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo/Negocio</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
             </div>
-            <button type="button" id="groupSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>) en 1 Publicación</button>
+            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
+              <button type="button" id="groupSelectedUploadsBtn" class="btn btn-primary btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>)</button>
+            </div>
           </div>
-          <div id="mediaCarousel" class="carousel-track-modern" tabindex="0"></div>
+          <div id="mediaCarousel" class="clean-carousel-grid" tabindex="0"></div>
         </section>
 
-        <!-- 3. SUBIDA EN POPUP + ACCESO A DMs -->
-        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <!-- 3. BOX INDEPENDIENTE: MENSAJES DIRECTOS (DM) -->
+        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 20px;">
           <div>
-            <h2 class="font-serif" style="margin:0 0 4px; font-size:1.2rem;">📤 Subir Material &amp; Mensajes Directos</h2>
-            <p style="font-size:12px; color:var(--text-muted); margin:0;">Subí en calidad original, unificá carruseles, pedí fecha urgente o revisá tus DMs.</p>
+            <strong style="font-size:13.5px; display:block;">💬 Mensajes Directos (DM)</strong>
+            <span style="font-size:12px; color:var(--text-muted);">Revisá mensajes sin leer, respondé prioridades o excluí cuentas.</span>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="openClientDmBtn" class="btn btn-outline btn-sm">💬 Mensajes Directos (DM) &amp; Seguimiento <span id="clDmBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
-            <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir o Recortar Material</button>
-          </div>
+          <button type="button" id="openClientDmBtn" class="btn btn-outline btn-sm">Abrir Mensajes <span id="clDmBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
         </section>
 
         <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
@@ -256,19 +254,17 @@
         </dialog>
 
         <!-- MODAL DE SUBIDA + RECORTADOR -->
-        <dialog id="clientUploadDialog" style="width:min(660px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
+        <dialog id="clientUploadDialog" style="width:min(620px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <h3 class="font-serif" style="margin:0; font-size:1.25rem;">📤 Subir Material en Calidad Original</h3>
+            <h3 class="font-serif" style="margin:0; font-size:1.2rem;">📤 Subir Material</h3>
             <button type="button" id="closeClientUploadBtn" class="btn btn-outline btn-sm">✕ Cerrar</button>
           </div>
-          <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">Subí directo desde tu dispositivo o pegá tu carpeta de Google Drive. Si elegís <b>Listo para Publicar</b>, nuestra IA arma el copy y lo deja listo para aprobar.</p>
           <div style="margin-bottom:10px;">
-            <label for="upTargetFormat" style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">¿Para qué formato es este material?</label>
             <select id="upTargetFormat" style="width:100%;">
               <option value="feed">⊞ Para Feed (Post / Carrusel)</option>
               <option value="story">◎ Para Historias (Stories)</option>
               <option value="reel">▶ Para Reels (Video vertical)</option>
-              <option value="logo_business">🏢 Logo / Fotos de mi Negocio físico (para crear piezas)</option>
+              <option value="logo_business">🏢 Logo / Fotos de mi Negocio</option>
             </select>
           </div>
           <div class="mode-pick">
@@ -551,9 +547,9 @@
       const followersNow = Number(c.metrics?.followers || 0);
       const followersStart = Number(c.metrics?.followersStart || 0);
       const gain = followersStart > 0 ? (followersNow - followersStart) : 0;
-      $('stFollowers').innerHTML = `${followersNow.toLocaleString('es-AR')}${gain > 0 ? ` <span class="growth-pill" style="font-size:11px;">+${gain.toLocaleString('es-AR')}</span>` : ''}`;
+      if ($('stFollowers')) $('stFollowers').innerHTML = `${followersNow.toLocaleString('es-AR')}${gain > 0 ? ` <span class="growth-pill" style="font-size:11px;">+${gain.toLocaleString('es-AR')}</span>` : ''}`;
       const realPublished = (c.posts || []).filter(p => p.status === 'published').length;
-      $('stPubs').textContent = realPublished;
+      if ($('stPubs')) $('stPubs').textContent = realPublished;
 
       // Objectives
       $('objectivesList').innerHTML = (c.objectives || []).map(o => {
@@ -647,42 +643,34 @@
       }
 
       $('mediaCarousel').innerHTML = items.length ? items.map(u => {
-        const count = Number(u.usageCount || (u.status === 'used' ? 1 : 0));
-        const isUsed = count > 0 || u.status === 'used';
-        const reusable = u.reusable !== false;
-        const maxUses = u.maxUses || '';
         const checked = selectedGroupUploadIds.has(u.id);
-        const fmtLabel = ({ feed: '⊞ Feed', story: '◎ Story', reel: '▶ Reel', logo_business: '🏢 Logo' })[u.targetFormat || 'feed'] || '⊞ Feed';
         const mediaEl = u.type === 'video'
-          ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
-          : `<img src="${u.url}" alt="Material de marca" loading="lazy" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
+          ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:112px; object-fit:cover; display:block; background:#000;"></video>`
+          : `<img src="${u.url}" alt="Material de marca" loading="lazy" style="width:100%; height:112px; object-fit:cover; display:block;" />`;
         return `
-          <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:7px; position:relative;">
-            <div style="position:relative;">
-              ${mediaEl}
-              <label style="position:absolute; top:6px; left:6px; background:rgba(0,0,0,.72); padding:2px 6px; border-radius:8px; font-size:10px; display:flex; align-items:center; gap:4px; cursor:pointer;">
-                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGroupSelectUpload('${u.id}', this.checked)" /> Agrupar
-              </label>
-              <span class="badge" style="position:absolute; top:6px; right:6px; font-size:9.5px; background:rgba(0,0,0,.72);">${fmtLabel}</span>
-            </div>
-            ${u.groupName || u.isUrgent ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:10px;">
-              ${u.groupName ? `<span class="badge badge-gold">🧩 ${u.groupName}</span>` : ''}
-              ${u.isUrgent ? `<span class="badge badge-danger">⚡ Urgente${u.requestedPublishDate ? ' · ' + new Date(u.requestedPublishDate).toLocaleDateString('es-AR') : ''}</span>` : ''}
-            </div>` : ''}
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:6px;">
-              <span class="badge ${reusable ? (isUsed ? 'badge-success' : 'badge-pending') : 'badge-danger'}">${reusable ? (isUsed ? '♻️ Usado' : '⏳ Sin usar') : '⛔ No reusar'}</span>
-              <strong class="tabular">${count}${maxUses ? ` / ${maxUses}` : ''} ${count === 1 ? 'uso' : 'usos'}</strong>
-            </div>
-            <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; border-top:1px solid rgba(255,255,255,.06); padding-top:6px;">
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:10.5px;" onclick="toggleUploadReusable('${u.id}', ${!reusable})">${reusable ? '♻️ Reutilizable' : '⛔ Solo 1 vez'}</button>
-              <label style="font-size:10.5px; color:var(--text-muted); display:flex; align-items:center; gap:4px;">
-                Máx:
-                <input type="number" min="1" max="999" placeholder="∞" value="${maxUses}" onchange="updateUploadMaxUses('${u.id}', this.value)" style="width:46px; padding:2px 4px; font-size:10.5px; text-align:center;" />
-              </label>
-            </div>
-          </article>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Aún no subiste archivos en esta vista.</div>';
+          <div class="clean-photo-item" style="${checked ? 'box-shadow:0 0 0 2.5px #ec4899;' : ''}" title="${u.notes || u.filename || 'Material'}">
+            ${mediaEl}
+            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" style="position:absolute; top:6px; left:6px; width:16px; height:16px; accent-color:#ec4899; cursor:pointer;" />
+            <button type="button" class="clean-photo-del" onclick="deleteClientUpload('${u.id}')" title="Eliminar foto">×</button>
+            ${u.isUrgent ? `<span class="badge badge-danger" style="position:absolute; bottom:5px; left:5px; font-size:9px; padding:1px 5px;">⚡</span>` : ''}
+          </div>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1;">Aún no subiste archivos en esta vista.</div>';
     }
+
+    window.deleteClientUpload = async (uploadId) => {
+      if (!confirm('¿Eliminar este archivo de tu galería?')) return;
+      try {
+        const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
+        clientData = res.client;
+        selectedGroupUploadIds.delete(uploadId);
+        renderCarousel();
+        showToast('🗑️ Archivo eliminado');
+      } catch (err) { showToast(err.message); }
+    };
 
     document.querySelectorAll('.gallery-fmt-btn').forEach(btn => {
       btn.onclick = () => {

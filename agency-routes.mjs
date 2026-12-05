@@ -430,8 +430,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           autoDraftPost = {
             id: `post_${Date.now().toString(36)}`,
             type: validFormat,
-            title: (aiCopy?.title || notes || finalName.replace(/\.[^.]+$/, '')).slice(0, 80),
-            caption: aiCopy?.caption || `${notes || 'Nuevo contenido de ' + client.businessName}`,
+            title: '',
+            caption: aiCopy?.caption || `${notes || ''}`,
             cta: aiCopy?.cta || '',
             mediaUrl: finalUrl,
             mediaUrls: [finalUrl],
@@ -1724,6 +1724,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
     saveAgencyDB(db);
     res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
+  });
+
+  app.delete('/api/agency/client/uploads/:uploadId', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const before = (client.uploads || []).length;
+    client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
+    if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/client/dm-filters', (req, res) => {

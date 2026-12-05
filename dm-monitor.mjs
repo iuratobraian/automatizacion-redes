@@ -625,23 +625,36 @@ async function runAgencyDmRound() {
         else stagnantSteps = 0;
         if (step > 0 && stagnantSteps >= 2) break;
 
-        // Scroll incremental luego de leer los chats visibles (ej. después del 6to chat) sin volver arriba
+        // Scroll incremental usando mouse.wheel nativo sobre la columna izquierda + scrollTop del ancestro exacto
+        await pg.mouse.move(240, 420).catch(() => {});
+        await pg.mouse.wheel(0, 480).catch(() => {});
         const scrolled = await pg.evaluate(() => {
-          const candidates = [...document.querySelectorAll('div')].filter(el => {
-            const st = getComputedStyle(el);
-            const r = el.getBoundingClientRect();
-            return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 220 && el.scrollHeight > el.clientHeight + 20;
-          });
           let moved = false;
-          for (const c of candidates) {
-            const prev = c.scrollTop;
-            c.scrollTop += 440;
-            if (c.scrollTop > prev) moved = true;
+          const anchor = document.querySelector('a[href*="/direct/t/"]') || document.querySelector('[role="listitem"]');
+          let p = anchor ? anchor.parentElement : null;
+          while (p && p !== document.body) {
+            if (p.scrollHeight > p.clientHeight + 20) {
+              const prev = p.scrollTop;
+              p.scrollTop += 460;
+              if (p.scrollTop > prev) { moved = true; break; }
+            }
+            p = p.parentElement;
+          }
+          if (!moved) {
+            const candidates = [...document.querySelectorAll('div')].filter(el => {
+              const r = el.getBoundingClientRect();
+              return r.left < 180 && r.width > 180 && r.width < 520 && r.height > 200 && el.scrollHeight > el.clientHeight + 20;
+            });
+            for (const c of candidates) {
+              const prev = c.scrollTop;
+              c.scrollTop += 460;
+              if (c.scrollTop > prev) moved = true;
+            }
           }
           return moved;
         });
-        if (!scrolled) break;
-        await pg.waitForTimeout(750);
+        await pg.waitForTimeout(900);
+        if (!scrolled && addedThisStep === 0 && step >= 2) break;
       }
       return collected.slice(0, 50);
     };
@@ -772,8 +785,28 @@ async function runAgencyDmRound() {
             const isThem = msgCenter < paneCenter + 60;
             out.push({ isThem, text: txt.slice(0, 800) });
           }
-          return out.slice(-12);
+          return out.slice(-25);
         });
+
+        // Guardar historial persistente del hilo completo (ida y vuelta) en target.threads
+        target.threads = Array.isArray(target.threads) ? target.threads : [];
+        const threadKey = currentThreadId || resolvedUser.toLowerCase();
+        let threadRec = target.threads.find(t => (t.threadId && t.threadId === currentThreadId) || t.username?.toLowerCase() === resolvedUser.toLowerCase());
+        const mappedMsgs = threadMsgs.map(m => ({
+          direction: m.isThem ? 'received' : 'sent',
+          text: m.text,
+          timestamp: new Date().toISOString()
+        }));
+        if (!threadRec) {
+          threadRec = { id: `thr_${threadKey}`, threadId: currentThreadId, username: resolvedUser, messages: mappedMsgs, hasUnread: Boolean(chat.isUnread), updatedAt: new Date().toISOString() };
+          target.threads.unshift(threadRec);
+        } else {
+          threadRec.threadId = currentThreadId || threadRec.threadId;
+          threadRec.username = resolvedUser;
+          if (mappedMsgs.length) threadRec.messages = mappedMsgs;
+          threadRec.hasUnread = Boolean(chat.isUnread);
+          threadRec.updatedAt = new Date().toISOString();
+        }
 
         const unameLower = resolvedUser.toLowerCase().replace(/^@/, '');
         const isExcluded = excludedSet.has(unameLower);

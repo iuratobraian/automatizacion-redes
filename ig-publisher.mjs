@@ -1126,21 +1126,38 @@ async function publishStory(sessionPath, headless) {
 
     if (storyMusic) {
       try {
+        let musicOpened = false;
         const musicBtn = page.locator('[aria-label*="Música"], [aria-label*="Music"], [aria-label*="Audio"]').first();
         if (await musicBtn.count() > 0 && await musicBtn.isVisible()) {
           await musicBtn.click({ force: true });
-          await page.waitForTimeout(900);
+          musicOpened = true;
+        } else {
+          const stickerBtn = page.locator('[aria-label*="Stickers"], [aria-label*="stickers"], [aria-label*="Etiqueta"]').first();
+          if (await stickerBtn.count() > 0 && await stickerBtn.isVisible()) {
+            await stickerBtn.click({ force: true });
+            await page.waitForTimeout(900);
+            const mSticker = page.locator('button:has-text("Música"), div[role="button"]:has-text("Música"), button:has-text("Music")').first();
+            if (await mSticker.count() > 0 && await mSticker.isVisible()) {
+              await mSticker.click({ force: true });
+              musicOpened = true;
+            }
+          }
+        }
+        if (musicOpened) {
+          await page.waitForTimeout(1000);
           const searchMusic = page.locator('input[type="search"], input[placeholder*="Busca"], input[placeholder*="Search"]').first();
           if (await searchMusic.count() > 0 && await searchMusic.isVisible()) {
             await searchMusic.fill(storyMusic);
             await page.waitForTimeout(1600);
-            const track = page.locator('[role="button"], [role="listitem"]').filter({ hasNotText: /Cancelar|Cerrar/i }).first();
+            const track = page.locator('[role="button"], [role="listitem"]').filter({ hasNotText: /Cancelar|Cerrar|Listo|Done/i }).first();
             if (await track.count() > 0) await track.click({ force: true });
             await page.waitForTimeout(700);
             const doneM = page.locator('button:has-text("Listo"), button:has-text("Done")').first();
             if (await doneM.count() > 0 && await doneM.isVisible()) await doneM.click({ force: true });
             console.log(`  🎵 Música agregada a historia: "${storyMusic}"`);
           }
+        } else {
+          console.log('  ℹ️ Instagram Web no expone selector nativo de música; se publicó con etiqueta visual de canción en la imagen.');
         }
       } catch (e) { console.log(`  ℹ️ Selector de música no disponible en esta vista web: ${e.message}`); }
     }

@@ -44,6 +44,12 @@
       #pendingPreviewDialog > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
       .dm-inbox-row { flex-direction: column; align-items: flex-start !important; gap: 6px; }
     }
+    dialog::backdrop { background: rgba(4,6,12,.72); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+    .cal-cell { min-height: 82px; padding: 6px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
+    .cal-cell.drag-over { border-color: #ec4899; background: rgba(236,72,153,.12); }
+    .cal-chip { padding: 3px 6px; border-radius: 6px; font-size: 10px; cursor: grab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(236,72,153,.2); border: 1px solid rgba(236,72,153,.4); color: #fff; }
+    @media (max-width: 768px) { .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
 <body>
@@ -251,7 +257,7 @@
                 <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda DM</button>
               </div>
             </div>
-            <div id="dmInboxList" class="scroll-box" style="max-height:330px; display:flex; flex-direction:column; gap:8px;"></div>
+            <div id="dmInboxList" class="scroll-box" style="max-height:470px; min-height:360px; display:flex; flex-direction:column; gap:8px;"></div>
           </article>
         </div>
 
@@ -334,8 +340,9 @@
       <article class="sector-card">
         <div class="sector-head">
           <h2>📦 Publicaciones Pendientes &amp; Programación</h2>
-          <div style="display:flex; gap:6px; align-items:center;">
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
+            <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm">📅 Calendario</button>
             <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta en Publicadas</button>
           </div>
         </div>
@@ -706,6 +713,21 @@
       <strong style="font-size:11px; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
       <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
+  </dialog>
+
+  <!-- MODAL CALENDARIO MENSUAL DRAG & DROP -->
+  <dialog id="calendarDialog" class="premium-dialog" style="width:min(1040px,96vw); max-width:1040px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <h2 class="font-serif" style="margin:0;">📅 Calendario Mensual (Arrastrar y Soltar)</h2>
+        <button type="button" id="prevCalMonthBtn" class="btn btn-outline btn-sm">‹</button>
+        <strong id="calMonthLabel" style="font-size:13.5px; min-width:140px; text-align:center;"></strong>
+        <button type="button" id="nextCalMonthBtn" class="btn btn-outline btn-sm">›</button>
+      </div>
+      <button type="button" onclick="document.getElementById('calendarDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+    </div>
+    <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">Arrastrá cualquier publicación a otro día para reprogramarla automáticamente respetando su horario.</p>
+    <div id="calendarGrid" class="cal-grid"></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1516,10 +1538,13 @@
       activeDmThreadId = dmId;
       const uname = String(dm.username || '').toLowerCase().replace(/^@/, '');
       const tid = dm.threadId || '';
-      const thread = (c.dms || [])
-        .filter(d => tid ? d.threadId === tid : String(d.username || '').toLowerCase().replace(/^@/, '') === uname)
-        .slice()
-        .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+      const persistedThread = (c.threads || []).find(t => (tid && t.threadId === tid) || String(t.username || '').toLowerCase().replace(/^@/, '') === uname);
+      const thread = persistedThread?.messages?.length
+        ? persistedThread.messages.map(m => ({ direction: m.direction, message: m.text, username: dm.username, timestamp: m.timestamp }))
+        : (c.dms || [])
+            .filter(d => tid ? d.threadId === tid : String(d.username || '').toLowerCase().replace(/^@/, '') === uname)
+            .slice()
+            .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
 
       $('dmThreadTitle').textContent = `💬 Chat con @${dm.username}`;
       $('dmThreadSub').textContent = dm.saleGenerated ? `💰 Marcado como Venta Generada${dm.saleAmountUSD ? ` (US$${dm.saleAmountUSD})` : ''}` : `Estado: ${dm.status}`;
@@ -1538,6 +1563,62 @@
       $('dmThreadToggleSaleBtn').className = dm.saleGenerated ? 'btn btn-outline btn-sm' : 'btn btn-outline btn-sm';
       $('dmThreadDialog').showModal();
     };
+
+    let calMonthOffset = 0;
+    function renderCalendarGrid() {
+      const c = currentClient();
+      const grid = $('calendarGrid');
+      if (!c || !grid) return;
+      const base = new Date();
+      const viewDate = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1);
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+      if ($('calMonthLabel')) {
+        $('calMonthLabel').textContent = viewDate.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).toUpperCase();
+      }
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const firstDayOffset = (viewDate.getDay() + 6) % 7; // Lunes = 0
+      const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div style="font-size:11px; font-weight:700; color:var(--text-muted); text-align:center;">${d}</div>`).join('');
+      const blanks = Array.from({ length: firstDayOffset }, () => '<div></div>').join('');
+      const cells = [];
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayPosts = (c.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
+        const chips = dayPosts.map(p => {
+          const label = (p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 22);
+          return `<div class="cal-chip" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${(p.caption || '').replace(/"/g, '&quot;')}">${(p.type || 'feed').toUpperCase()} · ${label}</div>`;
+        }).join('');
+        cells.push(`<div class="cal-cell" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div style="font-weight:700; font-size:11px; color:var(--text-muted);">${day}</div>${chips}</div>`);
+      }
+      grid.innerHTML = headers + blanks + cells.join('');
+    }
+    window.handleCalendarDrop = async (ev, targetDayStr) => {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove('drag-over');
+      const postId = ev.dataTransfer.getData('text/plain');
+      const c = currentClient();
+      if (!c || !postId) return;
+      const post = (c.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      const oldDate = post.scheduledAt ? new Date(post.scheduledAt) : new Date();
+      const [y, m, d] = targetDayStr.split('-').map(Number);
+      const nextDate = new Date(y, m - 1, d, oldDate.getHours() || 18, oldDate.getMinutes() || 30, 0, 0);
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ scheduledAt: nextDate.toISOString() })
+        });
+        if (!res.success) throw new Error(res.error || 'Error');
+        showToast(`📅 Movido al ${targetDayStr}`);
+        await loadOverview(true);
+        renderCalendarGrid();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+    if ($('openCalendarModalBtn')) {
+      $('openCalendarModalBtn').onclick = () => { renderCalendarGrid(); $('calendarDialog')?.showModal(); };
+    }
+    if ($('prevCalMonthBtn')) $('prevCalMonthBtn').onclick = () => { calMonthOffset--; renderCalendarGrid(); };
+    if ($('nextCalMonthBtn')) $('nextCalMonthBtn').onclick = () => { calMonthOffset++; renderCalendarGrid(); };
 
     $('dmThreadQueueBtn').onclick = async () => {
       const c = currentClient();

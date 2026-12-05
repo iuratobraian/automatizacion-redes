@@ -664,13 +664,43 @@ app.post('/api/agency/client/upload', async (req, res) => {
       }
     }
     if (!autoDraftPost) {
-      const cleanTopic = (notes || uploadItem.filename.replace(/\.[^.]+$/, '')).slice(0, 80);
+      let generatedCaption = '';
+      const geminiKey = process.env.GEMINI_API_KEY || '';
+      if (geminiKey) {
+        try {
+          const parts = [{
+            text: `Sos el Director Creativo de "${client.businessName}" (rubro: ${client.niche || 'servicios'}, tono: ${client.brandTone || 'cercano y profesional'}). Mirá la imagen adjunta y redactá una descripción única y atractiva para Instagram (${validFormat}). ${notes ? `Indicaciones del cliente: ${notes}.` : ''}
+Reglas:
+- Conectá directamente con lo que se ve en la imagen.
+- Cerrá con una pregunta para hacer participar a la gente en los comentarios.
+- Incluí 4 a 6 hashtags relevantes al final.
+- NO menciones nombres de archivos ni pongas título.`
+          }];
+          if (finalUrl && /^https?:\/\//i.test(finalUrl)) {
+            const imgResp = await fetch(finalUrl).catch(() => null);
+            if (imgResp?.ok) {
+              const ct = imgResp.headers.get('content-type') || 'image/jpeg';
+              if (ct.startsWith('image/')) {
+                const b64 = Buffer.from(await imgResp.arrayBuffer()).toString('base64');
+                parts.push({ inline_data: { mime_type: ct.split(';')[0], data: b64 } });
+              }
+            }
+          }
+          const gResp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.78, maxOutputTokens: 500 } })
+          });
+          const gData = await gResp.json();
+          generatedCaption = (gData?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+        } catch {}
+      }
       autoDraftPost = {
         id: generateId('post'),
         type: validFormat,
-        title: cleanTopic || 'Nuevo contenido',
-        caption: notes ? `${notes}\n\n✨ ${client.businessName}` : `✨ Novedad en ${client.businessName}. Escribinos por DM para más info.`,
-        cta: 'Escribinos por DM para reservar o consultar.',
+        title: '',
+        caption: generatedCaption || (notes ? `${notes}\n\n¿Qué opinás? Contanos en los comentarios 👇\n\n#${String(client.niche || 'emprendimiento').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()} #novedades` : `¿Qué te parece esta propuesta? Contanos en los comentarios 👇\n\n#${String(client.businessName || 'marca').replace(/[^a-zA-Z0-9]/g, '').toLowerCase()} #comunidad`),
+        cta: '',
         mediaUrl: finalUrl,
         mediaUrls: [finalUrl],
         sourceUploadId: uploadItem.id,
@@ -681,7 +711,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
         scheduledAt: smartSlot,
         autoPublish: true,
         status: 'pending_approval',
-        createdByAgent: 'Aurora OS + Karen AI',
+        createdByAgent: generatedCaption ? 'Gemini 2.5 Flash + Aurora OS' : 'Aurora OS + Karen AI',
         likes: 0,
         comments: 0
       };
@@ -1474,6 +1504,18 @@ app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
   }
   await saveDB(db);
   res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
+});
+
+app.delete('/api/agency/client/uploads/:uploadId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const before = (client.uploads || []).length;
+  client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
+  if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
 });
 
 app.put('/api/agency/client/dm-filters', async (req, res) => {

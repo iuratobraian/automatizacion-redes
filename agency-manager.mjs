@@ -1184,18 +1184,24 @@ export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'f
 
   if (geminiKey) {
     try {
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} No menciones nombres de archivos ni pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"title":"título corto atractivo del post","hook":"primera frase gancho","caption":"copy persuasivo listo para Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`;
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}
+Reglas obligatorias:
+- Describí o conectá directamente con lo que se ve en la imagen.
+- Incluí una pregunta natural al final para hacer participar a los seguidores en los comentarios.
+- Agregá entre 4 y 6 hashtags relevantes al final.
+- NO uses nombres de archivo ni pongas título/prefijos como "FEED:" o "REEL:".
+Respondé SOLO JSON válido: {"title":"","hook":"primera frase gancho","caption":"descripción completa lista para Instagram con pregunta para comentarios y hashtags al final","ctaDm":"frase CTA"}`;
       const parts = [{ text: promptText }];
       if (imageUrl) {
         const img = await resolveImageToBase64(imageUrl).catch(() => null);
         if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
       }
-      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts }],
-          generationConfig: { temperature: 0.7, maxOutputTokens: 550, responseMimeType: 'application/json' }
+          generationConfig: { temperature: 0.75, maxOutputTokens: 650, responseMimeType: 'application/json' }
         })
       });
       const data = await resp.json();
