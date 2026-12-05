@@ -646,17 +646,55 @@ async function runAgencyDmRound() {
       }
     }
 
-    for (const chat of chats.slice(0, 25)) {
+    const MAX_SENDS_PER_ROUND = 3;
+    let lastThreadUrl = pg.url();
+
+    for (let chatIdx = 0; chatIdx < Math.min(chats.length, 25); chatIdx++) {
+      const chat = chats[chatIdx];
       try {
         if (chat.threadId || chat.href) {
           const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
           await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        } else if (chat.btnIdx >= 0) {
-          const rowLoc = pg.locator('[role="button"]').nth(chat.btnIdx);
-          await rowLoc.click({ force: true, timeout: 5000 });
+          await pg.waitForTimeout(1500);
+        } else {
+          const rowByText = pg.locator('[role="button"]').filter({ hasText: chat.username }).first();
+          if (await rowByText.count() > 0) {
+            await rowByText.click({ force: true, timeout: 5000 });
+          } else if (chat.btnIdx >= 0) {
+            await pg.locator('[role="button"]').nth(chat.btnIdx).click({ force: true, timeout: 5000 });
+          }
+          await pg.waitForFunction((prev) => window.location.href !== prev, lastThreadUrl, { timeout: 3500 }).catch(() => {});
+          await pg.waitForTimeout(1100);
         }
-        await pg.waitForTimeout(1500);
 
+        const currentUrl = pg.url();
+        const threadMatch = currentUrl.match(/\/direct\/t\/(\d+)/);
+        if (!threadMatch || (chatIdx > 0 && currentUrl === lastThreadUrl)) {
+          log(`⚠️ No se pudo abrir el hilo exclusivo de @${chat.username}; omitiendo para no mezclar conversaciones.`, 'WARN');
+          continue;
+        }
+        lastThreadUrl = currentUrl;
+        const currentThreadId = threadMatch[1];
+
+        const headerInfo = await pg.evaluate(() => {
+          const links = [...document.querySelectorAll('a[href^="/"]')];
+          const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv']);
+          for (const a of links) {
+            const r = a.getBoundingClientRect();
+            const href = a.getAttribute('href') || '';
+            const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
+            if (m && !reserved.has(m[1].toLowerCase()) && r.x > 475 && r.y < 105 && r.height > 0) {
+              return { handle: m[1], displayName: (a.innerText || '').trim() };
+            }
+          }
+          const headerSpan = [...document.querySelectorAll('span, h1, h2')].find(el => {
+            const r = el.getBoundingClientRect();
+            return r.x > 500 && r.y >= 10 && r.y <= 85 && (el.innerText || '').trim().length > 1;
+          });
+          return { handle: '', displayName: headerSpan ? headerSpan.innerText.trim() : '' };
+        });
+
+        const resolvedUser = headerInfo.handle || chat.username;
         const threadMsgs = await pg.evaluate(() => {
           const nodes = [...document.body.querySelectorAll('div[dir="auto"], span[dir="auto"]')];
           const winW = window.innerWidth;
@@ -669,7 +707,6 @@ async function runAgencyDmRound() {
             const txt = (el.innerText || '').trim();
             if (!txt || r.width === 0 || r.height === 0) continue;
             if (r.x < paneLeft || r.y < 85 || r.y > window.innerHeight - 55) continue;
-            // Ignorar timestamps centrados de ancho completo o burbujas de notas horizontales (w <= 105 en y ~ 240-330)
             if (r.width > (winW - paneLeft) * 0.72) continue;
             if (r.width <= 105 && r.y >= 220 && r.y <= 340 && el.closest('[role="button"]')) continue;
             if (/^(\d{1,2}:\d{2}|Visto|Seen|Activo hace|Active \d+|Hoy|Ayer|Today|Yesterday|Enviando)/i.test(txt)) continue;
@@ -683,36 +720,44 @@ async function runAgencyDmRound() {
           return out.slice(-12);
         });
 
-        const unameLower = chat.username.toLowerCase().replace(/^@/, '');
+        const unameLower = resolvedUser.toLowerCase().replace(/^@/, '');
         const isExcluded = excludedSet.has(unameLower);
         const nowIso = new Date().toISOString();
 
         for (let idx = 0; idx < threadMsgs.length; idx++) {
           const m = threadMsgs[idx];
           const dir = m.isThem ? 'received' : 'sent';
-          const already = target.dms.some(d => d.direction === dir && d.username?.toLowerCase().replace(/^@/, '') === unameLower && d.message === m.text);
+          const already = target.dms.some(d =>
+            d.direction === dir &&
+            (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower) &&
+            d.message === m.text
+          );
           if (!already) {
             if (dir === 'received') {
-              const draft = isExcluded ? '' : generateAiDmReply(target, m.text, chat.username);
+              const draft = isExcluded ? '' : generateAiDmReply(target, m.text, resolvedUser);
               target.dms.unshift({
                 id: `dm_${Date.now().toString(36)}_${newInbound}_${idx}`,
                 direction: 'received',
-                username: chat.username,
+                username: resolvedUser,
+                displayName: headerInfo.displayName || chat.username,
+                threadId: currentThreadId,
                 message: m.text,
                 aiSuggestedReply: draft,
                 timestamp: nowIso,
-                status: isExcluded ? 'filtered_manual' : 'unread',
+                status: isExcluded ? 'filtered_manual' : 'ai_drafted',
                 excluded: isExcluded,
                 roundId: CLI_ROUND_ID
               });
               target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
               newInbound++;
-              log(`${isExcluded ? '🚫 [Filtrado]' : '📩 [Nuevo DM]'} de @${chat.username}: "${m.text.slice(0, 60)}"`);
+              log(`${isExcluded ? '🚫 [Filtrado]' : '📩 [Nuevo DM]'} de @${resolvedUser}: "${m.text.slice(0, 60)}"`);
             } else {
               target.dms.unshift({
                 id: `dm_${Date.now().toString(36)}_hist_${idx}`,
                 direction: 'sent',
-                username: chat.username,
+                username: resolvedUser,
+                displayName: headerInfo.displayName || chat.username,
+                threadId: currentThreadId,
                 message: m.text,
                 timestamp: nowIso,
                 status: 'sent',
@@ -722,50 +767,84 @@ async function runAgencyDmRound() {
           }
         }
 
-        // Si el último mensaje del hilo fue nuestro ('sent'), marcar mensajes anteriores de ese usuario como respondidos
         const lastInThread = threadMsgs[threadMsgs.length - 1];
         if (lastInThread && !lastInThread.isThem) {
           for (const d of target.dms) {
-            if (d.direction === 'received' && d.username?.toLowerCase().replace(/^@/, '') === unameLower && (d.status === 'unread' || d.status === 'ai_drafted')) {
+            if (d.direction === 'received' && (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower) && (d.status === 'unread' || d.status === 'ai_drafted')) {
               d.status = 'replied';
               d.replyText = d.replyText || lastInThread.text;
               d.repliedAt = d.repliedAt || nowIso;
             }
           }
         }
-
-        const queued = queuedByUser.get(unameLower);
-        if (queued && !isExcluded) {
-          const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
-          if (await input.count() > 0 && await input.isVisible()) {
-            await input.click({ force: true });
-            await input.fill(queued.aiSuggestedReply);
-            await pg.waitForTimeout(300);
-            const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
-            if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
-            else await pg.keyboard.press('Enter');
-            await pg.waitForTimeout(800);
-            queued.status = 'replied';
-            queued.replyText = queued.aiSuggestedReply;
-            queued.repliedAt = new Date().toISOString();
-            queued.roundId = CLI_ROUND_ID;
-            target.dms.unshift({
-              id: `dm_${Date.now().toString(36)}_s_${sentReplies}`,
-              direction: 'sent',
-              username: queued.username,
-              message: queued.aiSuggestedReply,
-              timestamp: new Date().toISOString(),
-              status: 'sent',
-              roundId: CLI_ROUND_ID
-            });
-            target.metrics.dmsSent = (target.metrics.dmsSent || 0) + 1;
-            sentReplies++;
-            queuedByUser.delete(unameLower);
-            log(`🚀 Respuesta en cola enviada a @${queued.username}.`);
-          }
-        }
       } catch (err) {
         log(`⚠️ Error leyendo chat @${chat.username}: ${err.message}`, 'WARN');
+      }
+    }
+
+    // Enviar respuestas en cola de forma segura (máximo 3 por ronda, buscando por threadId o buscador de chat)
+    for (const [uKey, queued] of queuedByUser.entries()) {
+      if (sentReplies >= MAX_SENDS_PER_ROUND) {
+        log(`⏸️ Límite seguro alcanzado (${MAX_SENDS_PER_ROUND} envíos por ronda). Los restantes quedan en cola para la próxima ronda.`);
+        break;
+      }
+      if (excludedSet.has(uKey)) continue;
+      try {
+        let opened = false;
+        if (queued.threadId) {
+          await pg.goto(`https://www.instagram.com/direct/t/${queued.threadId}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await pg.waitForTimeout(1600);
+          opened = /\/direct\/t\/\d+/.test(pg.url());
+        }
+        if (!opened) {
+          await pg.goto('https://www.instagram.com/direct/inbox/', { waitUntil: 'domcontentloaded', timeout: 30000 });
+          await pg.waitForTimeout(1800);
+          const searchInput = pg.locator('input[placeholder*="Busca"], input[placeholder*="Search"]').first();
+          if (await searchInput.count() > 0 && await searchInput.isVisible()) {
+            await searchInput.click({ force: true });
+            await searchInput.fill(queued.username);
+            await pg.waitForTimeout(1500);
+            const matchRow = pg.locator('[role="button"]').filter({ hasText: queued.username }).first();
+            if (await matchRow.count() > 0) {
+              await matchRow.click({ force: true });
+              await pg.waitForTimeout(1500);
+              opened = /\/direct\/t\/\d+/.test(pg.url());
+            }
+          }
+        }
+        if (!opened) {
+          log(`⚠️ No se pudo abrir el chat exacto de @${queued.username} para enviar respuesta en cola.`, 'WARN');
+          continue;
+        }
+        const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
+        if (await input.count() > 0 && await input.isVisible()) {
+          await input.click({ force: true });
+          await input.fill(queued.aiSuggestedReply);
+          await pg.waitForTimeout(400);
+          const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
+          if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
+          else await pg.keyboard.press('Enter');
+          await pg.waitForTimeout(900);
+          queued.status = 'replied';
+          queued.replyText = queued.aiSuggestedReply;
+          queued.repliedAt = new Date().toISOString();
+          queued.roundId = CLI_ROUND_ID;
+          target.dms.unshift({
+            id: `dm_${Date.now().toString(36)}_s_${sentReplies}`,
+            direction: 'sent',
+            username: queued.username,
+            threadId: queued.threadId || (pg.url().match(/\/direct\/t\/(\d+)/) || [])[1] || '',
+            message: queued.aiSuggestedReply,
+            timestamp: new Date().toISOString(),
+            status: 'sent',
+            roundId: CLI_ROUND_ID
+          });
+          target.metrics.dmsSent = (target.metrics.dmsSent || 0) + 1;
+          sentReplies++;
+          log(`🚀 Respuesta (${sentReplies}/${MAX_SENDS_PER_ROUND}) enviada a @${queued.username}.`);
+        }
+      } catch (err) {
+        log(`⚠️ Error enviando respuesta a @${queued.username}: ${err.message}`, 'WARN');
       }
     }
 

@@ -47,17 +47,29 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
     const headerText = await page.locator('header').first().innerText({ timeout: 5_000 }).catch(() => '');
     const headerListItems = await page.locator('header ul li, header section ul li').allInnerTexts().catch(() => []);
     const metaDesc = await page.locator('meta[property="og:description"], meta[name="description"]').first().getAttribute('content').catch(() => '') || '';
-    const links = await page.locator('a[href]').evaluateAll(els => els.map(a => ({
-      href: a.href,
-      label: (a.getAttribute('aria-label') || a.innerText || '').trim(),
-      title: (a.querySelector('span[title]')?.getAttribute('title') || a.getAttribute('title') || '').trim()
-    })));
+    const profilePicUrl = await page.evaluate(() => {
+      const headerImg = document.querySelector('header img');
+      if (headerImg?.src && !headerImg.src.startsWith('data:')) return headerImg.src;
+      const ogImg = document.querySelector('meta[property="og:image"]');
+      return ogImg?.getAttribute('content') || null;
+    }).catch(() => null);
+    const links = await page.locator('a[href]').evaluateAll(els => els.map(a => {
+      const img = a.querySelector('img');
+      return {
+        href: a.href,
+        label: (a.getAttribute('aria-label') || a.innerText || '').trim(),
+        title: (a.querySelector('span[title]')?.getAttribute('title') || a.getAttribute('title') || '').trim(),
+        mediaUrl: img?.src || '',
+        alt: (img?.alt || '').trim()
+      };
+    }));
     const visiblePosts = [...new Map(links.filter(x => {
       const url = new URL(x.href, 'https://www.instagram.com/');
       return url.hostname === 'www.instagram.com' && POST_URL.test(url.pathname);
     }).map(x => {
       const url = new URL(x.href, 'https://www.instagram.com/');
-      return [url.pathname, { url: url.href, label: x.label || null }];
+      const type = /\/reel/i.test(url.pathname) ? 'reel' : 'feed';
+      return [url.pathname, { url: url.href, mediaUrl: x.mediaUrl || null, caption: x.alt || x.label || '', type, label: x.label || null }];
     })).values()].slice(0, maxPosts);
 
     const extractStat = (label) => {
@@ -103,6 +115,7 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
     return {
       handle: username,
       profileName,
+      profilePicUrl,
       bio,
       followers: extractStat('followers|seguidores'),
       following: extractStat('following|seguidos'),

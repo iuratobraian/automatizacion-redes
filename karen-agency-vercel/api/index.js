@@ -590,7 +590,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat } = req.body || {};
   let finalUrl = url || '';
   let provider = 'external';
   if (base64Data) {
@@ -602,12 +602,14 @@ app.post('/api/agency/client/upload', async (req, res) => {
   if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
   const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+  const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
   const uploadItem = {
     id: generateId('up'),
     filename: filename || 'material_cliente.jpg',
     url: finalUrl,
     provider,
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
+    targetFormat: validFormat,
     processingMode: mode,
     notes: String(notes || '').slice(0, 500),
     status: 'pending',
@@ -1208,6 +1210,78 @@ app.put('/api/agency/admin/clients/:id/posts/:postId/ad-status', async (req, res
   post.adUpdatedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+  const { scheduledAt, autoPublish, title, caption, storyText, storyQuestion, storyMusic } = req.body || {};
+  if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
+  if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
+  if (title !== undefined) post.title = String(title).slice(0, 120);
+  if (caption !== undefined) post.caption = String(caption);
+  if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
+  if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
+  if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
+app.delete('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.posts = (client.posts || []).filter(p => p.id !== req.params.postId);
+  client.metrics = client.metrics || {};
+  client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/notes', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.adminNotes = String(req.body?.notes || '').slice(0, 3000);
+  client.adminNotesUpdatedAt = new Date().toISOString();
+  await saveDB(db);
+  res.json({ success: true, adminNotes: client.adminNotes, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/social-links', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const s = req.body?.socialLinks || req.body || {};
+  client.socialLinks = {
+    instagram: String(s.instagram || '').trim().slice(0, 200),
+    facebook: String(s.facebook || '').trim().slice(0, 200),
+    tiktok: String(s.tiktok || '').trim().slice(0, 200),
+    youtube: String(s.youtube || '').trim().slice(0, 200),
+    storeUrl: String(s.storeUrl || '').trim().slice(0, 250)
+  };
+  await saveDB(db);
+  res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/client/social-links', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const s = req.body?.socialLinks || req.body || {};
+  client.socialLinks = {
+    instagram: String(s.instagram || '').trim().slice(0, 200),
+    facebook: String(s.facebook || '').trim().slice(0, 200),
+    tiktok: String(s.tiktok || '').trim().slice(0, 200),
+    youtube: String(s.youtube || '').trim().slice(0, 200),
+    storeUrl: String(s.storeUrl || '').trim().slice(0, 250)
+  };
+  await saveDB(db);
+  res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
 });
 
 const VERCEL_ONE_TIME_SERVICES = [

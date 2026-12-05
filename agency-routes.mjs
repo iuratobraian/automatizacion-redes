@@ -330,7 +330,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.token === token);
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-      const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+      const { filename, base64Data, url, type, notes, processingMode, targetFormat } = req.body || {};
       let finalUrl = url || '';
       let finalName = filename || 'material_cliente.jpg';
       let provider = 'external';
@@ -354,12 +354,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
 
       const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
       const uploadItem = {
         id: `up_${Date.now().toString(36)}`,
         filename: finalName,
         url: finalUrl,
         provider,
         type: type || (finalName.match(/\.(mp4|mov|webm)$/i) ? 'video' : 'image'),
+        targetFormat: validFormat,
         processingMode: mode,
         notes: String(notes || '').slice(0, 500),
         status: 'pending',
@@ -1012,6 +1014,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const target = freshDb.clients.find(c => c.id === client.id);
       if (!target) return res.status(404).json({ success: false, error: 'El cliente ya no existe.' });
       target.instagramSnapshot = snapshot;
+      if (snapshot.profilePicUrl) target.profilePicUrl = snapshot.profilePicUrl;
       target.metrics = target.metrics || {};
       if (Number.isFinite(snapshot.followers)) {
         if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
@@ -1021,6 +1024,30 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (snapshot.isLoggedIn || snapshot.followers !== null || snapshot.postsTotal !== null) {
         target.igConnected = true;
         if (target.status === 'pending_setup') target.status = 'active';
+      }
+      if (Array.isArray(snapshot.visiblePosts) && snapshot.visiblePosts.length) {
+        target.posts = Array.isArray(target.posts) ? target.posts : [];
+        for (const vp of snapshot.visiblePosts) {
+          if (!vp?.url || !vp?.mediaUrl) continue;
+          const cleanUrl = vp.url.replace(/\/+$/, '') + '/';
+          const existing = target.posts.find(p => (p.igPostUrl || '').replace(/\/+$/, '') + '/' === cleanUrl);
+          if (existing) {
+            if (!existing.mediaUrl) existing.mediaUrl = vp.mediaUrl;
+            existing.status = 'published';
+          } else {
+            target.posts.push({
+              id: `ig_${Buffer.from(cleanUrl).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(-10)}`,
+              type: vp.type || 'feed',
+              title: (vp.caption || 'Publicación IG').slice(0, 60),
+              caption: vp.caption || '',
+              mediaUrl: vp.mediaUrl,
+              igPostUrl: cleanUrl,
+              status: 'published',
+              publishedAt: snapshot.scrapedAt || new Date().toISOString(),
+              importedFromIg: true
+            });
+          }
+        }
       }
       const today = new Date().toISOString().slice(0, 10);
       target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
@@ -1221,12 +1248,81 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  function pickStoryMusicByNiche(client) {
+    const text = `${client?.niche || ''} ${client?.businessName || ''}`.toLowerCase();
+    if (/est[eé]tica|spa|belleza|piel|cosmet|masaje|salon/i.test(text)) return 'lofi chill aesthetic';
+    if (/fit|gym|entrena|deporte|salud|nutri/i.test(text)) return 'workout motivation';
+    if (/caf[eé]|rest|gastro|comida|panad|pastel/i.test(text)) return 'acoustic coffee jazz';
+    if (/moda|ropa|indument|tienda|shop|calzado/i.test(text)) return 'fashion house';
+    if (/inmob|arq|diseñ|deco|hogar/i.test(text)) return 'ambient minimal chill';
+    if (/trading|finanz|crypto|tech|marketing|agencia/i.test(text)) return 'deep focus electronic';
+    return 'upbeat chill';
+  }
+
+  function spawnPublisherBotForPost(client, post) {
+    const absScript = path.join(__dirname, 'ig-publisher.mjs');
+    if (!fs.existsSync(absScript)) return null;
+    const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';
+    const key = `${client.id}:ig_publish_${postType}`;
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+    const now = new Date().toISOString();
+    const storyMusic = post.storyMusic || pickStoryMusicByNiche(client);
+
+    const args = [
+      absScript,
+      `--type=${postType}`,
+      `--account=${client.igHandle}`,
+      `--client-id=${client.id}`,
+      `--profile-dir=${cfg.profileDir}`,
+      `--session-file=${cfg.sessionFile}`,
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      `--caption=${post.caption || ''}`,
+      `--media=${post.mediaUrl || ''}`,
+      ...(postType === 'story' && post.storyText ? [`--story-text=${post.storyText}`] : []),
+      ...(postType === 'story' && post.storyQuestion ? [`--story-question=${post.storyQuestion}`] : []),
+      ...(postType === 'story' && storyMusic ? [`--story-music=${storyMusic}`] : [])
+    ];
+
+    const child = spawn('node', args, { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+    const procInfo = { pid: child.pid, status: 'running', startedAt: now, logs: [`🚀 Publicando ${postType.toUpperCase()} "${post.title}" para @${client.igHandle}...`] };
+    activeProcesses.set(key, procInfo);
+
+    let capturedUrl = '';
+    child.stdout.on('data', d => {
+      const txt = d.toString().trim();
+      appendLog(key, txt);
+      const urlMatch = txt.match(/Enlace del post:\s*(https:\/\/[^\s]+)/i);
+      if (urlMatch) capturedUrl = urlMatch[1];
+    });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      procInfo.status = code === 0 ? 'completed' : 'error';
+      appendLog(key, `Proceso finalizado con código ${code}`);
+      if (code === 0) {
+        try {
+          const freshDb = readAgencyDB();
+          const targetClient = freshDb.clients.find(c => c.id === client.id);
+          const targetPost = targetClient?.posts?.find(p => p.id === post.id);
+          if (targetPost) {
+            targetPost.status = 'published';
+            targetPost.publishedAt = targetPost.publishedAt || new Date().toISOString();
+            if (capturedUrl) targetPost.igPostUrl = capturedUrl;
+            saveAgencyDB(freshDb);
+          }
+        } catch {}
+      }
+    });
+    return { pid: child.pid, botType: `ig_publish_${postType}` };
+  }
+
   app.post('/api/agency/admin/clients/:id/posts', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { type, title, caption, mediaUrl, scheduledAt, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
+    const { type, title, caption, mediaUrl, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic } = req.body || {};
     const now = new Date().toISOString();
     const postStatus = publishNow ? 'published' : (reqStatus || 'pending_publish');
     const post = {
@@ -1237,6 +1333,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
       sourceUploadId: sourceUploadId || null,
       scheduledAt: scheduledAt || now,
+      autoPublish: Boolean(autoPublish),
+      storyText: storyText ? String(storyText).slice(0, 140) : '',
+      storyQuestion: storyQuestion ? String(storyQuestion).slice(0, 90) : '',
+      storyMusic: storyMusic ? String(storyMusic).slice(0, 80) : '',
       publishedAt: publishNow ? now : null,
       status: postStatus,
       likes: 0,
@@ -1269,34 +1369,85 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     let botTriggered = false;
     if (publishNow && req.body.triggerLocalBot) {
-      const cfg = resolveClientBrowserConfig(client);
-      if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
-      const key = `${client.id}:ig_publish_${post.type}`;
-      const child = spawn('node', [
-        path.join(__dirname, 'ig-publisher.mjs'),
-        `--type=${post.type}`,
-        `--account=${client.igHandle}`,
-        `--client-id=${client.id}`,
-        `--profile-dir=${cfg.profileDir}`,
-        `--session-file=${cfg.sessionFile}`,
-        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
-        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
-        `--caption=${post.caption || ''}`,
-        `--media=${post.mediaUrl || ''}`
-      ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
-
-      const procInfo = { pid: child.pid, status: 'running', startedAt: now, logs: [`🚀 Publicando ${post.type.toUpperCase()} para @${client.igHandle}...`] };
-      activeProcesses.set(key, procInfo);
-      child.stdout.on('data', d => appendLog(key, d.toString().trim()));
-      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
-      child.on('close', code => {
-        procInfo.status = code === 0 ? 'completed' : 'error';
-        appendLog(key, `Proceso finalizado con código ${code}`);
-      });
-      botTriggered = true;
+      botTriggered = Boolean(spawnPublisherBotForPost(client, post));
     }
 
     res.json({ success: true, post, botTriggered });
+  });
+
+  app.put('/api/agency/admin/clients/:id/posts/:postId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    const { scheduledAt, autoPublish, title, caption, storyText, storyQuestion, storyMusic } = req.body || {};
+    if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
+    if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
+    if (title !== undefined) post.title = String(title).slice(0, 120);
+    if (caption !== undefined) post.caption = String(caption);
+    if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
+    if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
+    if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+    saveAgencyDB(db);
+    res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/posts/:postId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const before = (client.posts || []).length;
+    client.posts = (client.posts || []).filter(p => p.id !== req.params.postId);
+    if (client.posts.length === before) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+    client.metrics = client.metrics || {};
+    client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/notes', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.adminNotes = String(req.body?.notes || '').slice(0, 3000);
+    client.adminNotesUpdatedAt = new Date().toISOString();
+    saveAgencyDB(db);
+    res.json({ success: true, adminNotes: client.adminNotes, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/social-links', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const s = req.body?.socialLinks || req.body || {};
+    client.socialLinks = {
+      instagram: String(s.instagram || '').trim().slice(0, 200),
+      facebook: String(s.facebook || '').trim().slice(0, 200),
+      tiktok: String(s.tiktok || '').trim().slice(0, 200),
+      youtube: String(s.youtube || '').trim().slice(0, 200),
+      storeUrl: String(s.storeUrl || '').trim().slice(0, 250)
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/client/social-links', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const s = req.body?.socialLinks || req.body || {};
+    client.socialLinks = {
+      instagram: String(s.instagram || '').trim().slice(0, 200),
+      facebook: String(s.facebook || '').trim().slice(0, 200),
+      tiktok: String(s.tiktok || '').trim().slice(0, 200),
+      youtube: String(s.youtube || '').trim().slice(0, 200),
+      storeUrl: String(s.storeUrl || '').trim().slice(0, 250)
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/posts/:postId/publish-bot', (req, res) => {
@@ -1308,36 +1459,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
 
     const now = new Date().toISOString();
-    const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';
-    const key = `${client.id}:ig_publish_${postType}`;
-    const cfg = resolveClientBrowserConfig(client);
-    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
-
-    const absScript = path.join(__dirname, 'ig-publisher.mjs');
-    let pid = null;
-    if (fs.existsSync(absScript)) {
-      const child = spawn('node', [
-        absScript,
-        `--type=${postType}`,
-        `--account=${client.igHandle}`,
-        `--client-id=${client.id}`,
-        `--profile-dir=${cfg.profileDir}`,
-        `--session-file=${cfg.sessionFile}`,
-        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
-        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
-        `--caption=${post.caption || ''}`,
-        `--media=${post.mediaUrl || ''}`
-      ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
-      pid = child.pid;
-      const procInfo = { pid, status: 'running', startedAt: now, logs: [`🤖 Bot ${postType.toUpperCase()} lanzado para "${post.title}" (@${client.igHandle})...`] };
-      activeProcesses.set(key, procInfo);
-      child.stdout.on('data', d => appendLog(key, d.toString().trim()));
-      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
-      child.on('close', code => {
-        procInfo.status = code === 0 ? 'completed' : 'error';
-        appendLog(key, `Finalizado con código ${code}`);
-      });
-    }
+    const spawned = spawnPublisherBotForPost(client, post);
 
     if (post.status !== 'published') {
       post.status = 'published';
@@ -1348,7 +1470,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     saveAgencyDB(db);
-    res.json({ success: true, post, pid, botType: `ig_publish_${postType}` });
+    res.json({ success: true, post, pid: spawned?.pid || null, botType: spawned?.botType || `ig_publish_${post.type || 'feed'}` });
   });
 
   app.post('/api/agency/admin/clients/:id/dms/send', (req, res) => {
@@ -1913,7 +2035,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         args = ['--type=story', ...commonArgs];
         break;
       case 'ig_comments':
-        scriptFile = 'ig-playwriter-daemon.mjs';
+        scriptFile = 'ig-comments-bot.mjs';
         args = commonArgs;
         break;
       case 'dm_monitor':
@@ -1973,4 +2095,65 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
     res.json({ success: true });
   });
+
+  if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {
+    globalThis.__agencySchedulersStarted = true;
+
+    // 1. Auto-publicador cada 60s para posts programados con autoPublish: true
+    setInterval(() => {
+      try {
+        const db = readAgencyDB();
+        const nowMs = Date.now();
+        let changed = false;
+        for (const client of db.clients || []) {
+          if (!client.igConnected || activeBrowsers.has(client.id)) continue;
+          for (const post of client.posts || []) {
+            if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && !post.autoLaunchedAt) {
+              const dueMs = new Date(post.scheduledAt).getTime();
+              if (Number.isFinite(dueMs) && dueMs <= nowMs) {
+                post.autoLaunchedAt = new Date().toISOString();
+                changed = true;
+                spawnPublisherBotForPost(client, post);
+              }
+            }
+          }
+        }
+        if (changed) saveAgencyDB(db);
+      } catch {}
+    }, 60_000).unref();
+
+    // 2. Ronda automática de DMs cada 15 minutos (máximo 3 envíos en cola por ronda)
+    setInterval(() => {
+      try {
+        const db = readAgencyDB();
+        const dmScript = path.join(__dirname, 'dm-monitor.mjs');
+        if (!fs.existsSync(dmScript)) return;
+        for (const client of db.clients || []) {
+          if (!client.igConnected || client.dmAutoSchedule === false || activeBrowsers.has(client.id)) continue;
+          const key = `${client.id}:dm_monitor`;
+          const cur = activeProcesses.get(key);
+          if (cur?.status === 'running') continue;
+          const cfg = resolveClientBrowserConfig(client);
+          if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+          const roundId = `auto_${Date.now().toString(36)}`;
+          const child = spawn('node', [
+            dmScript,
+            `--account=${client.igHandle}`,
+            `--client-id=${client.id}`,
+            `--profile-dir=${cfg.profileDir}`,
+            `--session-file=${cfg.sessionFile}`,
+            ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+            ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+            `--round=${roundId}`,
+            '--once'
+          ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+          const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`⏱️ Ronda DM automática (${roundId}) cada 15m para @${client.igHandle}...`] };
+          activeProcesses.set(key, procInfo);
+          child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+          child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+          child.on('close', code => { procInfo.status = code === 0 ? 'completed' : 'error'; });
+        }
+      } catch {}
+    }, 15 * 60_000).unref();
+  }
 }

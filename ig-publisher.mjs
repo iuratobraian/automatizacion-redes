@@ -1039,6 +1039,73 @@ async function publishStory(sessionPath, headless) {
     await page.waitForTimeout(8000);
     await debugScreenshot(page, 'story_02_preview');
 
+    // PASO 2B: Texto, Caja de Preguntas y Música en Historia (según rubro/parámetros)
+    const cliStoryArgs = {};
+    for (const a of process.argv.slice(2)) {
+      const m = a.match(/^--([^=]+)=(.+)$/);
+      if (m) cliStoryArgs[m[1]] = m[2];
+    }
+    const storyText = cliStoryArgs['story-text'] || '';
+    const storyQuestion = cliStoryArgs['story-question'] || '';
+    const storyMusic = cliStoryArgs['story-music'] || '';
+
+    if (storyText) {
+      try {
+        const txtBtn = page.locator('[aria-label="Texto"], [aria-label="Text"], button:has-text("Aa"), div[role="button"]:has-text("Aa")').first();
+        if (await txtBtn.count() > 0 && await txtBtn.isVisible()) {
+          await txtBtn.click({ force: true });
+          await page.waitForTimeout(700);
+          await page.keyboard.type(storyText.slice(0, 140), { delay: 30 });
+          await page.waitForTimeout(500);
+          const doneBtn = page.locator('button:has-text("Listo"), button:has-text("Done"), div[role="button"]:has-text("Listo")').first();
+          if (await doneBtn.count() > 0 && await doneBtn.isVisible()) await doneBtn.click({ force: true });
+          console.log(`  ✍️ Texto agregado a historia: "${storyText.slice(0, 40)}"`);
+          await page.waitForTimeout(700);
+        }
+      } catch (e) { console.log(`  ℹ️ Texto en historia no disponible en esta vista web: ${e.message}`); }
+    }
+
+    if (storyQuestion) {
+      try {
+        const stickerBtn = page.locator('[aria-label*="Stickers"], [aria-label*="stickers"], [aria-label*="Etiqueta"]').first();
+        if (await stickerBtn.count() > 0 && await stickerBtn.isVisible()) {
+          await stickerBtn.click({ force: true });
+          await page.waitForTimeout(900);
+          const qBtn = page.locator('button:has-text("Preguntas"), div[role="button"]:has-text("Preguntas"), button:has-text("Questions")').first();
+          if (await qBtn.count() > 0 && await qBtn.isVisible()) {
+            await qBtn.click({ force: true });
+            await page.waitForTimeout(700);
+            await page.keyboard.type(storyQuestion.slice(0, 90), { delay: 30 });
+            const doneQ = page.locator('button:has-text("Listo"), button:has-text("Done")').first();
+            if (await doneQ.count() > 0 && await doneQ.isVisible()) await doneQ.click({ force: true });
+            console.log(`  ❓ Caja de preguntas agregada: "${storyQuestion.slice(0, 40)}"`);
+            await page.waitForTimeout(700);
+          }
+        }
+      } catch (e) { console.log(`  ℹ️ Sticker de preguntas no disponible en esta vista web: ${e.message}`); }
+    }
+
+    if (storyMusic) {
+      try {
+        const musicBtn = page.locator('[aria-label*="Música"], [aria-label*="Music"], [aria-label*="Audio"]').first();
+        if (await musicBtn.count() > 0 && await musicBtn.isVisible()) {
+          await musicBtn.click({ force: true });
+          await page.waitForTimeout(900);
+          const searchMusic = page.locator('input[type="search"], input[placeholder*="Busca"], input[placeholder*="Search"]').first();
+          if (await searchMusic.count() > 0 && await searchMusic.isVisible()) {
+            await searchMusic.fill(storyMusic);
+            await page.waitForTimeout(1600);
+            const track = page.locator('[role="button"], [role="listitem"]').filter({ hasNotText: /Cancelar|Cerrar/i }).first();
+            if (await track.count() > 0) await track.click({ force: true });
+            await page.waitForTimeout(700);
+            const doneM = page.locator('button:has-text("Listo"), button:has-text("Done")').first();
+            if (await doneM.count() > 0 && await doneM.isVisible()) await doneM.click({ force: true });
+            console.log(`  🎵 Música agregada a historia: "${storyMusic}"`);
+          }
+        }
+      } catch (e) { console.log(`  ℹ️ Selector de música no disponible en esta vista web: ${e.message}`); }
+    }
+
     // PASO 3: "Compartir historia" — puede ser botón o texto
     console.log('🚀 Publicando historia...');
     let shared = false;
