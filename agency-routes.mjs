@@ -22,6 +22,7 @@ import {
   saveClientUploadFile,
   saveRawClientUploadFile,
   generateAiDmReply,
+  generateUniqueAiDmReply,
   generateAccountGrowthAudit,
   computeWalletSummary,
   analyzeImageAndDraftCopy,
@@ -1027,9 +1028,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       if (Array.isArray(snapshot.visiblePosts) && snapshot.visiblePosts.length) {
         target.posts = Array.isArray(target.posts) ? target.posts : [];
+        const deletedSet = new Set((target.deletedPostIds || []).map(x => String(x || '').replace(/\/+$/, '')));
         for (const vp of snapshot.visiblePosts) {
           if (!vp?.url || !vp?.mediaUrl) continue;
           const cleanUrl = vp.url.replace(/\/+$/, '') + '/';
+          if (deletedSet.has(cleanUrl.replace(/\/+$/, '')) || deletedSet.has(cleanUrl)) continue;
           const existing = target.posts.find(p => (p.igPostUrl || '').replace(/\/+$/, '') + '/' === cleanUrl);
           if (existing) {
             if (!existing.mediaUrl) existing.mediaUrl = vp.mediaUrl;
@@ -1398,9 +1401,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const before = (client.posts || []).length;
+    const removed = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!removed) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+    client.deletedPostIds = Array.isArray(client.deletedPostIds) ? client.deletedPostIds : [];
+    client.deletedPostIds.push(removed.id);
+    if (removed.igPostUrl) {
+      client.deletedPostIds.push(String(removed.igPostUrl).replace(/\/+$/, ''));
+    }
+    client.deletedPostIds = [...new Set(client.deletedPostIds)].slice(-250);
     client.posts = (client.posts || []).filter(p => p.id !== req.params.postId);
-    if (client.posts.length === before) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
     client.metrics = client.metrics || {};
     client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
     saveAgencyDB(db);
@@ -1448,6 +1457,63 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     saveAgencyDB(db);
     res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/client/uploads/:uploadId', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const upload = (client.clientUploads || []).find(u => u.id === req.params.uploadId);
+    if (!upload) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+
+    if (typeof req.body?.reusable === 'boolean') {
+      upload.reusable = req.body.reusable;
+    }
+    if (req.body?.maxUses !== undefined) {
+      const parsed = Number(req.body.maxUses);
+      upload.maxUses = Number.isFinite(parsed) && parsed > 0 ? Math.min(999, Math.round(parsed)) : null;
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/client/dm-filters', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const rawList = Array.isArray(req.body?.excludedUsers)
+      ? req.body.excludedUsers
+      : String(req.body?.excludedUsers || '').split(/[\n,;]+/);
+
+    client.dmExcludedUsers = [...new Set(
+      rawList.map(u => String(u || '').trim().replace(/^@+/, '').toLowerCase()).filter(Boolean)
+    )].slice(0, 200);
+    saveAgencyDB(db);
+    res.json({ success: true, dmExcludedUsers: client.dmExcludedUsers, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/client/dms/:dmId/queue-reply', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+    if (!dm) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+
+    const replyText = String(req.body?.reply || '').trim().slice(0, 1000);
+    if (!replyText) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de encolar.' });
+
+    const now = new Date().toISOString();
+    dm.aiSuggestedReply = replyText;
+    dm.status = 'queued_reply';
+    dm.priorityFollowUp = true;
+    dm.queuedByClientAt = now;
+    saveAgencyDB(db);
+    res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/posts/:postId/publish-bot', (req, res) => {
@@ -1524,7 +1590,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // ── RONDAS DE BOT DM + BANDEJA DE ENTRADA + RESPUESTA IA ───────────────
-  app.post('/api/agency/admin/clients/:id/dms/round', (req, res) => {
+  app.post('/api/agency/admin/clients/:id/dms/round', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
@@ -1550,12 +1616,25 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
 
-    // 2. Generar respuesta IA automática para DMs entrantes sin borrador (respetando exclusiones)
+    // 2. Generar respuesta IA automática variada (anti-spam) para DMs entrantes sin borrador
+    const recentReplies = (client.dms || [])
+      .filter(d => d.direction === 'sent' || d.status === 'auto_replied' || d.status === 'replied' || d.aiSuggestedReply)
+      .map(d => d.aiSuggestedReply || d.message)
+      .filter(Boolean)
+      .slice(-15);
+
     for (const dm of client.dms || []) {
       const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
       if (excludedSet.has(uKey)) continue;
       if (dm.direction === 'received' && (dm.status === 'unread' || !dm.aiSuggestedReply) && dm.status !== 'replied' && dm.status !== 'auto_replied' && dm.status !== 'queued_reply' && dm.status !== 'filtered_manual') {
-        dm.aiSuggestedReply = generateAiDmReply(client, dm.message, dm.username);
+        const reply = await generateUniqueAiDmReply({
+          client,
+          incomingText: dm.message,
+          senderUsername: dm.username,
+          recentReplies
+        });
+        dm.aiSuggestedReply = reply;
+        recentReplies.push(reply);
         dm.status = 'ai_drafted';
         draftedCount++;
       }

@@ -1234,6 +1234,13 @@ app.delete('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const removed = (client.posts || []).find(p => p.id === req.params.postId);
+  if (removed) {
+    client.deletedPostIds = Array.isArray(client.deletedPostIds) ? client.deletedPostIds : [];
+    client.deletedPostIds.push(removed.id);
+    if (removed.igPostUrl) client.deletedPostIds.push(String(removed.igPostUrl).replace(/\/+$/, ''));
+    client.deletedPostIds = [...new Set(client.deletedPostIds)].slice(-250);
+  }
   client.posts = (client.posts || []).filter(p => p.id !== req.params.postId);
   client.metrics = client.metrics || {};
   client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
@@ -1282,6 +1289,63 @@ app.put('/api/agency/client/social-links', async (req, res) => {
   };
   await saveDB(db);
   res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const upload = (client.clientUploads || []).find(u => u.id === req.params.uploadId);
+  if (!upload) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
+
+  if (typeof req.body?.reusable === 'boolean') {
+    upload.reusable = req.body.reusable;
+  }
+  if (req.body?.maxUses !== undefined) {
+    const parsed = Number(req.body.maxUses);
+    upload.maxUses = Number.isFinite(parsed) && parsed > 0 ? Math.min(999, Math.round(parsed)) : null;
+  }
+  await saveDB(db);
+  res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/client/dm-filters', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const rawList = Array.isArray(req.body?.excludedUsers)
+    ? req.body.excludedUsers
+    : String(req.body?.excludedUsers || '').split(/[\n,;]+/);
+
+  client.dmExcludedUsers = [...new Set(
+    rawList.map(u => String(u || '').trim().replace(/^@+/, '').toLowerCase()).filter(Boolean)
+  )].slice(0, 200);
+  await saveDB(db);
+  res.json({ success: true, dmExcludedUsers: client.dmExcludedUsers, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/client/dms/:dmId/queue-reply', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+  if (!dm) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+
+  const replyText = String(req.body?.reply || '').trim().slice(0, 1000);
+  if (!replyText) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de encolar.' });
+
+  const now = new Date().toISOString();
+  dm.aiSuggestedReply = replyText;
+  dm.status = 'queued_reply';
+  dm.priorityFollowUp = true;
+  dm.queuedByClientAt = now;
+  await saveDB(db);
+  res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
 });
 
 const VERCEL_ONE_TIME_SERVICES = [

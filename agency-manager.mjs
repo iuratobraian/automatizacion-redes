@@ -1213,11 +1213,161 @@ export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'f
         }
       }
     } catch (e) {
-      console.warn('[AURORA-GEN] Fallback:', e.message);
+      console.warn('[AURORA-GEN] Gemini fallback:', e.message);
     }
+  }
+
+  // Fallback multi-proveedor (estilo TradeShare Bitácora: Groq -> OpenRouter)
+  const textRaw = await callTradeShareMultiAI({
+    systemPrompt: 'Sos el Director Creativo de Marketing de Karen Studio. Respondé SOLO JSON válido sin markdown.',
+    userPrompt: `Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} JSON: {"title":"título corto atractivo sin prefijos FEED/REEL","hook":"gancho","caption":"copy persuasivo con CTA a DM","ctaDm":"CTA a DM"}`,
+    temperature: 0.75,
+    maxTokens: 550
+  });
+  if (textRaw) {
+    try {
+      const cleaned = textRaw.replace(/^```json\s*|\s*```$/g, '').trim();
+      const parsed = JSON.parse(cleaned);
+      if (parsed?.caption) {
+        return {
+          auroraEngine: 'TradeShare Multi-AI (Groq/OpenRouter)',
+          title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
+          hook: parsed.hook || '',
+          ctaDm: parsed.ctaDm || '',
+          caption: parsed.caption
+        };
+      }
+    } catch {}
   }
   return null;
 }
+
+/**
+ * Cadena multi-proveedor inspirada en bitacoraAgent.ts de TradeShare:
+ * Groq (llama-3.3-70b-versatile) -> Gemini 2.0 Flash -> OpenRouter (openrouter/free).
+ */
+export async function callTradeShareMultiAI({ systemPrompt = '', userPrompt = '', temperature = 0.75, maxTokens = 450 } = {}) {
+  const groqKey = loadAuroraEnvKey('GROQ_API_KEY');
+  if (groqKey) {
+    try {
+      const resp = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${groqKey}` },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          messages: [
+            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            { role: 'user', content: userPrompt }
+          ],
+          temperature,
+          max_tokens: maxTokens
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const txt = data?.choices?.[0]?.message?.content?.trim();
+        if (txt) return txt;
+      }
+    } catch {}
+  }
+
+  const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY');
+  if (geminiKey) {
+    try {
+      const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: `${systemPrompt ? systemPrompt + '\n\n' : ''}${userPrompt}` }] }],
+          generationConfig: { temperature, maxOutputTokens: maxTokens }
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.[0]?.text?.trim();
+        if (txt) return txt;
+      }
+    } catch {}
+  }
+
+  const openRouterKey = loadAuroraEnvKey('OPENROUTER_API_KEY');
+  if (openRouterKey) {
+    try {
+      const resp = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${openRouterKey}` },
+        body: JSON.stringify({
+          model: 'openrouter/free',
+          messages: [
+            ...(systemPrompt ? [{ role: 'system', content: systemPrompt }] : []),
+            { role: 'user', content: userPrompt }
+          ],
+          temperature,
+          max_tokens: maxTokens
+        })
+      });
+      if (resp.ok) {
+        const data = await resp.json();
+        const txt = data?.choices?.[0]?.message?.content?.trim();
+        if (txt) return txt;
+      }
+    } catch {}
+  }
+
+  return null;
+}
+
+/**
+ * Agente anti-spam para respuestas DM: genera siempre un mensaje distinto y humano.
+ * Si el cliente no tiene TiendaCloud contratada, actúa como primer eslabón de conexión
+ * (cálido, abre conversación sin presionar venta). Si tiene TiendaCloud, orienta a catálogo/cierre.
+ */
+export async function generateUniqueAiDmReply({ client, incomingText = '', senderUsername = '', recentReplies = [] }) {
+  const biz = client?.businessName || 'nuestro equipo';
+  const niche = client?.niche || 'servicios';
+  const tone = client?.brandTone || 'cercano, cálido y humano';
+  const hasTiendaCloud = Boolean(
+    client?.hasTiendaCloud ||
+    client?.socialLinks?.storeUrl ||
+    (client?.extras || []).some(e => e.serviceId === 'srv_tiendacloud')
+  );
+  const avoidList = (recentReplies || []).filter(Boolean).slice(-6).map((r, i) => `${i + 1}. "${r.slice(0, 120)}"`).join('\n');
+
+  const roleGoal = hasTiendaCloud
+    ? 'El cliente tiene TiendaCloud integrada: podés responder su consulta con calidez y compartirle el acceso a la tienda/catálogo para avanzar con su compra.'
+    : 'Somos el PRIMER ESLABÓN DE CONEXIÓN humana: NO presiones venta ni cierres precios; respondé con cercanía, validá su mensaje y hacé una pregunta amable para que siga conversando con el creador de la cuenta.';
+
+  const aiReply = await callTradeShareMultiAI({
+    systemPrompt: `Sos la voz humana de "${biz}" (rubro: ${niche}, tono: ${tone}) respondiendo un DM de Instagram a @${senderUsername}. ${roleGoal} REGLA ANTI-SPAM OBLIGATORIA: Escribí 1 solo mensaje breve (1 a 3 oraciones), completamente distinto en palabras, saludo y estructura a los envíos recientes. No uses comillas ni explicaciones.`,
+    userPrompt: `Mensaje recibido de @${senderUsername}: "${incomingText}"\n${avoidList ? `NO repitas frases ni inicios similares a estos envíos anteriores:\n${avoidList}` : ''}\nRespuesta única y natural:`,
+    temperature: 0.92,
+    maxTokens: 180
+  });
+
+  if (aiReply) {
+    return aiReply.replace(/^["']|["']$/g, '').trim().slice(0, 450);
+  }
+
+  // Fallback variado sin repetición
+  const firstName = String(senderUsername || '').replace(/^@/, '').split(/[._\s]/)[0] || '';
+  const greetings = ['¡Hola', '¡Buenas', 'Qué tal', 'Holaaa', 'Cómo estás'];
+  const closings = hasTiendaCloud
+    ? [
+        'Si querés te paso el link directo de nuestra tienda para que veas opciones.',
+        '¿Querés que te envíe el catálogo actualizado de la tienda?',
+        'Contame qué estás buscando así te guío rápido en la tienda.'
+      ]
+    : [
+        'Contame un poquito más qué te gustaría saber y te lo pasamos por acá 😊',
+        '¿Qué te llamó más la atención? Así seguimos charlando por acá.',
+        '¡Gracias por escribirnos! ¿En qué te podemos dar una mano hoy?',
+        'Decime cómo te podemos ayudar y lo vemos juntos ✨'
+      ];
+  const g = greetings[Math.floor(Math.random() * greetings.length)];
+  const c = closings[Math.floor(Math.random() * closings.length)];
+  return `${g}${firstName ? ` ${firstName}` : ''}! Recibimos tu mensaje en ${biz}. ${c}`;
+}
+
 
 
 

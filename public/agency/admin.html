@@ -42,12 +42,13 @@
       <a href="/agency" class="brand" aria-label="Karen Studio">
         <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
       </a>
-      <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="viewOverviewBtn" class="btn btn-gold btn-sm">📊 Paneo General</button>
-        <select id="quickClientSelect" aria-label="Cambiar cliente" style="width:auto; min-width:195px; padding:7px 11px; font-size:12.5px;"></select>
-        <button type="button" id="newClientBtn" class="btn btn-outline btn-sm">➕ Nuevo Cliente</button>
+      <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+        <button type="button" id="viewOverviewBtn" class="btn btn-gold btn-sm">📊 Paneo</button>
+        <select id="quickClientSelect" aria-label="Cambiar cliente" style="width:auto; min-width:175px; padding:6px 10px; font-size:12px;"></select>
+        <button type="button" id="newClientBtn" class="btn btn-gold btn-sm">➕ Cliente</button>
+        <button type="button" id="openFabricaReelsBtn" class="btn btn-gold btn-sm">🎬 Fábrica Reels</button>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm">🔔 <span id="unreadBadge">0</span></button>
-        <a href="/client" class="btn btn-outline btn-sm">Panel Cliente</a>
+        <a href="/client" class="btn btn-outline btn-sm" title="Ver Portal Cliente">👤 Cliente</a>
         <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm">Salir</button>
       </div>
     </div>
@@ -322,9 +323,8 @@
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <input type="text" id="dmExcludedInput" placeholder="Excluir usuarios de auto-respuesta (ej: amigo1, socio)" style="width:270px; font-size:12px; padding:6px 10px;" />
-            <button type="button" id="saveDmFiltersBtn" class="btn btn-outline btn-sm">🚫 Guardar Filtro</button>
-            <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
+            <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm">🚫 Usuarios Excluidos (<span id="dmExcludedBadge">0</span>)</button>
+            <button type="button" id="runDmRoundBtn" class="btn btn-gold btn-sm">🔄 Ronda DM</button>
           </div>
         </div>
         <div id="dmInboxList" class="scroll-box" style="max-height:360px; display:flex; flex-direction:column; gap:8px;"></div>
@@ -561,6 +561,88 @@
     </form>
   </dialog>
 
+  <!-- MODAL PREVISUALIZACIÓN MÓVIL Y EDICIÓN DE PUBLICACIÓN PENDIENTE -->
+  <dialog id="pendingPreviewDialog" class="premium-dialog" style="max-width:760px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 class="font-serif" style="margin:0;">📱 Vista Previa Móvil &amp; Edición</h2>
+      <button type="button" onclick="document.getElementById('pendingPreviewDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+    </div>
+    <div style="display:grid; grid-template-columns:270px 1fr; gap:16px; align-items:start;">
+      <div class="iphone-shell pro-glow" style="width:270px; margin:0 auto;">
+        <div class="iphone-screen-ig" style="height:470px; min-height:470px; padding:12px; display:flex; flex-direction:column; gap:8px; background:#090b10;">
+          <div style="display:flex; justify-content:space-between; font-size:10px; color:#94a3b8;">
+            <span>9:41</span><span id="prevFormatBadge" class="badge badge-gold">FEED</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:7px;">
+            <img id="prevAvatarImg" src="/agency-assets/karen-ks-logo.png" alt="" style="width:26px; height:26px; border-radius:50%; object-fit:cover; border:1px solid var(--gold-light);" />
+            <strong id="prevIgHandle" style="font-size:12px;">@cuenta</strong>
+          </div>
+          <div style="flex:1; min-height:220px; border-radius:10px; overflow:hidden; background:#000; display:flex; align-items:center; justify-content:center;">
+            <img id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
+          </div>
+          <div style="font-size:11.5px; line-height:1.35; max-height:92px; overflow-y:auto;">
+            <b id="prevTitleText" style="color:var(--gold-light);"></b>
+            <div id="prevCaptionText" style="color:#e2e8f0; margin-top:2px; white-space:pre-line;"></div>
+          </div>
+        </div>
+      </div>
+      <div style="display:flex; flex-direction:column; gap:10px;">
+        <input type="hidden" id="prevPostId" />
+        <div>
+          <label style="font-size:11.5px; color:var(--text-muted);">Título / Tema</label>
+          <input id="prevEditTitle" placeholder="Título del post" />
+        </div>
+        <div>
+          <label style="font-size:11.5px; color:var(--text-muted);">Copy / Descripción</label>
+          <textarea id="prevEditCaption" rows="5" placeholder="Copy completo para Instagram..."></textarea>
+        </div>
+        <div>
+          <label style="font-size:11.5px; color:var(--text-muted);">CTA / Link</label>
+          <input id="prevEditCta" placeholder="Ej: Escribinos al DM o visitá la tienda" />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:center;">
+          <input type="datetime-local" id="prevEditScheduledAt" />
+          <label style="font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;">
+            <input type="checkbox" id="prevEditAutoPublish" /> Auto-publicar
+          </label>
+        </div>
+        <div style="display:flex; gap:8px; margin-top:6px;">
+          <button type="button" id="savePendingPreviewBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar Cambios</button>
+          <button type="button" id="launchPendingPreviewBtn" class="btn btn-primary btn-sm" style="flex:1;">🤖 Lanzar Bot Ahora</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL USUARIOS EXCLUIDOS DE AUTO-RESPUESTA DM -->
+  <dialog id="dmExcludedDialog" class="premium-dialog" style="max-width:480px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h2 class="font-serif" style="margin:0;">🚫 Usuarios Excluidos (DM)</h2>
+      <button type="button" onclick="document.getElementById('dmExcludedDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+    </div>
+    <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">El bot nunca responderá ni preparará borradores automáticos para estas cuentas.</p>
+    <div id="dmExcludedChipsBox" style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px; min-height:28px;"></div>
+    <div style="display:flex; gap:8px;">
+      <input type="text" id="dmExcludedAddInput" placeholder="Ej: @amigo1, socio2" style="flex:1;" />
+      <button type="button" id="addDmExcludedChipBtn" class="btn btn-gold btn-sm">➕ Agregar</button>
+    </div>
+    <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+      <button type="button" id="saveDmFiltersBtn" class="btn btn-gold btn-sm">💾 Guardar Lista</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL FÁBRICA DE REELS -->
+  <dialog id="fabricaReelsDialog" class="premium-dialog" style="width:min(1120px,96vw); max-width:1120px; padding:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
+      <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Editor Studio</strong>
+      <div style="display:flex; gap:8px;">
+        <a href="https://fabrica-de-reels-jhonier.netlify.app/" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">↗ Abrir en Pestaña Nueva</a>
+        <button type="button" onclick="document.getElementById('fabricaReelsDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+      </div>
+    </div>
+    <iframe src="https://fabrica-de-reels-jhonier.netlify.app/" title="Fábrica de Reels" style="width:100%; height:76vh; border:1px solid rgba(212,175,55,.25); border-radius:12px; background:#05060a;"></iframe>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script>
@@ -640,7 +722,16 @@
           dmsSent: Math.max(cloudC.metrics?.dmsSent || 0, localC.metrics?.dmsSent || 0)
         },
         uploads: mergeById(cloudC.uploads, localC.uploads),
-        posts: mergeById(localC.posts, cloudC.posts),
+        deletedPostIds: [...new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])])],
+        posts: (() => {
+          const delSet = new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])].map(x => String(x || '').replace(/\/+$/, '')));
+          return mergeById(localC.posts, cloudC.posts).filter(p => {
+            if (!p) return false;
+            if (delSet.has(p.id)) return false;
+            if (p.igPostUrl && delSet.has(String(p.igPostUrl).replace(/\/+$/, ''))) return false;
+            return true;
+          });
+        })(),
         dms: mergeById(localC.dms, cloudC.dms),
         objectives: mergeById(cloudC.objectives, localC.objectives),
         contentRequests: mergeById(cloudC.contentRequests, localC.contentRequests),
@@ -998,8 +1089,8 @@
         $('kDmSales').textContent = dmSalesRev > 0 ? `${dmSalesCount} (US$${dmSalesRev})` : `${dmSalesCount}`;
       }
 
-      if ($('dmExcludedInput') && document.activeElement !== $('dmExcludedInput')) {
-        $('dmExcludedInput').value = (c.dmExcludedUsers || []).join(', ');
+      if ($('dmExcludedBadge')) {
+        $('dmExcludedBadge').textContent = (c.dmExcludedUsers || []).length;
       }
 
       renderDmInbox(c);
@@ -1021,13 +1112,14 @@
         const schedLabel = p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         return `
         <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:152px; position:relative;">
-          <div style="position:relative;">
+          <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
             <img src="${p.mediaUrl}" alt="" style="width:100%; height:112px; border-radius:9px; object-fit:cover; display:block;" />
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}</span>
-            <button type="button" onclick="deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
+            <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${schedLabel ? `<div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>⏰ ${schedLabel}</span>${p.autoPublish ? '<span style="color:#6ee7b7;">AUTO</span>' : ''}</div>` : ''}
           <div style="display:flex; gap:4px;">
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Previsualizar en Móvil / Editar" onclick="openPendingPreviewModal('${p.id}')">📱</button>
             <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" style="padding:4px 7px; font-size:11px;" title="Marcar / Desmarcar Publicidad Activa" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">📣</button>
             <button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="launchPostBot('${p.id}')">🤖 Lanzar</button>
           </div>
@@ -1193,7 +1285,14 @@
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, { method: 'DELETE' });
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
-        showToast('🗑️ Publicación eliminada');
+        // Asegurar eliminación en ambos servidores (Cloud y Bridge) para que no reaparezca al recargar
+        if (bridgeOnline && location.origin !== bridge()) {
+          fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${adminToken}` }
+          }).catch(() => {});
+        }
+        showToast('🗑️ Publicación eliminada permanentemente');
         await loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
@@ -1364,19 +1463,119 @@
       }
     };
 
+    let editingExcludedList = [];
+    function renderDmExcludedChips() {
+      const box = $('dmExcludedChipsBox');
+      if (!box) return;
+      box.innerHTML = editingExcludedList.length ? editingExcludedList.map((u, idx) => `
+        <span class="badge badge-danger" style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:4px 8px;">
+          @${u}
+          <button type="button" onclick="removeDmExcludedChip(${idx})" style="background:none; border:none; color:#fff; cursor:pointer; font-size:12px; line-height:1;">×</button>
+        </span>
+      `).join('') : '<span style="font-size:12px; color:var(--text-muted);">No hay usuarios excluidos todavía.</span>';
+    }
+    window.removeDmExcludedChip = (idx) => {
+      editingExcludedList.splice(idx, 1);
+      renderDmExcludedChips();
+    };
+    if ($('openDmExcludedBtn') && $('dmExcludedDialog')) {
+      $('openDmExcludedBtn').onclick = () => {
+        const c = currentClient();
+        editingExcludedList = [...(c?.dmExcludedUsers || [])];
+        renderDmExcludedChips();
+        $('dmExcludedDialog').showModal();
+      };
+    }
+    if ($('addDmExcludedChipBtn')) {
+      $('addDmExcludedChipBtn').onclick = () => {
+        const raw = ($('dmExcludedAddInput')?.value || '').split(/[\n,;]+/);
+        for (const item of raw) {
+          const clean = item.trim().replace(/^@+/, '').toLowerCase();
+          if (clean && !editingExcludedList.includes(clean)) editingExcludedList.push(clean);
+        }
+        $('dmExcludedAddInput').value = '';
+        renderDmExcludedChips();
+      };
+    }
     $('saveDmFiltersBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
-      const raw = $('dmExcludedInput').value;
       const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dm-filters`, {
         method: 'PUT',
-        body: JSON.stringify({ excludedUsers: raw })
+        body: JSON.stringify({ excludedUsers: editingExcludedList })
       });
       if (res.success) {
+        $('dmExcludedDialog')?.close();
         showToast(`🚫 Filtro guardado (${(res.dmExcludedUsers || []).length} usuarios excluidos)`);
         await loadOverview(true);
       }
     };
+
+    if ($('openFabricaReelsBtn') && $('fabricaReelsDialog')) {
+      $('openFabricaReelsBtn').onclick = () => $('fabricaReelsDialog').showModal();
+    }
+
+    window.openPendingPreviewModal = function(postId) {
+      const c = currentClient();
+      if (!c) return;
+      const post = (c.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      $('prevPostId').value = post.id;
+      $('prevFormatBadge').textContent = (post.type || 'feed').toUpperCase();
+      $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
+      $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.png';
+      $('prevMediaImg').src = post.mediaUrl || '';
+      $('prevEditTitle').value = post.title || '';
+      $('prevEditCaption').value = post.caption || '';
+      $('prevEditCta').value = post.cta || '';
+      $('prevEditScheduledAt').value = post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : '';
+      $('prevEditAutoPublish').checked = Boolean(post.autoPublish);
+      $('prevTitleText').textContent = post.title || '';
+      $('prevCaptionText').textContent = `${post.caption || ''}${post.cta ? `\n\n👉 ${post.cta}` : ''}`;
+      $('pendingPreviewDialog').showModal();
+    };
+
+    ['prevEditTitle', 'prevEditCaption', 'prevEditCta'].forEach(id => {
+      if ($(id)) {
+        $(id).oninput = () => {
+          $('prevTitleText').textContent = $('prevEditTitle').value;
+          const cta = $('prevEditCta').value.trim();
+          $('prevCaptionText').textContent = `${$('prevEditCaption').value}${cta ? `\n\n👉 ${cta}` : ''}`;
+        };
+      }
+    });
+
+    if ($('savePendingPreviewBtn')) {
+      $('savePendingPreviewBtn').onclick = async () => {
+        const c = currentClient();
+        const postId = $('prevPostId').value;
+        if (!c || !postId) return;
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              title: $('prevEditTitle').value.trim(),
+              caption: $('prevEditCaption').value.trim(),
+              cta: $('prevEditCta').value.trim(),
+              scheduledAt: $('prevEditScheduledAt').value ? new Date($('prevEditScheduledAt').value).toISOString() : null,
+              autoPublish: $('prevEditAutoPublish').checked
+            })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo guardar');
+          $('pendingPreviewDialog').close();
+          showToast('💾 Publicación pendiente actualizada');
+          await loadOverview(true);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+
+    if ($('launchPendingPreviewBtn')) {
+      $('launchPendingPreviewBtn').onclick = async () => {
+        const postId = $('prevPostId').value;
+        $('pendingPreviewDialog').close();
+        if (postId) await launchPostBot(postId);
+      };
+    }
 
     $('kFollowersGainPill').onclick = () => {
       const c = currentClient();

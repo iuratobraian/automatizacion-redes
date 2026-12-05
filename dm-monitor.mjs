@@ -8,7 +8,7 @@ import { isWithinHumanHours } from './utils/social-db.mjs';
 import { readLeadsDB, saveLeadsDB } from './data-manager.mjs';
 import { scoreAndEnrichLead, scoreLeadMessage } from './lead-scoring-engine.mjs';
 import { ramTelemetry } from './ram-savings-tracker.mjs';
-import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, generateAiDmReply } from './agency-manager.mjs';
+import { DATA_DIR, BROWSER_PROFILES_DIR, readAgencyDB, saveAgencyDB, generateAiDmReply, generateUniqueAiDmReply, addAdminNotification } from './agency-manager.mjs';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -566,57 +566,85 @@ async function runAgencyDmRound() {
     await pg.waitForSelector('a[href*="/direct/t/"], [role="listitem"], [role="button"] img', { timeout: 9000 }).catch(() => {});
     await pg.waitForTimeout(1000);
 
-    let chats = await pg.evaluate(() => {
-      const results = [];
-      const seen = new Set();
-      const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
-      for (const el of anchors.slice(0, 25)) {
-        const href = el.getAttribute('href') || '';
-        const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
-        if (!href || seen.has(href)) continue;
-        seen.add(href);
-        const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
-        let username = '';
-        for (const sp of container.querySelectorAll('span')) {
-          const t = (sp.textContent || '').trim();
-          if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
-            username = t.replace(/^@/, '').trim();
-            break;
-          }
-        }
-        if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
-      }
-      return results;
-    });
-
-    if (chats.length === 0) {
-      chats = await pg.evaluate(() => {
+    const extractInboxChats = async (forceUnread = false) => {
+      let found = await pg.evaluate((markUnread) => {
         const results = [];
-        const allBtns = [...document.querySelectorAll('[role="button"]')];
-        const seenNames = new Set();
-        allBtns.forEach((row, idx) => {
-          const r = row.getBoundingClientRect();
-          if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 190) return;
-          const fullTxt = (row.innerText || '').trim();
-          if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
-          const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
-            s && s.length > 1 && s.length < 50 && s !== '·' &&
-            !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
-            !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
-          );
-          if (firstLine) {
-            const uname = firstLine.replace(/^@/, '').trim();
-            if (!seenNames.has(uname.toLowerCase())) {
-              seenNames.add(uname.toLowerCase());
-              results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
+        const seen = new Set();
+        const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
+        for (const el of anchors.slice(0, 35)) {
+          const href = el.getAttribute('href') || '';
+          const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
+          if (!href || seen.has(href)) continue;
+          seen.add(href);
+          const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
+          let username = '';
+          for (const sp of container.querySelectorAll('span')) {
+            const t = (sp.textContent || '').trim();
+            if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
+              username = t.replace(/^@/, '').trim();
+              break;
             }
           }
-        });
-        // Priorizar chats con "No leído" primero
-        results.sort((a, b) => Number(b.isUnread) - Number(a.isUnread));
-        return results.slice(0, 25);
-      });
+          if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
+        }
+        return results;
+      }, forceUnread);
+
+      if (found.length === 0) {
+        found = await pg.evaluate((markUnread) => {
+          const results = [];
+          const allBtns = [...document.querySelectorAll('[role="button"]')];
+          const seenNames = new Set();
+          allBtns.forEach((row, idx) => {
+            const r = row.getBoundingClientRect();
+            if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 190) return;
+            const fullTxt = (row.innerText || '').trim();
+            if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
+            const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
+              s && s.length > 1 && s.length < 50 && s !== '·' &&
+              !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
+              !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
+            );
+            if (firstLine) {
+              const uname = firstLine.replace(/^@/, '').trim();
+              if (!seenNames.has(uname.toLowerCase())) {
+                seenNames.add(uname.toLowerCase());
+                results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
+              }
+            }
+          });
+          return results.slice(0, 35);
+        }, forceUnread);
+      }
+      return found;
+    };
+
+    const unreadChats = [];
+    const unreadTab = pg.locator('button:has-text("No leídos"), button:has-text("Unread"), [role="tab"]:has-text("No leídos"), [role="tab"]:has-text("Unread")').first();
+    if (await unreadTab.count() > 0 && await unreadTab.isVisible().catch(() => false)) {
+      await unreadTab.click({ force: true }).catch(() => {});
+      await pg.waitForTimeout(1400);
+      const uList = await extractInboxChats(true);
+      unreadChats.push(...uList);
+      log(`📩 Pestaña "No leídos": ${uList.length} chats detectados.`);
+      const allTab = pg.locator('button:has-text("Principal"), button:has-text("Todos"), button:has-text("Primary"), button:has-text("All"), [role="tab"]:has-text("Principal")').first();
+      if (await allTab.count() > 0 && await allTab.isVisible().catch(() => false)) {
+        await allTab.click({ force: true }).catch(() => {});
+        await pg.waitForTimeout(1200);
+      }
     }
+
+    const mainChats = await extractInboxChats(false);
+    const mergedMap = new Map();
+    for (const c of [...unreadChats, ...mainChats]) {
+      const k = (c.threadId || c.username || '').toLowerCase();
+      if (!k) continue;
+      if (!mergedMap.has(k)) mergedMap.set(k, c);
+      else if (c.isUnread) mergedMap.get(k).isUnread = true;
+    }
+    const chats = [...mergedMap.values()]
+      .sort((a, b) => Number(b.isUnread) - Number(a.isUnread))
+      .slice(0, 35);
 
     log(`🗣️ ${chats.length} conversaciones detectadas en bandeja de @${client.igHandle}.`);
 
@@ -723,6 +751,8 @@ async function runAgencyDmRound() {
         const unameLower = resolvedUser.toLowerCase().replace(/^@/, '');
         const isExcluded = excludedSet.has(unameLower);
         const nowIso = new Date().toISOString();
+        const hadPriorSent = target.dms.some(d => d.direction === 'sent' && (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower));
+        const recentReplies = target.dms.filter(d => d.direction === 'sent' || d.replyText).slice(0, 8).map(d => d.replyText || d.message);
 
         for (let idx = 0; idx < threadMsgs.length; idx++) {
           const m = threadMsgs[idx];
@@ -734,7 +764,9 @@ async function runAgencyDmRound() {
           );
           if (!already) {
             if (dir === 'received') {
-              const draft = isExcluded ? '' : generateAiDmReply(target, m.text, resolvedUser);
+              const draft = isExcluded ? '' : await generateUniqueAiDmReply({ client: target, incomingText: m.text, senderUsername: resolvedUser, recentReplies });
+              if (draft) recentReplies.unshift(draft);
+              const isPriority = !isExcluded && (hadPriorSent || chat.isUnread);
               target.dms.unshift({
                 id: `dm_${Date.now().toString(36)}_${newInbound}_${idx}`,
                 direction: 'received',
@@ -745,12 +777,21 @@ async function runAgencyDmRound() {
                 aiSuggestedReply: draft,
                 timestamp: nowIso,
                 status: isExcluded ? 'filtered_manual' : 'ai_drafted',
+                priorityFollowUp: isPriority,
                 excluded: isExcluded,
                 roundId: CLI_ROUND_ID
               });
               target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
               newInbound++;
-              log(`${isExcluded ? '🚫 [Filtrado]' : '📩 [Nuevo DM]'} de @${resolvedUser}: "${m.text.slice(0, 60)}"`);
+              if (!isExcluded) {
+                addAdminNotification(freshDb, {
+                  clientId: target.id,
+                  clientName: target.businessName,
+                  type: isPriority ? 'dm_priority' : 'dm_new',
+                  message: `${isPriority ? '🔥 Seguimiento prioritario' : '📩 Nuevo DM'} de @${resolvedUser} en @${target.igHandle}: "${m.text.slice(0, 60)}"`
+                });
+              }
+              log(`${isExcluded ? '🚫 [Filtrado]' : isPriority ? '🔥 [Prioritario]' : '📩 [Nuevo DM]'} de @${resolvedUser}: "${m.text.slice(0, 60)}"`);
             } else {
               target.dms.unshift({
                 id: `dm_${Date.now().toString(36)}_hist_${idx}`,

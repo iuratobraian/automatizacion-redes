@@ -184,10 +184,53 @@
           <div id="mediaCarousel" class="carousel-track-modern" tabindex="0"></div>
         </section>
 
-        <!-- 3. SUBIDA SENCILLA + GOOGLE DRIVE -->
-        <section class="glass-card reveal-section is-visible">
-          <h2 class="font-serif" style="margin:0 0 6px; font-size:1.35rem;">Subir Fotos o Videos en Calidad Original</h2>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Subí directo desde tu dispositivo o pegá tu carpeta de Google Drive. Si querés que creemos el contenido desde cero, subí tu <b>Logo</b> y fotos de tu <b>negocio físico</b>.</p>
+        <!-- 3. SUBIDA EN POPUP + RECORTADOR INTERACTIVO -->
+        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <h2 class="font-serif" style="margin:0 0 4px; font-size:1.2rem;">📤 Subir Fotos o Videos en Calidad Original</h2>
+            <p style="font-size:12px; color:var(--text-muted); margin:0;">Subí sin compresión, recortá en 1:1 / 4:5 / 9:16 o importá directo desde Google Drive.</p>
+          </div>
+          <button type="button" id="openClientUploadBtn" class="btn btn-gold btn-sm">📤 Subir o Recortar Material</button>
+        </section>
+
+        <!-- 3B. BANDEJA DE DMs & SEGUIMIENTO PRIORITARIO -->
+        <section class="glass-card reveal-section is-visible" id="clientDmSection">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <h2 class="font-serif" style="margin:0; font-size:1.2rem;">💬 Mensajes Directos (DM) & Seguimiento</h2>
+              <p style="font-size:11.5px; color:var(--text-muted); margin:2px 0 0;">Respondé los chats prioritarios para encolarlos en el próximo envío del bot.</p>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
+              <span class="badge badge-danger">🔥 Sin leer: <b id="clDmUnreadCount">0</b></span>
+              <span class="badge badge-pending">⏳ En cola: <b id="clDmQueuedCount">0</b></span>
+              <span class="badge badge-success">✅ Contestados: <b id="clDmAnsweredCount">0</b></span>
+            </div>
+          </div>
+
+          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+
+          <details style="margin-bottom:12px;">
+            <summary style="cursor:pointer; font-size:12px; color:var(--gold-light); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
+            <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:220px; overflow-y:auto;"></div>
+          </details>
+
+          <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:10px;">
+            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">🚫 Usuarios excluidos (el bot no les responderá automáticamente):</div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <input id="clDmExcludedInput" placeholder="Ej: @socio, @familia (separados por coma)" style="flex:1; min-width:180px; font-size:12px;" />
+              <button type="button" id="saveClDmExcludedBtn" class="btn btn-outline btn-sm">Guardar Filtros</button>
+            </div>
+            <div id="clDmExcludedList" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"></div>
+          </div>
+        </section>
+
+        <!-- MODAL DE SUBIDA + RECORTADOR -->
+        <dialog id="clientUploadDialog" style="width:min(640px,95vw); border:1px solid rgba(212,175,55,.35); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 class="font-serif" style="margin:0; font-size:1.25rem;">📤 Subir Material en Calidad Original</h3>
+            <button type="button" id="closeClientUploadBtn" class="btn btn-outline btn-sm">✕ Cerrar</button>
+          </div>
+          <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">Subí directo desde tu dispositivo o pegá tu carpeta de Google Drive. Si querés que creemos el contenido desde cero, subí tu <b>Logo</b> y fotos de tu <b>negocio físico</b>.</p>
           <div style="margin-bottom:10px;">
             <label for="upTargetFormat" style="display:block; font-size:11.5px; color:var(--gold-light); margin-bottom:4px;">¿Para qué formato es este material?</label>
             <select id="upTargetFormat" style="width:100%;">
@@ -207,10 +250,32 @@
               <div><b>🚀 Subir Tal Cual</b><span>Listo para publicar con redacción a medida.</span></div>
             </label>
           </div>
+
+          <div id="cropperBox" class="hidden" style="margin:10px 0; padding:12px; border:1px solid rgba(212,175,55,.3); border-radius:12px; background:rgba(255,255,255,.03);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+              <strong style="font-size:12px; color:var(--gold-light);">✂️ Recortar Imagen antes de subir</strong>
+              <div style="display:flex; gap:4px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm crop-ratio-btn active" data-ratio="orig">Original</button>
+                <button type="button" class="btn btn-outline btn-sm crop-ratio-btn" data-ratio="1:1">1:1 Feed</button>
+                <button type="button" class="btn btn-outline btn-sm crop-ratio-btn" data-ratio="4:5">4:5 Portrait</button>
+                <button type="button" class="btn btn-outline btn-sm crop-ratio-btn" data-ratio="9:16">9:16 Story/Reel</button>
+              </div>
+            </div>
+            <div style="display:flex; justify-content:center; background:#05060a; border-radius:10px; padding:8px;">
+              <canvas id="cropCanvas" style="max-width:100%; max-height:240px; border-radius:8px; cursor:grab;"></canvas>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
+              <span style="font-size:11px; color:var(--text-muted);">Zoom:</span>
+              <input type="range" id="cropZoom" min="1" max="2.5" step="0.05" value="1" style="flex:1;" />
+              <button type="button" id="uploadCroppedBtn" class="btn btn-gold btn-sm">✅ Subir Recorte</button>
+              <button type="button" id="cancelCropBtn" class="btn btn-outline btn-sm">Cancelar</button>
+            </div>
+          </div>
+
           <div id="dropzone" class="dropzone" tabindex="0" role="button">
             <input type="file" id="fileInput" accept="image/*,video/*" multiple class="hidden" />
             <b>Arrastrá tus fotos o videos aquí, o hacé clic para elegir</b>
-            <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">Sin compresión ni pérdida de calidad.</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">Si elegís 1 imagen, podés recortarla al instante antes de subir.</div>
           </div>
           <div id="uploadProgressWrap" class="hidden">
             <div id="uploadProgressText" style="font-size:12px; color:var(--gold-light); margin-top:8px;">Subiendo...</div>
@@ -221,7 +286,7 @@
             <input id="driveUrlInput" placeholder="Pegá link de archivo o carpeta de Google Drive..." style="flex:1;" />
             <button type="button" id="importDriveBtn" class="btn btn-gold btn-sm">Importar de Drive →</button>
           </div>
-        </section>
+        </dialog>
 
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PAGO INMEDIATO) -->
         <section class="glass-card gold-accent reveal-section is-visible">
@@ -428,6 +493,7 @@
       $('igStatusBadge').textContent = c.igConnected ? '🟢 Cuenta activa' : '🟡 En preparación';
       $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
       renderClientSocialLinks(c);
+      if (typeof renderClientDms === 'function') renderClientDms();
 
       const followersNow = Number(c.metrics?.followers || 0);
       const followersStart = Number(c.metrics?.followersStart || 0);
@@ -521,6 +587,7 @@
         const count = Number(u.usageCount || (u.status === 'used' ? 1 : 0));
         const isUsed = count > 0 || u.status === 'used';
         const reusable = u.reusable !== false;
+        const maxUses = u.maxUses || '';
         const mediaEl = u.type === 'video'
           ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
           : `<img src="${u.url}" alt="Material de marca" loading="lazy" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
@@ -529,7 +596,14 @@
             ${mediaEl}
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:6px;">
               <span class="badge ${reusable ? (isUsed ? 'badge-success' : 'badge-pending') : 'badge-danger'}">${reusable ? (isUsed ? '♻️ Usado' : '⏳ Sin usar') : '⛔ No reusar'}</span>
-              <strong class="tabular">${count} ${count === 1 ? 'uso' : 'usos'}</strong>
+              <strong class="tabular">${count}${maxUses ? ` / ${maxUses}` : ''} ${count === 1 ? 'uso' : 'usos'}</strong>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center; justify-content:space-between; border-top:1px solid rgba(255,255,255,.06); padding-top:6px;">
+              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:10.5px;" onclick="toggleUploadReusable('${u.id}', ${!reusable})">${reusable ? '♻️ Reutilizable' : '⛔ Solo 1 vez'}</button>
+              <label style="font-size:10.5px; color:var(--text-muted); display:flex; align-items:center; gap:4px;">
+                Máx:
+                <input type="number" min="1" max="999" placeholder="∞" value="${maxUses}" onchange="updateUploadMaxUses('${u.id}', this.value)" style="width:46px; padding:2px 4px; font-size:10.5px; text-align:center;" />
+              </label>
             </div>
           </article>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Aún no subiste archivos en esta vista.</div>';
@@ -731,12 +805,210 @@
     }
 
     async function handleFiles(files) {
+      if (files.length === 1 && files[0].type && files[0].type.startsWith('image/')) {
+        openCropperForFile(files[0]);
+        return;
+      }
       for (const f of files) {
         try { await uploadFileLossless(f); showToast(`"${f.name}" subido`); } catch (e) { showToast(e.message); }
       }
       $('uploadProgressWrap').classList.add('hidden');
       $('uploadNotes').value = '';
+      if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
       loadMe();
+    }
+
+    // Modal de subida + Recortador interactivo en <canvas>
+    if ($('openClientUploadBtn') && $('clientUploadDialog')) {
+      $('openClientUploadBtn').onclick = () => $('clientUploadDialog').showModal();
+    }
+    if ($('closeClientUploadBtn') && $('clientUploadDialog')) {
+      $('closeClientUploadBtn').onclick = () => $('clientUploadDialog').close();
+    }
+
+    let cropState = { file: null, img: null, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0 };
+    function drawCropCanvas() {
+      const canvas = $('cropCanvas');
+      const img = cropState.img;
+      if (!canvas || !img) return;
+      const ratioMap = { orig: img.width / img.height, '1:1': 1, '4:5': 4 / 5, '9:16': 9 / 16 };
+      const targetRatio = ratioMap[cropState.ratio] || (img.width / img.height);
+      const outW = 600;
+      const outH = Math.round(outW / targetRatio);
+      canvas.width = outW;
+      canvas.height = outH;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#05060a';
+      ctx.fillRect(0, 0, outW, outH);
+      const scale = Math.max(outW / img.width, outH / img.height) * cropState.zoom;
+      const drawW = img.width * scale;
+      const drawH = img.height * scale;
+      const dx = (outW - drawW) / 2 + cropState.offsetX;
+      const dy = (outH - drawH) / 2 + cropState.offsetY;
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    }
+
+    function openCropperForFile(file) {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        cropState = { file, img, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0 };
+        if ($('cropZoom')) $('cropZoom').value = '1';
+        document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.toggle('active', b.dataset.ratio === 'orig'));
+        $('cropperBox').classList.remove('hidden');
+        drawCropCanvas();
+      };
+      img.src = url;
+    }
+
+    document.querySelectorAll('.crop-ratio-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        cropState.ratio = btn.dataset.ratio;
+        drawCropCanvas();
+      };
+    });
+    if ($('cropZoom')) {
+      $('cropZoom').oninput = () => {
+        cropState.zoom = Number($('cropZoom').value || 1);
+        drawCropCanvas();
+      };
+    }
+    if ($('cancelCropBtn')) {
+      $('cancelCropBtn').onclick = () => {
+        $('cropperBox').classList.add('hidden');
+        cropState.file = null;
+      };
+    }
+    if ($('uploadCroppedBtn')) {
+      $('uploadCroppedBtn').onclick = async () => {
+        const canvas = $('cropCanvas');
+        if (!canvas || !cropState.file) return;
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
+        const baseName = (cropState.file.name || 'imagen').replace(/\.[^.]+$/, '');
+        const croppedFile = new File([blob], `${baseName}_recorte.jpg`, { type: 'image/jpeg' });
+        try {
+          await uploadFileLossless(croppedFile);
+          showToast('✅ Imagen recortada y subida en calidad óptima');
+          $('cropperBox').classList.add('hidden');
+          $('uploadProgressWrap').classList.add('hidden');
+          $('uploadNotes').value = '';
+          if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
+          loadMe();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    window.toggleUploadReusable = async (uploadId, reusable) => {
+      try {
+        const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ reusable })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        clientData = res.client;
+        renderCarousel();
+        showToast(reusable ? '♻️ Material marcado como reutilizable' : '⛔ Marcado para no volver a usar');
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.updateUploadMaxUses = async (uploadId, rawVal) => {
+      try {
+        const maxUses = rawVal ? Number(rawVal) : null;
+        const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ maxUses })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        clientData = res.client;
+        renderCarousel();
+        showToast(maxUses ? `🎯 Límite fijado en ${maxUses} usos` : '♾️ Sin límite de usos');
+      } catch (err) { showToast(err.message); }
+    };
+
+    function renderClientDms() {
+      const dms = Array.isArray(clientData?.dms) ? clientData.dms : [];
+      const unreadOrPriority = dms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted' || d.priorityFollowUp) && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'queued_reply');
+      const queued = dms.filter(d => d.status === 'queued_reply');
+      const answered = dms.filter(d => d.status === 'replied' || d.status === 'auto_replied' || d.direction === 'sent');
+
+      if ($('clDmUnreadCount')) $('clDmUnreadCount').textContent = unreadOrPriority.length;
+      if ($('clDmQueuedCount')) $('clDmQueuedCount').textContent = queued.length;
+      if ($('clDmAnsweredCount')) $('clDmAnsweredCount').textContent = answered.length;
+
+      if ($('clDmPriorityList')) {
+        $('clDmPriorityList').innerHTML = unreadOrPriority.length ? unreadOrPriority.slice(0, 12).map(d => `
+          <div class="glass-card" style="padding:10px; border-color:${d.priorityFollowUp ? 'rgba(248,113,113,.45)' : 'rgba(255,255,255,.1)'};">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
+              <strong style="font-size:12px; color:var(--gold-light);">@${d.username || 'usuario'} ${d.priorityFollowUp ? '🔥 Seguimiento' : '📩 Sin leer'}</strong>
+              <span style="font-size:10.5px; color:var(--text-muted);">${d.receivedAt ? new Date(d.receivedAt).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''}</span>
+            </div>
+            <div style="font-size:12px; color:#e2e8f0; margin-bottom:6px;">"${d.message || ''}"</div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <input id="clReply_${d.id}" value="${(d.aiSuggestedReply || '').replace(/"/g, '&quot;')}" placeholder="Escribí tu respuesta para encolar..." style="flex:1; min-width:180px; font-size:12px;" />
+              <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${d.id}')">🤖 Agregar a Cola de Envío</button>
+            </div>
+          </div>
+        `).join('') : '<div style="font-size:12px; color:var(--text-muted);">✨ No tenés mensajes sin leer pendientes de respuesta.</div>';
+      }
+
+      if ($('clDmAnsweredList')) {
+        const list = [...queued, ...answered].slice(0, 20);
+        $('clDmAnsweredList').innerHTML = list.length ? list.map(d => `
+          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06); font-size:11.5px;">
+            <div style="display:flex; justify-content:space-between;">
+              <b>@${d.username || 'usuario'}</b>
+              <span class="badge ${d.status === 'queued_reply' ? 'badge-pending' : 'badge-success'}">${d.status === 'queued_reply' ? '⏳ En cola' : '✅ Respondido'}</span>
+            </div>
+            <div style="color:var(--text-muted); margin-top:2px;">Recibido: "${d.message || ''}"</div>
+            ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:2px;">Respuesta: "${d.aiSuggestedReply}"</div>` : ''}
+          </div>
+        `).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Aún no hay mensajes contestados ni en cola.</div>';
+      }
+
+      const excluded = Array.isArray(clientData?.dmExcludedUsers) ? clientData.dmExcludedUsers : [];
+      if ($('clDmExcludedInput')) $('clDmExcludedInput').value = excluded.join(', ');
+      if ($('clDmExcludedList')) {
+        $('clDmExcludedList').innerHTML = excluded.map(u => `<span class="badge badge-danger" style="font-size:10.5px;">@${u}</span>`).join('');
+      }
+    }
+
+    window.queueClientDmReply = async (dmId) => {
+      const input = document.getElementById(`clReply_${dmId}`);
+      const reply = (input?.value || '').trim();
+      if (!reply) return showToast('Escribí una respuesta antes de encolar');
+      try {
+        const res = await fetch(`/api/agency/client/dms/${dmId}/queue-reply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ reply })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        clientData = res.client;
+        renderClientDms();
+        showToast('🤖 Respuesta agregada a la cola de envío');
+      } catch (err) { showToast(err.message); }
+    };
+
+    if ($('saveClDmExcludedBtn')) {
+      $('saveClDmExcludedBtn').onclick = async () => {
+        try {
+          const res = await fetch('/api/agency/client/dm-filters', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ excludedUsers: $('clDmExcludedInput')?.value || '' })
+          }).then(r => r.json());
+          if (!res.success) throw new Error(res.error || 'Error');
+          clientData = res.client;
+          renderClientDms();
+          showToast('🚫 Lista de excluidos actualizada');
+        } catch (err) { showToast(err.message); }
+      };
     }
 
     const dz = $('dropzone');
@@ -757,6 +1029,7 @@
         if (!res.success) throw new Error(res.error);
         showToast(`✅ ${res.count} archivo(s) importados`);
         $('driveUrlInput').value = '';
+        if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
         loadMe();
       } catch (err) { showToast(err.message); }
     };

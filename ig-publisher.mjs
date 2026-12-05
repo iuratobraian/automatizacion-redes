@@ -363,10 +363,10 @@ async function clickShareButton(page) {
       console.log(`  ⚠️ Falló click en elemento pinneado: ${e.message}`);
     }
 
-    // ESTRATEGIA 1: Teclado nativo (14x Tab + Enter) desde el editor de descripción
+    // ESTRATEGIA 1: Teclado nativo (15x Tab + Enter) desde el editor de descripción
     if (!clicked) {
       try {
-        console.log('  ⌨️ Intentando estrategia de teclado nativo (14x Tab + Enter) desde el editor...');
+        console.log('  ⌨️ Intentando estrategia de teclado nativo (15x Tab + Enter) desde el editor...');
         const textEditor = page.locator('div[role="dialog"] textarea, div[role="dialog"] div[role="textbox"], div[role="dialog"] div[contenteditable="true"]').first();
         if (await textEditor.count() > 0) {
           // Asegurar foco cliqueando en el editor
@@ -374,9 +374,9 @@ async function clickShareButton(page) {
           await textEditor.click({ force: true, timeout: 2000 }).catch(() => {});
           await page.waitForTimeout(400);
           
-          // Presionar exactamente 14 veces Tab
-          console.log('  ⌨️ Enviando exactamente 14 pulsaciones de Tab desde la descripción...');
-          for (let t = 1; t <= 14; t++) {
+          // Presionar exactamente 15 veces Tab
+          console.log('  ⌨️ Enviando exactamente 15 pulsaciones de Tab desde la descripción...');
+          for (let t = 1; t <= 15; t++) {
             await page.keyboard.press('Tab');
             await page.waitForTimeout(100);
           }
@@ -388,7 +388,7 @@ async function clickShareButton(page) {
           await page.waitForTimeout(300);
           await page.keyboard.press('Space');
           clicked = true;
-          console.log('  ✅ 14x Tab y Enter/Space enviados de forma exacta.');
+          console.log('  ✅ 15x Tab y Enter/Space enviados de forma exacta.');
           await page.waitForTimeout(4000); // Esperar a que comience la subida
         }
       } catch (e) {
@@ -607,19 +607,19 @@ async function navigateIGPostWizard(page, caption) {
   await page.waitForTimeout(1000);
   await debugScreenshot(page, 'feed_06_before_share');
 
-  // Secuencia exacta de 14 Tabs requerida tras escribir la descripción
-  console.log('⌨️ [TECLADO] Ejecutando 14 pulsaciones de TAB desde la descripción para alcanzar Compartir...');
+  // Secuencia exacta de 15 Tabs requerida tras escribir la descripción
+  console.log('⌨️ [TECLADO] Ejecutando 15 pulsaciones de TAB desde la descripción para alcanzar Compartir...');
   try {
     const editor = page.locator('div[role="dialog"] textarea, div[role="dialog"] div[role="textbox"], div[role="dialog"] div[contenteditable="true"]').first();
     if (await editor.count() > 0) {
       await editor.focus().catch(() => {});
       await page.waitForTimeout(200);
-      for (let t = 1; t <= 14; t++) {
+      for (let t = 1; t <= 15; t++) {
         await page.keyboard.press('Tab');
         await page.waitForTimeout(100);
       }
       await page.waitForTimeout(400);
-      console.log('🚀 Presionando Enter y Espacio tras los 14 Tabs...');
+      console.log('🚀 Presionando Enter y Espacio tras los 15 Tabs...');
       await page.keyboard.press('Enter');
       await page.waitForTimeout(300);
       await page.keyboard.press('Space');
@@ -1027,19 +1027,6 @@ async function publishStory(sessionPath, headless) {
     }
     await page.waitForTimeout(3000);
 
-    // PASO 2: Subir imagen
-    console.log('📥 Subiendo imagen...');
-    const fileInput = page.locator('input[type="file"]');
-    if (await fileInput.count() > 0) {
-      await fileInput.first().setInputFiles(resolvedImagePath);
-      console.log('  ✅ Imagen cargada.');
-    } else {
-      throw new Error('No se encontró input de archivo.');
-    }
-    await page.waitForTimeout(8000);
-    await debugScreenshot(page, 'story_02_preview');
-
-    // PASO 2B: Texto, Caja de Preguntas y Música en Historia (según rubro/parámetros)
     const cliStoryArgs = {};
     for (const a of process.argv.slice(2)) {
       const m = a.match(/^--([^=]+)=(.+)$/);
@@ -1048,6 +1035,47 @@ async function publishStory(sessionPath, headless) {
     const storyText = cliStoryArgs['story-text'] || '';
     const storyQuestion = cliStoryArgs['story-question'] || '';
     const storyMusic = cliStoryArgs['story-music'] || '';
+
+    let uploadMediaPath = resolvedImagePath;
+    if ((storyText || storyQuestion || storyMusic) && /\.(jpg|jpeg|png|webp)$/i.test(resolvedImagePath)) {
+      try {
+        const b64 = fs.readFileSync(resolvedImagePath).toString('base64');
+        const mime = /\.png$/i.test(resolvedImagePath) ? 'image/png' : 'image/jpeg';
+        const dataUri = `data:${mime};base64,${b64}`;
+        const canvasPage = await context.newPage();
+        await canvasPage.setViewportSize({ width: 1080, height: 1920 });
+        await canvasPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#090d16;width:1080px;height:1920px;overflow:hidden;position:relative;font-family:system-ui,-apple-system,sans-serif;">
+          <img src="${dataUri}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.38) 0%,rgba(0,0,0,0.05) 35%,rgba(0,0,0,0.52) 100%);"></div>
+          ${storyMusic ? `<div style="position:absolute;top:110px;left:50%;transform:translateX(-50%);background:rgba(15,18,30,0.78);backdrop-filter:blur(12px);border:2px solid rgba(255,255,255,0.22);color:#fff;padding:16px 30px;border-radius:999px;font-size:32px;font-weight:700;white-space:nowrap;">🎵 ${storyMusic.replace(/</g, '&lt;')}</div>` : ''}
+          ${storyText ? `<div style="position:absolute;top:${storyQuestion ? '34%' : '46%'};left:50%;transform:translate(-50%,-50%);max-width:860px;background:rgba(255,255,255,0.95);color:#111;padding:28px 40px;border-radius:26px;font-size:44px;font-weight:800;text-align:center;line-height:1.25;box-shadow:0 18px 45px rgba(0,0,0,0.45);">${storyText.replace(/</g, '&lt;')}</div>` : ''}
+          ${storyQuestion ? `<div style="position:absolute;bottom:290px;left:50%;transform:translateX(-50%);width:820px;background:#fff;border-radius:30px;overflow:hidden;box-shadow:0 22px 50px rgba(0,0,0,0.5);">
+            <div style="background:linear-gradient(90deg,#e11d89,#f59e0b);color:#fff;padding:22px 30px;font-size:34px;font-weight:800;text-align:center;">${storyQuestion.replace(/</g, '&lt;')}</div>
+            <div style="padding:26px 30px;color:#64748b;font-size:30px;text-align:center;background:#f8fafc;">Respondeme por DM 💬</div>
+          </div>` : ''}
+        </body></html>`);
+        await canvasPage.waitForTimeout(400);
+        const outPath = path.join(ROOT, '.agent', `story_composed_${Date.now()}.jpg`);
+        await canvasPage.screenshot({ path: outPath, type: 'jpeg', quality: 92 });
+        await canvasPage.close();
+        uploadMediaPath = outPath;
+        console.log(`  🎨 Historia compuesta con texto/pregunta/música: ${outPath}`);
+      } catch (compErr) {
+        console.log(`  ⚠️ No se pudo componer overlay en historia: ${compErr.message}`);
+      }
+    }
+
+    // PASO 2: Subir imagen
+    console.log('📥 Subiendo imagen...');
+    const fileInput = page.locator('input[type="file"]');
+    if (await fileInput.count() > 0) {
+      await fileInput.first().setInputFiles(uploadMediaPath);
+      console.log('  ✅ Imagen cargada.');
+    } else {
+      throw new Error('No se encontró input de archivo.');
+    }
+    await page.waitForTimeout(8000);
+    await debugScreenshot(page, 'story_02_preview');
 
     if (storyText) {
       try {
