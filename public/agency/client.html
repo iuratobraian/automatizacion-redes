@@ -58,9 +58,8 @@
 
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="/agency" class="brand">
+      <a href="/agency" class="brand" aria-label="Karen Studio">
         <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
-        <div class="brand-text"><strong>Karen Studio</strong><span>Tu Espacio Dedicado</span></div>
       </a>
       <div style="display:flex; align-items:center; gap:10px;">
         <a href="/agency" class="btn btn-outline btn-sm">Inicio</a>
@@ -74,19 +73,22 @@
     <div class="glass-card gold-accent">
       <span class="badge badge-gold">ACCESO PRIVADO DE MARCA</span>
       <h1 class="font-serif" style="margin:12px 0 6px;">Bienvenido a tu espacio</h1>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Ingresá con tus credenciales o probá cualquiera de las cuentas demo activas.</p>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Ingresá con tus credenciales de cliente o solicitá acceso inmediato al Panel Demo.</p>
       <form id="clientLoginForm">
-        <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required value="lucia@estudiopalermo.com.ar" /></div>
-        <div class="form-group"><label for="cPass">Contraseña</label><input type="password" id="cPass" required value="cliente123" /></div>
+        <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required placeholder="tu@marca.com" /></div>
+        <div class="form-group"><label for="cPass">Contraseña</label><input type="password" id="cPass" required placeholder="Tu contraseña" /></div>
         <div id="cLoginErr" style="color:var(--rose); font-size:13px; margin-bottom:10px;" class="hidden"></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar a mi Panel →</button>
       </form>
-      <div style="margin-top:16px; padding-top:14px; border-top:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
-        <small style="color:var(--gold-light); font-weight:700; text-transform:uppercase; letter-spacing:.08em; font-size:10.5px;">⚡ Accesos Demo Instantáneos (1 clic)</small>
-        <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <button type="button" class="btn btn-gold btn-sm" onclick="document.getElementById('cEmail').value='lucia@estudiopalermo.com.ar';document.getElementById('cPass').value='cliente123';document.getElementById('clientLoginForm').requestSubmit();">Demo Estética (AR)</button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('cEmail').value='rafael@brisacarioca.com.br';document.getElementById('cPass').value='cliente123';document.getElementById('clientLoginForm').requestSubmit();">Demo Fitness (BR)</button>
-        </div>
+      <div style="margin-top:18px; padding-top:16px; border-top:1px solid var(--border-subtle);">
+        <small style="color:var(--gold-light); font-weight:700; text-transform:uppercase; letter-spacing:.08em; font-size:10.5px; display:block; margin-bottom:8px;">✨ Probar Panel Demo en vivo</small>
+        <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">Dejanos tu email y WhatsApp para habilitar al instante la vista completa de un cliente real.</p>
+        <form id="demoAccessForm" style="display:flex; flex-direction:column; gap:8px;">
+          <input type="email" id="demoEmail" required placeholder="Tu email" />
+          <input type="text" id="demoWa" required placeholder="Tu WhatsApp (+54 9 11...)" />
+          <div id="demoErr" style="color:var(--rose); font-size:12.5px;" class="hidden"></div>
+          <button type="submit" class="btn btn-gold btn-sm" style="width:100%;">Desbloquear Panel Demo →</button>
+        </form>
       </div>
     </div>
   </main>
@@ -211,7 +213,7 @@
       <!-- MOCKUP DE INSTAGRAM EN VIVO (IPHONE REALISTA) -->
       <aside class="phone-wrap">
         <div class="iphone-shell pro-glow" style="width:312px;">
-          <div class="iphone-screen-ig" style="min-height:575px;">
+          <div class="iphone-screen-ig" style="height:575px; min-height:575px;">
             <div class="ios-statusbar">
               <span>9:41</span>
               <div class="dynamic-island"></div>
@@ -491,10 +493,49 @@
         if (!res.success) throw new Error(res.error);
         $('epResult').classList.remove('hidden');
         $('epResult').textContent = res.confirmationMessage;
-        showToast('¡Pago confirmado! Ya nos ponemos a trabajar.');
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) {
+            const ctx = new AudioCtx();
+            [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+              const o = ctx.createOscillator(), g = ctx.createGain();
+              o.type = 'sine'; o.frequency.setValueAtTime(f, ctx.currentTime + i * 0.08);
+              g.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.08);
+              g.gain.exponentialRampToValueAtTime(0.12, ctx.currentTime + i * 0.08 + 0.03);
+              g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.08 + 0.7);
+              o.connect(g); g.connect(ctx.destination);
+              o.start(ctx.currentTime + i * 0.08); o.stop(ctx.currentTime + i * 0.08 + 0.75);
+            });
+          }
+        } catch {}
+        showToast('¡Felicitaciones! Pago confirmado, ya nos ponemos a trabajar.');
         loadMe();
       } catch (err) { showToast(err.message); }
     };
+
+    if ($('demoAccessForm')) {
+      $('demoAccessForm').onsubmit = async (e) => {
+        e.preventDefault();
+        $('demoErr').classList.add('hidden');
+        try {
+          const res = await fetch('/api/agency/demo-access', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              email: $('demoEmail').value.trim(),
+              whatsapp: $('demoWa').value.trim()
+            })
+          }).then(r => r.json());
+          if (!res.success) throw new Error(res.error || 'No se pudo habilitar la demo');
+          localStorage.setItem('karen_client_token', res.token);
+          showToast('✨ ¡Bienvenido al Panel Demo!');
+          loadMe();
+        } catch (err) {
+          $('demoErr').textContent = err.message;
+          $('demoErr').classList.remove('hidden');
+        }
+      };
+    }
 
     // Lossless file upload & Drive import
     async function uploadFileLossless(file) {

@@ -508,12 +508,74 @@ function normalizeClientRecord(c) {
   };
 }
 
+function enrichDemoClientIfNeeded(c) {
+  if (c.id !== 'cli_palermo_ba') return c;
+  const now = new Date().toISOString();
+  if ((c.uploads || []).length < 6) {
+    c.uploads = [
+      { id: 'up_d1', filename: 'hydrafacial_glow_sesion.jpg', url: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&q=80', type: 'image', processingMode: 'as_is', notes: 'Foto principal tratamiento estrella del mes.', status: 'used', usageCount: 3, reusable: true, usedAt: now, uploadedAt: now },
+      { id: 'up_d2', filename: 'serum_vitamina_c_textura.jpg', url: 'https://images.unsplash.com/photo-1608248597279-f99d160bfcbc?w=600&q=80', type: 'image', processingMode: 'edit', notes: 'Armar placa con beneficios antioxidantes.', status: 'used', usageCount: 2, reusable: true, usedAt: now, uploadedAt: now },
+      { id: 'up_d3', filename: 'cabina_estetica_palermo.jpg', url: 'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=600&q=80', type: 'image', processingMode: 'as_is', notes: 'Mostrar calidez del consultorio para historias.', status: 'used', usageCount: 2, reusable: true, usedAt: now, uploadedAt: now },
+      { id: 'up_d4', filename: 'ritual_limpieza_botanica.jpg', url: 'https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=600&q=80', type: 'image', processingMode: 'as_is', notes: 'Ideal para post educativo de rutina nocturna.', status: 'used', usageCount: 1, reusable: true, usedAt: now, uploadedAt: now },
+      { id: 'up_d5', filename: 'resultados_piel_luminosa.jpg', url: 'https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?w=600&q=80', type: 'image', processingMode: 'edit', notes: 'Usar en portada de Reel sobre hidratación.', status: 'used', usageCount: 1, reusable: true, usedAt: now, uploadedAt: now },
+      { id: 'up_d6', filename: 'crema_nocturna_detalle.jpg', url: 'https://images.unsplash.com/photo-1617897903246-719242758050?w=600&q=80', type: 'image', processingMode: 'as_is', notes: 'Lista para publicar esta semana.', status: 'pending', usageCount: 0, reusable: true, uploadedAt: now },
+      { id: 'up_d7', filename: 'masaje_lifting_facial.jpg', url: 'https://images.unsplash.com/photo-1552693673-1bf958298935?w=600&q=80', type: 'image', processingMode: 'edit', notes: 'Destacar promoción de jueves y viernes.', status: 'pending', usageCount: 0, reusable: true, uploadedAt: now },
+      { id: 'up_d8', filename: 'experiencia_spa_relax.jpg', url: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=600&q=80', type: 'image', processingMode: 'as_is', notes: 'Material nuevo disponible para historias.', status: 'pending', usageCount: 0, reusable: true, uploadedAt: now }
+    ];
+  }
+  if ((c.posts || []).length < 8) {
+    c.posts = [
+      { id: 'p_d1', type: 'reel', title: '3 pasos para recuperar la luminosidad facial', caption: 'Tu piel refleja cómo la cuidás todos los días ✨ Reservá tu diagnóstico en Palermo Soho.', mediaUrl: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?w=600&q=80', status: 'published', publishedAt: now, likes: 486, comments: 42 },
+      { id: 'p_d2', type: 'feed', title: 'Activos botánicos que transforman tu rutina', caption: 'Seleccionamos fórmulas nobles para resultados visibles desde la primera sesión.', mediaUrl: 'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?w=600&q=80', status: 'published', publishedAt: now, likes: 364, comments: 28 },
+      { id: 'p_d3', type: 'reel', title: 'El secreto detrás del efecto Glow natural', caption: 'Hidratación profunda + aparatología no invasiva. Escribinos para conocer turnos.', mediaUrl: 'https://images.unsplash.com/photo-1512290923902-8a9f81dc236c?w=600&q=80', status: 'published', publishedAt: now, likes: 612, comments: 54 },
+      { id: 'p_d4', type: 'feed', title: 'Sérum Vitamina C: cuándo y cómo aplicarlo', caption: 'Guardá esta guía práctica para tu rutina de cada mañana.', mediaUrl: 'https://images.unsplash.com/photo-1596755389378-c31d21fd1273?w=600&q=80', status: 'published', publishedAt: now, likes: 318, comments: 24 },
+      { id: 'p_d5', type: 'story', title: 'Agenda abierta esta semana en Palermo Soho', caption: 'Últimos 4 lugares disponibles para jueves y viernes.', mediaUrl: 'https://images.unsplash.com/photo-1616394584738-fc6e612e71b9?w=600&q=80', status: 'published', publishedAt: now, likes: 215, comments: 19 },
+      { id: 'p_d6', type: 'reel', title: 'Lifting facial manual: antes y después', caption: 'Relajación muscular y firmeza real en 45 minutos.', mediaUrl: 'https://images.unsplash.com/photo-1552693673-1bf958298935?w=600&q=80', status: 'published', publishedAt: now, likes: 529, comments: 47 },
+      { id: 'p_d7', type: 'feed', title: 'Un espacio pensado para pausar y cuidarte', caption: 'Te esperamos en nuestro estudio con atención 1 a 1.', mediaUrl: 'https://images.unsplash.com/photo-1507652313519-d4e9174996dd?w=600&q=80', status: 'published', publishedAt: now, likes: 294, comments: 21 },
+      { id: 'p_d8', type: 'feed', title: 'Rutina nocturna reparadora de invierno', caption: 'Programada para salir mañana 19:30 hs.', mediaUrl: 'https://images.unsplash.com/photo-1515377905703-c4788e51af15?w=600&q=80', status: 'scheduled', scheduledAt: now, likes: 0, comments: 0 },
+      { id: 'p_d9', type: 'story', title: 'Recordatorio de turnos de sábado', caption: 'Secuencia de historias con link directo a reservas.', mediaUrl: 'https://images.unsplash.com/photo-1540555700478-4be289fbecef?w=600&q=80', status: 'pending_publish', scheduledAt: now, likes: 0, comments: 0 }
+    ];
+  }
+  c.metrics = {
+    followers: Math.max(18420, Number(c.metrics?.followers || 0)),
+    followersStart: 16950,
+    reachMonthly: Math.max(64800, Number(c.metrics?.reachMonthly || 0)),
+    engagementRate: 5.6,
+    postsPublished: Math.max(22, Number(c.metrics?.postsPublished || 0)),
+    dmsReceived: 94,
+    dmsSent: 91,
+    commentsReplied: 148
+  };
+  if ((c.objectives || []).length < 4) {
+    c.objectives = [
+      { id: 'obj_1', title: 'Publicaciones mensuales (Feed + Reels)', target: 24, current: 22, unit: 'posts', status: 'on_track' },
+      { id: 'obj_2', title: 'Consultas de turnos por mensaje privado', target: 60, current: 54, unit: 'consultas', status: 'on_track' },
+      { id: 'obj_3', title: 'Crecimiento de seguidores orgánicos', target: 1500, current: 1470, unit: 'seguidores', status: 'on_track' },
+      { id: 'obj_4', title: 'Reservas confirmadas desde biografía', target: 40, current: 36, unit: 'turnos', status: 'on_track' }
+    ];
+  }
+  if ((c.dms || []).length < 3) {
+    c.dms = [
+      { id: 'dm_d1', from: '@camila.mendez', message: 'Hola! Quería saber el valor del HydraFacial y si tienen turno para el viernes.', status: 'replied', reply: '¡Hola Camila! El HydraFacial Glow está $45.000 e incluye diagnóstico. El viernes tenemos 15:30 y 17:00 hs. ¿Cuál te queda mejor?', aiSuggestedReply: '¡Hola Camila! El HydraFacial Glow está $45.000. El viernes tenemos 15:30 y 17:00 hs. ¿Te reservo?', createdAt: now },
+      { id: 'dm_d2', from: '@sofia.benitez', message: 'Buenas! Hacen envíos del sérum de vitamina C a Belgrano?', status: 'replied', reply: '¡Hola Sofía! Sí, hacemos envíos en el día a todo CABA. Te paso el link directo de nuestra tienda para que lo pidas.', aiSuggestedReply: '¡Hola Sofía! Sí, enviamos en el día a Belgrano.', createdAt: now },
+      { id: 'dm_d3', from: '@valentina.r', message: 'Hola, qué duración tiene el lifting facial manual?', status: 'received', reply: '', aiSuggestedReply: '¡Hola Valentina! La sesión dura 45 minutos y los resultados se ven desde el primer día. ¿Querés que veamos disponibilidad esta semana?', createdAt: now }
+    ];
+  }
+  if ((c.comments || []).length < 2) {
+    c.comments = [
+      { id: 'cm_d1', user: '@julieta.paz', postTitle: 'El secreto detrás del efecto Glow natural', text: 'Fui la semana pasada y me encantó la atención!', reply: '¡Gracias Juli! Te esperamos pronto ✨', createdAt: now },
+      { id: 'cm_d2', user: '@martu.gomez', postTitle: '3 pasos para recuperar la luminosidad facial', text: 'Info de turnos porfa 🙌', reply: '¡Te escribimos por privado con los horarios disponibles!', createdAt: now }
+    ];
+  }
+  return c;
+}
+
 export const DEFAULT_PORTAL_MUSIC = {
-  youtubeUrl: 'https://www.youtube.com/watch?v=jfKfPfyJRdk',
-  videoId: 'jfKfPfyJRdk',
-  title: 'Ambient Studio Lounge',
+  youtubeUrl: 'https://www.youtube.com/watch?v=lTRiuFIWV54',
+  videoId: 'lTRiuFIWV54',
+  title: 'Lounge Studio Ambient',
   enabled: true,
-  volume: 35
+  volume: 40
 };
 
 export function extractYoutubeVideoId(url) {
@@ -526,16 +588,20 @@ export function extractYoutubeVideoId(url) {
 export function readAgencyDB() {
   if (!fs.existsSync(AGENCY_DB_PATH)) {
     const seed = createInitialSeed();
-    seed.clients = seed.clients.map(normalizeClientRecord);
+    seed.clients = seed.clients.map(c => enrichDemoClientIfNeeded(normalizeClientRecord(c)));
     seed.portalMusic = { ...DEFAULT_PORTAL_MUSIC };
+    seed.supportTickets = [];
+    seed.demoLeads = [];
     fs.writeFileSync(AGENCY_DB_PATH, JSON.stringify(seed, null, 2), 'utf-8');
     return seed;
   }
   try {
     const db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
-    db.clients = (db.clients || []).map(normalizeClientRecord);
+    db.clients = (db.clients || []).map(c => enrichDemoClientIfNeeded(normalizeClientRecord(c)));
     if (typeof db.adminNotes !== 'string') db.adminNotes = '';
-    if (!db.portalMusic || typeof db.portalMusic !== 'object') {
+    if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
+    if (!Array.isArray(db.demoLeads)) db.demoLeads = [];
+    if (!db.portalMusic || typeof db.portalMusic !== 'object' || db.portalMusic.videoId === 'jfKfPfyJRdk') {
       db.portalMusic = { ...DEFAULT_PORTAL_MUSIC };
     }
     return db;

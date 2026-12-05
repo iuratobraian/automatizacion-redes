@@ -63,12 +63,8 @@
 
   <header class="topbar">
     <div class="topbar-inner">
-      <a href="/agency" class="brand">
+      <a href="/agency" class="brand" aria-label="Karen Studio">
         <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
-        <div class="brand-text">
-          <strong>Karen Studio</strong>
-          <span>Dirección Creativa &amp; Gestión de Marcas</span>
-        </div>
       </a>
       <nav style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <a href="#enfoque" class="btn btn-outline btn-sm">Enfoque</a>
@@ -98,47 +94,14 @@
           </div>
         </div>
 
-        <div class="chart-card">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <div class="photo-frame" style="max-height:520px; border:1px solid var(--border-gold); box-shadow:0 24px 64px rgba(0,0,0,0.6), 0 0 40px rgba(245,185,66,0.12);">
+          <img src="/agency-assets/karen-portrait.jpg" alt="Karen · Directora Creativa" style="object-position:center top; min-height:460px;" />
+          <div class="photo-caption" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
             <div>
-              <span style="font-size:11px; text-transform:uppercase; letter-spacing:.1em; color:var(--text-muted);">Evolución promedio · Primer trimestre</span>
-              <strong style="display:block; font-size:1.15rem;">Crecimiento orgánico y consultas</strong>
+              <strong style="display:block; color:var(--gold-light); font-size:14px;">Karen · Dirección Creativa</strong>
+              <span style="color:var(--text-soft); font-size:12px;">Estrategia, estética y acompañamiento real para tu marca</span>
             </div>
-            <span class="badge badge-success">+184% Alcance</span>
-          </div>
-          <svg class="chart-svg" viewBox="0 0 420 175" width="100%" height="175" aria-label="Gráfico de progreso">
-            <defs>
-              <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#f5b942" stop-opacity="0.34" />
-                <stop offset="100%" stop-color="#f5b942" stop-opacity="0" />
-              </linearGradient>
-              <linearGradient id="lineGrad" x1="0" y1="0" x2="1" y2="0">
-                <stop offset="0%" stop-color="#e11d89" />
-                <stop offset="100%" stop-color="#f5b942" />
-              </linearGradient>
-            </defs>
-            <line x1="20" y1="145" x2="400" y2="145" stroke="rgba(255,255,255,0.08)" />
-            <line x1="20" y1="95" x2="400" y2="95" stroke="rgba(255,255,255,0.05)" stroke-dasharray="4 4" />
-            <line x1="20" y1="45" x2="400" y2="45" stroke="rgba(255,255,255,0.05)" stroke-dasharray="4 4" />
-            <path d="M24,136 C85,130 120,112 175,92 C230,72 285,58 395,22 L395,145 L24,145 Z" fill="url(#areaGrad)" />
-            <path class="line-anim" d="M24,136 C85,130 120,112 175,92 C230,72 285,58 395,22" fill="none" stroke="url(#lineGrad)" stroke-width="3.5" stroke-linecap="round" />
-            <circle cx="175" cy="92" r="5" fill="#e11d89" />
-            <circle cx="290" cy="54" r="5" fill="#f5b942" />
-            <circle cx="395" cy="22" r="6" fill="#fde68a" />
-          </svg>
-          <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:12px;">
-            <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03);">
-              <small style="color:var(--text-muted); font-size:11px;">Etapa 1</small>
-              <strong style="display:block; font-size:13px;">Orden &amp; Estética</strong>
-            </div>
-            <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03);">
-              <small style="color:var(--text-muted); font-size:11px;">Etapa 2</small>
-              <strong style="display:block; font-size:13px;">Ritmo &amp; Alcance</strong>
-            </div>
-            <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03);">
-              <small style="color:var(--text-muted); font-size:11px;">Etapa 3</small>
-              <strong style="display:block; font-size:13px;">Clientes Fieles</strong>
-            </div>
+            <span class="badge badge-success" style="flex-shrink:0;">+184% Alcance</span>
           </div>
         </div>
       </div>
@@ -643,8 +606,153 @@
           </div>
         </form>
       </div>
+    <!-- CAPÍTULO 7: TESTIMONIOS DE CLIENTES -->
+    <section id="testimonios" class="story-chapter reveal-section">
+      <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:24px;">
+        <div>
+          <span class="chapter-label">07 · VOCES QUE CRECEN CON NOSOTROS</span>
+          <h2 class="font-serif" style="font-size:clamp(1.75rem,3vw,2.5rem); margin:0;">
+            Lo que dicen las marcas que confían en nuestro equipo
+          </h2>
+        </div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" class="btn btn-outline btn-sm" onclick="slideTestimonials(-1)" aria-label="Anterior">←</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="slideTestimonials(1)" aria-label="Siguiente">→</button>
+        </div>
+      </div>
+      <div class="testimonials-wrap">
+        <div id="testimonialsTrack" class="testimonials-track">
+          <article class="testimonial-card">
+            <div style="color:var(--gold-light); font-size:13px; margin-bottom:8px;">★★★★★</div>
+            <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-soft);">"Antes subíamos fotos cuando podíamos y no teníamos consultas. Desde que Karen y su equipo tomaron las redes, nuestra agenda de turnos se llena cada semana."</p>
+            <strong style="font-size:13.5px;">Lucía Fernández</strong>
+            <span style="display:block; font-size:11.5px; color:var(--text-muted);">Estudio Palermo Aesthetics · CABA</span>
+          </article>
+          <article class="testimonial-card">
+            <div style="color:var(--gold-light); font-size:13px; margin-bottom:8px;">★★★★★</div>
+            <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-soft);">"La tranquilidad de saber que hay gente real cuidando nuestra estética y respondiendo mensajes con calidez no tiene precio. Recuperé mis tardes libres."</p>
+            <strong style="font-size:13.5px;">Martín Echeverría</strong>
+            <span style="display:block; font-size:11.5px; color:var(--text-muted);">Casa Brava Bistro · Córdoba</span>
+          </article>
+          <article class="testimonial-card">
+            <div style="color:var(--gold-light); font-size:13px; margin-bottom:8px;">★★★★★</div>
+            <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-soft);">"Nos armaron la tienda online y la conectaron con Instagram. En el primer mes duplicamos las ventas de nuestra colección cápsula."</p>
+            <strong style="font-size:13.5px;">Valentina Rossi</strong>
+            <span style="display:block; font-size:11.5px; color:var(--text-muted);">Atenea Indumentaria · Rosario</span>
+          </article>
+          <article class="testimonial-card">
+            <div style="color:var(--gold-light); font-size:13px; margin-bottom:8px;">★★★★★</div>
+            <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-soft);">"El Panel Cliente nos permite ver todo el calendario aprobado sin idas y vueltas eternas por WhatsApp. Muy ordenado y profesional."</p>
+            <strong style="font-size:13.5px;">Rafael Costa</strong>
+            <span style="display:block; font-size:11.5px; color:var(--text-muted);">Brisa Carioca · Río de Janeiro</span>
+          </article>
+          <article class="testimonial-card">
+            <div style="color:var(--gold-light); font-size:13px; margin-bottom:8px;">★★★★★</div>
+            <p style="margin:0 0 14px; font-size:13.5px; color:var(--text-soft);">"Las campañas de Meta Ads combinadas con el feed prolijo hicieron que el costo por consulta bajara a la mitad en 45 días."</p>
+            <strong style="font-size:13.5px;">Camila Duarte</strong>
+            <span style="display:block; font-size:11.5px; color:var(--text-muted);">Clínica Dental Sonrisa · Montevideo</span>
+          </article>
+        </div>
+      </div>
     </section>
   </main>
+
+  <!-- FOOTER EMPRESARIAL -->
+  <footer class="site-footer">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" style="margin-bottom:12px;" />
+          <p style="color:var(--text-soft); font-size:13.5px; max-width:36ch; margin:0 0 12px;">
+            Estudio creativo y agencia de crecimiento digital. Acompañamos marcas con estrategia humana, diseño editorial, tiendas online y pauta publicitaria.
+          </p>
+          <span style="font-size:12px; color:var(--text-muted);">Palermo Soho, Buenos Aires · Atención LATAM &amp; España</span>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Navegación</strong>
+          <div class="footer-links">
+            <a href="#enfoque">Nuestro Enfoque</a>
+            <a href="#comparativa">Antes y Después</a>
+            <a href="#soluciones">Tiendas, Landing &amp; Ads</a>
+            <a href="#contratar">Diseñar Plan a Medida</a>
+            <a href="#testimonios">Testimonios</a>
+          </div>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Accesos &amp; Soporte</strong>
+          <div class="footer-links">
+            <a href="/client">Panel de Clientes</a>
+            <a href="/admin">Portal Dirección</a>
+            <a href="#" onclick="openSupportModal(); return false;">Centro de Soporte &amp; Ayuda</a>
+            <a href="mailto:hola@karenstudio.com">hola@karenstudio.com</a>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:28px; padding-top:18px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted);">
+        <span>© 2026 Karen Studio · Dirección Creativa &amp; Gestión de Marcas. Todos los derechos reservados.</span>
+        <span>Hecho con dedicación humana en cada detalle.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- LOADER TRANSICIÓN KS -->
+  <div id="ksLoaderOverlay" class="ks-loader-overlay" aria-hidden="true">
+    <img src="/agency-assets/karen-ks-logo.png" class="ks-loader-logo" alt="KS" />
+    <div style="font-size:13px; color:var(--gold-light); letter-spacing:.08em; text-transform:uppercase;">Ingresando a tu espacio...</div>
+    <div class="ks-loader-bar"></div>
+  </div>
+
+  <!-- BOTÓN FLOTANTE DE SOPORTE -->
+  <button type="button" class="support-fab" onclick="openSupportModal()" aria-label="Abrir centro de soporte">
+    <span>🛟</span> Soporte
+  </button>
+
+  <!-- MODAL DE SOPORTE -->
+  <dialog id="supportDialog" class="premium-dialog">
+    <span class="badge badge-gold">CENTRO DE SOPORTE</span>
+    <h2 class="font-serif" style="margin:8px 0 4px;">¿En qué podemos ayudarte?</h2>
+    <p style="font-size:13px; color:var(--text-soft); margin:0 0 14px;">Si tenés algún inconveniente con tu compra, acceso al panel o querés resolver una duda rápida, escribinos acá.</p>
+    <details style="margin-bottom:10px; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:12.5px;">
+      <summary style="cursor:pointer; font-weight:700;">¿Cómo accedo al Panel Cliente después de contratar?</summary>
+      <p style="margin:8px 0 0; color:var(--text-soft);">Al finalizar tu solicitud te entregamos tu acceso directo. También podés probar la demo desde el botón Panel Clientes.</p>
+    </details>
+    <details style="margin-bottom:14px; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:12.5px;">
+      <summary style="cursor:pointer; font-weight:700;">¿Tuviste un problema con un pago o servicio?</summary>
+      <p style="margin:8px 0 0; color:var(--text-soft);">Completá el formulario debajo y nuestro equipo de soporte te contacta por WhatsApp o email en el día.</p>
+    </details>
+    <form id="supportForm" onsubmit="submitSupportTicket(event)" style="display:flex; flex-direction:column; gap:10px;">
+      <input type="text" id="supName" required placeholder="Tu Nombre" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input type="email" id="supEmail" required placeholder="Email" />
+        <input type="text" id="supWa" required placeholder="WhatsApp (+54 9...)" />
+      </div>
+      <select id="supCat">
+        <option value="compra">Problema con una compra / pago</option>
+        <option value="acceso">Acceso al Panel Cliente</option>
+        <option value="consulta">Consulta sobre servicios</option>
+        <option value="otro">Otro inconveniente</option>
+      </select>
+      <textarea id="supMsg" rows="3" required placeholder="Contanos qué pasó así lo resolvemos rápido..."></textarea>
+      <div id="supResult" class="hidden" style="padding:12px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
+      <div style="display:flex; gap:10px; margin-top:4px;">
+        <button type="button" onclick="$('supportDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Enviar a Soporte →</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- MODAL DE CELEBRACIÓN AL FINALIZAR COMPRA -->
+  <dialog id="celebrationDialog" class="premium-dialog" style="text-align:center; border-color:var(--gold);">
+    <div style="font-size:44px; margin-bottom:8px;">✨🥂✨</div>
+    <span class="badge badge-gold">¡BIENVENIDO A KAREN STUDIO!</span>
+    <h2 id="celTitle" class="font-serif" style="margin:10px 0 8px; font-size:1.7rem;">¡Felicitaciones por dar este paso!</h2>
+    <p id="celBody" style="color:var(--text-soft); font-size:14px; line-height:1.55; margin:0 0 18px;">
+      Gracias por elegir trabajar junto a nosotros. Vamos a dar lo mejor de todo nuestro equipo para que tu negocio crezca, se destaque y sea lo más exitoso posible.
+    </p>
+    <div id="celAction" style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+      <button type="button" onclick="$('celebrationDialog').close()" class="btn btn-primary">¡Vamos por todo! →</button>
+    </div>
+  </dialog>
 
   <!-- REPRODUCTOR FLOTANTE DE MÚSICA AMBIENTAL (CONFIGURABLE DESDE ADMIN CON YOUTUBE) -->
   <div id="ambientPlayer" class="ambient-player hidden" role="region" aria-label="Música ambiental">
@@ -654,10 +762,10 @@
         <div class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
         <strong id="ambientTitle" style="font-size:11.5px;">Ambient Studio</strong>
       </div>
-      <input type="range" id="ambientVol" min="5" max="100" value="35" style="width:88px; height:4px; accent-color:var(--gold);" aria-label="Volumen música" />
+      <input type="range" id="ambientVol" min="5" max="100" value="40" style="width:88px; height:4px; accent-color:var(--gold);" aria-label="Volumen música" />
     </div>
   </div>
-  <div id="ytHiddenHost" style="position:fixed; width:1px; height:1px; left:-9999px; top:-9999px; overflow:hidden; pointer-events:none;"></div>
+  <div id="ytHiddenHost" style="position:fixed; width:200px; height:113px; right:0; bottom:0; opacity:0.01; pointer-events:none; z-index:-1; overflow:hidden;"></div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -828,6 +936,7 @@
         box.classList.remove('hidden');
         box.innerHTML = `✨ <b>¡Qué alegría comenzar juntos, ${res.client.name}!</b><br/>Ya preparamos el espacio exclusivo de <b>${res.client.businessName}</b> y nuestra directora de cuentas te contactará para dar el primer paso.<br/><a href="/client" class="btn btn-gold btn-sm" style="margin-top:10px;">Entrar ahora a mi Panel Privado →</a>`;
         showToast('¡Tu espacio dedicado ya está activo!');
+        showCelebration(`¡Felicitaciones, ${res.client.name}!`, `Gracias por elegir trabajar junto a nosotros con ${res.client.businessName}. Vamos a dar lo mejor de todo nuestro equipo para que tu negocio sea lo más exitoso posible.`);
       } catch (err) { showToast(err.message); }
     };
 
@@ -866,21 +975,107 @@
         const box = $('otOrderResult');
         box.classList.remove('hidden');
         box.innerHTML = `✨ ¡Solicitud recibida! Nuestro equipo revisa tu proyecto y te escribe hoy mismo a <b>${res.order.email}</b> para coordinar el inicio.`;
+        $('oneTimeDialog').close();
+        showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Gracias por confiar en nuestro equipo. Vamos a dar lo mejor de nosotros para que tu negocio sea lo más exitoso posible.');
       } catch (err) { showToast(err.message); }
     };
 
-    // ── AMBIENT YOUTUBE BACKGROUND MUSIC PLAYER ─────────────────────────────
+    // ── SONIDO ELEGANTE & POPUP DE CELEBRACIÓN ─────────────────────────────
+    function playCelebrationChime() {
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        const ctx = new AudioCtx();
+        const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51]; // C5 E5 G5 C6 E6
+        notes.forEach((freq, i) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = i % 2 === 0 ? 'sine' : 'triangle';
+          osc.frequency.setValueAtTime(freq, ctx.currentTime + i * 0.09);
+          gain.gain.setValueAtTime(0.001, ctx.currentTime + i * 0.09);
+          gain.gain.exponentialRampToValueAtTime(0.14, ctx.currentTime + i * 0.09 + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + i * 0.09 + 0.75);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(ctx.currentTime + i * 0.09);
+          osc.stop(ctx.currentTime + i * 0.09 + 0.8);
+        });
+      } catch {}
+    }
+
+    window.showCelebration = (title, body) => {
+      if (title) $('celTitle').textContent = title;
+      if (body) $('celBody').textContent = body;
+      playCelebrationChime();
+      $('celebrationDialog').showModal();
+    };
+
+    // ── SLIDER DE TESTIMONIOS ──────────────────────────────────────────────
+    window.slideTestimonials = (dir) => {
+      const track = $('testimonialsTrack');
+      if (!track) return;
+      track.scrollBy({ left: dir * 340, behavior: 'smooth' });
+    };
+    setInterval(() => {
+      const track = $('testimonialsTrack');
+      if (!track) return;
+      if (track.scrollLeft + track.clientWidth >= track.scrollWidth - 20) {
+        track.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        track.scrollBy({ left: 340, behavior: 'smooth' });
+      }
+    }, 6500);
+
+    // ── CENTRO DE SOPORTE ──────────────────────────────────────────────────
+    window.openSupportModal = () => {
+      $('supResult').classList.add('hidden');
+      $('supportDialog').showModal();
+    };
+    window.submitSupportTicket = async (e) => {
+      e.preventDefault();
+      try {
+        const res = await fetch('/api/agency/support/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: $('supName').value.trim(),
+            email: $('supEmail').value.trim(),
+            whatsapp: $('supWa').value.trim(),
+            category: $('supCat').value,
+            message: $('supMsg').value.trim()
+          })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error);
+        const box = $('supResult');
+        box.classList.remove('hidden');
+        box.innerHTML = `✅ Ticket <b>#${res.ticket.id}</b> creado. Nuestro equipo de soporte te contactará a la brevedad.`;
+        $('supMsg').value = '';
+      } catch (err) { showToast(err.message); }
+    };
+
+    // ── TRANSICIÓN LOADER KS PARA /client Y /admin ─────────────────────────
+    document.addEventListener('click', (ev) => {
+      const link = ev.target.closest('a[href="/client"], a[href="/admin"]');
+      if (!link) return;
+      ev.preventDefault();
+      const overlay = $('ksLoaderOverlay');
+      if (overlay) overlay.classList.add('active');
+      setTimeout(() => { window.location.href = link.getAttribute('href'); }, 950);
+    });
+
+    // ── AMBIENT YOUTUBE BACKGROUND MUSIC PLAYER (AUTOPLAY + UNMUTE ON GESTURE) ──
     let ytPlayer = null;
     let isMusicPlaying = false;
     let musicCfg = null;
+    let hasUnmuted = false;
 
     async function initAmbientMusic() {
       try {
         const res = await fetch('/api/agency/music').then(r => r.json());
         if (!res.success || !res.music?.enabled || !res.music?.videoId) return;
         musicCfg = res.music;
-        $('ambientTitle').textContent = musicCfg.title || 'Ambient Studio';
-        $('ambientVol').value = musicCfg.volume || 35;
+        $('ambientTitle').textContent = musicCfg.title || 'Lounge Studio';
+        $('ambientVol').value = musicCfg.volume || 40;
         $('ambientPlayer').classList.remove('hidden');
 
         const tag = document.createElement('script');
@@ -889,23 +1084,47 @@
       } catch {}
     }
 
+    function unlockAudioOnGesture() {
+      if (hasUnmuted || !ytPlayer || typeof ytPlayer.unMute !== 'function') return;
+      hasUnmuted = true;
+      try {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(Number($('ambientVol').value) || 40);
+        ytPlayer.playVideo();
+        isMusicPlaying = true;
+        $('ambientToggleBtn').textContent = '❚❚';
+        $('ambientPlayer').classList.add('playing');
+      } catch {}
+    }
+
+    ['click', 'touchstart', 'keydown', 'scroll'].forEach(evt => {
+      window.addEventListener(evt, unlockAudioOnGesture, { once: true, passive: true });
+    });
+
     window.onYouTubeIframeAPIReady = function() {
       if (!musicCfg?.videoId) return;
       const div = document.createElement('div');
       div.id = 'ytAudioNode';
       $('ytHiddenHost').appendChild(div);
       ytPlayer = new YT.Player('ytAudioNode', {
-        height: '1',
-        width: '1',
+        height: '113',
+        width: '200',
         videoId: musicCfg.videoId,
-        playerVars: { autoplay: 0, loop: 1, playlist: musicCfg.videoId, controls: 0 },
+        playerVars: { autoplay: 1, mute: 1, playsinline: 1, loop: 1, playlist: musicCfg.videoId, controls: 0 },
         events: {
-          onReady: (ev) => { ev.target.setVolume(Number(musicCfg.volume) || 35); }
+          onReady: (ev) => {
+            ev.target.setVolume(Number(musicCfg.volume) || 40);
+            ev.target.playVideo();
+            isMusicPlaying = true;
+            $('ambientToggleBtn').textContent = '❚❚';
+            $('ambientPlayer').classList.add('playing');
+          }
         }
       });
     };
 
-    $('ambientToggleBtn').onclick = () => {
+    $('ambientToggleBtn').onclick = (e) => {
+      e.stopPropagation();
       if (!ytPlayer || typeof ytPlayer.playVideo !== 'function') return showToast('Cargando reproductor...');
       if (isMusicPlaying) {
         ytPlayer.pauseVideo();
@@ -913,7 +1132,9 @@
         $('ambientToggleBtn').textContent = '▶';
         $('ambientPlayer').classList.remove('playing');
       } else {
-        ytPlayer.setVolume(Number($('ambientVol').value) || 35);
+        hasUnmuted = true;
+        ytPlayer.unMute();
+        ytPlayer.setVolume(Number($('ambientVol').value) || 40);
         ytPlayer.playVideo();
         isMusicPlaying = true;
         $('ambientToggleBtn').textContent = '❚❚';
@@ -922,7 +1143,10 @@
     };
 
     $('ambientVol').oninput = (e) => {
-      if (ytPlayer && typeof ytPlayer.setVolume === 'function') ytPlayer.setVolume(Number(e.target.value));
+      if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(Number(e.target.value));
+      }
     };
 
     recalculate();

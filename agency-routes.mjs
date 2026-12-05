@@ -776,9 +776,85 @@ export function mountAgencyRoutes(app, orchestrator) {
       walletSummary: computeWalletSummary(db),
       adminNotes: db.adminNotes || '',
       portalMusic: db.portalMusic || DEFAULT_PORTAL_MUSIC,
+      supportTickets: db.supportTickets || [],
+      demoLeads: db.demoLeads || [],
       bots,
       auroraAvailable: fs.existsSync(AURORA_ROOT)
     });
+  });
+
+  app.post('/api/agency/demo-access', (req, res) => {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const whatsapp = String(req.body?.whatsapp || '').trim();
+    if (!email || !email.includes('@') || !whatsapp || whatsapp.length < 6) {
+      return res.status(400).json({ success: false, error: 'Ingresá un email válido y tu número de WhatsApp.' });
+    }
+    const db = readAgencyDB();
+    db.demoLeads = db.demoLeads || [];
+    db.demoLeads.unshift({
+      id: `lead_${Date.now().toString(36)}`,
+      email,
+      whatsapp,
+      createdAt: new Date().toISOString()
+    });
+    addAdminNotification(db, 'demo_lead', 'Nuevo acceso al Panel Demo', `${email} · WhatsApp: ${whatsapp}`);
+    const demoClient = db.clients.find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo') || db.clients[0];
+    saveAgencyDB(db);
+    if (!demoClient) return res.status(404).json({ success: false, error: 'Demo no disponible.' });
+    res.json({ success: true, token: demoClient.token, client: sanitizeClientForPublic(demoClient) });
+  });
+
+  app.post('/api/agency/support/tickets', (req, res) => {
+    const { name, email, whatsapp, category, message } = req.body || {};
+    if (!message || String(message).trim().length < 5) {
+      return res.status(400).json({ success: false, error: 'Contanos brevemente tu consulta o inconveniente.' });
+    }
+    const db = readAgencyDB();
+    const token = getClientTokenFromReq(req);
+    const client = token ? db.clients.find(c => c.token === token) : null;
+    db.supportTickets = db.supportTickets || [];
+    const ticket = {
+      id: `tkt_${Date.now().toString(36)}`,
+      clientId: client ? client.id : null,
+      name: String(name || client?.contactName || 'Visitante').trim(),
+      email: String(email || client?.email || '').trim(),
+      whatsapp: String(whatsapp || client?.whatsapp || '').trim(),
+      category: String(category || 'compra').trim(),
+      status: 'open',
+      createdAt: new Date().toISOString(),
+      messages: [{ sender: 'user', text: String(message).trim(), createdAt: new Date().toISOString() }]
+    };
+    db.supportTickets.unshift(ticket);
+    addAdminNotification(db, 'support_ticket', `Nuevo ticket de soporte (${ticket.category})`, `${ticket.name}: ${String(message).trim().slice(0, 80)}`);
+    saveAgencyDB(db);
+    res.json({ success: true, ticket });
+  });
+
+  app.get('/api/agency/client/support', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Token requerido' });
+    const tickets = (db.supportTickets || []).filter(t => t.clientId === client.id || (client.email && t.email === client.email));
+    res.json({ success: true, tickets });
+  });
+
+  app.get('/api/agency/admin/support', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, tickets: db.supportTickets || [] });
+  });
+
+  app.put('/api/agency/admin/support/:id', (req, res) => {
+    const db = readAgencyDB();
+    const t = (db.supportTickets || []).find(x => x.id === req.params.id);
+    if (!t) return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
+    if (req.body?.status) t.status = String(req.body.status);
+    if (req.body?.reply && String(req.body.reply).trim()) {
+      t.messages = t.messages || [];
+      t.messages.push({ sender: 'admin', text: String(req.body.reply).trim(), createdAt: new Date().toISOString() });
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, ticket: t });
   });
 
   app.post('/api/agency/admin/login', (req, res) => {
