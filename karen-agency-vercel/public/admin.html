@@ -163,6 +163,7 @@
             <div id="cMetaLine" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;"></div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="connectIgBotBtn" class="btn btn-gold btn-sm">🤖 Conectar IG (Bot)</button>
             <button type="button" id="launchBrowserBtn" class="btn btn-outline btn-sm">🌐 Perfil IG</button>
             <button type="button" id="verifyBrowserBtn" class="btn btn-outline btn-sm">🔍 Verificar Sesión</button>
             <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
@@ -176,6 +177,15 @@
           <div class="kpi-mini"><span>Seguidores</span><strong id="kFollowers" class="tabular">0</strong></div>
           <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
           <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
+        </div>
+
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-subtle);">
+          <span style="font-size:11.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em;">📣 Pauta &amp; Meta Ads</span>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">📣 Meta Ads Manager</a>
+            <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔍 Ver Anuncios Activos (IG/Meta)</a>
+            <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">💼 Meta Business Suite</a>
+          </div>
         </div>
       </div>
 
@@ -287,6 +297,9 @@
 
           <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase; margin-top:6px;">Pendientes para lanzar Bot</strong>
           <div id="pendingPostsBox" class="scroll-box" style="max-height:220px;"></div>
+
+          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase; margin-top:8px;">Publicadas &amp; Pauta (Meta Ads)</strong>
+          <div id="publishedPostsBox" class="scroll-box" style="max-height:220px;"></div>
         </article>
       </div>
 
@@ -848,10 +861,17 @@
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió archivos a su galería.</div>';
       syncUploadSelectionUI();
 
+      // Actualizar enlace de Biblioteca de Anuncios con la cuenta del cliente
+      const adQ = encodeURIComponent((c.igHandle || c.businessName || '').replace(/^@/, ''));
+      if ($('metaAdLibraryLink')) {
+        $('metaAdLibraryLink').href = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=${adQ}`;
+      }
+
       // Celular IG en vivo dentro de Publicaciones: Pendientes & Realizadas
       renderAdminMockup();
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
+      const published = (c.posts || []).filter(p => p.status === 'published');
       $('postsCounterBadge').textContent = `${pending.length} pend.`;
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => `
@@ -859,11 +879,42 @@
           <img src="${p.mediaUrl}" alt="" style="width:44px; height:44px; border-radius:8px; object-fit:cover;" />
           <div style="flex:1; min-width:0;">
             <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
-            <strong style="font-size:12.5px; margin-left:4px;">${p.title}</strong>
+            ${p.isAdActive ? '<span class="badge badge-gold" style="margin-left:4px;">📣 EN PAUTA</span>' : ''}
+            <strong style="font-size:12.5px; margin-left:4px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.title}</strong>
           </div>
+          <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" title="Marcar / Desmarcar Publicidad Activa" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Pauta'}</button>
           <button type="button" class="btn btn-primary btn-sm" onclick="launchPostBot('${p.id}')">🤖 Lanzar Bot</button>
         </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin pendientes.</div>';
+
+      if ($('publishedPostsBox')) {
+        $('publishedPostsBox').innerHTML = published.length ? published.map(p => `
+          <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
+            <img src="${p.mediaUrl}" alt="" style="width:40px; height:40px; border-radius:8px; object-fit:cover;" />
+            <div style="flex:1; min-width:0;">
+              <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
+              ${p.isAdActive ? '<span class="badge badge-gold" style="margin-left:4px;">📣 EN PAUTA ACTIVA</span>' : ''}
+              <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title}</strong>
+            </div>
+            <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 Activa (Quitar)' : '📣 Marcar Pauta'}</button>
+          </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
+      }
     }
+
+    window.togglePostAdStatus = async function(postId, isAdActive) {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/ad-status`, {
+          method: 'PUT',
+          body: JSON.stringify({ isAdActive })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo actualizar estado de pauta');
+        showToast(isAdActive ? '📣 Publicación marcada con Publicidad Activa' : 'Pauta desactivada en la publicación');
+        await loadOverview(true);
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
 
     function renderAdminMockup() {
       const c = currentClient();
@@ -879,10 +930,11 @@
       $('adminMockGrid').innerHTML = posts.map(p => {
         const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
+        const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
         }
-        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
       }).join('');
     }
 
@@ -1079,7 +1131,12 @@
           })
         });
         if (!res.success) throw new Error(res.error);
-        $('postTitle').value = res.title;
+        const cleanTitle = String(res.title || '').replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
+        if (cleanTitle && !$('postTitle').value.trim()) {
+          $('postTitle').value = cleanTitle;
+        } else if (cleanTitle && cleanTitle.toLowerCase() !== (c.businessName || '').toLowerCase()) {
+          $('postTitle').value = cleanTitle;
+        }
         $('postCaption').value = res.caption;
         $('visionSummaryTag').classList.remove('hidden');
         $('visionSummaryTag').textContent = `✦ Copy + CTA generado por ${res.auroraEngine || 'Karen Studio AI'}`;
@@ -1280,6 +1337,22 @@
 
     $('verifyBrowserBtn').onclick = verifyBrowserSession;
     $('bpVerifyBtn').onclick = verifyBrowserSession;
+
+    $('connectIgBotBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      if (!bridgeOnline) return showToast('Conectá el puente local en tu PC primero para abrir el navegador con el bot.');
+      try {
+        showToast('🤖 Abriendo navegador con Bot Observador...');
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/connect-bot`, { method: 'POST' }, true);
+        if (!res.success) throw new Error(res.error || 'No se pudo iniciar el Bot Observador');
+        const dlg = $('botMonitorDialog');
+        if (dlg) dlg.classList.remove('hidden');
+        pollBots();
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
 
     let discoveredProfiles = [];
     async function loadBrowserProfilesIntoSettings(c) {

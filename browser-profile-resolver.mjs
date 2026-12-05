@@ -252,3 +252,110 @@ export async function verifyInstagramSessionInProfile(client) {
     await context.close().catch(() => {});
   }
 }
+
+/**
+ * Abre el navegador visible en el perfil asignado al cliente y observa hasta detectar
+ * el inicio de sesión en Instagram, el @usuario conectado y si coincide con la cuenta esperada.
+ */
+export async function connectInstagramWithObserverBot(client, { onLog = () => {}, timeoutMs = 180_000 } = {}) {
+  const expectedHandle = String(client?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
+  const { context, page, config } = await launchClientBrowserContext(client, { headless: false });
+  let closedByUser = false;
+  context.on('close', () => { closedByUser = true; });
+
+  onLog(`🌐 Navegador abierto en perfil: ${config.profileName || 'Default'} (${config.profileDir})`);
+  if (expectedHandle) {
+    onLog(`🎯 Cuenta esperada para este cliente: @${expectedHandle}`);
+  }
+  onLog('👀 Bot observador activo: iniciá sesión en Instagram si todavía no estás conectado...');
+
+  try {
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
+    const startedAt = Date.now();
+    let lastStage = '';
+
+    while (!closedByUser && Date.now() - startedAt < timeoutMs) {
+      await page.waitForTimeout(2000).catch(() => {});
+      if (closedByUser) break;
+
+      const currentUrl = page.url();
+      if (/accounts\/(login|onetap|challenge|checkpoint|two_factor)/i.test(currentUrl)) {
+        if (lastStage !== 'login') {
+          lastStage = 'login';
+          onLog('🔐 Esperando que completes el login / verificación en Instagram...');
+        }
+        continue;
+      }
+
+      const cookies = await context.cookies('https://www.instagram.com/').catch(() => []);
+      const hasSessionCookie = cookies.some(c => c.name === 'sessionid' && c.value);
+      if (!hasSessionCookie) continue;
+
+      const detected = await page.evaluate(() => {
+        const hasNav = Boolean(document.querySelector('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]'));
+        const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv', 'about', 'legal', 'privacy', 'terms']);
+        let username = null;
+        const profileLinks = [...document.querySelectorAll('nav a[href^="/"], a[role="link"][href^="/"]')];
+        for (const a of profileLinks) {
+          const href = a.getAttribute('href') || '';
+          const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
+          if (m && !reserved.has(m[1].toLowerCase())) {
+            const hasAvatarOrText = a.querySelector('img') || /perfil|profile/i.test(a.innerText || a.getAttribute('aria-label') || '');
+            if (hasAvatarOrText) {
+              username = m[1];
+              break;
+            }
+          }
+        }
+        return { hasNav, username };
+      }).catch(() => ({ hasNav: false, username: null }));
+
+      if (detected.hasNav) {
+        if (config.sessionFile) {
+          try { await context.storageState({ path: config.sessionFile }); } catch {}
+        }
+        const detectedLower = String(detected.username || '').toLowerCase();
+        const matchesExpected = !expectedHandle || !detectedLower ? true : detectedLower === expectedHandle;
+
+        if (detected.username) {
+          onLog(`✅ Sesión detectada como @${detected.username}`);
+          if (expectedHandle && !matchesExpected) {
+            onLog(`⚠️ ATENCIÓN: La cuenta conectada es @${detected.username}, pero el cliente tiene configurado @${expectedHandle}.`);
+          } else if (expectedHandle) {
+            onLog(`🎯 Verificación exitosa: @${detected.username} coincide con el cliente.`);
+          }
+        } else {
+          onLog('✅ Sesión de Instagram detectada y cookies guardadas en el perfil.');
+        }
+
+        await page.waitForTimeout(1200).catch(() => {});
+        return {
+          ok: true,
+          loggedIn: true,
+          loggedInAs: detected.username || null,
+          expectedHandle: expectedHandle || null,
+          matchesExpected,
+          profileDir: config.profileDir,
+          profileName: config.profileName || 'Default',
+          sessionFile: config.sessionFile || null
+        };
+      }
+    }
+
+    return {
+      ok: false,
+      loggedIn: false,
+      loggedInAs: null,
+      expectedHandle: expectedHandle || null,
+      matchesExpected: false,
+      profileDir: config.profileDir,
+      profileName: config.profileName || 'Default',
+      error: closedByUser
+        ? 'Se cerró la ventana del navegador antes de detectar la sesión iniciada.'
+        : 'Tiempo de espera agotado (3 min) sin detectar inicio de sesión en Instagram.'
+    };
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+

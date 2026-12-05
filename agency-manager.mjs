@@ -1089,7 +1089,7 @@ export async function analyzeImageAndDraftCopy({ imageUrl, client, format = 'fee
   if (!result) {
     result = {
       visualSummary: notes ? `Pieza visual del cliente sobre: ${notes}` : `Contenido visual de ${biz} (${niche}) listo para publicar`,
-      title: `${format.toUpperCase()}: ${biz}`,
+      title: notes ? notes.slice(0, 65) : `Claves y resultados en ${niche}`,
       caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Cuando trabajás con constancia y propósito, tu marca se vuelve la primera opción en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
       ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
       engine: 'Aurora CMO Fallback',
@@ -1153,11 +1153,11 @@ export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'f
   const niche = client?.niche || 'servicios';
   const tone = client?.brandTone || 'estratégico, elegante y cercano';
   const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
-  const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY):\s*/i, '').trim();
+  const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
 
   if (geminiKey) {
     try {
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} No menciones nombres de archivos. Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"copy persuasivo listo para Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`;
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} No menciones nombres de archivos ni pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"title":"título corto atractivo del post","hook":"primera frase gancho","caption":"copy persuasivo listo para Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`;
       const parts = [{ text: promptText }];
       if (imageUrl) {
         const img = await resolveImageToBase64(imageUrl).catch(() => null);
@@ -1178,7 +1178,7 @@ export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'f
         if (parsed?.caption) {
           return {
             auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
-            title: parsed.title || `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+            title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
             hook: parsed.hook || '',
             ctaDm: parsed.ctaDm || '',
             caption: parsed.caption

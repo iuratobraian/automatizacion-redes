@@ -488,10 +488,11 @@
       $('mockGrid').innerHTML = posts.map(p => {
         const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
+        const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
         }
-        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
       }).join('');
     }
     document.querySelectorAll('.ig-tab').forEach(b => {

@@ -988,7 +988,7 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
         return res.json({
           success: true,
           auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
-          title: parsed.title || `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+          title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
           hook: parsed.hook || '',
           ctaDm: parsed.ctaDm || '',
           caption: parsed.caption
@@ -1005,10 +1005,13 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
   const bestHook = hooks[Math.floor(Math.random() * hooks.length)];
   const keyword = (targetTopic.split(/\s+/)[0] || 'INFO').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'INFO';
   const ctaDm = `💬 Escribinos "${keyword}" por DM y te asesoramos personalmente.`;
+  const cleanTitle = targetTopic.toLowerCase() === biz.toLowerCase()
+    ? `Claves de ${niche} que marcan la diferencia`.slice(0, 80)
+    : targetTopic.slice(0, 80);
   res.json({
     success: true,
     auroraEngine: 'Karen Studio CMO Engine',
-    title: `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+    title: cleanTitle,
     hook: bestHook,
     ctaDm,
     caption: `${bestHook}\n\nEn ${biz} cuidamos cada detalle para que tu experiencia en ${niche} marque la diferencia con un enfoque ${tone}.\n\n${ctaDm}`
@@ -1029,7 +1032,7 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''} Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
+    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''} No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto atractivo del post","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
     imageUrl: targetUrl,
     jsonMode: true
   });
@@ -1038,6 +1041,7 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
     try {
       const parsed = JSON.parse(aiRaw);
       if (parsed?.caption) {
+        if (parsed.title) parsed.title = String(parsed.title).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80);
         return res.json({ success: true, analysis: { ...parsed, engine: 'Gemini 2.0 Vision AI' } });
       }
     } catch {}
@@ -1047,7 +1051,7 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
     success: true,
     analysis: {
       visualSummary: finalNotes ? `Pieza visual: ${finalNotes}` : `Imagen de ${biz} (${niche})`,
-      title: `${format.toUpperCase()}: ${biz}`,
+      title: finalNotes ? finalNotes.slice(0, 65) : `Claves y resultados en ${niche}`,
       caption: `Cada detalle habla por ${biz} ✨\n\n${finalNotes ? finalNotes + '\n\n' : ''}Constancia y dirección estratégica para destacar en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
       ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
       engine: 'Karen Studio CMO Fallback'
@@ -1191,6 +1195,19 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   }
   await saveDB(db);
   res.json({ success: true, post });
+});
+
+app.put('/api/agency/admin/clients/:id/posts/:postId/ad-status', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+  post.isAdActive = Boolean(req.body?.isAdActive);
+  if (req.body?.adNote !== undefined) post.adNote = String(req.body.adNote || '').slice(0, 200);
+  post.adUpdatedAt = new Date().toISOString();
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
 });
 
 const VERCEL_ONE_TIME_SERVICES = [

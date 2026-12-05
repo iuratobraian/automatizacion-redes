@@ -1141,6 +1141,39 @@ dialog.premium-dialog::backdrop {
   color: #fff;
   border-bottom: 1.5px solid #fff;
 }
+.ig-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #050507;
+  margin-top: 6px;
+}
+.ig-tab {
+  appearance: none;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: #7c8291;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 9px 4px;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: color 0.18s ease, border-color 0.18s ease, background 0.18s ease;
+}
+.ig-tab:hover {
+  color: #d6dbe6;
+  background: rgba(255, 255, 255, 0.03);
+}
+.ig-tab.active {
+  color: #ffffff;
+  border-bottom-color: #ffffff;
+}
 .ig-feed-3x3 {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -1168,6 +1201,20 @@ dialog.premium-dialog::backdrop {
 }
 .ig-cell.sched img {
   filter: grayscale(.5) brightness(.72);
+}
+.ig-ad-badge {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  background: linear-gradient(135deg, #f59e0b, #ec4899);
+  color: #fff;
+  font-size: 8.5px;
+  font-weight: 800;
+  padding: 2px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.04em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.7);
+  z-index: 2;
 }
 .bot-float-popup {
   position: fixed;

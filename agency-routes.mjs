@@ -37,7 +37,8 @@ import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import {
   listAvailableBrowserProfiles,
   resolveClientBrowserConfig,
-  verifyInstagramSessionInProfile
+  verifyInstagramSessionInProfile,
+  connectInstagramWithObserverBot
 } from './browser-profile-resolver.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -1141,10 +1142,14 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (format === 'reel') beatSheet = await generateBeatSheet(targetTopic, 30);
       } catch {}
 
+      const cleanTitle = targetTopic.toLowerCase() === (client.businessName || '').toLowerCase()
+        ? `Claves de ${client.niche || targetTopic} que marcan la diferencia`.slice(0, 80)
+        : targetTopic.slice(0, 80);
+
       res.json({
         success: true,
         auroraEngine: fs.existsSync(AURORA_ROOT) ? 'Aurora OS + IG Agent Skill' : 'Karen CMO Engine',
-        title: `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+        title: cleanTitle,
         hook: bestHook,
         ctaDm: CTA_DM[L],
         caption: finalCaption,
@@ -1647,6 +1652,75 @@ export function mountAgencyRoutes(app, orchestrator) {
     } catch (err) {
       res.status(502).json({ success: false, error: err.message });
     }
+  });
+
+  app.post('/api/agency/admin/clients/:id/browser-profile/connect-bot', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (activeBrowsers.has(client.id)) {
+      return res.status(409).json({ success: false, error: 'Ya hay una ventana de navegador abierta para este cliente.' });
+    }
+
+    const key = `${client.id}:connect_ig`;
+    activeBrowsers.set(client.id, { status: 'connecting', startedAt: new Date().toISOString() });
+    activeProcesses.set(key, {
+      pid: process.pid,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      logs: [`🤖 Iniciando Bot Observador de Conexión IG para @${client.igHandle || client.businessName}...`]
+    });
+
+    res.json({ success: true, started: true, key, message: 'Navegador abriéndose con el bot observador.' });
+
+    (async () => {
+      try {
+        const result = await connectInstagramWithObserverBot(client, {
+          onLog: (msg) => appendLog(key, msg)
+        });
+        const freshDb = readAgencyDB();
+        const target = freshDb.clients.find(c => c.id === client.id);
+        if (target) {
+          target.igConnected = Boolean(result.loggedIn);
+          if (result.loggedInAs) target.loggedInAs = result.loggedInAs;
+          target.igSessionMatches = Boolean(result.matchesExpected);
+          if (result.profileDir) target.browserProfileDir = result.profileDir;
+          if (result.profileName) target.browserProfileName = result.profileName;
+          target.igSessionVerifiedAt = new Date().toISOString();
+          if (result.loggedIn && target.status === 'pending_setup') target.status = 'active';
+          saveAgencyDB(freshDb);
+        }
+        const proc = activeProcesses.get(key);
+        if (proc) {
+          proc.status = result.ok ? 'done' : 'error';
+          proc.endedAt = new Date().toISOString();
+          if (!result.ok && result.error) appendLog(key, `❌ ${result.error}`);
+        }
+      } catch (err) {
+        appendLog(key, `❌ Error en Bot Observador: ${err.message}`);
+        const proc = activeProcesses.get(key);
+        if (proc) {
+          proc.status = 'error';
+          proc.endedAt = new Date().toISOString();
+        }
+      } finally {
+        activeBrowsers.delete(client.id);
+      }
+    })();
+  });
+
+  app.put('/api/agency/admin/clients/:id/posts/:postId/ad-status', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    post.isAdActive = Boolean(req.body?.isAdActive);
+    if (req.body?.adNote !== undefined) post.adNote = String(req.body.adNote || '').slice(0, 200);
+    post.adUpdatedAt = new Date().toISOString();
+    saveAgencyDB(db);
+    res.json({ success: true, post, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/browser-profile/launch', async (req, res) => {
