@@ -32,6 +32,18 @@
     .upload-work-card img, .upload-work-card video { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: #000; }
     .notes-music-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
     @media (max-width: 940px) { .notes-music-grid { grid-template-columns: 1fr; } }
+    .clean-carousel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
+    .clean-carousel-thumb { position: relative; border-radius: 10px; overflow: hidden; cursor: pointer; background: #090b10; transition: transform .15s, box-shadow .15s; }
+    .clean-carousel-thumb:hover { transform: translateY(-2px); }
+    .clean-carousel-thumb.is-selected { box-shadow: 0 0 0 2.5px #ec4899; }
+    @media (max-width: 768px) {
+      .topbar-inner { flex-direction: column; align-items: stretch !important; gap: 8px; }
+      #adminTopControls { justify-content: flex-start; }
+      .hero-top-grid { grid-template-columns: 1fr !important; }
+      .iphone-shell { width: 100% !important; max-width: 310px; }
+      #pendingPreviewDialog > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
+      .dm-inbox-row { flex-direction: column; align-items: flex-start !important; gap: 6px; }
+    }
   </style>
 </head>
 <body>
@@ -158,51 +170,41 @@
          VISTA 2: ESPACIO DEL CLIENTE (TODO EN UNA MISMA PANTALLA)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="workspaceView" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
-      <!-- HERO SUPERIOR: IZQUIERDA (MENÚ + KPIS + PENDIENTES) / DERECHA (CELULAR IG) -->
+      <!-- HERO SUPERIOR: IZQUIERDA (MENÚ COMPACTO + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid">
-        <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
-          <div class="glass-card" style="padding:12px 16px; display:flex; flex-direction:column; gap:10px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.28rem;">Cliente</h1>
-                <span id="cSessionBadge" class="badge" style="font-size:10.5px; padding:2px 8px;">Sesión IG</span>
-                <span id="cBillingBadge" class="badge" style="font-size:10.5px; padding:2px 8px;">Pago</span>
-                <span id="cMetaLine" style="font-size:11.5px; color:var(--text-muted);"></span>
-              </div>
-
-              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                <button type="button" id="openComposerModalBtn" class="btn btn-primary btn-sm">✍️ Crear Publicación</button>
-                <button type="button" id="scrapeIgBtn" class="btn btn-outline btn-sm">🔍 Recolectar IG</button>
-                <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor</button>
-                <div class="action-menu-wrap">
-                  <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones &amp; Bots ▾</button>
-                  <div id="actionsMenuPanel" class="action-menu-panel hidden">
-                    <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
-                    <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
-                    <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
-                    <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
-                    <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
-                    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
-                    <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
-                    <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
-                    <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
-                  </div>
+        <div style="display:flex; flex-direction:column; gap:14px; min-width:0;">
+          <div class="glass-card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
+              <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.15rem;">Cliente</h1>
+              <span id="cSessionBadge" class="badge" style="font-size:10px; padding:2px 7px;">IG</span>
+              <span id="cBillingBadge" class="badge" style="font-size:10px; padding:2px 7px;">Pago</span>
+              <span id="cMetaLine" style="font-size:11px; color:var(--text-muted);"></span>
+              <span style="font-size:11px; color:var(--text-soft);">· 📦 <strong id="kPubs">0</strong> · 💬 <strong id="kUnreadDms">0</strong> · 💰 <strong id="kDmSales">0</strong></span>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <div id="adminClientSocialLinks" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
+              <button type="button" id="openComposerModalBtn" class="btn btn-primary btn-sm">✍️ Crear</button>
+              <div class="action-menu-wrap">
+                <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones ▾</button>
+                <div id="actionsMenuPanel" class="action-menu-panel hidden">
+                  <button type="button" id="scrapeIgBtn" class="menu-item">🔍 Recolectar IG</button>
+                  <button type="button" id="openAdvisorBtn" class="menu-item">🧠 Asesor Crecimiento</button>
+                  <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
+                  <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
+                  <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
+                  <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
+                  <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
+                  <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
+                  <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
+                  <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
+                  <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
                 </div>
               </div>
-            </div>
-
-            <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center; justify-content:space-between; font-size:12px; color:var(--text-soft); padding-top:6px; border-top:1px solid var(--border-subtle);">
-              <div style="display:flex; gap:14px; flex-wrap:wrap; align-items:center;">
-                <span>📦 Publicados: <strong id="kPubs" class="tabular" style="color:#fff;">0</strong></span>
-                <span>💬 DMs sin responder: <strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></span>
-                <span>💰 Ventas DM: <strong id="kDmSales" class="tabular" style="color:#6ee7b7;">0</strong></span>
-              </div>
-              <div id="adminClientSocialLinks" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
             </div>
           </div>
 
           <!-- BLOQUE EXPANDIBLE: ASESOR DE CRECIMIENTO & ESCANEO DE PERFIL -->
-          <section id="advisorBlock" class="glass-card gold-accent hidden" style="padding:18px 20px;">
+          <section id="advisorBlock" class="glass-card hidden" style="padding:18px 20px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <strong style="font-size:14.5px;">🧠 Asesor de Crecimiento &amp; Constancia</strong>
               <div style="display:flex; gap:8px;">
@@ -213,57 +215,44 @@
             <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:12px;"></div>
           </section>
 
-          <!-- 1. PROGRESO DE OBJETIVOS & CAMBIOS DEL CLIENTE -->
-          <article class="sector-card">
-            <div class="sector-head">
-              <h2>🎯 Progreso de Objetivos &amp; Cambios</h2>
-              <button type="button" id="toggleAdminObjFormBtn" class="btn btn-outline btn-sm">+ Objetivo</button>
-            </div>
-            <form id="adminNewObjForm" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
-              <input id="adminObjTitle" required placeholder="Ej: 40 consultas por semana" style="flex:2; min-width:160px;" />
-              <input id="adminObjTarget" type="number" min="1" value="30" style="width:80px;" />
-              <input id="adminObjUnit" value="posts" placeholder="unidad" style="width:90px;" />
-              <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
-            </form>
-            <div id="adminFollowersGrowthBox" style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.025); border:1px solid var(--border-subtle);">
-              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; gap:8px; flex-wrap:wrap;">
-                <span>👥 Crecimiento de Seguidores</span>
-                <div style="display:flex; align-items:center; gap:6px;">
-                  <strong id="kFollowers" class="tabular">0</strong>
-                  <button type="button" id="kFollowersGainPill" class="growth-pill hidden" title="Ver crecimiento diario desde el inicio">+0</button>
-                </div>
+          <!-- 1. PROGRESO UNIFICADO DE OBJETIVOS & CAMBIOS (CLICK PARA ABRIR DETALLE) -->
+          <article class="glass-card" id="unifiedObjectivesCard" onclick="document.getElementById('objectivesDetailDialog').showModal()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver el detalle de todos los objetivos y solicitudes">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <strong style="font-size:13px;">🎯 Progreso General de Objetivos &amp; Seguidores</strong>
+                <span id="unifiedObjectivesPctBadge" class="badge badge-success" style="font-size:10.5px;">0%</span>
               </div>
-              <div class="growth-bar-track"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
+              <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
+                <span>👥 <strong id="kFollowers" class="tabular" style="color:#fff;">0</strong></span>
+                <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
+                <span>Ver detalle ▾</span>
+              </div>
             </div>
-            <div id="adminObjectivesList" style="display:flex; flex-direction:column; gap:10px;"></div>
-            <div id="adminChangeRequestsWrap" style="margin-top:6px;">
-              <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
-              <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            <div class="growth-bar-track" style="height:9px;">
+              <div id="unifiedObjectivesFill" class="growth-bar-fill" style="width:0%; transition:width .7s ease;"></div>
             </div>
+            <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
           </article>
 
-          <!-- 2. CARRUSEL DE CONTENIDO DEL CLIENTE (DIVIDIDO POR FORMATO) -->
-          <section class="glass-card" style="padding:16px 20px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <!-- 2. BANDEJA DE MENSAJES RECIBIDOS (AGRUPADA POR USUARIO) -->
+          <article class="sector-card">
+            <div class="sector-head" style="flex-wrap:wrap; gap:8px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:13.5px;">♻️ Carrusel de Contenido del Cliente</strong>
-                <span id="selectedUploadsCount" class="badge badge-gold">0 selecc.</span>
-              </div>
-              <div style="display:flex; gap:4px; flex-wrap:wrap;" id="carouselFormatTabs">
-                <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="all">Todos</button>
-                <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="feed">⊞ Feed</button>
-                <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="story">◎ Historias</button>
-                <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="reel">▶ Reels</button>
-                <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="logo_business">🏢 Logo/Negocio</button>
+                <h2>💬 Bandeja de Mensajes Recibidos (por Usuario)</h2>
+                <div style="display:flex; gap:4px;" id="dmFilterTabs">
+                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="all">Todos</button>
+                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="unread">Sin resp.</button>
+                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="replied">Respondidos</button>
+                  <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="sales">Ventas 💰</button>
+                </div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm" disabled>👁️ Analizar &amp; Copy</button>
-                <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm" disabled>📥 Usar en Composer</button>
-                <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">Limpiar</button>
+                <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm">🚫 Excluidos (<span id="dmExcludedBadge">0</span>)</button>
+                <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda DM</button>
               </div>
             </div>
-            <div id="reusableCarouselBox" class="carousel-track-modern"></div>
-          </section>
+            <div id="dmInboxList" class="scroll-box" style="max-height:330px; display:flex; flex-direction:column; gap:8px;"></div>
+          </article>
         </div>
 
         <!-- DERECHA SUPERIOR: CELULAR IG EN VIVO + NOTAS/RECORDATORIOS -->
@@ -306,9 +295,9 @@
           </div>
 
           <!-- NOTAS & RECORDATORIOS DEL CLIENTE -->
-          <div class="glass-card" style="width:300px; padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
+          <div class="glass-card" style="width:300px; max-width:100%; padding:12px 14px; display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-              <strong style="font-size:12px; color:var(--gold-light);">📝 Notas &amp; Recordatorios</strong>
+              <strong style="font-size:12px;">📝 Notas &amp; Recordatorios</strong>
               <button type="button" id="saveClientNotesBtn" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">💾 Guardar</button>
             </div>
             <textarea id="clientNotesInput" rows="3" placeholder="Recordatorios internos de esta cuenta..." style="font-size:12px; width:100%;"></textarea>
@@ -316,25 +305,30 @@
         </div>
       </div>
 
-      <!-- 3. BANDEJA DE MENSAJES RECIBIDOS ANCHO COMPLETO -->
-      <article class="sector-card">
-        <div class="sector-head" style="flex-wrap:wrap; gap:10px;">
-          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-            <h2>💬 Bandeja de Mensajes Recibidos &amp; Conversaciones DM</h2>
-            <div style="display:flex; gap:4px;" id="dmFilterTabs">
-              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="all">Todos</button>
-              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="unread">Sin responder</button>
-              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="replied">Respondidos</button>
-              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="sales">Ventas 💰</button>
-            </div>
+      <!-- 3. CARRUSEL DE CONTENIDO DEL CLIENTE ANCHO COMPLETO (IMÁGENES PROTAGONISTAS SIN BORDES) -->
+      <section class="glass-card" style="padding:16px 20px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong style="font-size:13.5px;">♻️ Material del Cliente (Carrusel)</strong>
+            <span id="selectedUploadsCount" class="badge badge-outline">0 selecc.</span>
+            <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
+            <button type="button" id="adminUploadMediaBtn" class="btn btn-outline btn-sm">📤 Subir Material</button>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm">🚫 Usuarios Excluidos (<span id="dmExcludedBadge">0</span>)</button>
-            <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda DM</button>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;" id="carouselFormatTabs">
+            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="all">Todos</button>
+            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="feed">⊞ Feed</button>
+            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="story">◎ Historias</button>
+            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="reel">▶ Reels</button>
+            <button type="button" class="btn btn-outline btn-sm cfmt-tab-btn" data-cfmt="logo_business">🏢 Logo/Negocio</button>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm" disabled>👁️ Analizar &amp; Copy</button>
+            <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm" disabled>📥 Usar en Composer</button>
+            <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">Limpiar</button>
           </div>
         </div>
-        <div id="dmInboxList" class="scroll-box" style="max-height:360px; display:flex; flex-direction:column; gap:8px;"></div>
-      </article>
+        <div id="reusableCarouselBox" class="clean-carousel-grid"></div>
+      </section>
 
       <!-- 4. PUBLICACIONES PENDIENTES & PROGRAMACIÓN AUTOMÁTICA -->
       <article class="sector-card">
@@ -450,12 +444,14 @@
         </select>
         <input type="text" id="postTitle" placeholder="Título / Tema" />
       </div>
-      <div style="display:flex; gap:8px; align-items:center;">
-        <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1;" />
-        <button type="button" id="addCarouselMediaBtn" class="btn btn-outline btn-sm" title="Agregar otra foto al carrusel">+ Carrusel</button>
+      <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+        <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1; min-width:180px;" />
+        <button type="button" id="toggleComposerCarouselBtn" class="btn btn-outline btn-sm" title="Elegir imágenes o videos del carrusel">🖼️ Del Carrusel</button>
+        <button type="button" id="addCarouselMediaBtn" class="btn btn-outline btn-sm" title="Agregar otra foto al carrusel">+ URL</button>
         <input type="file" id="composerFileInput" accept="image/*,video/*" multiple class="hidden" />
         <button type="button" id="pickComposerMediaBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📁 Elegir de PC</button>
       </div>
+      <div id="composerCarouselPicker" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(64px,1fr)); gap:6px; max-height:150px; overflow-y:auto; padding:8px; border-radius:10px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1);"></div>
       <div id="composerMediaUrlsList" class="hidden" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
       <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
 
@@ -688,6 +684,28 @@
       </div>
     </div>
     <iframe src="https://fabrica-de-reels-jhonier.netlify.app/" title="Fábrica de Reels" style="width:100%; height:76vh; border:1px solid rgba(212,175,55,.25); border-radius:12px; background:#05060a;"></iframe>
+  </dialog>
+
+  <!-- MODAL DETALLE DE OBJETIVOS Y SOLICITUDES -->
+  <dialog id="objectivesDetailDialog" class="premium-dialog" style="max-width:580px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 class="font-serif" style="margin:0;">🎯 Progreso de Objetivos &amp; Cambios</h2>
+      <div style="display:flex; gap:6px;">
+        <button type="button" id="toggleAdminObjFormBtn" class="btn btn-outline btn-sm">+ Objetivo</button>
+        <button type="button" onclick="document.getElementById('objectivesDetailDialog').close()" class="btn btn-outline btn-sm">✕</button>
+      </div>
+    </div>
+    <form id="adminNewObjForm" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; padding:10px; margin-bottom:12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+      <input id="adminObjTitle" required placeholder="Ej: 40 consultas por semana" style="flex:2; min-width:160px;" />
+      <input id="adminObjTarget" type="number" min="1" value="30" style="width:80px;" />
+      <input id="adminObjUnit" value="posts" placeholder="unidad" style="width:90px;" />
+      <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+    </form>
+    <div id="adminObjectivesList" style="display:flex; flex-direction:column; gap:10px; max-height:260px; overflow-y:auto;"></div>
+    <div id="adminChangeRequestsWrap" style="margin-top:14px; border-top:1px solid var(--border-subtle); padding-top:10px;">
+      <strong style="font-size:11px; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
+      <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1225,6 +1243,12 @@
     function renderAdminObjectivesAndRequests(c) {
       if (!c) return;
       const objs = c.objectives || [];
+      const avgPct = objs.length
+        ? Math.round(objs.reduce((acc, o) => acc + Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target || 1)) * 100)), 0) / objs.length)
+        : 0;
+      if ($('unifiedObjectivesFill')) $('unifiedObjectivesFill').style.width = `${avgPct}%`;
+      if ($('unifiedObjectivesPctBadge')) $('unifiedObjectivesPctBadge').textContent = `${avgPct}% (${objs.length})`;
+
       if ($('adminObjectivesList')) {
         $('adminObjectivesList').innerHTML = objs.length ? objs.map((o, idx) => {
           const pct = Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target || 1)) * 100));
@@ -1327,25 +1351,13 @@
 
       $('reusableCarouselBox').innerHTML = uploads.length ? uploads.map(u => {
         const isSelected = selectedUploadIds.has(u.id);
-        const isAsIs = u.processingMode === 'as_is';
-        const fmtLabel = u.targetFormat === 'story' ? '◎ HIST' : u.targetFormat === 'reel' ? '▶ REEL' : u.targetFormat === 'logo_business' ? '🏢 LOGO/LOCAL' : '⊞ FEED';
-        const thumb = u.type === 'video'
-          ? `<video src="${u.url}" preload="metadata" style="width:100%; height:132px; object-fit:cover; border-radius:10px; background:#000;"></video>`
-          : `<img src="${u.url}" alt="Material del cliente" style="width:100%; height:132px; object-fit:cover; border-radius:10px;" />`;
+        const media = u.type === 'video'
+          ? `<video src="${u.url}" preload="metadata" style="width:100%; height:106px; object-fit:cover; display:block; background:#000;"></video>`
+          : `<img src="${u.url}" alt="Material del cliente" loading="lazy" style="width:100%; height:106px; object-fit:cover; display:block;" />`;
         return `
-          <article class="glass-card" onclick="toggleUploadSelection('${u.id}')" style="padding:9px; display:flex; flex-direction:column; gap:6px; cursor:pointer; position:relative; ${isSelected ? 'border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); background:rgba(245,185,66,.08);' : ''}">
-            <div style="position:relative;">
-              ${thumb}
-              <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleUploadSelection('${u.id}')" aria-label="Seleccionar material" style="position:absolute; top:8px; left:8px; width:17px; height:17px; accent-color:var(--gold); cursor:pointer;" />
-              <span class="badge ${isAsIs ? 'badge-success' : 'badge-gold'}" style="position:absolute; top:8px; right:8px; font-size:9.5px;">${isAsIs ? 'TAL CUAL' : 'EDITAR'}</span>
-              <span class="badge" style="position:absolute; bottom:6px; left:6px; font-size:9.5px; background:rgba(0,0,0,0.72);">${fmtLabel}</span>
-            </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:4px;">
-              <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Reusar' : '⛔ No'}</span>
-              <strong class="tabular">${u.usageCount || 0} usos</strong>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
-          </article>`;
+          <div class="clean-carousel-thumb ${isSelected ? 'is-selected' : ''}" onclick="toggleUploadSelection('${u.id}')" title="${u.notes || u.filename || 'Material'} (${u.usageCount || 0} usos)">
+            ${media}
+          </div>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin material en esta categoría.</div>';
       syncUploadSelectionUI();
     }
@@ -1436,23 +1448,43 @@
         list = incoming.filter(d => d.saleGenerated);
       }
 
-      $('dmInboxList').innerHTML = list.length ? list.map(d => {
-        const isReplied = d.status === 'replied' || d.status === 'auto_replied';
+      // Agrupar mensajes por usuario para que no aparezcan múltiples filas de la misma cuenta
+      const groupedByUser = new Map();
+      for (const d of list) {
+        const uKey = String(d.username || 'usuario').toLowerCase().replace(/^@+/, '');
+        const existing = groupedByUser.get(uKey);
+        if (!existing) {
+          groupedByUser.set(uKey, { latest: d, count: 1, hasSale: Boolean(d.saleGenerated), hasUnread: d.status !== 'replied' && d.status !== 'auto_replied' });
+        } else {
+          existing.count++;
+          if (d.saleGenerated) existing.hasSale = true;
+          if (d.status !== 'replied' && d.status !== 'auto_replied') existing.hasUnread = true;
+          const prevTs = Date.parse(existing.latest.timestamp || existing.latest.receivedAt || 0) || 0;
+          const curTs = Date.parse(d.timestamp || d.receivedAt || 0) || 0;
+          if (curTs >= prevTs) existing.latest = d;
+        }
+      }
+      const uniqueThreads = [...groupedByUser.values()];
+
+      $('dmInboxList').innerHTML = uniqueThreads.length ? uniqueThreads.map(entry => {
+        const d = entry.latest;
+        const isReplied = !entry.hasUnread && (d.status === 'replied' || d.status === 'auto_replied');
         const isFiltered = d.status === 'filtered_manual' || d.excluded;
-        const badgeCls = d.saleGenerated ? 'badge-gold' : isReplied ? 'badge-success' : isFiltered ? 'badge-outline' : 'badge-pending';
-        const statusLabel = d.saleGenerated
+        const badgeCls = entry.hasSale ? 'badge-gold' : isReplied ? 'badge-success' : isFiltered ? 'badge-outline' : 'badge-pending';
+        const statusLabel = entry.hasSale
           ? `💰 Venta${d.saleAmountUSD ? ` US$${d.saleAmountUSD}` : ''}`
           : isReplied ? '✅ Respondido'
           : isFiltered ? '🚫 Excluido'
           : d.status === 'queued_reply' ? '⏳ Respuesta en cola'
           : d.aiSuggestedReply ? '⏳ Borrador IA pend.'
           : '📩 Sin leer';
-        const when = d.timestamp ? new Date(d.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        const when = (d.timestamp || d.receivedAt) ? new Date(d.timestamp || d.receivedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const igProfileUrl = `https://www.instagram.com/${encodeURIComponent(String(d.username || '').replace(/^@/, ''))}/`;
         return `
           <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')">
             <div style="min-width:145px;">
-              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:13px; font-weight:700; color:var(--gold-light); text-decoration:none;" title="Ver perfil en Instagram">@${d.username} ↗</a>
+              <a href="${igProfileUrl}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:13px; font-weight:700; color:var(--text-main); text-decoration:none;" title="Ver perfil en Instagram">@${d.username} ↗</a>
+              ${entry.count > 1 ? `<span class="badge" style="font-size:9.5px; margin-left:4px;">${entry.count} msgs</span>` : ''}
               <div style="font-size:11px; color:var(--text-muted);">${when}</div>
             </div>
             <div style="flex:1; min-width:0;">
@@ -1881,35 +1913,102 @@
       openComposerModal();
     };
 
+    if ($('toggleComposerCarouselBtn') && $('composerCarouselPicker')) {
+      $('toggleComposerCarouselBtn').onclick = () => {
+        const picker = $('composerCarouselPicker');
+        const c = currentClient();
+        if (!c) return;
+        const hidden = picker.classList.toggle('hidden');
+        if (!hidden) {
+          const uploads = c.uploads || [];
+          picker.innerHTML = uploads.length ? uploads.map(u => {
+            const active = composerMediaUrls.includes(u.url);
+            const media = u.type === 'video'
+              ? `<video src="${u.url}" preload="metadata" style="width:100%; height:62px; object-fit:cover;"></video>`
+              : `<img src="${u.url}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
+            return `<div onclick="togglePickerMediaUrl('${u.url}')" style="cursor:pointer; border-radius:8px; overflow:hidden; border:2px solid ${active ? '#ec4899' : 'transparent'};">${media}</div>`;
+          }).join('') : '<div style="grid-column:1/-1; font-size:11.5px; color:var(--text-muted);">Sin material subido todavía.</div>';
+        }
+      };
+    }
+    window.togglePickerMediaUrl = (url) => {
+      const idx = composerMediaUrls.indexOf(url);
+      if (idx >= 0) composerMediaUrls.splice(idx, 1);
+      else composerMediaUrls.push(url);
+      if (composerMediaUrls[0] && $('postMediaUrl')) $('postMediaUrl').value = composerMediaUrls[0];
+      renderComposerMediaUrls();
+      $('toggleComposerCarouselBtn')?.click();
+      $('toggleComposerCarouselBtn')?.click();
+    };
+
+    if ($('adminUploadMediaBtn') && $('adminUploadFileInput')) {
+      $('adminUploadMediaBtn').onclick = () => $('adminUploadFileInput').click();
+      $('adminUploadFileInput').onchange = async (e) => {
+        const files = [...(e.target.files || [])];
+        const c = currentClient();
+        if (!files.length || !c) return;
+        const btn = $('adminUploadMediaBtn');
+        btn.disabled = true;
+        btn.textContent = `Subiendo (${files.length})...`;
+        try {
+          for (const file of files) {
+            const base64Data = await new Promise((res, rej) => {
+              const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+            });
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+              method: 'POST',
+              body: JSON.stringify({
+                filename: file.name,
+                base64Data,
+                type: file.type.startsWith('video') ? 'video' : 'image',
+                targetFormat: activeCarouselFormat === 'all' ? 'feed' : activeCarouselFormat
+              })
+            });
+          }
+          await pushBridgeToCloud();
+          showToast(`📤 ${files.length} archivo(s) subidos al Carrusel`);
+          loadOverview(true);
+        } catch (err) { showToast(explainFetchError(err)); }
+        finally {
+          btn.disabled = false;
+          btn.textContent = '📤 Subir Material';
+          e.target.value = '';
+        }
+      };
+    }
+
     $('pickComposerMediaBtn').onclick = () => $('composerFileInput').click();
     $('composerFileInput').onchange = async (e) => {
-      const file = e.target.files?.[0];
+      const files = [...(e.target.files || [])];
       const c = currentClient();
-      if (!file || !c) return;
+      if (!files.length || !c) return;
       const btn = $('pickComposerMediaBtn');
       btn.disabled = true;
-      btn.textContent = 'Subiendo...';
+      btn.textContent = `Subiendo (${files.length})...`;
       try {
-        const base64Data = await new Promise((res, rej) => {
-          const r = new FileReader();
-          r.onload = () => res(r.result);
-          r.onerror = rej;
-          r.readAsDataURL(file);
-        });
-        const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
-          method: 'POST',
-          body: JSON.stringify({
-            filename: file.name,
-            base64Data,
-            type: file.type.startsWith('video') ? 'video' : 'image',
-            processingMode: 'as_is'
-          })
-        });
-        if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
-        selectedUploadId = resp.upload.id;
-        $('postMediaUrl').value = resp.upload.url;
+        for (const file of files) {
+          const base64Data = await new Promise((res, rej) => {
+            const r = new FileReader();
+            r.onload = () => res(r.result);
+            r.onerror = rej;
+            r.readAsDataURL(file);
+          });
+          const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: file.name,
+              base64Data,
+              type: file.type.startsWith('video') ? 'video' : 'image'
+            })
+          });
+          if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
+          if (!selectedUploadId) selectedUploadId = resp.upload.id;
+          if (!composerMediaUrls.includes(resp.upload.url)) composerMediaUrls.push(resp.upload.url);
+        }
+        if (composerMediaUrls[0]) $('postMediaUrl').value = composerMediaUrls[0];
+        renderComposerMediaUrls();
         await pushBridgeToCloud();
-        showToast('📁 Imagen/video listo en el Composer');
+        showToast(`📁 ${files.length} archivo(s) listos en 1 publicación${files.length > 1 ? ' (Carrusel)' : ''}`);
         loadOverview(true);
       } catch (err) {
         showToast(explainFetchError(err));

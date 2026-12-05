@@ -41,6 +41,13 @@
     .disclosure-form-card { padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px; }
     .dropzone { border:1.5px dashed var(--border-gold); border-radius:16px; padding:22px; text-align:center; background:rgba(245,185,66,.04); cursor:pointer; }
     .mode-pick { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
+    @media (max-width:760px) {
+      .mode-pick { grid-template-columns:1fr; }
+      .portal-layout { grid-template-columns:1fr !important; }
+      .phone-wrap { display:flex; justify-content:center; width:100%; }
+      .iphone-shell { width:100% !important; max-width:312px; }
+      .topbar-inner { flex-wrap:wrap; gap:8px; }
+    }
     .mode-opt { position:relative; }
     .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
     .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }

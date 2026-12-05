@@ -624,7 +624,37 @@ app.post('/api/agency/client/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  if (mode === 'as_is' && validFormat !== 'logo_business') {
+  if (validFormat !== 'logo_business') {
+    const postsPerDay = Math.max(1, Number(client.plan?.postsPerDay || 1));
+    const objPosts = (client.objectives || []).find(o => o.unit === 'posts')?.target;
+    const postsPerMonth = Math.max(1, Number(client.plan?.postsPerMonth || objPosts || 12));
+    const spacingDays = Math.max(1, Math.floor(30 / postsPerMonth));
+    const nowMs = Date.now();
+    const existingDates = new Map();
+    let monthlyCount = 0;
+    for (const p of client.posts || []) {
+      const dt = p.scheduledAt || p.publishedAt;
+      if (!dt) continue;
+      const t = new Date(dt).getTime();
+      if (Number.isFinite(t) && Math.abs(t - nowMs) <= 31 * 86400_000) monthlyCount++;
+      const dk = new Date(dt).toISOString().slice(0, 10);
+      existingDates.set(dk, (existingDates.get(dk) || 0) + 1);
+    }
+    let smartSlot = cleanReqDate;
+    if (!isUrgent || !cleanReqDate) {
+      const startOff = monthlyCount >= postsPerMonth ? 31 : 1;
+      for (let d = startOff; d <= startOff + 60; d += (d === startOff ? 1 : spacingDays)) {
+        const cand = new Date(nowMs + d * 86400_000);
+        const dk = cand.toISOString().slice(0, 10);
+        if ((existingDates.get(dk) || 0) < postsPerDay) {
+          cand.setHours(18, 30, 0, 0);
+          smartSlot = cand.toISOString();
+          break;
+        }
+      }
+      if (!smartSlot) smartSlot = new Date(nowMs + 86400_000).toISOString();
+    }
+
     if (groupId) {
       const existingGroupPost = (client.posts || []).find(p => p.groupId === groupId && p.status === 'pending_approval');
       if (existingGroupPost) {
@@ -648,7 +678,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
         groupName: uploadItem.groupName,
         isUrgent: Boolean(isUrgent),
         requestedPublishDate: cleanReqDate,
-        scheduledAt: cleanReqDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+        scheduledAt: smartSlot,
         autoPublish: true,
         status: 'pending_approval',
         createdByAgent: 'Aurora OS + Karen AI',

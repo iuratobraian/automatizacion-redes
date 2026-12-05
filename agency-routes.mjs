@@ -357,6 +357,37 @@ export function mountAgencyRoutes(app, orchestrator) {
       const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
       const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
       const cleanReqDate = requestedPublishDate ? String(requestedPublishDate).slice(0, 40) : null;
+
+      // Calcular próxima fecha respetando frecuencia diaria (1/día) y cupo mensual del cliente
+      const computeSmartSlot = () => {
+        if (isUrgent && cleanReqDate) return cleanReqDate;
+        const postsPerDay = Math.max(1, Number(client.plan?.postsPerDay || 1));
+        const objPosts = (client.objectives || []).find(o => o.unit === 'posts')?.target;
+        const postsPerMonth = Math.max(1, Number(client.plan?.postsPerMonth || objPosts || 12));
+        const spacingDays = Math.max(1, Math.floor(30 / postsPerMonth));
+        const existingDates = new Map();
+        const nowMs = Date.now();
+        let monthlyCount = 0;
+        for (const p of client.posts || []) {
+          const dt = p.scheduledAt || p.publishedAt;
+          if (!dt) continue;
+          const t = new Date(dt).getTime();
+          if (Number.isFinite(t) && Math.abs(t - nowMs) <= 31 * 86400_000) monthlyCount++;
+          const dayKey = new Date(dt).toISOString().slice(0, 10);
+          existingDates.set(dayKey, (existingDates.get(dayKey) || 0) + 1);
+        }
+        const startOffset = monthlyCount >= postsPerMonth ? 31 : 1;
+        for (let d = startOffset; d <= startOffset + 60; d += (d === startOffset ? 1 : spacingDays)) {
+          const cand = new Date(nowMs + d * 86400_000);
+          const dayKey = cand.toISOString().slice(0, 10);
+          if ((existingDates.get(dayKey) || 0) < postsPerDay) {
+            cand.setHours(18, 30, 0, 0);
+            return cand.toISOString();
+          }
+        }
+        return new Date(nowMs + 86400_000).toISOString();
+      };
+
       const uploadItem = {
         id: `up_${Date.now().toString(36)}`,
         filename: finalName,
@@ -376,9 +407,9 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       client.uploads.unshift(uploadItem);
 
-      // Si el cliente lo subió "Listo para publicar" (as_is), el agente IA/Aurora redacta copy y lo deja en Lista de Espera de Aprobación
+      // Cada imagen/video subido (excepto logo_business) crea automáticamente 1 publicación en Lista de Espera de Aprobación
       let autoDraftPost = null;
-      if (mode === 'as_is' && validFormat !== 'logo_business') {
+      if (validFormat !== 'logo_business') {
         const aiCopy = await generateCopyAndCtaWithAI({
           client,
           topic: notes || finalName.replace(/\.[^.]+$/, ''),
@@ -409,7 +440,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             groupName: uploadItem.groupName,
             isUrgent: Boolean(isUrgent),
             requestedPublishDate: cleanReqDate,
-            scheduledAt: cleanReqDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+            scheduledAt: computeSmartSlot(),
             autoPublish: true,
             status: 'pending_approval',
             createdByAgent: 'Aurora OS + Karen AI',

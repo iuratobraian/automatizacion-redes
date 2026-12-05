@@ -838,6 +838,14 @@ async function publishFeed(sessionPath, headless) {
     // Esperar a que IG procese (puede tardar en video o carrusel)
     console.log('⏳ Esperando procesamiento final (15s)...');
     await page.waitForTimeout(15000);
+    // Saltar el popup final con botón "Listo": 1 Tab + Enter
+    try {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(350);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(1000);
+      console.log('  ✅ Popup "Listo" cerrado (1 Tab + Enter).');
+    } catch {}
     await debugScreenshot(page, 'feed_07_done');
 
     // Guardar storageState final

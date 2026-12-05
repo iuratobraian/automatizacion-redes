@@ -567,78 +567,83 @@ async function runAgencyDmRound() {
     await pg.waitForTimeout(1000);
 
     const extractInboxChats = async (forceUnread = false) => {
-      // Desplazar la lista lateral izquierda de DMs para cargar más de los primeros 6 chats visibles
-      for (let s = 0; s < 5; s++) {
-        await pg.evaluate(() => {
+      const collected = [];
+      const seenKeys = new Set();
+      let stagnantSteps = 0;
+
+      for (let step = 0; step < 14; step++) {
+        const batch = await pg.evaluate((markUnread) => {
+          const results = [];
+          const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
+          for (const el of anchors) {
+            const href = el.getAttribute('href') || '';
+            const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
+            if (!href) continue;
+            const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
+            let username = '';
+            for (const sp of container.querySelectorAll('span')) {
+              const t = (sp.textContent || '').trim();
+              if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
+                username = t.replace(/^@/, '').trim();
+                break;
+              }
+            }
+            if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
+          }
+          if (results.length === 0) {
+            const allBtns = [...document.querySelectorAll('[role="button"]')];
+            allBtns.forEach((row, idx) => {
+              const r = row.getBoundingClientRect();
+              if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 150) return;
+              const fullTxt = (row.innerText || '').trim();
+              if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
+              const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
+                s && s.length > 1 && s.length < 50 && s !== '·' &&
+                !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
+                !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
+              );
+              if (firstLine) {
+                const uname = firstLine.replace(/^@/, '').trim();
+                results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
+              }
+            });
+          }
+          return results;
+        }, forceUnread);
+
+        let addedThisStep = 0;
+        for (const item of batch) {
+          const k = (item.threadId || item.username || '').toLowerCase();
+          if (k && !seenKeys.has(k)) {
+            seenKeys.add(k);
+            collected.push(item);
+            addedThisStep++;
+          }
+        }
+        if (collected.length >= 50) break;
+        if (addedThisStep === 0) stagnantSteps++;
+        else stagnantSteps = 0;
+        if (step > 0 && stagnantSteps >= 2) break;
+
+        // Scroll incremental luego de leer los chats visibles (ej. después del 6to chat) sin volver arriba
+        const scrolled = await pg.evaluate(() => {
           const candidates = [...document.querySelectorAll('div')].filter(el => {
             const st = getComputedStyle(el);
             const r = el.getBoundingClientRect();
-            return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 250 && el.scrollHeight > el.clientHeight + 40;
+            return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 220 && el.scrollHeight > el.clientHeight + 20;
           });
-          for (const c of candidates) c.scrollTop += 650;
-        });
-        await pg.waitForTimeout(550);
-      }
-      await pg.evaluate(() => {
-        const candidates = [...document.querySelectorAll('div')].filter(el => {
-          const st = getComputedStyle(el);
-          const r = el.getBoundingClientRect();
-          return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 250;
-        });
-        for (const c of candidates) c.scrollTop = 0;
-      });
-      await pg.waitForTimeout(300);
-
-      let found = await pg.evaluate((markUnread) => {
-        const results = [];
-        const seen = new Set();
-        const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
-        for (const el of anchors.slice(0, 60)) {
-          const href = el.getAttribute('href') || '';
-          const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
-          if (!href || seen.has(href)) continue;
-          seen.add(href);
-          const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
-          let username = '';
-          for (const sp of container.querySelectorAll('span')) {
-            const t = (sp.textContent || '').trim();
-            if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
-              username = t.replace(/^@/, '').trim();
-              break;
-            }
+          let moved = false;
+          for (const c of candidates) {
+            const prev = c.scrollTop;
+            c.scrollTop += 440;
+            if (c.scrollTop > prev) moved = true;
           }
-          if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
-        }
-        return results;
-      }, forceUnread);
-
-      if (found.length === 0) {
-        found = await pg.evaluate((markUnread) => {
-          const results = [];
-          const allBtns = [...document.querySelectorAll('[role="button"]')];
-          const seenNames = new Set();
-          allBtns.forEach((row, idx) => {
-            const r = row.getBoundingClientRect();
-            if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 190) return;
-            const fullTxt = (row.innerText || '').trim();
-            if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
-            const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
-              s && s.length > 1 && s.length < 50 && s !== '·' &&
-              !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
-              !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
-            );
-            if (firstLine) {
-              const uname = firstLine.replace(/^@/, '').trim();
-              if (!seenNames.has(uname.toLowerCase())) {
-                seenNames.add(uname.toLowerCase());
-                results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
-              }
-            }
-          });
-          return results.slice(0, 60);
-        }, forceUnread);
+          return moved;
+        });
+        if (!scrolled) break;
+        await pg.waitForTimeout(750);
       }
-      return found;
+      return collected.slice(0, 50);
     };
 
     const unreadChats = [];
