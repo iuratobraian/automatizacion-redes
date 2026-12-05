@@ -929,20 +929,128 @@ app.post('/api/agency/client/extra-checkout', async (req, res) => {
   res.json({ success: true, item, confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.` });
 });
 
+async function callGeminiAI({ promptText, imageUrl = '', jsonMode = false }) {
+  const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+  if (!apiKey) return null;
+  try {
+    const parts = [{ text: promptText }];
+    if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
+      try {
+        const imgRes = await fetch(imageUrl);
+        if (imgRes.ok) {
+          const mime = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0];
+          const b64 = Buffer.from(await imgRes.arrayBuffer()).toString('base64');
+          if (b64.length < 6_000_000) parts.push({ inline_data: { mime_type: mime, data: b64 } });
+        }
+      } catch {}
+    }
+    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: {
+          temperature: 0.7,
+          maxOutputTokens: 550,
+          ...(jsonMode ? { responseMimeType: 'application/json' } : {})
+        }
+      })
+    });
+    const data = await resp.json();
+    return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
+  } catch {
+    return null;
+  }
+}
+
+app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const { topic, format = 'feed', brief = '', imageUrl = '' } = req.body || {};
+  const targetTopic = String(topic || client.niche || client.businessName).replace(/^(REEL|FEED|STORY):\s*/i, '').trim();
+  const biz = client.businessName || 'nuestra marca';
+  const niche = client.niche || 'servicios';
+  const tone = client.brandTone || 'cercano, elegante y persuasivo';
+  const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+
+  const aiRaw = await callGeminiAI({
+    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"copy persuasivo listo para publicar en Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`,
+    imageUrl,
+    jsonMode: true
+  });
+
+  if (aiRaw) {
+    try {
+      const parsed = JSON.parse(aiRaw);
+      if (parsed?.caption) {
+        return res.json({
+          success: true,
+          auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
+          title: parsed.title || `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+          hook: parsed.hook || '',
+          ctaDm: parsed.ctaDm || '',
+          caption: parsed.caption
+        });
+      }
+    } catch {}
+  }
+
+  const hooks = [
+    `3 errores comunes con ${targetTopic} (y cómo resolverlos hoy)`,
+    `Lo que casi nadie te cuenta sobre ${targetTopic} en ${niche}`,
+    `Si buscás resultados reales en ${targetTopic}, guardá esto ✨`
+  ];
+  const bestHook = hooks[Math.floor(Math.random() * hooks.length)];
+  const keyword = (targetTopic.split(/\s+/)[0] || 'INFO').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'INFO';
+  const ctaDm = `💬 Escribinos "${keyword}" por DM y te asesoramos personalmente.`;
+  res.json({
+    success: true,
+    auroraEngine: 'Karen Studio CMO Engine',
+    title: `${format.toUpperCase()}: ${targetTopic}`.slice(0, 80),
+    hook: bestHook,
+    ctaDm,
+    caption: `${bestHook}\n\nEn ${biz} cuidamos cada detalle para que tu experiencia en ${niche} marque la diferencia con un enfoque ${tone}.\n\n${ctaDm}`
+  });
+});
+
 app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-  const { format = 'feed', notes = '' } = req.body || {};
+  const { uploadId, imageUrl = '', format = 'feed', notes = '' } = req.body || {};
+  const upload = uploadId ? (client.uploads || []).find(u => u.id === uploadId) : null;
+  const targetUrl = upload?.url || imageUrl;
+  const finalNotes = notes || upload?.notes || '';
   const biz = client.businessName || 'nuestra marca';
+  const niche = client.niche || 'marca';
+  const tone = client.brandTone || 'elegante y cercano';
+  const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español';
+
+  const aiRaw = await callGeminiAI({
+    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''} Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
+    imageUrl: targetUrl,
+    jsonMode: true
+  });
+
+  if (aiRaw) {
+    try {
+      const parsed = JSON.parse(aiRaw);
+      if (parsed?.caption) {
+        return res.json({ success: true, analysis: { ...parsed, engine: 'Gemini 2.0 Vision AI' } });
+      }
+    } catch {}
+  }
+
   res.json({
     success: true,
     analysis: {
-      visualSummary: notes ? `Pieza visual: ${notes}` : `Imagen de ${biz} (${client.niche || 'marca'})`,
+      visualSummary: finalNotes ? `Pieza visual: ${finalNotes}` : `Imagen de ${biz} (${niche})`,
       title: `${format.toUpperCase()}: ${biz}`,
-      caption: `Cada detalle habla por ${biz} ✨\n\n${notes ? notes + '\n\n' : ''}Constancia y dirección estratégica para crecer todos los días.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
+      caption: `Cada detalle habla por ${biz} ✨\n\n${finalNotes ? finalNotes + '\n\n' : ''}Constancia y dirección estratégica para destacar en ${niche}.\n\n💬 Escribinos por DM y te asesoramos personalmente.`,
       ctaDm: '💬 Escribinos por DM y te asesoramos personalmente.',
-      engine: 'Cloud CMO Fallback'
+      engine: 'Karen Studio CMO Fallback'
     }
   });
 });
@@ -951,10 +1059,22 @@ app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const { prompt = '', format = 'feed' } = req.body || {};
   const biz = client.businessName || 'la marca';
+  const niche = client.niche || 'marca';
+  const tone = client.brandTone || 'cercano y profesional';
+
+  const aiAnswer = await callGeminiAI({
+    promptText: `Sos el Agente Especialista en Marketing de Karen Studio. Cliente: ${biz} | Rubro: ${niche} | Tono: ${tone} | Formato: ${format}. Pedido del admin: ${prompt}. Respondé de forma concisa, accionable y orientada a conversión por DM.`
+  });
+
+  if (aiAnswer) {
+    return res.json({ success: true, answer: aiAnswer, engine: 'Gemini 2.0 Marketing AI' });
+  }
+
   res.json({
     success: true,
-    answer: `Recomendación para ${biz} (${client.niche || 'marca'}):\n1. Gancho claro enfocado en el problema real del cliente.\n2. Desarrollo directo con prueba visual.\n3. CTA específico a DM ("Escribinos INFO para coordinar").`,
+    answer: `Recomendación para ${biz} (${niche}):\n1. Gancho claro enfocado en el deseo/problema real de tu audiencia.\n2. Desarrollo directo con prueba visual (${format.toUpperCase()}).\n3. CTA específico a DM ("Escribinos INFO para coordinar").`,
     engine: 'Cloud Playbook'
   });
 });

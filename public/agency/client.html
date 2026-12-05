@@ -252,6 +252,38 @@
     </div>
   </main>
 
+  <footer class="site-footer" style="margin-top:48px;">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
+          <p style="color:var(--text-soft); font-size:13px; max-width:36ch; margin:0 0 8px;">
+            Tu espacio dedicado en Karen Studio. Estrategia editorial, contenido y crecimiento orgánico para tu marca.
+          </p>
+          <span style="font-size:12px; color:var(--text-muted);">Palermo Soho, Buenos Aires · Atención LATAM &amp; España</span>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Accesos</strong>
+          <div class="footer-links">
+            <a href="/agency">Portal Principal</a>
+            <a href="/client">Panel de Clientes</a>
+            <a href="/admin">Portal Dirección</a>
+          </div>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Contacto</strong>
+          <div class="footer-links">
+            <a href="mailto:hola@karenstudio.com">hola@karenstudio.com</a>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:24px; padding-top:16px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted);">
+        <span>© 2026 Karen Studio · Dirección Creativa &amp; Gestión de Marcas.</span>
+        <span>Hecho con dedicación humana en cada detalle.</span>
+      </div>
+    </div>
+  </footer>
+
   <!-- MODAL CHECKOUT INMEDIATO PARA SERVICIO EXTRA -->
   <dialog id="extraPayDialog" class="premium-dialog" style="max-width:480px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
     <span class="badge badge-gold">ACTIVACIÓN INMEDIATA</span>
@@ -459,7 +491,15 @@
       $('mockEng').textContent = `${c.metrics?.engagementRate || 0}%`;
       let posts = c.posts || [];
       if (mockTab !== 'all') posts = posts.filter(p => p.type === mockTab);
-      $('mockGrid').innerHTML = posts.map(p => `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}"><img src="${p.mediaUrl}" alt="" /></div>`).join('');
+      const profileHref = c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '';
+      $('mockGrid').innerHTML = posts.map(p => {
+        const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
+        const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
+        if (href) {
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+        }
+        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+      }).join('');
     }
     document.querySelectorAll('.ig-tab').forEach(b => {
       b.onclick = () => { document.querySelectorAll('.ig-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); mockTab = b.dataset.mtab; renderMockup(); };

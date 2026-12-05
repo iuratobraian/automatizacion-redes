@@ -80,6 +80,7 @@
         <span id="auroraBadge" class="badge badge-magenta hidden">✦ Aurora OS Activo</span>
       </div>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="openBotMonitorBtn" class="btn btn-outline btn-sm">🖥️ Bots (<span id="topActiveBotsCount">0</span>)</button>
         <button type="button" id="saveBridgeBtn" class="btn btn-outline btn-sm">Reconectar PC</button>
         <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">↻ Actualizar</button>
       </div>
@@ -182,88 +183,159 @@
 
       <!-- GRID UNIFICADO EN LA MISMA PANTALLA -->
       <div class="admin-workspace-grid">
-        <!-- SECTOR A: MENSAJES RECIBIDOS POR CONTESTAR -->
-        <article class="sector-card">
-          <div class="sector-head">
-            <h2>💬 Mensajes Recibidos (Bandeja DM)</h2>
-            <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
-          </div>
-          <div id="dmInboxList" class="scroll-box"></div>
-        </article>
-
-        <!-- SECTOR B: CONTENIDO SUBIDO POR EL CLIENTE -->
-        <article class="sector-card">
-          <div class="sector-head">
-            <h2>📸 Contenido Subido para Trabajar</h2>
-            <span id="pendingUploadsCount" class="badge badge-gold">0</span>
-          </div>
-          <div id="clientUploadsList" class="scroll-box"></div>
-        </article>
-
-        <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO -->
-        <article class="sector-card" style="border-color:var(--border-gold);">
-          <div class="sector-head">
-            <h2>✍️ Crear Publicación + Agente Marketing</h2>
-            <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
-          </div>
-          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-            <select id="postType">
-              <option value="feed">⊞ Feed</option>
-              <option value="reel">▶ Reel</option>
-              <option value="story">◎ Historia</option>
-            </select>
-            <input type="text" id="postTitle" placeholder="Título / Tema" />
-          </div>
-          <input type="text" id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
-          <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / Agente IA)..."></textarea>
-          <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
-          <div style="display:flex; gap:8px;">
-            <button type="button" id="savePendingPostBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar en Pendientes</button>
-            <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar &amp; Lanzar Bot</button>
-          </div>
-
-          <hr style="border:0; border-top:1px solid rgba(255,255,255,.07); margin:4px 0;" />
-          <div>
-            <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (Aurora OS)</strong>
-            <div style="display:flex; gap:6px;">
-              <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
-              <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
+        <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
+          <!-- SECTOR A: MENSAJES RECIBIDOS POR CONTESTAR -->
+          <article class="sector-card">
+            <div class="sector-head">
+              <h2>💬 Mensajes Recibidos (Bandeja DM)</h2>
+              <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
             </div>
-            <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
-          </div>
-        </article>
+            <div id="dmInboxList" class="scroll-box"></div>
+          </article>
 
-        <!-- SECTOR D: PUBLICACIONES PENDIENTES & REALIZADAS -->
+          <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO -->
+          <article class="sector-card" style="border-color:var(--border-gold);">
+            <div class="sector-head">
+              <h2>✍️ Crear Publicación + IA Copy &amp; CTA</h2>
+              <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <select id="postType">
+                <option value="feed">⊞ Feed</option>
+                <option value="reel">▶ Reel</option>
+                <option value="story">◎ Historia</option>
+              </select>
+              <input type="text" id="postTitle" placeholder="Título / Tema" />
+            </div>
+            <input type="text" id="postMediaUrl" placeholder="URL imagen/video (se autocompleta al elegir archivo)" />
+            <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
+            <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
+            <div style="display:flex; gap:8px;">
+              <button type="button" id="savePendingPostBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar en Pendientes</button>
+              <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar &amp; Lanzar Bot</button>
+            </div>
+
+            <hr style="border:0; border-top:1px solid rgba(255,255,255,.07); margin:4px 0;" />
+            <div>
+              <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (IA)</strong>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
+                <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
+              </div>
+              <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
+            </div>
+          </article>
+        </div>
+
+        <!-- SECTOR D: CELULAR IG EN VIVO + PUBLICACIONES PENDIENTES -->
         <article class="sector-card">
           <div class="sector-head">
             <h2>📦 Publicaciones: Pendientes &amp; Realizadas</h2>
             <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
           </div>
-          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase;">Pendientes para lanzar Bot</strong>
-          <div id="pendingPostsBox" class="scroll-box" style="max-height:170px;"></div>
-          <strong style="font-size:11.5px; color:#6ee7b7; text-transform:uppercase; margin-top:4px;">Publicadas</strong>
-          <div id="publishedPostsBox" class="scroll-box" style="max-height:160px;"></div>
+
+          <div class="iphone-shell pro-glow" style="width:300px;">
+            <div class="iphone-screen-ig" style="height:540px; min-height:540px;">
+              <div class="ios-statusbar">
+                <span>9:41</span>
+                <div class="dynamic-island"></div>
+                <span>5G 🔋</span>
+              </div>
+              <div class="ig-app-nav">
+                <span>‹</span>
+                <span id="adminMockHandle">@marca</span>
+                <span>•••</span>
+              </div>
+              <div class="ig-profile-row">
+                <div class="ig-story-ring">
+                  <img src="/agency-assets/karen-ks-logo.png" alt="Avatar" style="padding:8px; object-fit:contain;" />
+                </div>
+                <div class="ig-counters">
+                  <div><b id="adminMockPostsCount">0</b>Posts</div>
+                  <div><b id="adminMockFollowers">0</b>Seguidores</div>
+                  <div><b id="adminMockEng">0%</b>Eng.</div>
+                </div>
+              </div>
+              <div class="ig-bio-block">
+                <strong id="adminMockBiz" style="color:#fff;">Marca</strong><br/>
+                <span id="adminMockNiche" style="color:#a8a8a8;"></span>
+              </div>
+              <div class="ig-tabs">
+                <button type="button" class="ig-tab active" data-amtab="all">⊞ Feed</button>
+                <button type="button" class="ig-tab" data-amtab="reel">▶ Reels</button>
+                <button type="button" class="ig-tab" data-amtab="story">◎ Historias</button>
+              </div>
+              <div class="ig-scroll"><div id="adminMockGrid" class="ig-feed-3x3"></div></div>
+              <div class="ig-bottom-nav">
+                <span>⌂</span><span>⌕</span><span>⊕</span><span>▶</span><span>●</span>
+              </div>
+            </div>
+          </div>
+
+          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase; margin-top:6px;">Pendientes para lanzar Bot</strong>
+          <div id="pendingPostsBox" class="scroll-box" style="max-height:220px;"></div>
         </article>
       </div>
 
-      <!-- CARRUSEL DE CONTENIDO UTILIZADO & REUTILIZABLE -->
+      <!-- CARRUSEL DE CONTENIDO DEL CLIENTE + SELECCIÓN MÚLTIPLE + CONTROL DE REUTILIZACIÓN -->
       <section class="glass-card" style="padding:16px 20px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-          <strong style="font-size:13.5px;">♻️ Carrusel de Contenido del Cliente &amp; Control de Reutilización</strong>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong style="font-size:13.5px;">♻️ Carrusel de Contenido del Cliente &amp; Control de Reutilización</strong>
+            <span id="selectedUploadsCount" class="badge badge-gold">0 selecc.</span>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm" disabled>👁️ Analizar Imagen &amp; Crear Copy</button>
+            <button type="button" id="useSelectedInComposerBtn" class="btn btn-gold btn-sm" disabled>📥 Usar en Composer</button>
+            <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">Limpiar</button>
+          </div>
         </div>
         <div id="reusableCarouselBox" class="carousel-track-modern"></div>
       </section>
-
-      <!-- MONITOR DE BOTS -->
-      <section class="glass-card" style="padding:14px 18px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-          <strong style="font-size:12.5px;">🖥️ Monitor de Bots en Vivo</strong>
-          <span id="activeBotsBadge" class="badge">0 activos</span>
-        </div>
-        <div id="botTerminal" class="terminal-log" style="max-height:130px;">Esperando ejecución de bots...</div>
-      </section>
     </section>
   </main>
+
+  <footer class="site-footer" style="margin-top:40px;">
+    <div class="container">
+      <div class="footer-grid">
+        <div>
+          <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
+          <p style="color:var(--text-soft); font-size:13px; max-width:36ch; margin:0 0 8px;">
+            Centro de Mando Karen Studio. Gestión integral de cuentas, IA creativa y automatización segura.
+          </p>
+          <span style="font-size:12px; color:var(--text-muted);">Palermo Soho, Buenos Aires · Atención LATAM &amp; España</span>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Accesos</strong>
+          <div class="footer-links">
+            <a href="/agency">Portal Principal</a>
+            <a href="/client">Panel de Clientes</a>
+            <a href="/admin">Portal Dirección</a>
+          </div>
+        </div>
+        <div>
+          <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:10px;">Soporte</strong>
+          <div class="footer-links">
+            <a href="mailto:hola@karenstudio.com">hola@karenstudio.com</a>
+          </div>
+        </div>
+      </div>
+      <div style="margin-top:24px; padding-top:16px; border-top:1px solid var(--border-subtle); display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted);">
+        <span>© 2026 Karen Studio · Dirección Creativa &amp; Gestión de Marcas.</span>
+        <span>Hecho con dedicación humana en cada detalle.</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- POPUP MONITOR DE BOTS EN VIVO (SE ABRE Y CIERRA AUTOMÁTICAMENTE) -->
+  <dialog id="botMonitorDialog" class="premium-dialog" style="max-width:640px; width:calc(100% - 32px);">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <strong style="font-size:14px;">🖥️ Monitor de Bots en Vivo</strong>
+      <span id="activeBotsBadge" class="badge">0 activos</span>
+    </div>
+    <div id="botTerminal" class="terminal-log" style="max-height:240px;">Esperando ejecución de bots...</div>
+    <button type="button" onclick="document.getElementById('botMonitorDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
+  </dialog>
 
   <!-- MODALES -->
   <dialog id="advisorDialog" class="premium-dialog" style="max-width:700px;">
@@ -352,6 +424,10 @@
     let overviewData = { clients: [], notifications: [], walletSummary: {}, adminNotes: '', portalMusic: {}, bots: {} };
     let activeClientId = '';
     let selectedUploadId = null;
+    let selectedUploadIds = new Set();
+    let adminMockTab = 'all';
+    let wasAnyBotRunning = false;
+    let botAutoCloseTimer = null;
 
     function getAdminToken() { return localStorage.getItem('karen_admin_token') || ''; }
 
@@ -730,41 +806,40 @@
         </div>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin mensajes recibidos.</div>';
 
       const uploads = c.uploads || [];
-      $('pendingUploadsCount').textContent = `${uploads.length} archivos`;
-      $('clientUploadsList').innerHTML = uploads.length ? uploads.map(u => {
-        const isAsIs = u.processingMode === 'as_is';
-        const thumb = u.type === 'video' ? `<video src="${u.url}" preload="metadata"></video>` : `<img src="${u.url}" alt="${u.filename}" />`;
-        return `
-          <div class="upload-work-card">
-            ${thumb}
-            <div style="flex:1; min-width:0;">
-              <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                <span class="badge ${isAsIs ? 'badge-success' : 'badge-gold'}">${isAsIs ? 'SUBIR TAL CUAL' : 'PARA EDITAR'}</span>
-                <span class="badge">Usado ${u.usageCount || 0}x</span>
-              </div>
-              <strong style="font-size:12.5px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${u.filename}</strong>
-              <p style="margin:2px 0 6px; font-size:11.5px; color:var(--text-muted);">${u.notes || 'Sin indicaciones'}</p>
-              <div style="display:flex; gap:6px; flex-wrap:wrap;">
-                ${isAsIs && u.type !== 'video' ? `<button type="button" class="btn btn-primary btn-sm" onclick="analyzeUploadImage('${u.id}', '${u.url}')">👁️ Analizar Imagen &amp; Crear Copy</button>` : ''}
-                <button type="button" class="btn btn-outline btn-sm" onclick="loadAssetToComposer('${u.id}', '${u.url}')">Usar en Composer</button>
-              </div>
-            </div>
-          </div>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió contenido.</div>';
+      // Limpiar selección de IDs que ya no existen en el cliente actual
+      const validIds = new Set(uploads.map(u => u.id));
+      for (const id of [...selectedUploadIds]) {
+        if (!validIds.has(id)) selectedUploadIds.delete(id);
+      }
 
-      // Carrusel reutilizable
-      $('reusableCarouselBox').innerHTML = uploads.length ? uploads.map(u => `
-        <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
-          <img src="${u.url}" alt="${u.filename}" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />
-          <div style="display:flex; justify-content:space-between; font-size:11px;">
-            <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Apto reusar' : '⛔ No reusar'}</span>
-            <strong class="tabular">${u.usageCount || 0} usos</strong>
-          </div>
-          <button type="button" class="btn btn-outline btn-sm" onclick="toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
-        </article>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin archivos en galería aún.</div>';
+      // Carrusel unificado con selección múltiple + control de reutilización
+      $('reusableCarouselBox').innerHTML = uploads.length ? uploads.map(u => {
+        const isSelected = selectedUploadIds.has(u.id);
+        const isAsIs = u.processingMode === 'as_is';
+        const thumb = u.type === 'video'
+          ? `<video src="${u.url}" preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
+          : `<img src="${u.url}" alt="${u.filename}" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
+        return `
+          <article class="glass-card" onclick="toggleUploadSelection('${u.id}')" style="padding:10px; display:flex; flex-direction:column; gap:7px; cursor:pointer; position:relative; ${isSelected ? 'border-color:var(--gold); box-shadow:0 0 0 1px var(--gold); background:rgba(245,185,66,.08);' : ''}">
+            <div style="position:relative;">
+              ${thumb}
+              <input type="checkbox" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation(); toggleUploadSelection('${u.id}')" aria-label="Seleccionar ${u.filename}" style="position:absolute; top:8px; left:8px; width:18px; height:18px; accent-color:var(--gold); cursor:pointer;" />
+              <span class="badge ${isAsIs ? 'badge-success' : 'badge-gold'}" style="position:absolute; top:8px; right:8px; font-size:10px;">${isAsIs ? 'TAL CUAL' : 'EDITAR'}</span>
+            </div>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:4px;">
+              <span class="badge ${u.reusable !== false ? 'badge-success' : 'badge-danger'}">${u.reusable !== false ? '♻️ Apto reusar' : '⛔ No reusar'}</span>
+              <strong class="tabular">${u.usageCount || 0} usos</strong>
+            </div>
+            <div style="font-size:11.5px; color:var(--text-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${u.filename}">${u.filename}</div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); toggleReusable('${u.id}', ${u.reusable === false})">${u.reusable === false ? 'Marcar Apto' : 'No Reusar'}</button>
+          </article>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">El cliente aún no subió archivos a su galería.</div>';
+      syncUploadSelectionUI();
+
+      // Celular IG en vivo dentro de Publicaciones: Pendientes & Realizadas
+      renderAdminMockup();
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
-      const published = (c.posts || []).filter(p => p.status === 'published');
       $('postsCounterBadge').textContent = `${pending.length} pend.`;
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => `
@@ -776,24 +851,106 @@
           </div>
           <button type="button" class="btn btn-primary btn-sm" onclick="launchPostBot('${p.id}')">🤖 Lanzar Bot</button>
         </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin pendientes.</div>';
-
-      $('publishedPostsBox').innerHTML = published.length ? published.map(p => `
-        <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(16,185,129,.05); border:1px solid rgba(16,185,129,.2);">
-          <img src="${p.mediaUrl}" alt="" style="width:40px; height:40px; border-radius:8px; object-fit:cover;" />
-          <div style="flex:1; min-width:0; font-size:12px;">
-            <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
-            <strong style="margin-left:4px;">${p.title}</strong>
-            <div style="color:var(--text-muted); font-size:11px;">${p.publishedAt ? new Date(p.publishedAt).toLocaleDateString() : ''}</div>
-          </div>
-        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin publicaciones aún.</div>';
     }
+
+    function renderAdminMockup() {
+      const c = currentClient();
+      if (!c) return;
+      $('adminMockHandle').textContent = `@${c.igHandle}`;
+      $('adminMockBiz').textContent = c.businessName;
+      $('adminMockNiche').textContent = c.niche || '';
+      $('adminMockPostsCount').textContent = c.metrics?.postsPublished || (c.posts || []).length;
+      $('adminMockFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
+      $('adminMockEng').textContent = `${c.metrics?.engagementRate || 0}%`;
+      let posts = c.posts || [];
+      if (adminMockTab !== 'all') posts = posts.filter(p => p.type === adminMockTab);
+      const profileHref = c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '';
+      $('adminMockGrid').innerHTML = posts.map(p => {
+        const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
+        const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
+        if (href) {
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+        }
+        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}"><img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+      }).join('');
+    }
+
+    document.querySelectorAll('[data-amtab]').forEach(b => {
+      b.onclick = () => {
+        document.querySelectorAll('[data-amtab]').forEach(x => x.classList.remove('active'));
+        b.classList.add('active');
+        adminMockTab = b.dataset.amtab;
+        renderAdminMockup();
+      };
+    });
+
+    function syncUploadSelectionUI() {
+      const count = selectedUploadIds.size;
+      $('selectedUploadsCount').textContent = `${count} selecc.`;
+      $('analyzeSelectedBtn').disabled = count === 0;
+      $('useSelectedInComposerBtn').disabled = count === 0;
+      $('clearSelectedUploadsBtn').classList.toggle('hidden', count === 0);
+    }
+
+    window.toggleUploadSelection = (uploadId) => {
+      if (selectedUploadIds.has(uploadId)) selectedUploadIds.delete(uploadId);
+      else selectedUploadIds.add(uploadId);
+      renderClientWorkspace();
+    };
+
+    $('clearSelectedUploadsBtn').onclick = () => {
+      selectedUploadIds.clear();
+      renderClientWorkspace();
+    };
+
+    $('useSelectedInComposerBtn').onclick = () => {
+      const c = currentClient();
+      if (!c || selectedUploadIds.size === 0) return;
+      const items = (c.uploads || []).filter(u => selectedUploadIds.has(u.id));
+      if (!items.length) return;
+      selectedUploadId = items[0].id;
+      $('postMediaUrl').value = items[0].url;
+      if (!$('postTitle').value.trim() && items[0].notes) {
+        $('postTitle').value = items[0].notes.slice(0, 60);
+      }
+      showToast(`📥 ${items.length} archivo(s) cargado(s) en el Composer`);
+      $('postMediaUrl').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    };
+
+    $('analyzeSelectedBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c || selectedUploadIds.size === 0) return;
+      const items = (c.uploads || []).filter(u => selectedUploadIds.has(u.id));
+      const primary = items.find(u => u.type !== 'video') || items[0];
+      if (!primary) return;
+      const combinedNotes = items.map(i => i.notes || i.filename).filter(Boolean).join(' · ');
+      await analyzeUploadImage(primary.id, primary.url, combinedNotes);
+    };
+
+    $('openBotMonitorBtn').onclick = () => $('botMonitorDialog').showModal();
 
     function renderBotsTerminal() {
       const bots = overviewData.bots || {};
       const keys = Object.keys(bots);
-      $('activeBotsBadge').textContent = `${keys.filter(k => bots[k].status === 'running').length} activos`;
+      const runningCount = keys.filter(k => bots[k].status === 'running').length;
+      $('activeBotsBadge').textContent = `${runningCount} activos`;
+      if ($('topActiveBotsCount')) $('topActiveBotsCount').textContent = runningCount;
       const logs = keys.flatMap(k => bots[k].logs || []);
-      if (logs.length) $('botTerminal').textContent = logs.slice(-20).join('\n');
+      if (logs.length) $('botTerminal').textContent = logs.slice(-30).join('\n');
+
+      const dlg = $('botMonitorDialog');
+      if (runningCount > 0) {
+        if (botAutoCloseTimer) { clearTimeout(botAutoCloseTimer); botAutoCloseTimer = null; }
+        wasAnyBotRunning = true;
+        if (dlg && !dlg.open) dlg.showModal();
+      } else if (wasAnyBotRunning) {
+        wasAnyBotRunning = false;
+        if (dlg && dlg.open) {
+          botAutoCloseTimer = setTimeout(() => {
+            if (dlg.open) dlg.close();
+          }, 2200);
+        }
+      }
     }
 
     $('saveNotesBtn').onclick = async () => {
@@ -816,16 +973,16 @@
       showToast('Archivo cargado en el Composer');
     };
 
-    window.analyzeUploadImage = async (uploadId, url) => {
+    window.analyzeUploadImage = async (uploadId, url, extraNotes = '') => {
       const c = currentClient();
       if (!c) return;
       selectedUploadId = uploadId;
       $('postMediaUrl').value = url;
       $('visionSummaryTag').classList.remove('hidden');
-      $('visionSummaryTag').textContent = '👁️ Analizando la imagen con Visión IA (Aurora OS)...';
+      $('visionSummaryTag').textContent = '👁️ Analizando la imagen con IA (Visión + Copy + CTA)...';
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/analyze-image`, {
-          method: 'POST', body: JSON.stringify({ uploadId, imageUrl: url, format: $('postType').value })
+          method: 'POST', body: JSON.stringify({ uploadId, imageUrl: url, format: $('postType').value, notes: extraNotes })
         });
         if (!res.success) throw new Error(res.error);
         const a = res.analysis;
@@ -844,7 +1001,7 @@
       const prompt = $('mktAgentPrompt').value.trim();
       if (!c || !prompt) return;
       $('mktAgentAnswer').classList.remove('hidden');
-      $('mktAgentAnswer').textContent = 'Consultando al Agente de Marketing Aurora OS...';
+      $('mktAgentAnswer').textContent = 'Consultando al Agente de Marketing IA...';
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/marketing-agent`, {
           method: 'POST', body: JSON.stringify({ prompt, format: $('postType').value })
@@ -857,20 +1014,30 @@
     $('auroraGenerateBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
+      const btn = $('auroraGenerateBtn');
+      const prevText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = '✦ Generando con IA...';
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/aurora-generate`, {
-          method: 'POST', body: JSON.stringify({ format: $('postType').value, topic: $('postTitle').value.trim() || c.niche || c.businessName })
-        }, true);
+          method: 'POST',
+          body: JSON.stringify({
+            format: $('postType').value,
+            topic: $('postTitle').value.trim() || c.niche || c.businessName,
+            imageUrl: $('postMediaUrl').value.trim()
+          })
+        });
         if (!res.success) throw new Error(res.error);
         $('postTitle').value = res.title;
         $('postCaption').value = res.caption;
-        showToast('Copy + CTA a DM generado');
-      } catch {
-        // Cloud fallback via marketing-agent
-        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/analyze-image`, {
-          method: 'POST', body: JSON.stringify({ format: $('postType').value, notes: $('postTitle').value.trim() })
-        });
-        if (res.success) { $('postTitle').value = res.analysis.title; $('postCaption').value = res.analysis.caption; showToast('Copy + CTA generado'); }
+        $('visionSummaryTag').classList.remove('hidden');
+        $('visionSummaryTag').textContent = `✦ Copy + CTA generado por ${res.auroraEngine || 'Karen Studio AI'}`;
+        showToast('Copy + CTA a DM generado con IA');
+      } catch (err) {
+        showToast(explainFetchError(err));
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prevText;
       }
     };
 
