@@ -214,13 +214,36 @@
           <!-- PUBLICACIONES PENDIENTES & PAUTA ACTIVA -->
           <article class="sector-card">
             <div class="sector-head">
-              <h2>📦 Publicaciones: Pendientes &amp; Realizadas</h2>
-              <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
+              <h2>📦 Publicaciones Pendientes</h2>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
+                <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta en Publicadas</button>
+              </div>
             </div>
-            <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase;">Pendientes para lanzar Bot</strong>
-            <div id="pendingPostsBox" class="scroll-box" style="max-height:190px;"></div>
-            <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; margin-top:6px;">Publicadas &amp; Pauta (Meta Ads)</strong>
-            <div id="publishedPostsBox" class="scroll-box" style="max-height:190px;"></div>
+            <div id="pendingPostsBox" class="carousel-track-modern" style="min-height:70px;"></div>
+            <div id="publishedAdsDrawer" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle);">
+              <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
+              <div id="publishedPostsBox" class="scroll-box" style="max-height:170px;"></div>
+            </div>
+          </article>
+
+          <!-- PROGRESO DE OBJETIVOS & CAMBIOS DEL CLIENTE -->
+          <article class="sector-card">
+            <div class="sector-head">
+              <h2>🎯 Progreso de Objetivos &amp; Cambios</h2>
+              <button type="button" id="toggleAdminObjFormBtn" class="btn btn-gold btn-sm">+ Objetivo</button>
+            </div>
+            <form id="adminNewObjForm" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+              <input id="adminObjTitle" required placeholder="Ej: 40 consultas por semana" style="flex:2; min-width:160px;" />
+              <input id="adminObjTarget" type="number" min="1" value="30" style="width:80px;" />
+              <input id="adminObjUnit" value="posts" placeholder="unidad" style="width:90px;" />
+              <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
+            </form>
+            <div id="adminObjectivesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+            <div id="adminChangeRequestsWrap" style="margin-top:6px;">
+              <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
+              <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
+            </div>
           </article>
         </div>
 
@@ -937,30 +960,123 @@
       $('postsCounterBadge').textContent = `${pending.length} pend.`;
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => `
-        <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
-          <img src="${p.mediaUrl}" alt="" style="width:44px; height:44px; border-radius:8px; object-fit:cover;" />
-          <div style="flex:1; min-width:0;">
-            <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
-            ${p.isAdActive ? '<span class="badge badge-gold" style="margin-left:4px;">📣 EN PAUTA</span>' : ''}
-            <strong style="font-size:12.5px; margin-left:4px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${p.title}</strong>
+        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:142px; position:relative;">
+          <div style="position:relative;">
+            <img src="${p.mediaUrl}" alt="" style="width:100%; height:112px; border-radius:9px; object-fit:cover; display:block;" />
+            <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}</span>
+            ${p.isAdActive ? '<span class="badge badge-gold" style="position:absolute; top:6px; right:6px; font-size:9px;">📣 ADS</span>' : ''}
           </div>
-          <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" title="Marcar / Desmarcar Publicidad Activa" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Pauta'}</button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="launchPostBot('${p.id}')">🤖 Lanzar Bot</button>
-        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin pendientes.</div>';
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" style="padding:4px 7px; font-size:11px;" title="Marcar / Desmarcar Publicidad Activa" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">📣</button>
+            <button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="launchPostBot('${p.id}')">🤖 Lanzar</button>
+          </div>
+        </article>`).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Sin publicaciones pendientes.</div>';
 
       if ($('publishedPostsBox')) {
         $('publishedPostsBox').innerHTML = published.length ? published.map(p => `
           <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
-            <img src="${p.mediaUrl}" alt="" style="width:40px; height:40px; border-radius:8px; object-fit:cover;" />
+            <img src="${p.mediaUrl}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />
             <div style="flex:1; min-width:0;">
               <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
-              ${p.isAdActive ? '<span class="badge badge-gold" style="margin-left:4px;">📣 EN PAUTA ACTIVA</span>' : ''}
-              <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title}</strong>
+              <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title || 'Publicación'}</strong>
             </div>
-            <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 Activa (Quitar)' : '📣 Marcar Pauta'}</button>
+            <button type="button" class="btn ${p.isAdActive ? 'btn-gold' : 'btn-outline'} btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Marcar Pauta'}</button>
           </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
       }
+
+      renderAdminObjectivesAndRequests(c);
     }
+
+    function renderAdminObjectivesAndRequests(c) {
+      if (!c) return;
+      const objs = c.objectives || [];
+      if ($('adminObjectivesList')) {
+        $('adminObjectivesList').innerHTML = objs.length ? objs.map((o, idx) => {
+          const pct = Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target || 1)) * 100));
+          return `
+            <div>
+              <div style="display:flex; justify-content:space-between; align-items:center; font-size:12.5px; gap:8px;">
+                <span>${o.title}</span>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <strong class="tabular">${o.current || 0} / ${o.target} ${o.unit || ''} (${pct}%)</strong>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:11px;" onclick="adjustObjectiveCurrent(${idx}, -1)">-</button>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:1px 7px; font-size:11px;" onclick="adjustObjectiveCurrent(${idx}, 1)">+</button>
+                </div>
+              </div>
+              <div class="growth-bar-track"><div class="growth-bar-fill" style="width:${pct}%;"></div></div>
+            </div>`;
+        }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin objetivos cargados todavía.</div>';
+      }
+
+      const reqs = (c.contentRequests || []).filter(r => r.status !== 'completed');
+      if ($('adminChangeRequestsList')) {
+        $('adminChangeRequestsList').innerHTML = reqs.length ? reqs.map(r => `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+            <div style="min-width:0;">
+              <span class="badge badge-gold" style="font-size:10px;">${(r.format || 'cambio').toUpperCase()}</span>
+              <strong style="font-size:12px; margin-left:6px;">${r.topic || r.notes || 'Solicitud'}</strong>
+              ${r.notes && r.topic ? `<div style="font-size:11px; color:var(--text-muted);">${r.notes}</div>` : ''}
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" onclick="completeChangeRequest('${r.id}')">✅ Completar</button>
+          </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin solicitudes pendientes del cliente.</div>';
+      }
+    }
+
+    $('togglePublishedAdsBtn').onclick = () => {
+      $('publishedAdsDrawer').classList.toggle('hidden');
+    };
+
+    $('toggleAdminObjFormBtn').onclick = () => {
+      $('adminNewObjForm').classList.toggle('hidden');
+    };
+
+    $('adminNewObjForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const c = currentClient();
+      if (!c) return;
+      const nextObjs = [...(c.objectives || []), {
+        id: `obj_${Date.now().toString(36)}`,
+        title: $('adminObjTitle').value.trim(),
+        target: Math.max(1, Number($('adminObjTarget').value) || 10),
+        current: 0,
+        unit: $('adminObjUnit').value.trim() || 'posts',
+        status: 'on_track'
+      }];
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/objectives`, {
+        method: 'PUT',
+        body: JSON.stringify({ objectives: nextObjs })
+      });
+      if (res.success) {
+        $('adminObjTitle').value = '';
+        $('adminNewObjForm').classList.add('hidden');
+        showToast('🎯 Objetivo agregado');
+        await loadOverview(true);
+      }
+    };
+
+    window.adjustObjectiveCurrent = async (idx, delta) => {
+      const c = currentClient();
+      if (!c || !c.objectives?.[idx]) return;
+      const nextObjs = c.objectives.map((o, i) => i === idx ? { ...o, current: Math.max(0, (Number(o.current) || 0) + delta) } : o);
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/objectives`, {
+        method: 'PUT',
+        body: JSON.stringify({ objectives: nextObjs })
+      });
+      if (res.success) await loadOverview(true);
+    };
+
+    window.completeChangeRequest = async (reqId) => {
+      const c = currentClient();
+      if (!c) return;
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/content-requests/${reqId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ status: 'completed' })
+      });
+      if (res.success) {
+        showToast('✅ Solicitud marcada como completada');
+        await loadOverview(true);
+      }
+    };
 
     let activeDmFilter = 'all';
     let activeDmThreadId = null;
@@ -1272,6 +1388,11 @@
         if (box) box.classList.remove('hidden');
       } else if (wasAnyBotRunning) {
         wasAnyBotRunning = false;
+        if (bridgeOnline) {
+          pushBridgeToCloud().then(() => loadOverview(true)).catch(() => loadOverview(true));
+        } else {
+          loadOverview(true);
+        }
         if (box && !box.classList.contains('hidden')) {
           botAutoCloseTimer = setTimeout(() => {
             box.classList.add('hidden');
@@ -1630,7 +1751,7 @@
         if (!res.success) throw new Error(res.error || 'No se pudo iniciar el Bot Observador');
         const dlg = $('botMonitorDialog');
         if (dlg) dlg.classList.remove('hidden');
-        pollBots();
+        scheduleBotPoll();
       } catch (err) {
         showToast(explainFetchError(err));
       }

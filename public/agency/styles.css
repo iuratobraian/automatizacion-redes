@@ -1537,7 +1537,7 @@ dialog.premium-dialog::backdrop {
 }
 .growth-bar-track {
   width: 100%;
-  height: 7px;
+  height: 8px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.07);
   overflow: hidden;
@@ -1546,11 +1546,15 @@ dialog.premium-dialog::backdrop {
 .growth-bar-fill {
   height: 100%;
   border-radius: 999px;
-  background: linear-gradient(90deg, var(--emerald), #38bdf8);
-  transition: width 0.35s ease;
+  background: linear-gradient(90deg, var(--magenta), var(--gold), var(--magenta-glow), var(--magenta));
+  background-size: 200% 100%;
+  animation: growthBarFlow 2.6s linear infinite;
+  box-shadow: 0 0 10px rgba(245, 185, 66, 0.35);
+  transition: width 0.65s cubic-bezier(0.22, 1, 0.36, 1);
 }
-.growth-bar-fill.gold {
-  background: linear-gradient(90deg, var(--magenta), var(--gold));
+@keyframes growthBarFlow {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
 }
 
 /* Full-width DM Inbox & Thread Popup */

@@ -529,7 +529,7 @@ async function runAgencyDmRound() {
   try {
     const launched = await launchClientBrowserContext(
       { profileDir, profileName, executablePath, sessionFile },
-      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
+      { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
     );
     ctx = launched.context;
     const pg = launched.page;
@@ -550,12 +550,14 @@ async function runAgencyDmRound() {
       } catch {}
     }
 
-    await pg.waitForTimeout(1200);
-    const chats = await pg.evaluate(() => {
+    await pg.waitForSelector('a[href*="/direct/t/"], [role="listitem"]', { timeout: 9000 }).catch(() => {});
+    await pg.waitForTimeout(1000);
+
+    let chats = await pg.evaluate(() => {
       const results = [];
       const seen = new Set();
       const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
-      for (const el of anchors.slice(0, 15)) {
+      for (const el of anchors.slice(0, 25)) {
         const href = el.getAttribute('href') || '';
         const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
         if (!href || seen.has(href)) continue;
@@ -569,10 +571,34 @@ async function runAgencyDmRound() {
             break;
           }
         }
-        if (username) results.push({ username, threadId, href });
+        if (username) results.push({ username, threadId, href, listIdx: -1 });
       }
       return results;
     });
+
+    if (chats.length === 0) {
+      chats = await pg.evaluate(() => {
+        const results = [];
+        const rows = [...document.querySelectorAll('[role="listitem"], [role="list"] [role="button"][tabindex="0"]')];
+        const seenNames = new Set();
+        rows.slice(0, 25).forEach((row, idx) => {
+          if (!row.querySelector('img')) return;
+          let username = '';
+          for (const sp of row.querySelectorAll('span')) {
+            const t = (sp.textContent || '').trim();
+            if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(t) && !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen):?/i.test(t)) {
+              username = t.replace(/^@/, '').trim();
+              break;
+            }
+          }
+          if (username && !seenNames.has(username.toLowerCase())) {
+            seenNames.add(username.toLowerCase());
+            results.push({ username, threadId: '', href: '', listIdx: idx });
+          }
+        });
+        return results;
+      });
+    }
 
     log(`🗣️ ${chats.length} conversaciones detectadas en bandeja de @${client.igHandle}.`);
 
@@ -604,8 +630,13 @@ async function runAgencyDmRound() {
 
     for (const chat of chats.slice(0, 25)) {
       try {
-        const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
-        await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        if (chat.threadId || chat.href) {
+          const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
+          await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
+        } else if (chat.listIdx >= 0) {
+          const rowLoc = pg.locator('[role="listitem"], [role="list"] [role="button"][tabindex="0"]').nth(chat.listIdx);
+          await rowLoc.click({ timeout: 5000 });
+        }
         await pg.waitForTimeout(1400);
 
         const threadMsgs = await pg.evaluate(() => {

@@ -154,12 +154,13 @@ async function runPublisher() {
 
   console.log(`🔑 Cuenta: @${selectedAccount} | Perfil: ${activeProfileDir || 'N/A'}${activeProfileName ? ` (${activeProfileName})` : ''} | Sesión: ${activeSessionPath || 'Persistente'}`);
 
+  const runHeadless = process.argv.includes('--headless');
   if (type === 'story') {
-    await publishStory(activeSessionPath, config.headless);
+    await publishStory(activeSessionPath, runHeadless);
   } else if (type === 'reel' || type === 'reels') {
-    await publishReel(activeSessionPath, config.headless);
+    await publishReel(activeSessionPath, runHeadless);
   } else {
-    await publishFeed(activeSessionPath, config.headless);
+    await publishFeed(activeSessionPath, runHeadless);
   }
 }
 
@@ -642,15 +643,21 @@ async function publishFeed(sessionPath, headless) {
   try {
     console.log('🤖 Navegando a Instagram (escritorio)...');
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(6000);
+    await page.waitForTimeout(4500);
     await dismissAllPopups(page, context);
+    await page.waitForTimeout(1500);
+    if (/accounts\/(login|challenge|checkpoint)/i.test(page.url())) {
+      await debugScreenshot(page, 'feed_login_required');
+      throw new Error('La sesión de Instagram no está iniciada en este perfil. Usá "🤖 Conectar IG (Bot)" primero.');
+    }
+    await page.waitForSelector('nav, svg[aria-label], a[role="link"]', { timeout: 8000 }).catch(() => {});
     await debugScreenshot(page, 'feed_01_home');
 
     // PASO 1: Botón CREAR en barra lateral de escritorio
     console.log('➕ Buscando botón Crear...');
     let createClicked = false;
 
-    // Estrategia A: aria-label SVG (inglés y español)
+    // Estrategia A: aria-label SVG / contenedor (inglés y español)
     for (const sel of [
       'svg[aria-label="Nueva publicación"]',
       'svg[aria-label="New post"]',
@@ -658,10 +665,12 @@ async function publishFeed(sessionPath, headless) {
       'svg[aria-label="Create"]',
       '[aria-label="Nueva publicación"]',
       '[aria-label="New post"]',
+      '[aria-label="Crear"]',
+      '[aria-label="Create"]',
     ]) {
       try {
         const el = page.locator(sel).first();
-        if (await el.count() > 0) {
+        if (await el.count() > 0 && await el.isVisible()) {
           await el.click();
           createClicked = true;
           console.log(`  ✅ Crear (${sel})`);
@@ -670,26 +679,35 @@ async function publishFeed(sessionPath, headless) {
       } catch {}
     }
 
-    // Estrategia B: span con texto en el nav lateral
+    // Estrategia B: span o link con texto exacto en el nav lateral
     if (!createClicked) {
-      for (const txt of ['Crear', 'Create']) {
+      for (const sel of [
+        'a[role="link"]:has-text("Crear")',
+        'a[role="link"]:has-text("Create")',
+        'div[role="button"]:has-text("Crear")',
+        'div[role="button"]:has-text("Create")',
+        'span:text-is("Crear")',
+        'span:text-is("Create")',
+        'nav span:has-text("Crear")',
+        'nav span:has-text("Create")'
+      ]) {
         try {
-          const el = page.locator(`nav span:has-text("${txt}"), a span:has-text("${txt}")`).first();
-          if (await el.count() > 0) {
+          const el = page.locator(sel).first();
+          if (await el.count() > 0 && await el.isVisible()) {
             await el.click();
             createClicked = true;
-            console.log(`  ✅ Crear por texto "${txt}"`);
+            console.log(`  ✅ Crear (${sel})`);
             break;
           }
         } catch {}
       }
     }
 
-    // Estrategia C: getByRole link
+    // Estrategia C: getByRole link/button
     if (!createClicked) {
       try {
         const byRole = page.getByRole('link', { name: /crear|create|nueva publicación|new post/i }).first();
-        if (await byRole.count() > 0) {
+        if (await byRole.count() > 0 && await byRole.isVisible()) {
           await byRole.click();
           createClicked = true;
           console.log('  ✅ Crear por getByRole link');
@@ -699,7 +717,7 @@ async function publishFeed(sessionPath, headless) {
 
     if (!createClicked) {
       await debugScreenshot(page, 'feed_crear_notfound');
-      throw new Error('No se pudo encontrar el botón Crear. Revisa debug screenshot.');
+      throw new Error('No se pudo encontrar el botón Crear. Revisá el navegador abierto o debug screenshot.');
     }
 
     await page.waitForTimeout(2500);
