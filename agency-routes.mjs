@@ -693,8 +693,11 @@ export function mountAgencyRoutes(app, orchestrator) {
           if (snapshot) {
             client.instagramSnapshot = snapshot;
             client.metrics = client.metrics || {};
-            if (Number.isFinite(snapshot.followers)) client.metrics.followers = snapshot.followers;
-            if (Number.isFinite(snapshot.postsTotal)) client.metrics.postsPublished = snapshot.postsTotal;
+            if (Number.isFinite(snapshot.followers)) {
+              if (!(client.metrics.followersStart > 0)) client.metrics.followersStart = snapshot.followers;
+              client.metrics.followers = snapshot.followers;
+            }
+            if (Number.isFinite(snapshot.postsTotal)) client.metrics.igPostsTotal = snapshot.postsTotal;
           }
         }
       } catch (e) {
@@ -704,8 +707,9 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const audit = generateAccountGrowthAudit(client);
     client.growthAudit = audit;
+    if (audit?.recommendedBio) client.recommendedBio = audit.recommendedBio;
     saveAgencyDB(db);
-    res.json({ success: true, audit });
+    res.json({ success: true, audit, client: sanitizeClientForPublic(client) });
   });
 
   // ── 2G. CLIENT OBJECTIVES & IMMEDIATE EXTRA CHECKOUT ──────────────────
@@ -1009,12 +1013,28 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!target) return res.status(404).json({ success: false, error: 'El cliente ya no existe.' });
       target.instagramSnapshot = snapshot;
       target.metrics = target.metrics || {};
-      if (Number.isFinite(snapshot.followers)) target.metrics.followers = snapshot.followers;
-      if (Number.isFinite(snapshot.postsTotal)) target.metrics.postsPublished = snapshot.postsTotal;
+      if (Number.isFinite(snapshot.followers)) {
+        if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
+        target.metrics.followers = snapshot.followers;
+      }
+      if (Number.isFinite(snapshot.postsTotal)) target.metrics.igPostsTotal = snapshot.postsTotal;
       if (snapshot.isLoggedIn || snapshot.followers !== null || snapshot.postsTotal !== null) {
         target.igConnected = true;
         if (target.status === 'pending_setup') target.status = 'active';
       }
+      const today = new Date().toISOString().slice(0, 10);
+      target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
+      const dayEntry = {
+        date: today,
+        followers: target.metrics.followers || 0,
+        postsPublished: (target.posts || []).filter(p => p.status === 'published').length,
+        source: 'IG Live Scraper',
+        collectedAt: new Date().toISOString()
+      };
+      const idx = target.statsHistory.findIndex(s => s.date === today);
+      if (idx >= 0) target.statsHistory[idx] = dayEntry;
+      else target.statsHistory.unshift(dayEntry);
+      target.statsHistory = target.statsHistory.slice(0, 90);
       saveAgencyDB(freshDb);
       procInfo.status = 'completed';
       appendLog(scrapeKey, `✅ Recolección OK @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores · ${snapshot.postsTotal ?? '?'} publicaciones`);
@@ -1392,17 +1412,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     let queuedCount = 0;
     let draftedCount = 0;
 
-    // 1. Marcar respuestas en cola (queued_reply) para que dm-monitor.mjs las envíe en IG real
+    const excludedSet = new Set(
+      (Array.isArray(client.dmExcludedUsers) ? client.dmExcludedUsers : [])
+        .map(u => String(u || '').toLowerCase().replace(/^@+/, '').trim())
+        .filter(Boolean)
+    );
+
+    // 1. Marcar respuestas en cola (queued_reply) para que dm-monitor.mjs las envíe en IG real (respetando exclusiones)
     for (const dm of client.dms || []) {
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      if (excludedSet.has(uKey)) continue;
       if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply) {
         dm.roundId = roundId;
         queuedCount++;
       }
     }
 
-    // 2. Generar respuesta IA automática para DMs entrantes sin borrador
+    // 2. Generar respuesta IA automática para DMs entrantes sin borrador (respetando exclusiones)
     for (const dm of client.dms || []) {
-      if (dm.direction === 'received' && (dm.status === 'unread' || !dm.aiSuggestedReply) && dm.status !== 'replied' && dm.status !== 'auto_replied' && dm.status !== 'queued_reply') {
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      if (excludedSet.has(uKey)) continue;
+      if (dm.direction === 'received' && (dm.status === 'unread' || !dm.aiSuggestedReply) && dm.status !== 'replied' && dm.status !== 'auto_replied' && dm.status !== 'queued_reply' && dm.status !== 'filtered_manual') {
         dm.aiSuggestedReply = generateAiDmReply(client, dm.message, dm.username);
         dm.status = 'ai_drafted';
         draftedCount++;
@@ -1450,6 +1480,21 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, roundId, sentCount: queuedCount, draftedCount, botPid, dms: client.dms });
   });
 
+  app.put('/api/agency/admin/clients/:id/dm-filters', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const list = Array.isArray(req.body?.excludedUsers)
+      ? req.body.excludedUsers
+      : String(req.body?.excludedUsers || '').split(/[\s,;]+/);
+    client.dmExcludedUsers = [...new Set(
+      list.map(u => String(u || '').toLowerCase().replace(/^@+/, '').trim()).filter(Boolean)
+    )];
+    saveAgencyDB(db);
+    res.json({ success: true, dmExcludedUsers: client.dmExcludedUsers, client: sanitizeClientForPublic(client) });
+  });
+
   app.put('/api/agency/admin/clients/:id/dms/:dmId', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
@@ -1458,10 +1503,40 @@ export function mountAgencyRoutes(app, orchestrator) {
     const dm = (client.dms || []).find(d => d.id === req.params.dmId);
     if (!dm) return res.status(404).json({ success: false, error: 'DM no encontrado' });
 
+    client.metrics = client.metrics || {};
     if (req.body.aiSuggestedReply !== undefined) dm.aiSuggestedReply = String(req.body.aiSuggestedReply);
+    if (req.body.replyText !== undefined) {
+      dm.replyText = String(req.body.replyText).slice(0, 1000);
+      dm.repliedAt = new Date().toISOString();
+    }
     if (req.body.status) dm.status = req.body.status;
+
+    if ((req.body.status === 'replied' || req.body.status === 'auto_replied') && dm.replyText) {
+      const unameLower = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@/, '') === unameLower && d.message === dm.replyText);
+      if (!alreadySent) {
+        client.dms.unshift({
+          id: `dm_${Date.now().toString(36)}_sent`,
+          direction: 'sent',
+          username: dm.username,
+          message: dm.replyText,
+          timestamp: new Date().toISOString(),
+          status: 'sent'
+        });
+        client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+      }
+    }
+
+    if (req.body.saleGenerated !== undefined) {
+      dm.saleGenerated = Boolean(req.body.saleGenerated);
+      if (req.body.saleAmountUSD !== undefined) dm.saleAmountUSD = Math.max(0, Number(req.body.saleAmountUSD) || 0);
+      dm.saleMarkedAt = dm.saleGenerated ? new Date().toISOString() : null;
+      client.metrics.dmSalesCount = (client.dms || []).filter(d => d.saleGenerated).length;
+      client.metrics.dmSalesRevenueUSD = (client.dms || []).reduce((acc, d) => acc + (d.saleGenerated ? (Number(d.saleAmountUSD) || 0) : 0), 0);
+    }
+
     saveAgencyDB(db);
-    res.json({ success: true, dm });
+    res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
   });
 
   // ── ESTADÍSTICAS DIARIAS (1 VEZ POR DÍA) ───────────────────────────────
@@ -1491,8 +1566,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     target.metrics = target.metrics || {};
     if (snapshot) {
       target.instagramSnapshot = snapshot;
-      if (Number.isFinite(snapshot.followers)) target.metrics.followers = snapshot.followers;
-      if (Number.isFinite(snapshot.postsTotal)) target.metrics.postsPublished = snapshot.postsTotal;
+      if (Number.isFinite(snapshot.followers)) {
+        if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
+        target.metrics.followers = snapshot.followers;
+      }
+      if (Number.isFinite(snapshot.postsTotal)) target.metrics.igPostsTotal = snapshot.postsTotal;
       if (snapshot.isLoggedIn || snapshot.followers !== null || snapshot.postsTotal !== null) {
         target.igConnected = true;
         if (target.status === 'pending_setup') target.status = 'active';
@@ -1502,9 +1580,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const entry = {
       date: today,
       followers: target.metrics.followers || 0,
-      postsPublished: target.metrics.postsPublished || 0,
-      engagementRate: target.metrics.engagementRate || 0,
-      reachMonthly: target.metrics.reachMonthly || 0,
+      postsPublished: (target.posts || []).filter(p => p.status === 'published').length,
+      dmSalesCount: target.metrics.dmSalesCount || 0,
       source: snapshot ? 'IG Live Scraper Bot' : 'Gestor Interno',
       collectedAt: new Date().toISOString()
     };

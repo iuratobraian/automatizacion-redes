@@ -916,15 +916,42 @@ export function generateAccountGrowthAudit(client) {
     `4. Aceleración Paga: Activar Meta Ads (tráfico a DM / Landing) + Google Ads de búsqueda local para multiplicar consultas.`
   ];
 
+  const today = new Date().toISOString().slice(0, 10);
+  const allPosts = Array.isArray(client?.posts) ? client.posts : [];
+  const publishedPosts = allPosts.filter(p => p.status === 'published');
+  const publishedToday = publishedPosts.filter(p => String(p.publishedAt || '').startsWith(today)).length;
+  const weekAgoMs = Date.now() - 7 * 86400_000;
+  const publishedLast7d = publishedPosts.filter(p => new Date(p.publishedAt || 0).getTime() >= weekAgoMs).length;
+  const allDms = Array.isArray(client?.dms) ? client.dms : [];
+  const dmsRepliedToday = allDms.filter(d => d.direction === 'sent' && String(d.timestamp || '').startsWith(today)).length;
+  const unreadDmsCount = allDms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted')).length;
+  const followersStart = Number(client?.metrics?.followersStart || followers || 0);
+  const followersGain = followersStart > 0 ? (followers - followersStart) : 0;
+  const dmSalesCount = Number(client?.metrics?.dmSalesCount || allDms.filter(d => d.saleGenerated).length || 0);
+  const statsDaysCount = Array.isArray(client?.statsHistory) ? client.statsHistory.length : 0;
+  const consistencyPct = Math.min(100, Math.round(((Math.min(publishedLast7d, 5) / 5) * 60) + ((unreadDmsCount === 0 ? 1 : 0.4) * 20) + ((statsDaysCount >= 3 ? 1 : statsDaysCount / 3) * 20)));
+
+  const dailyProgress = [
+    { label: 'Publicaciones Hoy', current: publishedToday, target: 1, unit: 'post' },
+    { label: 'Constancia Semanal (7d)', current: publishedLast7d, target: 5, unit: 'posts' },
+    { label: 'DMs Respondidos Hoy', current: dmsRepliedToday, target: Math.max(1, dmsRepliedToday + unreadDmsCount), unit: 'DMs' },
+    { label: 'Ventas por DM (Mes)', current: dmSalesCount, target: 10, unit: 'ventas' }
+  ];
+
   return {
     scannedAt: new Date().toISOString(),
     score,
+    consistencyPct,
+    followersStart,
+    followersGain,
+    dailyProgress,
     handle,
     currentName,
     currentBio: currentBio || '(Sin bio detectada — ejecutá "Recolectar Datos de IG" con sesión activa para leerla en vivo)',
     followers,
     following,
-    postsTotal,
+    postsTotal: publishedPosts.length,
+    igPostsTotal: Number(snap.postsTotal ?? client?.metrics?.igPostsTotal ?? 0),
     needsNameChange,
     nameReason: needsNameChange
       ? 'El nombre visible o @usuario no incluye palabra clave buscable del rubro o contiene separadores/números que restan claridad.'

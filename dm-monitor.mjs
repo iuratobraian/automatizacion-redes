@@ -583,60 +583,105 @@ async function runAgencyDmRound() {
     target.igConnected = true;
     if (target.status === 'pending_setup') target.status = 'active';
 
+    const excludedSet = new Set(
+      (Array.isArray(target.dmExcludedUsers) ? target.dmExcludedUsers : [])
+        .map(u => String(u || '').toLowerCase().replace(/^@+/, '').trim())
+        .filter(Boolean)
+    );
+    if (excludedSet.size > 0) {
+      log(`🚫 Usuarios excluidos de respuesta automática: ${[...excludedSet].map(u => '@' + u).join(', ')}`);
+    }
+
     let newInbound = 0;
     let sentReplies = 0;
     const queuedByUser = new Map();
     for (const dm of target.dms) {
-      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply) {
-        queuedByUser.set(String(dm.username || '').toLowerCase().replace(/^@/, ''), dm);
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply && !excludedSet.has(uKey)) {
+        queuedByUser.set(uKey, dm);
       }
     }
 
-    for (const chat of chats.slice(0, 12)) {
+    for (const chat of chats.slice(0, 25)) {
       try {
         const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
         await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
         await pg.waitForTimeout(1400);
 
-        const lastMsg = await pg.evaluate(() => {
+        const threadMsgs = await pg.evaluate(() => {
           const rows = [...document.querySelectorAll('div[role="row"], div[style*="justify-content"]')];
-          if (!rows.length) return { isThem: false, text: '' };
-          const last = rows[rows.length - 1];
-          const st = window.getComputedStyle(last);
-          const justify = st.justifyContent || st.alignItems || '';
-          const isThem = !justify.includes('flex-end') && !justify.includes('end') && !justify.includes('right');
-          let text = '';
-          for (const node of last.querySelectorAll('span, div[dir="auto"]')) {
-            const t = (node.textContent || '').trim();
-            if (t && t.length > text.length) text = t;
+          const recent = rows.slice(-12);
+          const out = [];
+          for (const row of recent) {
+            const st = window.getComputedStyle(row);
+            const justify = st.justifyContent || st.alignItems || '';
+            const isThem = !justify.includes('flex-end') && !justify.includes('end') && !justify.includes('right');
+            let text = '';
+            for (const node of row.querySelectorAll('span, div[dir="auto"]')) {
+              const t = (node.textContent || '').trim();
+              if (t && t.length > text.length) text = t;
+            }
+            if (!text) text = (row.innerText || '').trim();
+            if (text && text.length > 0 && !/^(Visto|Seen|Activo hace|Active \d+)/i.test(text)) {
+              out.push({ isThem, text: text.slice(0, 800) });
+            }
           }
-          if (!text) text = (last.innerText || '').trim();
-          return { isThem, text };
+          return out;
         });
 
         const unameLower = chat.username.toLowerCase().replace(/^@/, '');
-        if (lastMsg.isThem && lastMsg.text) {
-          const already = target.dms.some(d => d.direction === 'received' && d.username?.toLowerCase() === unameLower && d.message === lastMsg.text);
+        const isExcluded = excludedSet.has(unameLower);
+        const nowIso = new Date().toISOString();
+
+        for (let idx = 0; idx < threadMsgs.length; idx++) {
+          const m = threadMsgs[idx];
+          const dir = m.isThem ? 'received' : 'sent';
+          const already = target.dms.some(d => d.direction === dir && d.username?.toLowerCase().replace(/^@/, '') === unameLower && d.message === m.text);
           if (!already) {
-            const draft = generateAiDmReply(target, lastMsg.text, chat.username);
-            target.dms.unshift({
-              id: `dm_${Date.now().toString(36)}_${newInbound}`,
-              direction: 'received',
-              username: chat.username,
-              message: lastMsg.text.slice(0, 800),
-              aiSuggestedReply: draft,
-              timestamp: new Date().toISOString(),
-              status: 'ai_drafted',
-              roundId: CLI_ROUND_ID
-            });
-            target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
-            newInbound++;
-            log(`📩 Nuevo DM entrante de @${chat.username}: "${lastMsg.text.slice(0, 60)}"`);
+            if (dir === 'received') {
+              const draft = isExcluded ? '' : generateAiDmReply(target, m.text, chat.username);
+              target.dms.unshift({
+                id: `dm_${Date.now().toString(36)}_${newInbound}_${idx}`,
+                direction: 'received',
+                username: chat.username,
+                message: m.text,
+                aiSuggestedReply: draft,
+                timestamp: nowIso,
+                status: isExcluded ? 'filtered_manual' : 'unread',
+                excluded: isExcluded,
+                roundId: CLI_ROUND_ID
+              });
+              target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
+              newInbound++;
+              log(`${isExcluded ? '🚫 [Filtrado]' : '📩 [Nuevo DM]'} de @${chat.username}: "${m.text.slice(0, 60)}"`);
+            } else {
+              target.dms.unshift({
+                id: `dm_${Date.now().toString(36)}_hist_${idx}`,
+                direction: 'sent',
+                username: chat.username,
+                message: m.text,
+                timestamp: nowIso,
+                status: 'sent',
+                roundId: CLI_ROUND_ID
+              });
+            }
+          }
+        }
+
+        // Si el último mensaje del hilo fue nuestro ('sent'), marcar mensajes anteriores de ese usuario como respondidos
+        const lastInThread = threadMsgs[threadMsgs.length - 1];
+        if (lastInThread && !lastInThread.isThem) {
+          for (const d of target.dms) {
+            if (d.direction === 'received' && d.username?.toLowerCase().replace(/^@/, '') === unameLower && (d.status === 'unread' || d.status === 'ai_drafted')) {
+              d.status = 'replied';
+              d.replyText = d.replyText || lastInThread.text;
+              d.repliedAt = d.repliedAt || nowIso;
+            }
           }
         }
 
         const queued = queuedByUser.get(unameLower);
-        if (queued) {
+        if (queued && !isExcluded) {
           const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
           if (await input.count() > 0 && await input.isVisible()) {
             await input.click({ force: true });

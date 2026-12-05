@@ -1368,6 +1368,50 @@ app.post('/api/agency/admin/clients/:id/dms/send', async (req, res) => {
   res.json({ success: true, dm });
 });
 
+app.put('/api/agency/admin/clients/:id/dm-filters', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const list = Array.isArray(req.body?.excludedUsers)
+    ? req.body.excludedUsers
+    : String(req.body?.excludedUsers || '').split(/[\s,;]+/);
+  client.dmExcludedUsers = [...new Set(list.map(u => String(u || '').toLowerCase().replace(/^@+/, '').trim()).filter(Boolean))];
+  await saveDB(db);
+  res.json({ success: true, dmExcludedUsers: client.dmExcludedUsers, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/dms/:dmId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+  if (!dm) return res.status(404).json({ success: false, error: 'DM no encontrado' });
+  client.metrics = client.metrics || {};
+  if (req.body.aiSuggestedReply !== undefined) dm.aiSuggestedReply = String(req.body.aiSuggestedReply);
+  if (req.body.replyText !== undefined) {
+    dm.replyText = String(req.body.replyText).slice(0, 1000);
+    dm.repliedAt = new Date().toISOString();
+  }
+  if (req.body.status) dm.status = req.body.status;
+  if ((req.body.status === 'replied' || req.body.status === 'auto_replied') && dm.replyText) {
+    const unameLower = String(dm.username || '').toLowerCase().replace(/^@/, '');
+    const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@/, '') === unameLower && d.message === dm.replyText);
+    if (!alreadySent) {
+      client.dms.unshift({ id: generateId('dm'), direction: 'sent', username: dm.username, message: dm.replyText, timestamp: new Date().toISOString(), status: 'sent' });
+      client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+    }
+  }
+  if (req.body.saleGenerated !== undefined) {
+    dm.saleGenerated = Boolean(req.body.saleGenerated);
+    if (req.body.saleAmountUSD !== undefined) dm.saleAmountUSD = Math.max(0, Number(req.body.saleAmountUSD) || 0);
+    dm.saleMarkedAt = dm.saleGenerated ? new Date().toISOString() : null;
+    client.metrics.dmSalesCount = (client.dms || []).filter(d => d.saleGenerated).length;
+    client.metrics.dmSalesRevenueUSD = (client.dms || []).reduce((acc, d) => acc + (d.saleGenerated ? (Number(d.saleAmountUSD) || 0) : 0), 0);
+  }
+  await saveDB(db);
+  res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
+});
+
 app.post('/api/agency/admin/clients/:id/comments/reply', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);

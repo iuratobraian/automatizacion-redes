@@ -364,8 +364,12 @@
       $('igStatusBadge').textContent = c.igConnected ? '🟢 Cuenta activa' : '🟡 En preparación';
       $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
 
-      $('stFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
-      $('stPubs').textContent = c.metrics?.postsPublished || 0;
+      const followersNow = Number(c.metrics?.followers || 0);
+      const followersStart = Number(c.metrics?.followersStart || 0);
+      const gain = followersStart > 0 ? (followersNow - followersStart) : 0;
+      $('stFollowers').innerHTML = `${followersNow.toLocaleString('es-AR')}${gain > 0 ? ` <span class="growth-pill" style="font-size:11px;">+${gain.toLocaleString('es-AR')}</span>` : ''}`;
+      const realPublished = (c.posts || []).filter(p => p.status === 'published').length;
+      $('stPubs').textContent = realPublished;
 
       // Objectives
       $('objectivesList').innerHTML = (c.objectives || []).map(o => {
@@ -479,8 +483,9 @@
       const c = clientData;
       $('mockHandle').textContent = `@${c.igHandle}`;
       $('mockBiz').textContent = c.businessName;
-      $('mockNiche').textContent = c.niche || '';
-      $('mockPostsCount').textContent = c.metrics?.postsPublished || (c.posts || []).length;
+      $('mockNiche').style.whiteSpace = 'pre-line';
+      $('mockNiche').textContent = c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
+      $('mockPostsCount').textContent = (c.posts || []).filter(p => p.status === 'published').length;
       $('mockFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
       let posts = c.posts || [];
       if (mockTab !== 'all') posts = posts.filter(p => p.type === mockTab);

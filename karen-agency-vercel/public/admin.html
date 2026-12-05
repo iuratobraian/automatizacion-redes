@@ -151,115 +151,83 @@
          VISTA 2: ESPACIO DEL CLIENTE (TODO EN UNA MISMA PANTALLA)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="workspaceView" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
-      <!-- HEADER DEL CLIENTE + ESTADÍSTICAS -->
-      <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div>
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-              <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.7rem;">Cliente</h1>
-              <span id="cSessionBadge" class="badge">Sesión IG</span>
-              <span id="cBillingBadge" class="badge">Pago</span>
+      <!-- HERO SUPERIOR: IZQUIERDA (MENÚ + KPIS + PENDIENTES) / DERECHA (CELULAR IG) -->
+      <div class="hero-top-grid">
+        <div style="display:flex; flex-direction:column; gap:16px; min-width:0;">
+          <div class="glass-card gold-accent" style="display:flex; flex-direction:column; gap:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+              <div>
+                <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                  <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.65rem;">Cliente</h1>
+                  <span id="cSessionBadge" class="badge">Sesión IG</span>
+                  <span id="cBillingBadge" class="badge">Pago</span>
+                </div>
+                <div id="cMetaLine" style="font-size:12px; color:var(--text-muted); margin-top:4px;"></div>
+              </div>
+
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
+                <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor</button>
+                <div class="action-menu-wrap">
+                  <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones &amp; Bots ▾</button>
+                  <div id="actionsMenuPanel" class="action-menu-panel hidden">
+                    <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
+                    <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
+                    <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
+                    <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
+                    <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
+                    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
+                    <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
+                    <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
+                    <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
+                  </div>
+                </div>
+              </div>
             </div>
-            <div id="cMetaLine" style="font-size:12.5px; color:var(--text-muted); margin-top:4px;"></div>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="connectIgBotBtn" class="btn btn-gold btn-sm">🤖 Conectar IG (Bot)</button>
-            <button type="button" id="launchBrowserBtn" class="btn btn-outline btn-sm">🌐 Perfil IG</button>
-            <button type="button" id="verifyBrowserBtn" class="btn btn-outline btn-sm">🔍 Verificar Sesión</button>
-            <button type="button" id="scrapeIgBtn" class="btn btn-gold btn-sm">🔍 Recolectar IG</button>
-            <button type="button" id="dailyStatsBtn" class="btn btn-outline btn-sm">📊 Stats Hoy</button>
-            <button type="button" id="openAdvisorBtn" class="btn btn-outline btn-sm">🧠 Asesor &amp; Escaneo</button>
-            <button type="button" id="openSettingsBtn" class="btn btn-outline btn-sm">⚙️ Redes, Perfil &amp; Cobros</button>
-          </div>
-        </div>
 
-        <div class="kpis-row" style="grid-template-columns:repeat(3,minmax(0,1fr));">
-          <div class="kpi-mini"><span>Seguidores</span><strong id="kFollowers" class="tabular">0</strong></div>
-          <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
-          <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
-        </div>
-
-        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding-top:6px; border-top:1px solid var(--border-subtle);">
-          <span style="font-size:11.5px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em;">📣 Pauta &amp; Meta Ads</span>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">📣 Meta Ads Manager</a>
-            <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">🔍 Ver Anuncios Activos (IG/Meta)</a>
-            <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">💼 Meta Business Suite</a>
+            <div class="kpis-row" style="grid-template-columns:repeat(4,minmax(0,1fr));">
+              <div class="kpi-mini">
+                <span>Seguidores</span>
+                <div style="display:flex; align-items:center; flex-wrap:wrap; gap:4px;">
+                  <strong id="kFollowers" class="tabular">0</strong>
+                  <button type="button" id="kFollowersGainPill" class="growth-pill hidden" title="Ver crecimiento diario desde el inicio">+0</button>
+                </div>
+              </div>
+              <div class="kpi-mini"><span>Publicados</span><strong id="kPubs" class="tabular">0</strong></div>
+              <div class="kpi-mini"><span>DMs sin responder</span><strong id="kUnreadDms" class="tabular" style="color:#fde68a;">0</strong></div>
+              <div class="kpi-mini"><span>Ventas por DM</span><strong id="kDmSales" class="tabular" style="color:#6ee7b7;">0</strong></div>
+            </div>
           </div>
-        </div>
-      </div>
 
-      <!-- BLOQUE EXPANDIBLE: ASESOR DE CRECIMIENTO & ESCANEO DE PERFIL -->
-      <section id="advisorBlock" class="glass-card gold-accent hidden" style="padding:18px 20px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <strong style="font-size:14.5px;">🧠 Asesor de Crecimiento &amp; Escaneo de Perfil</strong>
-          <div style="display:flex; gap:8px;">
-            <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Escanear Ahora</button>
-            <button type="button" id="closeAdvisorBlockBtn" class="btn btn-outline btn-sm">Cerrar</button>
-          </div>
-        </div>
-        <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:10px;"></div>
-      </section>
+          <!-- BLOQUE EXPANDIBLE: ASESOR DE CRECIMIENTO & ESCANEO DE PERFIL -->
+          <section id="advisorBlock" class="glass-card gold-accent hidden" style="padding:18px 20px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+              <strong style="font-size:14.5px;">🧠 Asesor de Crecimiento &amp; Constancia</strong>
+              <div style="display:flex; gap:8px;">
+                <button type="button" id="runAccountAuditBtn" class="btn btn-primary btn-sm">🔍 Evaluar Ahora</button>
+                <button type="button" id="closeAdvisorBlockBtn" class="btn btn-outline btn-sm">Cerrar</button>
+              </div>
+            </div>
+            <div id="advisorAuditResult" style="display:flex; flex-direction:column; gap:12px;"></div>
+          </section>
 
-      <!-- GRID UNIFICADO EN LA MISMA PANTALLA -->
-      <div class="admin-workspace-grid">
-        <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
-          <!-- SECTOR A: MENSAJES RECIBIDOS POR CONTESTAR -->
+          <!-- PUBLICACIONES PENDIENTES & PAUTA ACTIVA -->
           <article class="sector-card">
             <div class="sector-head">
-              <h2>💬 Mensajes Recibidos (Bandeja DM)</h2>
-              <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
+              <h2>📦 Publicaciones: Pendientes &amp; Realizadas</h2>
+              <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
             </div>
-            <div id="dmInboxList" class="scroll-box"></div>
-          </article>
-
-          <!-- SECTOR C: COMPOSER + AGENTE DE MARKETING ENTRENADO -->
-          <article class="sector-card" style="border-color:var(--border-gold);">
-            <div class="sector-head">
-              <h2>✍️ Crear Publicación + IA Copy &amp; CTA</h2>
-              <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
-            </div>
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-              <select id="postType">
-                <option value="feed">⊞ Feed</option>
-                <option value="reel">▶ Reel</option>
-                <option value="story">◎ Historia</option>
-              </select>
-              <input type="text" id="postTitle" placeholder="Título / Tema" />
-            </div>
-            <div style="display:flex; gap:8px; align-items:center;">
-              <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1;" />
-              <input type="file" id="composerFileInput" accept="image/*,video/*" class="hidden" />
-              <button type="button" id="pickComposerMediaBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📁 Elegir de PC</button>
-            </div>
-            <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
-            <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
-            <div style="display:flex; gap:8px;">
-              <button type="button" id="savePendingPostBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar en Pendientes</button>
-              <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar &amp; Lanzar Bot</button>
-            </div>
-
-            <hr style="border:0; border-top:1px solid rgba(255,255,255,.07); margin:4px 0;" />
-            <div>
-              <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (IA)</strong>
-              <div style="display:flex; gap:6px;">
-                <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
-                <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
-              </div>
-              <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
-            </div>
+            <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase;">Pendientes para lanzar Bot</strong>
+            <div id="pendingPostsBox" class="scroll-box" style="max-height:190px;"></div>
+            <strong style="font-size:11px; color:var(--gold-light); text-transform:uppercase; margin-top:6px;">Publicadas &amp; Pauta (Meta Ads)</strong>
+            <div id="publishedPostsBox" class="scroll-box" style="max-height:190px;"></div>
           </article>
         </div>
 
-        <!-- SECTOR D: CELULAR IG EN VIVO + PUBLICACIONES PENDIENTES -->
-        <article class="sector-card">
-          <div class="sector-head">
-            <h2>📦 Publicaciones: Pendientes &amp; Realizadas</h2>
-            <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
-          </div>
-
+        <!-- DERECHA SUPERIOR: CELULAR IG EN VIVO -->
+        <div style="display:flex; justify-content:center;">
           <div class="iphone-shell pro-glow" style="width:300px;">
-            <div class="iphone-screen-ig" style="height:540px; min-height:540px;">
+            <div class="iphone-screen-ig" style="height:560px; min-height:560px;">
               <div class="ios-statusbar">
                 <span>9:41</span>
                 <div class="dynamic-island"></div>
@@ -281,7 +249,7 @@
               </div>
               <div class="ig-bio-block">
                 <strong id="adminMockBiz" style="color:#fff;">Marca</strong><br/>
-                <span id="adminMockNiche" style="color:#a8a8a8;"></span>
+                <span id="adminMockNiche" style="color:#b8becb; white-space:pre-line; font-size:10.5px; line-height:1.35; display:block; margin-top:2px;"></span>
               </div>
               <div class="ig-tabs">
                 <button type="button" class="ig-tab active" data-amtab="all">⊞ Feed</button>
@@ -294,14 +262,66 @@
               </div>
             </div>
           </div>
-
-          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase; margin-top:6px;">Pendientes para lanzar Bot</strong>
-          <div id="pendingPostsBox" class="scroll-box" style="max-height:220px;"></div>
-
-          <strong style="font-size:11.5px; color:var(--gold-light); text-transform:uppercase; margin-top:8px;">Publicadas &amp; Pauta (Meta Ads)</strong>
-          <div id="publishedPostsBox" class="scroll-box" style="max-height:220px;"></div>
-        </article>
+        </div>
       </div>
+
+      <!-- BANDEJA DE MENSAJES RECIBIDOS ANCHO COMPLETO -->
+      <article class="sector-card">
+        <div class="sector-head" style="flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+            <h2>💬 Bandeja de Mensajes Recibidos &amp; Conversaciones DM</h2>
+            <div style="display:flex; gap:4px;" id="dmFilterTabs">
+              <button type="button" class="btn btn-gold btn-sm dm-tab-btn" data-dmfilter="all">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="unread">Sin responder</button>
+              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="replied">Respondidos</button>
+              <button type="button" class="btn btn-outline btn-sm dm-tab-btn" data-dmfilter="sales">Ventas 💰</button>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="dmExcludedInput" placeholder="Excluir usuarios de auto-respuesta (ej: amigo1, socio)" style="width:270px; font-size:12px; padding:6px 10px;" />
+            <button type="button" id="saveDmFiltersBtn" class="btn btn-outline btn-sm">🚫 Guardar Filtro</button>
+            <button type="button" id="runDmRoundBtn" class="btn btn-primary btn-sm">🔄 Ronda DM</button>
+          </div>
+        </div>
+        <div id="dmInboxList" class="scroll-box" style="max-height:360px; display:flex; flex-direction:column; gap:8px;"></div>
+      </article>
+
+      <!-- COMPOSER + AGENTE DE MARKETING ENTRENADO -->
+      <article class="sector-card" style="border-color:var(--border-gold);">
+        <div class="sector-head">
+          <h2>✍️ Crear Publicación + IA Copy &amp; CTA</h2>
+          <button type="button" id="auroraGenerateBtn" class="btn btn-gold btn-sm">✦ Autogenerar Copy + CTA</button>
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+          <select id="postType">
+            <option value="feed">⊞ Feed</option>
+            <option value="reel">▶ Reel</option>
+            <option value="story">◎ Historia</option>
+          </select>
+          <input type="text" id="postTitle" placeholder="Título / Tema" />
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1;" />
+          <input type="file" id="composerFileInput" accept="image/*,video/*" class="hidden" />
+          <button type="button" id="pickComposerMediaBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📁 Elegir de PC</button>
+        </div>
+        <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
+        <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
+        <div style="display:flex; gap:8px;">
+          <button type="button" id="savePendingPostBtn" class="btn btn-gold btn-sm" style="flex:1;">💾 Guardar en Pendientes</button>
+          <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar &amp; Lanzar Bot</button>
+        </div>
+
+        <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
+        <div>
+          <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (IA)</strong>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
+            <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
+          </div>
+          <div id="mktAgentAnswer" class="hidden" style="margin-top:8px; padding:10px; border-radius:10px; background:rgba(0,0,0,.35); font-size:12px; white-space:pre-wrap; color:var(--text-soft);"></div>
+        </div>
+      </article>
 
       <!-- CARRUSEL DE CONTENIDO DEL CLIENTE + SELECCIÓN MÚLTIPLE + CONTROL DE REUTILIZACIÓN -->
       <section class="glass-card" style="padding:16px 20px;">
@@ -366,6 +386,36 @@
   </div>
 
   <!-- MODALES -->
+
+  <dialog id="followersGrowthDialog" class="premium-dialog" style="max-width:520px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h3 class="font-serif" style="margin:0;">📈 Crecimiento de Seguidores desde el Inicio</h3>
+      <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('followersGrowthDialog').close()">Cerrar</button>
+    </div>
+    <div id="followersGrowthBody" style="display:flex; flex-direction:column; gap:12px;"></div>
+  </dialog>
+
+  <dialog id="dmThreadDialog" class="premium-dialog" style="max-width:600px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+      <div>
+        <h3 id="dmThreadTitle" class="font-serif" style="margin:0;">💬 Conversación DM</h3>
+        <span id="dmThreadSub" style="font-size:12px; color:var(--text-muted);"></span>
+      </div>
+      <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('dmThreadDialog').close()">Cerrar</button>
+    </div>
+    <div id="dmThreadMessages" style="display:flex; flex-direction:column; gap:8px; max-height:260px; overflow-y:auto; padding:10px; border-radius:12px; background:rgba(0,0,0,0.28); border:1px solid var(--border-subtle); margin-bottom:12px;"></div>
+    <textarea id="dmThreadReplyInput" rows="3" placeholder="Escribí la respuesta o editá el borrador IA..." style="width:100%; margin-bottom:10px;"></textarea>
+    <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="dmThreadQueueBtn" class="btn btn-gold btn-sm">🤖 Encolar para Bot IG</button>
+        <button type="button" id="dmThreadMarkRepliedBtn" class="btn btn-primary btn-sm">✅ Guardar &amp; Marcar Respondido</button>
+      </div>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <input type="number" id="dmSaleAmountInput" placeholder="US$ (opc)" style="width:92px; padding:6px 8px; font-size:12px;" min="0" />
+        <button type="button" id="dmThreadToggleSaleBtn" class="btn btn-outline btn-sm">💰 Marcar Venta</button>
+      </div>
+    </div>
+  </dialog>
 
   <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px;">
     <h2 class="font-serif" style="margin:0 0 12px;">⚙️ Redes Sociales &amp; Contrato del Cliente</h2>
@@ -810,27 +860,40 @@
       $('cSessionBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
       $('cBillingBadge').textContent = `${c.billing?.paymentStatus === 'paid' ? '✅ Al día' : '🟡 Pago pend.'} · Vence ${c.billing?.dueDate || '—'}`;
       $('cBillingBadge').className = c.billing?.paymentStatus === 'paid' ? 'badge badge-success' : 'badge badge-pending';
-      $('cMetaLine').textContent = `@${c.igHandle} · ${c.niche || ''} · Tono: ${c.brandTone || 'Profesional'}`;
+      $('cMetaLine').textContent = `Plan ${c.plan?.name || 'Mensual'} · Tono: ${c.brandTone || 'Profesional'}`;
 
       const incoming = (c.dms || []).filter(d => d.direction === 'received');
-      const unreadCount = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied').length;
-      $('kFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
-      $('kPubs').textContent = c.metrics?.postsPublished || 0;
+      const unreadCount = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'filtered_manual').length;
+      const published = (c.posts || []).filter(p => p.status === 'published');
+      const followersNow = Number(c.metrics?.followers || 0);
+      const followersStart = Number(c.metrics?.followersStart || 0);
+      const followersGain = followersStart > 0 ? (followersNow - followersStart) : 0;
+
+      $('kFollowers').textContent = followersNow.toLocaleString('es-AR');
+      const gainPill = $('kFollowersGainPill');
+      if (gainPill) {
+        if (followersNow > 0 || (c.statsHistory || []).length > 0) {
+          gainPill.classList.remove('hidden');
+          gainPill.textContent = followersGain >= 0 ? `+${followersGain.toLocaleString('es-AR')}` : followersGain.toLocaleString('es-AR');
+          gainPill.style.color = followersGain >= 0 ? '#6ee7b7' : '#fda4af';
+        } else {
+          gainPill.classList.add('hidden');
+        }
+      }
+      $('kPubs').textContent = published.length;
       $('kUnreadDms').textContent = unreadCount;
 
-      $('dmInboxList').innerHTML = incoming.length ? incoming.map(d => `
-        <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:6px;">
-          <div style="display:flex; justify-content:space-between; font-size:12px;">
-            <strong>@${d.username}</strong>
-            <span class="badge ${d.status === 'replied' || d.status === 'auto_replied' ? 'badge-success' : 'badge-pending'}">${d.status}</span>
-          </div>
-          <div style="font-size:12.5px; color:var(--text-soft);">"${d.message}"</div>
-          <textarea id="dmReply_${d.id}" rows="2" style="font-size:12px;" placeholder="Respuesta...">${d.aiSuggestedReply || d.replyText || ''}</textarea>
-          <div style="display:flex; gap:6px;">
-            <button type="button" class="btn btn-gold btn-sm" onclick="queueDmReply('${d.id}')">✅ Encolar Ronda</button>
-            <button type="button" class="btn btn-outline btn-sm" onclick="sendDmNow('${d.username}', '${d.id}')">📨 Enviar</button>
-          </div>
-        </div>`).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Sin mensajes recibidos.</div>';
+      const dmSalesCount = Number(c.metrics?.dmSalesCount || (c.dms || []).filter(d => d.saleGenerated).length || 0);
+      const dmSalesRev = Number(c.metrics?.dmSalesRevenueUSD || 0);
+      if ($('kDmSales')) {
+        $('kDmSales').textContent = dmSalesRev > 0 ? `${dmSalesCount} (US$${dmSalesRev})` : `${dmSalesCount}`;
+      }
+
+      if ($('dmExcludedInput') && document.activeElement !== $('dmExcludedInput')) {
+        $('dmExcludedInput').value = (c.dmExcludedUsers || []).join(', ');
+      }
+
+      renderDmInbox(c);
 
       const uploads = c.uploads || [];
       const validIds = new Set(uploads.map(u => u.id));
@@ -867,11 +930,10 @@
         $('metaAdLibraryLink').href = `https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR&q=${adQ}`;
       }
 
-      // Celular IG en vivo dentro de Publicaciones: Pendientes & Realizadas
+      // Celular IG en vivo en parte superior derecha
       renderAdminMockup();
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled');
-      const published = (c.posts || []).filter(p => p.status === 'published');
       $('postsCounterBadge').textContent = `${pending.length} pend.`;
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => `
@@ -900,6 +962,168 @@
       }
     }
 
+    let activeDmFilter = 'all';
+    let activeDmThreadId = null;
+
+    function renderDmInbox(c) {
+      if (!c) return;
+      const incoming = (c.dms || []).filter(d => d.direction === 'received');
+      let list = incoming;
+      if (activeDmFilter === 'unread') {
+        list = incoming.filter(d => d.status !== 'replied' && d.status !== 'auto_replied');
+      } else if (activeDmFilter === 'replied') {
+        list = incoming.filter(d => d.status === 'replied' || d.status === 'auto_replied');
+      } else if (activeDmFilter === 'sales') {
+        list = incoming.filter(d => d.saleGenerated);
+      }
+
+      $('dmInboxList').innerHTML = list.length ? list.map(d => {
+        const isReplied = d.status === 'replied' || d.status === 'auto_replied';
+        const isFiltered = d.status === 'filtered_manual' || d.excluded;
+        const badgeCls = d.saleGenerated ? 'badge-gold' : isReplied ? 'badge-success' : isFiltered ? 'badge-outline' : 'badge-pending';
+        const statusLabel = d.saleGenerated ? `💰 Venta${d.saleAmountUSD ? ` US$${d.saleAmountUSD}` : ''}` : isReplied ? '✅ Respondido' : isFiltered ? '🚫 Excluido' : d.status === 'queued_reply' ? '⏳ En cola' : '📩 Sin leer';
+        const when = d.timestamp ? new Date(d.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        return `
+          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')">
+            <div style="min-width:130px;">
+              <strong style="font-size:13px;">@${d.username}</strong>
+              <div style="font-size:11px; color:var(--text-muted);">${when}</div>
+            </div>
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:13px; color:var(--text-main); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${d.message}</div>
+              ${d.replyText ? `<div style="font-size:11.5px; color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">↳ Tú: ${d.replyText}</div>` : ''}
+            </div>
+            <span class="badge ${badgeCls}" style="white-space:nowrap;">${statusLabel}</span>
+            <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')">💬 Abrir</button>
+          </div>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px; padding:10px;">Sin mensajes en esta vista.</div>';
+    }
+
+    document.querySelectorAll('.dm-tab-btn').forEach(btn => {
+      btn.onclick = () => {
+        activeDmFilter = btn.dataset.dmfilter || 'all';
+        document.querySelectorAll('.dm-tab-btn').forEach(b => {
+          b.className = b === btn ? 'btn btn-gold btn-sm dm-tab-btn' : 'btn btn-outline btn-sm dm-tab-btn';
+        });
+        renderDmInbox(currentClient());
+      };
+    });
+
+    window.openDmThreadPopup = function(dmId) {
+      const c = currentClient();
+      if (!c) return;
+      const dm = (c.dms || []).find(d => d.id === dmId);
+      if (!dm) return;
+      activeDmThreadId = dmId;
+      const uname = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      const thread = (c.dms || [])
+        .filter(d => String(d.username || '').toLowerCase().replace(/^@/, '') === uname)
+        .slice()
+        .sort((a, b) => new Date(a.timestamp || 0) - new Date(b.timestamp || 0));
+
+      $('dmThreadTitle').textContent = `💬 Chat con @${dm.username}`;
+      $('dmThreadSub').textContent = dm.saleGenerated ? `💰 Marcado como Venta Generada${dm.saleAmountUSD ? ` (US$${dm.saleAmountUSD})` : ''}` : `Estado: ${dm.status}`;
+      $('dmThreadMessages').innerHTML = thread.length ? thread.map(m => {
+        const dirCls = m.direction === 'sent' ? 'sent' : 'received';
+        const timeStr = m.timestamp ? new Date(m.timestamp).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : '';
+        return `<div class="dm-thread-bubble ${dirCls}"><div>${m.message}</div><div style="font-size:10px; opacity:.65; margin-top:4px; text-align:right;">${m.direction === 'sent' ? 'Tú' : '@' + m.username} · ${timeStr}</div></div>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin mensajes en el hilo.</div>';
+
+      $('dmThreadReplyInput').value = dm.aiSuggestedReply || dm.replyText || '';
+      $('dmSaleAmountInput').value = dm.saleAmountUSD || '';
+      $('dmThreadToggleSaleBtn').textContent = dm.saleGenerated ? '💰 Quitar Venta' : '💰 Marcar Venta';
+      $('dmThreadToggleSaleBtn').className = dm.saleGenerated ? 'btn btn-gold btn-sm' : 'btn btn-outline btn-sm';
+      $('dmThreadDialog').showModal();
+    };
+
+    $('dmThreadQueueBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c || !activeDmThreadId) return;
+      const reply = $('dmThreadReplyInput').value.trim();
+      if (!reply) return showToast('Escribí una respuesta primero.');
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${activeDmThreadId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ aiSuggestedReply: reply, status: 'queued_reply' })
+      });
+      if (res.success) {
+        showToast('Respuesta encolada para enviar en la Ronda DM');
+        $('dmThreadDialog').close();
+        await loadOverview(true);
+      }
+    };
+
+    $('dmThreadMarkRepliedBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c || !activeDmThreadId) return;
+      const reply = $('dmThreadReplyInput').value.trim();
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${activeDmThreadId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ replyText: reply, aiSuggestedReply: reply, status: 'replied' })
+      });
+      if (res.success) {
+        showToast('✅ Mensaje guardado y marcado como respondido');
+        $('dmThreadDialog').close();
+        await loadOverview(true);
+      }
+    };
+
+    $('dmThreadToggleSaleBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c || !activeDmThreadId) return;
+      const dm = (c.dms || []).find(d => d.id === activeDmThreadId);
+      const nextSale = !(dm && dm.saleGenerated);
+      const amount = Number($('dmSaleAmountInput').value || 0);
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${activeDmThreadId}`, {
+        method: 'PUT',
+        body: JSON.stringify({ saleGenerated: nextSale, saleAmountUSD: amount })
+      });
+      if (res.success) {
+        showToast(nextSale ? '💰 Venta por DM registrada en estadísticas' : 'Marca de venta removida');
+        await loadOverview(true);
+        openDmThreadPopup(activeDmThreadId);
+      }
+    };
+
+    $('saveDmFiltersBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      const raw = $('dmExcludedInput').value;
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dm-filters`, {
+        method: 'PUT',
+        body: JSON.stringify({ excludedUsers: raw })
+      });
+      if (res.success) {
+        showToast(`🚫 Filtro guardado (${(res.dmExcludedUsers || []).length} usuarios excluidos)`);
+        await loadOverview(true);
+      }
+    };
+
+    $('kFollowersGainPill').onclick = () => {
+      const c = currentClient();
+      if (!c) return;
+      const now = Number(c.metrics?.followers || 0);
+      const start = Number(c.metrics?.followersStart || now || 0);
+      const gain = start > 0 ? (now - start) : 0;
+      const goal = Math.max(start + 100, Math.round(start * 1.15));
+      const pct = goal > start ? Math.min(100, Math.max(0, Math.round(((now - start) / (goal - start)) * 100))) : 0;
+      const hist = (c.statsHistory || []).slice(0, 14);
+      $('followersGrowthBody').innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
+          <div class="kpi-mini"><span>Al iniciar</span><strong>${start.toLocaleString('es-AR')}</strong></div>
+          <div class="kpi-mini"><span>Actuales</span><strong>${now.toLocaleString('es-AR')}</strong></div>
+          <div class="kpi-mini"><span>Crecimiento</span><strong style="color:${gain >= 0 ? '#6ee7b7' : '#fda4af'};">${gain >= 0 ? '+' : ''}${gain.toLocaleString('es-AR')}</strong></div>
+        </div>
+        <div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Progreso hacia meta inicial (+15%)</span><b>${pct}%</b></div>
+          <div class="growth-bar-track"><div class="growth-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+        <div style="max-height:200px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+          <strong style="font-size:12px; color:var(--gold-light);">Registro Diario</strong>
+          ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.03);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
+        </div>`;
+      $('followersGrowthDialog').showModal();
+    };
+
     window.togglePostAdStatus = async function(postId, isAdActive) {
       const c = currentClient();
       if (!c) return;
@@ -921,8 +1145,8 @@
       if (!c) return;
       $('adminMockHandle').textContent = `@${c.igHandle}`;
       $('adminMockBiz').textContent = c.businessName;
-      $('adminMockNiche').textContent = c.niche || '';
-      $('adminMockPostsCount').textContent = c.metrics?.postsPublished || (c.posts || []).length;
+      $('adminMockNiche').textContent = c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
+      $('adminMockPostsCount').textContent = (c.posts || []).filter(p => p.status === 'published').length;
       $('adminMockFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
       let posts = c.posts || [];
       if (adminMockTab !== 'all') posts = posts.filter(p => p.type === adminMockTab);
@@ -1272,13 +1496,69 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
+    $('actionsMenuBtn').onclick = (e) => {
+      e.stopPropagation();
+      $('actionsMenuPanel').classList.toggle('hidden');
+    };
+    document.addEventListener('click', (e) => {
+      const panel = $('actionsMenuPanel');
+      if (panel && !panel.classList.contains('hidden') && !e.target.closest('.action-menu-wrap')) {
+        panel.classList.add('hidden');
+      }
+    });
+
     function renderAdvisorBlockContent(c) {
       const a = c?.growthAudit;
-      $('advisorAuditResult').innerHTML = a
-        ? `<div><b>Score:</b> ${a.score}/100 · ${a.needsNameChange ? '⚠️ Optimizar Nombre' : '✅ Nombre sólido'}</div>
-           <div><b>Sugerencias Nombre:</b> ${(a.nameRecommendations || []).join(' / ')}</div>
-           <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12.5px; margin:0;">${a.recommendedBio}</pre>`
-        : '<div style="color:var(--text-muted);">Presioná "🔍 Escanear Ahora" para analizar el perfil y ver recomendaciones.</div>';
+      const today = new Date().toISOString().slice(0, 10);
+      const publishedPosts = (c.posts || []).filter(p => p.status === 'published');
+      const publishedToday = publishedPosts.filter(p => String(p.publishedAt || '').startsWith(today)).length;
+      const weekAgoMs = Date.now() - 7 * 86400_000;
+      const published7d = publishedPosts.filter(p => new Date(p.publishedAt || 0).getTime() >= weekAgoMs).length;
+      const unreadDms = (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'filtered_manual').length;
+      const sentToday = (c.dms || []).filter(d => d.direction === 'sent' && String(d.timestamp || '').startsWith(today)).length;
+      const dmSales = Number(c.metrics?.dmSalesCount || (c.dms || []).filter(d => d.saleGenerated).length || 0);
+      const followersNow = Number(c.metrics?.followers || 0);
+      const followersStart = Number(c.metrics?.followersStart || followersNow || 0);
+      const followersGain = followersStart > 0 ? (followersNow - followersStart) : 0;
+
+      const bars = a?.dailyProgress || [
+        { label: 'Publicaciones Hoy', current: publishedToday, target: 1, unit: 'post' },
+        { label: 'Constancia Semanal (7d)', current: published7d, target: 5, unit: 'posts' },
+        { label: 'DMs Respondidos Hoy', current: sentToday, target: Math.max(1, sentToday + unreadDms), unit: 'DMs' },
+        { label: 'Ventas por DM (Mes)', current: dmSales, target: 10, unit: 'ventas' }
+      ];
+
+      const barsHtml = bars.map(b => {
+        const pct = Math.min(100, Math.round(((b.current || 0) / Math.max(1, b.target || 1)) * 100));
+        return `
+          <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+            <div style="display:flex; justify-content:space-between; font-size:12px;">
+              <span>${b.label}</span>
+              <strong class="tabular">${b.current}/${b.target} ${b.unit} (${pct}%)</strong>
+            </div>
+            <div class="growth-bar-track"><div class="growth-bar-fill ${pct < 50 ? 'gold' : ''}" style="width:${pct}%"></div></div>
+          </div>`;
+      }).join('');
+
+      const auditHtml = a ? `
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <span class="badge badge-gold">Score Perfil: ${a.score}/100</span>
+          <span class="badge ${a.consistencyPct >= 70 ? 'badge-success' : 'badge-pending'}">Constancia: ${a.consistencyPct ?? 0}%</span>
+          <span class="badge badge-success">Crecimiento real: ${followersGain >= 0 ? '+' : ''}${followersGain} seg.</span>
+          <span class="badge ${a.needsNameChange ? 'badge-pending' : 'badge-success'}">${a.needsNameChange ? '⚠️ Optimizar Nombre' : '✅ Nombre sólido'}</span>
+        </div>
+        <div style="font-size:12.5px;"><b>Sugerencias de Nombre:</b> ${(a.nameRecommendations || []).join(' / ')}</div>
+        <div>
+          <strong style="font-size:12px; color:var(--gold-light); display:block; margin-bottom:4px;">📱 Bio Recomendada (visible en el celular):</strong>
+          <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12px; margin:0; border:1px solid var(--border-subtle);">${a.recommendedBio}</pre>
+        </div>
+        ${(a.bottlenecks || []).length ? `<div><strong style="font-size:12px; color:#fda4af;">⚠️ Mejoras prioritarias detectadas:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.bottlenecks.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+        ${(a.growthRoadmap || []).length ? `<div><strong style="font-size:12px; color:#6ee7b7;">🚀 Plan de Acción:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.growthRoadmap.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+      ` : '<div style="color:var(--text-muted); font-size:12.5px;">Presioná "🔍 Evaluar Ahora" para escanear el perfil en vivo y generar la Bio recomendada y sugerencias de mejora.</div>';
+
+      $('advisorAuditResult').innerHTML = `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px;">${barsHtml}</div>
+        ${auditHtml}`;
     }
 
     $('openAdvisorBtn').onclick = () => {
@@ -1303,9 +1583,11 @@
         if (res.success) {
           await pushBridgeToCloud();
           c.growthAudit = res.audit;
+          if (res.audit?.recommendedBio) c.recommendedBio = res.audit.recommendedBio;
           renderAdvisorBlockContent(c);
+          renderAdminMockup();
           $('advisorBlock').classList.remove('hidden');
-          showToast('Escaneo completado');
+          showToast('Evaluación completada · Bio actualizada en el celular');
           loadOverview(true);
         }
       } catch (err) { showToast(explainFetchError(err)); }
