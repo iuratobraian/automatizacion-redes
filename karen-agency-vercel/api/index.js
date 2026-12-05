@@ -590,7 +590,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode, targetFormat } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
   let finalUrl = url || '';
   let provider = 'external';
   if (base64Data) {
@@ -603,6 +603,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
 
   const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
   const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
+  const cleanReqDate = requestedPublishDate ? String(requestedPublishDate).slice(0, 40) : null;
   const uploadItem = {
     id: generateId('up'),
     filename: filename || 'material_cliente.jpg',
@@ -611,24 +612,114 @@ app.post('/api/agency/client/upload', async (req, res) => {
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
     targetFormat: validFormat,
     processingMode: mode,
+    groupId: groupId ? String(groupId).slice(0, 64) : null,
+    groupName: groupName ? String(groupName).slice(0, 80) : null,
+    isUrgent: Boolean(isUrgent),
+    requestedPublishDate: cleanReqDate,
     notes: String(notes || '').slice(0, 500),
     status: 'pending',
     uploadedAt: new Date().toISOString()
   };
 
   client.uploads.unshift(uploadItem);
+
+  let autoDraftPost = null;
+  if (mode === 'as_is' && validFormat !== 'logo_business') {
+    if (groupId) {
+      const existingGroupPost = (client.posts || []).find(p => p.groupId === groupId && p.status === 'pending_approval');
+      if (existingGroupPost) {
+        existingGroupPost.mediaUrls = Array.isArray(existingGroupPost.mediaUrls) ? existingGroupPost.mediaUrls : [existingGroupPost.mediaUrl].filter(Boolean);
+        existingGroupPost.mediaUrls.push(finalUrl);
+        autoDraftPost = existingGroupPost;
+      }
+    }
+    if (!autoDraftPost) {
+      const cleanTopic = (notes || uploadItem.filename.replace(/\.[^.]+$/, '')).slice(0, 80);
+      autoDraftPost = {
+        id: generateId('post'),
+        type: validFormat,
+        title: cleanTopic || 'Nuevo contenido',
+        caption: notes ? `${notes}\n\n✨ ${client.businessName}` : `✨ Novedad en ${client.businessName}. Escribinos por DM para más info.`,
+        cta: 'Escribinos por DM para reservar o consultar.',
+        mediaUrl: finalUrl,
+        mediaUrls: [finalUrl],
+        sourceUploadId: uploadItem.id,
+        groupId: uploadItem.groupId,
+        groupName: uploadItem.groupName,
+        isUrgent: Boolean(isUrgent),
+        requestedPublishDate: cleanReqDate,
+        scheduledAt: cleanReqDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+        autoPublish: true,
+        status: 'pending_approval',
+        createdByAgent: 'Aurora OS + Karen AI',
+        likes: 0,
+        comments: 0
+      };
+      client.posts = Array.isArray(client.posts) ? client.posts : [];
+      client.posts.unshift(autoDraftPost);
+    }
+  }
+
   db.notifications.unshift({
     id: generateId('notif'),
     clientId: client.id,
     clientName: client.businessName,
     type: 'new_upload',
-    message: `${client.businessName} (@${client.igHandle}) subió "${uploadItem.filename}" (${mode === 'edit' ? 'Para Editar' : 'Subir Tal Cual'}) en Cloudinary.`,
+    message: `${client.businessName} (@${client.igHandle}) subió "${uploadItem.filename}" (${mode === 'edit' ? 'Para Editar' : 'Listo p/ Aprobar'}${isUrgent ? ' ⚡ URGENTE' : ''}) en Cloudinary.`,
     read: false,
     createdAt: new Date().toISOString()
   });
 
   await saveDB(db);
-  res.json({ success: true, upload: uploadItem });
+  res.json({ success: true, upload: uploadItem, autoDraftPost });
+});
+
+app.post('/api/agency/client/uploads/group', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const { uploadIds, groupName, isUrgent, requestedPublishDate, notes } = req.body || {};
+  const ids = Array.isArray(uploadIds) ? uploadIds.filter(Boolean) : [];
+  if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 imágenes para agrupar.' });
+
+  const matched = (client.uploads || []).filter(u => ids.includes(u.id));
+  if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
+
+  const gid = generateId('grp');
+  const cleanName = String(groupName || `Carrusel ${matched.length} fotos`).slice(0, 80);
+  const cleanDate = requestedPublishDate ? String(requestedPublishDate).slice(0, 40) : null;
+  for (const u of matched) {
+    u.groupId = gid;
+    u.groupName = cleanName;
+    if (isUrgent !== undefined) u.isUrgent = Boolean(isUrgent);
+    if (cleanDate) u.requestedPublishDate = cleanDate;
+  }
+
+  const post = {
+    id: generateId('post'),
+    type: 'feed',
+    title: cleanName,
+    caption: notes || `${cleanName}\n\n✨ ${client.businessName}`,
+    cta: 'Deslizá para ver más y escribinos por DM.',
+    mediaUrl: matched[0].url,
+    mediaUrls: matched.map(u => u.url),
+    groupId: gid,
+    groupName: cleanName,
+    isUrgent: Boolean(isUrgent),
+    requestedPublishDate: cleanDate,
+    scheduledAt: cleanDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+    autoPublish: true,
+    status: 'pending_approval',
+    createdByAgent: 'Aurora OS + Karen AI',
+    likes: 0,
+    comments: 0
+  };
+  client.posts = Array.isArray(client.posts) ? client.posts : [];
+  client.posts.unshift(post);
+  await saveDB(db);
+  res.json({ success: true, groupId: gid, post, client: sanitizeClientForPublic(client) });
 });
 
 app.get('/api/agency/extras', (req, res) => {
@@ -840,6 +931,7 @@ app.get('/api/agency/admin/overview', async (req, res) => {
     }),
     notifications: db.notifications,
     unreadCount: db.notifications.filter(n => !n.read).length,
+    settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
     walletSummary: {
       totalCollectedUSD,
       pendingCollectionUSD,
@@ -1156,21 +1248,46 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
   res.json({ success: true, upload: up });
 });
 
+app.get('/api/agency/admin/settings', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' } });
+});
+
+app.put('/api/agency/admin/settings', async (req, res) => {
+  const db = await readDB();
+  const cur = db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' };
+  const stagger = Number(req.body?.botStaggerMinutes);
+  db.settings = {
+    ...cur,
+    botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
+    fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm'].includes(req.body?.fontPreset)
+      ? req.body.fontPreset
+      : (cur.fontPreset || 'classic')
+  };
+  await saveDB(db);
+  res.json({ success: true, settings: db.settings });
+});
+
 app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { type, title, caption, mediaUrl, scheduledAt, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
+  const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
   const now = new Date().toISOString();
+  const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
+  const primaryMedia = urlsArr[0] || mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg';
   const post = {
     id: generateId('post'),
     type: ['feed', 'story', 'reel'].includes(type) ? type : 'feed',
     title: title || 'Publicación',
     caption: caption || '',
-    mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
+    cta: cta ? String(cta).slice(0, 200) : '',
+    mediaUrl: primaryMedia,
+    mediaUrls: urlsArr.length > 0 ? urlsArr : [primaryMedia],
     sourceUploadId: sourceUploadId || null,
     scheduledAt: scheduledAt || now,
+    autoPublish: Boolean(autoPublish),
     publishedAt: publishNow ? now : null,
     status: publishNow ? 'published' : (reqStatus || 'pending_publish'),
     likes: 0,
@@ -1218,14 +1335,33 @@ app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   const post = (client.posts || []).find(p => p.id === req.params.postId);
   if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
-  const { scheduledAt, autoPublish, title, caption, storyText, storyQuestion, storyMusic } = req.body || {};
+  const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic } = req.body || {};
   if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
   if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
   if (title !== undefined) post.title = String(title).slice(0, 120);
   if (caption !== undefined) post.caption = String(caption);
+  if (cta !== undefined) post.cta = String(cta).slice(0, 200);
+  if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published'].includes(status)) post.status = status;
+  if (Array.isArray(mediaUrls) && mediaUrls.length > 0) {
+    post.mediaUrls = mediaUrls.filter(Boolean);
+    if (post.mediaUrls[0]) post.mediaUrl = post.mediaUrls[0];
+  }
   if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
   if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
   if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/posts/:postId/approve', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+  post.status = 'scheduled';
+  post.autoPublish = true;
+  post.approvedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, post, client: sanitizeClientForPublic(client) });
 });

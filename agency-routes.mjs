@@ -331,7 +331,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.token === token);
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-      const { filename, base64Data, url, type, notes, processingMode, targetFormat } = req.body || {};
+      const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
       let finalUrl = url || '';
       let finalName = filename || 'material_cliente.jpg';
       let provider = 'external';
@@ -356,6 +356,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
       const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
+      const cleanReqDate = requestedPublishDate ? String(requestedPublishDate).slice(0, 40) : null;
       const uploadItem = {
         id: `up_${Date.now().toString(36)}`,
         filename: finalName,
@@ -364,30 +365,144 @@ export function mountAgencyRoutes(app, orchestrator) {
         type: type || (finalName.match(/\.(mp4|mov|webm)$/i) ? 'video' : 'image'),
         targetFormat: validFormat,
         processingMode: mode,
+        groupId: groupId ? String(groupId).slice(0, 64) : null,
+        groupName: groupName ? String(groupName).slice(0, 80) : null,
+        isUrgent: Boolean(isUrgent),
+        requestedPublishDate: cleanReqDate,
         notes: String(notes || '').slice(0, 500),
         status: 'pending',
         uploadedAt: new Date().toISOString()
       };
 
       client.uploads.unshift(uploadItem);
-      const modeLabel = mode === 'edit' ? 'Para Editar' : 'Subir Tal Cual';
+
+      // Si el cliente lo subió "Listo para publicar" (as_is), el agente IA/Aurora redacta copy y lo deja en Lista de Espera de Aprobación
+      let autoDraftPost = null;
+      if (mode === 'as_is' && validFormat !== 'logo_business') {
+        const aiCopy = await generateCopyAndCtaWithAI({
+          client,
+          topic: notes || finalName.replace(/\.[^.]+$/, ''),
+          format: validFormat,
+          brief: notes || '',
+          imageUrl: finalUrl
+        }).catch(() => null);
+
+        if (groupId) {
+          const existingGroupPost = (client.posts || []).find(p => p.groupId === groupId && p.status === 'pending_approval');
+          if (existingGroupPost) {
+            existingGroupPost.mediaUrls = Array.isArray(existingGroupPost.mediaUrls) ? existingGroupPost.mediaUrls : [existingGroupPost.mediaUrl].filter(Boolean);
+            existingGroupPost.mediaUrls.push(finalUrl);
+            autoDraftPost = existingGroupPost;
+          }
+        }
+        if (!autoDraftPost) {
+          autoDraftPost = {
+            id: `post_${Date.now().toString(36)}`,
+            type: validFormat,
+            title: (aiCopy?.title || notes || finalName.replace(/\.[^.]+$/, '')).slice(0, 80),
+            caption: aiCopy?.caption || `${notes || 'Nuevo contenido de ' + client.businessName}`,
+            cta: aiCopy?.cta || '',
+            mediaUrl: finalUrl,
+            mediaUrls: [finalUrl],
+            sourceUploadId: uploadItem.id,
+            groupId: uploadItem.groupId,
+            groupName: uploadItem.groupName,
+            isUrgent: Boolean(isUrgent),
+            requestedPublishDate: cleanReqDate,
+            scheduledAt: cleanReqDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+            autoPublish: true,
+            status: 'pending_approval',
+            createdByAgent: 'Aurora OS + Karen AI',
+            likes: 0,
+            comments: 0
+          };
+          client.posts = Array.isArray(client.posts) ? client.posts : [];
+          client.posts.unshift(autoDraftPost);
+        }
+      }
+
+      const modeLabel = mode === 'edit' ? 'Para Editar' : 'Listo p/ Aprobar';
+      const urgentTag = isUrgent ? ' ⚡ URGENTE' : '';
       addAdminNotification(db, {
         clientId: client.id,
         clientName: client.businessName,
         type: 'new_upload',
-        message: `${client.businessName} (@${client.igHandle}) subió "${finalName}" (${modeLabel}) en Cloudinary.`
+        message: `${client.businessName} (@${client.igHandle}) subió "${finalName}" (${modeLabel}${urgentTag}).`
       });
 
       saveAgencyDB(db);
-      res.json({ success: true, upload: uploadItem });
+      res.json({ success: true, upload: uploadItem, autoDraftPost });
     } catch (err) {
       console.error('[AGENCY] Error en upload cliente:', err);
       res.status(500).json({ success: false, error: err.message });
     }
   });
 
+  app.post('/api/agency/client/uploads/group', async (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const { uploadIds, groupName, isUrgent, requestedPublishDate, notes } = req.body || {};
+    const ids = Array.isArray(uploadIds) ? uploadIds.filter(Boolean) : [];
+    if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 imágenes para agrupar.' });
+
+    const matched = (client.uploads || []).filter(u => ids.includes(u.id));
+    if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
+
+    const gid = `grp_${Date.now().toString(36)}`;
+    const cleanName = String(groupName || `Carrusel ${matched.length} fotos`).slice(0, 80);
+    const cleanDate = requestedPublishDate ? String(requestedPublishDate).slice(0, 40) : null;
+    for (const u of matched) {
+      u.groupId = gid;
+      u.groupName = cleanName;
+      if (isUrgent !== undefined) u.isUrgent = Boolean(isUrgent);
+      if (cleanDate) u.requestedPublishDate = cleanDate;
+    }
+
+    const aiCopy = await generateCopyAndCtaWithAI({
+      client,
+      topic: notes || cleanName,
+      format: 'feed',
+      brief: notes || '',
+      imageUrl: matched[0].url
+    }).catch(() => null);
+
+    const post = {
+      id: `post_${Date.now().toString(36)}`,
+      type: 'feed',
+      title: (aiCopy?.title || cleanName).slice(0, 80),
+      caption: aiCopy?.caption || notes || cleanName,
+      cta: aiCopy?.cta || '',
+      mediaUrl: matched[0].url,
+      mediaUrls: matched.map(u => u.url),
+      groupId: gid,
+      groupName: cleanName,
+      isUrgent: Boolean(isUrgent),
+      requestedPublishDate: cleanDate,
+      scheduledAt: cleanDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+      autoPublish: true,
+      status: 'pending_approval',
+      createdByAgent: 'Aurora OS + Karen AI',
+      likes: 0,
+      comments: 0
+    };
+    client.posts = Array.isArray(client.posts) ? client.posts : [];
+    client.posts.unshift(post);
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'new_upload',
+      message: `${client.businessName} agrupó ${matched.length} imágenes en "${cleanName}"${isUrgent ? ' ⚡ URGENTE' : ''}.`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, groupId: gid, post, client: sanitizeClientForPublic(client) });
+  });
+
   // ── 2B. SERVIDOR DE VIDEOS / MEDIA SIN PÉRDIDA DE CALIDAD ──────────────
-  app.post('/api/agency/media/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), (req, res) => {
+  app.post('/api/agency/media/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
     try {
       const token = getClientTokenFromReq(req);
       const db = readAgencyDB();
@@ -397,6 +512,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       const rawName = decodeURIComponent(String(req.headers['x-filename'] || req.query.filename || `video_${Date.now()}.mp4`));
       const mode = req.headers['x-processing-mode'] === 'as_is' ? 'as_is' : 'edit';
       const notes = decodeURIComponent(String(req.headers['x-notes'] || '')).slice(0, 500);
+      const targetFormatRaw = String(req.headers['x-target-format'] || 'feed');
+      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormatRaw) ? targetFormatRaw : 'feed';
+      const groupId = req.headers['x-group-id'] ? String(req.headers['x-group-id']).slice(0, 64) : null;
+      const groupName = req.headers['x-group-name'] ? decodeURIComponent(String(req.headers['x-group-name'])).slice(0, 80) : null;
+      const isUrgent = req.headers['x-urgent'] === '1' || req.headers['x-urgent'] === 'true';
+      const requestedPublishDate = req.headers['x-requested-date'] ? decodeURIComponent(String(req.headers['x-requested-date'])).slice(0, 40) : null;
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
 
       if (!buffer.length) {
@@ -411,7 +532,12 @@ export function mountAgencyRoutes(app, orchestrator) {
         url: saved.url,
         provider: 'local-lossless',
         type: isVideo ? 'video' : 'image',
+        targetFormat: validFormat,
         processingMode: mode,
+        groupId,
+        groupName,
+        isUrgent,
+        requestedPublishDate,
         notes,
         sizeBytes: saved.sizeBytes,
         status: 'pending',
@@ -422,14 +548,59 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
 
       client.uploads.unshift(uploadItem);
+
+      let autoDraftPost = null;
+      if (mode === 'as_is' && validFormat !== 'logo_business') {
+        const aiCopy = await generateCopyAndCtaWithAI({
+          client,
+          topic: notes || rawName.replace(/\.[^.]+$/, ''),
+          format: validFormat,
+          brief: notes || '',
+          imageUrl: saved.url
+        }).catch(() => null);
+
+        if (groupId) {
+          const existingGroupPost = (client.posts || []).find(p => p.groupId === groupId && p.status === 'pending_approval');
+          if (existingGroupPost) {
+            existingGroupPost.mediaUrls = Array.isArray(existingGroupPost.mediaUrls) ? existingGroupPost.mediaUrls : [existingGroupPost.mediaUrl].filter(Boolean);
+            existingGroupPost.mediaUrls.push(saved.url);
+            autoDraftPost = existingGroupPost;
+          }
+        }
+        if (!autoDraftPost) {
+          autoDraftPost = {
+            id: `post_${Date.now().toString(36)}`,
+            type: validFormat,
+            title: (aiCopy?.title || notes || rawName.replace(/\.[^.]+$/, '')).slice(0, 80),
+            caption: aiCopy?.caption || notes || `Nuevo contenido de ${client.businessName}`,
+            cta: aiCopy?.cta || '',
+            mediaUrl: saved.url,
+            mediaUrls: [saved.url],
+            sourceUploadId: uploadItem.id,
+            groupId,
+            groupName,
+            isUrgent,
+            requestedPublishDate,
+            scheduledAt: requestedPublishDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
+            autoPublish: true,
+            status: 'pending_approval',
+            createdByAgent: 'Aurora OS + Karen AI',
+            likes: 0,
+            comments: 0
+          };
+          client.posts = Array.isArray(client.posts) ? client.posts : [];
+          client.posts.unshift(autoDraftPost);
+        }
+      }
+
       addAdminNotification(db, {
         clientId: client.id,
         clientName: client.businessName,
         type: 'new_upload',
-        message: `${client.businessName} subió ${isVideo ? 'video HD' : 'imagen'} sin pérdida: "${saved.filename}" (${(saved.sizeBytes / (1024 * 1024)).toFixed(1)} MB).`
+        message: `${client.businessName} subió ${isVideo ? 'video HD' : 'imagen'} sin pérdida: "${saved.filename}" (${(saved.sizeBytes / (1024 * 1024)).toFixed(1)} MB)${isUrgent ? ' ⚡ URGENTE' : ''}.`
       });
       saveAgencyDB(db);
-      res.json({ success: true, upload: uploadItem });
+      res.json({ success: true, upload: uploadItem, autoDraftPost });
     } catch (err) {
       console.error('[AGENCY] Error en upload-raw:', err);
       res.status(500).json({ success: false, error: err.message });
@@ -833,8 +1004,29 @@ export function mountAgencyRoutes(app, orchestrator) {
       supportTickets: db.supportTickets || [],
       demoLeads: db.demoLeads || [],
       bots,
+      settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
       auroraAvailable: fs.existsSync(AURORA_ROOT)
     });
+  });
+
+  app.get('/api/agency/admin/settings', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' } });
+  });
+
+  app.put('/api/agency/admin/settings', (req, res) => {
+    const db = readAgencyDB();
+    const cur = db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' };
+    const stagger = Number(req.body?.botStaggerMinutes);
+    db.settings = {
+      ...cur,
+      botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
+      fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm'].includes(req.body?.fontPreset)
+        ? req.body.fontPreset
+        : (cur.fontPreset || 'classic')
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, settings: db.settings });
   });
 
   app.post('/api/agency/demo-access', (req, res) => {
@@ -1283,6 +1475,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
       `--caption=${post.caption || ''}`,
       `--media=${post.mediaUrl || ''}`,
+      ...(Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? [`--media-urls=${post.mediaUrls.join('|')}`] : []),
       ...(postType === 'story' && post.storyText ? [`--story-text=${post.storyText}`] : []),
       ...(postType === 'story' && post.storyQuestion ? [`--story-question=${post.storyQuestion}`] : []),
       ...(postType === 'story' && storyMusic ? [`--story-music=${storyMusic}`] : [])
@@ -1325,15 +1518,19 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { type, title, caption, mediaUrl, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic } = req.body || {};
+    const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic } = req.body || {};
     const now = new Date().toISOString();
     const postStatus = publishNow ? 'published' : (reqStatus || 'pending_publish');
+    const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
+    const primaryMedia = urlsArr[0] || mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg';
     const post = {
       id: `post_${Date.now().toString(36)}`,
       type: ['feed', 'story', 'reel'].includes(type) ? type : 'feed',
       title: title || 'Publicación',
       caption: caption || '',
-      mediaUrl: mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg',
+      cta: cta ? String(cta).slice(0, 200) : '',
+      mediaUrl: primaryMedia,
+      mediaUrls: urlsArr.length > 0 ? urlsArr : [primaryMedia],
       sourceUploadId: sourceUploadId || null,
       scheduledAt: scheduledAt || now,
       autoPublish: Boolean(autoPublish),
@@ -1385,14 +1582,34 @@ export function mountAgencyRoutes(app, orchestrator) {
     const post = (client.posts || []).find(p => p.id === req.params.postId);
     if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
 
-    const { scheduledAt, autoPublish, title, caption, storyText, storyQuestion, storyMusic } = req.body || {};
+    const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic } = req.body || {};
     if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
     if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
     if (title !== undefined) post.title = String(title).slice(0, 120);
     if (caption !== undefined) post.caption = String(caption);
+    if (cta !== undefined) post.cta = String(cta).slice(0, 200);
+    if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published'].includes(status)) post.status = status;
+    if (Array.isArray(mediaUrls) && mediaUrls.length > 0) {
+      post.mediaUrls = mediaUrls.filter(Boolean);
+      if (post.mediaUrls[0]) post.mediaUrl = post.mediaUrls[0];
+    }
     if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
     if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
     if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+    saveAgencyDB(db);
+    res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/posts/:postId/approve', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    post.status = 'scheduled';
+    post.autoPublish = true;
+    post.approvedAt = new Date().toISOString();
     saveAgencyDB(db);
     res.json({ success: true, post, client: sanitizeClientForPublic(client) });
   });
@@ -2178,12 +2395,14 @@ export function mountAgencyRoutes(app, orchestrator) {
   if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {
     globalThis.__agencySchedulersStarted = true;
 
-    // 1. Auto-publicador cada 60s para posts programados con autoPublish: true
+    // 1. Auto-publicador cada 60s para posts programados con autoPublish: true (escalonado por cliente)
     setInterval(() => {
       try {
         const db = readAgencyDB();
         const nowMs = Date.now();
+        const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
         let changed = false;
+        let launchSlot = 0;
         for (const client of db.clients || []) {
           if (!client.igConnected || activeBrowsers.has(client.id)) continue;
           for (const post of client.posts || []) {
@@ -2192,7 +2411,13 @@ export function mountAgencyRoutes(app, orchestrator) {
               if (Number.isFinite(dueMs) && dueMs <= nowMs) {
                 post.autoLaunchedAt = new Date().toISOString();
                 changed = true;
-                spawnPublisherBotForPost(client, post);
+                const delayMs = launchSlot * staggerMin * 60_000;
+                launchSlot++;
+                if (delayMs === 0) {
+                  spawnPublisherBotForPost(client, post);
+                } else {
+                  setTimeout(() => spawnPublisherBotForPost(client, post), delayMs).unref();
+                }
               }
             }
           }
@@ -2201,36 +2426,44 @@ export function mountAgencyRoutes(app, orchestrator) {
       } catch {}
     }, 60_000).unref();
 
-    // 2. Ronda automática de DMs cada 15 minutos (máximo 3 envíos en cola por ronda)
+    // 2. Ronda automática de DMs cada 15 minutos escalonada entre clientes para no saturar la PC
     setInterval(() => {
       try {
         const db = readAgencyDB();
         const dmScript = path.join(__dirname, 'dm-monitor.mjs');
         if (!fs.existsSync(dmScript)) return;
+        const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
+        let slot = 0;
         for (const client of db.clients || []) {
           if (!client.igConnected || client.dmAutoSchedule === false || activeBrowsers.has(client.id)) continue;
           const key = `${client.id}:dm_monitor`;
           const cur = activeProcesses.get(key);
           if (cur?.status === 'running') continue;
-          const cfg = resolveClientBrowserConfig(client);
-          if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
-          const roundId = `auto_${Date.now().toString(36)}`;
-          const child = spawn('node', [
-            dmScript,
-            `--account=${client.igHandle}`,
-            `--client-id=${client.id}`,
-            `--profile-dir=${cfg.profileDir}`,
-            `--session-file=${cfg.sessionFile}`,
-            ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
-            ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
-            `--round=${roundId}`,
-            '--once'
-          ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
-          const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`⏱️ Ronda DM automática (${roundId}) cada 15m para @${client.igHandle}...`] };
-          activeProcesses.set(key, procInfo);
-          child.stdout.on('data', d => appendLog(key, d.toString().trim()));
-          child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
-          child.on('close', code => { procInfo.status = code === 0 ? 'completed' : 'error'; });
+          const delayMs = slot * staggerMin * 60_000;
+          slot++;
+          const launchClientDm = () => {
+            const cfg = resolveClientBrowserConfig(client);
+            if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+            const roundId = `auto_${Date.now().toString(36)}`;
+            const child = spawn('node', [
+              dmScript,
+              `--account=${client.igHandle}`,
+              `--client-id=${client.id}`,
+              `--profile-dir=${cfg.profileDir}`,
+              `--session-file=${cfg.sessionFile}`,
+              ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+              ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+              `--round=${roundId}`,
+              '--once'
+            ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+            const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`⏱️ Ronda DM automática (${roundId}) escalonada (${staggerMin}m) para @${client.igHandle}...`] };
+            activeProcesses.set(key, procInfo);
+            child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+            child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+            child.on('close', code => { procInfo.status = code === 0 ? 'completed' : 'error'; });
+          };
+          if (delayMs === 0) launchClientDm();
+          else setTimeout(launchClientDm, delayMs).unref();
         }
       } catch {}
     }, 15 * 60_000).unref();

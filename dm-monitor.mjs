@@ -567,11 +567,33 @@ async function runAgencyDmRound() {
     await pg.waitForTimeout(1000);
 
     const extractInboxChats = async (forceUnread = false) => {
+      // Desplazar la lista lateral izquierda de DMs para cargar más de los primeros 6 chats visibles
+      for (let s = 0; s < 5; s++) {
+        await pg.evaluate(() => {
+          const candidates = [...document.querySelectorAll('div')].filter(el => {
+            const st = getComputedStyle(el);
+            const r = el.getBoundingClientRect();
+            return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 250 && el.scrollHeight > el.clientHeight + 40;
+          });
+          for (const c of candidates) c.scrollTop += 650;
+        });
+        await pg.waitForTimeout(550);
+      }
+      await pg.evaluate(() => {
+        const candidates = [...document.querySelectorAll('div')].filter(el => {
+          const st = getComputedStyle(el);
+          const r = el.getBoundingClientRect();
+          return (st.overflowY === 'auto' || st.overflowY === 'scroll') && r.width > 180 && r.width < 520 && r.height > 250;
+        });
+        for (const c of candidates) c.scrollTop = 0;
+      });
+      await pg.waitForTimeout(300);
+
       let found = await pg.evaluate((markUnread) => {
         const results = [];
         const seen = new Set();
         const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
-        for (const el of anchors.slice(0, 35)) {
+        for (const el of anchors.slice(0, 60)) {
           const href = el.getAttribute('href') || '';
           const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
           if (!href || seen.has(href)) continue;
@@ -613,7 +635,7 @@ async function runAgencyDmRound() {
               }
             }
           });
-          return results.slice(0, 35);
+          return results.slice(0, 60);
         }, forceUnread);
       }
       return found;
@@ -644,7 +666,7 @@ async function runAgencyDmRound() {
     }
     const chats = [...mergedMap.values()]
       .sort((a, b) => Number(b.isUnread) - Number(a.isUnread))
-      .slice(0, 35);
+      .slice(0, 50);
 
     log(`🗣️ ${chats.length} conversaciones detectadas en bandeja de @${client.igHandle}.`);
 
@@ -677,7 +699,7 @@ async function runAgencyDmRound() {
     const MAX_SENDS_PER_ROUND = 3;
     let lastThreadUrl = pg.url();
 
-    for (let chatIdx = 0; chatIdx < Math.min(chats.length, 25); chatIdx++) {
+    for (let chatIdx = 0; chatIdx < Math.min(chats.length, 50); chatIdx++) {
       const chat = chats[chatIdx];
       try {
         if (chat.threadId || chat.href) {

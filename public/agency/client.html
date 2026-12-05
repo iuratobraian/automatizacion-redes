@@ -171,47 +171,61 @@
           </div>
         </section>
 
-        <!-- 2. GALERÍA DE MATERIAL SUBIDO (ESTILO CARRUSEL COMPACTO IGUAL AL ADMIN) -->
+        <!-- 2. GALERÍA DE MATERIAL SUBIDO DIVIDIDA POR FORMATO + UNIFICAR CARRUSEL -->
         <section class="glass-card reveal-section is-visible" style="padding:16px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
             <strong style="font-size:13.5px;">♻️ Tu Galería de Material Subido</strong>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
               <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Ya usados</button>
             </div>
           </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div style="display:flex; gap:5px; flex-wrap:wrap;" id="galleryFormatTabs">
+              <button type="button" class="btn btn-primary btn-sm gallery-fmt-btn active" data-fmt="all">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="feed">⊞ Feed</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo/Negocio</button>
+            </div>
+            <button type="button" id="groupSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>) en 1 Publicación</button>
+          </div>
           <div id="mediaCarousel" class="carousel-track-modern" tabindex="0"></div>
         </section>
 
-        <!-- 3. SUBIDA EN POPUP + RECORTADOR INTERACTIVO -->
+        <!-- 3. SUBIDA EN POPUP + ACCESO A DMs -->
         <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
-            <h2 class="font-serif" style="margin:0 0 4px; font-size:1.2rem;">📤 Subir Fotos o Videos en Calidad Original</h2>
-            <p style="font-size:12px; color:var(--text-muted); margin:0;">Subí sin compresión, recortá en 1:1 / 4:5 / 9:16 o importá directo desde Google Drive.</p>
+            <h2 class="font-serif" style="margin:0 0 4px; font-size:1.2rem;">📤 Subir Material &amp; Mensajes Directos</h2>
+            <p style="font-size:12px; color:var(--text-muted); margin:0;">Subí en calidad original, unificá carruseles, pedí fecha urgente o revisá tus DMs.</p>
           </div>
-          <button type="button" id="openClientUploadBtn" class="btn btn-gold btn-sm">📤 Subir o Recortar Material</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="openClientDmBtn" class="btn btn-outline btn-sm">💬 Mensajes Directos (DM) &amp; Seguimiento <span id="clDmBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
+            <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir o Recortar Material</button>
+          </div>
         </section>
 
-        <!-- 3B. BANDEJA DE DMs & SEGUIMIENTO PRIORITARIO -->
-        <section class="glass-card reveal-section is-visible" id="clientDmSection">
+        <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
+        <dialog id="clientDmDialog" style="width:min(680px,95vw); border:1px solid rgba(255,255,255,.18); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div>
-              <h2 class="font-serif" style="margin:0; font-size:1.2rem;">💬 Mensajes Directos (DM) & Seguimiento</h2>
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
               <p style="font-size:11.5px; color:var(--text-muted); margin:2px 0 0;">Respondé los chats prioritarios para encolarlos en el próximo envío del bot.</p>
             </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; font-size:11px;">
+            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11px;">
               <span class="badge badge-danger">🔥 Sin leer: <b id="clDmUnreadCount">0</b></span>
               <span class="badge badge-pending">⏳ En cola: <b id="clDmQueuedCount">0</b></span>
               <span class="badge badge-success">✅ Contestados: <b id="clDmAnsweredCount">0</b></span>
+              <button type="button" id="closeClientDmBtn" class="btn btn-outline btn-sm">✕</button>
             </div>
           </div>
 
-          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; max-height:280px; overflow-y:auto;"></div>
 
           <details style="margin-bottom:12px;">
-            <summary style="cursor:pointer; font-size:12px; color:var(--gold-light); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
-            <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:220px; overflow-y:auto;"></div>
+            <summary style="cursor:pointer; font-size:12px; color:var(--text-main); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
+            <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:200px; overflow-y:auto;"></div>
           </details>
 
           <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:10px;">
@@ -222,17 +236,27 @@
             </div>
             <div id="clDmExcludedList" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"></div>
           </div>
-        </section>
+        </dialog>
+
+        <!-- MODAL CELEBRACIÓN DE OBJETIVO COMPLETADO -->
+        <dialog id="objectiveCelebrationDialog" style="width:min(480px,92vw); border:1px solid rgba(236,72,153,.45); border-radius:22px; background:radial-gradient(circle at top,#1c1326,#0b0d14); color:#f8fafc; padding:26px; text-align:center; overflow:hidden;">
+          <canvas id="celebrationConfettiCanvas" style="position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:999;"></canvas>
+          <div style="font-size:48px; margin-bottom:6px; animation:pulse 1.5s infinite;">🏆✨</div>
+          <span class="badge badge-gold" style="margin-bottom:8px;">¡META ALCANZADA!</span>
+          <h2 class="font-serif" id="celebTitle" style="margin:6px 0; font-size:1.5rem;">¡Objetivo Cumplido!</h2>
+          <p id="celebDesc" style="font-size:13px; color:var(--text-muted); margin:0 0 18px;"></p>
+          <button type="button" id="closeCelebrationBtn" class="btn btn-primary btn-sm" style="min-width:160px;">¡Seguir Creciendo! 🚀</button>
+        </dialog>
 
         <!-- MODAL DE SUBIDA + RECORTADOR -->
-        <dialog id="clientUploadDialog" style="width:min(640px,95vw); border:1px solid rgba(212,175,55,.35); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
+        <dialog id="clientUploadDialog" style="width:min(660px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <h3 class="font-serif" style="margin:0; font-size:1.25rem;">📤 Subir Material en Calidad Original</h3>
             <button type="button" id="closeClientUploadBtn" class="btn btn-outline btn-sm">✕ Cerrar</button>
           </div>
-          <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">Subí directo desde tu dispositivo o pegá tu carpeta de Google Drive. Si querés que creemos el contenido desde cero, subí tu <b>Logo</b> y fotos de tu <b>negocio físico</b>.</p>
+          <p style="font-size:12px; color:var(--text-muted); margin:0 0 12px;">Subí directo desde tu dispositivo o pegá tu carpeta de Google Drive. Si elegís <b>Listo para Publicar</b>, nuestra IA arma el copy y lo deja listo para aprobar.</p>
           <div style="margin-bottom:10px;">
-            <label for="upTargetFormat" style="display:block; font-size:11.5px; color:var(--gold-light); margin-bottom:4px;">¿Para qué formato es este material?</label>
+            <label for="upTargetFormat" style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">¿Para qué formato es este material?</label>
             <select id="upTargetFormat" style="width:100%;">
               <option value="feed">⊞ Para Feed (Post / Carrusel)</option>
               <option value="story">◎ Para Historias (Stories)</option>
@@ -247,13 +271,31 @@
             </label>
             <label class="mode-opt">
               <input type="radio" name="procMode" value="as_is" />
-              <div><b>🚀 Subir Tal Cual</b><span>Listo para publicar con redacción a medida.</span></div>
+              <div><b>🚀 Listo para Publicar</b><span>IA redacta descripción y lo envía a aprobación.</span></div>
             </label>
           </div>
 
-          <div id="cropperBox" class="hidden" style="margin:10px 0; padding:12px; border:1px solid rgba(212,175,55,.3); border-radius:12px; background:rgba(255,255,255,.03);">
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 10px; font-size:11.5px;">
+            <label style="display:flex; align-items:center; gap:6px; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+              <input type="checkbox" id="uploadGroupCheck" />
+              <span>🧩 Agrupar lote en 1 publicación</span>
+            </label>
+            <label style="display:flex; align-items:center; gap:6px; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+              <input type="checkbox" id="uploadUrgentCheck" />
+              <span>⚡ Solicitar fecha urgente</span>
+            </label>
+          </div>
+          <div id="uploadGroupNameWrap" class="hidden" style="margin-bottom:8px;">
+            <input id="uploadGroupName" placeholder="Nombre del carrusel o publicación unificada (ej: Promo Mayo)" />
+          </div>
+          <div id="uploadUrgentDateWrap" class="hidden" style="margin-bottom:8px;">
+            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:3px;">Fecha y hora urgente solicitada:</label>
+            <input type="datetime-local" id="uploadUrgentDate" />
+          </div>
+
+          <div id="cropperBox" class="hidden" style="margin:10px 0; padding:12px; border:1px solid rgba(255,255,255,.2); border-radius:12px; background:rgba(255,255,255,.03);">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-              <strong style="font-size:12px; color:var(--gold-light);">✂️ Recortar Imagen antes de subir</strong>
+              <strong style="font-size:12px;">✂️ Recortar / Ajustar Imagen (arrastrá para mover)</strong>
               <div style="display:flex; gap:4px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-outline btn-sm crop-ratio-btn active" data-ratio="orig">Original</button>
                 <button type="button" class="btn btn-outline btn-sm crop-ratio-btn" data-ratio="1:1">1:1 Feed</button>
@@ -262,12 +304,15 @@
               </div>
             </div>
             <div style="display:flex; justify-content:center; background:#05060a; border-radius:10px; padding:8px;">
-              <canvas id="cropCanvas" style="max-width:100%; max-height:240px; border-radius:8px; cursor:grab;"></canvas>
+              <canvas id="cropCanvas" style="max-width:100%; max-height:250px; border-radius:8px; cursor:grab; touch-action:none;"></canvas>
             </div>
-            <div style="display:flex; align-items:center; gap:8px; margin-top:8px;">
-              <span style="font-size:11px; color:var(--text-muted);">Zoom:</span>
-              <input type="range" id="cropZoom" min="1" max="2.5" step="0.05" value="1" style="flex:1;" />
-              <button type="button" id="uploadCroppedBtn" class="btn btn-gold btn-sm">✅ Subir Recorte</button>
+            <div style="display:flex; align-items:center; gap:8px; margin-top:8px; flex-wrap:wrap;">
+              <span style="font-size:11px; color:var(--text-muted);">Tamaño:</span>
+              <input type="range" id="cropZoom" min="0.35" max="2.5" step="0.05" value="1" style="flex:1; min-width:100px;" />
+              <label style="font-size:11px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+                <input type="checkbox" id="cropBlurToggle" checked /> Rellenar bordes con Blur
+              </label>
+              <button type="button" id="uploadCroppedBtn" class="btn btn-primary btn-sm">✅ Subir Recorte</button>
               <button type="button" id="cancelCropBtn" class="btn btn-outline btn-sm">Cancelar</button>
             </div>
           </div>
@@ -275,16 +320,16 @@
           <div id="dropzone" class="dropzone" tabindex="0" role="button">
             <input type="file" id="fileInput" accept="image/*,video/*" multiple class="hidden" />
             <b>Arrastrá tus fotos o videos aquí, o hacé clic para elegir</b>
-            <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">Si elegís 1 imagen, podés recortarla al instante antes de subir.</div>
+            <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">Si elegís 1 imagen, podés moverla, achicarla y aplicar blur en bordes antes de subir.</div>
           </div>
           <div id="uploadProgressWrap" class="hidden">
-            <div id="uploadProgressText" style="font-size:12px; color:var(--gold-light); margin-top:8px;">Subiendo...</div>
+            <div id="uploadProgressText" style="font-size:12px; margin-top:8px;">Subiendo...</div>
             <div class="upload-progress"><div id="uploadProgressBar"></div></div>
           </div>
           <input id="uploadNotes" placeholder="Indicaciones para el equipo (opcional)..." style="margin-top:10px;" />
           <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
             <input id="driveUrlInput" placeholder="Pegá link de archivo o carpeta de Google Drive..." style="flex:1;" />
-            <button type="button" id="importDriveBtn" class="btn btn-gold btn-sm">Importar de Drive →</button>
+            <button type="button" id="importDriveBtn" class="btn btn-outline btn-sm">Importar de Drive →</button>
           </div>
         </dialog>
 
@@ -494,6 +539,7 @@
       $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
       renderClientSocialLinks(c);
       if (typeof renderClientDms === 'function') renderClientDms();
+      if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
 
       const followersNow = Number(c.metrics?.followers || 0);
       const followersStart = Number(c.metrics?.followersStart || 0);
@@ -579,21 +625,43 @@
       } catch (err) { showToast(err.message); }
     };
 
+    let galleryFormatFilter = 'all';
+    const selectedGroupUploadIds = new Set();
+
     function renderCarousel() {
       let items = clientData.uploads || [];
       if (galleryFilter === 'pending') items = items.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
       if (galleryFilter === 'used') items = items.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+      if (galleryFormatFilter !== 'all') items = items.filter(u => (u.targetFormat || 'feed') === galleryFormatFilter);
+
+      if ($('groupSelectedUploadsBtn')) {
+        $('groupSelCount').textContent = selectedGroupUploadIds.size;
+        $('groupSelectedUploadsBtn').classList.toggle('hidden', selectedGroupUploadIds.size < 2);
+      }
+
       $('mediaCarousel').innerHTML = items.length ? items.map(u => {
         const count = Number(u.usageCount || (u.status === 'used' ? 1 : 0));
         const isUsed = count > 0 || u.status === 'used';
         const reusable = u.reusable !== false;
         const maxUses = u.maxUses || '';
+        const checked = selectedGroupUploadIds.has(u.id);
+        const fmtLabel = ({ feed: '⊞ Feed', story: '◎ Story', reel: '▶ Reel', logo_business: '🏢 Logo' })[u.targetFormat || 'feed'] || '⊞ Feed';
         const mediaEl = u.type === 'video'
           ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:140px; object-fit:cover; border-radius:10px; background:#000;"></video>`
           : `<img src="${u.url}" alt="Material de marca" loading="lazy" style="width:100%; height:140px; object-fit:cover; border-radius:10px;" />`;
         return `
-          <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:8px;">
-            ${mediaEl}
+          <article class="glass-card" style="padding:10px; display:flex; flex-direction:column; gap:7px; position:relative;">
+            <div style="position:relative;">
+              ${mediaEl}
+              <label style="position:absolute; top:6px; left:6px; background:rgba(0,0,0,.72); padding:2px 6px; border-radius:8px; font-size:10px; display:flex; align-items:center; gap:4px; cursor:pointer;">
+                <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGroupSelectUpload('${u.id}', this.checked)" /> Agrupar
+              </label>
+              <span class="badge" style="position:absolute; top:6px; right:6px; font-size:9.5px; background:rgba(0,0,0,.72);">${fmtLabel}</span>
+            </div>
+            ${u.groupName || u.isUrgent ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:10px;">
+              ${u.groupName ? `<span class="badge badge-gold">🧩 ${u.groupName}</span>` : ''}
+              ${u.isUrgent ? `<span class="badge badge-danger">⚡ Urgente${u.requestedPublishDate ? ' · ' + new Date(u.requestedPublishDate).toLocaleDateString('es-AR') : ''}</span>` : ''}
+            </div>` : ''}
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; gap:6px;">
               <span class="badge ${reusable ? (isUsed ? 'badge-success' : 'badge-pending') : 'badge-danger'}">${reusable ? (isUsed ? '♻️ Usado' : '⏳ Sin usar') : '⛔ No reusar'}</span>
               <strong class="tabular">${count}${maxUses ? ` / ${maxUses}` : ''} ${count === 1 ? 'uso' : 'usos'}</strong>
@@ -607,6 +675,41 @@
             </div>
           </article>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12.5px;">Aún no subiste archivos en esta vista.</div>';
+    }
+
+    document.querySelectorAll('.gallery-fmt-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.gallery-fmt-btn').forEach(b => { b.className = 'btn btn-outline btn-sm gallery-fmt-btn'; });
+        btn.className = 'btn btn-primary btn-sm gallery-fmt-btn active';
+        galleryFormatFilter = btn.dataset.fmt || 'all';
+        renderCarousel();
+      };
+    });
+
+    window.toggleGroupSelectUpload = (id, checked) => {
+      if (checked) selectedGroupUploadIds.add(id);
+      else selectedGroupUploadIds.delete(id);
+      renderCarousel();
+    };
+
+    if ($('groupSelectedUploadsBtn')) {
+      $('groupSelectedUploadsBtn').onclick = async () => {
+        const ids = [...selectedGroupUploadIds];
+        if (ids.length < 2) return;
+        const groupName = prompt('Nombre para esta publicación agrupada (carrusel):', `Carrusel ${ids.length} fotos`);
+        if (!groupName) return;
+        try {
+          const res = await fetch('/api/agency/client/uploads/group', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ uploadIds: ids, groupName })
+          }).then(r => r.json());
+          if (!res.success) throw new Error(res.error || 'Error agrupando');
+          selectedGroupUploadIds.clear();
+          showToast('🧩 Imágenes unificadas en 1 publicación lista para aprobar');
+          loadMe();
+        } catch (err) { showToast(err.message); }
+      };
     }
 
     document.querySelectorAll('.gallery-filter').forEach(btn => {
@@ -759,9 +862,15 @@
     }
 
     // Lossless file upload & Drive import
-    async function uploadFileLossless(file) {
+    async function uploadFileLossless(file, extraMeta = {}) {
       const mode = document.querySelector('input[name="procMode"]:checked')?.value || 'edit';
       const notes = $('uploadNotes').value.trim();
+      const targetFormat = $('upTargetFormat')?.value || 'feed';
+      const isUrgent = Boolean($('uploadUrgentCheck')?.checked);
+      const requestedPublishDate = isUrgent && $('uploadUrgentDate')?.value ? new Date($('uploadUrgentDate').value).toISOString() : '';
+      const groupId = extraMeta.groupId || '';
+      const groupName = extraMeta.groupName || '';
+
       $('uploadProgressWrap').classList.remove('hidden');
       $('uploadProgressBar').style.width = '10%';
       $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original...`;
@@ -772,8 +881,13 @@
           xhr.setRequestHeader('Authorization', `Bearer ${getToken()}`);
           xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
           xhr.setRequestHeader('X-Processing-Mode', mode);
+          xhr.setRequestHeader('X-Target-Format', targetFormat);
           xhr.setRequestHeader('X-Notes', encodeURIComponent(notes));
           xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
+          if (groupId) xhr.setRequestHeader('X-Group-Id', groupId);
+          if (groupName) xhr.setRequestHeader('X-Group-Name', encodeURIComponent(groupName));
+          if (isUrgent) xhr.setRequestHeader('X-Urgent', '1');
+          if (requestedPublishDate) xhr.setRequestHeader('X-Requested-Date', encodeURIComponent(requestedPublishDate));
           xhr.upload.onprogress = ev => { if (ev.lengthComputable) $('uploadProgressBar').style.width = `${Math.round((ev.loaded/ev.total)*100)}%`; };
           xhr.onload = () => {
             try {
@@ -786,7 +900,6 @@
           xhr.send(file);
         });
       } catch (err) {
-        // Fallback automático a subida Cloud (Cloudinary) cuando se usa desde Vercel sin servidor local
         const base64Data = await new Promise((res, rej) => {
           const reader = new FileReader();
           reader.onload = () => res(reader.result);
@@ -796,7 +909,12 @@
         const resp = await fetch('/api/agency/client/upload', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-          body: JSON.stringify({ filename: file.name, base64Data, notes, processingMode: mode, targetFormat: $('upTargetFormat')?.value || 'feed', type: file.type.startsWith('video') ? 'video' : 'image' })
+          body: JSON.stringify({
+            filename: file.name, base64Data, notes, processingMode: mode, targetFormat,
+            type: file.type.startsWith('video') ? 'video' : 'image',
+            groupId: groupId || null, groupName: groupName || null,
+            isUrgent, requestedPublishDate: requestedPublishDate || null
+          })
         }).then(r => r.json());
         if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
         $('uploadProgressBar').style.width = '100%';
@@ -809,8 +927,13 @@
         openCropperForFile(files[0]);
         return;
       }
+      const groupBatch = Boolean($('uploadGroupCheck')?.checked && files.length > 1);
+      const extraMeta = groupBatch ? {
+        groupId: `grp_${Date.now().toString(36)}`,
+        groupName: ($('uploadGroupName')?.value || '').trim() || `Carrusel ${files.length} fotos`
+      } : {};
       for (const f of files) {
-        try { await uploadFileLossless(f); showToast(`"${f.name}" subido`); } catch (e) { showToast(e.message); }
+        try { await uploadFileLossless(f, extraMeta); showToast(`"${f.name}" subido`); } catch (e) { showToast(e.message); }
       }
       $('uploadProgressWrap').classList.add('hidden');
       $('uploadNotes').value = '';
@@ -818,7 +941,20 @@
       loadMe();
     }
 
-    // Modal de subida + Recortador interactivo en <canvas>
+    if ($('uploadGroupCheck')) {
+      $('uploadGroupCheck').onchange = () => $('uploadGroupNameWrap')?.classList.toggle('hidden', !$('uploadGroupCheck').checked);
+    }
+    if ($('uploadUrgentCheck')) {
+      $('uploadUrgentCheck').onchange = () => $('uploadUrgentDateWrap')?.classList.toggle('hidden', !$('uploadUrgentCheck').checked);
+    }
+    if ($('openClientDmBtn') && $('clientDmDialog')) {
+      $('openClientDmBtn').onclick = () => $('clientDmDialog').showModal();
+    }
+    if ($('closeClientDmBtn') && $('clientDmDialog')) {
+      $('closeClientDmBtn').onclick = () => $('clientDmDialog').close();
+    }
+
+    // Modal de subida + Recortador interactivo en <canvas> con arrastre libre y Blur en bordes
     if ($('openClientUploadBtn') && $('clientUploadDialog')) {
       $('openClientUploadBtn').onclick = () => $('clientUploadDialog').showModal();
     }
@@ -826,7 +962,7 @@
       $('closeClientUploadBtn').onclick = () => $('clientUploadDialog').close();
     }
 
-    let cropState = { file: null, img: null, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0 };
+    let cropState = { file: null, img: null, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0, blurBg: true, dragging: false, lastX: 0, lastY: 0 };
     function drawCropCanvas() {
       const canvas = $('cropCanvas');
       const img = cropState.img;
@@ -840,7 +976,19 @@
       const ctx = canvas.getContext('2d');
       ctx.fillStyle = '#05060a';
       ctx.fillRect(0, 0, outW, outH);
-      const scale = Math.max(outW / img.width, outH / img.height) * cropState.zoom;
+
+      if (cropState.blurBg) {
+        const bgScale = Math.max(outW / img.width, outH / img.height) * 1.08;
+        const bgW = img.width * bgScale;
+        const bgH = img.height * bgScale;
+        ctx.save();
+        ctx.filter = 'blur(24px) brightness(0.62)';
+        ctx.drawImage(img, (outW - bgW) / 2, (outH - bgH) / 2, bgW, bgH);
+        ctx.restore();
+      }
+
+      const fitScale = Math.min(outW / img.width, outH / img.height);
+      const scale = fitScale * cropState.zoom;
       const drawW = img.width * scale;
       const drawH = img.height * scale;
       const dx = (outW - drawW) / 2 + cropState.offsetX;
@@ -848,11 +996,35 @@
       ctx.drawImage(img, dx, dy, drawW, drawH);
     }
 
+    const cropCanvasEl = $('cropCanvas');
+    if (cropCanvasEl) {
+      cropCanvasEl.addEventListener('pointerdown', e => {
+        cropState.dragging = true;
+        cropState.lastX = e.clientX;
+        cropState.lastY = e.clientY;
+        cropCanvasEl.style.cursor = 'grabbing';
+        cropCanvasEl.setPointerCapture?.(e.pointerId);
+      });
+      cropCanvasEl.addEventListener('pointermove', e => {
+        if (!cropState.dragging) return;
+        const rect = cropCanvasEl.getBoundingClientRect();
+        const factor = cropCanvasEl.width / Math.max(1, rect.width);
+        cropState.offsetX += (e.clientX - cropState.lastX) * factor;
+        cropState.offsetY += (e.clientY - cropState.lastY) * factor;
+        cropState.lastX = e.clientX;
+        cropState.lastY = e.clientY;
+        drawCropCanvas();
+      });
+      const stopDrag = () => { cropState.dragging = false; cropCanvasEl.style.cursor = 'grab'; };
+      cropCanvasEl.addEventListener('pointerup', stopDrag);
+      cropCanvasEl.addEventListener('pointercancel', stopDrag);
+    }
+
     function openCropperForFile(file) {
       const url = URL.createObjectURL(file);
       const img = new Image();
       img.onload = () => {
-        cropState = { file, img, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0 };
+        cropState = { file, img, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0, blurBg: Boolean($('cropBlurToggle')?.checked ?? true), dragging: false, lastX: 0, lastY: 0 };
         if ($('cropZoom')) $('cropZoom').value = '1';
         document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.toggle('active', b.dataset.ratio === 'orig'));
         $('cropperBox').classList.remove('hidden');
@@ -866,12 +1038,20 @@
         document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
         cropState.ratio = btn.dataset.ratio;
+        cropState.offsetX = 0;
+        cropState.offsetY = 0;
         drawCropCanvas();
       };
     });
     if ($('cropZoom')) {
       $('cropZoom').oninput = () => {
         cropState.zoom = Number($('cropZoom').value || 1);
+        drawCropCanvas();
+      };
+    }
+    if ($('cropBlurToggle')) {
+      $('cropBlurToggle').onchange = () => {
+        cropState.blurBg = $('cropBlurToggle').checked;
         drawCropCanvas();
       };
     }
@@ -890,7 +1070,7 @@
         const croppedFile = new File([blob], `${baseName}_recorte.jpg`, { type: 'image/jpeg' });
         try {
           await uploadFileLossless(croppedFile);
-          showToast('✅ Imagen recortada y subida en calidad óptima');
+          showToast('✅ Imagen ajustada y subida en calidad óptima');
           $('cropperBox').classList.add('hidden');
           $('uploadProgressWrap').classList.add('hidden');
           $('uploadNotes').value = '';
@@ -900,6 +1080,63 @@
           showToast(err.message);
         }
       };
+    }
+
+    function launchCelebrationConfetti() {
+      const canvas = $('celebrationConfettiCanvas');
+      if (!canvas) return;
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      const ctx = canvas.getContext('2d');
+      const colors = ['#ec4899', '#f472b6', '#38bdf8', '#a78bfa', '#34d399', '#ffffff'];
+      const particles = Array.from({ length: 110 }, () => ({
+        x: Math.random() * canvas.width,
+        y: -20 - Math.random() * 200,
+        vx: (Math.random() - 0.5) * 4,
+        vy: 2.5 + Math.random() * 4.5,
+        size: 5 + Math.random() * 6,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI * 2
+      }));
+      let frames = 0;
+      const tick = () => {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        for (const p of particles) {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += 0.08;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        }
+        frames++;
+        if (frames < 180) requestAnimationFrame(tick);
+        else ctx.clearRect(0, 0, canvas.width, canvas.height);
+      };
+      requestAnimationFrame(tick);
+    }
+
+    function checkObjectiveCelebration(c) {
+      if (!c || !Array.isArray(c.objectives)) return;
+      const key = `karen_celebrated_objs_${c.id}`;
+      let seen = [];
+      try { seen = JSON.parse(localStorage.getItem(key) || '[]'); } catch {}
+      const completed = c.objectives.find(o => Number(o.target) > 0 && Number(o.current) >= Number(o.target) && !seen.includes(o.id || o.title));
+      if (!completed) return;
+      seen.push(completed.id || completed.title);
+      localStorage.setItem(key, JSON.stringify(seen));
+      if ($('celebTitle')) $('celebTitle').textContent = `¡Objetivo Cumplido: ${completed.title}!`;
+      if ($('celebDesc')) $('celebDesc').textContent = `Alcanzaste ${completed.current}/${completed.target} ${completed.unit || ''}. ¡Excelente avance junto al equipo de Karen Studio!`;
+      if ($('objectiveCelebrationDialog')) {
+        $('objectiveCelebrationDialog').showModal();
+        launchCelebrationConfetti();
+      }
+    }
+    if ($('closeCelebrationBtn')) {
+      $('closeCelebrationBtn').onclick = () => $('objectiveCelebrationDialog')?.close();
     }
 
     window.toggleUploadReusable = async (uploadId, reusable) => {
@@ -938,6 +1175,7 @@
       const answered = dms.filter(d => d.status === 'replied' || d.status === 'auto_replied' || d.direction === 'sent');
 
       if ($('clDmUnreadCount')) $('clDmUnreadCount').textContent = unreadOrPriority.length;
+      if ($('clDmBtnBadge')) $('clDmBtnBadge').textContent = unreadOrPriority.length;
       if ($('clDmQueuedCount')) $('clDmQueuedCount').textContent = queued.length;
       if ($('clDmAnsweredCount')) $('clDmAnsweredCount').textContent = answered.length;
 

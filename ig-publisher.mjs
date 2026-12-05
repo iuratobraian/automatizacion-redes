@@ -47,10 +47,13 @@ function parseArgs() {
   const preferredRatio = (type === 'story' || type === 'reel') ? 'vertical' : 'portrait';
   let resolvedList = [];
 
-  if (args.images) {
-    resolvedList = args.images.split(',')
-      .map(s => resolveMediaAbsolutePath(s.trim(), preferredRatio))
-      .filter(p => p && fs.existsSync(p));
+  const multiRaw = args['media-urls'] || args.images || (imagePath && imagePath.includes('|') ? imagePath : '');
+  if (multiRaw) {
+    resolvedList = multiRaw.split(/[|,]/).map(s => s.trim()).filter(Boolean).map(s => {
+      if (/^https?:\/\//i.test(s)) return s;
+      const resolved = resolveMediaAbsolutePath(s, preferredRatio);
+      return resolved && fs.existsSync(resolved) ? resolved : '';
+    }).filter(Boolean);
   } else if (imagePath) {
     if (/^https?:\/\//i.test(imagePath)) {
       resolvedList = [imagePath];
