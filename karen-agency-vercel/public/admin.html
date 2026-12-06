@@ -1649,15 +1649,15 @@
       if ($('dmQueueCountBadge')) $('dmQueueCountBadge').textContent = `${queuedDms.length} en cola`;
       if ($('dmQueueList')) {
         $('dmQueueList').innerHTML = queuedDms.length ? queuedDms.map(d => `
-          <div class="dm-inbox-row" onclick="openDmThreadPopup('${d.id}')" style="padding:8px 10px;">
-            <strong style="font-size:12.5px; min-width:120px;">@${d.username}</strong>
+          <div class="dm-inbox-row" onclick="openDmThreadPopup('${escapeHtml(d.id)}')" style="padding:8px 10px;">
+            <strong style="font-size:12.5px; min-width:120px;">@${escapeHtml(d.username)}</strong>
             <div style="flex:1; min-width:0; font-size:12px;">
-              <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${d.message}</div>
-              <div style="color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${d.aiSuggestedReply || ''}</div>
+              <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${escapeHtml(d.message)}</div>
+              <div style="color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${escapeHtml(d.aiSuggestedReply || '')}</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
-              <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${d.id}')" title="Editar respuesta">✏️</button>
-              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${d.id}')" title="Eliminar mensaje de la cola">🗑️</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${escapeHtml(d.id)}')" title="Editar respuesta">✏️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${escapeHtml(d.id)}')" title="Eliminar mensaje de la cola">🗑️</button>
             </div>
           </div>
         `).join('') : '<div style="color:var(--text-muted); font-size:12px;">No hay respuestas pendientes en cola.</div>';
@@ -2886,6 +2886,10 @@
       }
     };
 
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
     let activeNotifCategory = 'all';
     function getNotifMeta(n) {
       const t = String(n.type || '').toLowerCase();
@@ -2912,13 +2916,13 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:6px;">
                 <span class="badge ${meta.badgeClass}" style="font-size:10px;">${meta.icon} ${meta.label}</span>
-                <strong style="font-size:13px; color:var(--gold-light);">${n.clientName || 'Portal'}</strong>
+                <strong style="font-size:13px; color:var(--gold-light);">${escapeHtml(n.clientName || 'Portal')}</strong>
               </div>
-              <span style="font-size:11px; color:var(--text-muted);">${ts}</span>
+              <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(ts)}</span>
             </div>
-            <div style="font-size:12.5px; color:#e2e8f0; line-height:1.45;">${n.message || ''}</div>
+            <div style="font-size:12.5px; color:#e2e8f0; line-height:1.45;">${escapeHtml(n.message || '')}</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:2px;">
-              ${n.clientId ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 9px;" onclick="document.getElementById('notifsDialog').close(); enterClientSpace('${n.clientId}');">Abrir Cliente →</button>` : ''}
+              ${n.clientId ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 9px;" onclick="document.getElementById('notifsDialog').close(); enterClientSpace('${escapeHtml(n.clientId)}');">Abrir Cliente →</button>` : ''}
               ${meta.cat === 'billing' ? `<a href="https://wa.me/?text=${waMsg}" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm" style="font-size:11px; padding:3px 9px;">📲 Recordar por WhatsApp</a>` : ''}
             </div>
           </div>`;
@@ -2940,7 +2944,7 @@
           await apiAdmin('/api/agency/admin/notifications/read', { method: 'POST' });
           (overviewData.notifications || []).forEach(n => { n.read = true; });
           renderNotifsCenter();
-          if ($('notifBadge')) $('notifBadge').textContent = '0';
+          if ($('unreadBadge')) $('unreadBadge').textContent = '0';
           showToast('✓ Notificaciones marcadas como leídas');
         } catch (err) { showToast(explainFetchError(err)); }
       };
@@ -2970,14 +2974,15 @@
       if (mediaBox) {
         if (url) {
           const isVid = /\.(mp4|mov|webm)(\?|$)/i.test(url) || type === 'reel';
+          const safeUrl = escapeHtml(url);
           const mediaHtml = isVid
-            ? `<video src="${url}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
-            : `<img src="${url}" alt="Preview" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
+            ? `<video src="${safeUrl}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
+            : `<img src="${safeUrl}" alt="Preview" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
           const overlayHtml = type === 'story' && (storyText || storyQuestion || storyMusic)
             ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.48), transparent);">
-                ${storyMusic ? `<div style="background:rgba(12,16,28,.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${storyMusic}</div>` : '<span></span>'}
-                ${storyText ? `<div style="background:rgba(255,255,255,.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${storyText}</div>` : ''}
-                ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${storyQuestion}</div>` : '<span></span>'}
+                ${storyMusic ? `<div style="background:rgba(12,16,28,.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
+                ${storyText ? `<div style="background:rgba(255,255,255,.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${escapeHtml(storyText)}</div>` : ''}
+                ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${escapeHtml(storyQuestion)}</div>` : '<span></span>'}
               </div>`
             : '';
           mediaBox.innerHTML = mediaHtml + overlayHtml;
@@ -2987,11 +2992,11 @@
       }
 
       if ($('composerMockCaption')) {
-        const displayHandle = c?.igHandle ? `@${c.igHandle}` : '@marca';
+        const displayHandle = escapeHtml(c?.igHandle ? `@${c.igHandle}` : '@marca');
         if (caption) {
-          $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> ${caption.replace(/</g, '&lt;')}`;
+          $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> ${escapeHtml(caption)}`;
         } else if (title) {
-          $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> <span style="color:#94a3b8;">${title.replace(/</g, '&lt;')}</span>`;
+          $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> <span style="color:#94a3b8;">${escapeHtml(title)}</span>`;
         } else {
           $('composerMockCaption').innerHTML = '<span style="color:#64748b;">Tu copy y CTA aparecerán acá en tiempo real...</span>';
         }

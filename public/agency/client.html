@@ -207,44 +207,90 @@
         </section>
 
         <!-- 2. TU GALERÍA (BOTÓN SUBIR MATERIAL ARRIBA + CARPETAS CARRUSEL + LIGHTBOX) -->
-        <section class="glass-card reveal-section is-visible" style="padding:16px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-            <strong style="font-size:14px;">📸 Tu Galería</strong>
+        <section class="glass-card reveal-section is-visible" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería</h2>
+              <span id="galleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
+            </div>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <div style="display:flex; gap:5px; flex-wrap:wrap;" id="galleryFormatTabs">
-              <button type="button" class="btn btn-primary btn-sm gallery-fmt-btn active" data-fmt="all">Todos</button>
+          <div class="gallery-toolbar-glass">
+            <div class="gallery-pill-group" id="galleryFormatTabs">
+              <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn active" data-fmt="all">Todos</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="feed">⊞ Feed</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
             </div>
-            <div style="display:flex; gap:5px; flex-wrap:wrap;">
+            <div class="gallery-pill-group">
               <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
-              <button type="button" id="groupSelectedUploadsBtn" class="btn btn-primary btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>)</button>
+              <button type="button" id="groupSelectedUploadsBtn" class="btn btn-gold btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>)</button>
             </div>
           </div>
-          <div id="galleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:10px; border-radius:10px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
+          <div id="galleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; margin-bottom:12px; border-radius:12px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
             <div style="display:flex; align-items:center; gap:8px; font-size:12.5px;">
-              <button type="button" id="exitGalleryFolderBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11.5px;">← Volver</button>
+              <button type="button" id="exitGalleryFolderBtn" class="btn btn-outline btn-sm">← Volver</button>
               <strong id="galleryFolderTitle" style="color:var(--gold-light);">📁 Carpeta Carrusel</strong>
             </div>
             <span id="galleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
           </div>
-          <div id="mediaCarousel" class="clean-carousel-grid" tabindex="0"></div>
+          <div id="mediaCarousel" class="gallery-grid-pro" tabindex="0"></div>
         </section>
 
         <!-- 3. BOX INDEPENDIENTE: MENSAJES DIRECTOS (DM) -->
-        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:14px 20px;">
+        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
           <div>
-            <strong style="font-size:13.5px; display:block;">💬 Mensajes Directos (DM)</strong>
+            <strong style="font-size:14px; display:block;">💬 Mensajes Directos (DM)</strong>
             <span style="font-size:12px; color:var(--text-muted);">Revisá mensajes sin leer, respondé prioridades o excluí cuentas.</span>
           </div>
           <button type="button" id="openClientDmBtn" class="btn btn-outline btn-sm">Abrir Mensajes <span id="clDmBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
         </section>
+
+        <!-- 3B. CALENDARIO DE PUBLICACIONES VISIBLE DIRECTAMENTE (ARRASTRAR Y REPROGRAMAR) -->
+        <section id="clientCalendarSection" class="glass-card reveal-section is-visible" style="padding:18px 20px;">
+          <div class="cal-inline-header">
+            <div>
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📅 Tu Calendario de Publicaciones</h2>
+              <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Arrastrá cualquier publicación pendiente a otro día (o hacé clic) para reprogramarla. Se actualiza al instante con tu equipo.</p>
+            </div>
+            <div class="cal-nav-group">
+              <button type="button" id="clPrevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
+              <strong id="clCalMonthLabel" style="font-size:12.5px; min-width:136px; text-align:center; letter-spacing:.04em;"></strong>
+              <button type="button" id="clNextCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes siguiente">›</button>
+            </div>
+          </div>
+          <div class="cal-legend" style="margin-bottom:10px;">
+            <span><i class="cal-legend-dot" style="background:#f5b942;"></i>Programada (movible)</span>
+            <span><i class="cal-legend-dot" style="background:#ec4899;"></i>Pendiente (movible)</span>
+            <span><i class="cal-legend-dot" style="background:#34d399;"></i>Publicada</span>
+          </div>
+          <div id="clientCalendarGrid" class="cal-grid"></div>
+        </section>
+
+        <!-- MODAL DETALLE Y CAMBIO DE DÍA DE PUBLICACIÓN (CLIENTE) -->
+        <dialog id="clientPostDetailDialog" closedby="any" aria-labelledby="clPostDetailTitle" style="width:min(480px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span id="clPostDetailBadge" class="badge badge-gold">FEED</span>
+              <h1 id="clPostDetailTitle" class="font-serif" style="margin:0; font-size:1.15rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Publicación</h1>
+            </div>
+            <button type="button" id="closeClPostDetailBtn" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="clPostDetailMedia" style="border-radius:14px; overflow:hidden; background:#05070e; max-height:240px; display:grid; place-items:center; margin-bottom:12px;"></div>
+          <p id="clPostDetailCaption" style="font-size:12.5px; color:var(--text-soft); margin:0 0 14px; line-height:1.5; max-height:100px; overflow-y:auto;"></p>
+          <form id="clientPostRescheduleForm" style="display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);">
+            <label for="clPostNewDate" style="font-size:12px; color:var(--text-muted); font-weight:600;">📅 Cambiar día y horario de publicación:</label>
+            <input type="datetime-local" id="clPostNewDate" required />
+            <div id="clPostPublishedNote" class="hidden" style="font-size:12px; color:#6ee7b7;">✅ Esta publicación ya fue publicada y no puede moverse de día.</div>
+            <div style="display:flex; gap:8px; justify-content:flex-end;">
+              <button type="button" onclick="document.getElementById('clientPostDetailDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
+              <button type="submit" id="clPostSaveDateBtn" class="btn btn-gold btn-sm">Guardar Nuevo Día →</button>
+            </div>
+          </form>
+        </dialog>
 
         <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
         <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(720px,95vw); border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
@@ -430,15 +476,35 @@
           <input type="checkbox" id="uploadGroupCheck" class="hidden" />
           <input type="checkbox" id="uploadUrgentCheck" class="hidden" />
           <input type="datetime-local" id="uploadUrgentDate" class="hidden" />
-          <div id="cropperBox" class="hidden"><canvas id="cropCanvas"></canvas></div>
+        </dialog>
+
+        <!-- MODAL INFORMAR PAGO DE MENSUALIDAD -->
+        <dialog id="clientMonthlyPayDialog" closedby="any" style="width:min(480px,95vw); border:1px solid rgba(245,185,66,.35); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+            <h3 class="font-serif" style="margin:0; font-size:1.25rem;">💳 Informar Pago de Mensualidad</h3>
+            <button type="button" onclick="document.getElementById('clientMonthlyPayDialog').close()" class="btn btn-outline btn-sm">✕</button>
+          </div>
+          <p id="monthlyPaySummary" style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;"></p>
+          <form id="clientMonthlyPayForm" style="display:flex; flex-direction:column; gap:10px;">
+            <select id="mpMethod">
+              <option value="mercadopago">MercadoPago</option>
+              <option value="transfer">Transferencia Bancaria</option>
+              <option value="card">Tarjeta de Crédito / Débito</option>
+              <option value="usdt">Cripto (USDT)</option>
+            </select>
+            <input id="mpAmount" type="number" min="1" step="0.01" required placeholder="Monto abonado (USD)" />
+            <input id="mpRef" required placeholder="N° de comprobante / referencia / TxHash" />
+            <input id="mpNotes" placeholder="Nota opcional..." />
+            <button type="submit" class="btn btn-gold btn-sm">Enviar Comprobante al Equipo →</button>
+          </form>
         </dialog>
 
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PAGO INMEDIATO) -->
-        <section class="glass-card gold-accent reveal-section is-visible">
+        <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible">
           <span class="badge badge-gold">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
           <h2 class="font-serif" style="margin:8px 0 4px; font-size:1.35rem;">Potenciá tu crecimiento con desarrollos a medida</h2>
-          <p id="upsellSubtitle" style="margin:0 0 14px; font-size:12.5px; color:var(--text-muted);"></p>
-          <div id="clientUpsellGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:12px;"></div>
+          <p id="upsellSubtitle" style="margin:0 0 16px; font-size:12.5px; color:var(--text-muted);"></p>
+          <div id="clientUpsellGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); gap:16px;"></div>
         </section>
       </div>
 
@@ -516,25 +582,65 @@
     </div>
   </footer>
 
-  <!-- MODAL CHECKOUT INMEDIATO PARA SERVICIO EXTRA -->
-  <dialog id="extraPayDialog" class="premium-dialog" style="max-width:480px; width:calc(100% - 32px); padding:24px; border-radius:20px; border:1px solid var(--border-gold); background:#0b1228; color:var(--text-main);">
-    <span class="badge badge-gold">ACTIVACIÓN INMEDIATA</span>
-    <h2 id="epTitle" class="font-serif" style="margin:8px 0 4px;">Servicio</h2>
-    <div id="epPrice" style="color:var(--gold-light); font-weight:700; margin-bottom:12px;"></div>
-    <div id="epGatewayInfo" style="padding:12px; border-radius:12px; background:rgba(0,0,0,.35); border:1px solid var(--border-subtle); font-size:12px; margin-bottom:12px;"></div>
-    <form id="extraCheckoutForm" style="display:flex; flex-direction:column; gap:10px;">
-      <select id="epMethod">
-        <option value="transfer">🏦 Transferencia Bancaria (CBU / Alias)</option>
-        <option value="usdt">₮ Cripto USDT (ERC-20 / TRC-20 / BEP-20)</option>
-      </select>
-      <input id="epRef" required placeholder="N° de comprobante o TxHash de pago" />
-      <textarea id="epNotes" rows="2" placeholder="Detalles o preferencias para nuestro equipo..."></textarea>
-      <div id="epResult" class="hidden" style="padding:12px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
-      <div style="display:flex; gap:8px;">
-        <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
-        <button type="submit" class="btn btn-primary" style="flex:1;">Confirmar Pago &amp; Comenzar →</button>
+  <!-- MODAL CHECKOUT ELEGANTE PARA SERVICIO EXTRA -->
+  <dialog id="extraPayDialog" closedby="any" aria-labelledby="epTitle" class="extra-checkout-dialog">
+    <div class="extra-hero">
+      <img id="epHeroImg" src="/agency-assets/srv-tiendacloud.jpg" alt="Servicio exclusivo" />
+      <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline btn-icon extra-close-float" aria-label="Cerrar ventana">✕</button>
+      <div class="extra-hero-overlay">
+        <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+          <span id="epBadge" class="badge badge-gold">SERVICIO EXCLUSIVO</span>
+          <span id="epDelivery" class="badge badge-feed" style="font-size:10.5px;">⏱ Entrega estimada</span>
+        </div>
+        <h1 id="epTitle" class="font-serif" style="margin:0; font-size:1.4rem; line-height:1.2;">Servicio</h1>
+        <div id="epPrice" style="color:var(--gold-light); font-weight:700; font-size:1.05rem; margin-top:4px;"></div>
       </div>
-    </form>
+    </div>
+
+    <div class="extra-body">
+      <p id="epDesc" style="margin:0; font-size:13px; color:var(--text-soft); line-height:1.55;"></p>
+
+      <div>
+        <div style="font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--gold-light); font-weight:700; margin-bottom:6px;">✨ Qué vas a recibir con tu compra</div>
+        <ul id="epIncludes" class="extra-includes"></ul>
+      </div>
+
+      <form id="extraCheckoutForm" style="display:flex; flex-direction:column; gap:12px;">
+        <div>
+          <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px; font-weight:600;">1. Elegí tu método de pago:</div>
+          <div class="pay-method-pills">
+            <button type="button" class="btn btn-outline btn-sm ep-method-btn active" data-method="transfer">🏦 Transferencia (Alias / CBU)</button>
+            <button type="button" class="btn btn-outline btn-sm ep-method-btn" data-method="usdt">₮ Cripto USDT</button>
+          </div>
+          <input type="hidden" id="epMethod" value="transfer" />
+          <div id="epUsdtNetWrap" class="hidden" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
+        </div>
+
+        <div class="pay-secret-box">
+          <div id="epLockedView" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
+            <div style="font-size:12px; color:var(--text-soft);">
+              <strong style="display:block; color:#fff; margin-bottom:2px;">🔒 Datos de pago ocultos por seguridad</strong>
+              <span style="color:var(--text-muted);">Hacé clic para ver el Alias, CBU o dirección USDT y copiarlo en un toque.</span>
+            </div>
+            <button type="button" id="epRevealPayBtn" class="btn btn-gold btn-sm">👁️ Ver datos de pago</button>
+          </div>
+          <div id="epGatewayRevealed" class="hidden" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
+        <div style="display:flex; flex-direction:column; gap:8px;">
+          <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2. Confirmá tu comprobante para activar el equipo hoy mismo:</div>
+          <input id="epRef" required placeholder="N° de comprobante, referencia o TxHash" />
+          <textarea id="epNotes" rows="2" placeholder="Contanos preferencias, links o detalles para empezar (opcional)..."></textarea>
+        </div>
+
+        <div id="epResult" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px; color:#d1fae5; line-height:1.45;"></div>
+
+        <div style="display:flex; gap:10px; margin-top:2px;">
+          <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline" style="flex:0.8;">Cancelar</button>
+          <button type="submit" id="epSubmitBtn" class="btn btn-primary" style="flex:1.4;">Confirmar Compra &amp; Comenzar →</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -671,6 +777,7 @@
       }).join('');
 
       renderCarousel();
+      renderClientCalendar();
       renderMockup();
       renderClientUpsells();
     }
@@ -781,8 +888,41 @@
           <span>${msg} Monto: <b>US$ ${amt}</b></span>
         </div>
         <div style="display:flex; gap:8px; align-items:center;">
-          <a href="#extrasSection" onclick="if($('openPayModalBtn')) $('openPayModalBtn').click();" class="btn btn-gold btn-sm">Abonar / Informar Pago →</a>
+          <button type="button" onclick="openClientMonthlyPayDialog()" class="btn btn-gold btn-sm">Abonar / Informar Pago →</button>
         </div>`;
+    }
+
+    window.openClientMonthlyPayDialog = () => {
+      const c = clientData;
+      const amt = Number(c?.billing?.amountDueUSD ?? c?.plan?.monthlyPriceUSD ?? 0);
+      const due = c?.billing?.dueDate || '—';
+      if ($('monthlyPaySummary')) $('monthlyPaySummary').textContent = `Vencimiento: ${due} · Monto habitual: US$ ${amt}`;
+      if ($('mpAmount')) $('mpAmount').value = amt || '';
+      if ($('mpRef')) $('mpRef').value = '';
+      if ($('mpNotes')) $('mpNotes').value = '';
+      $('clientMonthlyPayDialog')?.showModal();
+    };
+
+    if ($('clientMonthlyPayForm')) {
+      $('clientMonthlyPayForm').onsubmit = async (e) => {
+        e.preventDefault();
+        try {
+          const res = await fetch('/api/agency/client/payment-proof', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({
+              method: $('mpMethod')?.value || 'transfer',
+              amountUSD: Number($('mpAmount')?.value || 0),
+              reference: $('mpRef')?.value.trim(),
+              notes: $('mpNotes')?.value.trim()
+            })
+          }).then(r => r.json());
+          if (!res.success) throw new Error(res.error || 'Error enviando comprobante');
+          $('clientMonthlyPayDialog')?.close();
+          showToast('✅ ¡Comprobante recibido! Nuestro equipo actualizará tu cuenta.');
+          loadMe();
+        } catch (err) { showToast(err.message); }
+      };
     }
 
     function openPhotoLightbox(items, idx) {
@@ -1314,126 +1454,6 @@
     }
     if ($('closeClientUploadBtn') && $('clientUploadDialog')) {
       $('closeClientUploadBtn').onclick = () => $('clientUploadDialog').close();
-    }
-
-    let cropState = { file: null, img: null, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0, blurBg: true, dragging: false, lastX: 0, lastY: 0 };
-    function drawCropCanvas() {
-      const canvas = $('cropCanvas');
-      const img = cropState.img;
-      if (!canvas || !img) return;
-      const ratioMap = { orig: img.width / img.height, '1:1': 1, '4:5': 4 / 5, '9:16': 9 / 16 };
-      const targetRatio = ratioMap[cropState.ratio] || (img.width / img.height);
-      const outW = 600;
-      const outH = Math.round(outW / targetRatio);
-      canvas.width = outW;
-      canvas.height = outH;
-      const ctx = canvas.getContext('2d');
-      ctx.fillStyle = '#05060a';
-      ctx.fillRect(0, 0, outW, outH);
-
-      if (cropState.blurBg) {
-        const bgScale = Math.max(outW / img.width, outH / img.height) * 1.08;
-        const bgW = img.width * bgScale;
-        const bgH = img.height * bgScale;
-        ctx.save();
-        ctx.filter = 'blur(24px) brightness(0.62)';
-        ctx.drawImage(img, (outW - bgW) / 2, (outH - bgH) / 2, bgW, bgH);
-        ctx.restore();
-      }
-
-      const fitScale = Math.min(outW / img.width, outH / img.height);
-      const scale = fitScale * cropState.zoom;
-      const drawW = img.width * scale;
-      const drawH = img.height * scale;
-      const dx = (outW - drawW) / 2 + cropState.offsetX;
-      const dy = (outH - drawH) / 2 + cropState.offsetY;
-      ctx.drawImage(img, dx, dy, drawW, drawH);
-    }
-
-    const cropCanvasEl = $('cropCanvas');
-    if (cropCanvasEl) {
-      cropCanvasEl.addEventListener('pointerdown', e => {
-        cropState.dragging = true;
-        cropState.lastX = e.clientX;
-        cropState.lastY = e.clientY;
-        cropCanvasEl.style.cursor = 'grabbing';
-        cropCanvasEl.setPointerCapture?.(e.pointerId);
-      });
-      cropCanvasEl.addEventListener('pointermove', e => {
-        if (!cropState.dragging) return;
-        const rect = cropCanvasEl.getBoundingClientRect();
-        const factor = cropCanvasEl.width / Math.max(1, rect.width);
-        cropState.offsetX += (e.clientX - cropState.lastX) * factor;
-        cropState.offsetY += (e.clientY - cropState.lastY) * factor;
-        cropState.lastX = e.clientX;
-        cropState.lastY = e.clientY;
-        drawCropCanvas();
-      });
-      const stopDrag = () => { cropState.dragging = false; cropCanvasEl.style.cursor = 'grab'; };
-      cropCanvasEl.addEventListener('pointerup', stopDrag);
-      cropCanvasEl.addEventListener('pointercancel', stopDrag);
-    }
-
-    function openCropperForFile(file) {
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        cropState = { file, img, ratio: 'orig', zoom: 1, offsetX: 0, offsetY: 0, blurBg: Boolean($('cropBlurToggle')?.checked ?? true), dragging: false, lastX: 0, lastY: 0 };
-        if ($('cropZoom')) $('cropZoom').value = '1';
-        document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.toggle('active', b.dataset.ratio === 'orig'));
-        $('cropperBox').classList.remove('hidden');
-        drawCropCanvas();
-      };
-      img.src = url;
-    }
-
-    document.querySelectorAll('.crop-ratio-btn').forEach(btn => {
-      btn.onclick = () => {
-        document.querySelectorAll('.crop-ratio-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        cropState.ratio = btn.dataset.ratio;
-        cropState.offsetX = 0;
-        cropState.offsetY = 0;
-        drawCropCanvas();
-      };
-    });
-    if ($('cropZoom')) {
-      $('cropZoom').oninput = () => {
-        cropState.zoom = Number($('cropZoom').value || 1);
-        drawCropCanvas();
-      };
-    }
-    if ($('cropBlurToggle')) {
-      $('cropBlurToggle').onchange = () => {
-        cropState.blurBg = $('cropBlurToggle').checked;
-        drawCropCanvas();
-      };
-    }
-    if ($('cancelCropBtn')) {
-      $('cancelCropBtn').onclick = () => {
-        $('cropperBox').classList.add('hidden');
-        cropState.file = null;
-      };
-    }
-    if ($('uploadCroppedBtn')) {
-      $('uploadCroppedBtn').onclick = async () => {
-        const canvas = $('cropCanvas');
-        if (!canvas || !cropState.file) return;
-        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.95));
-        const baseName = (cropState.file.name || 'imagen').replace(/\.[^.]+$/, '');
-        const croppedFile = new File([blob], `${baseName}_recorte.jpg`, { type: 'image/jpeg' });
-        try {
-          await uploadFileLossless(croppedFile);
-          showToast('✅ Imagen ajustada y subida en calidad óptima');
-          $('cropperBox').classList.add('hidden');
-          $('uploadProgressWrap').classList.add('hidden');
-          $('uploadNotes').value = '';
-          if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
-          loadMe();
-        } catch (err) {
-          showToast(err.message);
-        }
-      };
     }
 
     function launchCelebrationConfetti() {

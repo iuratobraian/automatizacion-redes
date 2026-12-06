@@ -95,12 +95,24 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Notes, X-Media-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
     next();
+  });
+
+  app.get('/robots.txt', (req, res) => {
+    const p = path.join(agencyPublicDir, 'robots.txt');
+    if (fs.existsSync(p)) return res.type('text/plain').sendFile(p);
+    res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /client\nDisallow: /api/\n');
+  });
+
+  app.get('/sitemap.xml', (req, res) => {
+    const p = path.join(agencyPublicDir, 'sitemap.xml');
+    if (fs.existsSync(p)) return res.type('application/xml').sendFile(p);
+    res.status(404).end();
   });
 
   app.get('/api/agency/bridge/status', (req, res) => {
@@ -1093,6 +1105,39 @@ export function mountAgencyRoutes(app, orchestrator) {
       item,
       confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.`
     });
+  });
+
+  app.put('/api/agency/client/posts/:postId', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada.' });
+    if (post.status === 'published') {
+      return res.status(400).json({ success: false, error: 'Las publicaciones ya publicadas no pueden cambiar de día.' });
+    }
+
+    const { scheduledAt } = req.body || {};
+    if (!scheduledAt) return res.status(400).json({ success: false, error: 'Fecha requerida.' });
+    const parsed = new Date(scheduledAt);
+    if (Number.isNaN(parsed.getTime())) {
+      return res.status(400).json({ success: false, error: 'Formato de fecha inválido.' });
+    }
+
+    const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleDateString('es-AR') : 'sin fecha';
+    post.scheduledAt = parsed.toISOString();
+    post.rescheduledByClientAt = new Date().toISOString();
+
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'post_rescheduled',
+      message: `📅 ${client.businessName} reprogramó "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${parsed.toLocaleDateString('es-AR')}.`
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, post, client: sanitizeClientForPublic(client) });
   });
 
   function syncBillingDueNotifications(db) {

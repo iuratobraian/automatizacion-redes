@@ -1110,6 +1110,44 @@ app.post('/api/agency/client/extra-checkout', async (req, res) => {
   res.json({ success: true, item, confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.` });
 });
 
+app.put('/api/agency/client/posts/:postId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada.' });
+  if (post.status === 'published') {
+    return res.status(400).json({ success: false, error: 'Las publicaciones ya publicadas no pueden cambiar de día.' });
+  }
+
+  const { scheduledAt } = req.body || {};
+  if (!scheduledAt) return res.status(400).json({ success: false, error: 'Fecha requerida.' });
+  const parsed = new Date(scheduledAt);
+  if (Number.isNaN(parsed.getTime())) {
+    return res.status(400).json({ success: false, error: 'Formato de fecha inválido.' });
+  }
+
+  const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleDateString('es-AR') : 'sin fecha';
+  post.scheduledAt = parsed.toISOString();
+  post.rescheduledByClientAt = new Date().toISOString();
+
+  db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+  db.notifications.unshift({
+    id: generateId('ntf'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'post_rescheduled',
+    message: `📅 ${client.businessName} reprogramó "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${parsed.toLocaleDateString('es-AR')}.`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
+
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
 async function callGeminiAI({ promptText, imageUrl = '', jsonMode = false }) {
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
   if (!apiKey) return null;
@@ -1824,6 +1862,135 @@ app.post('/api/agency/admin/clients/:id/comments/reply', async (req, res) => {
   client.metrics.commentsReplied = (client.metrics.commentsReplied || 0) + 1;
   await saveDB(db);
   res.json({ success: true, comment: com });
+});
+
+async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', processingMode = 'edit') {
+  const cleanUrl = String(driveUrl || '').trim();
+  if (!cleanUrl) throw new Error('Pegá el link de tu carpeta de Google Drive.');
+  const folderMatch = cleanUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/);
+  const fileMatch = cleanUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || cleanUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (!folderMatch && !fileMatch) throw new Error('Pegá un link válido de carpeta o archivo de Google Drive.');
+
+  const nowIso = new Date().toISOString();
+  const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+  client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
+  const existingIds = new Set(client.uploads.map(u => u.driveFileId).filter(Boolean));
+  const fileIds = [];
+
+  if (folderMatch) {
+    client.driveSyncFolders = Array.isArray(client.driveSyncFolders) ? client.driveSyncFolders : [];
+    const existing = client.driveSyncFolders.find(f => f.folderId === folderMatch[1]);
+    if (existing) {
+      existing.url = cleanUrl;
+      existing.lastSyncedAt = nowIso;
+    } else {
+      client.driveSyncFolders.unshift({ folderId: folderMatch[1], url: cleanUrl, processingMode: mode, notes: String(notes || '').slice(0, 200), addedAt: nowIso, lastSyncedAt: nowIso });
+      client.driveSyncFolders = client.driveSyncFolders.slice(0, 10);
+    }
+    try {
+      const html = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`).then(r => r.text());
+      const matches = [...html.matchAll(/\["([a-zA-Z0-9_-]{25,45})"/g)].map(m => m[1]);
+      for (const id of new Set(matches)) {
+        if (id !== folderMatch[1] && !existingIds.has(id) && fileIds.length < 15) fileIds.push(id);
+      }
+    } catch {}
+  } else if (fileMatch && !existingIds.has(fileMatch[1])) {
+    fileIds.push(fileMatch[1]);
+  }
+
+  const imported = [];
+  for (const fid of fileIds) {
+    const item = {
+      id: generateId('up'),
+      driveFileId: fid,
+      driveFolderId: folderMatch ? folderMatch[1] : null,
+      filename: `drive_${fid.slice(0, 8)}.jpg`,
+      url: `https://lh3.googleusercontent.com/d/${fid}=w1600`,
+      provider: 'google-drive',
+      source: 'google_drive',
+      type: 'image',
+      processingMode: mode,
+      notes: notes || 'Sincronizado desde carpeta de Google Drive',
+      status: 'pending',
+      usageCount: 0,
+      reusable: true,
+      usedInPostIds: [],
+      uploadedAt: nowIso
+    };
+    client.uploads.unshift(item);
+    imported.push(item);
+  }
+
+  db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'new_upload',
+    message: imported.length > 0
+      ? `${client.businessName} vinculó Google Drive e importó ${imported.length} archivo(s).`
+      : `${client.businessName} vinculó una carpeta de Google Drive para sincronización automática.`,
+    read: false,
+    createdAt: nowIso
+  });
+  await saveDB(db);
+  return imported;
+}
+
+app.post('/api/agency/client/import-drive', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const imported = await handleVercelDriveFolderLink(db, client, req.body?.driveUrl, req.body?.notes, req.body?.processingMode);
+    res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/client/drive-sync/run', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    let importedCount = 0;
+    for (const f of client.driveSyncFolders || []) {
+      const added = await handleVercelDriveFolderLink(db, client, f.url, f.notes, f.processingMode);
+      importedCount += added.length;
+    }
+    res.json({ success: true, importedCount, driveSyncFolders: client.driveSyncFolders || [], client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/agency/client/drive-sync/:folderId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  client.driveSyncFolders = (client.driveSyncFolders || []).filter(f => f.folderId !== req.params.folderId);
+  await saveDB(db);
+  res.json({ success: true, driveSyncFolders: client.driveSyncFolders, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/drive-sync', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    let importedCount = 0;
+    for (const f of client.driveSyncFolders || []) {
+      const added = await handleVercelDriveFolderLink(db, client, f.url, f.notes, f.processingMode);
+      importedCount += added.length;
+    }
+    res.json({ success: true, importedCount, driveSyncFolders: client.driveSyncFolders || [], client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
 });
 
 // Sync endpoint for Local PC <-> Vercel Cloud
