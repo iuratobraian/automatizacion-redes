@@ -1043,10 +1043,54 @@ async function publishStory(sessionPath, headless) {
       const m = a.match(/^--([^=]+)=(.+)$/);
       if (m) cliStoryArgs[m[1]] = m[2];
     }
-    const storyText = cliStoryArgs['story-text'] || '';
-    const storyQuestion = cliStoryArgs['story-question'] || '';
-    const storyMusic = cliStoryArgs['story-music'] || '';
 
+    const hourNow = new Date().getHours();
+    const autoGreetingByHour = () => {
+      const morning = [
+        '¡Buenos días! ☀️ Arrancando con toda la energía ✨',
+        'Buen día comunidad 💛 ¿Cómo empezaron su día hoy?',
+        '¡Feliz mañana! ☕ Hoy se vienen cosas increíbles'
+      ];
+      const afternoon = [
+        '¡Buenas tardes! ✨ Mirá lo que tenemos para vos hoy',
+        'Tarde de inspiración y novedades 💫',
+        '¡Hola comunidad! 🙌 ¿Cómo viene esa tarde?'
+      ];
+      const evening = [
+        '¡Buenas noches! 🌙 Cerrando el día con lo mejor',
+        'Últimos momentos del día ✨ Gracias por acompañarnos',
+        'Buenas noches 💫 Mañana seguimos con más novedades'
+      ];
+      const pool = hourNow >= 6 && hourNow < 12 ? morning : (hourNow >= 12 && hourNow < 19 ? afternoon : evening);
+      return pool[Math.floor(Math.random() * pool.length)];
+    };
+
+    const autoQuestions = [
+      '¿Qué te gustaría ver esta semana? Contanos 👇',
+      '¿Sos equipo mañana ☀️ o equipo noche 🌙?',
+      '¿Cuál es tu favorito? Escribinos por DM 💬',
+      '¿Te sumás hoy? Dejanos tu consulta 🙌'
+    ];
+
+    const storyAutoExtras = cliStoryArgs['story-auto-extras'] !== '0';
+    const rawCaption = (cliStoryArgs['caption'] || args.caption || '').trim();
+    let storyText = (cliStoryArgs['story-text'] || '').trim();
+    let storyQuestion = (cliStoryArgs['story-question'] || '').trim();
+    let storyMusic = (cliStoryArgs['story-music'] || '').trim();
+
+    if (storyAutoExtras) {
+      if (!storyText) {
+        storyText = rawCaption ? rawCaption.split('\n')[0].slice(0, 110) : autoGreetingByHour();
+      }
+      if (!storyQuestion && !rawCaption) {
+        storyQuestion = autoQuestions[Math.floor(Math.random() * autoQuestions.length)];
+      }
+      if (!storyMusic) {
+        storyMusic = hourNow < 12 ? 'morning coffee chill' : 'upbeat chill aesthetic';
+      }
+    }
+
+    let composedOverlayApplied = false;
     let uploadMediaPath = resolvedImagePath;
     if ((storyText || storyQuestion || storyMusic) && /\.(jpg|jpeg|png|webp)$/i.test(resolvedImagePath)) {
       try {
@@ -1057,12 +1101,12 @@ async function publishStory(sessionPath, headless) {
         await canvasPage.setViewportSize({ width: 1080, height: 1920 });
         await canvasPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#090d16;width:1080px;height:1920px;overflow:hidden;position:relative;font-family:system-ui,-apple-system,sans-serif;">
           <img src="${dataUri}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
-          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.38) 0%,rgba(0,0,0,0.05) 35%,rgba(0,0,0,0.52) 100%);"></div>
-          ${storyMusic ? `<div style="position:absolute;top:110px;left:50%;transform:translateX(-50%);background:rgba(15,18,30,0.78);backdrop-filter:blur(12px);border:2px solid rgba(255,255,255,0.22);color:#fff;padding:16px 30px;border-radius:999px;font-size:32px;font-weight:700;white-space:nowrap;">🎵 ${storyMusic.replace(/</g, '&lt;')}</div>` : ''}
-          ${storyText ? `<div style="position:absolute;top:${storyQuestion ? '34%' : '46%'};left:50%;transform:translate(-50%,-50%);max-width:860px;background:rgba(255,255,255,0.95);color:#111;padding:28px 40px;border-radius:26px;font-size:44px;font-weight:800;text-align:center;line-height:1.25;box-shadow:0 18px 45px rgba(0,0,0,0.45);">${storyText.replace(/</g, '&lt;')}</div>` : ''}
-          ${storyQuestion ? `<div style="position:absolute;bottom:290px;left:50%;transform:translateX(-50%);width:820px;background:#fff;border-radius:30px;overflow:hidden;box-shadow:0 22px 50px rgba(0,0,0,0.5);">
-            <div style="background:linear-gradient(90deg,#e11d89,#f59e0b);color:#fff;padding:22px 30px;font-size:34px;font-weight:800;text-align:center;">${storyQuestion.replace(/</g, '&lt;')}</div>
-            <div style="padding:26px 30px;color:#64748b;font-size:30px;text-align:center;background:#f8fafc;">Respondeme por DM 💬</div>
+          <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.42) 0%,rgba(0,0,0,0.06) 35%,rgba(0,0,0,0.58) 100%);"></div>
+          ${storyMusic ? `<div style="position:absolute;top:115px;left:50%;transform:translateX(-50%);background:rgba(12,16,28,0.82);backdrop-filter:blur(14px);border:2px solid rgba(255,255,255,0.24);color:#fff;padding:16px 32px;border-radius:999px;font-size:30px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:12px;box-shadow:0 12px 32px rgba(0,0,0,0.4);"><span>🎵</span><span>${storyMusic.replace(/</g, '&lt;')}</span><span style="color:#f472b6;font-size:24px;">ılılı</span></div>` : ''}
+          ${storyText ? `<div style="position:absolute;top:${storyQuestion ? '33%' : '48%'};left:50%;transform:translate(-50%,-50%);max-width:880px;background:rgba(255,255,255,0.96);color:#0f172a;padding:30px 42px;border-radius:28px;font-size:44px;font-weight:800;text-align:center;line-height:1.25;box-shadow:0 20px 50px rgba(0,0,0,0.45);">${storyText.replace(/</g, '&lt;')}</div>` : ''}
+          ${storyQuestion ? `<div style="position:absolute;bottom:270px;left:50%;transform:translateX(-50%);width:840px;background:#fff;border-radius:32px;overflow:hidden;box-shadow:0 24px 55px rgba(0,0,0,0.52);">
+            <div style="background:linear-gradient(90deg,#e11d89,#f59e0b);color:#fff;padding:24px 32px;font-size:34px;font-weight:800;text-align:center;">${storyQuestion.replace(/</g, '&lt;')}</div>
+            <div style="padding:26px 30px;color:#475569;font-size:29px;font-weight:600;text-align:center;background:#f8fafc;">Respondeme acá o por DM 💬</div>
           </div>` : ''}
         </body></html>`);
         await canvasPage.waitForTimeout(400);
@@ -1070,7 +1114,8 @@ async function publishStory(sessionPath, headless) {
         await canvasPage.screenshot({ path: outPath, type: 'jpeg', quality: 92 });
         await canvasPage.close();
         uploadMediaPath = outPath;
-        console.log(`  🎨 Historia compuesta con texto/pregunta/música: ${outPath}`);
+        composedOverlayApplied = true;
+        console.log(`  🎨 Historia compuesta (1080x1920) con saludo/texto, pregunta y música: ${outPath}`);
       } catch (compErr) {
         console.log(`  ⚠️ No se pudo componer overlay en historia: ${compErr.message}`);
       }
@@ -1088,7 +1133,8 @@ async function publishStory(sessionPath, headless) {
     await page.waitForTimeout(8000);
     await debugScreenshot(page, 'story_02_preview');
 
-    if (storyText) {
+    // Si no se aplicó composición visual (ej: video), intentar controles nativos de texto y stickers en Instagram Web
+    if (!composedOverlayApplied && storyText) {
       try {
         const txtBtn = page.locator('[aria-label="Texto"], [aria-label="Text"], button:has-text("Aa"), div[role="button"]:has-text("Aa")').first();
         if (await txtBtn.count() > 0 && await txtBtn.isVisible()) {
@@ -1098,13 +1144,13 @@ async function publishStory(sessionPath, headless) {
           await page.waitForTimeout(500);
           const doneBtn = page.locator('button:has-text("Listo"), button:has-text("Done"), div[role="button"]:has-text("Listo")').first();
           if (await doneBtn.count() > 0 && await doneBtn.isVisible()) await doneBtn.click({ force: true });
-          console.log(`  ✍️ Texto agregado a historia: "${storyText.slice(0, 40)}"`);
+          console.log(`  ✍️ Texto nativo agregado a historia: "${storyText.slice(0, 40)}"`);
           await page.waitForTimeout(700);
         }
-      } catch (e) { console.log(`  ℹ️ Texto en historia no disponible en esta vista web: ${e.message}`); }
+      } catch (e) { console.log(`  ℹ️ Texto nativo en historia no disponible en esta vista web: ${e.message}`); }
     }
 
-    if (storyQuestion) {
+    if (!composedOverlayApplied && storyQuestion) {
       try {
         const stickerBtn = page.locator('[aria-label*="Stickers"], [aria-label*="stickers"], [aria-label*="Etiqueta"]').first();
         if (await stickerBtn.count() > 0 && await stickerBtn.isVisible()) {
@@ -1117,13 +1163,14 @@ async function publishStory(sessionPath, headless) {
             await page.keyboard.type(storyQuestion.slice(0, 90), { delay: 30 });
             const doneQ = page.locator('button:has-text("Listo"), button:has-text("Done")').first();
             if (await doneQ.count() > 0 && await doneQ.isVisible()) await doneQ.click({ force: true });
-            console.log(`  ❓ Caja de preguntas agregada: "${storyQuestion.slice(0, 40)}"`);
+            console.log(`  ❓ Caja de preguntas nativa agregada: "${storyQuestion.slice(0, 40)}"`);
             await page.waitForTimeout(700);
           }
         }
-      } catch (e) { console.log(`  ℹ️ Sticker de preguntas no disponible en esta vista web: ${e.message}`); }
+      } catch (e) { console.log(`  ℹ️ Sticker nativo de preguntas no disponible en esta vista web: ${e.message}`); }
     }
 
+    // Intentar siempre agregar audio real si Instagram Web expone el botón de Música
     if (storyMusic) {
       try {
         let musicOpened = false;
@@ -1154,7 +1201,7 @@ async function publishStory(sessionPath, headless) {
             await page.waitForTimeout(700);
             const doneM = page.locator('button:has-text("Listo"), button:has-text("Done")').first();
             if (await doneM.count() > 0 && await doneM.isVisible()) await doneM.click({ force: true });
-            console.log(`  🎵 Música agregada a historia: "${storyMusic}"`);
+            console.log(`  🎵 Música nativa agregada a historia: "${storyMusic}"`);
           }
         } else {
           console.log('  ℹ️ Instagram Web no expone selector nativo de música; se publicó con etiqueta visual de canción en la imagen.');

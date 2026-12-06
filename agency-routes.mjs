@@ -233,7 +233,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-    const { igHandle, niche, brandTone, targetAudience, accessNotes } = req.body || {};
+    const { igHandle, niche, brandTone, targetAudience, accessNotes, storyAutoOverlays } = req.body || {};
     if (igHandle) {
       client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
       client.sessionFile = `instagram_auth_${client.igHandle}.json`;
@@ -242,6 +242,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (brandTone !== undefined) client.brandTone = String(brandTone);
     if (targetAudience !== undefined) client.targetAudience = String(targetAudience);
     if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
+    if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
 
     addAdminNotification(db, {
       clientId: client.id,
@@ -675,7 +676,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     return { saved, isVideo, filename };
   }
 
-  async function handleDriveImportForClient(db, client, driveUrl, notes = '', processingMode = 'edit') {
+  async function handleDriveImportForClient(db, client, driveUrl, notes = '', processingMode = 'edit', options = {}) {
     const cleanUrl = String(driveUrl || '').trim();
     if (!cleanUrl) throw new Error('Pegá un link válido de Google Drive.');
 
@@ -687,9 +688,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       const folderPage = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`).then(r => r.text());
       const idMatches = [...folderPage.matchAll(/\["([a-zA-Z0-9_-]{25,45})"/g)].map(m => m[1]);
       for (const id of new Set(idMatches)) {
-        if (id !== folderMatch[1] && fileIds.length < 15) fileIds.push(id);
+        if (id !== folderMatch[1] && fileIds.length < 25) fileIds.push(id);
       }
-      if (!fileIds.length) {
+      if (!fileIds.length && !options.silentIfEmpty) {
         throw new Error('No se encontraron archivos públicos en esa carpeta de Drive. Verificá que la carpeta esté compartida como "Cualquier persona con el enlace".');
       }
     } else if (fileMatch) {
@@ -698,20 +699,48 @@ export function mountAgencyRoutes(app, orchestrator) {
       throw new Error('Formato de link de Google Drive no reconocido.');
     }
 
-    const imported = [];
     const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
-    for (const fid of fileIds) {
+    client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
+    const existingDriveIds = new Set(client.uploads.map(u => u.driveFileId).filter(Boolean));
+    const newFileIds = fileIds.filter(fid => !existingDriveIds.has(fid)).slice(0, 15);
+
+    if (folderMatch) {
+      client.driveSyncFolders = Array.isArray(client.driveSyncFolders) ? client.driveSyncFolders : [];
+      const existingFolder = client.driveSyncFolders.find(f => f.folderId === folderMatch[1]);
+      const nowIso = new Date().toISOString();
+      if (existingFolder) {
+        existingFolder.url = cleanUrl;
+        existingFolder.processingMode = mode;
+        if (notes) existingFolder.notes = notes;
+        existingFolder.lastSyncedAt = nowIso;
+      } else {
+        client.driveSyncFolders.unshift({
+          folderId: folderMatch[1],
+          url: cleanUrl,
+          processingMode: mode,
+          notes: String(notes || '').slice(0, 200),
+          addedAt: nowIso,
+          lastSyncedAt: nowIso
+        });
+        client.driveSyncFolders = client.driveSyncFolders.slice(0, 10);
+      }
+    }
+
+    const imported = [];
+    for (const fid of newFileIds) {
       try {
         const { saved, isVideo, filename } = await downloadGoogleDriveFile(fid, client.id);
         const item = {
           id: `up_${Date.now().toString(36)}_${fid.slice(0, 4)}`,
+          driveFileId: fid,
+          driveFolderId: folderMatch ? folderMatch[1] : null,
           filename: saved.filename,
           url: saved.url,
           provider: 'google-drive',
           source: 'google_drive',
           type: isVideo ? 'video' : 'image',
           processingMode: mode,
-          notes: notes || `Importado desde Google Drive (${filename})`,
+          notes: notes || `Sincronizado desde Google Drive (${filename})`,
           sizeBytes: saved.sizeBytes,
           status: 'pending',
           usageCount: 0,
@@ -726,18 +755,39 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
 
-    if (!imported.length) {
-      throw new Error('No se pudo descargar ningún archivo. Asegurate que el enlace de Google Drive sea público.');
+    if (!imported.length && !options.silentIfEmpty) {
+      if (existingDriveIds.size > 0 && fileIds.length > 0) {
+        saveAgencyDB(db);
+        return [];
+      }
+      throw new Error('No se pudo descargar ningún archivo nuevo. Asegurate que el enlace de Google Drive sea público.');
     }
 
-    addAdminNotification(db, {
-      clientId: client.id,
-      clientName: client.businessName,
-      type: 'new_upload',
-      message: `${client.businessName} importó ${imported.length} archivo(s) desde Google Drive a la galería.`
-    });
+    if (imported.length > 0) {
+      addAdminNotification(db, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'new_upload',
+        message: `${client.businessName} sincronizó ${imported.length} archivo(s) nuevos desde Google Drive a la galería.`
+      });
+    }
     saveAgencyDB(db);
     return imported;
+  }
+
+  async function runDriveSyncForClient(db, client) {
+    const folders = Array.isArray(client?.driveSyncFolders) ? client.driveSyncFolders : [];
+    let totalImported = 0;
+    for (const f of folders) {
+      if (!f?.url) continue;
+      try {
+        const added = await handleDriveImportForClient(db, client, f.url, f.notes || '', f.processingMode || 'edit', { silentIfEmpty: true });
+        totalImported += added.length;
+      } catch (err) {
+        console.warn('[DRIVE-SYNC-AGENT] Error en carpeta', f.folderId, err.message);
+      }
+    }
+    return totalImported;
   }
 
   app.post('/api/agency/client/import-drive', async (req, res) => {
@@ -748,10 +798,33 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
       const { driveUrl, notes, processingMode } = req.body || {};
       const imported = await handleDriveImportForClient(db, client, driveUrl, notes, processingMode);
-      res.json({ success: true, imported, count: imported.length });
+      res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
     } catch (err) {
       res.status(400).json({ success: false, error: err.message });
     }
+  });
+
+  app.post('/api/agency/client/drive-sync/run', async (req, res) => {
+    try {
+      const token = getClientTokenFromReq(req);
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.token === token);
+      if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+      const importedCount = await runDriveSyncForClient(db, client);
+      res.json({ success: true, importedCount, driveSyncFolders: client.driveSyncFolders || [], client: sanitizeClientForPublic(client) });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.delete('/api/agency/client/drive-sync/:folderId', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    client.driveSyncFolders = (client.driveSyncFolders || []).filter(f => f.folderId !== req.params.folderId);
+    saveAgencyDB(db);
+    res.json({ success: true, driveSyncFolders: client.driveSyncFolders, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/import-drive', async (req, res) => {
@@ -761,7 +834,19 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       const { driveUrl, notes, processingMode } = req.body || {};
       const imported = await handleDriveImportForClient(db, client, driveUrl, notes, processingMode);
-      res.json({ success: true, imported, count: imported.length });
+      res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/drive-sync', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const importedCount = await runDriveSyncForClient(db, client);
+      res.json({ success: true, importedCount, driveSyncFolders: client.driveSyncFolders || [], client: sanitizeClientForPublic(client) });
     } catch (err) {
       res.status(400).json({ success: false, error: err.message });
     }
@@ -1551,7 +1636,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const now = new Date().toISOString();
-    const storyMusic = post.storyMusic || pickStoryMusicByNiche(client);
+    const allowAutoStoryExtras = client.storyAutoOverlays !== false;
+    const storyMusic = post.storyMusic || (allowAutoStoryExtras ? pickStoryMusicByNiche(client) : '');
 
     const args = [
       absScript,
@@ -1565,6 +1651,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       `--caption=${post.caption || ''}`,
       `--media=${post.mediaUrl || ''}`,
       ...(Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? [`--media-urls=${post.mediaUrls.join('|')}`] : []),
+      ...(postType === 'story' ? [`--story-auto-extras=${allowAutoStoryExtras ? '1' : '0'}`] : []),
       ...(postType === 'story' && post.storyText ? [`--story-text=${post.storyText}`] : []),
       ...(postType === 'story' && post.storyQuestion ? [`--story-question=${post.storyQuestion}`] : []),
       ...(postType === 'story' && storyMusic ? [`--story-music=${storyMusic}`] : [])
@@ -2146,8 +2233,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { socialAccounts, igHandle } = req.body || {};
+    const { socialAccounts, igHandle, storyAutoOverlays } = req.body || {};
     if (igHandle !== undefined) client.igHandle = String(igHandle).replace(/^@/, '').trim();
+    if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
     if (socialAccounts && typeof socialAccounts === 'object') {
       client.socialAccounts = { ...(client.socialAccounts || {}), ...socialAccounts };
       if (socialAccounts.instagram?.handle) {
@@ -2580,5 +2668,19 @@ export function mountAgencyRoutes(app, orchestrator) {
         }
       } catch {}
     }, 15 * 60_000).unref();
+
+    // 3. Agente de sincronización continua de Google Drive (cada 10 minutos revisa carpetas vinculadas)
+    const runAllDriveSyncPass = async () => {
+      try {
+        const db = readAgencyDB();
+        for (const client of db.clients || []) {
+          if (Array.isArray(client.driveSyncFolders) && client.driveSyncFolders.length > 0) {
+            await runDriveSyncForClient(db, client);
+          }
+        }
+      } catch {}
+    };
+    setTimeout(runAllDriveSyncPass, 45_000).unref();
+    setInterval(runAllDriveSyncPass, 10 * 60_000).unref();
   }
 }

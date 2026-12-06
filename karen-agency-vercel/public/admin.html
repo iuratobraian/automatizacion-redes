@@ -189,8 +189,8 @@
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="workspaceView" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
       <!-- HERO SUPERIOR: IZQUIERDA (MENÚ COMPACTO + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
-      <div class="hero-top-grid">
-        <div style="display:flex; flex-direction:column; gap:14px; min-width:0;">
+      <div class="hero-top-grid" style="align-items:stretch;">
+        <div style="display:flex; flex-direction:column; gap:14px; min-width:0; height:100%;">
           <div class="glass-card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; overflow:visible; position:relative; z-index:40;">
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
               <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.15rem;">Cliente</h1>
@@ -211,6 +211,7 @@
                   <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
                   <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
                   <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
+                  <button type="button" id="syncDriveNowBtn" class="menu-item">☁️ Sincronizar Google Drive</button>
                   <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
                   <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
                   <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
@@ -252,8 +253,8 @@
             <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
           </article>
 
-          <!-- 2. MATERIAL DEL CLIENTE (CARRUSEL) EN COLUMNA PRINCIPAL -->
-          <section class="glass-card" style="padding:14px 16px;">
+          <!-- 2. MATERIAL DEL CLIENTE (OCUPA TODO EL ESPACIO HASTA BANDEJA DE ENTRADA) -->
+          <section class="glass-card" style="padding:14px 16px; flex:1; display:flex; flex-direction:column; min-height:460px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong style="font-size:13.5px;">♻️ Material del Cliente</strong>
@@ -261,7 +262,7 @@
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-outline btn-sm">📤 Subir</button>
               </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:30px;">
                 <select id="carouselFormatSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
                   <option value="all">Todos los formatos</option>
                   <option value="feed">⊞ Feed</option>
@@ -274,14 +275,14 @@
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
               </div>
             </div>
-            <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:10px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
+            <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:10px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28); margin-bottom:8px;">
               <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
                 <button type="button" id="exitAdminGalleryFolderBtn" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">← Volver</button>
                 <strong id="adminGalleryFolderTitle" style="color:var(--gold-light);">📁 Carpeta Carrusel</strong>
               </div>
               <span id="adminGalleryFolderCount" style="font-size:11px; color:var(--text-muted);"></span>
             </div>
-            <div id="reusableCarouselBox" class="clean-carousel-grid" style="max-height:360px; overflow-y:auto;"></div>
+            <div id="reusableCarouselBox" class="clean-carousel-grid" style="flex:1; min-height:380px; max-height:580px; overflow-y:auto; align-content:start;"></div>
           </section>
         </div>
 
@@ -494,9 +495,15 @@
 
         <!-- Opciones extra para Historia (Texto, Caja de Preguntas, Música) -->
         <div id="storyExtraBox" class="hidden" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
-          <input type="text" id="storyTextInput" placeholder="✍️ Texto sobre la historia (opcional)" />
+          <div style="grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <span style="font-size:11px; color:var(--gold-light); font-weight:600;">✨ Ideas rápidas para Historia:</span>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyTextInput').value='¡Buenos días! ☀️ Arrancando el día con lo mejor para vos ✨'; document.getElementById('storyTextInput').dispatchEvent(new Event('input'));">☀️ Buenos días</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyQuestionInput').value='¿Qué te gustaría ver esta semana? Contanos 👇'; document.getElementById('storyQuestionInput').dispatchEvent(new Event('input'));">❓ Pregunta público</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyMusicInput').value='upbeat chill aesthetic'; document.getElementById('storyMusicInput').dispatchEvent(new Event('input'));">🎵 Música chill</button>
+          </div>
+          <input type="text" id="storyTextInput" placeholder="✍️ Texto o saludo sobre la historia (vacío = saludo automático)" />
           <input type="text" id="storyQuestionInput" placeholder="❓ Caja de preguntas (ej: ¿Qué te gustaría ver?)" />
-          <input type="text" id="storyMusicInput" placeholder="🎵 Música (vacío = automática según rubro)" style="grid-column:1/-1;" />
+          <input type="text" id="storyMusicInput" placeholder="🎵 Música (vacío = automática según rubro y horario)" style="grid-column:1/-1;" />
         </div>
 
         <!-- Programación con horarios de alta conversión IG -->
@@ -580,7 +587,11 @@
       <input type="text" id="socTt" placeholder="TikTok" />
       <input type="text" id="socX" placeholder="X (Twitter)" />
       <input type="text" id="socYt" placeholder="YouTube" />
-      <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes</button>
+      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+        <input type="checkbox" id="socStoryAutoOverlays" checked />
+        <span>✨ Auto-agregar saludo, pregunta al público y música en Historias (si se dejan vacíos)</span>
+      </label>
+      <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
     <form id="browserProfileForm" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
@@ -747,6 +758,7 @@
           <button type="button" id="approvePendingPreviewBtn" class="btn btn-primary btn-sm hidden" style="flex:1;">✅ Aprobar &amp; Programar</button>
           <button type="button" id="savePendingPreviewBtn" class="btn btn-outline btn-sm" style="flex:1;">💾 Guardar Cambios</button>
           <button type="button" id="launchPendingPreviewBtn" class="btn btn-primary btn-sm" style="flex:1;">🤖 Lanzar Bot Ahora</button>
+          <button type="button" id="deletePendingPreviewBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.4);" onclick="const pid = document.getElementById('prevPostId')?.value; if(pid){ document.getElementById('pendingPreviewDialog').close(); deleteClientPost(pid); }">🗑️ Eliminar</button>
         </div>
       </div>
     </div>
@@ -1331,6 +1343,7 @@
             ${isApproval
               ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="approveClientPost('${p.id}')">✅ Aprobar</button>`
               : `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="launchPostBot('${p.id}')">🤖 Lanzar</button>`}
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="event.stopPropagation(); deleteClientPost('${p.id}')">🗑️</button>
           </div>
         </article>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Sin publicaciones pendientes.</div>';
@@ -1571,10 +1584,13 @@
     window.deleteClientPost = async function(postId) {
       const c = currentClient();
       if (!c) return;
+      if (!confirm('¿Eliminar esta publicación? No se publicará.')) return;
+      const prevPosts = Array.isArray(c.posts) ? [...c.posts] : [];
+      c.posts = prevPosts.filter(p => p.id !== postId);
+      renderClientWorkspace();
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, { method: 'DELETE' });
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
-        // Asegurar eliminación en ambos servidores (Cloud y Bridge) para que no reaparezca al recargar
         if (bridgeOnline && location.origin !== bridge()) {
           fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'DELETE',
@@ -1583,7 +1599,11 @@
         }
         showToast('🗑️ Publicación eliminada permanentemente');
         await loadOverview(true);
-      } catch (err) { showToast(explainFetchError(err)); }
+      } catch (err) {
+        c.posts = prevPosts;
+        renderClientWorkspace();
+        showToast(explainFetchError(err));
+      }
     };
 
     if ($('saveClientNotesBtn')) {
@@ -2099,13 +2119,27 @@
     window.toggleUploadSelection = (uploadId) => {
       if (selectedUploadIds.has(uploadId)) selectedUploadIds.delete(uploadId);
       else selectedUploadIds.add(uploadId);
-      renderClientWorkspace();
+      renderCarouselByFormat(currentClient());
     };
 
     $('clearSelectedUploadsBtn').onclick = () => {
       selectedUploadIds.clear();
-      renderClientWorkspace();
+      renderCarouselByFormat(currentClient());
     };
+
+    if ($('syncDriveNowBtn')) {
+      $('syncDriveNowBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return;
+        $('actionsMenuPanel')?.classList.add('hidden');
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/drive-sync`, { method: 'POST' }, true);
+          if (!res.success) throw new Error(res.error || 'Error al sincronizar Drive');
+          showToast(res.importedCount > 0 ? `☁️ Se trajeron ${res.importedCount} archivo(s) nuevos de Drive` : '☁️ Drive revisado: galería al día');
+          await loadOverview(true);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
 
     let composerMediaUrls = [];
     function renderComposerMediaUrls() {
@@ -2783,6 +2817,7 @@
       $('socTt').value = sa.tiktok?.handle || '';
       $('socX').value = sa.x?.handle || '';
       $('socYt').value = sa.youtube?.handle || '';
+      if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays !== false;
       const b = c.billing || {};
       $('billStart').value = b.startDate || '';
       $('billDue').value = b.dueDate || '';
@@ -2801,6 +2836,7 @@
         method: 'PUT',
         body: JSON.stringify({
           igHandle: $('socIg').value,
+          storyAutoOverlays: $('socStoryAutoOverlays') ? $('socStoryAutoOverlays').checked : true,
           socialAccounts: {
             instagram: { handle: $('socIg').value, connected: c.igConnected },
             facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
@@ -2811,7 +2847,7 @@
           }
         })
       });
-      showToast('Redes actualizadas');
+      showToast('Redes y preferencias actualizadas');
       loadOverview();
     };
 
@@ -2923,6 +2959,7 @@
       const title = ($('postTitle')?.value || '').trim();
       const storyText = ($('storyTextInput')?.value || '').trim();
       const storyQuestion = ($('storyQuestionInput')?.value || '').trim();
+      const storyMusic = ($('storyMusicInput')?.value || '').trim();
 
       if ($('composerMockHandle')) $('composerMockHandle').textContent = c?.igHandle ? `@${c.igHandle}` : '@marca';
       if ($('composerMockAvatar')) $('composerMockAvatar').src = c?.profilePicUrl || '/agency-assets/karen-ks-logo.png';
@@ -2936,10 +2973,11 @@
           const mediaHtml = isVid
             ? `<video src="${url}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
             : `<img src="${url}" alt="Preview" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
-          const overlayHtml = type === 'story' && (storyText || storyQuestion)
-            ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.45), transparent);">
-                ${storyText ? `<div style="background:rgba(0,0,0,.72); color:#fff; padding:6px 10px; border-radius:10px; font-size:11.5px; font-weight:700; text-align:center;">${storyText}</div>` : ''}
-                ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${storyQuestion}</div>` : ''}
+          const overlayHtml = type === 'story' && (storyText || storyQuestion || storyMusic)
+            ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.48), transparent);">
+                ${storyMusic ? `<div style="background:rgba(12,16,28,.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${storyMusic}</div>` : '<span></span>'}
+                ${storyText ? `<div style="background:rgba(255,255,255,.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${storyText}</div>` : ''}
+                ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${storyQuestion}</div>` : '<span></span>'}
               </div>`
             : '';
           mediaBox.innerHTML = mediaHtml + overlayHtml;
@@ -2960,7 +2998,7 @@
       }
     }
 
-    ['postType', 'postTitle', 'postMediaUrl', 'postCaption', 'storyTextInput', 'storyQuestionInput'].forEach(id => {
+    ['postType', 'postTitle', 'postMediaUrl', 'postCaption', 'storyTextInput', 'storyQuestionInput', 'storyMusicInput'].forEach(id => {
       const el = $(id);
       if (el) {
         el.addEventListener('input', updateComposerLivePreview);

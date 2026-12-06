@@ -566,117 +566,146 @@ async function runAgencyDmRound() {
     await pg.waitForSelector('a[href*="/direct/t/"], [role="listitem"], [role="button"] img', { timeout: 9000 }).catch(() => {});
     await pg.waitForTimeout(1000);
 
-    const extractInboxChats = async (forceUnread = false) => {
-      const collected = [];
-      const seenKeys = new Set();
-      let stagnantSteps = 0;
+    const MAX_CHATS_TO_REVIEW = 50;
+    const BATCH_SIZE = 6;
 
-      for (let step = 0; step < 14; step++) {
-        const batch = await pg.evaluate((markUnread) => {
-          const results = [];
-          const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
-          for (const el of anchors) {
-            const href = el.getAttribute('href') || '';
-            const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
-            if (!href) continue;
-            const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
-            let username = '';
-            for (const sp of container.querySelectorAll('span')) {
-              const t = (sp.textContent || '').trim();
-              if (t && t.length > 1 && t.length < 50 && !t.includes('·') && !/^\d+\s*(min|hora|día|año|seg|h\b|d\b)/i.test(t) && !/^(Tú|You|Enviaste|Sent):/i.test(t)) {
-                username = t.replace(/^@/, '').trim();
-                break;
-              }
-            }
-            if (username) results.push({ username, threadId, href, btnIdx: -1, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(container.innerText || '') });
+    const getVisibleInboxRows = async (forceUnread = false) => {
+      return await pg.evaluate((markUnread) => {
+        const forbiddenRe = /llamar|call|video|audio|info|detalles|details|opciones|options|tu nota|your note|novedades|buscar|search|solicitud|request/i;
+        const rows = [];
+        const seen = new Set();
+
+        const isInsideLeftPane = (r) => r.width >= 150 && r.height >= 44 && r.height <= 125 && r.left >= 70 && r.right <= 475 && r.top >= 115 && r.bottom <= window.innerHeight + 20;
+
+        const extractName = (container) => {
+          const spans = [...container.querySelectorAll('span')];
+          for (const sp of spans) {
+            const t = (sp.textContent || '').trim();
+            if (!t || t.length < 2 || t.length > 50 || t === '·' || t.includes('·')) continue;
+            if (/^\d+\s*(min|hora|día|año|seg|sem|h\b|d\b|m\b)/i.test(t)) continue;
+            if (/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?$/i.test(t)) continue;
+            return t.replace(/^@/, '').trim();
           }
-          if (results.length === 0) {
-            const allBtns = [...document.querySelectorAll('[role="button"]')];
-            allBtns.forEach((row, idx) => {
-              const r = row.getBoundingClientRect();
-              if (!row.querySelector('img') || r.width <= 160 || r.height < 48 || r.height > 110 || r.y < 150) return;
-              const fullTxt = (row.innerText || '').trim();
-              if (!fullTxt || /Tu nota|Novedades/i.test(fullTxt)) return;
-              const firstLine = fullTxt.split('\n').map(s => s.trim()).find(s =>
-                s && s.length > 1 && s.length < 50 && s !== '·' &&
-                !/^\d+\s*(min|hora|día|año|seg|h\b|d\b|sem)/i.test(s) &&
-                !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
-              );
-              if (firstLine) {
-                const uname = firstLine.replace(/^@/, '').trim();
-                results.push({ username: uname, threadId: '', href: '', btnIdx: idx, isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(fullTxt) });
-              }
+          const lines = (container.innerText || '').split('\n').map(s => s.trim()).filter(Boolean);
+          return lines.find(s =>
+            s.length >= 2 && s.length < 50 && s !== '·' &&
+            !/^\d+\s*(min|hora|día|año|seg|sem|h\b|d\b)/i.test(s) &&
+            !/^(Tú|You|Enviaste|Sent|Activo|Active|Visto|Seen|No leído|Unread):?/i.test(s)
+          )?.replace(/^@/, '').trim() || '';
+        };
+
+        const anchors = [...document.querySelectorAll('a[href*="/direct/t/"]')];
+        for (const el of anchors) {
+          const box = (el.closest('[role="listitem"]') || el).getBoundingClientRect();
+          if (!isInsideLeftPane(box)) continue;
+          const href = el.getAttribute('href') || '';
+          const threadId = (href.match(/\/direct\/t\/(\d+)/) || [])[1] || '';
+          const container = el.closest('[role="listitem"]') || el.parentElement?.parentElement || el;
+          const username = extractName(container);
+          if (!username || forbiddenRe.test(username)) continue;
+          const key = (threadId || username).toLowerCase();
+          if (seen.has(key)) continue;
+          seen.add(key);
+          rows.push({
+            key,
+            username,
+            threadId,
+            href,
+            topY: Math.round(box.top),
+            centerX: Math.round(box.left + box.width * 0.45),
+            centerY: Math.round(box.top + box.height / 2),
+            isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(container.innerText || '')
+          });
+        }
+
+        if (rows.length === 0) {
+          const btns = [...document.querySelectorAll('[role="button"]')];
+          for (const row of btns) {
+            const box = row.getBoundingClientRect();
+            if (!isInsideLeftPane(box) || !row.querySelector('img')) continue;
+            const aria = row.getAttribute('aria-label') || '';
+            const fullTxt = (row.innerText || '').trim();
+            if (!fullTxt || forbiddenRe.test(aria) || forbiddenRe.test(fullTxt.split('\n')[0] || '')) continue;
+            const username = extractName(row);
+            if (!username) continue;
+            const key = username.toLowerCase();
+            if (seen.has(key)) continue;
+            seen.add(key);
+            rows.push({
+              key,
+              username,
+              threadId: '',
+              href: '',
+              topY: Math.round(box.top),
+              centerX: Math.round(box.left + box.width * 0.45),
+              centerY: Math.round(box.top + box.height / 2),
+              isUnread: markUnread || /No leído|Unread|mensajes nuevos/i.test(fullTxt)
             });
           }
-          return results;
-        }, forceUnread);
-
-        let addedThisStep = 0;
-        for (const item of batch) {
-          const k = (item.threadId || item.username || '').toLowerCase();
-          if (k && !seenKeys.has(k)) {
-            seenKeys.add(k);
-            collected.push(item);
-            addedThisStep++;
-          }
         }
-        if (collected.length >= 35 || step >= 8) break;
-        if (addedThisStep === 0) stagnantSteps++;
-        else stagnantSteps = 0;
-        if (step > 0 && stagnantSteps >= 2) break;
 
-        // Scroll suave de 1 bloque (~280px) sin doble desplazamiento para no saltear chats
-        const scrolled = await pg.evaluate(() => {
-          let moved = false;
-          const anchor = document.querySelector('a[href*="/direct/t/"]') || document.querySelector('[role="listitem"]');
-          let p = anchor ? anchor.parentElement : null;
-          while (p && p !== document.body) {
-            if (p.scrollHeight > p.clientHeight + 20) {
-              const prev = p.scrollTop;
-              p.scrollTop += 280;
-              if (p.scrollTop > prev) { moved = true; break; }
-            }
-            p = p.parentElement;
-          }
-          return moved;
-        });
-        if (!scrolled) {
-          await pg.mouse.move(240, 420).catch(() => {});
-          await pg.mouse.wheel(0, 280).catch(() => {});
-        }
-        await pg.waitForTimeout(650);
-      }
-      return collected.slice(0, 35);
+        return rows.sort((a, b) => a.topY - b.topY);
+      }, forceUnread);
     };
 
-    const unreadChats = [];
-    const unreadTab = pg.locator('button:has-text("No leídos"), button:has-text("Unread"), [role="tab"]:has-text("No leídos"), [role="tab"]:has-text("Unread")').first();
-    if (await unreadTab.count() > 0 && await unreadTab.isVisible().catch(() => false)) {
-      await unreadTab.click({ force: true }).catch(() => {});
-      await pg.waitForTimeout(1400);
-      const uList = await extractInboxChats(true);
-      unreadChats.push(...uList);
-      log(`📩 Pestaña "No leídos": ${uList.length} chats detectados.`);
-      const allTab = pg.locator('button:has-text("Principal"), button:has-text("Todos"), button:has-text("Primary"), button:has-text("All"), [role="tab"]:has-text("Principal")').first();
-      if (await allTab.count() > 0 && await allTab.isVisible().catch(() => false)) {
-        await allTab.click({ force: true }).catch(() => {});
-        await pg.waitForTimeout(1200);
+    const clickInboxChatRow = async (chat) => {
+      const targetPos = await pg.evaluate(({ threadId, username }) => {
+        const forbiddenRe = /llamar|call|video|audio|info|detalles|details|opciones|options/i;
+        const isSafeLeft = (r) => r.width >= 150 && r.height >= 44 && r.height <= 125 && r.left >= 70 && r.right <= 475 && r.top >= 115 && r.bottom <= window.innerHeight - 5;
+
+        if (threadId) {
+          const a = document.querySelector(`a[href*="/direct/t/${threadId}"]`);
+          if (a) {
+            const box = (a.closest('[role="listitem"]') || a).getBoundingClientRect();
+            if (isSafeLeft(box)) return { x: Math.round(box.left + box.width * 0.45), y: Math.round(box.top + box.height / 2) };
+          }
+        }
+        const rows = [...document.querySelectorAll('a[href*="/direct/t/"], [role="button"]')];
+        for (const el of rows) {
+          const box = el.getBoundingClientRect();
+          if (!isSafeLeft(box)) continue;
+          const aria = el.getAttribute('aria-label') || '';
+          if (forbiddenRe.test(aria)) continue;
+          const txt = (el.innerText || '').toLowerCase();
+          if (username && txt.includes(username.toLowerCase())) {
+            return { x: Math.round(box.left + box.width * 0.45), y: Math.round(box.top + box.height / 2) };
+          }
+        }
+        return null;
+      }, { threadId: chat.threadId || '', username: chat.username || '' });
+
+      if (!targetPos) return false;
+      // Seguridad estricta: jamás hacer click fuera de la columna izquierda de chats
+      if (targetPos.x < 70 || targetPos.x > 465 || targetPos.y < 115) return false;
+      await pg.mouse.click(targetPos.x, targetPos.y);
+      return true;
+    };
+
+    const scrollInboxBatchAndReanchor = async (lastChat) => {
+      const moved = await pg.evaluate(() => {
+        const candidates = [...document.querySelectorAll('div')].filter(el => {
+          const r = el.getBoundingClientRect();
+          return r.left >= 60 && r.right <= 490 && r.height >= 250 && el.scrollHeight > el.clientHeight + 40;
+        });
+        candidates.sort((a, b) => b.clientHeight - a.clientHeight);
+        for (const el of candidates) {
+          const prev = el.scrollTop;
+          el.scrollTop = prev + 360;
+          if (el.scrollTop > prev) return true;
+        }
+        return false;
+      });
+      if (!moved) {
+        await pg.mouse.move(250, 420).catch(() => {});
+        await pg.mouse.wheel(0, 360).catch(() => {});
       }
-    }
-
-    const mainChats = await extractInboxChats(false);
-    const mergedMap = new Map();
-    for (const c of [...unreadChats, ...mainChats]) {
-      const k = (c.threadId || c.username || '').toLowerCase();
-      if (!k) continue;
-      if (!mergedMap.has(k)) mergedMap.set(k, c);
-      else if (c.isUnread) mergedMap.get(k).isUnread = true;
-    }
-    const chats = [...mergedMap.values()]
-      .sort((a, b) => Number(b.isUnread) - Number(a.isUnread))
-      .slice(0, 50);
-
-    log(`🗣️ ${chats.length} conversaciones detectadas en bandeja de @${client.igHandle}.`);
+      await pg.waitForTimeout(700);
+      if (lastChat) {
+        await clickInboxChatRow(lastChat).catch(() => false);
+        await pg.waitForTimeout(650);
+      }
+      return moved;
+    };
 
     const freshDb = readAgencyDB();
     const target = freshDb.clients.find(c => c.id === client.id);
@@ -705,34 +734,50 @@ async function runAgencyDmRound() {
     }
 
     const MAX_SENDS_PER_ROUND = 3;
+    const reviewedKeys = new Set();
+    let totalReviewed = 0;
+    let stagnantPasses = 0;
     let lastThreadUrl = pg.url();
+    let lastOpenedChat = null;
 
-    for (let chatIdx = 0; chatIdx < Math.min(chats.length, 50); chatIdx++) {
-      const chat = chats[chatIdx];
-      try {
-        if (chat.threadId || chat.href) {
-          const url = chat.threadId ? `https://www.instagram.com/direct/t/${chat.threadId}/` : `https://www.instagram.com${chat.href}`;
-          await pg.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
-          await pg.waitForTimeout(1500);
-        } else {
-          const rowByText = pg.locator('[role="button"]').filter({ hasText: chat.username }).first();
-          if (await rowByText.count() > 0) {
-            await rowByText.click({ force: true, timeout: 5000 });
-          } else if (chat.btnIdx >= 0) {
-            await pg.locator('[role="button"]').nth(chat.btnIdx).click({ force: true, timeout: 5000 });
+    log(`🗣️ Escaneando bandeja de @${client.igHandle} por bloques de ${BATCH_SIZE} chats (máx. ${MAX_CHATS_TO_REVIEW})...`);
+
+    while (totalReviewed < MAX_CHATS_TO_REVIEW) {
+      const visible = await getVisibleInboxRows(false);
+      const pendingBatch = visible.filter(c => !reviewedKeys.has(c.key)).slice(0, BATCH_SIZE);
+
+      if (pendingBatch.length === 0) {
+        stagnantPasses++;
+        if (stagnantPasses >= 2) break;
+        const moved = await scrollInboxBatchAndReanchor(lastOpenedChat);
+        if (!moved) break;
+        continue;
+      }
+      stagnantPasses = 0;
+
+      for (const chat of pendingBatch) {
+        if (totalReviewed >= MAX_CHATS_TO_REVIEW) break;
+        reviewedKeys.add(chat.key);
+        try {
+          const prevUrl = pg.url();
+          const clicked = await clickInboxChatRow(chat);
+          if (!clicked) {
+            log(`⏭️ Chat @${chat.username} fuera de área segura; omitiendo para evitar clicks laterales.`, 'WARN');
+            continue;
           }
-          await pg.waitForFunction((prev) => window.location.href !== prev, lastThreadUrl, { timeout: 3500 }).catch(() => {});
-          await pg.waitForTimeout(1100);
-        }
+          await pg.waitForFunction((p) => window.location.href !== p, prevUrl, { timeout: 3500 }).catch(() => {});
+          await pg.waitForTimeout(1050);
 
-        const currentUrl = pg.url();
-        const threadMatch = currentUrl.match(/\/direct\/t\/(\d+)/);
-        if (!threadMatch || (chatIdx > 0 && currentUrl === lastThreadUrl)) {
-          log(`⚠️ No se pudo abrir el hilo exclusivo de @${chat.username}; omitiendo para no mezclar conversaciones.`, 'WARN');
-          continue;
-        }
-        lastThreadUrl = currentUrl;
-        const currentThreadId = threadMatch[1];
+          const currentUrl = pg.url();
+          const threadMatch = currentUrl.match(/\/direct\/t\/(\d+)/);
+          if (!threadMatch || (totalReviewed > 0 && currentUrl === lastThreadUrl && chat.threadId && chat.threadId !== threadMatch[1])) {
+            log(`⚠️ No se pudo abrir el hilo exacto de @${chat.username}; omitiendo.`, 'WARN');
+            continue;
+          }
+          lastThreadUrl = currentUrl;
+          lastOpenedChat = chat;
+          totalReviewed++;
+          const currentThreadId = threadMatch[1];
 
         const headerInfo = await pg.evaluate(() => {
           const links = [...document.querySelectorAll('a[href^="/"]')];
@@ -868,10 +913,17 @@ async function runAgencyDmRound() {
             }
           }
         }
-      } catch (err) {
-        log(`⚠️ Error leyendo chat @${chat.username}: ${err.message}`, 'WARN');
+        } catch (err) {
+          log(`⚠️ Error leyendo chat @${chat.username}: ${err.message}`, 'WARN');
+        }
       }
+
+      if (totalReviewed >= MAX_CHATS_TO_REVIEW) break;
+      const moved = await scrollInboxBatchAndReanchor(lastOpenedChat);
+      if (!moved) break;
     }
+
+    log(`📊 Revisados ${totalReviewed} chats únicos en bandeja de @${client.igHandle}.`);
 
     // Enviar respuestas en cola de forma segura (máximo 3 por ronda, buscando por threadId o buscador de chat)
     for (const [uKey, queued] of queuedByUser.entries()) {
@@ -895,9 +947,8 @@ async function runAgencyDmRound() {
             await searchInput.click({ force: true });
             await searchInput.fill(queued.username);
             await pg.waitForTimeout(1500);
-            const matchRow = pg.locator('[role="button"]').filter({ hasText: queued.username }).first();
-            if (await matchRow.count() > 0) {
-              await matchRow.click({ force: true });
+            const clickedSafe = await clickInboxChatRow({ username: queued.username, threadId: queued.threadId || '' });
+            if (clickedSafe) {
               await pg.waitForTimeout(1500);
               opened = /\/direct\/t\/\d+/.test(pg.url());
             }

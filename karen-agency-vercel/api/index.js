@@ -560,7 +560,7 @@ app.put('/api/agency/client/account', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { igHandle, niche, brandTone, targetAudience, accessNotes } = req.body || {};
+  const { igHandle, niche, brandTone, targetAudience, accessNotes, storyAutoOverlays } = req.body || {};
   if (igHandle) {
     client.igHandle = String(igHandle).replace(/^@/, '').replace(/[^a-zA-Z0-9._-]/g, '').toLowerCase();
     client.sessionFile = `instagram_auth_${client.igHandle}.json`;
@@ -569,6 +569,7 @@ app.put('/api/agency/client/account', async (req, res) => {
   if (brandTone !== undefined) client.brandTone = String(brandTone);
   if (targetAudience !== undefined) client.targetAudience = String(targetAudience);
   if (accessNotes !== undefined) client.accessNotes = String(accessNotes);
+  if (typeof storyAutoOverlays === 'boolean') client.storyAutoOverlays = storyAutoOverlays;
 
   db.notifications.unshift({
     id: generateId('notif'),
@@ -1733,6 +1734,7 @@ app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@/, '').trim();
+  if (typeof req.body?.storyAutoOverlays === 'boolean') client.storyAutoOverlays = req.body.storyAutoOverlays;
   if (req.body?.socialAccounts) client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });

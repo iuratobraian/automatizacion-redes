@@ -138,6 +138,10 @@
       <input id="clLinkFb" placeholder="Facebook URL" style="font-size:12px;" />
       <input id="clLinkTt" placeholder="TikTok URL" style="font-size:12px;" />
       <input id="clLinkStore" placeholder="Link de tu Tienda Online" style="font-size:12px;" />
+      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:6px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+        <input type="checkbox" id="clStoryAutoOverlays" checked />
+        <span>✨ Auto-agregar saludo según horario, pregunta al público y música en Historias (si no se definen manuales)</span>
+      </label>
       <div style="display:flex; gap:6px;">
         <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Guardar Links</button>
         <button type="button" id="closeClientLinksBtn" class="btn btn-outline btn-sm">Cerrar</button>
@@ -367,9 +371,10 @@
           </div>
           <input id="uploadNotes" placeholder="Indicaciones para el equipo (opcional)..." style="margin-top:10px;" />
           <div style="display:flex; gap:10px; margin-top:12px; flex-wrap:wrap;">
-            <input id="driveUrlInput" placeholder="Pegá link de archivo o carpeta de Google Drive..." style="flex:1;" />
-            <button type="button" id="importDriveBtn" class="btn btn-outline btn-sm">Importar de Drive →</button>
+            <input id="driveUrlInput" placeholder="Pegá link de archivo o carpeta de Google Drive (se sincronizará automáticamente)..." style="flex:1;" />
+            <button type="button" id="importDriveBtn" class="btn btn-outline btn-sm">Vincular &amp; Traer Drive →</button>
           </div>
+          <div id="driveSyncFoldersWrap" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.28); font-size:11.5px;"></div>
         </dialog>
 
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PAGO INMEDIATO) -->
@@ -544,6 +549,7 @@
       if ($('clLinkFb')) $('clLinkFb').value = s.facebook || '';
       if ($('clLinkTt')) $('clLinkTt').value = s.tiktok || '';
       if ($('clLinkStore')) $('clLinkStore').value = s.storeUrl || '';
+      if ($('clStoryAutoOverlays')) $('clStoryAutoOverlays').checked = c?.storyAutoOverlays !== false;
     }
 
     $('toggleClientLinksBtn').onclick = () => $('clientSocialLinksForm').classList.toggle('hidden');
@@ -562,10 +568,17 @@
           })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
+        const autoOverlays = $('clStoryAutoOverlays') ? $('clStoryAutoOverlays').checked : true;
+        await fetch('/api/agency/client/account', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ storyAutoOverlays: autoOverlays })
+        });
         clientData.socialLinks = res.socialLinks;
+        clientData.storyAutoOverlays = autoOverlays;
         renderClientSocialLinks(clientData);
         $('clientSocialLinksForm').classList.add('hidden');
-        showToast('🔗 Redes y Tienda actualizadas');
+        showToast('🔗 Redes y preferencias actualizadas');
       } catch (err) { showToast(err.message); }
     };
 
@@ -1470,6 +1483,54 @@
     dz.ondragover = e => e.preventDefault();
     dz.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files?.length) handleFiles([...e.dataTransfer.files]); };
 
+    function renderDriveSyncFolders() {
+      const wrap = $('driveSyncFoldersWrap');
+      if (!wrap) return;
+      const folders = Array.isArray(clientData?.driveSyncFolders) ? clientData.driveSyncFolders : [];
+      if (!folders.length) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      wrap.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
+          <strong style="color:#6ee7b7;">☁️ Carpetas Google Drive sincronizadas automáticamente (cada 10 min)</strong>
+          <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="runClientDriveSyncNow()">🔄 Sincronizar ahora</button>
+        </div>
+        <div style="display:flex; flex-direction:column; gap:5px;">
+          ${folders.map(f => `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(0,0,0,.22); padding:5px 8px; border-radius:8px;">
+              <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-soft);">📁 ${escapeHtml(f.url)}</span>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10px; color:#fda4af;" onclick="unlinkClientDriveFolder('${escapeHtml(f.folderId)}')" title="Dejar de sincronizar">✕</button>
+            </div>`).join('')}
+        </div>`;
+    }
+
+    window.runClientDriveSyncNow = async () => {
+      try {
+        const res = await fetch('/api/agency/client/drive-sync/run', {
+          method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        if (res.client) clientData = res.client;
+        renderDriveSyncFolders();
+        renderCarousel();
+        showToast(res.importedCount > 0 ? `☁️ Se trajeron ${res.importedCount} archivo(s) nuevos` : '☁️ Drive revisado: tu galería ya está al día');
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.unlinkClientDriveFolder = async (folderId) => {
+      try {
+        const res = await fetch(`/api/agency/client/drive-sync/${folderId}`, {
+          method: 'DELETE', headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        if (res.client) clientData = res.client;
+        renderDriveSyncFolders();
+        showToast('Carpeta desvinculada de la sincronización automática');
+      } catch (err) { showToast(err.message); }
+    };
+
     $('importDriveBtn').onclick = async () => {
       const driveUrl = $('driveUrlInput').value.trim();
       if (!driveUrl) return showToast('Pegá el link de Google Drive');
@@ -1480,12 +1541,20 @@
           body: JSON.stringify({ driveUrl, notes: $('uploadNotes').value.trim(), processingMode: mode })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
-        showToast(`✅ ${res.count} archivo(s) importados`);
+        showToast(res.count > 0 ? `✅ ${res.count} archivo(s) importados y carpeta vinculada para auto-sincronización` : '✅ Carpeta vinculada (sin archivos nuevos pendientes)');
         $('driveUrlInput').value = '';
         if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
         loadMe();
       } catch (err) { showToast(err.message); }
     };
+
+    if ($('openClientUploadBtn')) {
+      const origClick = $('openClientUploadBtn').onclick;
+      $('openClientUploadBtn').onclick = () => {
+        renderDriveSyncFolders();
+        if (origClick) origClick();
+      };
+    }
 
     loadMe();
   </script>

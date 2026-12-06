@@ -45,22 +45,18 @@
     .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
     .story-chapter:last-of-type { border-bottom: 0; }
     .hero-title { font-size: clamp(2.35rem, 4.6vw, 3.85rem); line-height: 1.07; margin: 14px 0 18px; letter-spacing: -0.02em; min-height: 3.3em; }
-    .hero-title em { font-style: italic; background: linear-gradient(120deg, var(--gold-light), var(--magenta-glow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
-    .tw-char { opacity: 0; transform: translateY(4px); transition: opacity .24s ease, transform .24s ease; }
-    .tw-char.is-shown { opacity: 1; transform: translateY(0); }
+    .hero-title em { font-style: italic; }
+    .hero-title em .tw-char { background: linear-gradient(120deg, var(--gold-light), var(--magenta-glow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .tw-char { display: inline; visibility: hidden; opacity: 0; transition: opacity .26s ease; }
+    .tw-char.is-shown { visibility: visible; opacity: 1; }
     .tw-caret { display: inline-block; width: 2px; height: 0.9em; background: var(--gold-light); margin-left: 3px; vertical-align: -0.08em; animation: twBlink 1s step-end infinite; }
     .tw-caret.is-done { opacity: 0; animation: none; }
     @keyframes twBlink { 50% { opacity: 0; } }
     @media (prefers-reduced-motion: reduce) {
-      .tw-char { opacity: 1 !important; transform: none !important; transition: none !important; }
+      .hero-title em { background: linear-gradient(120deg, var(--gold-light), var(--magenta-glow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+      .tw-char { visibility: visible !important; opacity: 1 !important; transition: none !important; }
       .tw-caret { display: none !important; }
     }
-    .saas-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
-    @media (max-width: 1080px) { .saas-grid { grid-template-columns: repeat(2, 1fr); } }
-    @media (max-width: 620px) { .saas-grid { grid-template-columns: 1fr; } }
-    .saas-card { padding: 24px 20px; border-radius: 22px; border: 1px solid var(--border-subtle); background: linear-gradient(160deg, rgba(14,22,48,.85), rgba(6,10,24,.96)); display: flex; flex-direction: column; gap: 12px; transition: transform .25s ease, border-color .25s ease; }
-    .saas-card:hover { transform: translateY(-4px); border-color: var(--border-gold); }
-    .saas-card.is-featured { border-color: var(--gold); box-shadow: 0 20px 50px rgba(245,185,66,.12); background: linear-gradient(160deg, rgba(28,34,68,.92), rgba(8,12,28,.98)); }
     .ads-brand-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); font-size: 12px; font-weight: 700; }
     .chapter-label { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; color:var(--gold-light); margin-bottom:10px; }
     .chart-card { padding:26px; border-radius:26px; border:1px solid var(--border-gold); background:linear-gradient(160deg, rgba(16,24,54,.9), rgba(6,10,24,.96)); box-shadow:var(--shadow-premium); }
@@ -617,71 +613,88 @@
       </article>
     </section>
 
-    <!-- CAPÍTULO 5B: SUSCRIPCIÓN MENSUAL SAAS — PANEL + BOTS 24/7 EN NUESTRO SERVIDOR -->
+    <!-- CAPÍTULO 5B: HISTORIA DE AUTOMATIZACIÓN EN LA NUBE (SIN ENTREGAR BOTS NI INSTALAR NADA) -->
     <section id="planes-automatizacion" class="story-chapter reveal-section">
-      <div style="text-align:center; max-width:780px; margin:0 auto;">
-        <span class="chapter-label">05B · SISTEMA AUTOMATIZADO EN LA NUBE (SIN INSTALAR NADA)</span>
+      <div style="max-width:780px; margin-bottom:34px;">
+        <span class="chapter-label">05B · TU ESTUDIO EN PILOTO AUTOMÁTICO · SERVIDORES PROPIOS 24/7</span>
         <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.7rem); margin:0 0 12px;">
-          Manejá tus redes en piloto automático desde nuestro panel
+          ¿Cuántas fotos increíbles quedaron guardadas en tu celular sin subirse nunca?
         </h2>
-        <p style="color:var(--text-soft); margin:0; font-size:14.5px;">
-          Nuestros bots corren 24/7 en nuestros propios servidores — no tenés que instalar ni configurar nada técnico. Ideal tanto para <strong>creadores de contenido y marketers</strong> como para <strong>personas que sacan fotos todos los días y no quieren perder contenido sin subir</strong>: subís tus fotos al panel y el sistema las ordena y publica solas.
+        <p style="color:var(--text-soft); margin:0; font-size:15px; line-height:1.65;">
+          Diseñamos nuestra infraestructura para que cualquier persona, creador o profesional del marketing pueda manejar toda su presencia desde un panel simple, mientras <strong>nuestros propios servidores ejecutan los bots de forma segura las 24 horas</strong>. No tenés que instalar nada ni recibir código complejo: subís tu material y el sistema trabaja para vos.
         </p>
       </div>
 
-      <div class="saas-grid">
-        <article class="saas-card">
-          <span class="badge badge-outline" style="align-self:flex-start;">USO INDIVIDUAL · 1 CUENTA</span>
-          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Personal / Creador Solo</h3>
-          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 9 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Perfecto para ordenar tu perfil o dejar de perder fotos sin subir.</p>
-          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
-            <li><div>1 cuenta conectada en nuestros servidores</div></li>
-            <li><div>Subida ilimitada de fotos y carpetas carrusel</div></li>
-            <li><div>Auto-publicación programada Feed &amp; Historias</div></li>
+      <!-- HISTORIA 1: USO PERSONAL & CREADORES -->
+      <article class="solution-showcase">
+        <div>
+          <span class="badge badge-gold">HISTORIA REAL · PARA NO PERDER NI UNA FOTO</span>
+          <h3 class="font-serif" style="font-size:1.7rem; margin:12px 0 8px;">Subís tus fotos del día y tu cuenta se mantiene viva sola</h3>
+          <p style="color:var(--text-soft); font-size:14px; line-height:1.6; margin:0;">
+            Imaginá volver de un evento, un viaje o una jornada de trabajo, elegir las fotos que sacaste desde tu teléfono y cargarlas en un minuto en tu espacio privado. Nuestro equipo automatizado las ordena en tu galería, arma carruseles prolijos y las va publicando en los horarios de mayor alcance para que nunca más pierdas contenido ni abandones tu perfil.
+          </p>
+          <ul class="benefit-list">
+            <li><div><strong>Orden automático sin esfuerzo:</strong> subís tus fotos sin pensar cuándo ni en qué orden salen.</div></li>
+            <li><div><strong>Infraestructura privada en la nube:</strong> todo corre en nuestros servidores, cuidando tu cuenta y tu tiempo.</div></li>
+            <li><div><strong>Acceso pensado para todos:</strong> un valor accesible para uso personal (1 cuenta) o para creadores en crecimiento (hasta 3 cuentas).</div></li>
           </ul>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_solo')">Suscribirme y Pagar →</button>
-        </article>
+          <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_solo')">Activar Espacio Personal (1 cuenta · US$ 9/mes) →</button>
+            <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('saas_creator')">Plan Creador + IA &amp; DMs (3 cuentas · US$ 19/mes) →</button>
+          </div>
+        </div>
 
-        <article class="saas-card is-featured">
-          <span class="badge badge-gold" style="align-self:flex-start;">★ MÁS ELEGIDO · HASTA 3 CUENTAS</span>
-          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Creador / Emprendedor</h3>
-          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 19 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
-          <p style="font-size:12.5px; color:var(--text-soft); margin:0;">Para creadores y marcas que quieren publicar con IA y atender DMs.</p>
-          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
-            <li><div>Hasta 3 cuentas administradas desde el panel</div></li>
-            <li><div>Auto-publicación + IA Copy &amp; CTA</div></li>
-            <li><div>Cola inteligente de Mensajes Directos (DM)</div></li>
-          </ul>
-          <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('saas_creator')">Suscribirme y Pagar →</button>
-        </article>
+        <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px; color:var(--gold-light);">📸 Flujo Real: Del Celular al Feed Automático</strong>
+            <span class="badge badge-success">BOT EN NUBE ACTIVO</span>
+          </div>
+          <div style="padding:12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); font-size:12.5px; line-height:1.5;">
+            <div style="color:var(--gold-light); font-weight:700; margin-bottom:4px;">09:15 · Subiste 12 fotos desde tu galería</div>
+            <div style="color:var(--text-soft);">El sistema las organiza en Feed e Historias, respeta pausas humanas y publica sin que tengas que acordarte durante la semana.</div>
+          </div>
+          <div style="padding:12px; border-radius:12px; background:rgba(245,185,66,.08); border:1px solid rgba(245,185,66,.26); font-size:12.5px; line-height:1.5;">
+            <div style="color:#fde68a; font-weight:700; margin-bottom:4px;">20:30 · Horario pico de tu audiencia</div>
+            <div style="color:var(--text-soft);">Publicación lanzada automáticamente con copy estratégico y seguimiento de consultas entrantes.</div>
+          </div>
+        </div>
+      </article>
 
-        <article class="saas-card">
-          <span class="badge badge-magenta" style="align-self:flex-start;">MARKETERS · HASTA 10 CUENTAS</span>
-          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Estudio / Multi-Cuenta</h3>
-          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 39 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Pensado para community managers y negocios con varias marcas.</p>
-          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
-            <li><div>Hasta 10 cuentas corriendo 24/7 en la nube</div></li>
-            <li><div>Panel cliente individual para cada marca</div></li>
-            <li><div>Bots de publicación, comentarios y DMs</div></li>
-          </ul>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('saas_studio')">Suscribirme y Pagar →</button>
-        </article>
+      <!-- HISTORIA 2: MARKETERS, COMMUNITY MANAGERS & MULTI-CUENTA -->
+      <article class="solution-showcase reverse">
+        <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px; color:#f9a8d4;">🏛️ Centro de Mando Multi-Cuenta</strong>
+            <span class="badge badge-magenta">HASTA 10 O 25 CUENTAS</span>
+          </div>
+          <div style="display:grid; gap:9px; font-size:12px;">
+            <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <strong>1. Cada marca tiene su propio Espacio Dedicado</strong><br/>
+              <span style="color:var(--text-muted);">Tus clientes suben su material, aprueban piezas con vista previa en celular y ven su progreso real.</span>
+            </div>
+            <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <strong>2. Bots coordinados sin bloqueos ni descargas</strong><br/>
+              <span style="color:var(--text-muted);">Publicación de Feed, Carruseles, Historias con música y texto, más bandeja DM unificada en nuestros servidores.</span>
+            </div>
+          </div>
+        </div>
 
-        <article class="saas-card">
-          <span class="badge badge-feed" style="align-self:flex-start;">ESCALA · HASTA 25 CUENTAS</span>
-          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Agencia Pro</h3>
-          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 69 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Infraestructura dedicada para agencias de marketing.</p>
-          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
-            <li><div>Hasta 25 cuentas automatizadas en servidor</div></li>
-            <li><div>Reportes, vencimientos y alertas automáticas</div></li>
-            <li><div>Soporte técnico prioritario directo</div></li>
+        <div>
+          <span class="badge badge-magenta">EXPERIENCIA PROFESIONAL · PARA EQUIPOS Y MARKETERS</span>
+          <h3 class="font-serif" style="font-size:1.7rem; margin:12px 0 8px;">Escalá múltiples marcas con la precisión de un estudio completo</h3>
+          <p style="color:var(--text-soft); font-size:14px; line-height:1.6; margin:0;">
+            Si te dedicás al marketing o administrás varias marcas, sabés que el cuello de botella no es la creatividad: es la operación diaria de subir, programar, responder y ordenar entregas. Con nuestra infraestructura mensual centralizás hasta 10 o 25 cuentas en un entorno diseñado para que tus clientes perciban calidad desde el primer clic.
+          </p>
+          <ul class="benefit-list">
+            <li><div><strong>Portal profesional con tu nivel de exigencia:</strong> carpetas por carrusel, vista previa móvil antes de publicar y alertas de vencimiento.</div></li>
+            <li><div><strong>Cero fricción técnica:</strong> nosotros operamos y mantenemos los bots en nuestros servidores.</div></li>
           </ul>
-          <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_agency')">Suscribirme y Pagar →</button>
-        </article>
-      </div>
+          <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('saas_studio')">Estudio Multi-Cuenta (10 cuentas · US$ 39/mes) →</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_agency')">Agencia Pro (25 cuentas · US$ 69/mes) →</button>
+          </div>
+        </div>
+      </article>
     </section>
 
     <!-- CAPÍTULO 6: CONFIGURADOR INTERACTIVO CON BARRITAS Y PROGRESO REAL (SIN ALIAS NI CRIPTO EXPUESTO) -->
