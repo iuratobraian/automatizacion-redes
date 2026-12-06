@@ -14,6 +14,7 @@ import { fileURLToPath } from "url";
 import { selectRotativeContent, FEED_DIR, STORIES_DIR, COPIES_LIBRARY, CTAS } from "./content-rotator.mjs";
 import { readPostsDB, savePostsDB } from "./data-manager.mjs";
 import { uploadImageToCDN } from "./utils/cloudinary-uploader.mjs";
+import { resolveMediaAbsolutePath } from "./utils/media-resolver.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, "..");
@@ -77,32 +78,33 @@ function getNextFromQueue() {
 // Configurar los 15 slots dinámicos diarios (5 Feed + 10 Historias)
 // 5 Feeds: 04:00, 08:30, 10:30, 15:00, 21:00
 // 10 Historias: Cada 1.5 horas de 08:00 a 22:00
-// Configurar los 20 slots dinámicos diarios (10 Feed + 10 Historias)
-// 10 Feeds distribuidos equitativamente para una UX viva y fluida
-// 10 Historias: Cada 1.5 horas de 08:00 a 22:00
+// Configuración de slots optimizados por Horarios Peak (Prime Time) por Red Social:
+// Feeds: 08:30 (Mañana), 12:30 (Mediodía), 18:30 (Tarde), 21:00 (Noche)
+// Videos (Reels, TikTok, YouTube Shorts): 11:00 (Mañana), 15:00 (Tarde), 20:00 (Noche)
+// Stories: Distribuidas cada 1.5 - 2 horas de 08:00 a 22:00
 const DYNAMIC_SLOTS = [
-  // 10 Feeds Diarios
-  { h: 2, m: 0, label: "feed_1" },
-  { h: 4, m: 0, label: "feed_2" },
-  { h: 6, m: 0, label: "feed_3" },
-  { h: 8, m: 0, label: "feed_4" },
-  { h: 10, m: 0, label: "feed_5" },
-  { h: 12, m: 0, label: "feed_6" },
-  { h: 14, m: 0, label: "feed_7" },
-  { h: 16, m: 0, label: "feed_8" },
-  { h: 18, m: 0, label: "feed_9" },
-  { h: 21, m: 0, label: "feed_10" },
+  // Feeds (Peak Hours)
+  { h: 8, m: 30, label: "feed_1", type: "feed", name: "Peak Mañana" },
+  { h: 12, m: 30, label: "feed_2", type: "feed", name: "Peak Mediodía" },
+  { h: 18, m: 30, label: "feed_3", type: "feed", name: "Peak Tarde" },
+  { h: 21, m: 0, label: "feed_4", type: "feed", name: "Peak Noche" },
+
+  // Videos Multi-Red (Reels, TikTok, YouTube Shorts)
+  { h: 11, m: 0, label: "video_1", type: "video", name: "Reels / Shorts Mañana" },
+  { h: 15, m: 0, label: "video_2", type: "video", name: "Reels / TikTok Tarde" },
+  { h: 20, m: 0, label: "video_3", type: "video", name: "Reels / TikTok / Shorts Noche" },
+
   // Stories
-  { h: 8, m: 0, label: "story_1" },
-  { h: 9, m: 30, label: "story_2" },
-  { h: 11, m: 0, label: "story_3" },
-  { h: 12, m: 30, label: "story_4" },
-  { h: 14, m: 0, label: "story_5" },
-  { h: 15, m: 30, label: "story_6" },
-  { h: 17, m: 0, label: "story_7" },
-  { h: 18, m: 30, label: "story_8" },
-  { h: 20, m: 0, label: "story_9" },
-  { h: 21, m: 30, label: "story_10" }
+  { h: 8, m: 0, label: "story_1", type: "story" },
+  { h: 9, m: 30, label: "story_2", type: "story" },
+  { h: 11, m: 0, label: "story_3", type: "story" },
+  { h: 12, m: 30, label: "story_4", type: "story" },
+  { h: 14, m: 0, label: "story_5", type: "story" },
+  { h: 15, m: 30, label: "story_6", type: "story" },
+  { h: 17, m: 0, label: "story_7", type: "story" },
+  { h: 18, m: 30, label: "story_8", type: "story" },
+  { h: 20, m: 0, label: "story_9", type: "story" },
+  { h: 21, m: 30, label: "story_10", type: "story" }
 ];
 
 // Conversión de fecha local Argentina (UTC-3) a UTC para programación exacta
@@ -337,23 +339,28 @@ async function executePublishing(Phrase, PhraseCopy, ImagePath, slotLabel, desti
 
   if (isStorySlot) {
     if (channels.instagramStory) {
-      const res = runCmd(`node automatizacion-redes/ig-publisher.mjs --type=story --image="${ImagePath}"`, "IG Story");
+      const resolvedStoryImage = resolveMediaAbsolutePath(ImagePath, 'vertical');
+      const res = runCmd(`node automatizacion-redes/ig-publisher.mjs --type=story --image="${resolvedStoryImage}"`, "IG Story");
       if (res.success) anySuccess = true;
     }
   } else {
+    const resolvedFeedImage = resolveMediaAbsolutePath(ImagePath, 'portrait');
+    const resolvedThreadsImage = resolveMediaAbsolutePath(ImagePath, 'horizontal');
+    const resolvedFbImage = resolveMediaAbsolutePath(ImagePath, 'horizontal');
+
     // 1. Instagram Feed
     if (channels.instagramFeed && activeDestinations.includes("ig_feed")) {
-      const res = runCmd(`node automatizacion-redes/ig-publisher.mjs --type=feed --image="${ImagePath}" --caption="${safeCaption}"`, "IG Feed");
+      const res = runCmd(`node automatizacion-redes/ig-publisher.mjs --type=feed --image="${resolvedFeedImage}" --caption="${safeCaption}"`, "IG Feed");
       if (res.success) anySuccess = true;
     }
     // 2. Threads
     if (channels.threads && activeDestinations.includes("threads")) {
-      const res = runCmd(`node automatizacion-redes/threads-publisher.mjs --text="${safeCaption}"`, "Threads");
+      const res = runCmd(`node automatizacion-redes/threads-publisher.mjs --text="${safeCaption}" --image="${resolvedThreadsImage}"`, "Threads");
       if (res.success) anySuccess = true;
     }
     // 3. Facebook
     if (channels.facebook && activeDestinations.includes("facebook")) {
-      const res = runCmd(`node automatizacion-redes/facebook-publisher.mjs --text="${safeCaption}"`, "Facebook");
+      const res = runCmd(`node automatizacion-redes/facebook-publisher.mjs --text="${safeCaption}" --image="${resolvedFbImage}"`, "Facebook");
       if (res.success) anySuccess = true;
     }
     // 4. TradeShare Feed
@@ -364,12 +371,13 @@ async function executePublishing(Phrase, PhraseCopy, ImagePath, slotLabel, desti
         const cleanCategoria = 'Psicología'.replace(/"/g, '\\"');
         
         let cdnImageUrl = null;
-        if (ImagePath && fs.existsSync(ImagePath)) {
-          log(`☁️ Subiendo imagen de post a Cloudinary CDN para TradeShare Feed...`);
-          cdnImageUrl = await uploadImageToCDN(ImagePath);
+        const resolvedTsImage = resolveMediaAbsolutePath(ImagePath, 'square');
+        if (resolvedTsImage && fs.existsSync(resolvedTsImage)) {
+          log(`☁️ Subiendo imagen de post a Cloudinary CDN para TradeShare Feed: ${resolvedTsImage}`);
+          cdnImageUrl = await uploadImageToCDN(resolvedTsImage);
         }
         
-        const baseName = ImagePath ? path.basename(ImagePath) : '';
+        const baseName = resolvedTsImage ? path.basename(resolvedTsImage) : (ImagePath ? path.basename(ImagePath) : '');
         const fallbackUrl = baseName ? `/images/feed/${baseName}` : '';
         const finalImageUrl = cdnImageUrl || fallbackUrl;
 
@@ -554,6 +562,50 @@ export function healDatabaseCaptions() {
   }
 }
 
+async function checkAndPublishDueSlots() {
+  log("🔍 [CHECK SLOTS] Verificando si hay slots pendientes de publicación...");
+  const db = readPostsDB();
+  const now = new Date();
+  let foundAny = false;
+
+  for (const post of db.posts) {
+    if (post.status !== "Scheduled" && post.status !== "pending") continue;
+    for (const sched of (post.scheduled || [])) {
+      if (sched.status === 'pending') {
+        const schedTime = new Date(sched.scheduledAt);
+        const diffMs = now - schedTime;
+        // Si el post venció en las últimas 4 horas o vence en los próximos 5 minutos
+        if (diffMs >= -300_000 && diffMs <= 14400_000) {
+          log(`🎯 Ejecutando publicación de slot vencido/actual: "${post.title}" (${sched.type || 'feed'})`);
+          const Phrase = post.title;
+          const PhraseCopy = post.captions?.find(c => c.id === sched.captionId)?.text || post.captions?.[0]?.text || "";
+          const ImagePath = path.join(ROOT, post.filepath || post.filename);
+          
+          const success = await executePublishing(Phrase, PhraseCopy, ImagePath, sched.type || 'feed', sched.destinations);
+          if (success) {
+            sched.status = "published";
+            post.status = "Posted";
+            post.published = post.published || [];
+            post.published.push({
+              publishedAt: new Date().toISOString(),
+              destinations: sched.destinations,
+              captionId: sched.captionId,
+              link: "https://published.social"
+            });
+            savePostsDB(db);
+            log(`💾 Marcado post ${post.id} como publicado exitosamente.`);
+          }
+          foundAny = true;
+        }
+      }
+    }
+  }
+  if (!foundAny) {
+    log("✓ No hay publicaciones pendientes con horario vencido en este momento.");
+  }
+  return foundAny;
+}
+
 async function main() {
   log("⏰ Daily Scheduler PRO V3 (Pre-Scheduled DB Calendar) iniciado.");
   
@@ -569,6 +621,18 @@ async function main() {
     ensureSevenDaysScheduled();
   } catch (err) {
     log(`❌ Error en programación inicial al arrancar: ${err.message}`);
+  }
+
+  const isCheckNow = process.argv.includes('--check-now') || process.argv.includes('--once') || process.argv.includes('--test');
+  if (isCheckNow) {
+    log("⚡ [SCHEDULER PIPELINE] Verificando publicaciones pendientes inmediatamente...");
+    try {
+      await checkAndPublishDueSlots();
+    } catch (e) {
+      log(`❌ Error en verificación única de slots: ${e.message}`);
+    }
+    log("✅ [SCHEDULER PIPELINE] Verificación completada. Saliendo limpiamente.");
+    process.exit(0);
   }
   
   while (true) {
@@ -607,3 +671,4 @@ main().catch(e => {
   log(`💥 Scheduler falló fatalmente: ${e.message}`);
   process.exit(1);
 });
+

@@ -11,6 +11,15 @@ import {
   addCommentMade, 
   isWithinHumanHours 
 } from './utils/social-db.mjs';
+import {
+  gaussianDelay,
+  gaussianSleep,
+  humanSleep,
+  humanType,
+  naturalScroll,
+  injectStealth,
+  CircuitBreaker
+} from './utils/stealth-driver.mjs';
 
 // ─────────────────────────────────────────────────────────────
 // CONFIGURACIÓN Y ESTADO
@@ -107,7 +116,7 @@ async function trackGrowth(page, account) {
     await log(`📈 Monitoreando crecimiento para @${account}...`);
     try {
         await page.goto(`https://www.instagram.com/${account}/`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-        await page.waitForTimeout(4000);
+        await gaussianSleep(3500, 700, 2000, 5000);
         const stats = await page.evaluate(() => {
             const spans = Array.from(document.querySelectorAll('span'));
             const getVal = (regex) => {
@@ -130,7 +139,14 @@ async function trackGrowth(page, account) {
 // ─────────────────────────────────────────────────────────────
 
 async function replyToComment(page, postUrl, username, replyText) {
-  await log(`💬 Interactuando con @${username}...`);
+  // ── Chequeo Previo de Circuit Breaker ──
+  const { isTripped, remainingSeconds, reason } = await CircuitBreaker.isTripped('instagram');
+  if (isTripped) {
+    await log(`🛡️ [Circuit Breaker] En cooldown para Instagram (${Math.round(remainingSeconds / 60)}m restantes por: ${reason}). Cancelando respuesta a @${username}.`, 'WARN');
+    return false;
+  }
+
+  await log(`💬 Interactuando con @${username} (Stealth Mode)...`);
   try {
     const interaction = await page.evaluate((targetUsername) => {
         const allA = Array.from(document.querySelectorAll('a[href]'));
@@ -153,16 +169,37 @@ async function replyToComment(page, postUrl, username, replyText) {
     if (!interaction.ok) return false;
 
     await log(`✅ Like y Reply clickeado para @${username}`);
-    await page.waitForTimeout(2000);
-    await page.keyboard.type(replyText, { delay: 60 });
+    await gaussianSleep(1800, 350, 1000, 2800);
+    
+    // Tipeo humano realista con Gaussian delays y ráfagas cognitivas
+    await humanType(page, replyText, { burstMode: true });
+    await gaussianSleep(500, 120, 250, 900);
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(3000);
+    await gaussianSleep(2500, 500, 1500, 4000);
+
+    // Inspección de seguridad post-envío para detectar restricciones o Action Block
+    const blockCheck = await CircuitBreaker.checkPageForBlocks(page, 'instagram');
+    if (blockCheck.isBlocked) {
+      await log(`🚨 [Circuit Breaker] Restricción detectada tras responder a @${username}: ${blockCheck.reason}`, 'ERROR');
+      return false;
+    }
+
+    await CircuitBreaker.recordSuccess('instagram');
     return true;
-  } catch (err) { return false; }
+  } catch (err) { 
+    return false; 
+  }
 }
 
 async function scanComments(page, currentCycle = 0) {
-  await log('🕵️‍♂️ Escaneando comentarios (Hybrid Sync)...');
+  // ── Chequeo Previo de Circuit Breaker ──
+  const { isTripped, remainingSeconds, reason } = await CircuitBreaker.isTripped('instagram');
+  if (isTripped) {
+    await log(`🛡️ [Circuit Breaker] Escaneo suspendido por cooldown de seguridad en Instagram (${Math.round(remainingSeconds / 60)}m restantes). Motivo: ${reason}`, 'WARN');
+    return;
+  }
+
+  await log('🕵️‍♂️ Escaneando comentarios (Hybrid Sync & Stealth)...');
   await loadMemory();
   const state = JSON.parse(await fs.readFile(MONITORED_FILE, 'utf-8').catch(() => '{"posts":[], "profiles": ["tradeshare.ok"]}'));
   
@@ -173,19 +210,29 @@ async function scanComments(page, currentCycle = 0) {
   for (const profile of profiles) {
     try {
       await log(`🔎 Descubriendo posts en el perfil de @${profile}...`);
-      await page.goto(`https://www.instagram.com/${profile}/`, { waitUntil: 'domcontentloaded', timeout: 35000 });
-      await dismissModals(page);
-      await page.waitForTimeout(3000);
+      const navResp = await page.goto(`https://www.instagram.com/${profile}/`, { waitUntil: 'domcontentloaded', timeout: 35000 });
+      if (navResp) {
+        await CircuitBreaker.checkResponseStatus(navResp.status(), 'instagram');
+      }
+      
+      const blockCheck = await CircuitBreaker.checkPageForBlocks(page, 'instagram');
+      if (blockCheck.isBlocked) {
+        await log(`🚨 [Circuit Breaker] Detección en perfil @${profile}: ${blockCheck.reason}. Abortando escaneo.`, 'ERROR');
+        return;
+      }
 
-      // Scroll rápido sólo si es barrido completo o primera vez
+      await dismissModals(page);
+      await gaussianSleep(2500, 500, 1500, 3800);
+
+      // Scroll natural sólo si es barrido completo o primera vez
       if (currentCycle === 0 || currentCycle % 10 === 0) {
-        await log("📜 Haciendo scroll rápido en el perfil para descubrir publicaciones...");
+        await log("📜 Realizando scroll natural en el perfil para descubrir publicaciones...");
         for (let s = 0; s < 2; s++) {
-          await page.evaluate(() => window.scrollBy(0, 1000));
-          await page.waitForTimeout(400);
+          await naturalScroll(page, { totalPixels: 800, direction: 'down' });
+          await gaussianSleep(600, 150, 350, 1000);
         }
       }
-      await page.waitForTimeout(400);
+      await gaussianSleep(400, 100, 200, 700);
 
       // Esperar que la grilla de posts o reels cargue
       await page.waitForSelector('a[href*="/p/"], a[href*="/reel/"]', { timeout: 10000 }).catch(() => {});
@@ -242,11 +289,31 @@ async function scanComments(page, currentCycle = 0) {
   }
   
   for (const postUrl of postsToScan) {
+    if (page.isClosed()) {
+      await log('🔌 [Tab Manager] La pestaña de trabajo se cerró inesperadamente. Abortando escaneo.', 'WARN');
+      break;
+    }
+
+    // Verificar si el disyuntor se disparó durante el escaneo
+    const tripStatus = await CircuitBreaker.isTripped('instagram');
+    if (tripStatus.isTripped) {
+      await log(`🚨 [Circuit Breaker] Disyuntor activo en Instagram: ${tripStatus.reason}. Deteniendo escaneo.`, 'WARN');
+      return;
+    }
+
     await log(`🔎 Revisando post: ${postUrl}`);
     try {
         const response = await page.goto(postUrl.replace(/\/+$/, '') + '/', { waitUntil: 'domcontentloaded', timeout: 35000 }).catch(() => null);
         const status = response ? response.status() : null;
         
+        if (status) {
+          const respCheck = await CircuitBreaker.checkResponseStatus(status, 'instagram');
+          if (respCheck.isBlocked) {
+            await log(`🚨 [Circuit Breaker] Rate limit detectado (HTTP ${status}) en ${postUrl}.`, 'ERROR');
+            return;
+          }
+        }
+
         const isNotFound = status === 404 || status === 410;
         let pageErrorText = false;
         
@@ -271,10 +338,16 @@ async function scanComments(page, currentCycle = 0) {
           continue;
         }
 
-        await page.waitForTimeout(800);
+        const blockCheck = await CircuitBreaker.checkPageForBlocks(page, 'instagram');
+        if (blockCheck.isBlocked) {
+          await log(`🚨 [Circuit Breaker] Restricción/Checkpoint detectado en ${postUrl}: ${blockCheck.reason}. Abortando escaneo.`, 'ERROR');
+          return;
+        }
+
+        await gaussianSleep(850, 200, 400, 1500);
         await dismissModals(page);
-        await page.evaluate(() => window.scrollBy(0, 300));
-        await page.waitForTimeout(300);
+        await naturalScroll(page, { totalPixels: 320, direction: 'down' });
+        await gaussianSleep(350, 80, 200, 600);
 
         const scanResult = await page.evaluate(({ keywords, author, ownAccounts, replyFragments }) => {
             const results = [];
@@ -367,6 +440,10 @@ async function scanComments(page, currentCycle = 0) {
             }
         }
     } catch (e) {
+        if (e.message.includes('closed') || e.message.includes('Target')) {
+          await log(`🔌 Pestaña o conexión cerrada durante el procesamiento de ${postUrl}. Abortando ciclo de escaneo.`, 'WARN');
+          break;
+        }
         await log(`⚠️ Error en post ${postUrl.slice(-10)}: ${e.message}`, 'WARN');
     }
   }
@@ -431,6 +508,7 @@ class TabManager {
         
         if (!isUpload) {
           await log(`♻️ [Tab Manager] Reutilizando pestaña activa: ${url.slice(0, 50)}`);
+          await injectStealth(p);
           return p;
         }
       }
@@ -450,14 +528,15 @@ class TabManager {
 
     await log(`🆕 [Tab Manager] Creando nueva pestaña dedicada para ${targetDomain}...`);
     const newPage = await context.newPage();
+    await injectStealth(newPage);
     await newPage.goto(`https://www.${targetDomain}/`, { waitUntil: 'domcontentloaded', timeout: 35000 });
-    await newPage.waitForTimeout(3000);
+    await gaussianSleep(3000, 600, 1800, 4500);
     return newPage;
   }
 }
 
 async function main() {
-  await log('🚀 Iniciando IG Playwriter Daemon (V5 Pro Sync)...');
+  await log('🚀 Iniciando IG Playwriter Daemon (V6 Stealth & Circuit Breaker Hardened)...');
   await loadMemory();
   let browser, context;
   const connect = async () => {
@@ -465,20 +544,64 @@ async function main() {
       const cdpUrl = await getPlaywriterCdpUrl({ port: 19988 });
       browser = await chromium.connectOverCDP(cdpUrl);
       context = browser.contexts()[0];
-      await log('✅ Conectado al relay de Playwriter');
+      if (context) {
+        await injectStealth(context);
+      }
+      await log('✅ Conectado al relay de Playwriter con evasión anti-detección.');
     } catch (e) { await log(`❌ Error conectando: ${e.message}`, 'ERROR'); }
   };
   await connect().catch(() => {});
 
+  const isOnce = process.argv.includes('--once') || process.argv.includes('--test');
+  if (isOnce) {
+    await log('⚡ [IG PIPELINE] Ejecutando escaneo único de comentarios y crecimiento...');
+    
+    // Chequeo previo de Circuit Breaker
+    const { isTripped, remainingSeconds, reason } = await CircuitBreaker.isTripped('instagram');
+    if (isTripped) {
+      await log(`🛡️ [Circuit Breaker] Instagram en cooldown (${Math.round(remainingSeconds / 60)} min restantes por: ${reason}). Saltando ejecución.`, 'WARN');
+      process.exit(0);
+    }
+
+    if (!browser || !browser.isConnected()) await connect();
+    if (!browser) {
+      await log('❌ No se pudo conectar a Playwriter para escaneo de Instagram', 'ERROR');
+      process.exit(1);
+    }
+    const page = await TabManager.getOrCreateTab(context, 'instagram.com');
+    try {
+      await trackGrowth(page, CONFIG.selectedAccount);
+      await trackGrowth(page, 'tradeshare.ok');
+      await scanComments(page, 0);
+    } catch (e) {
+      await log(`❌ Error en escaneo único de Instagram: ${e.message}`, 'ERROR');
+    } finally {
+      try { await page.close().catch(() => {}); } catch {}
+      try { await TabManager.cleanOrphanTabs(context); } catch {}
+    }
+    await log('✅ [IG PIPELINE] Escaneo completado. Pestañas liberadas.');
+    process.exit(0);
+  }
+
   let cycleCount = 0;
   while (true) {
     try {
+      // 1. Chequeo de Horario Operativo
       if (!isWithinHumanHours()) {
         await log("😴 Fuera de horario operativo (08:00 - 23:00). Modo sueño activo. Durmiendo 15 minutos...");
         if (context) {
           await TabManager.cleanOrphanTabs(context);
         }
         await new Promise(r => setTimeout(r, 900_000));
+        continue;
+      }
+
+      // 2. Chequeo de Circuit Breaker
+      const { isTripped, remainingSeconds, reason } = await CircuitBreaker.isTripped('instagram');
+      if (isTripped) {
+        const waitMs = Math.min(300_000, Math.max(30_000, remainingSeconds * 1000));
+        await log(`🛡️ [Circuit Breaker] Instagram en cooldown (${Math.round(remainingSeconds / 60)} min restantes por: ${reason}). Pausando daemon ${Math.round(waitMs / 60000)} minutos...`, 'WARN');
+        await new Promise(r => setTimeout(r, waitMs));
         continue;
       }
 
@@ -503,12 +626,11 @@ async function main() {
         await log("🧹 Pestaña de escaneo de Instagram cerrada.");
       } catch {}
 
-      // Intervalo dinámico ultra veloz (5 minutos base con jitter)
+      // Intervalo dinámico ultra realista (Gaussian delay con jitter)
       const basePoll = Math.min(CONFIG.commentPollInterval || 300000, 360000);
-      const jitter = (Math.random() - 0.5) * 60 * 1000;
-      const nextInterval = Math.max(180_000, basePoll + jitter);
+      const nextInterval = gaussianDelay(basePoll, 45000, 180000, 600000);
 
-      await log(`😴 Próximo chequeo ultra rápido en ${(nextInterval / 1000 / 60).toFixed(1)} minutos...`);
+      await log(`😴 Próximo chequeo en ${(nextInterval / 1000 / 60).toFixed(1)} minutos (distribución gaussiana)...`);
       await new Promise(r => setTimeout(r, nextInterval));
     } catch (err) {
       await log(`❌ Error en loop: ${err.message}`, 'ERROR');

@@ -1,0 +1,68 @@
+{
+  "lastSync": "2026-10-15T04:43:07.440Z",
+  "source": "Aurora Scrapling Intelligence Engine",
+  "trends": [
+    {
+      "id": "trend_forex_1792039382856",
+      "sector": "forex",
+      "topic": "Volatilidad en Killzones de EUR/USD y Apertura de NY por Tasas",
+      "source": "FXStreet News",
+      "tag": "⚠️ Alta Volatilidad",
+      "momentum": "+176% menciones en vivo",
+      "sentiment": "Alta Volatilidad / Precaución",
+      "recommendation": "Analizar Volatilidad en Killzones de EUR/USD y Apertura de NY por Tas con enfoque en Order Blocks y recomendar registrar la sesión en la Bitácora TradeShare.",
+      "bestPlatform": "Instagram Reels & Threads",
+      "updatedAt": "2026-10-15T04:43:02.856Z"
+    },
+    {
+      "id": "trend_gold_commodities_1792039384297",
+      "sector": "gold_commodities",
+      "topic": "Oro (XAU/USD): Demanda de Refugio Seguro y Zonas de Oferta en Máximos",
+      "source": "Kitco Gold News",
+      "tag": "📈 Creciendo",
+      "momentum": "+43% menciones en vivo",
+      "sentiment": "Neutral / Consolidación",
+      "recommendation": "Publicar gráfico explicativo de XAU/USD con el Indicador VIP de Zonas y alertar sobre spreads en horario de noticias.",
+      "bestPlatform": "Instagram Carrusel & TikTok",
+      "updatedAt": "2026-10-15T04:43:04.297Z"
+    },
+    {
+      "id": "trend_crypto_1792039386747",
+      "sector": "crypto",
+      "topic": "Cointelegraph Bitcoin & Ethereum Blockchain News",
+      "source": "CoinTelegraph",
+      "tag": "⚠️ Alta Volatilidad",
+      "momentum": "+152% menciones en vivo",
+      "sentiment": "Alcista / Momentum de Compra",
+      "recommendation": "Debatir en Threads sobre la disciplina frente al FOMO de criptomonedas y vincular a la suite de TradeShare.",
+      "bestPlatform": "Threads & TradeShare Feed",
+      "updatedAt": "2026-10-15T04:43:06.747Z"
+    },
+    {
+      "id": "trend_wall_street_1792039387440",
+      "sector": "wall_street",
+      "topic": "Anthropic’s slowing growth could be the AI trade’s latest red flag",
+      "source": "MarketWatch",
+      "tag": "⚠️ Alta Volatilidad",
+      "momentum": "+143% menciones en vivo",
+      "sentiment": "Alta Volatilidad / Precaución",
+      "recommendation": "Short en YouTube sobre el control de Drawdown en cuentas de fondeo para índices como Nasdaq/SP500.",
+      "bestPlatform": "YouTube Shorts & TikTok",
+      "updatedAt": "2026-10-15T04:43:07.440Z"
+    }
+  ],
+  "competitors": [
+    {
+      "name": "Comunidades Tradicionales de Telegram",
+      "frequency": "10 señales/día",
+      "weakness": "Cero auditoría real, puro spam de links, sin bitácora transparente.",
+      "differentiationAngle": "TradeShare ofrece Bitácora Pro auditada, sin señales falsas y con IA analítica."
+    },
+    {
+      "name": "Softwares de Journaling en Excel / Notion",
+      "frequency": "Manual",
+      "weakness": "Carga lenta de datos, tedioso, sin comunidad integrada.",
+      "differentiationAngle": "TradeShare automatiza el journal y conecta tus métricas con otros traders."
+    }
+  ]
+}

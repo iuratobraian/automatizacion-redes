@@ -1,7 +1,16 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-const PROJECT_ROOT = process.cwd();
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+// Detectar la raíz del proyecto (trade-share)
+const ROOT_CANDIDATE = path.resolve(__dirname, '..');
+const PROJECT_ROOT = fs.existsSync(path.join(ROOT_CANDIDATE, '.agent')) 
+  ? ROOT_CANDIDATE 
+  : (fs.existsSync(path.join(process.cwd(), '.agent')) ? process.cwd() : ROOT_CANDIDATE);
+
 const DATA_DIR = path.join(PROJECT_ROOT, '.agent');
 const POSTS_DB = path.join(DATA_DIR, 'posts-db.json');
 const STATS_DB = path.join(DATA_DIR, 'stats-db.json');
@@ -11,19 +20,168 @@ const VAULT_FILE = path.join(DATA_DIR, 'marketing_vault.json');
 const MONITORED_FILE = path.join(DATA_DIR, 'monitored_posts.json');
 const INSTAGRAM_STATS = path.join(DATA_DIR, 'instagram_stats.json');
 const PROSPECTS_FILE = path.join(DATA_DIR, 'prospects.json');
+const PITCH_TEMPLATES_DB = path.join(DATA_DIR, 'pitch-templates-db.json');
 
 // Asegurar que exista la carpeta .agent
 if (!fs.existsSync(DATA_DIR)) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+// ─────────────────────────────────────────────────────────────
+// 🚀 DEBOUNCED I/O STORAGE ENGINE (Eliminación de cuello de botella SSD)
+// ─────────────────────────────────────────────────────────────
+
+export const ioTelemetry = {
+  writesAttempted: 0,
+  writesToDiskActual: 0,
+  bytesWritten: 0,
+  filesTracked: new Set([
+    'posts-db.json',
+    'stats-db.json',
+    'leads-db.json',
+    'prompts-db.json',
+    'pitch-templates-db.json',
+    'marketing_vault.json'
+  ]),
+  startTime: Date.now(),
+
+  getReductionPercentage() {
+    if (this.writesAttempted === 0) return 0;
+    const diff = this.writesAttempted - this.writesToDiskActual;
+    if (diff <= 0) return 0;
+    return Number(((diff / this.writesAttempted) * 100).toFixed(1));
+  }
+};
+
+const _cache = new Map();
+const DEBOUNCE_DELAY_MS = 2500; // 2.5 segundos de agrupación inteligente
+const MAX_DELAY_MS = 5000;       // Forzar flush si pasaron más de 5 segundos de escrituras continuas
+
+/**
+ * Flush atómico y seguro a disco de un archivo específico
+ */
+function flushEntryToDisk(filePath, entry) {
+  if (!entry || !entry.isDirty) return;
+
+  try {
+    const jsonStr = JSON.stringify(entry.data, null, 2);
+    // Escribir a disco
+    fs.writeFileSync(filePath, jsonStr, 'utf-8');
+    ioTelemetry.writesToDiskActual++;
+    ioTelemetry.bytesWritten += Buffer.byteLength(jsonStr, 'utf-8');
+
+    // Ejecutar sincronización secundaria si existe (ej: marketing_vault.json)
+    if (typeof entry.secondaryFlush === 'function') {
+      try {
+        entry.secondaryFlush();
+      } catch (secErr) {
+        console.error(`[DATA-MANAGER] Error en sincronización secundaria para ${filePath}:`, secErr.message);
+      }
+    }
+
+    entry.isDirty = false;
+    entry.firstDirtyAt = 0;
+    if (entry.timer) {
+      clearTimeout(entry.timer);
+      entry.timer = null;
+    }
+  } catch (e) {
+    console.error(`[DATA-MANAGER] Error escribiendo a disco (${path.basename(filePath)}):`, e.message);
+  }
+}
+
+/**
+ * Guarda en memoria y programa escritura diferida agrupada (debounced)
+ */
+function queueDebouncedWrite(filePath, data, secondaryFlush = null) {
+  ioTelemetry.writesAttempted++;
+  ioTelemetry.filesTracked.add(path.basename(filePath));
+
+  let entry = _cache.get(filePath);
+  if (!entry) {
+    entry = {
+      data,
+      isDirty: true,
+      timer: null,
+      firstDirtyAt: Date.now(),
+      secondaryFlush
+    };
+    _cache.set(filePath, entry);
+  } else {
+    entry.data = data;
+    entry.isDirty = true;
+    if (secondaryFlush) entry.secondaryFlush = secondaryFlush;
+    if (!entry.firstDirtyAt) entry.firstDirtyAt = Date.now();
+  }
+
+  // Si superó el tiempo máximo de espera acumulada, forzar flush de inmediato
+  if (Date.now() - entry.firstDirtyAt >= MAX_DELAY_MS) {
+    flushEntryToDisk(filePath, entry);
+    return;
+  }
+
+  // Reiniciar temporizador debounced
+  if (entry.timer) clearTimeout(entry.timer);
+  entry.timer = setTimeout(() => {
+    flushEntryToDisk(filePath, entry);
+  }, DEBOUNCE_DELAY_MS);
+}
+
+/**
+ * Fuerza el vaciado inmediato y síncrono de todos los buffers pendientes a disco
+ */
+export function flushPendingWritesSync() {
+  for (const [filePath, entry] of _cache.entries()) {
+    if (entry.isDirty) {
+      flushEntryToDisk(filePath, entry);
+    }
+  }
+}
+
+// Asegurar que no se pierdan datos al cerrar la aplicación o recibir señales del sistema
+process.on('exit', () => flushPendingWritesSync());
+process.on('SIGINT', () => {
+  flushPendingWritesSync();
+});
+process.on('SIGTERM', () => {
+  flushPendingWritesSync();
+});
+process.on('beforeExit', () => flushPendingWritesSync());
+
+/**
+ * Obtiene métricas de rendimiento I/O en tiempo real
+ */
+export function getIOTelemetry() {
+  const pendingDirty = Array.from(_cache.values()).filter(e => e.isDirty).length;
+  return {
+    writesAttempted: ioTelemetry.writesAttempted,
+    writesToDiskActual: ioTelemetry.writesToDiskActual,
+    ioReductionPct: ioTelemetry.getReductionPercentage(),
+    bytesWritten: ioTelemetry.bytesWritten,
+    filesTracked: Array.from(ioTelemetry.filesTracked),
+    pendingFlushes: pendingDirty,
+    uptimeSeconds: Math.round((Date.now() - ioTelemetry.startTime) / 1000)
+  };
+}
+
+// ─────────────────────────────────────────────────────────────
+// 📁 LECTURA / ESCRITURA DE POSTS
+// ─────────────────────────────────────────────────────────────
+
 /**
  * Lee la base de datos de posts (con fallback a marketing_vault.json)
  */
 export function readPostsDB() {
+  const entry = _cache.get(POSTS_DB);
+  if (entry && entry.data) {
+    return entry.data;
+  }
+
   try {
     if (fs.existsSync(POSTS_DB)) {
-      return JSON.parse(fs.readFileSync(POSTS_DB, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(POSTS_DB, 'utf-8'));
+      _cache.set(POSTS_DB, { data: parsed, isDirty: false, timer: null, firstDirtyAt: 0 });
+      return parsed;
     }
   } catch (e) {
     console.error('Error leyendo posts-db.json:', e.message);
@@ -35,7 +193,6 @@ export function readPostsDB() {
     try {
       const vault = JSON.parse(fs.readFileSync(VAULT_FILE, 'utf-8'));
       posts = vault.map(item => {
-        // Mapear el esquema existente al nuevo posts-db.json
         const captions = [];
         if (item.copy || item.caption) {
           captions.push({
@@ -86,47 +243,53 @@ export function readPostsDB() {
 }
 
 /**
- * Guarda la base de datos de posts e integra los cambios de vuelta en marketing_vault.json para compatibilidad
+ * Guarda la base de datos de posts de forma diferida e integra sincronización con marketing_vault.json
  */
 export function savePostsDB(db) {
-  try {
-    fs.writeFileSync(POSTS_DB, JSON.stringify(db, null, 2), 'utf-8');
-    
-    // Sincronizar hacia atrás con marketing_vault.json
-    const vault = db.posts.map(post => {
-      const activeCaption = post.captions[0]?.text || '';
-      const lastSched = post.scheduled[post.scheduled.length - 1];
-      const lastPub = post.published[post.published.length - 1];
+  const syncVault = () => {
+    try {
+      const vault = (db.posts || []).map(post => {
+        const activeCaption = post.captions?.[0]?.text || '';
+        const lastSched = post.scheduled?.[post.scheduled.length - 1];
+        const lastPub = post.published?.[post.published.length - 1];
 
-      return {
-        id: post.id,
-        title: post.title,
-        frase: post.title,
-        imageUrl: post.filename,
-        imagenUrl: post.filename,
-        caption: activeCaption,
-        copy: activeCaption,
-        date: post.createdAt ? post.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
-        timestamp: new Date(post.createdAt).getTime() || Date.now(),
-        scheduledTime: lastSched ? lastSched.scheduledAt : null,
-        instagramFeedUrl: lastPub ? lastPub.link : null,
-        instagramStoryPosted: post.published.some(p => p.destinations.includes('ig_story')),
-        createdAt: post.createdAt
-      };
-    });
-    
-    fs.writeFileSync(VAULT_FILE, JSON.stringify(vault, null, 2), 'utf-8');
-    return true;
-  } catch (e) {
-    console.error('Error guardando posts-db.json:', e.message);
-    return false;
-  }
+        return {
+          id: post.id,
+          title: post.title,
+          frase: post.title,
+          imageUrl: post.filename,
+          imagenUrl: post.filename,
+          caption: activeCaption,
+          copy: activeCaption,
+          date: post.createdAt ? post.createdAt.split('T')[0] : new Date().toISOString().split('T')[0],
+          timestamp: new Date(post.createdAt).getTime() || Date.now(),
+          scheduledTime: lastSched ? lastSched.scheduledAt : null,
+          instagramFeedUrl: lastPub ? lastPub.link : null,
+          instagramStoryPosted: (post.published || []).some(p => p.destinations?.includes('ig_story')),
+          createdAt: post.createdAt
+        };
+      });
+      fs.writeFileSync(VAULT_FILE, JSON.stringify(vault, null, 2), 'utf-8');
+      ioTelemetry.writesToDiskActual++;
+    } catch (err) {
+      console.error('Error sincronizando marketing_vault.json:', err.message);
+    }
+  };
+
+  queueDebouncedWrite(POSTS_DB, db, syncVault);
+  return true;
 }
 
-/**
- * Lee las estadísticas del CRM y el estado de los bots
- */
+// ─────────────────────────────────────────────────────────────
+// 📊 ESTADÍSTICAS DEL CRM Y BOTS
+// ─────────────────────────────────────────────────────────────
+
 export function readStatsDB() {
+  const entry = _cache.get(STATS_DB);
+  if (entry && entry.data) {
+    return entry.data;
+  }
+
   let stats = {
     followersReal: 0,
     postsToday: 0,
@@ -144,13 +307,14 @@ export function readStatsDB() {
 
   try {
     if (fs.existsSync(STATS_DB)) {
-      return JSON.parse(fs.readFileSync(STATS_DB, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(STATS_DB, 'utf-8'));
+      _cache.set(STATS_DB, { data: parsed, isDirty: false, timer: null, firstDirtyAt: 0 });
+      return parsed;
     }
   } catch (e) {}
 
   // Fallback e integración de archivos reales
   try {
-    // 1. Seguidores y Crecimiento de Instagram
     if (fs.existsSync(INSTAGRAM_STATS)) {
       const igStats = JSON.parse(fs.readFileSync(INSTAGRAM_STATS, 'utf-8'));
       const mainAcc = igStats['tradeshare.ok'] || igStats['braiurato'] || {};
@@ -161,7 +325,6 @@ export function readStatsDB() {
       }));
     }
 
-    // 2. DMs Enviados y Conversiones (Prospects)
     if (fs.existsSync(PROSPECTS_FILE)) {
       const prospects = JSON.parse(fs.readFileSync(PROSPECTS_FILE, 'utf-8'));
       const items = Object.values(prospects);
@@ -172,11 +335,10 @@ export function readStatsDB() {
       }
     }
 
-    // 3. Posts publicados hoy
     const postsDb = readPostsDB();
     const todayStr = new Date().toISOString().split('T')[0];
-    stats.postsToday = postsDb.posts.filter(p => 
-      p.published.some(pub => pub.publishedAt && pub.publishedAt.startsWith(todayStr))
+    stats.postsToday = (postsDb.posts || []).filter(p => 
+      p.published?.some(pub => pub.publishedAt && pub.publishedAt.startsWith(todayStr))
     ).length;
 
   } catch (err) {
@@ -187,23 +349,21 @@ export function readStatsDB() {
   return stats;
 }
 
-/**
- * Guarda las estadísticas
- */
 export function saveStatsDB(stats) {
-  try {
-    fs.writeFileSync(STATS_DB, JSON.stringify(stats, null, 2), 'utf-8');
-    return true;
-  } catch (e) {
-    console.error('Error guardando stats-db.json:', e.message);
-    return false;
-  }
+  queueDebouncedWrite(STATS_DB, stats);
+  return true;
 }
 
-/**
- * Lee la base de datos de Leads CRM
- */
+// ─────────────────────────────────────────────────────────────
+// 🎯 LEADS CRM
+// ─────────────────────────────────────────────────────────────
+
 export function readLeadsDB() {
+  const entry = _cache.get(LEADS_DB);
+  if (entry && entry.data) {
+    return entry.data;
+  }
+
   try {
     if (fs.existsSync(LEADS_DB)) {
       const db = JSON.parse(fs.readFileSync(LEADS_DB, 'utf-8'));
@@ -216,68 +376,65 @@ export function readLeadsDB() {
         db.b2b_leads = [];
         changed = true;
       }
+      _cache.set(LEADS_DB, { data: db, isDirty: changed, timer: null, firstDirtyAt: 0 });
       if (changed) saveLeadsDB(db);
       return db;
     }
   } catch (e) {
     console.error('Error leyendo leads-db.json:', e.message);
   }
+
   const db = { leads: [], b2b_leads: [] };
   saveLeadsDB(db);
   return db;
 }
 
-/**
- * Guarda la base de datos de Leads CRM
- */
 export function saveLeadsDB(db) {
-  try {
-    fs.writeFileSync(LEADS_DB, JSON.stringify(db, null, 2), 'utf-8');
-    return true;
-  } catch (e) {
-    console.error('Error guardando leads-db.json:', e.message);
-    return false;
-  }
+  queueDebouncedWrite(LEADS_DB, db);
+  return true;
 }
 
-/**
- * Lee la base de datos de Prompts
- */
+// ─────────────────────────────────────────────────────────────
+// 💡 PROMPTS Y PLANTILLAS
+// ─────────────────────────────────────────────────────────────
+
 export function readPromptsDB() {
+  const entry = _cache.get(PROMPTS_DB);
+  if (entry && entry.data) {
+    return entry.data;
+  }
+
   try {
     if (fs.existsSync(PROMPTS_DB)) {
-      return JSON.parse(fs.readFileSync(PROMPTS_DB, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(PROMPTS_DB, 'utf-8'));
+      _cache.set(PROMPTS_DB, { data: parsed, isDirty: false, timer: null, firstDirtyAt: 0 });
+      return parsed;
     }
   } catch (e) {
     console.error('Error leyendo prompts-db.json:', e.message);
   }
+
   const db = { prompts: [] };
   savePromptsDB(db);
   return db;
 }
 
-/**
- * Guarda la base de datos de Prompts
- */
 export function savePromptsDB(db) {
-  try {
-    fs.writeFileSync(PROMPTS_DB, JSON.stringify(db, null, 2), 'utf-8');
-    return true;
-  } catch (e) {
-    console.error('Error guardando prompts-db.json:', e.message);
-    return false;
-  }
+  queueDebouncedWrite(PROMPTS_DB, db);
+  return true;
 }
 
-const PITCH_TEMPLATES_DB = path.join(DATA_DIR, 'pitch-templates-db.json');
-
-/**
- * Lee la base de datos de plantillas de pitch
- */
 export function readPitchTemplatesDB() {
+  const entry = _cache.get(PITCH_TEMPLATES_DB);
+  if (entry && entry.data) {
+    return entry.data;
+  }
+
   try {
     if (fs.existsSync(PITCH_TEMPLATES_DB)) {
-      return JSON.parse(fs.readFileSync(PITCH_TEMPLATES_DB, 'utf-8'));
+      const parsed = JSON.parse(fs.readFileSync(PITCH_TEMPLATES_DB, 'utf-8'));
+      _cache.set(PITCH_TEMPLATES_DB, { data: parsed, isDirty: false, timer: null, firstDirtyAt: 0 });
+      return parsed;
     }
   } catch (e) {
     console.error('Error leyendo pitch-templates-db.json:', e.message);
@@ -285,15 +442,7 @@ export function readPitchTemplatesDB() {
   return { templates: [] };
 }
 
-/**
- * Guarda la base de datos de plantillas de pitch
- */
 export function savePitchTemplatesDB(db) {
-  try {
-    fs.writeFileSync(PITCH_TEMPLATES_DB, JSON.stringify(db, null, 2), 'utf-8');
-    return true;
-  } catch (e) {
-    console.error('Error guardando pitch-templates-db.json:', e.message);
-    return false;
-  }
+  queueDebouncedWrite(PITCH_TEMPLATES_DB, db);
+  return true;
 }

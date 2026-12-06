@@ -58,11 +58,6 @@
     dialog { margin: auto; max-height: 90dvh; overflow-y: auto; }
     dialog:modal { overscroll-behavior: contain; }
     dialog::backdrop { background: rgba(4,6,12,.76); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); overflow: hidden; overscroll-behavior: contain; }
-    .cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
-    .cal-cell { min-height: 82px; padding: 6px; border-radius: 10px; background: rgba(255,255,255,.03); border: 1px solid rgba(255,255,255,.07); display: flex; flex-direction: column; gap: 4px; font-size: 11px; }
-    .cal-cell.drag-over { border-color: #ec4899; background: rgba(236,72,153,.12); }
-    .cal-chip { padding: 3px 6px; border-radius: 6px; font-size: 10px; cursor: grab; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: rgba(236,72,153,.2); border: 1px solid rgba(236,72,153,.4); color: #fff; }
-    @media (max-width: 768px) { .cal-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   </style>
 </head>
 <body>
@@ -372,6 +367,27 @@
           <strong style="font-size:11px; text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
           <div id="publishedPostsBox" class="scroll-box" style="max-height:170px;"></div>
         </div>
+      </article>
+
+      <!-- 4B. CALENDARIO MENSUAL VISIBLE DIRECTAMENTE (ARRASTRAR Y SOLTAR) -->
+      <article id="adminInlineCalendarSection" class="sector-card">
+        <div class="sector-head">
+          <div>
+            <h2 style="margin:0;">📅 Calendario Mensual de Publicaciones</h2>
+            <span style="font-size:11.5px; color:var(--text-muted);">Arrastrá cualquier publicación a otro día para reprogramarla (sincronizado con el panel del cliente).</span>
+          </div>
+          <div class="cal-nav-group">
+            <button type="button" id="prevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
+            <strong id="calMonthLabel" style="font-size:12.5px; min-width:136px; text-align:center; letter-spacing:.04em;"></strong>
+            <button type="button" id="nextCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes siguiente">›</button>
+          </div>
+        </div>
+        <div class="cal-legend">
+          <span><i class="cal-legend-dot" style="background:#f5b942;"></i>Programada</span>
+          <span><i class="cal-legend-dot" style="background:#ec4899;"></i>Pendiente</span>
+          <span><i class="cal-legend-dot" style="background:#34d399;"></i>Publicada</span>
+        </div>
+        <div id="calendarGrid" class="cal-grid"></div>
       </article>
 
       <!-- 5. COLA DE ENVÍOS DM (RESPUESTAS LISTAS PARA ENVIAR) -->
@@ -813,21 +829,6 @@
       <strong style="font-size:11px; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
       <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
-  </dialog>
-
-  <!-- MODAL CALENDARIO MENSUAL DRAG & DROP -->
-  <dialog id="calendarDialog" class="premium-dialog" style="width:min(1040px,96vw); max-width:1040px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-      <div style="display:flex; align-items:center; gap:8px;">
-        <h2 class="font-serif" style="margin:0;">📅 Calendario Mensual (Arrastrar y Soltar)</h2>
-        <button type="button" id="prevCalMonthBtn" class="btn btn-outline btn-sm">‹</button>
-        <strong id="calMonthLabel" style="font-size:13.5px; min-width:140px; text-align:center;"></strong>
-        <button type="button" id="nextCalMonthBtn" class="btn btn-outline btn-sm">›</button>
-      </div>
-      <button type="button" onclick="document.getElementById('calendarDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
-    </div>
-    <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">Arrastrá cualquier publicación a otro día para reprogramarla automáticamente respetando su horario.</p>
-    <div id="calendarGrid" class="cal-grid"></div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1361,6 +1362,7 @@
       }
 
       renderAdminObjectivesAndRequests(c);
+      renderCalendarGrid();
     }
 
     function renderAdminObjectivesAndRequests(c) {
@@ -1762,6 +1764,7 @@
       const grid = $('calendarGrid');
       if (!c || !grid) return;
       const base = new Date();
+      const todayStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       const viewDate = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1);
       const year = viewDate.getFullYear();
       const month = viewDate.getMonth();
@@ -1770,17 +1773,21 @@
       }
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const firstDayOffset = (viewDate.getDay() + 6) % 7; // Lunes = 0
-      const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div style="font-size:11px; font-weight:700; color:var(--text-muted); text-align:center;">${d}</div>`).join('');
-      const blanks = Array.from({ length: firstDayOffset }, () => '<div></div>').join('');
+      const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="cal-day-head">${d}</div>`).join('');
+      const blanks = Array.from({ length: firstDayOffset }, () => '<div class="cal-blank"></div>').join('');
       const cells = [];
       for (let day = 1; day <= daysInMonth; day++) {
         const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
         const dayPosts = (c.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
         const chips = dayPosts.map(p => {
-          const label = (p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 22);
-          return `<div class="cal-chip" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${(p.caption || '').replace(/"/g, '&quot;')}">${(p.type || 'feed').toUpperCase()} · ${label}</div>`;
+          const isPub = p.status === 'published';
+          const isSched = p.status === 'scheduled';
+          const chipCls = isPub ? 'is-published' : (isSched ? 'is-scheduled' : '');
+          const label = (p.title || p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 20);
+          return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${(p.caption || '').replace(/"/g, '&quot;')}">${isPub ? '✓ ' : ''}${(p.type || 'feed').toUpperCase()} · ${label}</div>`;
         }).join('');
-        cells.push(`<div class="cal-cell" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div style="font-weight:700; font-size:11px; color:var(--text-muted);">${day}</div>${chips}</div>`);
+        const isToday = dayStr === todayStr;
+        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''}" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}</div>`);
       }
       grid.innerHTML = headers + blanks + cells.join('');
     }
@@ -1807,7 +1814,10 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
     if ($('openCalendarModalBtn')) {
-      $('openCalendarModalBtn').onclick = () => { renderCalendarGrid(); $('calendarDialog')?.showModal(); };
+      $('openCalendarModalBtn').onclick = () => {
+        renderCalendarGrid();
+        $('adminInlineCalendarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      };
     }
     if ($('prevCalMonthBtn')) $('prevCalMonthBtn').onclick = () => { calMonthOffset--; renderCalendarGrid(); };
     if ($('nextCalMonthBtn')) $('nextCalMonthBtn').onclick = () => { calMonthOffset++; renderCalendarGrid(); };

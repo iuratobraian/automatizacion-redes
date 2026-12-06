@@ -223,7 +223,7 @@ DEBES redactar el copy siguiendo la estrategia y el tono oficial de TradeShare:
 - Ángulo Narrativo Requerido (${selectedAngleType}): ${selectedAngleInstruction}
 - CTAs: ${strategy.cta_strategy}
 - Diferenciales a resaltar de forma elegante: Plataforma de acceso abierto con infraestructura institucional. Bitácora Pro conectada a MT5, creación de comunidades de élite, psicotrading y chat global unificado. Competimos con tecnología superior frente a plataformas obsoletas y costosas. Unificar todo en trade-share.com y dejar de saltar entre Discord, Zoom, Drive y planillas Excel.
-- REQUISITO OBLIGATORIO: Incluir siempre la URL trade-share.com en el copy.`;
+- REQUISITO OBLIGATORIO: Incluir siempre la URL trade-share.com en el copy.
 
 Responde ÚNICAMENTE en este formato JSON puro:
 {

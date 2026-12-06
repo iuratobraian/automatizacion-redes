@@ -6,7 +6,7 @@
  *
  * Flujo:
  *   1. Conectar al browser Playwriter (puerto 19988)
- *   2. Navegar a https://www.threads.com/messages/new
+ *   2. Navegar a https://www.threads.net/messages/new
  *   3. Escribir el username en el campo "Para:"
  *   4. Seleccionar el usuario del dropdown
  *   5. Escribir el mensaje en el campo "Envía un mensaje..."
@@ -22,6 +22,7 @@ import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import path from 'path';
 import fs from 'fs';
+import { ramTelemetry } from './ram-savings-tracker.mjs';
 
 const PROJECT_ROOT = process.cwd();
 
@@ -41,11 +42,17 @@ const cleanUpAndExit = async (signal) => {
   try {
     if (page && typeof page.close === 'function') {
       await page.close().catch(() => {});
+      ramTelemetry.recordClosedTab(1);
     }
   } catch (e) {}
   try {
-    if (browser && typeof browser.close === 'function') {
-      await browser.close().catch(() => {});
+    if (browser) {
+      if (typeof browser.disconnect === 'function') {
+        await browser.disconnect().catch(() => {});
+      } else if (typeof browser.close === 'function') {
+        await browser.close().catch(() => {});
+      }
+      ramTelemetry.recordRecycledContext(1);
     }
   } catch (e) {}
   log("🏁 Recursos liberados. Saliendo del proceso.");
@@ -79,13 +86,16 @@ async function sendThreadsDM(username, message) {
     // Cerrar proactivamente pestañas anteriores de Threads para no saturar el sistema
     try {
       const pages = context.pages();
+      let closed = 0;
       for (const p of pages) {
         const url = p.url();
         if (url.includes('threads.net') || url === 'about:blank' || url === '') {
           log(`🧹 Cerrando pestaña previa inactiva de Threads: ${url}`);
           await p.close().catch(() => {});
+          closed++;
         }
       }
+      if (closed > 0) ramTelemetry.recordClosedTab(closed);
     } catch (err) {
       log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
     }
@@ -93,10 +103,22 @@ async function sendThreadsDM(username, message) {
     // Abrir nueva pestaña para el DM
     page = await context.newPage();
 
+    // Bloquear rutas pesadas
+    try {
+      await page.route('**/*', (route) => {
+        const type = route.request().resourceType();
+        if (['media', 'font'].includes(type)) {
+          ramTelemetry.recordBlockedRoute(1);
+          return route.abort();
+        }
+        return route.continue();
+      });
+    } catch {}
+
     // ── Paso 1: Navegar a la pantalla de nuevo mensaje ──
     log('🌐 Navegando a Threads Messages...');
     await page.goto('https://www.threads.net/messages/new/', { waitUntil: 'domcontentloaded', timeout: 30000 });
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2000);
 
     // Verificar si estamos logueados
     const bodyText = await page.evaluate(() => document.body?.innerText || '');
@@ -110,7 +132,6 @@ async function sendThreadsDM(username, message) {
     // ── Paso 2: Buscar el campo "Para:" / "To:" y escribir el username ──
     log(`🔍 Buscando campo "Para:" para escribir @${cleanUser}...`);
 
-    // El campo de búsqueda de destinatario
     const searchSelectors = [
       'input[placeholder*="Buscar"]',
       'input[placeholder*="Search"]',
@@ -133,7 +154,6 @@ async function sendThreadsDM(username, message) {
     }
 
     if (!searchInput) {
-      // Fallback: buscar cualquier input visible dentro de la zona de mensajes
       log('⚠️ No encontré input con selectores conocidos, buscando por evaluate...', 'WARN');
       const found = await page.evaluate(() => {
         const inputs = Array.from(document.querySelectorAll('input'));
@@ -161,19 +181,17 @@ async function sendThreadsDM(username, message) {
 
     // Escribir el username
     await searchInput.click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300);
     await searchInput.fill(cleanUser);
     log(`⌨️ Escribiendo "${cleanUser}" en el campo de búsqueda...`);
-    await page.waitForTimeout(2500); // Esperar que cargue el dropdown
+    await page.waitForTimeout(2000);
 
     // ── Paso 3: Seleccionar el usuario del dropdown ──
     log(`🎯 Buscando @${cleanUser} en resultados...`);
 
     const selected = await page.evaluate((uname) => {
-      // Buscar en los resultados del dropdown
       const lower = uname.toLowerCase();
 
-      // Estrategia 1: div[role="button"] o [role="option"] que contenga el username
       const candidates = Array.from(document.querySelectorAll('div[role="button"], [role="option"], [role="listbox"] > *'));
       for (const el of candidates) {
         const text = (el.innerText || '').toLowerCase();
@@ -183,13 +201,11 @@ async function sendThreadsDM(username, message) {
         }
       }
 
-      // Estrategia 2: Buscar cualquier span/div que contenga el username exacto
       const spans = Array.from(document.querySelectorAll('span, div'));
       for (const span of spans) {
         if (span.children.length === 0) {
           const t = (span.textContent || '').trim().toLowerCase();
           if (t === lower || t === `@${lower}`) {
-            // Subir hasta encontrar un elemento clickeable
             let target = span;
             for (let i = 0; i < 6; i++) {
               target = target.parentElement;
@@ -199,7 +215,6 @@ async function sendThreadsDM(username, message) {
                 return 'clicked-parent';
               }
             }
-            // Si no encontramos padre clickeable, clickear el span directamente
             span.click();
             return 'clicked-span';
           }
@@ -217,7 +232,7 @@ async function sendThreadsDM(username, message) {
     }
 
     log(`✅ Usuario @${cleanUser} seleccionado (${selected}). Esperando que cargue el chat...`);
-    await page.waitForTimeout(3000);
+    await page.waitForTimeout(2500);
 
     // ── Paso 4: Encontrar el campo de mensaje y escribir ──
     log('💬 Buscando campo de mensaje...');
@@ -245,7 +260,6 @@ async function sendThreadsDM(username, message) {
       } catch {}
     }
 
-    // Fallback: buscar por placeholder text
     if (!msgBox) {
       const placeholders = ['Envía un mensaje', 'Send a message', 'Escribe un mensaje', 'Type a message', 'mensaje'];
       for (const ph of placeholders) {
@@ -267,9 +281,8 @@ async function sendThreadsDM(username, message) {
       return false;
     }
 
-    // Escribir el mensaje con delay humano, manejando saltos de línea de forma segura con Shift+Enter
     await msgBox.click();
-    await page.waitForTimeout(500);
+    await page.waitForTimeout(300);
     for (const char of message) {
       if (char === '\n') {
         await page.keyboard.down('Shift');
@@ -278,17 +291,15 @@ async function sendThreadsDM(username, message) {
       } else {
         await page.keyboard.type(char);
       }
-      await page.waitForTimeout(10 + Math.random() * 20);
+      await page.waitForTimeout(8 + Math.random() * 15);
     }
     log(`⌨️ Mensaje escrito (${message.length} chars).`);
-    await page.waitForTimeout(800);
+    await page.waitForTimeout(500);
 
     // ── Paso 5: Enviar el mensaje ──
     log('📤 Enviando mensaje...');
 
-    // Intentar botón de enviar primero
     const sendClicked = await page.evaluate(() => {
-      // Buscar botón con aria-label de enviar
       const sendBtns = Array.from(document.querySelectorAll('[role="button"], button'));
       for (const btn of sendBtns) {
         const label = (btn.getAttribute('aria-label') || '').toLowerCase();
@@ -298,7 +309,6 @@ async function sendThreadsDM(username, message) {
           return true;
         }
       }
-      // Buscar SVG de avión de enviar (icono típico)
       const svgs = Array.from(document.querySelectorAll('svg'));
       for (const svg of svgs) {
         const label = (svg.getAttribute('aria-label') || '').toLowerCase();
@@ -311,20 +321,14 @@ async function sendThreadsDM(username, message) {
     });
 
     if (!sendClicked) {
-      // Fallback: Enter para enviar
       log('📤 Usando Enter como fallback para enviar...');
       await page.keyboard.press('Enter');
     }
 
     await page.waitForTimeout(2000);
-
-    // Verificar que el mensaje se envió (el campo debe estar vacío ahora)
     log(`✅ DM enviado exitosamente a @${cleanUser} en Threads!`);
 
-    // Screenshot de confirmación
-    await page.screenshot({ path: path.join(PROJECT_ROOT, '.agent', `threads-dm-ok-${cleanUser}-${Date.now()}.png`) });
-
-    await page.waitForTimeout(1000);
+    await page.screenshot({ path: path.join(PROJECT_ROOT, '.agent', `threads-dm-ok-${cleanUser}-${Date.now()}.png`) }).catch(() => {});
     return true;
 
   } catch (err) {
@@ -333,8 +337,10 @@ async function sendThreadsDM(username, message) {
     return false;
   } finally {
     if (page) {
-      log("🧹 Cerrando pestaña de trabajo de Threads...");
+      log("🧹 Cerrando pestaña de trabajo de Threads y liberando RAM...");
       await page.close().catch(() => {});
+      page = null;
+      ramTelemetry.recordClosedTab(1);
     }
     if (browser) {
       log("🔌 Desconectando de Playwriter...");
@@ -344,6 +350,16 @@ async function sendThreadsDM(username, message) {
         } else if (typeof browser.close === 'function') {
           await browser.close().catch(() => {});
         }
+      } catch (e) {}
+      browser = null;
+      ramTelemetry.recordRecycledContext(1);
+    }
+    context = null;
+
+    if (global.gc) {
+      try {
+        global.gc();
+        ramTelemetry.recordGCCycle(20);
       } catch (e) {}
     }
   }
@@ -365,5 +381,4 @@ if (userArg && textArg) {
   process.exit(1);
 }
 
-// Exportar para uso programático desde server.mjs
 export { sendThreadsDM };

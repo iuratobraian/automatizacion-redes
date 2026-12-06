@@ -11,7 +11,7 @@ if [ -s "$NVM_DIR/nvm.sh" ]; then
   set -u 2>/dev/null || true
 fi
 
-export PATH="$HOME/.nvm/versions/node/$(node -v 2>/dev/null || echo 'default')/bin:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games:$PATH"
+export PATH="$HOME/.npm-global/bin:$HOME/.nvm/versions/node/$(node -v 2>/dev/null || echo 'default')/bin:$HOME/.local/bin:$HOME/bin:/usr/local/bin:/usr/bin:/bin:/usr/local/games:/usr/games:$PATH"
 
 set -euo pipefail
 
@@ -94,9 +94,15 @@ ok "Variables de entorno validadas (.env.local)"
 # ── Verificar archivo de sesión de Instagram ──────────────────
 SESSION_FILE=".agent/instagram_auth_${IG_ACCOUNT}.json"
 if [[ ! -f "$SESSION_FILE" ]]; then
-  fail "Archivo de sesión no encontrado: $SESSION_FILE\nEjecutá el script de login para generarlo."
+  if [[ -f ".agent/instagram_auth.json" ]]; then
+    SESSION_FILE=".agent/instagram_auth.json"
+    ok "Sesión de Instagram alternativa encontrada: $SESSION_FILE"
+  else
+    warn "Archivo de sesión no encontrado: $SESSION_FILE (los bots de IG requerirán login)."
+  fi
+else
+  ok "Sesión de Instagram encontrada: $SESSION_FILE"
 fi
-ok "Sesión de Instagram encontrada: $SESSION_FILE"
 
 # ── Crear carpeta de logs ─────────────────────────────────────
 mkdir -p .agent
@@ -132,29 +138,24 @@ $PM2_CMD save 2>/dev/null || warn "No se pudo guardar la lista PM2 (normal en pr
 
 # ── Mostrar estado ────────────────────────────────────────────
 echo ""
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
-ok "TradeShare Automation iniciada 🚀"
-echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+ok "TradeShare Social Growth OS — Modo Ultra-Liviano Activo 🚀"
+echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
 echo ""
 $PM2_CMD list
 echo ""
-echo -e "  ${BLUE}Comandos útiles:${NC}"
-echo "  $PM2_CMD logs tradeshare-daemon   → logs del daemon en tiempo real"
-echo "  $PM2_CMD logs tradeshare-bridge   → logs del bridge"
-echo "  $PM2_CMD monit                    → monitor de CPU/RAM en vivo"
-echo "  $PM2_CMD stop all                 → detener todo"
-echo "  cat .agent/daemon-error.log       → errores del daemon"
+echo -e "  ${GREEN}✓ Modo Anti-Saturación de PC:${NC} Los bots trabajan de forma SECUENCIAL (1 a la vez)."
+echo -e "  ${GREEN}✓ Tablero Central:${NC} http://localhost:5680 (Orquestador + Telemetría RAM/CPU en vivo)"
 echo ""
-echo -e "  ${YELLOW}Webhook manual de prueba:${NC}"
-echo "  curl -s http://127.0.0.1:5678/webhook/test-marketing"
+echo -e "  ${BLUE}Comandos útiles:${NC}"
+echo "  $PM2_CMD logs tradeshare-growth-os   → logs del orquestador y cockpit"
+echo "  $PM2_CMD monit                       → monitor de CPU/RAM de PM2 en vivo"
+echo "  $PM2_CMD stop all                    → detener servicios"
 echo ""
 
 # ── Abrir los dashboards en el navegador del usuario ──────────
-log "Iniciando vistas gráficas automáticas (xdg-open)..."
-sleep 3
-xdg-open http://localhost:5680/dashboard || true
-sleep 1
-xdg-open http://localhost:3000 || true
-sleep 1
-xdg-open http://localhost:5678 || true
+log "Iniciando panel gráfico interactivo en navegador..."
+sleep 2
+xdg-open http://localhost:5680 || true
 echo ""
+

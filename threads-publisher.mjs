@@ -4,6 +4,8 @@ import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium } from 'playwright';
 import path from 'path';
 import fs from 'fs';
+import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
+
 const PROJECT_ROOT = process.cwd();
 const CONFIG_PATH = path.join(PROJECT_ROOT, '.agent', 'ig-config.json');
 
@@ -45,6 +47,15 @@ async function run(inputText, inputImage) {
     }
   }
 
+  // Resolver imagen con media-resolver
+  let resolvedImagePath = '';
+  if (imagePath) {
+    resolvedImagePath = resolveMediaAbsolutePath(imagePath, 'square', { allowFallback: false });
+    if (!resolvedImagePath || !fs.existsSync(resolvedImagePath)) {
+      resolvedImagePath = resolveMediaAbsolutePath(imagePath, 'square', { allowFallback: true });
+    }
+  }
+
   // Threads character limit safety (max 500 characters)
   if (text.length > 500) {
     log(`Advertencia: El texto excede el límite de 500 caracteres de Threads (${text.length} chars). Truncando elegantemente...`, "WARN");
@@ -52,7 +63,7 @@ async function run(inputText, inputImage) {
   }
 
   log(`Preparando publicación en Threads: "${text.slice(0, 50)}..."`);
-  if (imagePath) log(`Imagen adjunta: ${imagePath}`);
+  if (resolvedImagePath) log(`Imagen adjunta resuelta: ${resolvedImagePath}`);
 
   const configPath = path.join(PROJECT_ROOT, '.agent', 'ig-config.json');
   let headless = true;
@@ -127,7 +138,7 @@ async function run(inputText, inputImage) {
       }
     }
 
-    await publishThreadsPost(page, text, imagePath);
+    await publishThreadsPost(page, text, resolvedImagePath);
   } catch (err) {
     log(`Error publicando en Threads: ${err.message}`, "ERROR");
     try {
@@ -191,12 +202,13 @@ async function publishThreadsPost(page, text, imagePath) {
   await page.waitForTimeout(1000);
   
   // Adjuntar imagen si se especifica
-  if (imagePath && fs.existsSync(imagePath)) {
-    log(`Adjuntando imagen a la publicación de Threads: ${imagePath}`);
+  const finalImageToUpload = imagePath ? resolveMediaAbsolutePath(imagePath, 'square', { allowFallback: false }) : '';
+  if (finalImageToUpload && fs.existsSync(finalImageToUpload)) {
+    log(`Adjuntando imagen a la publicación de Threads: ${finalImageToUpload}`);
     try {
       const fileInput = page.locator('div[role="dialog"] input[type="file"]').first();
       if (await fileInput.count() > 0) {
-        await fileInput.setInputFiles(imagePath);
+        await fileInput.setInputFiles(finalImageToUpload);
         log("✅ Imagen adjuntada exitosamente a la publicación");
         await page.waitForTimeout(2000);
       } else {
@@ -349,8 +361,8 @@ export async function getHighEngagementPosts(page, keywords = ['trading', 'forex
     );
 }
 
-export async function publishToThreads(caption) {
-  await run(caption);
+export async function publishToThreads(caption, imagePath = '') {
+  await run(caption, imagePath);
 }
 
 import { fileURLToPath } from 'url';

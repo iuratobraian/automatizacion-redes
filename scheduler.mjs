@@ -7,6 +7,8 @@ import cron from 'node-cron';
 import { readPostsDB, savePostsDB } from './data-manager.mjs';
 import { publishToIG } from './ig-publisher.mjs';
 import { publishToThreads } from './threads-publisher.mjs';
+import { publishToTikTok } from './tiktok-publisher.mjs';
+import { publishToYouTube } from './youtube-publisher.mjs';
 import { generateDailyContent } from './content-auto-generator.mjs';
 
 console.log('⏰ [SCHEDULER] Levantando daemon de cron jobs del Growth OS...');
@@ -83,6 +85,42 @@ export async function checkAndPublish() {
           } catch (e) {
             console.error(`⏰ [SCHEDULER] Error en IG Story:`, e.message);
             results.ig_story = { success: false, error: e.message };
+          }
+        }
+
+        // 2b. Instagram Reel
+        if (sched.destinations.includes('ig_reel') || sched.destinations.includes('ig_reels')) {
+          try {
+            console.log(`⏰ [SCHEDULER] Publicando en IG Reel...`);
+            await publishToIG(post.filename, textToPublish, 'reel', 'tradeshare.ok', post.id);
+            results.ig_reel = { success: true };
+          } catch (e) {
+            console.error(`⏰ [SCHEDULER] Error en IG Reel:`, e.message);
+            results.ig_reel = { success: false, error: e.message };
+          }
+        }
+
+        // 2c. TikTok
+        if (sched.destinations.includes('tiktok')) {
+          try {
+            console.log(`⏰ [SCHEDULER] Publicando en TikTok...`);
+            await publishToTikTok(post.filename, textToPublish, 'tradeshare');
+            results.tiktok = { success: true };
+          } catch (e) {
+            console.error(`⏰ [SCHEDULER] Error en TikTok:`, e.message);
+            results.tiktok = { success: false, error: e.message };
+          }
+        }
+
+        // 2d. YouTube Shorts
+        if (sched.destinations.includes('youtube') || sched.destinations.includes('youtube_shorts')) {
+          try {
+            console.log(`⏰ [SCHEDULER] Publicando en YouTube Shorts...`);
+            await publishToYouTube(post.filename, post.title, textToPublish, 'tradeshare');
+            results.youtube = { success: true };
+          } catch (e) {
+            console.error(`⏰ [SCHEDULER] Error en YouTube Shorts:`, e.message);
+            results.youtube = { success: false, error: e.message };
           }
         }
 

@@ -4,6 +4,7 @@ import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium } from 'playwright';
 import path from 'path';
 import fs from 'fs';
+import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
 
 const PROJECT_ROOT = process.cwd();
 const authFile = path.join(PROJECT_ROOT, '.agent', 'facebook_auth.json');
@@ -66,46 +67,6 @@ function log(msg, type = "INFO") {
   const timestamp = new Date().toLocaleTimeString('es-AR', { hour12: false });
   console.log(`[${timestamp}] [FACEBOOK] [${type}] ${msg}`);
 }
-
-async function run() {
-  const args = process.argv.slice(2);
-  const textArg = args.find(a => a.startsWith('--text='));
-  const groupsArg = args.find(a => a.startsWith('--groups='));
-  const limitArg = args.find(a => a.startsWith('--limit='));
-  const setupArg = args.includes('--setup');
-  const outreachArg = args.includes('--outreach');
-
-  if (setupArg) {
-    log("Iniciando modo Configuración de Sesión Facebook...");
-    await setupFacebookSession();
-    process.exit(0);
-  }
-
-  // Lista de URLs de grupos de Trading por defecto si no se especifican
-  let groups = [
-    'https://www.facebook.com/groups/forextradersclubhouse/',
-    'https://www.facebook.com/groups/tradinglatino/',
-    'https://www.facebook.com/groups/criptomonedaslatino/',
-    'https://www.facebook.com/groups/forexargentina/'
-  ];
-
-  if (groupsArg) {
-    groups = groupsArg.substring('--groups='.length).split(',').map(g => g.trim());
-  }
-
-  if (!fs.existsSync(authFile)) {
-    log(`Sesión de Facebook no encontrada. Por favor ejecuta el script con --setup para iniciar sesión en tu cuenta.`, "ERROR");
-    process.exit(1);
-  }
-
-  const configPath = path.join(PROJECT_ROOT, '.agent', 'ig-config.json');
-  let headless = false; // Por defecto visible para FB debido a bloqueos, pero configurable
-  if (fs.existsSync(configPath)) {
-    try {
-      const config = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-      headless = config.headless !== undefined ? config.headless : false;
-    } catch(e){}
-  }
 
 let browser;
 let page;
@@ -239,7 +200,10 @@ async function run() {
         throw new Error("Falta parámetro --text para modo publicación estándar");
       }
       const text = textArg.substring('--text='.length);
-      await runStandardPosting(page, groups, text, context);
+      const imageArg = args.find(a => a.startsWith('--image='));
+      const rawImage = imageArg ? imageArg.substring('--image='.length) : '';
+      const resolvedImage = rawImage ? resolveMediaAbsolutePath(rawImage, 'horizontal', { allowFallback: false }) : '';
+      await runStandardPosting(page, groups, text, context, resolvedImage);
     }
   } catch (err) {
     log(`❌ Error durante la ejecución de facebook-publisher: ${err.message}`, "ERROR");
@@ -255,8 +219,11 @@ async function run() {
   }
 }
 
-async function runStandardPosting(page, groups, text, context) {
+async function runStandardPosting(page, groups, text, context, imagePath = '') {
   log(`Iniciando publicación en ${groups.length} grupos de Facebook de forma secuencial...`);
+  if (imagePath) {
+    log(`Imagen adjunta a publicar: ${imagePath}`);
+  }
   for (const groupUrl of groups) {
     try {
       log(`Navegando al grupo: ${groupUrl}`);
@@ -302,6 +269,34 @@ async function runStandardPosting(page, groups, text, context) {
       await textBox.click();
       await textBox.fill(text);
       await page.waitForTimeout(2000);
+
+      // Si hay imagen para subir
+      if (imagePath && fs.existsSync(imagePath)) {
+        try {
+          log(`Subiendo imagen al post de FB: ${imagePath}`);
+          const fileInput = await page.$('input[type="file"][accept*="image"]');
+          if (fileInput) {
+            await fileInput.setInputFiles(imagePath);
+            await page.waitForTimeout(3000);
+            log("✅ Imagen cargada en Facebook Post dialog.");
+          } else {
+            // Intentar hacer clic en el botón de Foto/Video para disparar el input
+            const photoBtn = await page.$('div[aria-label*="Foto"], div[aria-label*="Photo"], [aria-label*="video"]');
+            if (photoBtn) {
+              await photoBtn.click();
+              await page.waitForTimeout(1500);
+              const dynamicInput = await page.$('input[type="file"]');
+              if (dynamicInput) {
+                await dynamicInput.setInputFiles(imagePath);
+                await page.waitForTimeout(3000);
+                log("✅ Imagen cargada tras click en Photo button.");
+              }
+            }
+          }
+        } catch (imgErr) {
+          log(`⚠️ No se pudo adjuntar imagen en Facebook: ${imgErr.message}`, "WARN");
+        }
+      }
 
       log("Haciendo clic en 'Publicar'...");
       const publishBtnSelectors = [
@@ -428,4 +423,22 @@ async function setupFacebookSession() {
   await browser.close();
 }
 
-run();
+export async function publishToFacebook(text, imagePath = '', groups = null) {
+  const originalArgv = process.argv;
+  const newArgv = [process.argv[0], process.argv[1], `--text=${text}`];
+  if (imagePath) newArgv.push(`--image=${imagePath}`);
+  if (groups && Array.isArray(groups)) newArgv.push(`--groups=${groups.join(',')}`);
+  process.argv = newArgv;
+  try {
+    await run();
+  } finally {
+    process.argv = originalArgv;
+  }
+}
+
+export { runStandardPosting, setupFacebookSession, run };
+
+import { fileURLToPath } from 'url';
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  run();
+}

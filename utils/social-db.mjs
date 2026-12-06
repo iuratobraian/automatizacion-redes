@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { ioTelemetry } from '../data-manager.mjs';
 
 const PROJECT_ROOT = process.cwd();
 const DB_FILE = path.join(PROJECT_ROOT, '.agent', 'social_db.json');
@@ -12,6 +13,12 @@ let db = {
   posts_created: [],
   comments_made: []
 };
+
+let isDirty = false;
+let debounceTimer = null;
+let firstDirtyAt = 0;
+const DEBOUNCE_DELAY_MS = 2500;
+const MAX_DELAY_MS = 5000;
 
 async function initDB() {
   try {
@@ -25,20 +32,82 @@ async function initDB() {
       if (!db.posts_created) db.posts_created = [];
       if (!db.comments_made) db.comments_made = [];
     } else {
-      await saveDB();
+      await saveDBImmediate();
     }
   } catch (e) {
     console.error('[SOCIAL-DB] Error inicializando BD:', e.message);
   }
 }
 
-async function saveDB() {
+/**
+ * Escritura inmediata a disco
+ */
+async function saveDBImmediate() {
+  if (!isDirty && fsSync.existsSync(DB_FILE)) return;
   try {
-    await fs.writeFile(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+    const jsonStr = JSON.stringify(db, null, 2);
+    await fs.writeFile(DB_FILE, jsonStr, 'utf-8');
+    ioTelemetry.writesToDiskActual++;
+    ioTelemetry.bytesWritten += Buffer.byteLength(jsonStr, 'utf-8');
+    isDirty = false;
+    firstDirtyAt = 0;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
   } catch (e) {
     console.error('[SOCIAL-DB] Error guardando BD:', e.message);
   }
 }
+
+/**
+ * Guarda la BD de forma diferida (debounced) agrupando múltiples escrituras
+ */
+async function saveDB() {
+  ioTelemetry.writesAttempted++;
+  ioTelemetry.filesTracked.add('social_db.json');
+  isDirty = true;
+
+  if (!firstDirtyAt) firstDirtyAt = Date.now();
+
+  // Si pasaron más de 5 segundos de escrituras continuas, forzar guardado
+  if (Date.now() - firstDirtyAt >= MAX_DELAY_MS) {
+    await saveDBImmediate();
+    return;
+  }
+
+  if (debounceTimer) clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(() => {
+    saveDBImmediate().catch(() => {});
+  }, DEBOUNCE_DELAY_MS);
+}
+
+/**
+ * Flush síncrono para cierre seguro
+ */
+export function flushSocialDBSync() {
+  if (!isDirty) return;
+  try {
+    const jsonStr = JSON.stringify(db, null, 2);
+    fsSync.writeFileSync(DB_FILE, jsonStr, 'utf-8');
+    ioTelemetry.writesToDiskActual++;
+    ioTelemetry.bytesWritten += Buffer.byteLength(jsonStr, 'utf-8');
+    isDirty = false;
+    firstDirtyAt = 0;
+    if (debounceTimer) {
+      clearTimeout(debounceTimer);
+      debounceTimer = null;
+    }
+  } catch (e) {
+    console.error('[SOCIAL-DB] Error en flush síncrono:', e.message);
+  }
+}
+
+// Hooks de apagado
+process.on('exit', () => flushSocialDBSync());
+process.on('SIGINT', () => flushSocialDBSync());
+process.on('SIGTERM', () => flushSocialDBSync());
+process.on('beforeExit', () => flushSocialDBSync());
 
 // --- Normalización de URLs para evitar falsos negativos ---
 function normalizeUrl(rawUrl) {

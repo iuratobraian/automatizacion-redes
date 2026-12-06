@@ -989,6 +989,10 @@
       if (galleryFilter === 'used') items = items.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
       if (galleryFormatFilter !== 'all') items = items.filter(u => (u.targetFormat || 'feed') === galleryFormatFilter);
 
+      if ($('galleryCountBadge')) {
+        $('galleryCountBadge').textContent = `${items.length} ${items.length === 1 ? 'archivo' : 'archivos'}`;
+      }
+
       if ($('groupSelectedUploadsBtn')) {
         $('groupSelCount').textContent = selectedGroupUploadIds.size;
         $('groupSelectedUploadsBtn').classList.toggle('hidden', selectedGroupUploadIds.size < 2);
@@ -1026,16 +1030,20 @@
       const folderCardsHtml = [...folderGroups.entries()].map(([gid, groupItems]) => {
         const cover = groupItems[0];
         const coverEl = cover.type === 'video'
-          ? `<video src="${cover.url}" preload="metadata" style="width:100%; height:84px; object-fit:cover; display:block; background:#000;"></video>`
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" style="width:100%; height:84px; object-fit:cover; display:block;" />`;
+          ? `<video src="${cover.url}" preload="metadata" muted></video>`
+          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
         return `
-          <div class="clean-folder-card" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
-            <div style="position:relative;">
+          <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
+            <div class="gallery-folder-cover">
               ${coverEl}
-              <span class="badge badge-gold" style="position:absolute; top:5px; left:5px; font-size:9.5px; padding:2px 6px;">📁 ${groupItems.length}</span>
+              <div class="gallery-card-scrim"></div>
+              <span class="badge badge-gold" style="position:absolute; top:8px; left:8px; font-size:9.5px; padding:2px 7px; z-index:2;">📁 ${groupItems.length} fotos</span>
             </div>
-            <div style="padding:6px 8px; font-size:11px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              ${escapeHtml(cover.groupName || 'Carrusel')}
+            <div class="gallery-folder-foot">
+              <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                ${escapeHtml(cover.groupName || 'Carrusel')}
+              </div>
+              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Carpeta Carrusel →</div>
             </div>
           </div>`;
       }).join('');
@@ -1043,20 +1051,27 @@
       window._visibleGalleryItems = looseItems;
       const looseHtml = looseItems.map(u => renderSingleUploadCard(u)).join('');
       const combined = folderCardsHtml + looseHtml;
-      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1;">Aún no subiste archivos en esta vista.</div>';
+      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(255,255,255,.1); border-radius:14px;">Aún no subiste archivos en esta vista. Tocá <b>Subir Material</b> para comenzar.</div>';
     }
 
     function renderSingleUploadCard(u) {
       const checked = selectedGroupUploadIds.has(u.id);
+      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
+      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
+      const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
       const mediaEl = u.type === 'video'
-        ? `<video src="${u.url}" preload="metadata" style="width:100%; height:112px; object-fit:cover; display:block; background:#000;"></video>`
-        : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" style="width:100%; height:112px; object-fit:cover; display:block;" />`;
+        ? `<video src="${u.url}" preload="metadata" muted></video>`
+        : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" />`;
       return `
-        <div class="clean-photo-item" style="${checked ? 'box-shadow:0 0 0 2.5px #ec4899;' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
+        <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
           ${mediaEl}
-          <input type="checkbox" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" style="position:absolute; top:6px; left:6px; width:16px; height:16px; accent-color:#ec4899; cursor:pointer; z-index:4;" />
-          <button type="button" class="clean-photo-del" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar archivo">×</button>
-          ${u.isUrgent ? `<span class="badge badge-danger" style="position:absolute; bottom:5px; left:5px; font-size:9px; padding:1px 5px;">⚡</span>` : ''}
+          <div class="gallery-card-scrim"></div>
+          <input type="checkbox" class="gallery-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" />
+          <button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar archivo" aria-label="Eliminar archivo">×</button>
+          <div class="gallery-card-meta">
+            <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
+            ${u.isUrgent ? '<span class="badge badge-danger" style="font-size:9px; padding:1px 5px;">⚡</span>' : (isUsed ? '<span class="gallery-used-dot" title="Ya utilizado"></span>' : '')}
+          </div>
         </div>`;
     }
 
@@ -1088,8 +1103,8 @@
 
     document.querySelectorAll('.gallery-fmt-btn').forEach(btn => {
       btn.onclick = () => {
-        document.querySelectorAll('.gallery-fmt-btn').forEach(b => { b.className = 'btn btn-outline btn-sm gallery-fmt-btn'; });
-        btn.className = 'btn btn-primary btn-sm gallery-fmt-btn active';
+        document.querySelectorAll('.gallery-fmt-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
         galleryFormatFilter = btn.dataset.fmt || 'all';
         renderCarousel();
       };
@@ -1167,10 +1182,292 @@
       b.onclick = () => { document.querySelectorAll('.ig-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); mockTab = b.dataset.mtab; renderMockup(); };
     });
 
+    // ── CALENDARIO INTERACTIVO DEL CLIENTE (VISIBLE DIRECTAMENTE) ───────────
+    let clCalMonthOffset = 0;
+    let activeClientCalPostId = '';
+
+    function toLocalDatetimeInputValue(isoStr) {
+      const d = isoStr ? new Date(isoStr) : new Date();
+      if (Number.isNaN(d.getTime())) return '';
+      const pad = n => String(n).padStart(2, '0');
+      return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+    }
+
+    function renderClientCalendar() {
+      const grid = $('clientCalendarGrid');
+      if (!clientData || !grid) return;
+      const base = new Date();
+      const todayStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
+      const viewDate = new Date(base.getFullYear(), base.getMonth() + clCalMonthOffset, 1);
+      const year = viewDate.getFullYear();
+      const month = viewDate.getMonth();
+      if ($('clCalMonthLabel')) {
+        $('clCalMonthLabel').textContent = viewDate.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).toUpperCase();
+      }
+      const daysInMonth = new Date(year, month + 1, 0).getDate();
+      const firstDayOffset = (viewDate.getDay() + 6) % 7; // Lunes = 0
+      const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="cal-day-head">${d}</div>`).join('');
+      const blanks = Array.from({ length: firstDayOffset }, () => '<div class="cal-blank"></div>').join('');
+      const cells = [];
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayPosts = (clientData.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
+        const chips = dayPosts.map(p => {
+          const isPub = p.status === 'published';
+          const isSched = p.status === 'scheduled';
+          const chipCls = isPub ? 'is-published' : (isSched ? 'is-scheduled' : '');
+          const label = (p.title || p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 20);
+          const typeTag = (p.type || 'feed').toUpperCase();
+          return `<div class="cal-chip ${chipCls}" draggable="${isPub ? 'false' : 'true'}" ondragstart="event.dataTransfer.setData('text/plain','${escapeHtml(p.id)}')" onclick="openClientPostDetail('${escapeHtml(p.id)}')" title="${escapeHtml(p.caption || p.title || '')}">${isPub ? '✓ ' : ''}${typeTag} · ${escapeHtml(label)}</div>`;
+        }).join('');
+        const isToday = dayStr === todayStr;
+        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''}" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleClientCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}</div>`);
+      }
+      grid.innerHTML = headers + blanks + cells.join('');
+    }
+
+    async function rescheduleClientPost(postId, nextIsoDate, displayDay) {
+      const res = await fetch(`/api/agency/client/posts/${encodeURIComponent(postId)}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ scheduledAt: nextIsoDate })
+      }).then(r => r.json());
+      if (!res.success) throw new Error(res.error || 'No se pudo cambiar el día');
+      if (res.client) clientData = res.client;
+      renderClientCalendar();
+      showToast(`📅 Publicación movida al ${displayDay} · Sincronizado con tu equipo`);
+    }
+
+    window.handleClientCalendarDrop = async (ev, targetDayStr) => {
+      ev.preventDefault();
+      ev.currentTarget.classList.remove('drag-over');
+      const postId = ev.dataTransfer.getData('text/plain');
+      if (!clientData || !postId) return;
+      const post = (clientData.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      if (post.status === 'published') return showToast('Las publicaciones ya publicadas no se pueden mover.');
+      const oldDate = post.scheduledAt ? new Date(post.scheduledAt) : new Date();
+      const [y, m, d] = targetDayStr.split('-').map(Number);
+      const nextDate = new Date(y, m - 1, d, oldDate.getHours() || 18, oldDate.getMinutes() || 30, 0, 0);
+      try {
+        await rescheduleClientPost(postId, nextDate.toISOString(), targetDayStr);
+      } catch (err) {
+        showToast(err.message);
+      }
+    };
+
+    window.openClientPostDetail = (postId) => {
+      const post = (clientData?.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      activeClientCalPostId = post.id;
+      const isPub = post.status === 'published';
+      if ($('clPostDetailBadge')) $('clPostDetailBadge').textContent = `${(post.type || 'feed').toUpperCase()} · ${isPub ? 'PUBLICADA' : 'PROGRAMADA'}`;
+      if ($('clPostDetailTitle')) $('clPostDetailTitle').textContent = post.title || 'Publicación programada';
+      if ($('clPostDetailCaption')) $('clPostDetailCaption').textContent = post.caption || 'Sin descripción cargada aún.';
+      if ($('clPostDetailMedia')) {
+        const mediaUrl = post.mediaUrl || (Array.isArray(post.mediaUrls) ? post.mediaUrls[0] : '');
+        const isVid = mediaUrl && /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl);
+        $('clPostDetailMedia').innerHTML = mediaUrl
+          ? (isVid ? `<video src="${mediaUrl}" controls style="max-width:100%; max-height:230px; display:block;"></video>` : `<img src="${mediaUrl}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`)
+          : '<div style="padding:26px; font-size:12px; color:var(--text-muted);">Sin imagen previa adjunta</div>';
+      }
+      if ($('clPostNewDate')) {
+        $('clPostNewDate').value = toLocalDatetimeInputValue(post.scheduledAt || post.publishedAt);
+        $('clPostNewDate').disabled = isPub;
+      }
+      $('clPostPublishedNote')?.classList.toggle('hidden', !isPub);
+      $('clPostSaveDateBtn')?.classList.toggle('hidden', isPub);
+      $('clientPostDetailDialog')?.showModal();
+    };
+
+    if ($('closeClPostDetailBtn')) $('closeClPostDetailBtn').onclick = () => $('clientPostDetailDialog')?.close();
+    if ($('clPrevCalMonthBtn')) $('clPrevCalMonthBtn').onclick = () => { clCalMonthOffset--; renderClientCalendar(); };
+    if ($('clNextCalMonthBtn')) $('clNextCalMonthBtn').onclick = () => { clCalMonthOffset++; renderClientCalendar(); };
+    if ($('clientPostRescheduleForm')) {
+      $('clientPostRescheduleForm').onsubmit = async (e) => {
+        e.preventDefault();
+        if (!activeClientCalPostId) return;
+        const val = $('clPostNewDate')?.value;
+        if (!val) return;
+        const parsed = new Date(val);
+        if (Number.isNaN(parsed.getTime())) return showToast('Fecha inválida');
+        try {
+          await rescheduleClientPost(activeClientCalPostId, parsed.toISOString(), parsed.toLocaleDateString('es-AR'));
+          $('clientPostDetailDialog')?.close();
+        } catch (err) {
+          showToast(err.message);
+        }
+      };
+    }
+
+    // ── SERVICIOS EXTRA CON IMÁGENES DEDICADAS & CHECKOUT ELEGANTE ──────────
+    const SERVICE_VISUALS = {
+      srv_tiendacloud: {
+        img: '/agency-assets/srv-tiendacloud.jpg',
+        includes: [
+          'Diseño exclusivo adaptado a la identidad visual de tu marca',
+          'Catálogo inicial cargado, carrito de compras y checkout optimizado',
+          'Integración de medios de pago (Transferencia, MercadoPago y USDT)',
+          'Conexión con tu dominio propio, Instagram Shopping y WhatsApp'
+        ]
+      },
+      srv_landingpage: {
+        img: '/agency-assets/srv-landingpage.jpg',
+        includes: [
+          'Diseño editorial de alta conversión pensado para tu cliente ideal',
+          'Botones directos a WhatsApp, agenda de turnos o formulario de leads',
+          'Pixel de Meta & Google Analytics configurados para medir resultados',
+          'Velocidad ultrarrápida y adaptación perfecta a celulares'
+        ]
+      },
+      srv_meta_google_ads: {
+        img: '/agency-assets/srv-meta-google-ads.jpg',
+        includes: [
+          'Estructura profesional de campañas en Instagram, Facebook y Google',
+          'Segmentación estratégica de audiencias con intención real de compra',
+          'Configuración de eventos de conversión y seguimiento de ROI',
+          'Optimización inicial y guía clara de presupuesto recomendado'
+        ]
+      },
+      srv_store_management: {
+        img: '/agency-assets/srv-store-management.jpg',
+        includes: [
+          'Carga y actualización continua de productos, precios y stock',
+          'Diseño de banners promocionales y campañas de temporada',
+          'Mantenimiento técnico, SEO on-page y mejoras de conversión',
+          'Soporte prioritario directo con nuestro equipo técnico'
+        ]
+      },
+      srv_custom_automation: {
+        img: '/agency-assets/srv-custom-automation.jpg',
+        includes: [
+          'Relevamiento 1 a 1 para diseñar el flujo exacto que tu negocio necesita',
+          'Desarrollo de bot o automatización a medida (leads, stock, reportes o atención)',
+          'Pruebas de estabilidad y despliegue listo para operar 24/7',
+          'Acompañamiento post-lanzamiento y capacitación breve de uso'
+        ]
+      }
+    };
+
+    let epSelectedUsdtNetIdx = 0;
+    let epPaymentRevealed = false;
+
+    window.copyPaymentText = async (text, btnEl) => {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text);
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = text;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        }
+        if (btnEl) {
+          const prev = btnEl.textContent;
+          btnEl.textContent = '✓ Copiado';
+          btnEl.classList.add('btn-gold');
+          btnEl.classList.remove('btn-outline');
+          setTimeout(() => {
+            btnEl.textContent = prev;
+            btnEl.classList.remove('btn-gold');
+            btnEl.classList.add('btn-outline');
+          }, 1800);
+        }
+        showToast('📋 Copiado al portapapeles');
+      } catch {
+        showToast('No se pudo copiar automáticamente');
+      }
+    };
+
+    function renderRevealedPaymentDetails() {
+      const box = $('epGatewayRevealed');
+      if (!box) return;
+      if (!gatewayConfig) {
+        box.innerHTML = '<div style="font-size:12px; color:var(--text-muted);">Consultando datos de pago...</div>';
+        return;
+      }
+      const method = $('epMethod')?.value || 'transfer';
+      const rows = [];
+      if (method === 'transfer' && gatewayConfig.transfer) {
+        const tr = gatewayConfig.transfer;
+        if (tr.alias) rows.push({ label: 'Alias (copiar y pegar)', value: tr.alias });
+        if (tr.cbu) rows.push({ label: 'CBU / CVU', value: tr.cbu });
+        if (tr.holder) rows.push({ label: `Titular · ${tr.bankName || 'Banco'}`, value: tr.holder, noCopy: true });
+        if (tr.cuit) rows.push({ label: 'CUIT', value: tr.cuit });
+      } else if (method === 'usdt' && gatewayConfig.usdt?.networks?.length) {
+        const net = gatewayConfig.usdt.networks[epSelectedUsdtNetIdx] || gatewayConfig.usdt.networks[0];
+        rows.push({ label: `Red ${net.label || net.id} — Dirección USDT`, value: net.address });
+      }
+
+      box.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+          <span style="font-size:11px; color:#6ee7b7; font-weight:600;">🔓 Datos visibles · Tocá Copiar para usarlos en tu app</span>
+          <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" onclick="toggleExtraPaymentReveal(false)">🙈 Ocultar</button>
+        </div>
+        ${rows.map(r => `
+          <div class="pay-copy-row">
+            <div class="pay-copy-val">
+              <small>${escapeHtml(r.label)}</small>
+              <code>${escapeHtml(r.value)}</code>
+            </div>
+            ${r.noCopy ? '' : `<button type="button" class="btn btn-outline btn-sm" onclick="copyPaymentText('${escapeHtml(r.value)}', this)">📋 Copiar</button>`}
+          </div>
+        `).join('')}
+      `;
+    }
+
+    window.toggleExtraPaymentReveal = (show) => {
+      epPaymentRevealed = Boolean(show);
+      $('epLockedView')?.classList.toggle('hidden', epPaymentRevealed);
+      $('epGatewayRevealed')?.classList.toggle('hidden', !epPaymentRevealed);
+      if (epPaymentRevealed) renderRevealedPaymentDetails();
+    };
+
+    if ($('epRevealPayBtn')) {
+      $('epRevealPayBtn').onclick = () => toggleExtraPaymentReveal(true);
+    }
+
+    function selectExtraPayMethod(method) {
+      if ($('epMethod')) $('epMethod').value = method;
+      document.querySelectorAll('.ep-method-btn').forEach(b => b.classList.toggle('active', b.dataset.method === method));
+      const netWrap = $('epUsdtNetWrap');
+      if (netWrap) {
+        const nets = gatewayConfig?.usdt?.networks || [];
+        if (method === 'usdt' && nets.length) {
+          netWrap.classList.remove('hidden');
+          netWrap.innerHTML = nets.map((n, i) => `
+            <button type="button" class="btn btn-outline btn-sm ${i === epSelectedUsdtNetIdx ? 'active' : ''}" onclick="selectUsdtNetwork(${i})">${escapeHtml(n.id)}</button>
+          `).join('');
+        } else {
+          netWrap.classList.add('hidden');
+        }
+      }
+      // Siempre re-ocultar al cambiar de método para mantener privacidad elegante
+      toggleExtraPaymentReveal(false);
+    }
+
+    window.selectUsdtNetwork = (idx) => {
+      epSelectedUsdtNetIdx = idx;
+      const netWrap = $('epUsdtNetWrap');
+      if (netWrap) {
+        netWrap.querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', i === idx));
+      }
+      if (epPaymentRevealed) renderRevealedPaymentDetails();
+    };
+
+    document.querySelectorAll('.ep-method-btn').forEach(btn => {
+      btn.onclick = () => selectExtraPayMethod(btn.dataset.method || 'transfer');
+    });
+
     async function renderClientUpsells() {
       const res = await fetch('/api/agency/one-time-services').then(r => r.json()).catch(() => null);
       if (!res?.success) return;
-      oneTimeServices = res.services || [];
+      oneTimeServices = (res.services || []).filter(s => !String(s.id || '').startsWith('saas_'));
       const text = `${clientData.niche || ''} ${clientData.businessName || ''}`.toLowerCase();
       const isSales = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/.test(text);
       $('upsellSubtitle').textContent = isSales
@@ -1181,16 +1478,28 @@
       $('clientUpsellGrid').innerHTML = oneTimeServices.map(s => {
         const rec = (isSales && s.id === 'srv_tiendacloud') || (!isSales && s.id === 'srv_landingpage');
         const st = paidMap.get(s.id);
+        const vis = SERVICE_VISUALS[s.id] || { img: '/agency-assets/hero-3d.jpg' };
         return `
-          <article class="pay-box ${rec ? 'active' : ''}" style="display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
-            <div>
-              <span class="badge ${rec ? 'badge-gold' : 'badge-feed'}">${rec ? '⭐ IDEAL PARA TU MARCA' : s.badge}</span>
-              <strong style="display:block; margin:8px 0 4px; font-size:13.5px;">${s.title}</strong>
-              <p style="margin:0; font-size:12px; color:var(--text-muted);">${s.description}</p>
+          <article class="upsell-card-pro ${rec ? 'is-recommended' : ''}">
+            <div class="upsell-card-media">
+              <img src="${vis.img}" alt="${escapeHtml(s.title)}" loading="lazy" />
+              <span class="badge ${rec ? 'badge-gold' : 'badge-feed'} upsell-card-badge">${rec ? '⭐ IDEAL PARA TU MARCA' : escapeHtml(s.badge)}</span>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; padding-top:8px; border-top:1px solid var(--border-subtle);">
-              <strong class="tabular" style="color:var(--gold-light);">US$ ${s.priceUSD}</strong>
-              <button type="button" class="btn ${st ? 'btn-outline' : 'btn-gold'} btn-sm" ${st ? 'disabled' : ''} onclick="openExtraCheckout('${s.id}')">${st ? '✓ En marcha' : 'Contratar →'}</button>
+            <div class="upsell-card-body">
+              <div>
+                <strong style="display:block; margin:0 0 6px; font-size:14px; line-height:1.35;">${escapeHtml(s.title)}</strong>
+                <p style="margin:0; font-size:12px; color:var(--text-muted); line-height:1.5;">${escapeHtml(s.description)}</p>
+              </div>
+              <div>
+                ${s.deliveryDays ? `<div style="font-size:11px; color:var(--text-muted); margin-bottom:8px;">⏱ Entrega estimada: <b style="color:var(--text-soft);">${escapeHtml(s.deliveryDays)}</b></div>` : ''}
+                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding-top:10px; border-top:1px solid var(--border-subtle);">
+                  <div>
+                    <span style="display:block; font-size:10px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em;">${s.billingType === 'monthly' ? 'Mensual' : 'Pago único'}</span>
+                    <strong class="tabular" style="color:var(--gold-light); font-size:1rem;">US$ ${s.priceUSD}</strong>
+                  </div>
+                  <button type="button" class="btn ${st ? 'btn-outline' : 'btn-gold'} btn-sm" ${st ? 'disabled' : ''} onclick="openExtraCheckout('${escapeHtml(s.id)}')">${st ? '✓ En marcha' : 'Ver & Contratar →'}</button>
+                </div>
+              </div>
             </div>
           </article>`;
       }).join('');
@@ -1200,25 +1509,45 @@
       selectedExtraId = id;
       const s = oneTimeServices.find(x => x.id === id);
       if (!s) return;
-      $('epTitle').textContent = s.title;
-      $('epPrice').textContent = `Inversión única: US$ ${s.priceUSD}`;
-      if (gatewayConfig) {
-        const tr = gatewayConfig.transfer;
-        const net = gatewayConfig.usdt.networks[0];
-        $('epGatewayInfo').innerHTML = `<b>Transferencia:</b> Alias ${tr.alias} · CBU ${tr.cbu}<br/><b>USDT (${net.id}):</b> <span style="word-break:break-all;">${net.address}</span>`;
+      const vis = SERVICE_VISUALS[s.id] || {
+        img: '/agency-assets/hero-3d.jpg',
+        includes: [
+          'Desarrollo personalizado alineado a la estética de tu marca',
+          'Acompañamiento directo de nuestro equipo especialista',
+          'Entrega lista para usar con soporte post-lanzamiento'
+        ]
+      };
+      if ($('epHeroImg')) {
+        $('epHeroImg').src = vis.img;
+        $('epHeroImg').alt = s.title;
       }
-      $('epResult').classList.add('hidden');
+      if ($('epBadge')) $('epBadge').textContent = s.badge || 'SERVICIO EXCLUSIVO';
+      if ($('epDelivery')) $('epDelivery').textContent = `⏱ ${s.deliveryDays || 'Activación rápida'}`;
+      if ($('epTitle')) $('epTitle').textContent = s.title;
+      if ($('epPrice')) $('epPrice').textContent = `${s.billingType === 'monthly' ? 'Suscripción mensual' : 'Inversión única'}: US$ ${s.priceUSD}`;
+      if ($('epDesc')) $('epDesc').textContent = s.description || '';
+      if ($('epIncludes')) {
+        $('epIncludes').innerHTML = (vis.includes || []).map(item => `<li><span style="color:var(--gold-light);">✦</span><span>${escapeHtml(item)}</span></li>`).join('');
+      }
+      if ($('epRef')) $('epRef').value = '';
+      if ($('epNotes')) $('epNotes').value = '';
+      $('epResult')?.classList.add('hidden');
+      epSelectedUsdtNetIdx = 0;
+      selectExtraPayMethod('transfer');
       $('extraPayDialog').showModal();
     };
 
     $('extraCheckoutForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const method = $('epMethod').value;
+        const selectedNet = method === 'usdt' ? (gatewayConfig?.usdt?.networks?.[epSelectedUsdtNetIdx]?.id || 'ERC20') : 'CBU/Alias';
         const res = await fetch('/api/agency/client/extra-checkout', {
           method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
           body: JSON.stringify({
             serviceId: selectedExtraId,
-            paymentMethod: $('epMethod').value,
+            paymentMethod: method,
+            network: selectedNet,
             reference: $('epRef').value.trim(),
             notes: $('epNotes').value.trim()
           })
@@ -1241,7 +1570,7 @@
             });
           }
         } catch {}
-        showToast('¡Felicitaciones! Pago confirmado, ya nos ponemos a trabajar.');
+        showToast('¡Felicitaciones! Compra confirmada, ya nos ponemos a trabajar.');
         loadMe();
       } catch (err) { showToast(err.message); }
     };
