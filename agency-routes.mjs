@@ -816,10 +816,15 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   app.post('/api/agency/one-time-orders', (req, res) => {
-    const { serviceId, name, businessName, email, igHandle, paymentMethod, notes } = req.body || {};
+    const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope } = req.body || {};
     const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
     if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
     if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
+
+    const allowedMethods = new Set(['mercadopago', 'transfer', 'card', 'usdt']);
+    const method = allowedMethods.has(String(paymentMethod || '').toLowerCase())
+      ? String(paymentMethod).toLowerCase()
+      : 'mercadopago';
 
     const db = readAgencyDB();
     const order = {
@@ -827,13 +832,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       serviceId: srv.id,
       serviceTitle: srv.title,
       priceUSD: srv.priceUSD,
-      billingType: 'one_time',
+      billingType: srv.billingType || 'one_time',
       name: String(name || businessName).trim(),
       businessName: String(businessName).trim(),
       email: String(email).trim().toLowerCase(),
       igHandle: String(igHandle || '').replace(/^@/, '').trim(),
-      paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
-      notes: String(notes || '').slice(0, 500),
+      paymentMethod: method,
+      automationScope: String(automationScope || '').slice(0, 300),
+      notes: String(notes || '').slice(0, 800),
       status: 'pending_payment',
       createdAt: new Date().toISOString()
     };
@@ -843,7 +849,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       clientId: null,
       clientName: order.businessName,
       type: 'one_time_order',
-      message: `🛒 Nuevo pedido pago único: ${srv.title} (US$ ${srv.priceUSD}) — ${order.businessName} (${order.email})`
+      message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${order.automationScope ? ` · Alcance: ${order.automationScope}` : ''}`
     });
     saveAgencyDB(db);
     res.json({ success: true, order, service: srv });
@@ -1004,9 +1010,61 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
   });
 
+  function syncBillingDueNotifications(db) {
+    if (!db || !Array.isArray(db.clients)) return false;
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    let changed = false;
+
+    for (const c of db.clients) {
+      const dueStr = c.billing?.dueDate;
+      if (!dueStr || c.billing?.paymentStatus === 'paid') continue;
+      const due = new Date(`${dueStr}T00:00:00`);
+      if (Number.isNaN(due.getTime())) continue;
+      const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+      const amt = Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
+
+      if (diffDays <= 5 && diffDays >= 0) {
+        const dedupeKey = `billing_soon_${c.id}_${dueStr}`;
+        if (!db.notifications.some(n => n.dedupeKey === dedupeKey)) {
+          addAdminNotification(db, {
+            clientId: c.id,
+            clientName: c.businessName,
+            type: 'billing_due_soon',
+            dedupeKey,
+            dueDate: dueStr,
+            amountUSD: amt,
+            message: diffDays === 0
+              ? `⏰ Vence HOY la mensualidad de ${c.businessName} (US$ ${amt}). Avisar para abonar.`
+              : `💳 Faltan ${diffDays} día(s) para el vencimiento de ${c.businessName} (${dueStr} · US$ ${amt}).`
+          });
+          changed = true;
+        }
+      } else if (diffDays < 0) {
+        const dedupeKey = `billing_overdue_${c.id}_${dueStr}`;
+        if (!db.notifications.some(n => n.dedupeKey === dedupeKey)) {
+          addAdminNotification(db, {
+            clientId: c.id,
+            clientName: c.businessName,
+            type: 'billing_overdue',
+            dedupeKey,
+            dueDate: dueStr,
+            amountUSD: amt,
+            message: `🔴 Cuenta VENCIDA hace ${Math.abs(diffDays)} día(s): ${c.businessName} (${dueStr} · US$ ${amt}).`
+          });
+          changed = true;
+        }
+      }
+    }
+    if (changed) saveAgencyDB(db);
+    return changed;
+  }
+
   // ── 3. ADMIN PANEL: MULTI-CLIENT, WALLET, NOTES & AI AGENTS ────────────
   app.get('/api/agency/admin/overview', (req, res) => {
     const db = readAgencyDB();
+    syncBillingDueNotifications(db);
     const clients = db.clients.map(c => {
       const sessionPath = path.join(DATA_DIR, c.sessionFile || `instagram_auth_${c.igHandle}.json`);
       const hasSessionFile = fs.existsSync(sessionPath);
@@ -1712,7 +1770,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-    const upload = (client.clientUploads || []).find(u => u.id === req.params.uploadId);
+    const upload = (client.uploads || client.clientUploads || []).find(u => u.id === req.params.uploadId);
     if (!upload) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
 
     if (typeof req.body?.reusable === 'boolean') {
@@ -1774,6 +1832,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     dm.queuedByClientAt = now;
     saveAgencyDB(db);
     res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/dms/:dmId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const before = (client.dms || []).length;
+    client.dms = (client.dms || []).filter(d => d.id !== req.params.dmId);
+    if (client.dms.length === before) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/posts/:postId/publish-bot', (req, res) => {

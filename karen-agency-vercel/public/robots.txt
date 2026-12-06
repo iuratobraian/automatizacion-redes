@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Allow: /agency
+Disallow: /admin
+Disallow: /client
+Disallow: /api/
+
+Sitemap: https://karenstudio.com/sitemap.xml

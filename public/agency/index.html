@@ -3,7 +3,39 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Karen Studio — Dirección Creativa, Community Manager & Crecimiento Real</title>
+  <title>Karen Studio — Agencia de Marketing, Automatización de Redes, Tiendas Online &amp; Sistemas a Medida</title>
+  <meta name="description" content="Karen Studio: gestión profesional de redes sociales, campañas en Meta Ads y Google Ads, creación y administración de tiendas online, páginas web y sistemas automatizados con bots 24/7 en la nube." />
+  <meta name="keywords" content="agencia marketing digital, community manager, automatizacion redes sociales, bots instagram, meta ads, google ads, tienda online tiendacloud, desarrollo web, sistemas automatizados a medida, suscripcion auto publicacion" />
+  <meta name="robots" content="index, follow" />
+  <meta name="author" content="Karen Studio" />
+  <link rel="canonical" href="https://karenstudio.com/" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="es_AR" />
+  <meta property="og:site_name" content="Karen Studio" />
+  <meta property="og:title" content="Karen Studio — Marketing, Automatización 24/7, Tiendas Online &amp; Web" />
+  <meta property="og:description" content="Escalá tu marca con un equipo real y automatización inteligente: gestión de redes, Meta Ads, Google Ads, tiendas online, webs y sistemas a medida." />
+  <meta property="og:image" content="/agency-assets/karen-portrait.jpg" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Karen Studio — Agencia de Marketing &amp; Automatización" />
+  <meta name="twitter:description" content="Gestión de redes, Meta Ads, Google Ads, tiendas online, desarrollo web y planes de automatización 24/7 en la nube." />
+  <meta name="twitter:image" content="/agency-assets/karen-portrait.jpg" />
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "ProfessionalService",
+    "name": "Karen Studio",
+    "description": "Agencia de dirección creativa, community management, Meta Ads, Google Ads, creación y administración de tiendas online, páginas web y sistemas automatizados a medida.",
+    "areaServed": ["AR", "LATAM", "ES"],
+    "serviceType": [
+      "Community Management",
+      "Automatización de Redes Sociales",
+      "Meta Ads y Google Ads",
+      "Creación y Administración de Tiendas Online",
+      "Desarrollo Web y Landing Pages",
+      "Sistemas Automatizados a Medida"
+    ]
+  }
+  </script>
   <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -12,8 +44,24 @@
   <style>
     .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
     .story-chapter:last-of-type { border-bottom: 0; }
-    .hero-title { font-size: clamp(2.35rem, 4.6vw, 3.85rem); line-height: 1.07; margin: 14px 0 18px; letter-spacing: -0.02em; }
+    .hero-title { font-size: clamp(2.35rem, 4.6vw, 3.85rem); line-height: 1.07; margin: 14px 0 18px; letter-spacing: -0.02em; min-height: 3.3em; }
     .hero-title em { font-style: italic; background: linear-gradient(120deg, var(--gold-light), var(--magenta-glow)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; }
+    .tw-char { opacity: 0; transform: translateY(4px); transition: opacity .24s ease, transform .24s ease; }
+    .tw-char.is-shown { opacity: 1; transform: translateY(0); }
+    .tw-caret { display: inline-block; width: 2px; height: 0.9em; background: var(--gold-light); margin-left: 3px; vertical-align: -0.08em; animation: twBlink 1s step-end infinite; }
+    .tw-caret.is-done { opacity: 0; animation: none; }
+    @keyframes twBlink { 50% { opacity: 0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .tw-char { opacity: 1 !important; transform: none !important; transition: none !important; }
+      .tw-caret { display: none !important; }
+    }
+    .saas-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; margin-top: 28px; }
+    @media (max-width: 1080px) { .saas-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 620px) { .saas-grid { grid-template-columns: 1fr; } }
+    .saas-card { padding: 24px 20px; border-radius: 22px; border: 1px solid var(--border-subtle); background: linear-gradient(160deg, rgba(14,22,48,.85), rgba(6,10,24,.96)); display: flex; flex-direction: column; gap: 12px; transition: transform .25s ease, border-color .25s ease; }
+    .saas-card:hover { transform: translateY(-4px); border-color: var(--border-gold); }
+    .saas-card.is-featured { border-color: var(--gold); box-shadow: 0 20px 50px rgba(245,185,66,.12); background: linear-gradient(160deg, rgba(28,34,68,.92), rgba(8,12,28,.98)); }
+    .ads-brand-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); font-size: 12px; font-weight: 700; }
     .chapter-label { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; color:var(--gold-light); margin-bottom:10px; }
     .chart-card { padding:26px; border-radius:26px; border:1px solid var(--border-gold); background:linear-gradient(160deg, rgba(16,24,54,.9), rgba(6,10,24,.96)); box-shadow:var(--shadow-premium); }
     .chart-svg path.line-anim { stroke-dasharray: 600; stroke-dashoffset: 600; transition: stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1); }
@@ -69,7 +117,8 @@
       <nav style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <a href="#enfoque" class="btn btn-outline btn-sm">Enfoque</a>
         <a href="#comparativa" class="btn btn-outline btn-sm">Antes y Después</a>
-        <a href="#soluciones" class="btn btn-outline btn-sm">Web &amp; Publicidad</a>
+        <a href="#soluciones" class="btn btn-outline btn-sm">Web, Tiendas &amp; Bots</a>
+        <a href="#planes-automatizacion" class="btn btn-outline btn-sm">Planes 24/7</a>
         <a href="#contratar" class="btn btn-outline btn-sm">Armar Plan</a>
         <a href="/client" class="btn btn-gold btn-sm">Panel Clientes</a>
       </nav>
@@ -82,7 +131,7 @@
       <div class="hero-split">
         <div>
           <span class="chapter-label">01 · ESTRATEGIA Y DEDICACIÓN HUMANA</span>
-          <h1 class="hero-title font-serif">
+          <h1 id="heroTypewriter" class="hero-title font-serif" aria-label="Construimos el crecimiento de tu marca con un equipo real enfocado en tus objetivos">
             Construimos el crecimiento de tu marca con un <em>equipo real</em> enfocado en tus objetivos
           </h1>
           <p style="color:var(--text-soft); font-size:1.06rem; max-width:56ch; margin:0 0 26px;">
@@ -430,8 +479,25 @@
       <!-- 5C: PUBLICIDAD EN META ADS & GOOGLE ADS -->
       <article class="solution-showcase">
         <div>
-          <span class="badge badge-magenta">ACELERACIÓN COMERCIAL · TRÁFICO CALIFICADO</span>
-          <h3 class="font-serif" style="font-size:1.75rem; margin:12px 0 8px;">Campañas en Meta Ads &amp; Google Ads</h3>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
+            <span class="badge badge-magenta">ACELERACIÓN COMERCIAL · TRÁFICO CALIFICADO</span>
+            <span class="ads-brand-pill" title="Meta Ads (Instagram &amp; Facebook)">
+              <svg width="18" height="12" viewBox="0 0 36 22" fill="none" aria-hidden="true">
+                <path d="M9.5 19C4.8 19 2 15.6 2 11C2 6.4 5.2 3 9.4 3C13.1 3 15.6 5.8 18 9.6C20.4 5.8 22.9 3 26.6 3C30.8 3 34 6.4 34 11C34 15.6 31.2 19 26.5 19C22.9 19 20.4 16.4 18 12.6C15.6 16.4 13.1 19 9.5 19ZM9.4 6.1C6.9 6.1 5.1 8.2 5.1 11C5.1 13.8 6.8 15.9 9.5 15.9C11.9 15.9 13.9 13.8 16.1 10.6C13.9 7.6 11.9 6.1 9.4 6.1ZM26.6 6.1C24.1 6.1 22.1 7.6 19.9 10.6C22.1 13.8 24.1 15.9 26.5 15.9C29.2 15.9 30.9 13.8 30.9 11C30.9 8.2 29.1 6.1 26.6 6.1Z" fill="url(#metaGrad)"/>
+                <defs><linearGradient id="metaGrad" x1="2" y1="3" x2="34" y2="19" gradientUnits="userSpaceOnUse"><stop stop-color="#0081FB"/><stop offset="1" stop-color="#0064E0"/></linearGradient></defs>
+              </svg>
+              Meta Ads
+            </span>
+            <span class="ads-brand-pill" title="Google Ads">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                <path d="M3.3 17.5L9.8 6.2C10.5 5 12 4.6 13.2 5.3C14.4 6 14.8 7.5 14.1 8.7L7.6 20C6.9 21.2 5.4 21.6 4.2 20.9C3 20.2 2.6 18.7 3.3 17.5Z" fill="#FBBC04"/>
+                <path d="M20.7 17.5L14.2 6.2C13.5 5 12 4.6 10.8 5.3C9.6 6 9.2 7.5 9.9 8.7L16.4 20C17.1 21.2 18.6 21.6 19.8 20.9C21 20.2 21.4 18.7 20.7 17.5Z" fill="#4285F4"/>
+                <circle cx="5.4" cy="18.7" r="2.7" fill="#34A853"/>
+              </svg>
+              Google Ads
+            </span>
+          </div>
+          <h3 class="font-serif" style="font-size:1.75rem; margin:10px 0 8px;">Campañas en Meta Ads &amp; Google Ads</h3>
           <p style="color:var(--text-soft); font-size:14px; margin:0;">
             Combinamos el crecimiento orgánico con pauta publicitaria segmentada al milímetro para que tu marca aparezca justo frente a las personas que están buscando comprar en tu zona.
           </p>
@@ -445,19 +511,25 @@
               <span style="font-size:11px; color:var(--text-muted); display:block;">Estructuración y lanzamiento</span>
               <strong class="font-serif tabular" style="font-size:1.5rem; color:var(--gold-light);">US$ 130 <small style="font-size:12px; font-family:inherit; color:var(--text-muted);">setup completo</small></strong>
             </div>
-            <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_meta_google_ads')">Activar Campañas Publicitarias →</button>
+            <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_meta_google_ads')">Activar &amp; Pagar Campañas →</button>
           </div>
         </div>
 
         <!-- EJEMPLO VISUAL CAMPAÑAS META + GOOGLE -->
         <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
-          <div style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(56,189,248,.3);">
-            <div style="font-size:10.5px; color:#7dd3fc; font-weight:700;">GOOGLE SEARCH · PATROCINADO #1</div>
-            <strong style="font-size:13.5px; color:#fff; display:block; margin-top:2px;">Estudio Palermo — Reservá tu Turno Hoy en CABA</strong>
+          <div style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(66,133,244,.38);">
+            <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; color:#7dd3fc; font-weight:700;">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.3 17.5L9.8 6.2C10.5 5 12 4.6 13.2 5.3C14.4 6 14.8 7.5 14.1 8.7L7.6 20C6.9 21.2 5.4 21.6 4.2 20.9C3 20.2 2.6 18.7 3.3 17.5Z" fill="#FBBC04"/><path d="M20.7 17.5L14.2 6.2C13.5 5 12 4.6 10.8 5.3C9.6 6 9.2 7.5 9.9 8.7L16.4 20C17.1 21.2 18.6 21.6 19.8 20.9C21 20.2 21.4 18.7 20.7 17.5Z" fill="#4285F4"/><circle cx="5.4" cy="18.7" r="2.7" fill="#34A853"/></svg>
+              GOOGLE ADS · PATROCINADO #1
+            </div>
+            <strong style="font-size:13.5px; color:#fff; display:block; margin-top:4px;">Estudio Palermo — Reservá tu Turno Hoy en CABA</strong>
             <span style="font-size:11.5px; color:var(--text-muted);">Atención personalizada, especialistas certificados y diagnóstico inicial.</span>
           </div>
-          <div style="padding:12px 14px; border-radius:12px; background:rgba(225,29,137,.08); border:1px solid rgba(225,29,137,.3);">
-            <div style="font-size:10.5px; color:#f9a8d4; font-weight:700;">META ADS · REELS &amp; STORIES</div>
+          <div style="padding:12px 14px; border-radius:12px; background:rgba(0,100,224,.09); border:1px solid rgba(56,189,248,.32);">
+            <div style="display:flex; align-items:center; gap:6px; font-size:10.5px; color:#93c5fd; font-weight:700;">
+              <svg width="16" height="10" viewBox="0 0 36 22" fill="none" aria-hidden="true"><path d="M9.5 19C4.8 19 2 15.6 2 11C2 6.4 5.2 3 9.4 3C13.1 3 15.6 5.8 18 9.6C20.4 5.8 22.9 3 26.6 3C30.8 3 34 6.4 34 11C34 15.6 31.2 19 26.5 19C22.9 19 20.4 16.4 18 12.6C15.6 16.4 13.1 19 9.5 19Z" stroke="#60A5FA" stroke-width="2.5"/></svg>
+              META ADS · INSTAGRAM &amp; FACEBOOK
+            </div>
             <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:8px;">
               <div><small style="color:var(--text-muted); font-size:10px;">Alcance segmentado</small><strong class="tabular" style="display:block; font-size:14px;">42.800</strong></div>
               <div><small style="color:var(--text-muted); font-size:10px;">Consultas directas</small><strong class="tabular" style="display:block; font-size:14px; color:#6ee7b7;">164</strong></div>
@@ -466,6 +538,150 @@
           </div>
         </div>
       </article>
+
+      <!-- 5D: ADMINISTRACIÓN INTEGRAL DE TIENDAS ONLINE & PÁGINAS WEB -->
+      <article class="solution-showcase reverse">
+        <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center;">
+            <strong style="font-size:13px; color:var(--gold-light);">🛠️ Panel de Gestión Web &amp; Tienda</strong>
+            <span class="badge badge-success">ONLINE 24/7</span>
+          </div>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px; font-size:12px;">
+            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <strong style="display:block; margin-bottom:3px;">📦 Catálogo &amp; Stock</strong>
+              <span style="color:var(--text-muted); font-size:11px;">Carga de productos, precios, promos y variantes sin que pierdas tiempo.</span>
+            </div>
+            <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <strong style="display:block; margin-bottom:3px;">🔍 SEO &amp; Velocidad</strong>
+              <span style="color:var(--text-muted); font-size:11px;">Posicionamiento en Google, banners renovados y soporte técnico continuo.</span>
+            </div>
+          </div>
+          <div style="font-size:11.5px; color:#6ee7b7; background:rgba(16,185,129,.08); padding:8px 12px; border-radius:10px;">
+            También administramos tiendas ya creadas (TiendaCloud, Tiendanube, Shopify, WooCommerce) y sitios web corporativos.
+          </div>
+        </div>
+
+        <div>
+          <span class="badge badge-gold">GESTIÓN CONTINUA · TIENDAS &amp; WEBS</span>
+          <h3 class="font-serif" style="font-size:1.75rem; margin:12px 0 8px;">Administración de Tiendas Online &amp; Páginas Web</h3>
+          <p style="color:var(--text-soft); font-size:14px; margin:0;">
+            ¿Ya tenés tienda online o página web pero no tenés tiempo de mantenerla actualizada? Nuestro equipo se encarga de administrarla por completo para que venda todos los días.
+          </p>
+          <ul class="benefit-list">
+            <li><div><strong>Actualización semanal de productos y precios:</strong> subimos nuevos lanzamientos, ofertas, combos y controlamos el stock.</div></li>
+            <li><div><strong>Diseño de banners y secciones estacionales:</strong> Hot Sale, CyberMonday, Navidad o lanzamientos con estética premium.</div></li>
+            <li><div><strong>Mantenimiento técnico &amp; SEO Google:</strong> optimizamos títulos, meta tags, velocidad y enlaces rotos para posicionar mejor.</div></li>
+          </ul>
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div>
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Administración mensual integral</span>
+              <strong class="font-serif tabular" style="font-size:1.5rem; color:var(--gold-light);">US$ 140 <small style="font-size:12px; font-family:inherit; color:var(--text-muted);">/ mes</small></strong>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_store_management')">Contratar &amp; Pagar Administración →</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- 5E: SISTEMAS AUTOMATIZADOS & BOTS A MEDIDA (PROYECTO ABIERTO) -->
+      <article class="solution-showcase" style="border-color:rgba(236,72,153,.32);">
+        <div>
+          <span class="badge badge-magenta">INGENIERÍA &amp; AUTOMATIZACIÓN A MEDIDA</span>
+          <h3 class="font-serif" style="font-size:1.75rem; margin:12px 0 8px;">Creamos Sistemas Automatizados para tu Negocio</h3>
+          <p style="color:var(--text-soft); font-size:14px; margin:0;">
+            Dejá de hacer tareas repetitivas a mano. Desarrollamos bots, integraciones y sistemas automatizados a medida. <strong>Contanos qué necesitás: estamos dispuestos a trabajar en cualquier proyecto.</strong>
+          </p>
+          <ul class="benefit-list">
+            <li><div><strong>Auto-publicación desde tu galería o Drive:</strong> subís fotos/videos y el sistema los formatea, redacta el copy con IA y publica solo.</div></li>
+            <li><div><strong>Bots de atención por DM, Comentarios &amp; WhatsApp:</strong> responden consultas, califican clientes y derivan ventas 24/7.</div></li>
+            <li><div><strong>Sincronización Tienda ↔ Stock ↔ CRM / Planillas:</strong> pedidos automáticos, alertas de reposición, scraping de precios y reportes diarios.</div></li>
+          </ul>
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div>
+              <span style="font-size:11px; color:var(--text-muted); display:block;">Desarrollo personalizado llave en mano</span>
+              <strong class="font-serif tabular" style="font-size:1.5rem; color:var(--gold-light);">Desde US$ 120 <small style="font-size:12px; font-family:inherit; color:var(--text-muted);">según alcance</small></strong>
+            </div>
+            <button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('srv_custom_automation')">Solicitar mi Automatización →</button>
+          </div>
+        </div>
+
+        <!-- EJEMPLOS DE SISTEMAS AUTOMATIZADOS -->
+        <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:10px;">
+          <div style="font-size:11.5px; color:var(--gold-light); font-weight:700; letter-spacing:.04em;">⚡ EJEMPLOS DE SISTEMAS QUE AUTOMATIZAMOS</div>
+          <div style="display:grid; gap:8px; font-size:12px;">
+            <div style="padding:9px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">📸 <strong>Auto-Publicador Cloud:</strong> subís fotos del celu → se ordenan y publican solas en IG/FB/Threads/TikTok.</div>
+            <div style="padding:9px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">💬 <strong>Agente DM &amp; Leads con IA:</strong> lee bandeja, redacta respuestas, filtra contactos y registra ventas.</div>
+            <div style="padding:9px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">🛒 <strong>Flujos E-commerce &amp; Facturación:</strong> sincronización de stock, avisos de vencimiento y seguimiento post-venta.</div>
+            <div style="padding:9px 12px; border-radius:10px; background:rgba(236,72,153,.1); border:1px solid rgba(236,72,153,.3);">🧩 <strong>¿Tenés otro desafío?</strong> Dejanos tu idea abierta y la convertimos en un sistema real trabajando para vos.</div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <!-- CAPÍTULO 5B: SUSCRIPCIÓN MENSUAL SAAS — PANEL + BOTS 24/7 EN NUESTRO SERVIDOR -->
+    <section id="planes-automatizacion" class="story-chapter reveal-section">
+      <div style="text-align:center; max-width:780px; margin:0 auto;">
+        <span class="chapter-label">05B · SISTEMA AUTOMATIZADO EN LA NUBE (SIN INSTALAR NADA)</span>
+        <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.7rem); margin:0 0 12px;">
+          Manejá tus redes en piloto automático desde nuestro panel
+        </h2>
+        <p style="color:var(--text-soft); margin:0; font-size:14.5px;">
+          Nuestros bots corren 24/7 en nuestros propios servidores — no tenés que instalar ni configurar nada técnico. Ideal tanto para <strong>creadores de contenido y marketers</strong> como para <strong>personas que sacan fotos todos los días y no quieren perder contenido sin subir</strong>: subís tus fotos al panel y el sistema las ordena y publica solas.
+        </p>
+      </div>
+
+      <div class="saas-grid">
+        <article class="saas-card">
+          <span class="badge badge-outline" style="align-self:flex-start;">USO INDIVIDUAL · 1 CUENTA</span>
+          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Personal / Creador Solo</h3>
+          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 9 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Perfecto para ordenar tu perfil o dejar de perder fotos sin subir.</p>
+          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
+            <li><div>1 cuenta conectada en nuestros servidores</div></li>
+            <li><div>Subida ilimitada de fotos y carpetas carrusel</div></li>
+            <li><div>Auto-publicación programada Feed &amp; Historias</div></li>
+          </ul>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_solo')">Suscribirme y Pagar →</button>
+        </article>
+
+        <article class="saas-card is-featured">
+          <span class="badge badge-gold" style="align-self:flex-start;">★ MÁS ELEGIDO · HASTA 3 CUENTAS</span>
+          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Creador / Emprendedor</h3>
+          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 19 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
+          <p style="font-size:12.5px; color:var(--text-soft); margin:0;">Para creadores y marcas que quieren publicar con IA y atender DMs.</p>
+          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
+            <li><div>Hasta 3 cuentas administradas desde el panel</div></li>
+            <li><div>Auto-publicación + IA Copy &amp; CTA</div></li>
+            <li><div>Cola inteligente de Mensajes Directos (DM)</div></li>
+          </ul>
+          <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('saas_creator')">Suscribirme y Pagar →</button>
+        </article>
+
+        <article class="saas-card">
+          <span class="badge badge-magenta" style="align-self:flex-start;">MARKETERS · HASTA 10 CUENTAS</span>
+          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Estudio / Multi-Cuenta</h3>
+          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 39 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Pensado para community managers y negocios con varias marcas.</p>
+          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
+            <li><div>Hasta 10 cuentas corriendo 24/7 en la nube</div></li>
+            <li><div>Panel cliente individual para cada marca</div></li>
+            <li><div>Bots de publicación, comentarios y DMs</div></li>
+          </ul>
+          <button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('saas_studio')">Suscribirme y Pagar →</button>
+        </article>
+
+        <article class="saas-card">
+          <span class="badge badge-feed" style="align-self:flex-start;">ESCALA · HASTA 25 CUENTAS</span>
+          <h3 class="font-serif" style="margin:0; font-size:1.35rem;">Agencia Pro</h3>
+          <div class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700;">US$ 69 <small style="font-size:12px; color:var(--text-muted); font-family:inherit;">/mes</small></div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0;">Infraestructura dedicada para agencias de marketing.</p>
+          <ul class="benefit-list" style="margin:6px 0 auto; font-size:12.5px;">
+            <li><div>Hasta 25 cuentas automatizadas en servidor</div></li>
+            <li><div>Reportes, vencimientos y alertas automáticas</div></li>
+            <li><div>Soporte técnico prioritario directo</div></li>
+          </ul>
+          <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('saas_agency')">Suscribirme y Pagar →</button>
+        </article>
+      </div>
     </section>
 
     <!-- CAPÍTULO 6: CONFIGURADOR INTERACTIVO CON BARRITAS Y PROGRESO REAL (SIN ALIAS NI CRIPTO EXPUESTO) -->
@@ -769,21 +985,36 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <!-- MODAL SOLICITUD SERVICIO PAGO ÚNICO (SIN EXPONER BILLETERAS PÚBLICAS) -->
-  <dialog id="oneTimeDialog" class="premium-dialog">
-    <span class="badge badge-gold">DESARROLLO A MEDIDA</span>
+  <!-- MODAL SOLICITUD Y PAGO DE SERVICIOS / SUSCRIPCIONES / AUTOMATIZACIONES -->
+  <dialog id="oneTimeDialog" closedby="any" class="premium-dialog" style="max-width:540px;">
+    <span id="otBadge" class="badge badge-gold">CONTRATACIÓN &amp; PAGO</span>
     <h2 id="otTitle" class="font-serif" style="margin:8px 0 4px;">Servicio</h2>
     <div id="otPrice" style="color:var(--gold-light); font-weight:700; margin-bottom:14px;"></div>
     <form onsubmit="submitOneTimeOrder(event)" style="display:flex; flex-direction:column; gap:10px;">
       <input type="text" id="otName" required placeholder="Tu Nombre" />
-      <input type="text" id="otBiz" required placeholder="Nombre de tu Marca" />
-      <input type="email" id="otEmail" required placeholder="Email de contacto" />
-      <input type="text" id="otIg" placeholder="Instagram (@tumarca)" />
-      <textarea id="otNotes" rows="3" placeholder="Contanos brevemente qué querés vender o lograr con este proyecto..."></textarea>
+      <input type="text" id="otBiz" required placeholder="Nombre de tu Marca o Proyecto" />
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <input type="email" id="otEmail" required placeholder="Email de contacto" />
+        <input type="text" id="otIg" placeholder="Instagram (@tumarca)" />
+      </div>
+      <div id="otAutomationScopeWrap" class="hidden">
+        <label for="otAutomationScope" style="font-size:11.5px; color:var(--gold-light); display:block; margin-bottom:4px;">⚡ ¿Qué sistema o proceso querés automatizar?</label>
+        <input type="text" id="otAutomationScope" placeholder="Ej: Auto-publicar fotos, Bot DM/WhatsApp, Stock tienda, CRM..." />
+      </div>
+      <div>
+        <label for="otPayMethod" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">💳 Medio de pago preferido</label>
+        <select id="otPayMethod">
+          <option value="mercadopago">MercadoPago (Link de pago / Cuotas)</option>
+          <option value="card">Tarjeta de Crédito / Débito</option>
+          <option value="transfer">Transferencia Bancaria</option>
+          <option value="usdt">Cripto (USDT / Binance)</option>
+        </select>
+      </div>
+      <textarea id="otNotes" rows="3" placeholder="Contanos brevemente qué querés vender, administrar o automatizar (trabajamos en cualquier proyecto a medida)..."></textarea>
       <div id="otOrderResult" class="hidden" style="padding:12px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
       <div style="display:flex; gap:10px; margin-top:4px;">
         <button type="button" onclick="document.getElementById('oneTimeDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
-        <button type="submit" class="btn btn-primary" style="flex:1;">Solicitar Propuesta &amp; Inicio →</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Confirmar &amp; Recibir Link de Pago →</button>
       </div>
     </form>
   </dialog>
@@ -941,17 +1172,27 @@
     };
 
     const CATALOG_META = {
-      srv_tiendacloud: { title: 'Tienda Online Personalizada (TiendaCloud)', priceUSD: 240 },
-      srv_landingpage: { title: 'Landing Page Personalizada de Alta Conversión', priceUSD: 150 },
-      srv_meta_google_ads: { title: 'Campañas en Meta Ads & Google Ads', priceUSD: 130 }
+      srv_tiendacloud: { title: 'Tienda Online Personalizada (TiendaCloud)', priceUSD: 240, billingType: 'one_time', badge: 'E-COMMERCE · PAGO ÚNICO' },
+      srv_landingpage: { title: 'Landing Page Personalizada de Alta Conversión', priceUSD: 150, billingType: 'one_time', badge: 'WEB A MEDIDA · PAGO ÚNICO' },
+      srv_meta_google_ads: { title: 'Campañas en Meta Ads & Google Ads', priceUSD: 130, billingType: 'one_time', badge: 'PAUTA PAGA · SETUP' },
+      srv_store_management: { title: 'Administración Integral de Tienda Online & Web', priceUSD: 140, billingType: 'monthly', badge: 'GESTIÓN MENSUAL · WEB & TIENDA' },
+      srv_custom_automation: { title: 'Sistema Automatizado / Bot a Medida', priceUSD: 120, billingType: 'one_time', badge: 'AUTOMATIZACIÓN A MEDIDA', isAutomation: true },
+      saas_solo: { title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)', priceUSD: 9, billingType: 'monthly', badge: 'BOTS 24/7 EN LA NUBE · 1 CUENTA' },
+      saas_creator: { title: 'Suscripción Automatización — Plan Creador (hasta 3 cuentas)', priceUSD: 19, billingType: 'monthly', badge: 'BOTS 24/7 EN LA NUBE · 3 CUENTAS' },
+      saas_studio: { title: 'Suscripción Automatización — Plan Estudio / CM (hasta 10 cuentas)', priceUSD: 39, billingType: 'monthly', badge: 'BOTS 24/7 EN LA NUBE · 10 CUENTAS' },
+      saas_agency: { title: 'Suscripción Automatización — Plan Agencia Pro (hasta 25 cuentas)', priceUSD: 69, billingType: 'monthly', badge: 'BOTS 24/7 EN LA NUBE · 25 CUENTAS' }
     };
     let selectedOneTimeId = '';
     window.openOneTimeOrder = (id) => {
       selectedOneTimeId = id;
       const s = CATALOG_META[id];
       if (!s) return;
+      if ($('otBadge')) $('otBadge').textContent = s.badge || 'CONTRATACIÓN & PAGO';
       $('otTitle').textContent = s.title;
-      $('otPrice').textContent = `Inversión única: US$ ${s.priceUSD}`;
+      $('otPrice').textContent = s.billingType === 'monthly'
+        ? `Suscripción mensual: US$ ${s.priceUSD}/mes`
+        : (s.isAutomation ? `Inversión base desde US$ ${s.priceUSD} (según alcance)` : `Inversión única: US$ ${s.priceUSD}`);
+      if ($('otAutomationScopeWrap')) $('otAutomationScopeWrap').classList.toggle('hidden', !s.isAutomation);
       $('otOrderResult').classList.add('hidden');
       $('oneTimeDialog').showModal();
     };
@@ -968,17 +1209,60 @@
             businessName: $('otBiz').value.trim(),
             email: $('otEmail').value.trim(),
             igHandle: $('otIg').value.trim(),
+            paymentMethod: $('otPayMethod')?.value || 'mercadopago',
+            automationScope: $('otAutomationScope')?.value.trim() || '',
             notes: $('otNotes').value.trim()
           })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         const box = $('otOrderResult');
         box.classList.remove('hidden');
-        box.innerHTML = `✨ ¡Solicitud recibida! Nuestro equipo revisa tu proyecto y te escribe hoy mismo a <b>${res.order.email}</b> para coordinar el inicio.`;
+        box.innerHTML = `✨ ¡Pedido registrado! Te enviamos el link de pago y los próximos pasos a <b>${res.order.email}</b>.`;
         $('oneTimeDialog').close();
-        showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Gracias por confiar en nuestro equipo. Vamos a dar lo mejor de nosotros para que tu negocio sea lo más exitoso posible.');
+        showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Recibimos tu solicitud y medio de pago. Nuestro equipo ya se comunica con vos para activar todo hoy mismo.');
       } catch (err) { showToast(err.message); }
     };
+
+    (function initHeroTypewriter() {
+      const h1 = $('heroTypewriter');
+      if (!h1) return;
+      const prefersReduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      if (prefersReduced) return;
+      const segments = [
+        { text: 'Construimos el crecimiento de tu marca con un ', em: false },
+        { text: 'equipo real', em: true },
+        { text: ' enfocado en tus objetivos', em: false }
+      ];
+      h1.innerHTML = '';
+      const charSpans = [];
+      for (const seg of segments) {
+        const container = seg.em ? document.createElement('em') : document.createDocumentFragment();
+        for (const ch of seg.text) {
+          const sp = document.createElement('span');
+          sp.className = 'tw-char';
+          sp.textContent = ch;
+          container.appendChild(sp);
+          charSpans.push(sp);
+        }
+        h1.appendChild(container);
+      }
+      const caret = document.createElement('span');
+      caret.className = 'tw-caret';
+      caret.setAttribute('aria-hidden', 'true');
+      h1.appendChild(caret);
+
+      let idx = 0;
+      const step = () => {
+        if (idx < charSpans.length) {
+          charSpans[idx].classList.add('is-shown');
+          idx++;
+          setTimeout(step, 34);
+        } else {
+          setTimeout(() => caret.classList.add('is-done'), 1400);
+        }
+      };
+      setTimeout(step, 260);
+    })();
 
     // ── SONIDO ELEGANTE & POPUP DE CELEBRACIÓN ─────────────────────────────
     function playCelebrationChime() {

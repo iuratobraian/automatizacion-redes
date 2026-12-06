@@ -974,13 +974,39 @@ app.get('/api/agency/admin/overview', async (req, res) => {
   let pendingCollectionUSD = 0;
   const recentPayments = [];
   const upcomingDueDates = [];
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+  let notifChanged = false;
   for (const c of db.clients || []) {
     const amt = Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
     if (c.billing?.paymentStatus === 'paid') totalCollectedUSD += amt;
     else pendingCollectionUSD += amt;
-    if (c.billing?.dueDate) upcomingDueDates.push({ clientId: c.id, businessName: c.businessName, dueDate: c.billing.dueDate, amountUSD: amt, paymentStatus: c.billing.paymentStatus || 'pending' });
+    if (c.billing?.dueDate) {
+      upcomingDueDates.push({ clientId: c.id, businessName: c.businessName, dueDate: c.billing.dueDate, amountUSD: amt, paymentStatus: c.billing.paymentStatus || 'pending' });
+      if (c.billing?.paymentStatus !== 'paid') {
+        const due = new Date(`${c.billing.dueDate}T00:00:00`);
+        if (!Number.isNaN(due.getTime())) {
+          const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+          if (diffDays <= 5 && diffDays >= 0) {
+            const dedupeKey = `billing_soon_${c.id}_${c.billing.dueDate}`;
+            if (!db.notifications.some(n => n.dedupeKey === dedupeKey)) {
+              db.notifications.unshift({ id: generateId('notif'), clientId: c.id, clientName: c.businessName, type: 'billing_due_soon', dedupeKey, dueDate: c.billing.dueDate, amountUSD: amt, message: diffDays === 0 ? `⏰ Vence HOY la mensualidad de ${c.businessName} (US$ ${amt}). Avisar para abonar.` : `💳 Faltan ${diffDays} día(s) para el vencimiento de ${c.businessName} (${c.billing.dueDate} · US$ ${amt}).`, read: false, createdAt: new Date().toISOString() });
+              notifChanged = true;
+            }
+          } else if (diffDays < 0) {
+            const dedupeKey = `billing_overdue_${c.id}_${c.billing.dueDate}`;
+            if (!db.notifications.some(n => n.dedupeKey === dedupeKey)) {
+              db.notifications.unshift({ id: generateId('notif'), clientId: c.id, clientName: c.businessName, type: 'billing_overdue', dedupeKey, dueDate: c.billing.dueDate, amountUSD: amt, message: `🔴 Cuenta VENCIDA hace ${Math.abs(diffDays)} día(s): ${c.businessName} (${c.billing.dueDate} · US$ ${amt}).`, read: false, createdAt: new Date().toISOString() });
+              notifChanged = true;
+            }
+          }
+        }
+      }
+    }
     for (const p of c.billing?.payments || []) recentPayments.push({ clientId: c.id, businessName: c.businessName, ...p });
   }
+  if (notifChanged) await saveDB(db);
   res.json({
     success: true,
     clients: db.clients.map(client => {
@@ -1492,7 +1518,7 @@ app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const upload = (client.clientUploads || []).find(u => u.id === req.params.uploadId);
+  const upload = (client.uploads || client.clientUploads || []).find(u => u.id === req.params.uploadId);
   if (!upload) return res.status(404).json({ success: false, error: 'Archivo no encontrado' });
 
   if (typeof req.body?.reusable === 'boolean') {
@@ -1556,10 +1582,27 @@ app.post('/api/agency/client/dms/:dmId/queue-reply', async (req, res) => {
   res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
 });
 
+app.delete('/api/agency/admin/clients/:id/dms/:dmId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const before = (client.dms || []).length;
+  client.dms = (client.dms || []).filter(d => d.id !== req.params.dmId);
+  if (client.dms.length === before) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
 const VERCEL_ONE_TIME_SERVICES = [
   { id: 'srv_tiendacloud', category: 'ecommerce', billingType: 'one_time', title: 'Tienda Online Personalizada (TiendaCloud)', badge: 'PAGO ÚNICO · TIENDACLOUD', description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago y dominio.', priceUSD: 240, deliveryDays: '7 a 10 días' },
   { id: 'srv_landingpage', category: 'web', billingType: 'one_time', title: 'Landing Page Personalizada de Alta Conversión', badge: 'PAGO ÚNICO · CONVERSIÓN', description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel para captar leads y turnos.', priceUSD: 150, deliveryDays: '4 a 6 días' },
-  { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' }
+  { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' },
+  { id: 'srv_store_management', category: 'management', billingType: 'monthly', title: 'Administración Integral de Tienda Online & Web', badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB', description: 'Mantenemos tu tienda online o página web al día: productos, precios, stock, banners, SEO técnico y soporte continuo.', priceUSD: 140, deliveryDays: 'Inicio inmediato (24-48 hs)' },
+  { id: 'srv_custom_automation', category: 'automation', billingType: 'one_time', title: 'Sistema Automatizado / Bot a Medida', badge: 'AUTOMATIZACIÓN A MEDIDA', description: 'Diseñamos automatizaciones a medida: bots de atención, sincronización de stock, leads, scraping o reportes.', priceUSD: 120, deliveryDays: 'Según alcance' },
+  { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)', badge: 'SUSCRIPCIÓN · 1 CUENTA', description: 'Subí todas tus fotos y dejá que nuestros bots las organicen y publiquen automáticamente.', priceUSD: 9, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_creator', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Creador (hasta 3 cuentas)', badge: 'SUSCRIPCIÓN · 3 CUENTAS', description: 'Panel + bots 24/7 en nuestros servidores para hasta 3 cuentas con IA Copy y cola DM.', priceUSD: 19, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_studio', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Estudio / CM (hasta 10 cuentas)', badge: 'SUSCRIPCIÓN · 10 CUENTAS', description: 'Para community managers y negocios multi-marca con bots 24/7 en nuestros servidores.', priceUSD: 39, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_agency', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Agencia (hasta 25 cuentas)', badge: 'SUSCRIPCIÓN · 25 CUENTAS', description: 'Infraestructura dedicada para escalar hasta 25 cuentas con automatización completa.', priceUSD: 69, deliveryDays: 'Activación inmediata' }
 ];
 
 app.get('/api/agency/one-time-services', (req, res) => {
@@ -1567,19 +1610,28 @@ app.get('/api/agency/one-time-services', (req, res) => {
 });
 
 app.post('/api/agency/one-time-orders', async (req, res) => {
-  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes } = req.body || {};
+  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope } = req.body || {};
   const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === serviceId);
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
   if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
+  const allowedMethods = new Set(['mercadopago', 'transfer', 'card', 'usdt']);
+  const method = allowedMethods.has(String(paymentMethod || '').toLowerCase()) ? String(paymentMethod).toLowerCase() : 'mercadopago';
   const db = await readDB();
   const order = {
-    id: generateId('ord'), serviceId: srv.id, serviceTitle: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time',
+    id: generateId('ord'), serviceId: srv.id, serviceTitle: srv.title, priceUSD: srv.priceUSD, billingType: srv.billingType || 'one_time',
     name: String(name || businessName).trim(), businessName: String(businessName).trim(), email: String(email).trim().toLowerCase(),
-    igHandle: String(igHandle || '').replace(/^@/, '').trim(), paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
-    notes: String(notes || '').slice(0, 500), status: 'pending_payment', createdAt: new Date().toISOString()
+    igHandle: String(igHandle || '').replace(/^@/, '').trim(), paymentMethod: method,
+    automationScope: String(automationScope || '').slice(0, 300),
+    notes: String(notes || '').slice(0, 800), status: 'pending_payment', createdAt: new Date().toISOString()
   };
   db.quotes = db.quotes || [];
   db.quotes.unshift(order);
+  db.notifications = db.notifications || [];
+  db.notifications.unshift({
+    id: generateId('notif'), clientId: null, clientName: order.businessName, type: 'one_time_order',
+    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${order.automationScope ? ` · Alcance: ${order.automationScope}` : ''}`,
+    read: false, createdAt: new Date().toISOString()
+  });
   await saveDB(db);
   res.json({ success: true, order, service: srv });
 });

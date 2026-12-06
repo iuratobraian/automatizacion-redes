@@ -910,8 +910,12 @@ async function runAgencyDmRound() {
         const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
         if (await input.count() > 0 && await input.isVisible()) {
           await input.click({ force: true });
-          await input.fill(queued.aiSuggestedReply);
-          await pg.waitForTimeout(400);
+          await input.fill(queued.aiSuggestedReply).catch(() => {});
+          const currentVal = await input.evaluate(el => (el.value !== undefined ? el.value : el.textContent) || '').catch(() => '');
+          if (!String(currentVal).trim()) {
+            await pg.keyboard.type(queued.aiSuggestedReply, { delay: 18 });
+          }
+          await pg.waitForTimeout(450);
           const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
           if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
           else await pg.keyboard.press('Enter');

@@ -4,6 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tu Espacio Dedicado — Karen Studio</title>
+  <meta name="description" content="Panel privado de marca de Karen Studio. Subí tu material, organizá carruseles, aprobá publicaciones y seguí tus mensajes directos." />
+  <meta name="robots" content="noindex, nofollow" />
   <link rel="icon" href="/agency-assets/karen-logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -48,12 +50,20 @@
       .iphone-shell { width:100% !important; max-width:312px; }
       .topbar-inner { flex-wrap:wrap; gap:8px; }
     }
-    dialog::backdrop { background:rgba(4,6,12,.72); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); }
-    .clean-carousel-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(108px,1fr)); gap:10px; }
-    .clean-photo-item { position:relative; border-radius:10px; overflow:hidden; background:#090b10; transition:transform .15s; }
+    dialog { margin:auto; max-height:90dvh; overflow-y:auto; }
+    dialog:modal { overscroll-behavior:contain; }
+    dialog::backdrop { background:rgba(4,6,12,.76); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); overflow:hidden; overscroll-behavior:contain; }
+    .clean-carousel-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; }
+    .clean-photo-item { position:relative; border-radius:10px; overflow:hidden; background:#090b10; transition:transform .15s; cursor:pointer; }
     .clean-photo-item:hover { transform:translateY(-2px); }
-    .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.85; }
-    .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.85); color:#fff; }
+    .clean-folder-card { position:relative; border-radius:12px; overflow:hidden; background:linear-gradient(155deg, rgba(245,185,66,.12), rgba(15,23,42,.9)); border:1px solid rgba(245,185,66,.32); cursor:pointer; transition:transform .15s, border-color .15s; display:flex; flex-direction:column; justify-content:space-between; min-height:112px; }
+    .clean-folder-card:hover { transform:translateY(-2px); border-color:var(--gold); }
+    .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.9; z-index:4; }
+    .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.9); color:#fff; }
+    .dm-card-clean { padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:8px; }
+    .dm-card-clean.is-priority { border-color:rgba(248,113,113,.45); background:rgba(248,113,113,.06); }
+    .billing-due-banner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:13px 18px; border-radius:14px; margin-bottom:16px; border:1px solid rgba(245,185,66,.45); background:linear-gradient(135deg, rgba(245,185,66,.12), rgba(225,29,137,.08)); }
+    .billing-due-banner.is-overdue { border-color:rgba(251,113,133,.55); background:linear-gradient(135deg, rgba(225,29,72,.16), rgba(15,23,42,.9)); }
     .mode-opt { position:relative; }
     .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
     .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }
@@ -134,6 +144,8 @@
       </div>
     </form>
 
+    <div id="clientBillingDueBanner" class="billing-due-banner hidden" role="alert"></div>
+
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
 
@@ -178,7 +190,7 @@
           </div>
         </section>
 
-        <!-- 2. TU GALERÍA (BOTÓN SUBIR MATERIAL ARRIBA + VISTA TIPO APP DE FOTOS) -->
+        <!-- 2. TU GALERÍA (BOTÓN SUBIR MATERIAL ARRIBA + CARPETAS CARRUSEL + LIGHTBOX) -->
         <section class="glass-card reveal-section is-visible" style="padding:16px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
             <strong style="font-size:14px;">📸 Tu Galería</strong>
@@ -199,6 +211,13 @@
               <button type="button" id="groupSelectedUploadsBtn" class="btn btn-primary btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>)</button>
             </div>
           </div>
+          <div id="galleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:8px 12px; margin-bottom:10px; border-radius:10px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
+            <div style="display:flex; align-items:center; gap:8px; font-size:12.5px;">
+              <button type="button" id="exitGalleryFolderBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11.5px;">← Volver</button>
+              <strong id="galleryFolderTitle" style="color:var(--gold-light);">📁 Carpeta Carrusel</strong>
+            </div>
+            <span id="galleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
+          </div>
           <div id="mediaCarousel" class="clean-carousel-grid" tabindex="0"></div>
         </section>
 
@@ -212,35 +231,52 @@
         </section>
 
         <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
-        <dialog id="clientDmDialog" style="width:min(680px,95vw); border:1px solid rgba(255,255,255,.18); border-radius:18px; background:#0d0f17; color:#f8fafc; padding:20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-            <div>
-              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
-              <p style="font-size:11.5px; color:var(--text-muted); margin:2px 0 0;">Respondé los chats prioritarios para encolarlos en el próximo envío del bot.</p>
+        <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(720px,95vw); border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08);">
+            <div style="min-width:0; flex:1;">
+              <h2 id="clientDmTitle" class="font-serif" style="margin:0; font-size:1.3rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
+              <p style="font-size:12px; color:var(--text-muted); margin:4px 0 0;">Respondé los chats prioritarios para encolarlos en el próximo envío del bot.</p>
             </div>
             <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11px;">
               <span class="badge badge-danger">🔥 Sin leer: <b id="clDmUnreadCount">0</b></span>
               <span class="badge badge-pending">⏳ En cola: <b id="clDmQueuedCount">0</b></span>
               <span class="badge badge-success">✅ Contestados: <b id="clDmAnsweredCount">0</b></span>
-              <button type="button" id="closeClientDmBtn" class="btn btn-outline btn-sm">✕</button>
+              <button type="button" id="closeClientDmBtn" class="btn btn-outline btn-sm" aria-label="Cerrar mensajes">✕</button>
             </div>
           </div>
 
-          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px; max-height:280px; overflow-y:auto;"></div>
+          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px; max-height:300px; overflow-y:auto; padding-right:4px;"></div>
 
-          <details style="margin-bottom:12px;">
-            <summary style="cursor:pointer; font-size:12px; color:var(--text-main); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
-            <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px; max-height:200px; overflow-y:auto;"></div>
+          <details style="margin-bottom:14px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 12px;">
+            <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
+            <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px; max-height:220px; overflow-y:auto;"></div>
           </details>
 
-          <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:10px;">
-            <div style="font-size:11.5px; color:var(--text-muted); margin-bottom:6px;">🚫 Usuarios excluidos (el bot no les responderá automáticamente):</div>
+          <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:12px;">
+            <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">🚫 Usuarios excluidos (el bot no les responderá automáticamente):</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <input id="clDmExcludedInput" placeholder="Ej: @socio, @familia (separados por coma)" style="flex:1; min-width:180px; font-size:12px;" />
               <button type="button" id="saveClDmExcludedBtn" class="btn btn-outline btn-sm">Guardar Filtros</button>
             </div>
-            <div id="clDmExcludedList" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:6px;"></div>
+            <div id="clDmExcludedList" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
           </div>
+        </dialog>
+
+        <!-- LIGHTBOX TAMAÑO COMPLETO -->
+        <dialog id="photoLightboxDialog" closedby="any" aria-label="Vista completa del archivo" style="width:min(860px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:20px; background:#090b13; color:#f8fafc; padding:16px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+            <div style="display:flex; align-items:center; gap:8px; min-width:0;">
+              <span id="lightboxFormatBadge" class="badge badge-gold"></span>
+              <strong id="lightboxTitle" style="font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;"></strong>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+              <button type="button" id="lightboxPrevBtn" class="btn btn-outline btn-sm" aria-label="Anterior">◀</button>
+              <button type="button" id="lightboxNextBtn" class="btn btn-outline btn-sm" aria-label="Siguiente">▶</button>
+              <button type="button" id="closeLightboxBtn" class="btn btn-outline btn-sm" aria-label="Cerrar">✕</button>
+            </div>
+          </div>
+          <div id="lightboxMediaWrap" style="display:grid; place-items:center; background:#030408; border-radius:14px; overflow:hidden; max-height:72dvh;"></div>
+          <div id="lightboxCaption" style="margin-top:10px; font-size:12.5px; color:var(--text-muted);"></div>
         </dialog>
 
         <!-- MODAL CELEBRACIÓN DE OBJETIVO COMPLETADO -->
@@ -541,6 +577,7 @@
       $('igStatusBadge').textContent = c.igConnected ? '🟢 Cuenta activa' : '🟡 En preparación';
       $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
       renderClientSocialLinks(c);
+      if (typeof renderBillingAlert === 'function') renderBillingAlert(c);
       if (typeof renderClientDms === 'function') renderClientDms();
       if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
 
@@ -629,7 +666,113 @@
     };
 
     let galleryFormatFilter = 'all';
+    let activeGalleryFolderId = null;
+    let lightboxItems = [];
+    let lightboxIndex = 0;
     const selectedGroupUploadIds = new Set();
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function renderBillingAlert(c) {
+      const el = $('clientBillingDueBanner');
+      if (!el || !c) return;
+      const dueStr = c.billing?.dueDate;
+      if (!dueStr || c.billing?.paymentStatus === 'paid') {
+        el.classList.add('hidden');
+        return;
+      }
+      const due = new Date(`${dueStr}T00:00:00`);
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      if (Number.isNaN(due.getTime())) {
+        el.classList.add('hidden');
+        return;
+      }
+      const diffDays = Math.round((due.getTime() - today.getTime()) / 86400000);
+      if (diffDays > 5) {
+        el.classList.add('hidden');
+        return;
+      }
+      const amt = Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
+      const isOverdue = diffDays < 0;
+      el.classList.toggle('is-overdue', isOverdue);
+      el.classList.remove('hidden');
+      const msg = isOverdue
+        ? `Tu mensualidad venció el <b>${dueStr}</b> (hace ${Math.abs(diffDays)} día(s)).`
+        : (diffDays === 0
+          ? `Tu mensualidad vence <b>HOY (${dueStr})</b>.`
+          : `Faltan <b>${diffDays} día(s)</b> para el vencimiento de tu mensualidad (${dueStr}).`);
+      el.innerHTML = `
+        <div style="font-size:13px;">
+          <strong style="color:${isOverdue ? '#fda4af' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
+            ${isOverdue ? '🔴 Aviso de Vencimiento de Cuenta' : '💳 Recordatorio Próximo Vencimiento'}
+          </strong>
+          <span>${msg} Monto: <b>US$ ${amt}</b></span>
+        </div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <a href="#extrasSection" onclick="if($('openPayModalBtn')) $('openPayModalBtn').click();" class="btn btn-gold btn-sm">Abonar / Informar Pago →</a>
+        </div>`;
+    }
+
+    function openPhotoLightbox(items, idx) {
+      if (!Array.isArray(items) || !items.length) return;
+      lightboxItems = items;
+      lightboxIndex = Math.max(0, Math.min(idx, items.length - 1));
+      renderLightboxSlide();
+      $('photoLightboxDialog')?.showModal();
+    }
+
+    function renderLightboxSlide() {
+      const u = lightboxItems[lightboxIndex];
+      if (!u) return;
+      if ($('lightboxFormatBadge')) $('lightboxFormatBadge').textContent = String(u.targetFormat || 'feed').toUpperCase();
+      if ($('lightboxTitle')) $('lightboxTitle').textContent = u.filename || u.groupName || 'Material de marca';
+      if ($('lightboxCaption')) $('lightboxCaption').textContent = u.notes || (u.groupName ? `📁 Carpeta: ${u.groupName}` : 'Click fuera o presioná Esc para cerrar');
+      if ($('lightboxMediaWrap')) {
+        $('lightboxMediaWrap').innerHTML = u.type === 'video'
+          ? `<video src="${u.url}" controls autoplay style="max-width:100%; max-height:70dvh; display:block;"></video>`
+          : `<img src="${u.url}" alt="${escapeHtml(u.notes || u.filename || 'Material')}" style="max-width:100%; max-height:70dvh; object-fit:contain; display:block;" />`;
+      }
+      if ($('lightboxPrevBtn')) $('lightboxPrevBtn').disabled = lightboxItems.length <= 1;
+      if ($('lightboxNextBtn')) $('lightboxNextBtn').disabled = lightboxItems.length <= 1;
+    }
+
+    if ($('lightboxPrevBtn')) {
+      $('lightboxPrevBtn').onclick = () => {
+        if (!lightboxItems.length) return;
+        lightboxIndex = (lightboxIndex - 1 + lightboxItems.length) % lightboxItems.length;
+        renderLightboxSlide();
+      };
+    }
+    if ($('lightboxNextBtn')) {
+      $('lightboxNextBtn').onclick = () => {
+        if (!lightboxItems.length) return;
+        lightboxIndex = (lightboxIndex + 1) % lightboxItems.length;
+        renderLightboxSlide();
+      };
+    }
+    if ($('closeLightboxBtn')) {
+      $('closeLightboxBtn').onclick = () => $('photoLightboxDialog')?.close();
+    }
+    if ($('exitGalleryFolderBtn')) {
+      $('exitGalleryFolderBtn').onclick = () => {
+        activeGalleryFolderId = null;
+        renderCarousel();
+      };
+    }
+
+    window.openGalleryFolder = (groupId) => {
+      activeGalleryFolderId = groupId;
+      renderCarousel();
+    };
+
+    window.openUploadLightbox = (uploadId) => {
+      const list = window._visibleGalleryItems || [];
+      const idx = list.findIndex(x => x.id === uploadId);
+      if (idx >= 0) openPhotoLightbox(list, idx);
+    };
 
     function renderCarousel() {
       let items = clientData.uploads || [];
@@ -642,23 +785,81 @@
         $('groupSelectedUploadsBtn').classList.toggle('hidden', selectedGroupUploadIds.size < 2);
       }
 
-      $('mediaCarousel').innerHTML = items.length ? items.map(u => {
-        const checked = selectedGroupUploadIds.has(u.id);
-        const mediaEl = u.type === 'video'
-          ? `<video src="${u.url}" controls preload="metadata" style="width:100%; height:112px; object-fit:cover; display:block; background:#000;"></video>`
-          : `<img src="${u.url}" alt="Material de marca" loading="lazy" style="width:100%; height:112px; object-fit:cover; display:block;" />`;
+      const breadcrumb = $('galleryFolderBreadcrumb');
+      if (activeGalleryFolderId) {
+        const folderItems = items.filter(u => u.groupId === activeGalleryFolderId);
+        if (!folderItems.length) {
+          activeGalleryFolderId = null;
+          breadcrumb?.classList.add('hidden');
+        } else {
+          breadcrumb?.classList.remove('hidden');
+          if ($('galleryFolderTitle')) $('galleryFolderTitle').textContent = `📁 ${folderItems[0].groupName || 'Carpeta Carrusel'}`;
+          if ($('galleryFolderCount')) $('galleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
+          window._visibleGalleryItems = folderItems;
+          $('mediaCarousel').innerHTML = folderItems.map(u => renderSingleUploadCard(u)).join('');
+          return;
+        }
+      } else {
+        breadcrumb?.classList.add('hidden');
+      }
+
+      const folderGroups = new Map();
+      const looseItems = [];
+      for (const u of items) {
+        if (u.groupId) {
+          if (!folderGroups.has(u.groupId)) folderGroups.set(u.groupId, []);
+          folderGroups.get(u.groupId).push(u);
+        } else {
+          looseItems.push(u);
+        }
+      }
+
+      const folderCardsHtml = [...folderGroups.entries()].map(([gid, groupItems]) => {
+        const cover = groupItems[0];
+        const coverEl = cover.type === 'video'
+          ? `<video src="${cover.url}" preload="metadata" style="width:100%; height:84px; object-fit:cover; display:block; background:#000;"></video>`
+          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" style="width:100%; height:84px; object-fit:cover; display:block;" />`;
         return `
-          <div class="clean-photo-item" style="${checked ? 'box-shadow:0 0 0 2.5px #ec4899;' : ''}" title="${u.notes || u.filename || 'Material'}">
-            ${mediaEl}
-            <input type="checkbox" ${checked ? 'checked' : ''} onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" style="position:absolute; top:6px; left:6px; width:16px; height:16px; accent-color:#ec4899; cursor:pointer;" />
-            <button type="button" class="clean-photo-del" onclick="deleteClientUpload('${u.id}')" title="Eliminar foto">×</button>
-            ${u.isUrgent ? `<span class="badge badge-danger" style="position:absolute; bottom:5px; left:5px; font-size:9px; padding:1px 5px;">⚡</span>` : ''}
+          <div class="clean-folder-card" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
+            <div style="position:relative;">
+              ${coverEl}
+              <span class="badge badge-gold" style="position:absolute; top:5px; left:5px; font-size:9.5px; padding:2px 6px;">📁 ${groupItems.length}</span>
+            </div>
+            <div style="padding:6px 8px; font-size:11px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+              ${escapeHtml(cover.groupName || 'Carrusel')}
+            </div>
           </div>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1;">Aún no subiste archivos en esta vista.</div>';
+      }).join('');
+
+      window._visibleGalleryItems = looseItems;
+      const looseHtml = looseItems.map(u => renderSingleUploadCard(u)).join('');
+      const combined = folderCardsHtml + looseHtml;
+      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1;">Aún no subiste archivos en esta vista.</div>';
+    }
+
+    function renderSingleUploadCard(u) {
+      const checked = selectedGroupUploadIds.has(u.id);
+      const mediaEl = u.type === 'video'
+        ? `<video src="${u.url}" preload="metadata" style="width:100%; height:112px; object-fit:cover; display:block; background:#000;"></video>`
+        : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" style="width:100%; height:112px; object-fit:cover; display:block;" />`;
+      return `
+        <div class="clean-photo-item" style="${checked ? 'box-shadow:0 0 0 2.5px #ec4899;' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
+          ${mediaEl}
+          <input type="checkbox" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" style="position:absolute; top:6px; left:6px; width:16px; height:16px; accent-color:#ec4899; cursor:pointer; z-index:4;" />
+          <button type="button" class="clean-photo-del" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar archivo">×</button>
+          ${u.isUrgent ? `<span class="badge badge-danger" style="position:absolute; bottom:5px; left:5px; font-size:9px; padding:1px 5px;">⚡</span>` : ''}
+        </div>`;
     }
 
     window.deleteClientUpload = async (uploadId) => {
       if (!confirm('¿Eliminar este archivo de tu galería?')) return;
+      const prevUploads = Array.isArray(clientData?.uploads) ? [...clientData.uploads] : [];
+      // Actualización optimista inmediata para que desaparezca en el momento
+      clientData.uploads = prevUploads.filter(u => u.id !== uploadId);
+      selectedGroupUploadIds.delete(uploadId);
+      renderCarousel();
+      if (typeof renderMockup === 'function') renderMockup();
+
       try {
         const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
           method: 'DELETE',
@@ -666,10 +867,14 @@
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
         clientData = res.client;
-        selectedGroupUploadIds.delete(uploadId);
         renderCarousel();
+        if (typeof renderMockup === 'function') renderMockup();
         showToast('🗑️ Archivo eliminado');
-      } catch (err) { showToast(err.message); }
+      } catch (err) {
+        clientData.uploads = prevUploads;
+        renderCarousel();
+        showToast(err.message);
+      }
     };
 
     document.querySelectorAll('.gallery-fmt-btn').forEach(btn => {
@@ -1163,6 +1368,18 @@
       } catch (err) { showToast(err.message); }
     };
 
+    if (!('closedBy' in HTMLDialogElement.prototype)) {
+      const outside = (e, d) => {
+        const r = d.getBoundingClientRect();
+        return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      };
+      for (const d of document.querySelectorAll('dialog[closedby="any"]')) {
+        let pressedOutside = false;
+        d.addEventListener('pointerdown', (e) => { pressedOutside = outside(e, d); });
+        d.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e, d)) d.close(); });
+      }
+    }
+
     function renderClientDms() {
       const dms = Array.isArray(clientData?.dms) ? clientData.dms : [];
       const unreadOrPriority = dms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted' || d.priorityFollowUp) && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'queued_reply');
@@ -1175,39 +1392,42 @@
       if ($('clDmAnsweredCount')) $('clDmAnsweredCount').textContent = answered.length;
 
       if ($('clDmPriorityList')) {
-        $('clDmPriorityList').innerHTML = unreadOrPriority.length ? unreadOrPriority.slice(0, 12).map(d => `
-          <div class="glass-card" style="padding:10px; border-color:${d.priorityFollowUp ? 'rgba(248,113,113,.45)' : 'rgba(255,255,255,.1)'};">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px;">
-              <strong style="font-size:12px; color:var(--gold-light);">@${d.username || 'usuario'} ${d.priorityFollowUp ? '🔥 Seguimiento' : '📩 Sin leer'}</strong>
-              <span style="font-size:10.5px; color:var(--text-muted);">${d.receivedAt ? new Date(d.receivedAt).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : ''}</span>
-            </div>
-            <div style="font-size:12px; color:#e2e8f0; margin-bottom:6px;">"${d.message || ''}"</div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              <input id="clReply_${d.id}" value="${(d.aiSuggestedReply || '').replace(/"/g, '&quot;')}" placeholder="Escribí tu respuesta para encolar..." style="flex:1; min-width:180px; font-size:12px;" />
-              <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${d.id}')">🤖 Agregar a Cola de Envío</button>
-            </div>
-          </div>
-        `).join('') : '<div style="font-size:12px; color:var(--text-muted);">✨ No tenés mensajes sin leer pendientes de respuesta.</div>';
+        $('clDmPriorityList').innerHTML = unreadOrPriority.length ? unreadOrPriority.slice(0, 12).map(d => {
+          const ts = d.receivedAt || d.timestamp;
+          const timeLabel = ts ? new Date(ts).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
+          return `
+            <div class="dm-card-clean ${d.priorityFollowUp ? 'is-priority' : ''}">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                <strong style="font-size:12.5px; color:var(--gold-light);">@${escapeHtml(d.username || 'usuario')} <span style="font-weight:500; color:${d.priorityFollowUp ? '#fda4af' : '#cbd5e1'};">${d.priorityFollowUp ? '🔥 Seguimiento' : '📩 Sin leer'}</span></strong>
+                <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(timeLabel)}</span>
+              </div>
+              <div style="font-size:12.5px; color:#f1f5f9; line-height:1.45; word-break:break-word; background:rgba(0,0,0,.22); padding:8px 10px; border-radius:8px;">"${escapeHtml(d.message || '')}"</div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+                <input id="clReply_${escapeHtml(d.id)}" value="${escapeHtml(d.aiSuggestedReply || '')}" placeholder="Escribí tu respuesta para encolar..." style="flex:1; min-width:190px; font-size:12.5px;" />
+                <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${escapeHtml(d.id)}')">🤖 Agregar a Cola</button>
+              </div>
+            </div>`;
+        }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px; text-align:center;">✨ No tenés mensajes sin leer pendientes de respuesta.</div>';
       }
 
       if ($('clDmAnsweredList')) {
         const list = [...queued, ...answered].slice(0, 20);
         $('clDmAnsweredList').innerHTML = list.length ? list.map(d => `
-          <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06); font-size:11.5px;">
-            <div style="display:flex; justify-content:space-between;">
-              <b>@${d.username || 'usuario'}</b>
+          <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); font-size:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+              <b>@${escapeHtml(d.username || 'usuario')}</b>
               <span class="badge ${d.status === 'queued_reply' ? 'badge-pending' : 'badge-success'}">${d.status === 'queued_reply' ? '⏳ En cola' : '✅ Respondido'}</span>
             </div>
-            <div style="color:var(--text-muted); margin-top:2px;">Recibido: "${d.message || ''}"</div>
-            ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:2px;">Respuesta: "${d.aiSuggestedReply}"</div>` : ''}
+            <div style="color:var(--text-muted); margin-top:4px; word-break:break-word;">Recibido: "${escapeHtml(d.message || '')}"</div>
+            ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:4px; word-break:break-word;">Respuesta: "${escapeHtml(d.aiSuggestedReply)}"</div>` : ''}
           </div>
-        `).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Aún no hay mensajes contestados ni en cola.</div>';
+        `).join('') : '<div style="font-size:12px; color:var(--text-muted);">Aún no hay mensajes contestados ni en cola.</div>';
       }
 
       const excluded = Array.isArray(clientData?.dmExcludedUsers) ? clientData.dmExcludedUsers : [];
       if ($('clDmExcludedInput')) $('clDmExcludedInput').value = excluded.join(', ');
       if ($('clDmExcludedList')) {
-        $('clDmExcludedList').innerHTML = excluded.map(u => `<span class="badge badge-danger" style="font-size:10.5px;">@${u}</span>`).join('');
+        $('clDmExcludedList').innerHTML = excluded.map(u => `<span class="badge badge-danger" style="font-size:10.5px;">@${escapeHtml(u)}</span>`).join('');
       }
     }
 

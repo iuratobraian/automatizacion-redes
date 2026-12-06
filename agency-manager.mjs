@@ -118,6 +118,66 @@ export const ONE_TIME_SERVICES_CATALOG = [
     description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search, segmentación por intención de compra y seguimiento de conversiones.',
     priceUSD: 130,
     deliveryDays: '3 a 5 días'
+  },
+  {
+    id: 'srv_store_management',
+    category: 'management',
+    billingType: 'monthly',
+    title: 'Administración Integral de Tienda Online & Web',
+    badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB',
+    description: 'Mantenemos tu tienda online o página web al día: carga de productos, precios, stock, banners promocionales, SEO técnico y soporte continuo.',
+    priceUSD: 140,
+    deliveryDays: 'Inicio inmediato (24-48 hs)'
+  },
+  {
+    id: 'srv_custom_automation',
+    category: 'automation',
+    billingType: 'one_time',
+    title: 'Sistema Automatizado / Bot a Medida',
+    badge: 'AUTOMATIZACIÓN A MEDIDA · CUALQUIER PROYECTO',
+    description: 'Diseñamos y programamos automatizaciones a medida: bots de atención, sincronización de stock, captura de leads, scraping, reportes o flujos internos.',
+    priceUSD: 120,
+    deliveryDays: 'Según alcance (desde 3 días)'
+  },
+  {
+    id: 'saas_solo',
+    category: 'saas',
+    billingType: 'monthly',
+    title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)',
+    badge: 'SUSCRIPCIÓN MENSUAL · 1 CUENTA',
+    description: 'Subí todas las fotos que sacás desde el celular y dejá que nuestros bots en la nube las organicen y publiquen automáticamente sin perder contenido.',
+    priceUSD: 9,
+    deliveryDays: 'Activación inmediata'
+  },
+  {
+    id: 'saas_creator',
+    category: 'saas',
+    billingType: 'monthly',
+    title: 'Suscripción Automatización — Plan Creador / Emprendedor (hasta 3 cuentas)',
+    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 3 CUENTAS',
+    description: 'Panel centralizado + bots 24/7 en nuestros servidores para hasta 3 cuentas: auto-publicación, IA Copy & Hashtags y cola asistida de DMs.',
+    priceUSD: 19,
+    deliveryDays: 'Activación inmediata'
+  },
+  {
+    id: 'saas_studio',
+    category: 'saas',
+    billingType: 'monthly',
+    title: 'Suscripción Automatización — Plan Estudio / CM (hasta 10 cuentas)',
+    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 10 CUENTAS',
+    description: 'Para community managers, marketers y negocios multi-marca. Bots corriendo en nuestros servidores, métricas, calendario y soporte prioritario.',
+    priceUSD: 39,
+    deliveryDays: 'Activación inmediata'
+  },
+  {
+    id: 'saas_agency',
+    category: 'saas',
+    billingType: 'monthly',
+    title: 'Suscripción Automatización — Plan Agencia / Escala (hasta 25 cuentas)',
+    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 25 CUENTAS',
+    description: 'Infraestructura dedicada en nuestros servidores para escalar hasta 25 cuentas con automatización completa de publicaciones, DMs y reportes.',
+    priceUSD: 69,
+    deliveryDays: 'Activación inmediata'
   }
 ];
 
