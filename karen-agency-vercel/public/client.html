@@ -9,7 +9,7 @@
   <link rel="icon" href="/agency-assets/karen-logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css" />
   <style>
     .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; align-items:start; }
@@ -36,8 +36,58 @@
     .stat-tile { padding:16px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); }
     .stat-tile span { display:block; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; }
     .stat-tile strong { display:block; font-size:1.65rem; margin-top:4px; color:var(--gold-light); }
-    .client-top-minimal { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:10px 18px; padding:4px 2px 14px; margin-bottom:14px; border-bottom:1px solid rgba(255,255,255,.06); }
+    .client-top-minimal { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px 20px; padding:6px 2px 16px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,.07); }
     .client-top-minimal .status-inline { font-size:11.5px; font-weight:500; letter-spacing:.02em; }
+    .cursive-greeting {
+      display:inline-block;
+      font-family:'Dancing Script', 'Playfair Display', cursive;
+      font-size:1.65rem;
+      font-weight:600;
+      line-height:1.15;
+      letter-spacing:0.01em;
+      background:linear-gradient(120deg, #fde68a 0%, #f8fafc 55%, #f9a8d4 100%);
+      -webkit-background-clip:text;
+      background-clip:text;
+      color:transparent;
+      min-height:1.9rem;
+      margin-bottom:2px;
+      padding-right:3px;
+    }
+    .cursive-greeting.is-typing::after {
+      content:'';
+      display:inline-block;
+      width:2px;
+      height:1.15rem;
+      margin-left:3px;
+      vertical-align:text-bottom;
+      background:var(--gold-light);
+      animation:caretBlink .75s steps(1) infinite;
+    }
+    @keyframes caretBlink { 0%, 49% { opacity:1; } 50%, 100% { opacity:0; } }
+    @media (prefers-reduced-motion: reduce) {
+      .cursive-greeting.is-typing::after { animation:none; opacity:0; }
+    }
+    .client-social-icon-btn {
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      gap:6px;
+      height:32px;
+      padding:0 10px;
+      border-radius:999px;
+      border:1px solid rgba(255,255,255,.14);
+      background:rgba(255,255,255,.04);
+      color:var(--text-main);
+      font-size:11.5px;
+      font-weight:600;
+      text-decoration:none;
+      transition:transform .18s ease, border-color .18s ease, background-color .18s ease, box-shadow .18s ease;
+    }
+    .client-social-icon-btn svg { width:15px; height:15px; flex-shrink:0; display:block; }
+    .client-social-icon-btn:hover { transform:translateY(-1px); border-color:rgba(245,185,66,.45); background:rgba(245,185,66,.1); box-shadow:0 6px 18px rgba(0,0,0,.35); }
+    .client-social-icon-btn.is-ig:hover { border-color:rgba(225,29,137,.55); background:rgba(225,29,137,.14); }
+    .client-social-icon-btn.is-store { border-color:rgba(245,185,66,.35); background:rgba(245,185,66,.08); color:var(--gold-light); }
+    .client-social-icon-btn.is-store:hover { border-color:var(--gold); background:rgba(245,185,66,.18); }
     .disclosure-triggers { display:flex; flex-wrap:wrap; gap:10px; }
     .disclosure-forms { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-top:12px; }
     .disclosure-form-card { padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px; }
@@ -46,13 +96,13 @@
     @media (max-width:760px) {
       .mode-pick { grid-template-columns:1fr; }
       .portal-layout { grid-template-columns:1fr !important; }
-      .phone-wrap { display:flex; justify-content:center; width:100%; }
-      .iphone-shell { width:100% !important; max-width:312px; }
+      .phone-wrap { display:flex; justify-content:center; width:100%; position:static; }
+      .iphone-shell { width:min(312px, 100%) !important; }
       .topbar-inner { flex-wrap:wrap; gap:8px; }
     }
     dialog { margin:auto; max-height:90dvh; overflow-y:auto; }
     dialog:modal { overscroll-behavior:contain; }
-    dialog::backdrop { background:rgba(4,6,12,.76); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); overflow:hidden; overscroll-behavior:contain; }
+    dialog::backdrop { background:rgba(4,6,12,.76); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); overflow:hidden; overscroll-behavior:contain; }
     .clean-carousel-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; }
     .clean-photo-item { position:relative; border-radius:10px; overflow:hidden; background:#090b10; transition:transform .15s; cursor:pointer; }
     .clean-photo-item:hover { transform:translateY(-2px); }
@@ -64,16 +114,17 @@
     .dm-card-clean.is-priority { border-color:rgba(248,113,113,.45); background:rgba(248,113,113,.06); }
     .billing-due-banner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:13px 18px; border-radius:14px; margin-bottom:16px; border:1px solid rgba(245,185,66,.45); background:linear-gradient(135deg, rgba(245,185,66,.12), rgba(225,29,137,.08)); }
     .billing-due-banner.is-overdue { border-color:rgba(251,113,133,.55); background:linear-gradient(135deg, rgba(225,29,72,.16), rgba(15,23,42,.9)); }
-    .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+    .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
     .up-choice-grid.two-cols { grid-template-columns:repeat(2,1fr); }
-    @media (max-width:520px) { .up-choice-grid { grid-template-columns:1fr; } }
-    .up-choice-btn { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; padding:22px 14px; border-radius:16px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.04); color:#f8fafc; cursor:pointer; transition:all .18s ease; text-align:center; }
-    .up-choice-btn:hover { border-color:var(--gold); background:rgba(245,185,66,.12); transform:translateY(-2px); }
-    .up-choice-btn .up-ico { font-size:28px; line-height:1; }
-    .up-choice-btn strong { font-size:14px; }
-    .up-choice-btn span { font-size:11.5px; color:var(--text-muted); }
-    .up-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(92px,1fr)); gap:8px; margin-top:12px; max-height:220px; overflow-y:auto; }
-    .up-preview-tile { position:relative; border-radius:10px; overflow:hidden; background:#05070c; border:1px solid rgba(255,255,255,.12); aspect-ratio:1; }
+    @media (max-width:560px) { .up-choice-grid, .up-choice-grid.two-cols { grid-template-columns:1fr; } }
+    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:146px; padding:28px 18px; border-radius:20px; border:1px solid rgba(255,255,255,.16); background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:#f8fafc; cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.15); }
+    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(255,255,255,.25); }
+    .up-choice-btn:active { transform:translateY(0) scale(.97); }
+    .up-choice-btn .up-ico { font-size:34px; line-height:1; }
+    .up-choice-btn strong { font-size:15.5px; }
+    .up-choice-btn span { font-size:12px; color:var(--text-muted); }
+    .up-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; margin-top:14px; max-height:240px; overflow-y:auto; }
+    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(255,255,255,.14); aspect-ratio:1; }
     .up-preview-tile img, .up-preview-tile video { width:100%; height:100%; object-fit:cover; display:block; }
     .up-preview-status { position:absolute; bottom:4px; left:4px; right:4px; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .mode-opt { position:relative; }
@@ -128,6 +179,7 @@
     <!-- BIENVENIDA MINIMALISTA SIN BLOQUE -->
     <div class="client-top-minimal reveal-section is-visible">
       <div>
+        <div id="cursiveGreeting" class="cursive-greeting" aria-live="polite"></div>
         <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
           <h1 id="bizName" class="font-serif" style="margin:0; font-size:1.3rem; font-weight:600; letter-spacing:-0.01em;"></h1>
           <span id="igStatusBadge" class="status-inline"></span>
@@ -140,8 +192,8 @@
           <span id="igHandleDisplay" style="font-size:13px; font-weight:700; color:var(--text-soft);"></span>
         </div>
         <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
-          <div id="clientSocialLinksBar" style="display:flex; gap:6px; flex-wrap:wrap;"></div>
-          <button type="button" id="toggleClientLinksBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 9px;">🔗 Redes &amp; Tienda</button>
+          <div id="clientSocialLinksBar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
+          <button type="button" id="toggleClientLinksBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 10px; height:32px;">🔗 Redes &amp; Tienda</button>
         </div>
       </div>
     </div>
@@ -165,9 +217,33 @@
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
 
-        <!-- 1. OBJETIVOS & SOLICITUD DE CAMBIOS (FORMULARIOS OCULTOS DETRÁS DE BOTONES) -->
+        <!-- 1. OBJETIVOS, CRECIMIENTO DE SEGUIDORES & ESTADÍSTICAS MENSUALES -->
         <section class="glass-card gold-accent reveal-section is-visible">
-          <h2 class="font-serif" style="margin:0 0 12px; font-size:1.35rem;">Progreso de tus Objetivos &amp; Cambios</h2>
+          <div class="monthly-stats-header" style="margin-bottom:12px;">
+            <div>
+              <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Progreso de tus Objetivos &amp; Cambios</h2>
+              <span style="font-size:11.5px; color:var(--text-muted);">Crecimiento de seguidores, metas y registro histórico mensual de tu marca.</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label for="clientStatsMonthSelect" style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em;">Mes:</label>
+              <select id="clientStatsMonthSelect" style="width:auto; min-width:165px; padding:6px 12px; font-size:12.5px;"></select>
+            </div>
+          </div>
+
+          <div id="monthlyGrowthPanel" class="monthly-growth-panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <strong style="font-size:13px; color:var(--gold-light);">📈 Crecimiento de Seguidores</strong>
+                <span id="mgFollowersGainBadge" class="growth-pill" style="font-size:11.5px;">+0</span>
+              </div>
+              <span id="mgFollowersTargetText" class="tabular" style="font-size:12px; color:var(--text-soft);">0 / 0 meta del mes</span>
+            </div>
+            <div class="growth-bar-track is-followers">
+              <div id="mgFollowersBarFill" class="growth-bar-fill is-followers" style="width:0%;"></div>
+            </div>
+            <div id="mgMonthKpis" class="monthly-kpis-mini"></div>
+          </div>
+
           <div id="objectivesList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;"></div>
 
           <div class="disclosure-triggers">
@@ -206,14 +282,25 @@
           </div>
         </section>
 
-        <!-- 2. TU GALERÍA (BOTÓN SUBIR MATERIAL ARRIBA + CARPETAS CARRUSEL + LIGHTBOX) -->
-        <section class="glass-card reveal-section is-visible" style="padding:18px 20px;">
+        <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
+        <section class="glass-card reveal-section is-visible" style="padding:20px 22px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div style="display:flex; align-items:center; gap:10px;">
-              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería</h2>
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
               <span id="galleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
             </div>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
+          </div>
+
+          <div id="galleryQuickUploadBanner" class="gallery-upload-hero" role="button" tabindex="0" onclick="document.getElementById('openClientUploadBtn').click()">
+            <div style="display:flex; align-items:center; gap:14px; min-width:0;">
+              <div style="width:48px; height:48px; border-radius:14px; display:grid; place-items:center; background:linear-gradient(135deg, rgba(245,185,66,.22), rgba(225,29,137,.22)); border:1px solid rgba(245,185,66,.4); font-size:22px; flex-shrink:0;">☁️</div>
+              <div style="min-width:0;">
+                <strong style="display:block; font-size:14.5px; color:#fff;">Subí fotos, videos o importá desde Google Drive</strong>
+                <span style="font-size:12px; color:var(--text-muted);">Sin perder calidad original · Feed, Historias, Carruseles o Reels listos para nuestro equipo.</span>
+              </div>
+            </div>
+            <span class="btn btn-gold btn-sm">✨ Abrir Cargador →</span>
           </div>
           <div class="gallery-toolbar-glass">
             <div class="gallery-pill-group" id="galleryFormatTabs">
@@ -351,11 +438,14 @@
           <button type="button" id="closeCelebrationBtn" class="btn btn-primary btn-sm" style="min-width:160px;">¡Seguir Creciendo! 🚀</button>
         </dialog>
 
-        <!-- MODAL DE SUBIDA SIMPLE POR BOTONES + PREVIEW INMEDIATA -->
-        <dialog id="clientUploadDialog" closedby="any" style="width:min(600px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:20px; background:#0d0f17; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-            <h3 class="font-serif" style="margin:0; font-size:1.25rem;">📤 Subir Material</h3>
-            <button type="button" id="closeClientUploadBtn" class="btn btn-outline btn-sm">✕ Cerrar</button>
+        <!-- MODAL DE SUBIDA SIMPLE POR BOTONES + PREVIEW INMEDIATA (AMPLIO + GLASSMORPHISM) -->
+        <dialog id="clientUploadDialog" closedby="any" class="upload-glass-dialog">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px;">
+            <div>
+              <h3 class="font-serif" style="margin:0; font-size:1.45rem;">📤 Subir Material para tu Marca</h3>
+              <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Subí tus fotos o videos en calidad original o conectá tu Google Drive.</p>
+            </div>
+            <button type="button" id="closeClientUploadBtn" class="btn btn-outline btn-sm">Más tarde ✕</button>
           </div>
 
           <input type="hidden" id="upTargetFormat" value="feed" />
@@ -363,7 +453,7 @@
 
           <!-- PASO 1: 3 BOTONES PRINCIPALES + DRIVE -->
           <div id="upStep1">
-            <p style="margin:0 0 12px; font-size:13px; color:var(--text-muted);">Paso 1 · Elegí qué tipo de material vas a subir:</p>
+            <p style="margin:0 0 14px; font-size:13px; color:var(--text-soft); font-weight:500;">Paso 1 · Elegí qué tipo de material vas a subir:</p>
             <div class="up-choice-grid">
               <button type="button" class="up-choice-btn" onclick="selectUploadFormat('feed')">
                 <span class="up-ico">⊞</span>
@@ -381,9 +471,9 @@
                 <span>Videos verticales</span>
               </button>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap; margin-top:14px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,.1);">
               <button type="button" class="btn btn-outline btn-sm" onclick="selectUploadFormat('logo_business')">🏢 Logo / Fotos del Negocio</button>
-              <button type="button" id="openDriveStepBtn" class="btn btn-outline btn-sm" style="display:inline-flex; align-items:center; gap:7px;">
+              <button type="button" id="openDriveStepBtn" class="btn btn-gold btn-sm" style="display:inline-flex; align-items:center; gap:8px;">
                 <svg width="16" height="14" viewBox="0 0 87.3 78" aria-hidden="true">
                   <path d="M6.6 66.85l3.85 6.65c.8 1.4 1.95 2.5 3.3 3.3l13.75-23.8H0c0 1.55.4 3.1 1.2 4.5l5.4 9.35z" fill="#0066DA"/>
                   <path d="M43.65 25L29.9 1.2c-1.35.8-2.5 1.9-3.3 3.3L1.2 48.5A9.06 9.06 0 0 0 0 53h27.5l16.15-28z" fill="#00AC47"/>
@@ -392,16 +482,16 @@
                   <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2L59.8 53z" fill="#2684FC"/>
                   <path d="M73.4 26.5L60.7 4.5c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5L73.4 26.5z" fill="#FFBA00"/>
                 </svg>
-                <span>Importar</span>
+                <span>Importar desde Google Drive</span>
               </button>
             </div>
           </div>
 
           <!-- PASO 2 (SOLO PARA FEED): SIMPLES O CARROUSEL -->
           <div id="upStep2" class="hidden">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-              <p style="margin:0; font-size:13px; color:var(--text-muted);">Paso 2 · ¿Cómo es este contenido de Feed?</p>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 9px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+              <p style="margin:0; font-size:13.5px; color:var(--text-soft);">Paso 2 · ¿Cómo es este contenido de Feed?</p>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
             </div>
             <div class="up-choice-grid two-cols">
               <button type="button" class="up-choice-btn" onclick="selectFeedKind('simple')">
@@ -419,31 +509,32 @@
 
           <!-- PASO 3: ARRASTRAR / SUBIR FOTOS + VISTA PREVIA INMEDIATA -->
           <div id="upStep3" class="hidden">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
               <span id="upSelectedSummary" class="badge badge-gold">⊞ Feed · Simples</span>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 9px; font-size:11.5px;" onclick="goUploadStep(1)">← Cambiar</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goUploadStep(1)">← Cambiar formato</button>
             </div>
 
-            <div id="uploadGroupNameWrap" class="hidden" style="margin-bottom:10px;">
+            <div id="uploadGroupNameWrap" class="hidden" style="margin-bottom:12px;">
               <input id="uploadGroupName" placeholder="Nombre del carrusel (ej: Lanzamiento Mayo)..." />
             </div>
 
-            <div id="dropzone" class="dropzone" tabindex="0" role="button">
+            <div id="dropzone" class="dropzone-xl" tabindex="0" role="button">
               <input type="file" id="fileInput" accept="image/*,video/*" multiple class="hidden" />
-              <div style="font-size:26px; margin-bottom:4px;">☁️📸</div>
-              <b>Arrastrá tus fotos o videos aquí, o hacé clic para elegir</b>
-              <div style="font-size:12px; color:var(--text-muted); margin-top:4px;">Se cargan al instante en calidad original y podés verlas aquí abajo.</div>
+              <div style="font-size:38px; line-height:1;">☁️📸</div>
+              <strong style="font-size:15.5px; color:#fff;">Arrastrá tus fotos o videos aquí, o hacé clic para elegir</strong>
+              <span style="font-size:12.5px; color:var(--text-muted); max-width:44ch;">Se suben al instante en máxima calidad original y podés ver la vista previa aquí mismo.</span>
+              <span class="btn btn-gold btn-sm" style="margin-top:6px;">Seleccionar Archivos</span>
             </div>
 
             <div id="uploadProgressWrap" class="hidden">
-              <div id="uploadProgressText" style="font-size:12px; margin-top:8px;">Subiendo...</div>
+              <div id="uploadProgressText" style="font-size:12px; margin-top:10px;">Subiendo...</div>
               <div class="upload-progress"><div id="uploadProgressBar"></div></div>
             </div>
 
             <div id="uploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
-            <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo..." style="margin-top:10px; font-size:12px;" />
-            <div id="upDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:12px;">
+            <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo (ej: destacar promo del viernes)..." style="margin-top:14px; font-size:12.5px;" />
+            <div id="upDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
               <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('clientUploadDialog').close()">✅ Listo, ver en mi Galería</button>
             </div>
           </div>
@@ -460,13 +551,13 @@
                   <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2L59.8 53z" fill="#2684FC"/>
                   <path d="M73.4 26.5L60.7 4.5c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5L73.4 26.5z" fill="#FFBA00"/>
                 </svg>
-                <strong style="font-size:13.5px;">Importar desde Google Drive</strong>
+                <strong style="font-size:14px;">Importar desde Google Drive</strong>
               </div>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:2px 9px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
             </div>
-            <p style="font-size:12px; color:var(--text-muted); margin:0 0 10px;">Pegá el link de una carpeta pública de Google Drive. Traeremos todo el material y revisaremos periódicamente si agregás fotos nuevas.</p>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Pegá el link de una carpeta pública de Google Drive. Traeremos todo el material y revisaremos periódicamente si agregás fotos nuevas.</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <input id="driveUrlInput" placeholder="https://drive.google.com/drive/folders/..." style="flex:1;" />
+              <input id="driveUrlInput" placeholder="https://drive.google.com/drive/folders/..." style="flex:1; min-width:200px;" />
               <button type="button" id="importDriveBtn" class="btn btn-gold btn-sm">Importar →</button>
             </div>
             <div id="driveSyncFoldersWrap" class="hidden" style="margin-top:12px; padding:10px 12px; border-radius:12px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.28); font-size:11.5px;"></div>
@@ -499,18 +590,18 @@
           </form>
         </dialog>
 
-        <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PAGO INMEDIATO) -->
+        <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (DISEÑO LIMPIO SIN ETIQUETAS) -->
         <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible">
-          <span class="badge badge-gold">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
-          <h2 class="font-serif" style="margin:8px 0 4px; font-size:1.35rem;">Potenciá tu crecimiento con desarrollos a medida</h2>
-          <p id="upsellSubtitle" style="margin:0 0 16px; font-size:12.5px; color:var(--text-muted);"></p>
+          <span class="services-eyebrow">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
+          <h2 class="font-serif" style="margin:6px 0 4px; font-size:1.38rem;">Potenciá tu crecimiento con desarrollos a medida</h2>
+          <p id="upsellSubtitle" style="margin:0 0 18px; font-size:12.5px; color:var(--text-muted);"></p>
           <div id="clientUpsellGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); gap:16px;"></div>
         </section>
       </div>
 
       <!-- MOCKUP DE INSTAGRAM EN VIVO (IPHONE REALISTA) -->
       <aside class="phone-wrap">
-        <div class="iphone-shell pro-glow" style="width:312px;">
+        <div class="iphone-shell pro-glow" style="width:min(312px,100%);">
           <div class="iphone-screen-ig" style="height:575px; min-height:575px;">
             <div class="ios-statusbar">
               <span>9:41</span>
@@ -697,21 +788,59 @@
 
     $('logoutBtn').onclick = () => { localStorage.removeItem('karen_client_token'); location.reload(); };
 
+    const IG_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`;
+    const STORE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M9 21v-6h6v6"/></svg>`;
+    const FB_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13.5 21v-7.5h2.5l.4-3h-2.9V8.6c0-.9.3-1.5 1.5-1.5h1.6V4.4c-.3 0-1.3-.1-2.4-.1-2.4 0-4 1.4-4 4.1v2.1H7.7v3h2.5V21h3.3z"/></svg>`;
+    const TT_SVG = `<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19.59 6.69a4.83 4.83 0 0 1-3.77-4.25V2h-3.45v13.67a2.89 2.89 0 0 1-2.88 2.5 2.89 2.89 0 0 1 0-5.78c.27 0 .54.04.79.11V9a6.33 6.33 0 0 0-.79-.05A6.34 6.34 0 0 0 3.15 15.3a6.34 6.34 0 0 0 10.82 4.48 6.3 6.3 0 0 0 1.86-4.48V8.72a8.18 8.18 0 0 0 4.76 1.52V6.8a4.83 4.83 0 0 1-1-.11z"/></svg>`;
+
     function renderClientSocialLinks(c) {
       const s = c?.socialLinks || {};
       const igUrl = s.instagram || (c?.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '');
+      const storeUrl = (s.storeUrl || '').trim();
       const items = [
-        igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" title="Instagram">📸 IG</a>` : '',
-        s.facebook ? `<a href="${s.facebook}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" title="Facebook">📘 FB</a>` : '',
-        s.tiktok ? `<a href="${s.tiktok}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" title="TikTok">🎵 TikTok</a>` : '',
-        s.storeUrl ? `<a href="${s.storeUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm" style="padding:2px 8px; font-size:11px;" title="Tienda Online">🛒 Tienda</a>` : ''
+        igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="client-social-icon-btn is-ig" title="Abrir Instagram" aria-label="Instagram">${IG_SVG}<span>IG</span></a>` : '',
+        storeUrl ? `<a href="${storeUrl}" target="_blank" rel="noopener noreferrer" class="client-social-icon-btn is-store" title="Ingresar a tu Tienda Online" aria-label="Tienda Online">${STORE_SVG}<span>Tienda</span></a>` : '',
+        s.facebook ? `<a href="${s.facebook}" target="_blank" rel="noopener noreferrer" class="client-social-icon-btn" title="Facebook" aria-label="Facebook">${FB_SVG}</a>` : '',
+        s.tiktok ? `<a href="${s.tiktok}" target="_blank" rel="noopener noreferrer" class="client-social-icon-btn" title="TikTok" aria-label="TikTok">${TT_SVG}</a>` : ''
       ].filter(Boolean);
       if ($('clientSocialLinksBar')) $('clientSocialLinksBar').innerHTML = items.join('');
       if ($('clLinkIg')) $('clLinkIg').value = s.instagram || igUrl || '';
       if ($('clLinkFb')) $('clLinkFb').value = s.facebook || '';
       if ($('clLinkTt')) $('clLinkTt').value = s.tiktok || '';
-      if ($('clLinkStore')) $('clLinkStore').value = s.storeUrl || '';
+      if ($('clLinkStore')) $('clLinkStore').value = storeUrl;
       if ($('clStoryAutoOverlays')) $('clStoryAutoOverlays').checked = c?.storyAutoOverlays !== false;
+    }
+
+    let greetingTyped = false;
+    function getTimeOfDayGreeting() {
+      const h = new Date().getHours();
+      if (h >= 6 && h < 12) return 'Buenos días';
+      if (h >= 12 && h < 20) return 'Buenas tardes';
+      return 'Buenas noches';
+    }
+    function typeGreetingOnce() {
+      const el = $('cursiveGreeting');
+      if (!el) return;
+      const text = getTimeOfDayGreeting();
+      if (greetingTyped || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        el.textContent = text;
+        el.classList.remove('is-typing');
+        greetingTyped = true;
+        return;
+      }
+      greetingTyped = true;
+      el.textContent = '';
+      el.classList.add('is-typing');
+      let i = 0;
+      const step = () => {
+        if (i < text.length) {
+          el.textContent += text[i++];
+          setTimeout(step, 58 + Math.round(Math.random() * 28));
+        } else {
+          setTimeout(() => el.classList.remove('is-typing'), 900);
+        }
+      };
+      setTimeout(step, 180);
     }
 
     $('toggleClientLinksBtn').onclick = () => $('clientSocialLinksForm').classList.toggle('hidden');
@@ -744,8 +873,99 @@
       } catch (err) { showToast(err.message); }
     };
 
+    let selectedStatsMonth = '';
+
+    function renderMonthlyGrowthStats(c) {
+      const sel = $('clientStatsMonthSelect');
+      const kpisWrap = $('mgMonthKpis');
+      if (!c || !sel || !kpisWrap) return;
+
+      const curMonth = new Date().toISOString().slice(0, 7);
+      const savedMonths = Array.isArray(c.monthlyStats) && c.monthlyStats.length
+        ? [...c.monthlyStats].sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')))
+        : [{
+            month: curMonth,
+            label: new Date().toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }),
+            followersStart: Number(c.metrics?.followersStart || c.metrics?.followers || 0),
+            followersEnd: Number(c.metrics?.followers || 0),
+            followersGain: Number(c.metrics?.followersStart) > 0 ? (Number(c.metrics?.followers || 0) - Number(c.metrics?.followersStart || 0)) : 0,
+            followersGoal: Number(c.metrics?.monthlyFollowersGoal || 500),
+            postsPublished: (c.posts || []).filter(p => p.status === 'published').length,
+            reachMonthly: Number(c.metrics?.reachMonthly || 0),
+            engagementRate: Number(c.metrics?.engagementRate || 0),
+            dmSalesCount: Number(c.metrics?.dmSalesCount || 0)
+          }];
+
+      if (!selectedStatsMonth || !savedMonths.some(m => m.month === selectedStatsMonth)) {
+        selectedStatsMonth = savedMonths[0].month;
+      }
+
+      sel.innerHTML = savedMonths.map((m, idx) => {
+        const lbl = m.label || m.month;
+        return `<option value="${escapeHtml(m.month)}" ${m.month === selectedStatsMonth ? 'selected' : ''}>${idx === 0 && m.month === curMonth ? `Este Mes · ${escapeHtml(lbl)}` : escapeHtml(lbl)}</option>`;
+      }).join('');
+
+      const active = savedMonths.find(m => m.month === selectedStatsMonth) || savedMonths[0];
+      const fStart = Number(active.followersStart || 0);
+      const fEnd = Number(active.followersEnd || 0);
+      const fGain = Number.isFinite(Number(active.followersGain)) ? Number(active.followersGain) : (fStart > 0 ? fEnd - fStart : 0);
+      const fGoal = Math.max(1, Number(active.followersGoal || 500));
+      const pct = Math.min(100, Math.max(fGain > 0 ? 6 : 0, Math.round((Math.max(0, fGain) / fGoal) * 100)));
+
+      if ($('mgFollowersGainBadge')) {
+        $('mgFollowersGainBadge').textContent = `${fGain >= 0 ? '+' : ''}${fGain.toLocaleString('es-AR')} seg. (${pct}%)`;
+      }
+      if ($('mgFollowersTargetText')) {
+        $('mgFollowersTargetText').textContent = `${Math.max(0, fGain).toLocaleString('es-AR')} / +${fGoal.toLocaleString('es-AR')} meta mensual`;
+      }
+      if ($('mgFollowersBarFill')) {
+        $('mgFollowersBarFill').style.width = `${pct}%`;
+      }
+
+      kpisWrap.innerHTML = `
+        <div class="monthly-kpi-cell"><span>Inicio mes</span><strong class="tabular">${fStart.toLocaleString('es-AR')}</strong></div>
+        <div class="monthly-kpi-cell"><span>Cierre / Actual</span><strong class="tabular" style="color:var(--gold-light);">${fEnd.toLocaleString('es-AR')}</strong></div>
+        <div class="monthly-kpi-cell"><span>Publicaciones</span><strong class="tabular">${Number(active.postsPublished || 0)}</strong></div>
+        <div class="monthly-kpi-cell"><span>Alcance / Eng.</span><strong class="tabular">${Number(active.reachMonthly || 0) > 0 ? Number(active.reachMonthly).toLocaleString('es-AR') : `${Number(active.engagementRate || 0)}%`}</strong></div>
+      `;
+    }
+
+    if ($('clientStatsMonthSelect')) {
+      $('clientStatsMonthSelect').onchange = (e) => {
+        selectedStatsMonth = e.target.value;
+        renderMonthlyGrowthStats(clientData);
+      };
+    }
+
+    function openClientUploadWizard() {
+      if (!$('clientUploadDialog')) return;
+      if ($('uploadLivePreviewGrid')) {
+        $('uploadLivePreviewGrid').innerHTML = '';
+        $('uploadLivePreviewGrid').classList.add('hidden');
+      }
+      $('upDoneActions')?.classList.add('hidden');
+      $('uploadProgressWrap')?.classList.add('hidden');
+      activeCarouselSessionGroupId = '';
+      goUploadStep(1);
+      if (!$('clientUploadDialog').open) $('clientUploadDialog').showModal();
+    }
+
+    function maybeOpenWelcomeUploadPopup() {
+      try {
+        if (sessionStorage.getItem('karen_client_upload_popup_seen') === '1') return;
+        if ($('objectiveCelebrationDialog')?.open) return;
+        sessionStorage.setItem('karen_client_upload_popup_seen', '1');
+        setTimeout(() => {
+          if (!$('clientUploadDialog')?.open && !$('objectiveCelebrationDialog')?.open) {
+            openClientUploadWizard();
+          }
+        }, 380);
+      } catch {}
+    }
+
     function renderDashboard() {
       const c = clientData;
+      typeGreetingOnce();
       $('bizName').textContent = c.businessName;
       $('igHandleDisplay').textContent = `@${c.igHandle}`;
       $('welcomeLine').textContent = `Hola ${c.name} · Equipo dedicado a tu crecimiento`;
@@ -756,12 +976,7 @@
       if (typeof renderClientDms === 'function') renderClientDms();
       if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
 
-      const followersNow = Number(c.metrics?.followers || 0);
-      const followersStart = Number(c.metrics?.followersStart || 0);
-      const gain = followersStart > 0 ? (followersNow - followersStart) : 0;
-      if ($('stFollowers')) $('stFollowers').innerHTML = `${followersNow.toLocaleString('es-AR')}${gain > 0 ? ` <span class="growth-pill" style="font-size:11px;">+${gain.toLocaleString('es-AR')}</span>` : ''}`;
-      const realPublished = (c.posts || []).filter(p => p.status === 'published').length;
-      if ($('stPubs')) $('stPubs').textContent = realPublished;
+      renderMonthlyGrowthStats(c);
 
       // Objectives
       $('objectivesList').innerHTML = (c.objectives || []).map(o => {
@@ -780,6 +995,7 @@
       renderClientCalendar();
       renderMockup();
       renderClientUpsells();
+      maybeOpenWelcomeUploadPopup();
     }
 
     function syncDisclosureWrap() {
@@ -1483,11 +1699,11 @@
           <article class="upsell-card-pro ${rec ? 'is-recommended' : ''}">
             <div class="upsell-card-media">
               <img src="${vis.img}" alt="${escapeHtml(s.title)}" loading="lazy" />
-              <span class="badge ${rec ? 'badge-gold' : 'badge-feed'} upsell-card-badge">${rec ? '⭐ IDEAL PARA TU MARCA' : escapeHtml(s.badge)}</span>
             </div>
             <div class="upsell-card-body">
               <div>
-                <strong style="display:block; margin:0 0 6px; font-size:14px; line-height:1.35;">${escapeHtml(s.title)}</strong>
+                ${rec ? '<div class="upsell-rec-note">✦ Recomendado según el perfil de tu marca</div>' : ''}
+                <strong style="display:block; margin:0 0 6px; font-size:14.5px; line-height:1.35;">${escapeHtml(s.title)}</strong>
                 <p style="margin:0; font-size:12px; color:var(--text-muted); line-height:1.5;">${escapeHtml(s.description)}</p>
               </div>
               <div>
@@ -1970,8 +2186,9 @@
     const dz = $('dropzone');
     dz.onclick = () => $('fileInput').click();
     $('fileInput').onchange = e => { if (e.target.files?.length) handleFiles([...e.target.files]); };
-    dz.ondragover = e => e.preventDefault();
-    dz.ondrop = e => { e.preventDefault(); if (e.dataTransfer.files?.length) handleFiles([...e.dataTransfer.files]); };
+    dz.ondragover = e => { e.preventDefault(); dz.classList.add('is-dragover'); };
+    dz.ondragleave = () => dz.classList.remove('is-dragover');
+    dz.ondrop = e => { e.preventDefault(); dz.classList.remove('is-dragover'); if (e.dataTransfer.files?.length) handleFiles([...e.dataTransfer.files]); };
 
     function renderDriveSyncFolders() {
       const wrap = $('driveSyncFoldersWrap');
@@ -2040,5 +2257,6 @@
 
     loadMe();
   </script>
+  <script src="/agency-assets/portal-shared.js"></script>
 </body>
 </html>

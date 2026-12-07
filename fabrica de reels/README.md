@@ -1,19 +1,26 @@
-# Fábrica de Reels
+# Fábrica de Reels · Estudio Pro
 
-Estudio de edición de reels que corre en el navegador. El banco, la edición y la grabación son locales. No requiere paquetes npm. Abre `index.html` para usarlo sin IA o ejecuta `node server.mjs` para activar el generador Gemini protegido por el proxy local. Chrome o Edge de escritorio son los recomendados para grabar.
+Estudio de edición automática de reels en formato vertical `9:16` que corre íntegramente en el navegador. El banco de ideas, el diseño, la edición y la grabación WebM son locales y sin paquetes npm. Abre `index.html` para usarlo offline o ejecuta `node server.mjs` para activar el generador Gemini protegido por el proxy local. Chrome o Edge de escritorio son los recomendados para grabar.
 
 ## Flujo
 
-1. Crea frases con Gemini 2.5 Flash, elige ideas del banco local o importa un CSV con `gancho`, `revelacion`, `descripcion` y `hashtags`.
-2. Ajusta la plantilla general o modifica un reel seleccionado. Los cambios por reel se pueden restablecer o aplicar al lote completo.
-3. Opcionalmente carga videos de fondo. Se conservan en memoria mientras la pestaña está abierta.
-4. Graba un rango de reels. Se descarga un archivo `.webm` por reel y `reels-manifest.json` con los metadatos.
+1. **Sube tus videos o crea frases**:
+   - Al arrastrar o subir videos sin guiones cargados, la fábrica crea automáticamente 1 reel por video con **plantillas, formas de texto, transiciones, colores, encuadres y efectos distintos** listos para editar.
+   - También puedes cargar ideas del banco local (1.200 ideas en 10 temas), generar con Gemini 2.5 Flash, crear reels manuales (`+ Nuevo reel`) o importar un CSV (`gancho`, `revelacion`, `descripcion`, `hashtags`, `etiqueta`).
+2. **Edita de forma prolija**:
+   - Ordena, busca, duplica o edita inline gancho, revelación, etiqueta superior, descripción y hashtags.
+   - Ajusta la plantilla visual (28 plantillas), paleta de color (12 paletas), forma de mostrar letras (8 modos), acabado tipográfico (6 estilos), tipografía local (28 fuentes), transición (25 animaciones), encuadre de video (6 modos), filtro de color (7 modos) y efecto ambiental (7 efectos).
+   - Opcionalmente agrega una pista de música local (MP3/WAV) para mezclarla en la vista previa y en la exportación WebM.
+3. **Previsualiza y exporta en lote**:
+   - Usa la línea de tiempo interactiva, activa la guía de **Zona segura IG/TikTok** y graba un rango de reels en `1080×1920` (30/60 fps) o `720×1280`. Se descarga un archivo `.webm` por reel y `reels-manifest.json`.
 
-El banco local trae 1.200 ideas: 120 para cada uno de 10 temas (marketing, trading, dinero, IA, emprendimiento, productividad, creadores, educación financiera, hábitos y tendencias 2026). Puedes cargar un lote o descargar toda la biblioteca como CSV. Las ideas de tendencias se inspiran en señales editoriales de TikTok Next 2026; no son un rastreador de viralidad en vivo.
+## Arquitectura
 
-## Tipografía y movimiento
-
-El editor ofrece 25 tipografías de sistema con alternativas de respaldo, 25 plantillas visuales y 25 transiciones de entrada. Las fuentes no se descargan desde servicios externos. La transición se aplica al texto según la animación elegida (por palabra o como bloque); la posición automática ajusta el tamaño cuando el guion es largo para mantenerlo dentro del encuadre vertical. Cada ajuste puede guardarse por reel o aplicarse a todo el lote.
+- `index.html` y `styles.css`: interfaz de estudio en 3 pasos con pestañas organizadas, selector visual de plantillas y editor inline.
+- `render-presets.js`: 28 plantillas arquitectónicas, 28 tipografías de sistema, 8 modos de texto, 6 acabados, 6 encuadres, 7 filtros de color, 7 efectos ambientales, 12 paletas y secuenciador curado de variedad automática.
+- `reel-renderer.js`: motor Canvas 2D con fondos procedurales animados, encuadres con blur/split/polaroid/Ken Burns, efectos de texto y overlay de zona segura.
+- `app.js`: controlador del estudio, mezcla de audio vía Web Audio API, persistencia local, exportación CSV/JSON y API `window.ReelsFactory`.
+- `ideas-library.js` y `server.mjs`: biblioteca offline de 1.200 ideas y proxy local seguro para Gemini 2.5 Flash.
 
 ## Activar Gemini 2.5 Flash
 
@@ -23,23 +30,22 @@ Desde esta carpeta, ejecuta:
 node server.mjs
 ```
 
-Abre `http://127.0.0.1:4173`. El servidor busca una clave ya existente en `GEMINI_API_KEY`, `GOOGLE_API_KEY` o `GOOGLE_AI_API_KEY` del entorno y, si no está exportada, en `.env.local` del proyecto o `.env.aurora` del directorio Aurora. Solo la lee; no escribe ni cambia archivos de TradeShare. Si no hay clave, el banco offline continúa funcionando.
-
-El proxy escucha únicamente en `127.0.0.1` y no devuelve la clave al navegador. La solicitud a Gemini contiene el tema y las instrucciones opcionales; los CSV y videos no se envían. El nivel gratuito tiene cuotas, la facturación depende del proyecto Google asociado y Google indica que las entradas gratuitas pueden usarse para mejorar productos. El banco local siempre funciona sin costo ni cuota de API.
+Abre `http://127.0.0.1:4173`. El servidor busca una clave ya existente en `GEMINI_API_KEY`, `GOOGLE_API_KEY` o `GOOGLE_AI_API_KEY` del entorno o en `.env.local` / `.env.aurora`.
 
 ## Integración JavaScript
 
-Al incrustar este HTML en otra página o cargarlo como módulo dentro de una automatización de navegador, queda disponible `window.ReelsFactory`:
+Queda disponible `window.ReelsFactory`:
 
 ```js
 window.ReelsFactory.loadRows([
   {
     id: "post-42",
+    badge: "TIP #42",
     hook: "Una frase que atrape",
     reveal: "La idea que desarrolla el reel",
     description: "Texto para acompañar la publicación",
     hashtags: "#ideas #reels",
-    config: { style: "neon", font: "open-sans", transition: "glitch", duration: 9 }
+    config: { style: "neon", textMode: "karaoke-pill", font: "urw-gothic", transition: "glitch", duration: 9 }
   }
 ]);
 
@@ -49,8 +55,4 @@ window.ReelsFactory.onChange(project => {
 });
 ```
 
-También se emiten los eventos `reels:project-change` y `reels:exported` en `window`. El segundo contiene el manifiesto y los blobs grabados. Para automatizaciones robustas se recomienda ejecutar el exportador en una pestaña visible y gestionar los permisos de descarga en el navegador.
-
-## Formato de proyecto
-
-`Guardar proyecto` genera JSON versionado (`schema: "fabrica-de-reels/v1"`). Las frases usan `id`, `hook`, `reveal`, `description`, `hashtags` y `config`. El archivo se puede volver a abrir desde la interfaz. Los videos locales no se incluyen en el proyecto y deben seleccionarse de nuevo en cada sesión.
+También se emiten `reels:project-change` y `reels:exported` en `window`.

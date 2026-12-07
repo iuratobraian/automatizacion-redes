@@ -4,7 +4,7 @@ import path from 'path';
 import fs from 'fs';
 import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
-import { readAgencyDB, saveAgencyDB, BROWSER_PROFILES_DIR, DATA_DIR } from './agency-manager.mjs';
+import { readAgencyDB, saveAgencyDB, upsertClientMonthlyStats, BROWSER_PROFILES_DIR, DATA_DIR } from './agency-manager.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -43,7 +43,10 @@ async function runDailyStatsBot() {
         if (target && snapshot) {
           target.instagramSnapshot = snapshot;
           target.metrics = target.metrics || {};
-          if (Number.isFinite(snapshot.followers)) target.metrics.followers = snapshot.followers;
+          if (Number.isFinite(snapshot.followers)) {
+            if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
+            target.metrics.followers = snapshot.followers;
+          }
           if (Number.isFinite(snapshot.postsTotal)) target.metrics.postsPublished = snapshot.postsTotal;
           target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
           target.statsHistory.unshift({
@@ -56,6 +59,10 @@ async function runDailyStatsBot() {
             collectedAt: new Date().toISOString()
           });
           target.statsHistory = target.statsHistory.slice(0, 30);
+          upsertClientMonthlyStats(target, {
+            followersEnd: target.metrics.followers || 0,
+            postsPublished: target.metrics.postsPublished || 0
+          });
           saveAgencyDB(freshDb);
           console.log(`📊 [Stats Bot 24h] Actualizado @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores · ${snapshot.postsTotal ?? '?'} posts`);
         }

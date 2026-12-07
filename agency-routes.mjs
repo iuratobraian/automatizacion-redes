@@ -1,7 +1,8 @@
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
-import { spawn } from 'child_process';
+import { spawn, execFile } from 'child_process';
+import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import {
   PRICING_CONFIG,
@@ -10,6 +11,7 @@ import {
   PAYMENT_GATEWAY_CONFIG,
   CLIENT_UPLOADS_DIR,
   BROWSER_PROFILES_DIR,
+  PROFILE_MEDIA_ROOT,
   DATA_DIR,
   calculateQuotePrice,
   readAgencyDB,
@@ -30,7 +32,10 @@ import {
   DEFAULT_PORTAL_MUSIC,
   extractYoutubeVideoId,
   uploadBase64ToCloudinary,
-  generateCopyAndCtaWithAI
+  generateCopyAndCtaWithAI,
+  getClientProfileMediaDirs,
+  upsertClientMonthlyStats,
+  loadAuroraEnvKey
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -41,6 +46,8 @@ import {
   verifyInstagramSessionInProfile,
   connectInstagramWithObserverBot
 } from './browser-profile-resolver.mjs';
+
+const execFileAsync = promisify(execFile);
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -89,13 +96,14 @@ function resolveClientSessionFile(client) {
 
 export function mountAgencyRoutes(app, orchestrator) {
   const agencyPublicDir = path.join(__dirname, 'public', 'agency');
+  const fabricaReelsDir = path.join(__dirname, 'fabrica de reels');
   if (!fs.existsSync(agencyPublicDir)) fs.mkdirSync(agencyPublicDir, { recursive: true });
 
   // Permitir que la web en Vercel (HTTPS) se conecte directo al puente local (http://localhost:5680)
   app.use((req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
@@ -154,9 +162,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, clientsCount: incoming.clients.length });
   });
 
-  // Servir archivos estáticos del portal y subidas de clientes
+  // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
   app.use('/agency-assets', express.static(agencyPublicDir));
   app.use('/agency-uploads', express.static(CLIENT_UPLOADS_DIR));
+  app.use('/media/profiles', express.static(PROFILE_MEDIA_ROOT));
+  if (fs.existsSync(fabricaReelsDir)) {
+    app.use('/fabrica-de-reels', express.static(fabricaReelsDir));
+  }
 
   // Rutas HTML limpias
   app.get('/agency', (req, res) => {
@@ -170,6 +182,16 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
   app.get('/admin', (req, res) => {
     res.sendFile(path.join(agencyPublicDir, 'admin.html'));
+  });
+
+  // Endpoint público para fuente / tema global del sitio
+  app.get('/api/agency/theme', (req, res) => {
+    const db = readAgencyDB();
+    res.json({
+      success: true,
+      fontPreset: db.settings?.fontPreset || 'classic',
+      botStaggerMinutes: db.settings?.botStaggerMinutes ?? 5
+    });
   });
 
   // ── 1. PUBLIC PORTAL & QUOTES ──────────────────────────────────────────
@@ -1126,18 +1148,74 @@ export function mountAgencyRoutes(app, orchestrator) {
       return res.status(400).json({ success: false, error: 'Formato de fecha inválido.' });
     }
 
-    const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleDateString('es-AR') : 'sin fecha';
+    const nowIso = new Date().toISOString();
+    const prevIso = post.scheduledAt || post.publishedAt || nowIso;
+    const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'sin fecha';
+    const nextDateLabel = parsed.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+    if (!post.originalScheduledAt && post.scheduledAt) {
+      post.originalScheduledAt = post.scheduledAt;
+    }
+    post.rescheduleHistory = Array.isArray(post.rescheduleHistory) ? post.rescheduleHistory : [];
+    post.rescheduleHistory.unshift({
+      from: prevIso,
+      to: parsed.toISOString(),
+      changedAt: nowIso,
+      changedBy: 'client'
+    });
+    post.rescheduleHistory = post.rescheduleHistory.slice(0, 20);
     post.scheduledAt = parsed.toISOString();
-    post.rescheduledByClientAt = new Date().toISOString();
+    post.rescheduledByClient = true;
+    post.rescheduledByClientAt = nowIso;
+    post.rescheduledCount = (Number(post.rescheduledCount) || 0) + 1;
+
+    client.calendarAuditLog = Array.isArray(client.calendarAuditLog) ? client.calendarAuditLog : [];
+    client.calendarAuditLog.unshift({
+      id: `calaud_${Date.now().toString(36)}`,
+      postId: post.id,
+      postTitle: (post.title || post.caption || post.type || 'Publicación').slice(0, 60),
+      postType: post.type || 'feed',
+      fromDate: prevIso,
+      toDate: parsed.toISOString(),
+      originalDate: post.originalScheduledAt || prevIso,
+      changedAt: nowIso,
+      seenByAdmin: false
+    });
+    client.calendarAuditLog = client.calendarAuditLog.slice(0, 100);
 
     addAdminNotification(db, {
       clientId: client.id,
       clientName: client.businessName,
       type: 'post_rescheduled',
-      message: `📅 ${client.businessName} reprogramó "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${parsed.toLocaleDateString('es-AR')}.`
+      message: `⚠️ ${client.businessName} cambió la fecha de "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${nextDateLabel}.`
     });
     saveAgencyDB(db);
     res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/calendar-audit/resolve', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { postId, auditId, action = 'ack' } = req.body || {};
+    const post = postId ? (client.posts || []).find(p => p.id === postId) : null;
+    if (action === 'restore' && post && post.originalScheduledAt) {
+      post.scheduledAt = post.originalScheduledAt;
+      post.rescheduledByClient = false;
+      post.restoredByAdminAt = new Date().toISOString();
+    } else if (action === 'ack' && post) {
+      post.rescheduledByClient = false;
+      post.rescheduleApprovedAt = new Date().toISOString();
+    }
+    client.calendarAuditLog = (client.calendarAuditLog || []).map(a => {
+      if ((auditId && a.id === auditId) || (postId && a.postId === postId)) {
+        return { ...a, seenByAdmin: true, resolution: action, resolvedAt: new Date().toISOString() };
+      }
+      return a;
+    });
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
 
   function syncBillingDueNotifications(db) {
@@ -1240,7 +1318,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     db.settings = {
       ...cur,
       botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
-      fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm'].includes(req.body?.fontPreset)
+      fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm', 'luxury', 'tech'].includes(req.body?.fontPreset)
         ? req.body.fontPreset
         : (cur.fontPreset || 'classic')
     };
@@ -1476,6 +1554,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (idx >= 0) target.statsHistory[idx] = dayEntry;
       else target.statsHistory.unshift(dayEntry);
       target.statsHistory = target.statsHistory.slice(0, 90);
+      upsertClientMonthlyStats(target, {
+        followersEnd: target.metrics.followers || 0,
+        postsPublished: dayEntry.postsPublished
+      });
       saveAgencyDB(freshDb);
       procInfo.status = 'completed';
       appendLog(scrapeKey, `✅ Recolección OK @${client.igHandle}: ${snapshot.followers ?? '?'} seguidores · ${snapshot.postsTotal ?? '?'} publicaciones`);
@@ -1509,11 +1591,44 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const { objectives, metrics, status } = req.body || {};
     if (Array.isArray(objectives)) client.objectives = objectives;
-    if (metrics && typeof metrics === 'object') client.metrics = { ...client.metrics, ...metrics };
+    if (metrics && typeof metrics === 'object') {
+      client.metrics = { ...client.metrics, ...metrics };
+      upsertClientMonthlyStats(client);
+    }
     if (status) client.status = status;
 
     saveAgencyDB(db);
     res.json({ success: true, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/monthly-stats', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { month, followersStart, followersEnd, followersGoal, postsPublished, reelsPublished, storiesPublished, reachMonthly, engagementRate, dmSalesCount, notes } = req.body || {};
+    const entry = upsertClientMonthlyStats(client, {
+      month: month || new Date().toISOString().slice(0, 7),
+      ...(followersStart !== undefined ? { followersStart: Number(followersStart) } : {}),
+      ...(followersEnd !== undefined ? { followersEnd: Number(followersEnd) } : {}),
+      ...(followersGoal !== undefined ? { followersGoal: Number(followersGoal) } : {}),
+      ...(postsPublished !== undefined ? { postsPublished: Number(postsPublished) } : {}),
+      ...(reelsPublished !== undefined ? { reelsPublished: Number(reelsPublished) } : {}),
+      ...(storiesPublished !== undefined ? { storiesPublished: Number(storiesPublished) } : {}),
+      ...(reachMonthly !== undefined ? { reachMonthly: Number(reachMonthly) } : {}),
+      ...(engagementRate !== undefined ? { engagementRate: Number(engagementRate) } : {}),
+      ...(dmSalesCount !== undefined ? { dmSalesCount: Number(dmSalesCount) } : {}),
+      ...(notes !== undefined ? { notes: String(notes) } : {})
+    });
+    if (!month || month === new Date().toISOString().slice(0, 7)) {
+      client.metrics = client.metrics || {};
+      if (followersEnd !== undefined) client.metrics.followers = Number(followersEnd);
+      if (followersGoal !== undefined) client.metrics.monthlyFollowersGoal = Number(followersGoal);
+      if (reachMonthly !== undefined) client.metrics.reachMonthly = Number(reachMonthly);
+      if (engagementRate !== undefined) client.metrics.engagementRate = Number(engagementRate);
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, entry, monthlyStats: client.monthlyStats, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
@@ -2254,9 +2369,14 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (idx >= 0) target.statsHistory[idx] = entry;
     else target.statsHistory.unshift(entry);
     target.statsHistory = target.statsHistory.slice(0, 30);
+    upsertClientMonthlyStats(target, {
+      followersEnd: target.metrics.followers || 0,
+      postsPublished: entry.postsPublished,
+      dmSalesCount: entry.dmSalesCount
+    });
 
     saveAgencyDB(freshDb);
-    res.json({ success: true, entry, statsHistory: target.statsHistory, snapshot: target.instagramSnapshot, scrapeError, client: sanitizeClientForPublic(target) });
+    res.json({ success: true, entry, statsHistory: target.statsHistory, monthlyStats: target.monthlyStats, snapshot: target.instagramSnapshot, scrapeError, client: sanitizeClientForPublic(target) });
   });
 
   // ── GESTIÓN DE REDES, FACTURACIÓN Y ALTA DE CLIENTES ───────────────────
@@ -2636,6 +2756,529 @@ export function mountAgencyRoutes(app, orchestrator) {
       } catch (e) {}
     }
     res.json({ success: true });
+  });
+
+  // ── 5. FÁBRICA DE REELS INTEGRADA + CARPETAS POR PERFIL + BOT AUTOMÁTICO ──
+  const REEL_FACTORY_THEMES = {
+    marketing: 'Marketing', trading: 'Trading', dinero: 'Dinero personal', ia: 'IA y automatización',
+    emprendimiento: 'Emprendimiento', productividad: 'Productividad', creadores: 'Creación de contenido',
+    finanzas: 'Educación financiera', psicologia: 'Psicología y hábitos', tendencias: 'Tendencias virales 2026'
+  };
+
+  function resolveLocalMediaFile(urlOrPath) {
+    const raw = String(urlOrPath || '').trim();
+    if (!raw) return null;
+    if (raw.startsWith('/agency-uploads/')) {
+      const p = path.join(CLIENT_UPLOADS_DIR, raw.replace(/^\/agency-uploads\//, ''));
+      if (fs.existsSync(p)) return p;
+    }
+    if (raw.startsWith('/media/profiles/')) {
+      const p = path.join(PROFILE_MEDIA_ROOT, decodeURIComponent(raw.replace(/^\/media\/profiles\//, '')));
+      if (fs.existsSync(p)) return p;
+    }
+    if (raw.startsWith('/media/')) {
+      const p = path.join(__dirname, 'media', raw.replace(/^\/media\//, ''));
+      if (fs.existsSync(p)) return p;
+    }
+    if (fs.existsSync(raw)) return raw;
+    return null;
+  }
+
+  function wrapOverlayText(text, maxChars = 24) {
+    const words = String(text || '').trim().split(/\s+/).filter(Boolean);
+    const lines = [];
+    let cur = '';
+    for (const w of words) {
+      const next = cur ? `${cur} ${w}` : w;
+      if (next.length > maxChars && cur) {
+        lines.push(cur);
+        cur = w;
+      } else {
+        cur = next;
+      }
+    }
+    if (cur) lines.push(cur);
+    return lines.slice(0, 4).join('\n');
+  }
+
+  function escapeFfmpegDrawtext(str) {
+    return String(str || '')
+      .replace(/\\/g, '\\\\')
+      .replace(/:/g, '\\:')
+      .replace(/'/g, "\\'")
+      .replace(/%/g, '\\%')
+      .replace(/\n/g, '\\n');
+  }
+
+  let cachedVideoEncoderArgs = null;
+  async function detectPortraitVideoEncoderArgs() {
+    if (cachedVideoEncoderArgs) return cachedVideoEncoderArgs;
+    try {
+      const { stdout } = await execFileAsync('ffmpeg', ['-hide_banner', '-encoders'], { timeout: 10_000 });
+      if (/\blibx264\b/.test(stdout)) {
+        cachedVideoEncoderArgs = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '22'];
+      } else if (/\blibopenh264\b/.test(stdout)) {
+        cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-b:v', '4200k'];
+      } else {
+        cachedVideoEncoderArgs = ['-c:v', 'mpeg4', '-q:v', '4'];
+      }
+    } catch {
+      cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-b:v', '4200k'];
+    }
+    return cachedVideoEncoderArgs;
+  }
+
+  async function transcodeToPortraitMp4(inputPath, outputMp4Path, overlayOpts = null) {
+    const fontBold = '/usr/share/fonts/google-noto/NotoSans-Bold.ttf';
+    const fontReg = '/usr/share/fonts/google-noto/NotoSans-Regular.ttf';
+    const useFont = fs.existsSync(fontBold) ? fontBold : (fs.existsSync(fontReg) ? fontReg : '');
+
+    const vfParts = [
+      'scale=1080:1920:force_original_aspect_ratio=increase',
+      'crop=1080:1920',
+      'setsar=1',
+      'eq=brightness=-0.06:contrast=1.08'
+    ];
+
+    if (overlayOpts && useFont) {
+      const hookText = escapeFfmpegDrawtext(wrapOverlayText(overlayOpts.hook || '', 22));
+      const revealText = escapeFfmpegDrawtext(wrapOverlayText(overlayOpts.reveal || '', 28));
+      const handleText = escapeFfmpegDrawtext(overlayOpts.handle || '');
+      const dur = Math.max(5, Math.min(20, Number(overlayOpts.duration || 8)));
+      const revealAt = Math.max(1.2, Math.min(dur - 2, dur * 0.32)).toFixed(2);
+
+      // Subtle dark backdrop band for crisp readability
+      vfParts.push('drawbox=x=56:y=560:w=968:h=760:color=black@0.42:t=fill');
+      if (hookText) {
+        vfParts.push(`drawtext=fontfile='${useFont}':text='${hookText}':fontcolor=white:fontsize=62:line_spacing=14:borderw=3:bordercolor=black@0.85:x=(w-text_w)/2:y=630:enable='between(t,0.15,${dur})'`);
+      }
+      if (revealText) {
+        vfParts.push(`drawtext=fontfile='${useFont}':text='${revealText}':fontcolor=#fde68a:fontsize=44:line_spacing=12:borderw=2:bordercolor=black@0.85:x=(w-text_w)/2:y=970:enable='between(t,${revealAt},${dur})'`);
+      }
+      if (handleText) {
+        vfParts.push(`drawtext=fontfile='${useFont}':text='${handleText}':fontcolor=white@0.88:fontsize=34:borderw=2:bordercolor=black@0.75:x=(w-text_w)/2:y=h-175`);
+      }
+    }
+
+    const vCodecArgs = await detectPortraitVideoEncoderArgs();
+    const args = [
+      '-y',
+      '-i', inputPath,
+      '-vf', vfParts.join(','),
+      ...vCodecArgs,
+      '-pix_fmt', 'yuv420p',
+      '-r', '30',
+      '-c:a', 'aac',
+      '-b:a', '128k',
+      '-movflags', '+faststart',
+      ...(overlayOpts?.duration ? ['-t', String(Math.max(5, Math.min(20, Number(overlayOpts.duration))))] : []),
+      outputMp4Path
+    ];
+    await execFileAsync('ffmpeg', args, { timeout: 120_000 });
+  }
+
+  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '' }) {
+    const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
+    if (!apiKey) {
+      return { ok: false, status: 503, error: 'No encontré GEMINI_API_KEY en el entorno local ni en Aurora.' };
+    }
+    const topic = topicId === 'all'
+      ? 'Marketing, dinero, trading, IA, negocios, productividad, creadores, finanzas, hábitos y tendencias culturales 2026'
+      : (REEL_FACTORY_THEMES[topicId] || String(topicId));
+    const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
+    const safeBrief = String(brief || '').trim().slice(0, 240);
+    const prompt = `Actúa como estratega editorial de videos cortos en español latino, con tono directo, útil y humano. Crea exactamente ${safeCount} ideas originales de reels sobre: ${topic}.${safeBrief ? ` Enfoque pedido: ${safeBrief}.` : ''}
+Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
+Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación con un aprendizaje o desarrollo concreto; descripción lista para acompañar el reel; 3 a 5 hashtags pertinentes separados por espacios.`;
+
+    try {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.85, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+        }),
+        signal: AbortSignal.timeout(60_000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        return { ok: false, status: response.status === 429 ? 429 : 502, error: payload?.error?.message || `Gemini respondió ${response.status}` };
+      }
+      const rawText = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
+      const clean = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      const parsed = JSON.parse(clean);
+      const list = Array.isArray(parsed) ? parsed : (parsed.ideas || []);
+      const ideas = list.slice(0, safeCount).map(item => ({
+        hook: String(item.gancho || item.hook || '').trim(),
+        reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
+        description: String(item.descripcion || item.descripción || item.description || '').trim(),
+        hashtags: String(item.hashtags || '').trim(),
+        topic
+      })).filter(x => x.hook && x.reveal);
+      return { ok: true, model: 'gemini-2.5-flash', ideas };
+    } catch (err) {
+      return { ok: false, status: 502, error: err.message || 'Error generando ideas con Gemini.' };
+    }
+  }
+
+  const handleFactoryStatus = (req, res) => {
+    const key = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
+    res.json({ success: true, geminiReady: Boolean(key), model: 'gemini-2.5-flash' });
+  };
+  const handleFactoryIdeas = async (req, res) => {
+    const out = await generateReelIdeasForFactory({
+      topicId: req.body?.topic || 'marketing',
+      count: req.body?.count || 12,
+      brief: req.body?.brief || ''
+    });
+    if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
+    res.json({ success: true, model: out.model, provider: 'Aurora / Gemini API', ideas: out.ideas });
+  };
+
+  app.get('/api/status', handleFactoryStatus);
+  app.post('/api/generate-ideas', handleFactoryIdeas);
+  app.get('/api/fabrica-reels/status', handleFactoryStatus);
+  app.post('/api/fabrica-reels/generate-ideas', handleFactoryIdeas);
+
+  app.get('/api/agency/admin/clients/:id/reels-factory/videos', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const dirs = getClientProfileMediaDirs(client);
+    const videos = (client.uploads || []).filter(u =>
+      u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+    );
+
+    let diskReels = [];
+    try {
+      diskReels = fs.readdirSync(dirs.reelsDir)
+        .filter(f => /\.(mp4|webm|mov)$/i.test(f))
+        .map(f => {
+          const st = fs.statSync(path.join(dirs.reelsDir, f));
+          return {
+            filename: f,
+            url: `${dirs.reelsPublicPrefix}/${encodeURIComponent(f)}`,
+            sizeBytes: st.size,
+            createdAt: st.mtime.toISOString()
+          };
+        })
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    } catch {}
+
+    res.json({
+      success: true,
+      profileFolder: dirs.reelsDir,
+      profileSlug: dirs.slug,
+      videos,
+      producedReels: client.producedReels || [],
+      diskReels
+    });
+  });
+
+  app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
+
+      const dirs = getClientProfileMediaDirs(client);
+      const rawName = decodeURIComponent(String(req.headers['x-filename'] || `reel_${Date.now()}.webm`)).replace(/[^a-zA-Z0-9._-]/g, '_');
+      const hook = decodeURIComponent(String(req.headers['x-hook'] || '')).trim().slice(0, 140);
+      const reveal = decodeURIComponent(String(req.headers['x-reveal'] || '')).trim().slice(0, 260);
+      const captionHeader = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
+      const hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
+      const sourceUploadId = req.headers['x-source-upload-id'] ? String(req.headers['x-source-upload-id']) : null;
+      const autoPublish = req.headers['x-auto-publish'] !== '0';
+      const publishNow = req.headers['x-publish-now'] === '1';
+      const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;
+
+      const stamp = Date.now().toString(36);
+      const baseStem = `${stamp}_${rawName.replace(/\.[^.]+$/, '')}`;
+      const rawExt = path.extname(rawName) || '.webm';
+      const rawAbs = path.join(dirs.reelsDir, `${baseStem}${rawExt}`);
+      fs.writeFileSync(rawAbs, buffer);
+
+      let finalFilename = `${baseStem}${rawExt}`;
+      let finalAbs = rawAbs;
+      if (rawExt.toLowerCase() !== '.mp4') {
+        const mp4Name = `${baseStem}.mp4`;
+        const mp4Abs = path.join(dirs.reelsDir, mp4Name);
+        try {
+          await transcodeToPortraitMp4(rawAbs, mp4Abs, null);
+          finalFilename = mp4Name;
+          finalAbs = mp4Abs;
+        } catch (err) {
+          console.warn('[REELS-FACTORY] ffmpeg transcode fallback to raw webm:', err.message);
+        }
+      }
+
+      const finalUrl = `${dirs.reelsPublicPrefix}/${encodeURIComponent(finalFilename)}`;
+      const fullCaption = [captionHeader || (hook && reveal ? `${hook}\n\n${reveal}` : hook || `Nuevo Reel de ${client.businessName}`), hashtags]
+        .filter(Boolean)
+        .join('\n\n')
+        .trim();
+
+      const nowIso = new Date().toISOString();
+      const prodItem = {
+        id: `prod_${stamp}`,
+        filename: finalFilename,
+        localPath: finalAbs,
+        profileFolder: dirs.reelsDir,
+        url: finalUrl,
+        hook,
+        reveal,
+        caption: fullCaption,
+        sourceUploadId,
+        createdAt: nowIso
+      };
+
+      client.producedReels = Array.isArray(client.producedReels) ? client.producedReels : [];
+      client.producedReels.unshift(prodItem);
+      client.producedReels = client.producedReels.slice(0, 120);
+
+      const post = {
+        id: `post_${stamp}`,
+        type: 'reel',
+        title: (hook || `Reel Automático ${client.businessName}`).slice(0, 80),
+        caption: fullCaption,
+        mediaUrl: finalUrl,
+        mediaUrls: [finalUrl],
+        sourceUploadId,
+        producedReelId: prodItem.id,
+        localFilePath: finalAbs,
+        scheduledAt: scheduleAt || new Date(Date.now() + 15 * 60_000).toISOString(),
+        autoPublish,
+        publishedAt: publishNow ? nowIso : null,
+        status: publishNow ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
+        createdByAgent: 'Fábrica de Reels Studio',
+        likes: 0,
+        comments: 0
+      };
+      client.posts = Array.isArray(client.posts) ? client.posts : [];
+      client.posts.unshift(post);
+      prodItem.postId = post.id;
+
+      if (sourceUploadId) {
+        const up = (client.uploads || []).find(u => u.id === sourceUploadId);
+        if (up) {
+          up.status = 'used';
+          up.usedAt = nowIso;
+          up.usageCount = (Number(up.usageCount) || 0) + 1;
+          up.usedInPostIds = Array.isArray(up.usedInPostIds) ? [...up.usedInPostIds, post.id] : [post.id];
+        }
+      }
+
+      saveAgencyDB(db);
+      let botTriggered = false;
+      if (publishNow) {
+        botTriggered = Boolean(spawnPublisherBotForPost(client, post));
+      }
+
+      res.json({
+        success: true,
+        production: prodItem,
+        post,
+        botTriggered,
+        profileFolder: dirs.reelsDir,
+        client: sanitizeClientForPublic(client)
+      });
+    } catch (err) {
+      console.error('[REELS-FACTORY] Error en save-production:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const { uploadIds = [], brief = '', duration = 8, autoPublish = true, publishNow = false, maxCount = 5 } = req.body || {};
+      const dirs = getClientProfileMediaDirs(client);
+      const allVideos = (client.uploads || []).filter(u =>
+        u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+      );
+      let selected = Array.isArray(uploadIds) && uploadIds.length
+        ? allVideos.filter(v => uploadIds.includes(v.id))
+        : allVideos.filter(v => v.status !== 'used');
+      if (!selected.length) selected = allVideos;
+      selected = selected.slice(0, Math.max(1, Math.min(10, Number(maxCount) || 5)));
+
+      if (!selected.length) {
+        return res.status(400).json({ success: false, error: 'Este cliente aún no subió videos para producir Reels.' });
+      }
+
+      // Generate niche-tailored Reel scripts via Gemini (with clean local fallback)
+      const nicheBrief = `${client.businessName} (${client.niche || 'marca comercial'}, tono ${client.brandTone || 'cercano y profesional'}). ${brief}`.trim();
+      const aiIdeas = await generateReelIdeasForFactory({
+        topicId: 'marketing',
+        count: selected.length,
+        brief: nicheBrief
+      });
+      const fallbackIdeas = [
+        {
+          hook: `Lo que nadie te cuenta sobre ${client.niche || client.businessName}`,
+          reveal: 'Guardá este tip y aplicá constancia real esta semana.',
+          description: `En ${client.businessName} cuidamos cada detalle para vos. Escribinos por DM para asesorarte.`,
+          hashtags: `#${dirs.slug.replace(/[^a-z0-9]/g, '')} #reels #crecimiento`
+        },
+        {
+          hook: `3 claves que transforman tus resultados hoy`,
+          reveal: 'La diferencia está en el proceso y la calidad diaria.',
+          description: `Descubrí cómo trabajamos en ${client.businessName}. ¿Qué te pareció?`,
+          hashtags: '#tips #estrategia #contenido'
+        },
+        {
+          hook: `¿Todavía cometés este error común?`,
+          reveal: 'Cambiá este enfoque simple y notá la diferencia.',
+          description: `Consultanos por mensaje directo en @${client.igHandle || dirs.slug}.`,
+          hashtags: '#reelsviral #consejos #marca'
+        }
+      ];
+      const scripts = aiIdeas.ok && aiIdeas.ideas?.length ? aiIdeas.ideas : fallbackIdeas;
+
+      const produced = [];
+      const createdPosts = [];
+      const handleTag = client.igHandle ? `@${client.igHandle}` : client.businessName;
+
+      for (let i = 0; i < selected.length; i++) {
+        const vid = selected[i];
+        const script = scripts[i % scripts.length];
+        let localInput = resolveLocalMediaFile(vid.url);
+        let tempDownload = null;
+
+        if (!localInput && /^https?:\/\//i.test(vid.url || '')) {
+          try {
+            const resp = await fetch(vid.url);
+            if (resp.ok) {
+              const buf = Buffer.from(await resp.arrayBuffer());
+              tempDownload = path.join(dirs.uploadsDir, `tmp_${Date.now()}_${i}.mp4`);
+              fs.writeFileSync(tempDownload, buf);
+              localInput = tempDownload;
+            }
+          } catch {}
+        }
+        if (!localInput || !fs.existsSync(localInput)) continue;
+
+        const stamp = `${Date.now().toString(36)}_${i}`;
+        const outFilename = `reel_auto_${dirs.slug}_${stamp}.mp4`;
+        const outAbs = path.join(dirs.reelsDir, outFilename);
+
+        const aiCopy = await generateCopyAndCtaWithAI({
+          client,
+          topic: vid.notes || script.hook,
+          format: 'reel',
+          brief: `${script.hook}. ${script.reveal}. ${brief}`.trim()
+        }).catch(() => null);
+
+        const finalHook = (aiCopy?.hook || script.hook || '').slice(0, 120);
+        const finalReveal = (script.reveal || vid.notes || 'Deslizá y guardá este contenido').slice(0, 160);
+
+        await transcodeToPortraitMp4(localInput, outAbs, {
+          hook: finalHook,
+          reveal: finalReveal,
+          handle: handleTag,
+          duration: Number(duration) || 8
+        });
+
+        if (tempDownload && fs.existsSync(tempDownload)) {
+          try { fs.unlinkSync(tempDownload); } catch {}
+        }
+
+        const outUrl = `${dirs.reelsPublicPrefix}/${encodeURIComponent(outFilename)}`;
+        const fullCaption = [
+          aiCopy?.caption || `${finalHook}\n\n${finalReveal}\n\n${script.description || ''}`,
+          script.hashtags || ''
+        ].filter(Boolean).join('\n\n').trim();
+
+        const nowIso = new Date().toISOString();
+        const schedIso = new Date(Date.now() + (i + 1) * 30 * 60_000).toISOString();
+
+        const prodItem = {
+          id: `prod_${stamp}`,
+          filename: outFilename,
+          localPath: outAbs,
+          profileFolder: dirs.reelsDir,
+          url: outUrl,
+          hook: finalHook,
+          reveal: finalReveal,
+          caption: fullCaption,
+          sourceUploadId: vid.id,
+          createdByBot: true,
+          createdAt: nowIso
+        };
+
+        const post = {
+          id: `post_${stamp}`,
+          type: 'reel',
+          title: (aiCopy?.title || finalHook || `Reel ${i + 1}`).slice(0, 80),
+          caption: fullCaption,
+          cta: aiCopy?.ctaDm || '',
+          mediaUrl: outUrl,
+          mediaUrls: [outUrl],
+          sourceUploadId: vid.id,
+          producedReelId: prodItem.id,
+          localFilePath: outAbs,
+          scheduledAt: schedIso,
+          autoPublish: Boolean(autoPublish),
+          publishedAt: publishNow && i === 0 ? nowIso : null,
+          status: publishNow && i === 0 ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
+          createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
+          likes: 0,
+          comments: 0
+        };
+        prodItem.postId = post.id;
+
+        client.producedReels = Array.isArray(client.producedReels) ? client.producedReels : [];
+        client.producedReels.unshift(prodItem);
+        client.posts = Array.isArray(client.posts) ? client.posts : [];
+        client.posts.unshift(post);
+
+        vid.status = 'used';
+        vid.usedAt = nowIso;
+        vid.usageCount = (Number(vid.usageCount) || 0) + 1;
+        vid.usedInPostIds = Array.isArray(vid.usedInPostIds) ? [...vid.usedInPostIds, post.id] : [post.id];
+
+        produced.push(prodItem);
+        createdPosts.push(post);
+      }
+
+      if (!produced.length) {
+        return res.status(400).json({ success: false, error: 'No se pudieron procesar los archivos de video locales seleccionados.' });
+      }
+
+      addAdminNotification(db, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'reels_produced',
+        message: `🎬 Bot Fábrica de Reels produjo ${produced.length} Reel(s) listos para publicar para ${client.businessName} en ${dirs.reelsDir}.`
+      });
+      saveAgencyDB(db);
+
+      let botTriggered = false;
+      if (publishNow && createdPosts[0]) {
+        botTriggered = Boolean(spawnPublisherBotForPost(client, createdPosts[0]));
+      }
+
+      res.json({
+        success: true,
+        count: produced.length,
+        produced,
+        posts: createdPosts,
+        botTriggered,
+        profileFolder: dirs.reelsDir,
+        client: sanitizeClientForPublic(client)
+      });
+    } catch (err) {
+      console.error('[REELS-FACTORY] Error en auto-produce:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {

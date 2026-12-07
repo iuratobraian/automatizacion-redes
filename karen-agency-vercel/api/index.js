@@ -338,6 +338,85 @@ function createInitialSeed() {
 
 let memoryDB = null;
 
+function formatMonthLabelEs(monthKey) {
+  const [y, m] = String(monthKey || '').split('-').map(Number);
+  if (!y || !m) return String(monthKey || '');
+  const d = new Date(y, m - 1, 1);
+  const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+function upsertClientMonthlyStats(client, overrides = {}) {
+  if (!client) return null;
+  const now = new Date();
+  const month = String(overrides.month || now.toISOString().slice(0, 7));
+  client.monthlyStats = Array.isArray(client.monthlyStats) ? client.monthlyStats : [];
+  const existingIdx = client.monthlyStats.findIndex(x => x.month === month);
+  const prevEntry = existingIdx >= 0 ? client.monthlyStats[existingIdx] : null;
+  const priorMonths = client.monthlyStats
+    .filter(x => x.month && x.month < month)
+    .sort((a, b) => String(b.month).localeCompare(String(a.month)));
+  const fallbackStart = priorMonths[0]?.followersEnd ?? client.metrics?.followersStart ?? client.metrics?.followers ?? 0;
+
+  const followersEnd = overrides.followersEnd !== undefined ? Number(overrides.followersEnd) : Number(prevEntry?.followersEnd ?? client.metrics?.followers ?? fallbackStart);
+  const followersStart = overrides.followersStart !== undefined ? Number(overrides.followersStart) : Number(prevEntry?.followersStart ?? fallbackStart);
+  const followersGain = Number.isFinite(overrides.followersGain) ? Number(overrides.followersGain) : (followersStart > 0 ? followersEnd - followersStart : 0);
+  const followersGoal = overrides.followersGoal !== undefined
+    ? Math.max(1, Number(overrides.followersGoal))
+    : Math.max(100, Number(prevEntry?.followersGoal || client.metrics?.monthlyFollowersGoal || Math.round(Math.max(followersStart, 500) * 0.12)));
+
+  const monthPosts = (client.posts || []).filter(p => p.status === 'published' && String(p.publishedAt || p.scheduledAt || '').slice(0, 7) === month);
+  const entry = {
+    month,
+    label: overrides.label || prevEntry?.label || formatMonthLabelEs(month),
+    followersStart,
+    followersEnd,
+    followersGain,
+    followersGoal,
+    postsPublished: overrides.postsPublished !== undefined ? Number(overrides.postsPublished) : Math.max(monthPosts.length, Number(prevEntry?.postsPublished ?? client.metrics?.postsPublished ?? 0)),
+    reelsPublished: overrides.reelsPublished !== undefined ? Number(overrides.reelsPublished) : Math.max(monthPosts.filter(p => p.type === 'reel').length, Number(prevEntry?.reelsPublished ?? 0)),
+    storiesPublished: overrides.storiesPublished !== undefined ? Number(overrides.storiesPublished) : Math.max(monthPosts.filter(p => p.type === 'story').length, Number(prevEntry?.storiesPublished ?? 0)),
+    reachMonthly: overrides.reachMonthly !== undefined ? Number(overrides.reachMonthly) : Number(prevEntry?.reachMonthly ?? client.metrics?.reachMonthly ?? 0),
+    engagementRate: overrides.engagementRate !== undefined ? Number(overrides.engagementRate) : Number(prevEntry?.engagementRate ?? client.metrics?.engagementRate ?? 0),
+    dmSalesCount: overrides.dmSalesCount !== undefined ? Number(overrides.dmSalesCount) : Number(prevEntry?.dmSalesCount ?? client.metrics?.dmSalesCount ?? 0),
+    notes: overrides.notes !== undefined ? String(overrides.notes) : (prevEntry?.notes || ''),
+    updatedAt: now.toISOString()
+  };
+  if (existingIdx >= 0) client.monthlyStats[existingIdx] = entry;
+  else client.monthlyStats.push(entry);
+  client.monthlyStats.sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')));
+  client.monthlyStats = client.monthlyStats.slice(0, 36);
+  return entry;
+}
+
+function normalizeDbClients(db) {
+  if (!db || !Array.isArray(db.clients)) return db;
+  const now = new Date();
+  const nowIso = now.toISOString();
+  for (const c of db.clients) {
+    c.monthlyStats = Array.isArray(c.monthlyStats) ? c.monthlyStats : [];
+    c.calendarAuditLog = Array.isArray(c.calendarAuditLog) ? c.calendarAuditLog : [];
+    c.producedReels = Array.isArray(c.producedReels) ? c.producedReels : [];
+    if (c.id === 'cli_palermo_ba' && c.monthlyStats.length < 3) {
+      const mkMonth = (offset) => {
+        const d = new Date(now.getFullYear(), now.getMonth() + offset, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      };
+      const m0 = mkMonth(0), m1 = mkMonth(-1), m2 = mkMonth(-2);
+      c.metrics = c.metrics || {};
+      c.metrics.monthlyFollowersGoal = c.metrics.monthlyFollowersGoal || 800;
+      c.monthlyStats = [
+        { month: m0, label: formatMonthLabelEs(m0), followersStart: 17810, followersEnd: 18420, followersGain: 610, followersGoal: 800, postsPublished: 22, reelsPublished: 8, storiesPublished: 38, reachMonthly: 64800, engagementRate: 5.6, dmSalesCount: 19, updatedAt: nowIso },
+        { month: m1, label: formatMonthLabelEs(m1), followersStart: 17320, followersEnd: 17810, followersGain: 490, followersGoal: 500, postsPublished: 20, reelsPublished: 7, storiesPublished: 42, reachMonthly: 54200, engagementRate: 5.1, dmSalesCount: 14, updatedAt: nowIso },
+        { month: m2, label: formatMonthLabelEs(m2), followersStart: 16950, followersEnd: 17320, followersGain: 370, followersGoal: 400, postsPublished: 16, reelsPublished: 5, storiesPublished: 30, reachMonthly: 41900, engagementRate: 4.4, dmSalesCount: 9, updatedAt: nowIso }
+      ];
+    } else if (!c.monthlyStats.length) {
+      upsertClientMonthlyStats(c);
+    }
+  }
+  return db;
+}
+
 async function readDB() {
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
@@ -348,19 +427,20 @@ async function readDB() {
       });
       const data = await resp.json();
       if (data && data.result) {
-        return typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+        const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+        return normalizeDbClients(parsed);
       }
     } catch {}
   }
 
-  if (memoryDB) return memoryDB;
+  if (memoryDB) return normalizeDbClients(memoryDB);
   if (fs.existsSync(DB_FILE)) {
     try {
-      memoryDB = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8'));
+      memoryDB = normalizeDbClients(JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')));
       return memoryDB;
     } catch {}
   }
-  memoryDB = createInitialSeed();
+  memoryDB = normalizeDbClients(createInitialSeed());
   try { fs.writeFileSync(DB_FILE, JSON.stringify(memoryDB, null, 2)); } catch {}
   return memoryDB;
 }
@@ -875,6 +955,15 @@ app.get('/api/agency/music', async (req, res) => {
   res.json({ success: true, music: db.portalMusic || DEFAULT_PORTAL_MUSIC });
 });
 
+app.get('/api/agency/theme', async (req, res) => {
+  const db = await readDB();
+  res.json({
+    success: true,
+    fontPreset: db.settings?.fontPreset || 'classic',
+    botStaggerMinutes: db.settings?.botStaggerMinutes ?? 5
+  });
+});
+
 app.post('/api/agency/demo-access', async (req, res) => {
   const email = String(req.body?.email || '').trim().toLowerCase();
   const whatsapp = String(req.body?.whatsapp || '').trim();
@@ -1129,9 +1218,35 @@ app.put('/api/agency/client/posts/:postId', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Formato de fecha inválido.' });
   }
 
-  const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleDateString('es-AR') : 'sin fecha';
+  const nowIso = new Date().toISOString();
+  const prevIso = post.scheduledAt || post.publishedAt || nowIso;
+  const prevDate = post.scheduledAt ? new Date(post.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'sin fecha';
+  const nextDateLabel = parsed.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+  if (!post.originalScheduledAt && post.scheduledAt) {
+    post.originalScheduledAt = post.scheduledAt;
+  }
+  post.rescheduleHistory = Array.isArray(post.rescheduleHistory) ? post.rescheduleHistory : [];
+  post.rescheduleHistory.unshift({ from: prevIso, to: parsed.toISOString(), changedAt: nowIso, changedBy: 'client' });
+  post.rescheduleHistory = post.rescheduleHistory.slice(0, 20);
   post.scheduledAt = parsed.toISOString();
-  post.rescheduledByClientAt = new Date().toISOString();
+  post.rescheduledByClient = true;
+  post.rescheduledByClientAt = nowIso;
+  post.rescheduledCount = (Number(post.rescheduledCount) || 0) + 1;
+
+  client.calendarAuditLog = Array.isArray(client.calendarAuditLog) ? client.calendarAuditLog : [];
+  client.calendarAuditLog.unshift({
+    id: generateId('calaud'),
+    postId: post.id,
+    postTitle: (post.title || post.caption || post.type || 'Publicación').slice(0, 60),
+    postType: post.type || 'feed',
+    fromDate: prevIso,
+    toDate: parsed.toISOString(),
+    originalDate: post.originalScheduledAt || prevIso,
+    changedAt: nowIso,
+    seenByAdmin: false
+  });
+  client.calendarAuditLog = client.calendarAuditLog.slice(0, 100);
 
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
   db.notifications.unshift({
@@ -1139,13 +1254,38 @@ app.put('/api/agency/client/posts/:postId', async (req, res) => {
     clientId: client.id,
     clientName: client.businessName,
     type: 'post_rescheduled',
-    message: `📅 ${client.businessName} reprogramó "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${parsed.toLocaleDateString('es-AR')}.`,
+    message: `⚠️ ${client.businessName} cambió la fecha de "${(post.title || post.caption || post.type || 'Publicación').slice(0, 42)}" del ${prevDate} al ${nextDateLabel}.`,
     read: false,
-    createdAt: new Date().toISOString()
+    createdAt: nowIso
   });
 
   await saveDB(db);
-  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+  res.json({ success: true, post, client: sanitizeClient(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/calendar-audit/resolve', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const { postId, auditId, action = 'ack' } = req.body || {};
+  const post = postId ? (client.posts || []).find(p => p.id === postId) : null;
+  if (action === 'restore' && post && post.originalScheduledAt) {
+    post.scheduledAt = post.originalScheduledAt;
+    post.rescheduledByClient = false;
+    post.restoredByAdminAt = new Date().toISOString();
+  } else if (action === 'ack' && post) {
+    post.rescheduledByClient = false;
+    post.rescheduleApprovedAt = new Date().toISOString();
+  }
+  client.calendarAuditLog = (client.calendarAuditLog || []).map(a => {
+    if ((auditId && a.id === auditId) || (postId && a.postId === postId)) {
+      return { ...a, seenByAdmin: true, resolution: action, resolvedAt: new Date().toISOString() };
+    }
+    return a;
+  });
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(client) });
 });
 
 async function callGeminiAI({ promptText, imageUrl = '', jsonMode = false }) {
@@ -1349,9 +1489,42 @@ app.put('/api/agency/admin/clients/:id/objectives', async (req, res) => {
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
   if (Array.isArray(req.body?.objectives)) client.objectives = req.body.objectives;
-  if (req.body?.metrics) client.metrics = { ...client.metrics, ...req.body.metrics };
+  if (req.body?.metrics) {
+    client.metrics = { ...client.metrics, ...req.body.metrics };
+    upsertClientMonthlyStats(client);
+  }
   await saveDB(db);
   res.json({ success: true, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/monthly-stats', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const { month, followersStart, followersEnd, followersGoal, postsPublished, reelsPublished, storiesPublished, reachMonthly, engagementRate, dmSalesCount, notes } = req.body || {};
+  const entry = upsertClientMonthlyStats(client, {
+    month: month || new Date().toISOString().slice(0, 7),
+    ...(followersStart !== undefined ? { followersStart: Number(followersStart) } : {}),
+    ...(followersEnd !== undefined ? { followersEnd: Number(followersEnd) } : {}),
+    ...(followersGoal !== undefined ? { followersGoal: Number(followersGoal) } : {}),
+    ...(postsPublished !== undefined ? { postsPublished: Number(postsPublished) } : {}),
+    ...(reelsPublished !== undefined ? { reelsPublished: Number(reelsPublished) } : {}),
+    ...(storiesPublished !== undefined ? { storiesPublished: Number(storiesPublished) } : {}),
+    ...(reachMonthly !== undefined ? { reachMonthly: Number(reachMonthly) } : {}),
+    ...(engagementRate !== undefined ? { engagementRate: Number(engagementRate) } : {}),
+    ...(dmSalesCount !== undefined ? { dmSalesCount: Number(dmSalesCount) } : {}),
+    ...(notes !== undefined ? { notes: String(notes) } : {})
+  });
+  if (!month || month === new Date().toISOString().slice(0, 7)) {
+    client.metrics = client.metrics || {};
+    if (followersEnd !== undefined) client.metrics.followers = Number(followersEnd);
+    if (followersGoal !== undefined) client.metrics.monthlyFollowersGoal = Number(followersGoal);
+    if (reachMonthly !== undefined) client.metrics.reachMonthly = Number(reachMonthly);
+    if (engagementRate !== undefined) client.metrics.engagementRate = Number(engagementRate);
+  }
+  await saveDB(db);
+  res.json({ success: true, entry, monthlyStats: client.monthlyStats, client: sanitizeClient(client) });
 });
 
 app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
@@ -1385,7 +1558,7 @@ app.put('/api/agency/admin/settings', async (req, res) => {
   db.settings = {
     ...cur,
     botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
-    fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm'].includes(req.body?.fontPreset)
+    fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm', 'luxury', 'tech'].includes(req.body?.fontPreset)
       ? req.body.fontPreset
       : (cur.fontPreset || 'classic')
   };

@@ -15,6 +15,7 @@ export const DATA_DIR = path.join(PROJECT_ROOT, '.agent');
 export const AGENCY_DB_PATH = path.join(DATA_DIR, 'agency-db.json');
 export const CLIENT_UPLOADS_DIR = path.join(DATA_DIR, 'client-uploads');
 export const BROWSER_PROFILES_DIR = path.join(DATA_DIR, 'browser-profiles');
+export const PROFILE_MEDIA_ROOT = path.join(__dirname, 'media', 'profiles');
 
 export const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
 export const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
@@ -39,8 +40,31 @@ export const PAYMENT_GATEWAY_CONFIG = {
   }
 };
 
-for (const dir of [DATA_DIR, CLIENT_UPLOADS_DIR, BROWSER_PROFILES_DIR]) {
+for (const dir of [DATA_DIR, CLIENT_UPLOADS_DIR, BROWSER_PROFILES_DIR, PROFILE_MEDIA_ROOT]) {
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+}
+
+export function getClientProfileSlug(client) {
+  const raw = client?.igHandle || client?.businessName || client?.id || 'perfil';
+  const clean = String(raw).replace(/^@/, '').toLowerCase().replace(/[^a-z0-9._-]+/g, '_').replace(/^_+|_+$/g, '');
+  return clean || String(client?.id || 'perfil');
+}
+
+export function getClientProfileMediaDirs(client) {
+  const slug = getClientProfileSlug(client);
+  const baseDir = path.join(PROFILE_MEDIA_ROOT, slug);
+  const reelsDir = path.join(baseDir, 'reels');
+  const uploadsDir = path.join(baseDir, 'uploads');
+  for (const d of [baseDir, reelsDir, uploadsDir]) {
+    if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true });
+  }
+  return {
+    slug,
+    baseDir,
+    reelsDir,
+    uploadsDir,
+    reelsPublicPrefix: `/media/profiles/${encodeURIComponent(slug)}/reels`
+  };
 }
 
 // Catálogo de Extras Post-Compra
@@ -517,6 +541,70 @@ function createInitialSeed() {
   };
 }
 
+export function formatMonthLabelEs(monthKey) {
+  const [y, m] = String(monthKey || '').split('-').map(Number);
+  if (!y || !m) return String(monthKey || '');
+  const d = new Date(y, m - 1, 1);
+  const label = d.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+export function upsertClientMonthlyStats(client, overrides = {}) {
+  if (!client) return null;
+  const now = new Date();
+  const month = String(overrides.month || now.toISOString().slice(0, 7));
+  client.monthlyStats = Array.isArray(client.monthlyStats) ? client.monthlyStats : [];
+  const existingIdx = client.monthlyStats.findIndex(x => x.month === month);
+  const prevEntry = existingIdx >= 0 ? client.monthlyStats[existingIdx] : null;
+  // Find previous chronological month entry to establish baseline followersStart
+  const priorMonths = client.monthlyStats
+    .filter(x => x.month && x.month < month)
+    .sort((a, b) => String(b.month).localeCompare(String(a.month)));
+  const fallbackStart = priorMonths[0]?.followersEnd ?? client.metrics?.followersStart ?? client.metrics?.followers ?? 0;
+
+  const followersEnd = overrides.followersEnd !== undefined
+    ? Number(overrides.followersEnd)
+    : Number(prevEntry?.followersEnd ?? client.metrics?.followers ?? fallbackStart);
+  const followersStart = overrides.followersStart !== undefined
+    ? Number(overrides.followersStart)
+    : Number(prevEntry?.followersStart ?? fallbackStart);
+  const followersGain = Number.isFinite(overrides.followersGain)
+    ? Number(overrides.followersGain)
+    : (followersStart > 0 ? followersEnd - followersStart : 0);
+  const followersGoal = overrides.followersGoal !== undefined
+    ? Math.max(1, Number(overrides.followersGoal))
+    : Math.max(100, Number(prevEntry?.followersGoal || client.metrics?.monthlyFollowersGoal || Math.round(Math.max(followersStart, 500) * 0.12)));
+
+  const monthPosts = (client.posts || []).filter(p => {
+    const dt = String(p.publishedAt || p.scheduledAt || '').slice(0, 7);
+    return p.status === 'published' && dt === month;
+  });
+
+  const entry = {
+    month,
+    label: overrides.label || prevEntry?.label || formatMonthLabelEs(month),
+    followersStart,
+    followersEnd,
+    followersGain,
+    followersGoal,
+    postsPublished: overrides.postsPublished !== undefined ? Number(overrides.postsPublished) : Math.max(monthPosts.length, Number(prevEntry?.postsPublished ?? client.metrics?.postsPublished ?? 0)),
+    reelsPublished: overrides.reelsPublished !== undefined ? Number(overrides.reelsPublished) : Math.max(monthPosts.filter(p => p.type === 'reel').length, Number(prevEntry?.reelsPublished ?? 0)),
+    storiesPublished: overrides.storiesPublished !== undefined ? Number(overrides.storiesPublished) : Math.max(monthPosts.filter(p => p.type === 'story').length, Number(prevEntry?.storiesPublished ?? 0)),
+    reachMonthly: overrides.reachMonthly !== undefined ? Number(overrides.reachMonthly) : Number(prevEntry?.reachMonthly ?? client.metrics?.reachMonthly ?? 0),
+    engagementRate: overrides.engagementRate !== undefined ? Number(overrides.engagementRate) : Number(prevEntry?.engagementRate ?? client.metrics?.engagementRate ?? 0),
+    dmSalesCount: overrides.dmSalesCount !== undefined ? Number(overrides.dmSalesCount) : Number(prevEntry?.dmSalesCount ?? client.metrics?.dmSalesCount ?? 0),
+    notes: overrides.notes !== undefined ? String(overrides.notes) : (prevEntry?.notes || ''),
+    updatedAt: now.toISOString()
+  };
+
+  if (existingIdx >= 0) client.monthlyStats[existingIdx] = entry;
+  else client.monthlyStats.push(entry);
+
+  client.monthlyStats.sort((a, b) => String(b.month || '').localeCompare(String(a.month || '')));
+  client.monthlyStats = client.monthlyStats.slice(0, 36);
+  return entry;
+}
+
 function normalizeClientRecord(c) {
   const now = new Date().toISOString();
   const nextMonth = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
@@ -538,10 +626,13 @@ function normalizeClientRecord(c) {
     repliedAt: d.repliedAt || null
   }));
 
-  return {
+  const normalized = {
     extras: [],
     contentRequests: [],
     statsHistory: [],
+    monthlyStats: [],
+    calendarAuditLog: [],
+    producedReels: [],
     socialAccounts: {
       instagram: { handle: c.igHandle || '', connected: Boolean(c.igConnected) },
       facebook: { handle: '', connected: false },
@@ -564,8 +655,15 @@ function normalizeClientRecord(c) {
     },
     ...c,
     uploads,
-    dms
+    dms,
+    monthlyStats: Array.isArray(c.monthlyStats) ? c.monthlyStats : [],
+    calendarAuditLog: Array.isArray(c.calendarAuditLog) ? c.calendarAuditLog : [],
+    producedReels: Array.isArray(c.producedReels) ? c.producedReels : []
   };
+  if (!normalized.monthlyStats.length) {
+    upsertClientMonthlyStats(normalized);
+  }
+  return normalized;
 }
 
 function enrichDemoClientIfNeeded(c) {
@@ -599,6 +697,7 @@ function enrichDemoClientIfNeeded(c) {
   c.metrics = {
     followers: Math.max(18420, Number(c.metrics?.followers || 0)),
     followersStart: 16950,
+    monthlyFollowersGoal: 800,
     reachMonthly: Math.max(64800, Number(c.metrics?.reachMonthly || 0)),
     engagementRate: 5.6,
     postsPublished: Math.max(22, Number(c.metrics?.postsPublished || 0)),
@@ -606,6 +705,21 @@ function enrichDemoClientIfNeeded(c) {
     dmsSent: 91,
     commentsReplied: 148
   };
+  if ((c.monthlyStats || []).length < 3) {
+    const baseNow = new Date();
+    const mkMonth = (offset) => {
+      const d = new Date(baseNow.getFullYear(), baseNow.getMonth() + offset, 1);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    };
+    const m0 = mkMonth(0);
+    const m1 = mkMonth(-1);
+    const m2 = mkMonth(-2);
+    c.monthlyStats = [
+      { month: m0, label: formatMonthLabelEs(m0), followersStart: 17810, followersEnd: 18420, followersGain: 610, followersGoal: 800, postsPublished: 22, reelsPublished: 8, storiesPublished: 38, reachMonthly: 64800, engagementRate: 5.6, dmSalesCount: 19, updatedAt: now },
+      { month: m1, label: formatMonthLabelEs(m1), followersStart: 17320, followersEnd: 17810, followersGain: 490, followersGoal: 500, postsPublished: 20, reelsPublished: 7, storiesPublished: 42, reachMonthly: 54200, engagementRate: 5.1, dmSalesCount: 14, updatedAt: now },
+      { month: m2, label: formatMonthLabelEs(m2), followersStart: 16950, followersEnd: 17320, followersGain: 370, followersGoal: 400, postsPublished: 16, reelsPublished: 5, storiesPublished: 30, reachMonthly: 41900, engagementRate: 4.4, dmSalesCount: 9, updatedAt: now }
+    ];
+  }
   if ((c.objectives || []).length < 4) {
     c.objectives = [
       { id: 'obj_1', title: 'Publicaciones mensuales (Feed + Reels)', target: 24, current: 22, unit: 'posts', status: 'on_track' },
@@ -1080,9 +1194,11 @@ export function computeWalletSummary(db) {
   };
 }
 
-function loadAuroraEnvKey(name) {
-  if (process.env[name]) return process.env[name];
+export function loadAuroraEnvKey(name) {
+  if (process.env[name]) return process.env[name].trim();
   const envPaths = [
+    path.resolve(__dirname, '.env.local'),
+    path.resolve(__dirname, '../.env.local'),
     path.resolve(__dirname, '../aurora-os/.env.aurora'),
     path.resolve(__dirname, '../../aurora-os/.env.aurora')
   ];
@@ -1090,7 +1206,7 @@ function loadAuroraEnvKey(name) {
     if (!fs.existsSync(p)) continue;
     const raw = fs.readFileSync(p, 'utf-8');
     const m = raw.match(new RegExp(`^${name}=(.+)$`, 'm'));
-    if (m && m[1]?.trim()) return m[1].trim();
+    if (m && m[1]?.trim()) return m[1].trim().replace(/^(['"])(.*)\1$/, '$2');
   }
   return '';
 }

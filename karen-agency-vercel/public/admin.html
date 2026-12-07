@@ -17,14 +17,101 @@
     .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 10px; }
     .sector-head h2 { margin: 0; font-size: 1.05rem; }
     .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
-    .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 16px; }
-    .client-overview-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); display: flex; flex-direction: column; gap: 10px; transition: border-color .2s, transform .2s; }
-    .client-overview-card:hover { border-color: var(--border-gold); transform: translateY(-3px); }
-    .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 12px; }
+    .overview-hero {
+      position: relative;
+      overflow: hidden;
+      padding: 24px 26px;
+      border-radius: 24px;
+      border: 1px solid rgba(245, 185, 66, 0.24);
+      background:
+        radial-gradient(620px circle at 92% 0%, rgba(225, 29, 137, 0.16), transparent 60%),
+        radial-gradient(520px circle at 8% 100%, rgba(245, 185, 66, 0.12), transparent 60%),
+        rgba(11, 18, 40, 0.86);
+      backdrop-filter: blur(18px);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 20px;
+      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
+    }
+    .overview-pulse-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(110px, 1fr));
+      gap: 10px;
+      flex: 1;
+      max-width: 560px;
+    }
+    @media (max-width: 900px) { .overview-pulse-grid { grid-template-columns: repeat(2, 1fr); max-width: 100%; width: 100%; } }
+    .pulse-pill {
+      padding: 11px 14px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(8px);
+    }
+    .pulse-pill span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
+    .pulse-pill strong { display: block; font-size: 1.35rem; margin-top: 3px; font-weight: 800; color: var(--text-main); }
+    .wallet-banner.wallet-luxury {
+      position: relative;
+      overflow: hidden;
+      background:
+        radial-gradient(500px circle at 0% 0%, rgba(16, 185, 129, 0.14), transparent 55%),
+        radial-gradient(480px circle at 100% 100%, rgba(245, 185, 66, 0.10), transparent 55%),
+        rgba(10, 16, 36, 0.90);
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+    }
+    .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 14px; }
     @media (max-width: 900px) { .wallet-grid { grid-template-columns: repeat(2, 1fr); } }
-    .wallet-stat { padding: 12px 14px; border-radius: 14px; background: rgba(0,0,0,.28); border: 1px solid rgba(255,255,255,.07); }
-    .wallet-stat span { display: block; font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .06em; }
-    .wallet-stat strong { display: block; font-size: 1.45rem; margin-top: 4px; }
+    .wallet-stat {
+      padding: 14px 16px;
+      border-radius: 16px;
+      background: rgba(4, 7, 18, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      transition: border-color .2s, transform .2s;
+    }
+    .wallet-stat:hover { border-color: rgba(245, 185, 66, 0.25); transform: translateY(-1px); }
+    .wallet-stat span { display: block; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .07em; }
+    .wallet-stat strong { display: block; font-size: 1.55rem; margin-top: 5px; letter-spacing: -0.02em; }
+    .wallet-progress-wrap { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
+    .wallet-progress-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
+    .wallet-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #f5b942); transition: width .7s cubic-bezier(.22, 1, .36, 1); }
+    .payment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09); font-size: 11.5px; color: var(--text-soft); }
+    .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .client-overview-card {
+      position: relative;
+      overflow: hidden;
+      padding: 18px 18px 16px;
+      border-radius: 20px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: linear-gradient(165deg, rgba(16, 24, 52, 0.72), rgba(8, 12, 26, 0.92));
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+      transition: border-color .22s ease, transform .22s ease, box-shadow .22s ease;
+    }
+    .client-overview-card::before {
+      content: '';
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2px;
+      background: linear-gradient(90deg, rgba(245, 185, 66, 0.55), rgba(225, 29, 137, 0.55));
+      opacity: .75;
+    }
+    .client-overview-card:hover {
+      border-color: rgba(245, 185, 66, 0.38);
+      transform: translateY(-3px);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+    }
+    .client-avatar-ring {
+      width: 44px; height: 44px; border-radius: 50%; padding: 2px; flex-shrink: 0;
+      background: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
+      display: grid; place-items: center;
+    }
+    .client-avatar-ring.is-connected {
+      background: conic-gradient(from 200deg, #f5b942, #e11d89, #7c3aed, #f5b942);
+    }
     .kpis-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
     @media (max-width: 900px) { .kpis-row { grid-template-columns: repeat(2, 1fr); } }
     .kpi-mini { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); }
@@ -72,6 +159,7 @@
         <select id="quickClientSelect" aria-label="Vista o Cliente" style="width:auto; min-width:195px; padding:6px 10px; font-size:12px;"></select>
         <button type="button" id="newClientBtn" class="btn btn-outline btn-sm">➕ Cliente</button>
         <button type="button" id="openFabricaReelsBtn" class="btn btn-outline btn-sm">🎬 Fábrica Reels</button>
+        <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm">⚙️ Configuración</button>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm">🔔 <span id="unreadBadge">0</span></button>
         <a href="/client" class="btn btn-outline btn-sm" title="Ver Portal Cliente">👤 Cliente</a>
         <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm">Salir</button>
@@ -119,49 +207,91 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         VISTA 1: PANEO GENERAL (BILLETERA + NOTAS + MÚSICA YOUTUBE + CARTERA)
+         VISTA 1: PANEO GENERAL (PULSO EJECUTIVO + BILLETERA + NOTAS + MÚSICA + CARTERA)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="overviewView" style="display:flex; flex-direction:column; gap:18px;">
+    <section id="overviewView" style="display:flex; flex-direction:column; gap:20px;">
+      <!-- HERO EJECUTIVO DE AGENCIA -->
+      <div class="overview-hero">
+        <div style="min-width:240px;">
+          <span class="badge badge-gold">✦ DIRECCIÓN DE AGENCIA</span>
+          <h1 class="font-serif" style="margin:8px 0 4px; font-size:1.75rem; letter-spacing:-0.015em;">Paneo General</h1>
+          <p id="overviewPulseSubtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">Estado operativo en tiempo real de tus cuentas y automatizaciones.</p>
+        </div>
+        <div class="overview-pulse-grid">
+          <div class="pulse-pill">
+            <span>Cuentas</span>
+            <strong id="ovActiveClients" class="tabular">0</strong>
+          </div>
+          <div class="pulse-pill">
+            <span>IG Activas</span>
+            <strong id="ovConnectedIg" class="tabular" style="color:#6ee7b7;">0</strong>
+          </div>
+          <div class="pulse-pill">
+            <span>DMs x Resp.</span>
+            <strong id="ovUnreadDms" class="tabular" style="color:#fde68a;">0</strong>
+          </div>
+          <div class="pulse-pill">
+            <span>Pendientes</span>
+            <strong id="ovPendingWork" class="tabular" style="color:#f9a8d4;">0</strong>
+          </div>
+        </div>
+      </div>
+
       <!-- BILLETERA DE INGRESOS -->
-      <div class="wallet-banner">
+      <div class="wallet-banner wallet-luxury">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
             <span class="badge badge-success">💼 BILLETERA DE AGENCIA</span>
-            <h1 class="font-serif" style="margin:6px 0 0; font-size:1.6rem;">Ingresos, Cobros &amp; Vencimientos</h1>
+            <h2 class="font-serif" style="margin:6px 0 0; font-size:1.45rem;">Ingresos, Cobros &amp; Vencimientos</h2>
           </div>
-          <div style="font-size:12px; color:var(--text-soft);" id="walletNextDueLine"></div>
+          <div style="font-size:12px; color:var(--text-soft); padding:5px 12px; border-radius:999px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);" id="walletNextDueLine"></div>
         </div>
         <div class="wallet-grid">
           <div class="wallet-stat"><span>Recaudado del mes</span><strong id="wCollected" class="tabular" style="color:#6ee7b7;">US$ 0</strong></div>
           <div class="wallet-stat"><span>Pendiente a cobrar</span><strong id="wPending" class="tabular" style="color:#fde68a;">US$ 0</strong></div>
-          <div class="wallet-stat"><span>MRR Proyectado</span><strong id="wMrr" class="tabular">US$ 0</strong></div>
+          <div class="wallet-stat"><span>MRR Proyectado</span><strong id="wMrr" class="tabular" style="color:#f8fafc;">US$ 0</strong></div>
           <div class="wallet-stat"><span>Cuentas vencidas</span><strong id="wOverdue" class="tabular" style="color:#fda4af;">0</strong></div>
         </div>
-        <div id="walletRecentPayments" style="margin-top:12px; font-size:12px; color:var(--text-soft);"></div>
+        <div class="wallet-progress-wrap">
+          <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
+            <span>Progreso de cobranza mensual</span>
+            <strong id="walletProgressLabel" class="tabular" style="color:var(--text-soft);">0%</strong>
+          </div>
+          <div class="wallet-progress-track">
+            <div id="walletProgressFill" class="wallet-progress-fill" style="width:0%;"></div>
+          </div>
+        </div>
+        <div id="walletRecentPayments" style="margin-top:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-soft);"></div>
       </div>
 
       <!-- NOTAS RÁPIDAS + MÚSICA DE FONDO YOUTUBE -->
       <div class="notes-music-grid">
-        <div class="glass-card" style="padding:18px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-            <strong style="font-size:13.5px;">📝 Notas Rápidas de Operaciones (visibles al ingresar)</strong>
+        <div class="glass-card" style="padding:20px 22px; display:flex; flex-direction:column; gap:12px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+            <div>
+              <span style="font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Bitácora Interna</span>
+              <h3 style="margin:2px 0 0; font-size:14.5px; font-weight:700;">📝 Notas Rápidas de Operaciones</h3>
+            </div>
             <button type="button" id="saveNotesBtn" class="btn btn-outline btn-sm">Guardar Nota</button>
           </div>
-          <textarea id="adminNotesInput" rows="3" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+          <textarea id="adminNotesInput" rows="3" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
         </div>
 
-        <form id="musicConfigForm" class="glass-card gold-accent" style="padding:18px 20px; display:flex; flex-direction:column; gap:10px;">
+        <form id="musicConfigForm" class="glass-card gold-accent" style="padding:20px 22px; display:flex; flex-direction:column; gap:11px;">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <strong style="font-size:13.5px;">🎵 Música de Fondo del Portal (YouTube)</strong>
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;">
+            <div>
+              <span style="font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--magenta-glow); font-weight:700;">Ambiente del Portal</span>
+              <h3 style="margin:2px 0 0; font-size:14.5px; font-weight:700;">🎵 Música de Fondo (YouTube)</h3>
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);">
               <input type="checkbox" id="musicEnabled" checked /> Activa
             </label>
           </div>
-          <input type="url" id="musicUrlInput" placeholder="https://www.youtube.com/watch?v=..." required />
-          <div style="display:grid; grid-template-columns:1fr 120px auto; gap:8px; align-items:center;">
-            <input type="text" id="musicTitleInput" placeholder="Nombre visible (ej: Lounge Studio)" />
+          <input type="url" id="musicUrlInput" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="https://www.youtube.com/watch?v=..." required />
+          <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 125px auto; gap:8px; align-items:center;">
+            <input type="text" id="musicTitleInput" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="Nombre visible (ej: Lounge Studio)" />
             <div style="display:flex; align-items:center; gap:6px; font-size:11.5px;">
-              <span>Vol</span>
+              <span style="color:var(--text-muted);">Vol</span>
               <input type="range" id="musicVolInput" class="luxury-range" min="5" max="100" value="35" />
             </div>
             <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
@@ -171,9 +301,12 @@
 
       <!-- CARTERA DE CLIENTES -->
       <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:10px;">
-          <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Cuentas en Gestión — Elegí con quién trabajar</h2>
-          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:260px; padding:8px 12px;" />
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+          <div>
+            <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Cartera Activa</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.45rem;">Cuentas en Gestión</h2>
+          </div>
+          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:270px; padding:9px 14px; border-radius:999px; background:rgba(11,18,40,.75); border:1px solid rgba(255,255,255,.12);" />
         </div>
         <div id="portfolioCardsGrid" class="client-grid-cards"></div>
       </div>
@@ -256,6 +389,7 @@
                 <span id="selectedUploadsCount" class="badge badge-outline" style="font-size:10.5px;">0 selecc.</span>
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-outline btn-sm">📤 Subir</button>
+                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 Producir Reels</button>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:30px;">
                 <select id="carouselFormatSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
@@ -283,7 +417,7 @@
 
         <!-- DERECHA SUPERIOR: CELULAR IG EN VIVO + NOTAS/RECORDATORIOS -->
         <div style="display:flex; flex-direction:column; align-items:center; gap:14px;">
-          <div class="iphone-shell pro-glow" style="width:300px;">
+          <div class="iphone-shell pro-glow" style="width:min(300px,100%);">
             <div class="iphone-screen-ig" style="height:560px; min-height:560px;">
               <div class="ios-statusbar">
                 <span>9:41</span>
@@ -386,7 +520,9 @@
           <span><i class="cal-legend-dot" style="background:#f5b942;"></i>Programada</span>
           <span><i class="cal-legend-dot" style="background:#ec4899;"></i>Pendiente</span>
           <span><i class="cal-legend-dot" style="background:#34d399;"></i>Publicada</span>
+          <span><i class="cal-legend-dot" style="background:#fb923c;"></i>Editada por cliente</span>
         </div>
+        <div id="adminCalendarAuditBanner" class="cal-audit-alert hidden" style="margin-bottom:10px;"></div>
         <div id="calendarGrid" class="cal-grid"></div>
       </article>
 
@@ -490,7 +626,7 @@
     </div>
     <div class="composer-split">
       <div style="display:flex; flex-direction:column; gap:10px;">
-        <div style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+        <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
           <select id="postType">
             <option value="feed">⊞ Feed</option>
             <option value="reel">▶ Reel</option>
@@ -510,7 +646,7 @@
         <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
 
         <!-- Opciones extra para Historia (Texto, Caja de Preguntas, Música) -->
-        <div id="storyExtraBox" class="hidden" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div id="storyExtraBox" class="hidden admin-mobile-stack" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div style="grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <span style="font-size:11px; color:var(--gold-light); font-weight:600;">✨ Ideas rápidas para Historia:</span>
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyTextInput').value='¡Buenos días! ☀️ Arrancando el día con lo mejor para vos ✨'; document.getElementById('storyTextInput').dispatchEvent(new Event('input'));">☀️ Buenos días</button>
@@ -596,7 +732,7 @@
 
   <dialog id="settingsDialog" class="premium-dialog" style="max-width:640px;">
     <h2 class="font-serif" style="margin:0 0 12px;">⚙️ Redes Sociales &amp; Contrato del Cliente</h2>
-    <form id="socialAccountsForm" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
+    <form id="socialAccountsForm" class="admin-mobile-stack" style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-bottom:14px;">
       <input type="text" id="socIg" placeholder="Instagram @usuario" />
       <input type="text" id="socFb" placeholder="Facebook" />
       <input type="text" id="socTh" placeholder="Threads" />
@@ -613,7 +749,7 @@
     <form id="browserProfileForm" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
       <strong style="font-size:13px;">🌐 Perfil de Navegador asignado para los Bots</strong>
       <select id="bpSelect" style="font-size:12.5px;"><option value="">Cargando perfiles del PC...</option></select>
-      <div style="display:grid; grid-template-columns:1.4fr 0.8fr; gap:8px;">
+      <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1.4fr 0.8fr; gap:8px;">
         <input type="text" id="bpDirInput" placeholder="Ruta del perfil (User Data Dir)" style="font-size:12px;" />
         <input type="text" id="bpNameInput" placeholder="Subperfil (ej: Profile 1)" style="font-size:12px;" />
       </div>
@@ -626,7 +762,7 @@
       </div>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
-    <form id="billingForm" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+    <form id="billingForm" class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
       <input type="date" id="billStart" title="Inicio" />
       <input type="date" id="billDue" title="Vencimiento" />
       <input type="number" id="billAmount" placeholder="Monto USD" />
@@ -640,22 +776,24 @@
       <button type="submit" class="btn btn-primary btn-sm" style="grid-column:1/-1;">Guardar Facturación</button>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
-    <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:end;">
+    <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; align-items:end;">
       <div>
-        <label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">🔤 Tipografía del Panel</label>
+        <label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">🔤 Tipografía Global del Sitio</label>
         <select id="fontPresetSelect" style="width:100%; font-size:12px;">
           <option value="classic">Clásica Editorial (Playfair + Inter)</option>
           <option value="modern">Moderna (Montserrat + Inter)</option>
           <option value="minimal">Minimalista (Poppins + DM Sans)</option>
           <option value="warm">Cálida (Lora + Work Sans)</option>
           <option value="editorial">Lujo (Cormorant + Plus Jakarta)</option>
+          <option value="luxury">Alta Gama (Cinzel + Manrope)</option>
+          <option value="tech">Studio Tech (Space Grotesk + Inter)</option>
         </select>
       </div>
       <div>
         <label style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">⏱️ Diferencia entre Bots (min)</label>
         <input type="number" id="botStaggerInput" min="0" max="60" value="5" style="width:100%; font-size:12px;" />
       </div>
-      <button type="button" id="saveAgencyPrefsBtn" class="btn btn-outline btn-sm" style="grid-column:1/-1;">💾 Guardar Tipografía e Intervalo de Bots</button>
+      <button type="button" id="saveAgencyPrefsBtn" class="btn btn-outline btn-sm" style="grid-column:1/-1;">💾 Guardar Tipografía Global e Intervalo</button>
     </div>
     <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
   </dialog>
@@ -711,8 +849,8 @@
       <h2 class="font-serif" style="margin:0;">📱 Vista Previa Móvil &amp; Edición</h2>
       <button type="button" onclick="document.getElementById('pendingPreviewDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
     </div>
-    <div style="display:grid; grid-template-columns:288px 1fr; gap:16px; align-items:start;">
-      <div class="iphone-shell pro-glow" style="width:288px; margin:0 auto;">
+    <div class="admin-mobile-stack" style="display:grid; grid-template-columns:288px 1fr; gap:16px; align-items:start;">
+      <div class="iphone-shell pro-glow" style="width:min(288px,100%); margin:0 auto;">
         <div class="iphone-screen-ig" style="height:520px; min-height:520px; padding:0; display:flex; flex-direction:column; background:#000; color:#fff; overflow:hidden;">
           <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px 4px; font-size:10px; color:#e2e8f0;">
             <span>9:41</span>
@@ -751,6 +889,7 @@
         </div>
       </div>
       <div style="display:flex; flex-direction:column; gap:10px;">
+        <div id="prevRescheduleWarning" class="cal-audit-alert hidden"></div>
         <input type="hidden" id="prevPostId" />
         <div>
           <label style="font-size:11.5px; color:var(--text-muted);">Título / Tema</label>
@@ -797,16 +936,89 @@
     </div>
   </dialog>
 
-  <!-- MODAL FÁBRICA DE REELS -->
-  <dialog id="fabricaReelsDialog" class="premium-dialog" style="width:min(1120px,96vw); max-width:1120px; padding:14px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px; gap:8px; flex-wrap:wrap;">
-      <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Editor Studio</strong>
-      <div style="display:flex; gap:8px;">
-        <a href="https://fabrica-de-reels-jhonier.netlify.app/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Abrir en Pestaña Nueva</a>
+  <!-- MODAL CONFIGURACIÓN GLOBAL DEL SITIO -->
+  <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:560px; width:94vw;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+      <div>
+        <h2 class="font-serif" style="margin:0; font-size:1.35rem;">⚙️ Configuración Global del Sitio</h2>
+        <span style="font-size:12px; color:var(--text-muted);">Los cambios de tipografía se guardan en el servidor y aplican para todos los usuarios (Inicio, Clientes y Admin).</span>
+      </div>
+      <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+    </div>
+    <div style="display:flex; flex-direction:column; gap:12px;">
+      <div>
+        <label style="font-size:12px; color:var(--gold-light); font-weight:600; display:block; margin-bottom:5px;">🔤 Tipografía Global del Sitio</label>
+        <select id="globalFontPresetSelect" style="width:100%;">
+          <option value="classic">Clásica Editorial (Playfair Display + Inter)</option>
+          <option value="modern">Moderna (Montserrat + Inter)</option>
+          <option value="minimal">Minimalista (Poppins + DM Sans)</option>
+          <option value="warm">Cálida Editorial (Lora + Work Sans)</option>
+          <option value="editorial">Lujo Contemporáneo (Cormorant Garamond + Plus Jakarta Sans)</option>
+          <option value="luxury">Alta Gama (Cinzel + Manrope)</option>
+          <option value="tech">Studio Tech (Space Grotesk + Inter)</option>
+        </select>
+      </div>
+      <div id="globalFontPreview" style="padding:14px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(212,175,55,.22);">
+        <div class="font-serif" style="font-size:1.3rem; font-weight:700; color:var(--gold-light); margin-bottom:4px;">Karen Studio — Vista Previa Editorial</div>
+        <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45;">Así se verán los títulos, métricas mensuales, menús y portales de clientes en todo el sitio web.</div>
+      </div>
+      <div>
+        <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:5px;">⏱️ Diferencia entre publicaciones automáticas de Bots (minutos)</label>
+        <input type="number" id="globalBotStaggerInput" min="0" max="60" value="5" />
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:4px;">
+        <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
+        <button type="button" id="saveGlobalConfigBtn" class="btn btn-primary">💾 Guardar para Todo el Sitio</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- MODAL FÁBRICA DE REELS (2 VERSIONES + BOT AUTOMÁTICO POR PERFIL) -->
+  <dialog id="fabricaReelsDialog" closedby="any" class="premium-dialog" style="width:min(1180px,97vw); max-width:1180px; padding:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Studio &amp; Bot</strong>
+        <span id="reelsFactoryClientBadge" class="badge badge-gold" style="font-size:11px;">Sin perfil</span>
+        <span id="reelsProfileFolderPath" class="badge badge-outline" style="font-size:10.5px;">media/profiles/...</span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button type="button" id="reelsVersionLocalBtn" class="btn btn-primary btn-sm">🎬 Fábrica Propia (Integrada)</button>
+        <button type="button" id="reelsVersionExternalBtn" class="btn btn-outline btn-sm">🌐 Fábrica Externa (Original)</button>
+        <a id="reelsOpenExternalTabLink" href="/fabrica-de-reels/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Abrir Aparte</a>
         <button type="button" onclick="document.getElementById('fabricaReelsDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
       </div>
     </div>
-    <iframe src="https://fabrica-de-reels-jhonier.netlify.app/" title="Fábrica de Reels" style="width:100%; height:76vh; border:1px solid rgba(212,175,55,.25); border-radius:12px; background:#05060a;"></iframe>
+
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; margin-bottom:10px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1);">
+      <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+        <button type="button" id="loadClientVideosToFactoryBtn" class="btn btn-outline btn-sm">📥 Cargar Videos del Cliente al Editor</button>
+        <button type="button" id="exportFactoryToServerBtn" class="btn btn-outline btn-sm">💾 Exportar Editor → Carpeta del Perfil</button>
+        <button type="button" id="autoProduceReelsBtn" class="btn btn-gold btn-sm">🤖 Bot: Producir Reels Automáticos</button>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11.5px; color:var(--text-muted);">
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsDownloadLocalCheck" /> Descargar también a mi PC
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Dejar listo para publicar
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsAutoPublishCheck" /> Auto-publicar Bot
+        </label>
+      </div>
+    </div>
+
+    <div id="reelsFactoryStatus" style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Elegí un perfil y cargá sus videos en la Fábrica Integrada, o ejecutá el Bot Automático para generar Reels verticales 1080×1920 con guion IA listos en su carpeta.</div>
+
+    <iframe id="fabricaReelsFrame" src="about:blank" title="Fábrica de Reels" style="width:100%; height:64vh; border:1px solid rgba(212,175,55,.25); border-radius:12px; background:#05060a;"></iframe>
+
+    <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.08);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+        <strong style="font-size:12.5px; color:var(--gold-light);">📁 Reels producidos en la carpeta del perfil</strong>
+        <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
+      </div>
+      <div id="profileProducedReelsList" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; color:var(--text-muted);">Sin reels generados todavía para este perfil.</div>
+    </div>
   </dialog>
 
   <!-- MODAL DETALLE DE OBJETIVOS Y SOLICITUDES -->
@@ -833,6 +1045,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="/agency-assets/portal-shared.js"></script>
   <script>
     const $ = id => document.getElementById(id);
     const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'http://localhost:5680';
@@ -1079,18 +1292,59 @@
       $('floatingBridgeBtn').onclick = () => $('floatingBridgePopover').classList.toggle('hidden');
     }
 
-    function applyFontPreset(preset) {
+    function applyFontPreset(preset, persistLocal = false) {
+      if (window.KarenTheme?.applyFontPreset) {
+        window.KarenTheme.applyFontPreset(preset, { persistLocal });
+        return;
+      }
       const presets = {
         classic: { serif: "'Playfair Display', Georgia, serif", sans: "'Inter', system-ui, sans-serif" },
         modern: { serif: "'Montserrat', system-ui, sans-serif", sans: "'Inter', system-ui, sans-serif" },
         minimal: { serif: "'Poppins', system-ui, sans-serif", sans: "'DM Sans', system-ui, sans-serif" },
         warm: { serif: "'Lora', Georgia, serif", sans: "'Work Sans', system-ui, sans-serif" },
-        editorial: { serif: "'Cormorant Garamond', Georgia, serif", sans: "'Plus Jakarta Sans', system-ui, sans-serif" }
+        editorial: { serif: "'Cormorant Garamond', Georgia, serif", sans: "'Plus Jakarta Sans', system-ui, sans-serif" },
+        luxury: { serif: "'Cinzel', Georgia, serif", sans: "'Manrope', system-ui, sans-serif" },
+        tech: { serif: "'Space Grotesk', system-ui, sans-serif", sans: "'Inter', system-ui, sans-serif" }
       };
       const p = presets[preset] || presets.classic;
       document.documentElement.style.setProperty('--font-serif', p.serif);
       document.documentElement.style.setProperty('--font-sans', p.sans);
       document.body.style.fontFamily = p.sans;
+      if (persistLocal) localStorage.setItem('karen_font_preset', preset);
+    }
+
+    function openGlobalConfigModal() {
+      const s = overviewData.settings || {};
+      const activePreset = s.fontPreset || localStorage.getItem('karen_font_preset') || 'classic';
+      if ($('globalFontPresetSelect')) $('globalFontPresetSelect').value = activePreset;
+      if ($('globalBotStaggerInput')) $('globalBotStaggerInput').value = s.botStaggerMinutes ?? 5;
+      applyFontPreset(activePreset, false);
+      $('globalConfigDialog')?.showModal();
+    }
+    if ($('openGlobalConfigBtn')) $('openGlobalConfigBtn').onclick = openGlobalConfigModal;
+    if ($('globalFontPresetSelect')) {
+      $('globalFontPresetSelect').onchange = () => {
+        applyFontPreset($('globalFontPresetSelect').value, false);
+      };
+    }
+    if ($('saveGlobalConfigBtn')) {
+      $('saveGlobalConfigBtn').onclick = async () => {
+        const fontPreset = $('globalFontPresetSelect')?.value || 'classic';
+        const botStaggerMinutes = Number($('globalBotStaggerInput')?.value ?? 5);
+        applyFontPreset(fontPreset, true);
+        try {
+          const res = await apiAdmin('/api/agency/admin/settings', {
+            method: 'PUT',
+            body: JSON.stringify({ fontPreset, botStaggerMinutes })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo guardar');
+          overviewData.settings = res.settings || { fontPreset, botStaggerMinutes };
+          if ($('fontPresetSelect')) $('fontPresetSelect').value = fontPreset;
+          if ($('botStaggerInput')) $('botStaggerInput').value = overviewData.settings.botStaggerMinutes ?? botStaggerMinutes;
+          $('globalConfigDialog')?.close();
+          showToast(`✅ Tipografía global "${fontPreset}" guardada para todo el sitio`);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
     }
 
     function scheduleBotPoll() {
@@ -1121,9 +1375,12 @@
 
       if (overviewData.auroraAvailable) $('auroraBadge').classList.remove('hidden');
       const s = overviewData.settings || {};
-      if ($('fontPresetSelect') && s.fontPreset) $('fontPresetSelect').value = s.fontPreset;
+      const globalFont = s.fontPreset || localStorage.getItem('karen_font_preset') || 'classic';
+      if ($('fontPresetSelect')) $('fontPresetSelect').value = globalFont;
+      if ($('globalFontPresetSelect')) $('globalFontPresetSelect').value = globalFont;
       if ($('botStaggerInput') && s.botStaggerMinutes !== undefined) $('botStaggerInput').value = s.botStaggerMinutes;
-      applyFontPreset(localStorage.getItem('karen_font_preset') || s.fontPreset || 'classic');
+      if ($('globalBotStaggerInput') && s.botStaggerMinutes !== undefined) $('globalBotStaggerInput').value = s.botStaggerMinutes;
+      applyFontPreset(globalFont, Boolean(s.fontPreset));
       $('unreadBadge').textContent = overviewData.unreadCount || 0;
       $('adminNotesInput').value = overviewData.adminNotes || '';
 
@@ -1171,54 +1428,77 @@
 
     function renderWalletAndPortfolio() {
       const w = overviewData.walletSummary || {};
-      $('wCollected').textContent = `US$ ${Number(w.totalCollectedUSD || 0).toLocaleString('es-AR')}`;
-      $('wPending').textContent = `US$ ${Number(w.pendingCollectionUSD || 0).toLocaleString('es-AR')}`;
-      $('wMrr').textContent = `US$ ${Number(w.totalMRR || 0).toLocaleString('es-AR')}`;
+      const collected = Number(w.totalCollectedUSD || 0);
+      const pending = Number(w.pendingCollectionUSD || 0);
+      const mrr = Number(w.totalMRR || 0);
+      $('wCollected').textContent = `US$ ${collected.toLocaleString('es-AR')}`;
+      $('wPending').textContent = `US$ ${pending.toLocaleString('es-AR')}`;
+      $('wMrr').textContent = `US$ ${mrr.toLocaleString('es-AR')}`;
       $('wOverdue').textContent = w.overdueCount || 0;
 
+      const totalExpected = Math.max(collected + pending, mrr, 1);
+      const collPct = Math.min(100, Math.round((collected / totalExpected) * 100));
+      if ($('walletProgressLabel')) $('walletProgressLabel').textContent = `${collPct}%`;
+      if ($('walletProgressFill')) $('walletProgressFill').style.width = `${collPct}%`;
+
       const nextDue = (w.upcomingDueDates || [])[0];
-      $('walletNextDueLine').textContent = nextDue ? `Próximo vencimiento: ${nextDue.businessName} (${nextDue.dueDate})` : '';
+      $('walletNextDueLine').textContent = nextDue ? `Próximo vencimiento: ${nextDue.businessName} (${nextDue.dueDate})` : 'Sin vencimientos próximos';
       const rec = w.recentPayments || [];
       $('walletRecentPayments').innerHTML = rec.length
-        ? '<b>Últimos ingresos:</b> ' + rec.slice(0, 4).map(p => `${p.businessName} US$${p.amountUSD} (${p.method.toUpperCase()})`).join(' · ')
-        : 'Sin movimientos registrados recientemente.';
+        ? '<span style="color:var(--text-muted); font-weight:600;">Últimos ingresos:</span> ' + rec.slice(0, 4).map(p => `<span class="payment-chip">💚 <b>${p.businessName}</b> US$${p.amountUSD} · ${(p.method || 'PAGO').toUpperCase()}</span>`).join('')
+        : '<span style="color:var(--text-muted);">Sin movimientos registrados recientemente.</span>';
+
+      const allClients = overviewData.clients || [];
+      const connectedCount = allClients.filter(c => c.igConnected).length;
+      const totalUnreadDms = allClients.reduce((acc, c) => acc + (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length, 0);
+      const totalPendingWork = allClients.reduce((acc, c) => {
+        const u = (c.uploads || []).filter(x => (x.usageCount || 0) === 0 && x.status !== 'used').length;
+        const p = (c.posts || []).filter(x => x.status === 'pending_publish' || x.status === 'scheduled').length;
+        return acc + u + p;
+      }, 0);
+      if ($('ovActiveClients')) $('ovActiveClients').textContent = allClients.length;
+      if ($('ovConnectedIg')) $('ovConnectedIg').textContent = connectedCount;
+      if ($('ovUnreadDms')) $('ovUnreadDms').textContent = totalUnreadDms;
+      if ($('ovPendingWork')) $('ovPendingWork').textContent = totalPendingWork;
 
       const q = $('clientSearch').value.toLowerCase().trim();
-      const clients = (overviewData.clients || []).filter(c => !q || c.businessName.toLowerCase().includes(q) || (c.igHandle || '').toLowerCase().includes(q));
-      $('portfolioCardsGrid').innerHTML = clients.map(c => {
+      const clients = allClients.filter(c => !q || c.businessName.toLowerCase().includes(q) || (c.igHandle || '').toLowerCase().includes(q));
+      $('portfolioCardsGrid').innerHTML = clients.length ? clients.map(c => {
         const unreadDms = (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length;
         const pendingUploads = (c.uploads || []).filter(u => (u.usageCount || 0) === 0 && u.status !== 'used').length;
         const pendingPosts = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled').length;
         const b = c.billing || {};
-        const avatarHtml = c.profilePicUrl
-          ? `<img src="${c.profilePicUrl}" alt="" style="width:40px; height:40px; border-radius:50%; object-fit:cover; border:1px solid var(--border-gold); flex-shrink:0;" />`
-          : `<div style="width:40px; height:40px; border-radius:50%; background:rgba(245,185,66,.12); border:1px solid var(--border-gold); display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); flex-shrink:0;">${(c.businessName || 'C')[0].toUpperCase()}</div>`;
+        const avatarInner = c.profilePicUrl
+          ? `<img src="${c.profilePicUrl}" alt="" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
+          : `<div style="width:100%; height:100%; border-radius:50%; background:#090f24; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:15px;">${(c.businessName || 'C')[0].toUpperCase()}</div>`;
+        const avatarHtml = `<div class="client-avatar-ring ${c.igConnected ? 'is-connected' : ''}">${avatarInner}</div>`;
+        const isPaid = b.paymentStatus === 'paid';
         return `
-          <article class="client-overview-card" style="display:flex; flex-direction:column; gap:12px;">
+          <article class="client-overview-card">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              <div style="display:flex; align-items:center; gap:11px; min-width:0;">
                 ${avatarHtml}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px;">
-                    <strong style="font-size:1.02rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.businessName}</strong>
-                    <span title="${c.igConnected ? 'IG Conectada' : 'Sin sesión IG'}" style="font-size:10px;">${c.igConnected ? '🟢' : '🟡'}</span>
+                    <strong style="font-size:1.05rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.businessName}</strong>
+                    <span title="${c.igConnected ? 'IG Conectada' : 'Sin sesión IG'}" style="font-size:9.5px; padding:2px 6px; border-radius:999px; background:${c.igConnected ? 'rgba(16,185,129,.14)' : 'rgba(251,191,36,.12)'}; color:${c.igConnected ? '#6ee7b7' : '#fcd34d'}; font-weight:700;">${c.igConnected ? 'IG Activa' : 'En prep.'}</span>
                   </div>
                   <div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${c.igHandle} · ${c.niche || 'General'}</div>
                 </div>
               </div>
-              <span class="badge ${b.paymentStatus === 'paid' ? 'badge-success' : 'badge-pending'}" style="white-space:nowrap;">US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}</span>
+              <span class="badge ${isPaid ? 'badge-success' : 'badge-pending'}" style="white-space:nowrap;">${isPaid ? '✓ Al día' : `US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}`}</span>
             </div>
             <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:11.5px; text-align:center;">
-              <div style="padding:7px 4px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);"><b class="tabular">${(c.metrics?.followers || 0).toLocaleString('es-AR')}</b><div style="color:var(--text-muted); font-size:10.5px;">Seguidores</div></div>
-              <div style="padding:7px 4px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);"><b class="tabular" style="color:#fde68a;">${unreadDms}</b><div style="color:var(--text-muted); font-size:10.5px;">DMs x resp.</div></div>
-              <div style="padding:7px 4px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);"><b class="tabular">${pendingUploads + pendingPosts}</b><div style="color:var(--text-muted); font-size:10.5px;">Pendientes</div></div>
+              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px;">${(c.metrics?.followers || 0).toLocaleString('es-AR')}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Seguidores</div></div>
+              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px; color:${unreadDms > 0 ? '#fde68a' : 'inherit'};">${unreadDms}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">DMs x resp.</div></div>
+              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px; color:${(pendingUploads + pendingPosts) > 0 ? '#f9a8d4' : 'inherit'};">${pendingUploads + pendingPosts}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Pendientes</div></div>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted); padding-top:4px; border-top:1px solid var(--border-subtle);">
-              <span>Vence: ${b.dueDate || '—'}</span>
-              <button type="button" class="btn btn-primary btn-sm" onclick="enterClientSpace('${c.id}')">Trabajar Cuenta →</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted); padding-top:8px; border-top:1px solid rgba(255,255,255,.06);">
+              <span>Vence: <b style="color:var(--text-soft);">${b.dueDate || '—'}</b></span>
+              <button type="button" class="btn btn-primary btn-sm" onclick="enterClientSpace('${c.id}')">Abrir Espacio →</button>
             </div>
           </article>`;
-      }).join('');
+      }).join('') : '<div class="glass-card" style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted);">No hay cuentas que coincidan con tu búsqueda.</div>';
     }
 
     window.enterClientSpace = (id) => {
@@ -1328,15 +1608,16 @@
         const isApproval = p.status === 'pending_approval';
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
         return `
-        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
+        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.rescheduledByClient ? 'rgba(251,146,60,.65)' : p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
             <img src="${p.mediaUrl}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
             <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
-          ${p.isUrgent || isApproval ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
+          ${p.isUrgent || isApproval || p.rescheduledByClient ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
             ${isApproval ? '<span class="badge badge-pending">⏳ Por Aprobar</span>' : ''}
             ${p.isUrgent ? '<span class="badge badge-danger">⚡ URGENTE</span>' : ''}
+            ${p.rescheduledByClient ? '<span class="badge" style="background:rgba(251,146,60,.2); color:#fdba74; border:1px solid rgba(251,146,60,.45);">⚠️ Fecha modificada</span>' : ''}
           </div>` : ''}
           ${schedLabel ? `<div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>⏰ ${schedLabel}</span>${p.autoPublish ? '<span style="color:#6ee7b7;">AUTO</span>' : ''}</div>` : ''}
           <div style="display:flex; gap:4px;">
@@ -1759,10 +2040,72 @@
     };
 
     let calMonthOffset = 0;
+    function formatAuditShortDate(iso) {
+      if (!iso) return '—';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    }
+    window.resolveCalendarAudit = async (postId, auditId, action) => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/calendar-audit/resolve`, {
+          method: 'POST',
+          body: JSON.stringify({ postId, auditId, action })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo resolver');
+        showToast(action === 'restore' ? '↩️ Fecha planificada restaurada' : '✅ Cambio de fecha aprobado');
+        await loadOverview(true);
+        renderCalendarGrid();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
     function renderCalendarGrid() {
       const c = currentClient();
       const grid = $('calendarGrid');
       if (!c || !grid) return;
+
+      const auditBanner = $('adminCalendarAuditBanner');
+      if (auditBanner) {
+        const pendingAudits = (c.calendarAuditLog || []).filter(a => !a.seenByAdmin);
+        const flaggedPosts = (c.posts || []).filter(p => p.rescheduledByClient);
+        if (pendingAudits.length || flaggedPosts.length) {
+          const rows = pendingAudits.length
+            ? pendingAudits.slice(0, 6).map(a => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-top:1px solid rgba(251,146,60,.18);">
+                <div>
+                  <strong style="color:#fed7aa;">${escapeHtml(a.postTitle || 'Publicación')}</strong>
+                  <span style="opacity:.85;"> · Original: <b>${escapeHtml(formatAuditShortDate(a.originalDate || a.fromDate))}</b> → Cliente eligió: <b style="color:#fff;">${escapeHtml(formatAuditShortDate(a.toDate))}</b></span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(a.postId)}','${escapeHtml(a.id)}','restore')">↩️ Restaurar original</button>
+                  <button type="button" class="btn btn-primary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(a.postId)}','${escapeHtml(a.id)}','ack')">✓ Aprobar</button>
+                </div>
+              </div>`).join('')
+            : flaggedPosts.slice(0, 6).map(p => `
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-top:1px solid rgba(251,146,60,.18);">
+                <div>
+                  <strong style="color:#fed7aa;">${escapeHtml(p.title || p.type || 'Publicación')}</strong>
+                  <span> · Original: <b>${escapeHtml(formatAuditShortDate(p.originalScheduledAt))}</b> → Actual: <b>${escapeHtml(formatAuditShortDate(p.scheduledAt))}</b></span>
+                </div>
+                <div style="display:flex; gap:6px;">
+                  ${p.originalScheduledAt ? `<button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(p.id)}','','restore')">↩️ Restaurar original</button>` : ''}
+                  <button type="button" class="btn btn-primary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(p.id)}','','ack')">✓ Aprobar</button>
+                </div>
+              </div>`).join('');
+          auditBanner.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:4px;">
+              <strong>⚠️ El cliente modificó fechas de planificación (${Math.max(pendingAudits.length, flaggedPosts.length)})</strong>
+              <span style="font-size:11px; opacity:.85;">Registro de auditoría</span>
+            </div>
+            ${rows}`;
+          auditBanner.classList.remove('hidden');
+        } else {
+          auditBanner.classList.add('hidden');
+          auditBanner.innerHTML = '';
+        }
+      }
+
       const base = new Date();
       const todayStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       const viewDate = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1);
@@ -1782,9 +2125,13 @@
         const chips = dayPosts.map(p => {
           const isPub = p.status === 'published';
           const isSched = p.status === 'scheduled';
-          const chipCls = isPub ? 'is-published' : (isSched ? 'is-scheduled' : '');
+          const isCliMod = Boolean(p.rescheduledByClient);
+          const chipCls = `${isPub ? 'is-published' : (isSched ? 'is-scheduled' : '')} ${isCliMod ? 'is-client-rescheduled' : ''}`.trim();
           const label = (p.title || p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 20);
-          return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${(p.caption || '').replace(/"/g, '&quot;')}">${isPub ? '✓ ' : ''}${(p.type || 'feed').toUpperCase()} · ${label}</div>`;
+          const tip = isCliMod
+            ? `Modificada por el cliente (original: ${formatAuditShortDate(p.originalScheduledAt)})`
+            : (p.caption || '');
+          return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${escapeHtml(tip)}">${isCliMod ? '⚠️ ' : (isPub ? '✓ ' : '')}${(p.type || 'feed').toUpperCase()} · ${escapeHtml(label)}</div>`;
         }).join('');
         const isToday = dayStr === todayStr;
         cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''}" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}</div>`);
@@ -1918,9 +2265,226 @@
       }
     };
 
-    if ($('openFabricaReelsBtn') && $('fabricaReelsDialog')) {
-      $('openFabricaReelsBtn').onclick = () => $('fabricaReelsDialog').showModal();
+    const EXTERNAL_REELS_URL = 'https://fabrica-de-reels-jhonier.netlify.app/';
+    let reelsFactoryMode = 'local';
+    let lastReelsClientData = { videos: [], producedReels: [], diskReels: [], profileFolder: '' };
+
+    function renderProducedReelsList() {
+      const box = $('profileProducedReelsList');
+      if (!box) return;
+      const items = (lastReelsClientData.producedReels && lastReelsClientData.producedReels.length)
+        ? lastReelsClientData.producedReels
+        : (lastReelsClientData.diskReels || []);
+      if (!items.length) {
+        box.innerHTML = '<span style="color:var(--text-muted);">Sin reels generados todavía para este perfil. Cargá videos del cliente o ejecutá el Bot Automático.</span>';
+        return;
+      }
+      box.innerHTML = items.slice(0, 12).map(r => `
+        <div style="min-width:170px; max-width:185px; padding:7px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:5px;">
+          <video src="${escapeHtml(r.url)}" muted playsinline controls style="width:100%; height:130px; border-radius:7px; object-fit:cover; background:#000;"></video>
+          <strong style="font-size:11px; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.hook || r.filename || '')}">${escapeHtml(r.hook || r.filename || 'Reel generado')}</strong>
+          <div style="display:flex; gap:5px;">
+            <a href="${escapeHtml(r.url)}" download="${escapeHtml(r.filename || 'reel.mp4')}" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">⬇ Bajar</a>
+            ${r.postId ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;" onclick="document.getElementById('fabricaReelsDialog').close(); launchPostBot('${escapeHtml(r.postId)}');">🚀 Bot</button>` : ''}
+          </div>
+        </div>`).join('');
     }
+
+    async function refreshReelsProfileState() {
+      const c = currentClient();
+      if (!c) {
+        if ($('reelsFactoryClientBadge')) $('reelsFactoryClientBadge').textContent = 'Seleccioná un cliente';
+        if ($('reelsProfileFolderPath')) $('reelsProfileFolderPath').textContent = 'media/profiles/sin-perfil';
+        return;
+      }
+      if ($('reelsFactoryClientBadge')) $('reelsFactoryClientBadge').textContent = `${c.businessName} (@${c.igHandle || 'marca'})`;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/videos`);
+        if (res.success) {
+          lastReelsClientData = res;
+          if ($('reelsProfileFolderPath')) $('reelsProfileFolderPath').textContent = `📁 media/profiles/${res.profileSlug}/reels`;
+          if ($('reelsFactoryStatus')) {
+            const vCount = (res.videos || []).length;
+            const rCount = (res.producedReels || res.diskReels || []).length;
+            $('reelsFactoryStatus').textContent = `Perfil @${c.igHandle || res.profileSlug}: ${vCount} video(s) subidos por el cliente · ${rCount} reel(s) guardados en su carpeta.`;
+          }
+          renderProducedReelsList();
+        }
+      } catch (err) {
+        if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `No se pudo leer la carpeta del perfil: ${explainFetchError(err)}`;
+      }
+    }
+
+    function setReelsFactoryMode(mode) {
+      reelsFactoryMode = mode === 'external' ? 'external' : 'local';
+      const c = currentClient();
+      const handle = encodeURIComponent(c?.igHandle ? `@${c.igHandle}` : (c?.businessName || ''));
+      const localUrl = `${location.origin}/fabrica-de-reels/?embedded=1&handle=${handle}`;
+      const targetUrl = reelsFactoryMode === 'local' ? localUrl : EXTERNAL_REELS_URL;
+      if ($('reelsVersionLocalBtn')) $('reelsVersionLocalBtn').className = reelsFactoryMode === 'local' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+      if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').className = reelsFactoryMode === 'external' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
+      if ($('reelsOpenExternalTabLink')) $('reelsOpenExternalTabLink').href = targetUrl;
+      const frame = $('fabricaReelsFrame');
+      if (frame && frame.src !== targetUrl) frame.src = targetUrl;
+    }
+
+    async function saveProducedBlobToProfile(c, { blob, filename, idea }) {
+      const fdHeaders = {
+        Authorization: `Bearer ${getAdminToken()}`,
+        'Content-Type': blob.type || 'video/webm',
+        'X-Filename': encodeURIComponent(filename || `reel_${Date.now()}.webm`),
+        'X-Hook': encodeURIComponent(idea?.hook || ''),
+        'X-Reveal': encodeURIComponent(idea?.reveal || ''),
+        'X-Caption': encodeURIComponent(idea?.description || ''),
+        'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
+        'X-Auto-Publish': $('reelsAutoScheduleCheck')?.checked === false ? '0' : '1',
+        'X-Publish-Now': $('reelsAutoPublishCheck')?.checked ? '1' : '0'
+      };
+      const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
+        method: 'POST',
+        headers: fdHeaders,
+        body: blob
+      });
+      return r.json();
+    }
+
+    async function loadClientVideosIntoFactory() {
+      const c = currentClient();
+      if (!c) return showToast('Seleccioná primero un cliente.');
+      if (reelsFactoryMode !== 'local') setReelsFactoryMode('local');
+      await refreshReelsProfileState();
+      const videos = (lastReelsClientData.videos || []).map(v => ({
+        url: v.url.startsWith('http') ? v.url : `${location.origin}${v.url}`,
+        name: v.filename || `${v.id || 'video'}.mp4`,
+        uploadId: v.id
+      }));
+      if (!videos.length) {
+        return showToast('Este cliente no tiene videos subidos todavía. Subí videos en "Material del Cliente".');
+      }
+      const frame = $('fabricaReelsFrame');
+      const pushToEditor = () => {
+        const api = frame?.contentWindow?.ReelsFactory;
+        if (!api || typeof api.loadVideosFromUrls !== 'function') return false;
+        if (typeof api.setHandle === 'function') api.setHandle(`@${c.igHandle || c.businessName}`);
+        api.loadVideosFromUrls(videos).then(cnt => {
+          showToast(`📥 ${cnt || videos.length} video(s) cargados en la Fábrica de Reels`);
+        }).catch(err => showToast(err.message));
+        return true;
+      };
+      if (!pushToEditor()) {
+        showToast('Cargando editor local de Fábrica de Reels...');
+        frame?.addEventListener('load', () => { setTimeout(pushToEditor, 350); }, { once: true });
+      }
+    }
+
+    function openFabricaReelsModal(autoLoadVideos = false) {
+      setReelsFactoryMode(reelsFactoryMode);
+      $('fabricaReelsDialog')?.showModal();
+      refreshReelsProfileState();
+      if (autoLoadVideos) setTimeout(() => { loadClientVideosIntoFactory(); }, 250);
+    }
+
+    if ($('openFabricaReelsBtn') && $('fabricaReelsDialog')) {
+      $('openFabricaReelsBtn').onclick = () => openFabricaReelsModal(false);
+    }
+    if ($('clientQuickReelsBtn')) {
+      $('clientQuickReelsBtn').onclick = () => openFabricaReelsModal(true);
+    }
+    if ($('reelsVersionLocalBtn')) $('reelsVersionLocalBtn').onclick = () => setReelsFactoryMode('local');
+    if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').onclick = () => setReelsFactoryMode('external');
+    if ($('refreshProducedReelsBtn')) $('refreshProducedReelsBtn').onclick = refreshReelsProfileState;
+    if ($('loadClientVideosToFactoryBtn')) $('loadClientVideosToFactoryBtn').onclick = loadClientVideosIntoFactory;
+
+    if ($('exportFactoryToServerBtn')) {
+      $('exportFactoryToServerBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return showToast('Seleccioná un cliente.');
+        if (reelsFactoryMode !== 'local') {
+          return showToast('La exportación directa al servidor funciona con la "Fábrica Propia (Integrada)". Cambiá de pestaña arriba.');
+        }
+        const frame = $('fabricaReelsFrame');
+        const api = frame?.contentWindow?.ReelsFactory;
+        if (!api || typeof api.exportBatch !== 'function') {
+          return showToast('Esperá a que termine de cargar el editor integrado.');
+        }
+        try {
+          $('exportFactoryToServerBtn').disabled = true;
+          $('reelsFactoryStatus').textContent = '⏳ Renderizando reels en el editor y guardando en la carpeta del perfil...';
+          const exported = await api.exportBatch({ autoDownload: Boolean($('reelsDownloadLocalCheck')?.checked) });
+          let saved = 0;
+          for (const item of exported || []) {
+            if (item?.blob) {
+              const resp = await saveProducedBlobToProfile(c, item);
+              if (resp?.success) saved++;
+            }
+          }
+          showToast(`✅ ${saved} Reel(s) exportados a media/profiles/${c.igHandle || c.id}/reels`);
+          await refreshReelsProfileState();
+          await loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          $('exportFactoryToServerBtn').disabled = false;
+        }
+      };
+    }
+
+    if ($('autoProduceReelsBtn')) {
+      $('autoProduceReelsBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return showToast('Seleccioná un cliente.');
+        try {
+          $('autoProduceReelsBtn').disabled = true;
+          $('reelsFactoryStatus').textContent = '🤖 Bot produciendo Reels 1080×1920 con IA + ffmpeg en la carpeta del perfil...';
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/auto-produce`, {
+            method: 'POST',
+            body: JSON.stringify({
+              autoPublish: $('reelsAutoScheduleCheck')?.checked !== false,
+              publishNow: Boolean($('reelsAutoPublishCheck')?.checked),
+              maxCount: 4
+            })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudieron generar reels');
+          const producedItems = Array.isArray(res.produced) ? res.produced : (Array.isArray(res.results) ? res.results : []);
+          const count = res.count || res.producedCount || producedItems.length || 0;
+          $('reelsFactoryStatus').textContent = `✅ Bot completado: ${count} Reel(s) listos en ${res.profileFolder || 'la carpeta del perfil'}.`;
+          showToast(`🎬 Bot generó ${count} Reel(s) automáticos para @${c.igHandle}`);
+          if ($('reelsDownloadLocalCheck')?.checked && producedItems.length) {
+            for (const item of producedItems) {
+              if (item.url) {
+                const a = document.createElement('a');
+                a.href = item.url;
+                a.download = item.filename || 'reel.mp4';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+              }
+            }
+          }
+          await refreshReelsProfileState();
+          await loadOverview(true);
+        } catch (err) {
+          $('reelsFactoryStatus').textContent = `❌ ${explainFetchError(err)}`;
+          showToast(explainFetchError(err));
+        } finally {
+          $('autoProduceReelsBtn').disabled = false;
+        }
+      };
+    }
+
+    window.addEventListener('message', async (ev) => {
+      if (!ev.data || ev.data.type !== 'karen:reels-exported') return;
+      const c = currentClient();
+      if (!c || !ev.data.blob) return;
+      try {
+        const res = await saveProducedBlobToProfile(c, ev.data);
+        if (res.success) {
+          showToast(`🎬 Reel guardado en carpeta del perfil @${c.igHandle}`);
+          await refreshReelsProfileState();
+          await loadOverview(true);
+        }
+      } catch {}
+    });
 
     let prevSlides = [];
     let prevSlideIdx = 0;
@@ -1960,6 +2524,28 @@
       $('prevEditAutoPublish').checked = Boolean(post.autoPublish);
       $('prevTitleText').textContent = post.title || '';
       $('prevCaptionText').textContent = ` ${post.caption || ''}${post.cta ? `\n\n👉 ${post.cta}` : ''}`;
+
+      const warnBox = $('prevRescheduleWarning');
+      if (warnBox) {
+        if (post.rescheduledByClient || (post.rescheduleHistory && post.rescheduleHistory.length)) {
+          warnBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+              <div>
+                <strong>⚠️ El cliente movió esta publicación</strong>
+                <div style="font-size:11.5px; opacity:.9;">Original planificado: <b>${escapeHtml(formatAuditShortDate(post.originalScheduledAt))}</b> → Actual: <b>${escapeHtml(formatAuditShortDate(post.scheduledAt))}</b></div>
+              </div>
+              <div style="display:flex; gap:6px;">
+                ${post.originalScheduledAt ? `<button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(post.id)}','','restore').then(()=>document.getElementById('pendingPreviewDialog').close())">↩️ Restaurar</button>` : ''}
+                <button type="button" class="btn btn-primary btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(post.id)}','','ack').then(()=>document.getElementById('pendingPreviewDialog').close())">✓ Aprobar</button>
+              </div>
+            </div>`;
+          warnBox.classList.remove('hidden');
+        } else {
+          warnBox.classList.add('hidden');
+          warnBox.innerHTML = '';
+        }
+      }
+
       $('approvePendingPreviewBtn')?.classList.toggle('hidden', post.status !== 'pending_approval');
       $('pendingPreviewDialog').showModal();
     };
@@ -1976,14 +2562,18 @@
       $('saveAgencyPrefsBtn').onclick = async () => {
         const fontPreset = $('fontPresetSelect')?.value || 'classic';
         const botStaggerMinutes = Number($('botStaggerInput')?.value ?? 5);
-        localStorage.setItem('karen_font_preset', fontPreset);
-        applyFontPreset(fontPreset);
+        applyFontPreset(fontPreset, true);
         try {
           const res = await apiAdmin('/api/agency/admin/settings', {
             method: 'PUT',
             body: JSON.stringify({ fontPreset, botStaggerMinutes })
           });
-          if (res.success) showToast(`✅ Tipografía "${fontPreset}" e intervalo de ${res.settings.botStaggerMinutes} min guardados`);
+          if (res.success) {
+            overviewData.settings = res.settings || { fontPreset, botStaggerMinutes };
+            if ($('globalFontPresetSelect')) $('globalFontPresetSelect').value = fontPreset;
+            if ($('globalBotStaggerInput')) $('globalBotStaggerInput').value = botStaggerMinutes;
+            showToast(`✅ Tipografía global "${fontPreset}" e intervalo de ${res.settings.botStaggerMinutes} min guardados`);
+          }
         } catch (err) { showToast(explainFetchError(err)); }
       };
     }
@@ -2030,31 +2620,78 @@
       };
     }
 
-    $('kFollowersGainPill').onclick = () => {
+    function renderFollowersGrowthModal() {
       const c = currentClient();
       if (!c) return;
-      const now = Number(c.metrics?.followers || 0);
-      const start = Number(c.metrics?.followersStart || now || 0);
+      const curYm = new Date().toISOString().slice(0, 7);
+      const months = Array.isArray(c.monthlyStats) ? c.monthlyStats : [];
+      const curMonthEntry = months.find(m => m.month === curYm) || months[0] || null;
+      const now = Number(curMonthEntry?.followersEnd ?? c.metrics?.followers ?? 0);
+      const start = Number(curMonthEntry?.followersStart ?? c.metrics?.followersStart ?? now ?? 0);
       const gain = start > 0 ? (now - start) : 0;
-      const goal = Math.max(start + 100, Math.round(start * 1.15));
-      const pct = goal > start ? Math.min(100, Math.max(0, Math.round(((now - start) / (goal - start)) * 100))) : 0;
-      const hist = (c.statsHistory || []).slice(0, 14);
+      const goal = Number(curMonthEntry?.followersGoal || c.metrics?.monthlyFollowersGoal || Math.max(start + 100, Math.round(start * 1.15)));
+      const denom = Math.max(1, goal - start);
+      const pct = now > start ? Math.min(100, Math.max(0, Math.round(((now - start) / denom) * 100))) : 0;
+      const hist = (c.statsHistory || []).slice(0, 12);
+
       $('followersGrowthBody').innerHTML = `
         <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
-          <div class="kpi-mini"><span>Al iniciar</span><strong>${start.toLocaleString('es-AR')}</strong></div>
+          <div class="kpi-mini"><span>Inicio (${curMonthEntry?.month || curYm})</span><strong>${start.toLocaleString('es-AR')}</strong></div>
           <div class="kpi-mini"><span>Actuales</span><strong>${now.toLocaleString('es-AR')}</strong></div>
           <div class="kpi-mini"><span>Crecimiento</span><strong style="color:${gain >= 0 ? '#6ee7b7' : '#fda4af'};">${gain >= 0 ? '+' : ''}${gain.toLocaleString('es-AR')}</strong></div>
         </div>
         <div>
-          <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Progreso hacia meta inicial (+15%)</span><b>${pct}%</b></div>
+          <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Meta mensual (${goal.toLocaleString('es-AR')} seg.)</span><b>${pct}%</b></div>
           <div class="growth-bar-track"><div class="growth-bar-fill" style="width:${pct}%"></div></div>
         </div>
-        <div style="max-height:200px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
-          <strong style="font-size:12px; color:var(--gold-light);">Registro Diario</strong>
-          ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.03);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:12px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
+        <form id="adminMonthlyStatsForm" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:8px;">
+          <strong style="font-size:12px; color:var(--gold-light);">📅 Guardar / Editar Registro Mensual (visible para el cliente)</strong>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+            <input type="month" id="admMsMonth" value="${escapeHtml(curMonthEntry?.month || curYm)}" required />
+            <input type="number" id="admMsGoal" value="${goal}" placeholder="Meta seguidores mes" min="0" />
+            <input type="number" id="admMsStart" value="${start}" placeholder="Seguidores inicio mes" min="0" />
+            <input type="number" id="admMsEnd" value="${now}" placeholder="Seguidores actuales/cierre" min="0" />
+            <input type="number" id="admMsReach" value="${Number(curMonthEntry?.reachMonthly ?? c.metrics?.reachMonthly ?? 0)}" placeholder="Alcance mensual" min="0" />
+            <input type="number" step="0.1" id="admMsEng" value="${Number(curMonthEntry?.engagementRate ?? c.metrics?.engagementRate ?? 0)}" placeholder="Engagement %" min="0" />
+          </div>
+          <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Mes en Historial</button>
+        </form>
+        <div style="max-height:175px; overflow-y:auto; display:flex; flex-direction:column; gap:6px;">
+          <strong style="font-size:12px; color:var(--gold-light);">Historial Mensual Guardado</strong>
+          ${months.length ? months.map(m => {
+            const g = Number(m.followersGain ?? (Number(m.followersEnd || 0) - Number(m.followersStart || 0)));
+            return `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.04); gap:8px;"><span><b>${escapeHtml(m.label || m.month)}</b> (${Number(m.followersStart || 0).toLocaleString('es-AR')} → ${Number(m.followersEnd || 0).toLocaleString('es-AR')})</span><b style="color:${g >= 0 ? '#6ee7b7' : '#fda4af'};">${g >= 0 ? '+' : ''}${g.toLocaleString('es-AR')}</b></div>`;
+          }).join('') : '<div style="font-size:12px; color:var(--text-muted);">Guardá el mes actual arriba para iniciar el historial mensual.</div>'}
+          <strong style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Registro Diario Reciente</strong>
+          ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:11.5px; padding:5px 10px; border-radius:8px; background:rgba(255,255,255,.02);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
         </div>`;
+
+      const form = $('adminMonthlyStatsForm');
+      if (form) {
+        form.onsubmit = async (ev) => {
+          ev.preventDefault();
+          try {
+            const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/monthly-stats`, {
+              method: 'PUT',
+              body: JSON.stringify({
+                month: $('admMsMonth').value || curYm,
+                followersStart: Number($('admMsStart').value || 0),
+                followersEnd: Number($('admMsEnd').value || 0),
+                followersGoal: Number($('admMsGoal').value || 0),
+                reachMonthly: Number($('admMsReach').value || 0),
+                engagementRate: Number($('admMsEng').value || 0)
+              })
+            });
+            if (!res.success) throw new Error(res.error || 'No se pudo guardar');
+            showToast('✅ Estadística mensual guardada en el historial del cliente');
+            await loadOverview(true);
+            renderFollowersGrowthModal();
+          } catch (err) { showToast(explainFetchError(err)); }
+        };
+      }
       $('followersGrowthDialog').showModal();
-    };
+    }
+    $('kFollowersGainPill').onclick = renderFollowersGrowthModal;
 
     window.togglePostAdStatus = async function(postId, isAdActive) {
       const c = currentClient();
@@ -2905,6 +3542,8 @@
       const t = String(n.type || '').toLowerCase();
       if (t.includes('billing_overdue')) return { cat: 'billing', icon: '🔴', label: 'Cuenta Vencida', badgeClass: 'badge-danger' };
       if (t.includes('billing')) return { cat: 'billing', icon: '💳', label: 'Vencimiento', badgeClass: 'badge-pending' };
+      if (t.includes('rescheduled')) return { cat: 'requests', icon: '⚠️', label: 'Cambio de Fecha', badgeClass: 'badge-danger' };
+      if (t.includes('reels_produced')) return { cat: 'uploads', icon: '🎬', label: 'Reels Producidos', badgeClass: 'badge-gold' };
       if (t.includes('upload')) return { cat: 'uploads', icon: '📸', label: 'Material Nuevo', badgeClass: 'badge-gold' };
       if (t.includes('order') || t.includes('extra')) return { cat: 'orders', icon: '🛒', label: 'Pedido / Pago', badgeClass: 'badge-success' };
       if (t.includes('request') || t.includes('objective') || t.includes('quote')) return { cat: 'requests', icon: '✏️', label: 'Solicitud', badgeClass: 'badge-magenta' };

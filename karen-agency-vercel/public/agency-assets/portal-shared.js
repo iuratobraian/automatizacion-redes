@@ -1,0 +1,431 @@
+(() => {
+  'use strict';
+
+  const FONT_STORAGE_KEY = 'karen_site_font_preset';
+  const MUSIC_STORAGE_KEY = 'karen_ambient_player_state_v1';
+
+  const FONT_PRESETS = {
+    classic: {
+      label: 'Clásica Editorial (Playfair + Plus Jakarta)',
+      serif: "'Playfair Display', Georgia, serif",
+      sans: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      gfont: 'Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800'
+    },
+    modern: {
+      label: 'Moderna (Montserrat + Inter)',
+      serif: "'Montserrat', system-ui, sans-serif",
+      sans: "'Inter', system-ui, -apple-system, sans-serif",
+      gfont: 'Montserrat:wght@600;700;800&family=Inter:wght@400;500;600;700'
+    },
+    minimal: {
+      label: 'Minimalista (Poppins + DM Sans)',
+      serif: "'Poppins', system-ui, sans-serif",
+      sans: "'DM Sans', system-ui, -apple-system, sans-serif",
+      gfont: 'Poppins:wght@600;700;800&family=DM+Sans:wght@400;500;600;700'
+    },
+    warm: {
+      label: 'Cálida (Lora + Work Sans)',
+      serif: "'Lora', Georgia, serif",
+      sans: "'Work Sans', system-ui, -apple-system, sans-serif",
+      gfont: 'Lora:ital,wght@0,600;0,700;1,600&family=Work+Sans:wght@400;500;600;700'
+    },
+    editorial: {
+      label: 'Lujo Editorial (Cormorant + Plus Jakarta)',
+      serif: "'Cormorant Garamond', Georgia, serif",
+      sans: "'Plus Jakarta Sans', system-ui, -apple-system, sans-serif",
+      gfont: 'Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800'
+    },
+    luxury: {
+      label: 'Alta Gama (Cinzel + Manrope)',
+      serif: "'Cinzel', Georgia, serif",
+      sans: "'Manrope', system-ui, -apple-system, sans-serif",
+      gfont: 'Cinzel:wght@600;700&family=Manrope:wght@400;500;600;700;800'
+    },
+    tech: {
+      label: 'Studio Tech (Space Grotesk + Inter)',
+      serif: "'Space Grotesk', system-ui, sans-serif",
+      sans: "'Inter', system-ui, -apple-system, sans-serif",
+      gfont: 'Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600;700'
+    }
+  };
+
+  function ensureGoogleFontLoaded(gfont) {
+    if (!gfont || typeof document === 'undefined') return;
+    const href = `https://fonts.googleapis.com/css2?${gfont}&display=swap`;
+    let link = document.getElementById('karenDynamicFontLink');
+    if (!link) {
+      link = document.createElement('link');
+      link.id = 'karenDynamicFontLink';
+      link.rel = 'stylesheet';
+      document.head.appendChild(link);
+    }
+    if (link.href !== href) link.href = href;
+  }
+
+  function applyFontPreset(presetId, { persistLocal = false } = {}) {
+    const key = FONT_PRESETS[presetId] ? presetId : 'classic';
+    const p = FONT_PRESETS[key];
+    ensureGoogleFontLoaded(p.gfont);
+    document.documentElement.style.setProperty('--font-serif', p.serif);
+    document.documentElement.style.setProperty('--font-sans', p.sans);
+    document.documentElement.style.fontFamily = p.sans;
+    if (document.body) document.body.style.fontFamily = p.sans;
+    if (persistLocal) {
+      try { localStorage.setItem(FONT_STORAGE_KEY, key); } catch {}
+    }
+    return key;
+  }
+
+  async function syncThemeFromServer() {
+    try {
+      const cached = localStorage.getItem(FONT_STORAGE_KEY);
+      if (cached) applyFontPreset(cached);
+    } catch {}
+    try {
+      const res = await fetch('/api/agency/theme', { cache: 'no-store' }).then(r => r.json());
+      if (res?.success && res.fontPreset) {
+        applyFontPreset(res.fontPreset, { persistLocal: true });
+        return res.fontPreset;
+      }
+    } catch {}
+    return null;
+  }
+
+  window.KarenTheme = Object.freeze({
+    presets: FONT_PRESETS,
+    applyFontPreset,
+    syncThemeFromServer
+  });
+
+  // ── Persistent Global Ambient YouTube Player ───────────────────────────────
+  function readMusicState() {
+    try {
+      return JSON.parse(localStorage.getItem(MUSIC_STORAGE_KEY) || 'null') || {};
+    } catch {
+      return {};
+    }
+  }
+
+  function writeMusicState(patch) {
+    try {
+      const prev = readMusicState();
+      localStorage.setItem(MUSIC_STORAGE_KEY, JSON.stringify({ ...prev, ...patch, savedAt: Date.now() }));
+    } catch {}
+  }
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(Number(sec) || 0));
+    const m = Math.floor(s / 60);
+    const rem = s % 60;
+    return `${m}:${String(rem).padStart(2, '0')}`;
+  }
+
+  function ensurePlayerDom() {
+    let playerEl = document.getElementById('ambientPlayer');
+    if (!playerEl) {
+      playerEl = document.createElement('div');
+      playerEl.id = 'ambientPlayer';
+      playerEl.className = 'ambient-player hidden';
+      playerEl.setAttribute('role', 'region');
+      playerEl.setAttribute('aria-label', 'Música ambiental del portal');
+      playerEl.innerHTML = `
+        <button type="button" id="ambientToggleBtn" class="ambient-play-btn" aria-label="Reproducir o pausar música">▶</button>
+        <div class="ambient-meta">
+          <div style="display:flex; align-items:center; gap:6px;">
+            <span class="eq-bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+            <strong id="ambientTitle" class="ambient-title">Ambient Studio</strong>
+            <span id="ambientTime" class="ambient-time">0:00</span>
+          </div>
+        </div>
+        <input type="range" id="ambientVol" class="ambient-vol" min="5" max="100" value="40" aria-label="Volumen música" />
+        <button type="button" id="ambientCollapseBtn" class="ambient-collapse-btn" title="Minimizar / expandir reproductor" aria-label="Minimizar reproductor">−</button>
+      `;
+      document.body.appendChild(playerEl);
+    } else if (!playerEl.querySelector('#ambientCollapseBtn')) {
+      const colBtn = document.createElement('button');
+      colBtn.type = 'button';
+      colBtn.id = 'ambientCollapseBtn';
+      colBtn.className = 'ambient-collapse-btn';
+      colBtn.title = 'Minimizar / expandir reproductor';
+      colBtn.textContent = '−';
+      playerEl.appendChild(colBtn);
+    }
+
+    let host = document.getElementById('ytHiddenHost');
+    if (!host) {
+      host = document.createElement('div');
+      host.id = 'ytHiddenHost';
+      host.setAttribute('aria-hidden', 'true');
+      host.style.cssText = 'position:fixed;width:1px;height:1px;opacity:0;pointer-events:none;bottom:0;left:0;overflow:hidden;';
+      document.body.appendChild(host);
+    }
+    return playerEl;
+  }
+
+  let ytPlayer = null;
+  let musicCfg = null;
+  let isMusicPlaying = false;
+  let hasUnmuted = false;
+  let saveTimer = null;
+
+  function syncPlayerUI(playing, currentTime = null) {
+    const playerEl = document.getElementById('ambientPlayer');
+    const toggleBtn = document.getElementById('ambientToggleBtn');
+    const timeEl = document.getElementById('ambientTime');
+    if (toggleBtn) toggleBtn.textContent = playing ? '❚❚' : '▶';
+    if (playerEl) playerEl.classList.toggle('playing', Boolean(playing));
+    if (timeEl && currentTime !== null && Number.isFinite(currentTime)) {
+      timeEl.textContent = fmtTime(currentTime);
+    }
+  }
+
+  function snapshotPlaybackState() {
+    if (!musicCfg?.videoId) return;
+    let cur = readMusicState().currentTime || 0;
+    try {
+      if (ytPlayer && typeof ytPlayer.getCurrentTime === 'function') {
+        const t = ytPlayer.getCurrentTime();
+        if (Number.isFinite(t) && t >= 0) cur = t;
+      }
+    } catch {}
+    const volEl = document.getElementById('ambientVol');
+    writeMusicState({
+      videoId: musicCfg.videoId,
+      currentTime: cur,
+      isPlaying: isMusicPlaying,
+      volume: Number(volEl?.value || musicCfg.volume || 40)
+    });
+    if (isMusicPlaying) syncPlayerUI(true, cur);
+  }
+
+  async function initAmbientMusic() {
+    const playerEl = ensurePlayerDom();
+    const volEl = document.getElementById('ambientVol');
+    const toggleBtn = document.getElementById('ambientToggleBtn');
+    const collapseBtn = document.getElementById('ambientCollapseBtn');
+    const titleEl = document.getElementById('ambientTitle');
+
+    try {
+      const res = await fetch('/api/agency/music', { cache: 'no-store' }).then(r => r.json());
+      if (!res?.success || !res.music?.enabled || !res.music?.videoId) return;
+      musicCfg = res.music;
+    } catch {
+      return;
+    }
+
+    const saved = readMusicState();
+    const sameTrack = saved.videoId === musicCfg.videoId;
+    const savedVol = sameTrack && Number.isFinite(Number(saved.volume)) ? Number(saved.volume) : (Number(musicCfg.volume) || 40);
+    let resumeSec = sameTrack && Number.isFinite(Number(saved.currentTime)) ? Number(saved.currentTime) : 0;
+    if (sameTrack && saved.isPlaying && saved.savedAt) {
+      const delta = (Date.now() - Number(saved.savedAt)) / 1000;
+      if (delta > 0 && delta < 12) resumeSec += delta;
+    }
+    const wantPlay = sameTrack ? saved.isPlaying !== false : true;
+
+    if (titleEl) titleEl.textContent = musicCfg.title || 'Lounge Studio';
+    if (volEl) volEl.value = savedVol;
+    if (saved.minimized) {
+      playerEl.classList.add('is-minimized');
+      if (collapseBtn) collapseBtn.textContent = '♫';
+    }
+    syncPlayerUI(false, resumeSec);
+    playerEl.classList.remove('hidden');
+
+    if (collapseBtn) {
+      collapseBtn.onclick = (e) => {
+        e.stopPropagation();
+        const nextMin = !playerEl.classList.contains('is-minimized');
+        playerEl.classList.toggle('is-minimized', nextMin);
+        collapseBtn.textContent = nextMin ? '♫' : '−';
+        writeMusicState({ minimized: nextMin });
+      };
+    }
+
+    const unlockOnGesture = () => {
+      if (!ytPlayer || typeof ytPlayer.unMute !== 'function') return;
+      if (!wantPlay && !isMusicPlaying) return;
+      if (hasUnmuted) return;
+      hasUnmuted = true;
+      try {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(Number(volEl?.value || savedVol));
+        ytPlayer.playVideo();
+        isMusicPlaying = true;
+        syncPlayerUI(true, ytPlayer.getCurrentTime?.() || resumeSec);
+        snapshotPlaybackState();
+      } catch {}
+    };
+
+    ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(evt => {
+      window.addEventListener(evt, unlockOnGesture, { once: true, passive: true });
+    });
+
+    if (toggleBtn) {
+      toggleBtn.onclick = (e) => {
+        e.stopPropagation();
+        if (!ytPlayer || typeof ytPlayer.playVideo !== 'function') return;
+        if (isMusicPlaying) {
+          ytPlayer.pauseVideo();
+          isMusicPlaying = false;
+          syncPlayerUI(false, ytPlayer.getCurrentTime?.() || resumeSec);
+          snapshotPlaybackState();
+        } else {
+          hasUnmuted = true;
+          ytPlayer.unMute();
+          ytPlayer.setVolume(Number(volEl?.value || savedVol));
+          ytPlayer.playVideo();
+          isMusicPlaying = true;
+          syncPlayerUI(true, ytPlayer.getCurrentTime?.() || resumeSec);
+          snapshotPlaybackState();
+        }
+      };
+    }
+
+    if (volEl) {
+      volEl.oninput = (e) => {
+        const v = Number(e.target.value) || 40;
+        if (ytPlayer && typeof ytPlayer.setVolume === 'function') {
+          ytPlayer.unMute();
+          ytPlayer.setVolume(v);
+        }
+        writeMusicState({ volume: v });
+      };
+    }
+
+    const mountYt = () => {
+      const host = document.getElementById('ytHiddenHost');
+      if (!host || !window.YT || !window.YT.Player) return;
+      host.innerHTML = '';
+      const node = document.createElement('div');
+      node.id = 'ytAudioNode';
+      host.appendChild(node);
+
+      ytPlayer = new window.YT.Player('ytAudioNode', {
+        height: '113',
+        width: '200',
+        videoId: musicCfg.videoId,
+        playerVars: {
+          autoplay: wantPlay ? 1 : 0,
+          mute: 1,
+          playsinline: 1,
+          loop: 1,
+          playlist: musicCfg.videoId,
+          controls: 0,
+          start: Math.floor(resumeSec)
+        },
+        events: {
+          onReady: (ev) => {
+            if (resumeSec > 1 && typeof ev.target.seekTo === 'function') {
+              try { ev.target.seekTo(resumeSec, true); } catch {}
+            }
+            ev.target.setVolume(savedVol);
+            if (wantPlay) {
+              try {
+                ev.target.unMute();
+                ev.target.playVideo();
+                setTimeout(() => {
+                  try {
+                    const st = ev.target.getPlayerState?.();
+                    if (st === 1) {
+                      hasUnmuted = true;
+                      isMusicPlaying = true;
+                      syncPlayerUI(true, ev.target.getCurrentTime?.() || resumeSec);
+                    } else {
+                      ev.target.mute();
+                      ev.target.playVideo();
+                      isMusicPlaying = true;
+                      syncPlayerUI(true, resumeSec);
+                    }
+                  } catch {}
+                }, 450);
+              } catch {
+                ev.target.mute();
+                ev.target.playVideo();
+                isMusicPlaying = true;
+                syncPlayerUI(true, resumeSec);
+              }
+            } else {
+              isMusicPlaying = false;
+              syncPlayerUI(false, resumeSec);
+            }
+          },
+          onStateChange: (ev) => {
+            if (window.YT?.PlayerState) {
+              if (ev.data === window.YT.PlayerState.PLAYING) {
+                isMusicPlaying = true;
+                syncPlayerUI(true, ytPlayer.getCurrentTime?.() || null);
+              } else if (ev.data === window.YT.PlayerState.PAUSED) {
+                isMusicPlaying = false;
+                syncPlayerUI(false, ytPlayer.getCurrentTime?.() || null);
+                snapshotPlaybackState();
+              } else if (ev.data === window.YT.PlayerState.ENDED) {
+                try {
+                  ev.target.seekTo(0, true);
+                  ev.target.playVideo();
+                } catch {}
+              }
+            }
+          }
+        }
+      });
+    };
+
+    const prevReady = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => {
+      if (typeof prevReady === 'function') { try { prevReady(); } catch {} }
+      mountYt();
+    };
+
+    if (window.YT && window.YT.Player) {
+      mountYt();
+    } else if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+      const tag = document.createElement('script');
+      tag.src = 'https://www.youtube.com/iframe_api';
+      document.head.appendChild(tag);
+    }
+
+    if (saveTimer) clearInterval(saveTimer);
+    saveTimer = setInterval(() => {
+      if (isMusicPlaying) snapshotPlaybackState();
+    }, 1000);
+
+    window.addEventListener('pagehide', snapshotPlaybackState);
+    window.addEventListener('beforeunload', snapshotPlaybackState);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') snapshotPlaybackState();
+    });
+  }
+
+  window.KarenMusicPlayer = Object.freeze({
+    init: initAmbientMusic,
+    snapshot: snapshotPlaybackState
+  });
+
+  // ── Tactile Button Ripple & Pointer Micro-Interactions ─────────────────────
+  function bindInteractiveButtonEffects() {
+    document.addEventListener('pointerdown', (e) => {
+      const btn = e.target?.closest?.('.btn, .up-choice-btn');
+      if (!btn || btn.disabled) return;
+      const rect = btn.getBoundingClientRect();
+      btn.style.setProperty('--rx', `${e.clientX - rect.left}px`);
+      btn.style.setProperty('--ry', `${e.clientY - rect.top}px`);
+      btn.classList.remove('is-rippling');
+      void btn.offsetWidth;
+      btn.classList.add('is-rippling');
+      setTimeout(() => btn.classList.remove('is-rippling'), 550);
+    }, { passive: true });
+  }
+
+  // Boot immediately
+  syncThemeFromServer();
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      initAmbientMusic();
+      bindInteractiveButtonEffects();
+    });
+  } else {
+    initAmbientMusic();
+    bindInteractiveButtonEffects();
+  }
+})();
