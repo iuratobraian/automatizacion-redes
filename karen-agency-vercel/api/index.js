@@ -2331,11 +2331,72 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
   }
 });
 
+async function generateClientReelsIdeasVercel(client, count = 4) {
+  const niche = String(client?.niche || client?.businessName || 'marca digital').trim();
+  const handle = String(client?.igHandle || client?.businessName || 'marca').replace(/^@+/, '').trim();
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+  if (key) {
+    try {
+      const prompt = `Eres un estratega de Reels virales en español para @${handle} (rubro: ${niche}). Genera exactamente ${count} ideas en JSON puro: {"ideas":[{"hook":"...","reveal":"...","description":"...","hashtags":"#tag1 #tag2 #tag3"}]}. Hook máximo 9 palabras con alto impacto, reveal máximo 20 palabras.`;
+      const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.9, responseMimeType: 'application/json' }
+        })
+      });
+      const data = await r.json();
+      const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+      const parsed = JSON.parse(rawText);
+      if (Array.isArray(parsed?.ideas) && parsed.ideas.length) {
+        return parsed.ideas.slice(0, count);
+      }
+    } catch {}
+  }
+  const brand = client?.businessName || `@${handle}`;
+  const defaults = [
+    { hook: `Lo que casi nadie te cuenta sobre ${niche}`, reveal: `Así trabajamos en ${brand} para lograr resultados reales desde el primer día.`, description: `Descubrí cómo potenciamos tu experiencia en ${brand}.`, hashtags: `#${handle.replace(/[^a-z0-9]/gi, '') || 'reels'} #viral #tendencia` },
+    { hook: `3 detalles clave antes de elegir ${niche}`, reveal: `Guardá este reel y compará la diferencia con ${brand}.`, description: `Consejo rápido de ${brand} para tomar la mejor decisión.`, hashtags: `#tips #${handle.replace(/[^a-z0-9]/gi, '') || 'marca'} #reels` },
+    { hook: `El error #1 que vemos todos los días`, reveal: `Evitalo fácil aplicando este método de ${brand}.`, description: `Escribinos por DM para asesoramiento personalizado en ${brand}.`, hashtags: `#estrategia #resultados #reelsviral` },
+    { hook: `Así se ve un proceso real en ${brand}`, reveal: `Calidad, detalle y enfoque en cada entrega para nuestros clientes.`, description: `Detrás de escena en ${brand}.`, hashtags: `#detrasdeescena #calidad #reels` }
+  ];
+  return Array.from({ length: count }, (_, idx) => defaults[idx % defaults.length]);
+}
+
 app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req, res) => {
-  res.status(501).json({
-    success: false,
-    error: 'El renderizado automático con ffmpeg en servidor requiere el Puente PC Local conectado. Usá "Cargar Videos del Cliente al Editor" + "Exportar Editor → Carpeta del Perfil" en el navegador, o conectá el Puente PC Local.'
-  });
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const slug = getClientProfileSlugVercel(client);
+    const videos = (client.uploads || []).filter(u =>
+      u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+    );
+    if (!videos.length) {
+      return res.json({
+        success: false,
+        needsVideos: true,
+        error: 'Este cliente no tiene videos subidos todavía. Subí al menos 1 video para producir Reels.'
+      });
+    }
+
+    const maxCount = Math.max(1, Math.min(8, Math.trunc(Number(req.body?.maxCount) || 4)));
+    const count = Math.min(maxCount, Math.max(1, videos.length));
+    const ideas = await generateClientReelsIdeasVercel(client, count);
+
+    res.json({
+      success: true,
+      mode: 'client-render',
+      profileFolder: `cloud/profiles/${slug}/reels`,
+      profileSlug: slug,
+      videos,
+      ideas
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 // Local dev fallback

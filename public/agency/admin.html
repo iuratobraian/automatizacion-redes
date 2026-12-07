@@ -724,6 +724,8 @@
 
     <div class="fabrica-reels-actions">
       <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+        <input type="file" id="reelsFactoryUploadInput" accept="video/*" multiple class="hidden" />
+        <button type="button" id="uploadVideosToFactoryBtn" class="btn btn-outline btn-sm" title="Subir videos desde tu dispositivo al perfil del cliente">📤 Subir Videos</button>
         <button type="button" id="loadClientVideosToFactoryBtn" class="btn btn-outline btn-sm">📥 Cargar Videos del Cliente</button>
         <button type="button" id="exportFactoryToServerBtn" class="btn btn-outline btn-sm">💾 Exportar → Carpeta</button>
         <button type="button" id="autoProduceReelsBtn" class="btn btn-gold btn-sm">🤖 Bot: Producir Reels</button>
@@ -2648,6 +2650,69 @@
       return r.json();
     }
 
+    async function waitForReelsFactoryApi(timeoutMs = 15000) {
+      if (reelsFactoryMode !== 'local') setReelsFactoryMode('local');
+      const frame = $('fabricaReelsFrame');
+      const started = Date.now();
+      while (Date.now() - started < timeoutMs) {
+        const api = frame?.contentWindow?.ReelsFactory;
+        if (api && typeof api.loadVideosFromUrls === 'function' && typeof api.exportBatch === 'function') {
+          return api;
+        }
+        await new Promise(r => setTimeout(r, 200));
+      }
+      throw new Error('El editor de Fábrica de Reels tardó demasiado en cargar. Probá recargar.');
+    }
+
+    async function uploadVideosForReelsClient(files) {
+      const c = currentClient();
+      if (!c) return showToast('Seleccioná primero un cliente.');
+      const videoFiles = [...(files || [])].filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(f.name));
+      if (!videoFiles.length) return showToast('Seleccioná al menos un archivo de video válido.');
+      const btn = $('uploadVideosToFactoryBtn');
+      if (btn) {
+        btn.disabled = true;
+        btn.textContent = `⏳ Subiendo (${videoFiles.length})...`;
+      }
+      if ($('reelsFactoryStatus')) {
+        $('reelsFactoryStatus').textContent = `📤 Subiendo ${videoFiles.length} video(s) al perfil @${c.igHandle || c.businessName}...`;
+      }
+      try {
+        for (const file of videoFiles) {
+          const base64Data = await new Promise((res, rej) => {
+            const r = new FileReader();
+            r.onload = () => res(r.result);
+            r.onerror = rej;
+            r.readAsDataURL(file);
+          });
+          const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: file.name,
+              base64Data,
+              type: 'video',
+              targetFormat: 'reel'
+            })
+          });
+          if (resp && resp.success === false) throw new Error(resp.error || 'Error subiendo video');
+        }
+        if (typeof pushBridgeToCloud === 'function') await pushBridgeToCloud();
+        showToast(`📤 ${videoFiles.length} video(s) subidos al perfil @${c.igHandle || c.businessName}`);
+        await refreshReelsProfileState();
+        await loadOverview(true);
+        await loadClientVideosIntoFactory();
+      } catch (err) {
+        const msg = explainFetchError(err);
+        if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `❌ ${msg}`;
+        showToast(msg);
+      } finally {
+        if (btn) {
+          btn.disabled = false;
+          btn.textContent = '📤 Subir Videos';
+        }
+      }
+    }
+
     async function loadClientVideosIntoFactory() {
       const c = currentClient();
       if (!c) return showToast('Seleccioná primero un cliente.');
@@ -2659,21 +2724,20 @@
         uploadId: v.id
       }));
       if (!videos.length) {
-        return showToast('Este cliente no tiene videos subidos todavía. Subí videos en "Material del Cliente".');
+        if ($('reelsFactoryStatus')) {
+          $('reelsFactoryStatus').textContent = `⚠️ @${c.igHandle || c.businessName} tiene 0 video(s) subidos. Seleccioná videos ahora para subirlos a su perfil.`;
+        }
+        showToast('Este cliente no tiene videos subidos todavía. Elegí los videos para subirlos ahora.');
+        $('reelsFactoryUploadInput')?.click();
+        return;
       }
-      const frame = $('fabricaReelsFrame');
-      const pushToEditor = () => {
-        const api = frame?.contentWindow?.ReelsFactory;
-        if (!api || typeof api.loadVideosFromUrls !== 'function') return false;
+      try {
+        const api = await waitForReelsFactoryApi();
         if (typeof api.setHandle === 'function') api.setHandle(`@${c.igHandle || c.businessName}`);
-        api.loadVideosFromUrls(videos).then(cnt => {
-          showToast(`📥 ${cnt || videos.length} video(s) cargados en la Fábrica de Reels`);
-        }).catch(err => showToast(err.message));
-        return true;
-      };
-      if (!pushToEditor()) {
-        showToast('Cargando editor local de Fábrica de Reels...');
-        frame?.addEventListener('load', () => { setTimeout(pushToEditor, 350); }, { once: true });
+        const cnt = await api.loadVideosFromUrls(videos);
+        showToast(`📥 ${cnt || videos.length} video(s) cargados en la Fábrica de Reels`);
+      } catch (err) {
+        showToast(explainFetchError(err));
       }
     }
 
@@ -2717,6 +2781,19 @@
     if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').onclick = () => setReelsFactoryMode('external');
     if ($('refreshProducedReelsBtn')) $('refreshProducedReelsBtn').onclick = refreshReelsProfileState;
     if ($('loadClientVideosToFactoryBtn')) $('loadClientVideosToFactoryBtn').onclick = loadClientVideosIntoFactory;
+    if ($('uploadVideosToFactoryBtn')) {
+      $('uploadVideosToFactoryBtn').onclick = () => {
+        if (!currentClient()) return showToast('Seleccioná primero un cliente.');
+        $('reelsFactoryUploadInput')?.click();
+      };
+    }
+    if ($('reelsFactoryUploadInput')) {
+      $('reelsFactoryUploadInput').onchange = async (e) => {
+        const files = [...(e.target.files || [])];
+        e.target.value = '';
+        if (files.length) await uploadVideosForReelsClient(files);
+      };
+    }
 
     if ($('exportFactoryToServerBtn')) {
       $('exportFactoryToServerBtn').onclick = async () => {
@@ -2758,7 +2835,7 @@
         if (!c) return showToast('Seleccioná un cliente.');
         try {
           $('autoProduceReelsBtn').disabled = true;
-          $('reelsFactoryStatus').textContent = '🤖 Bot produciendo Reels 1080×1920 con IA + ffmpeg en la carpeta del perfil...';
+          $('reelsFactoryStatus').textContent = '🤖 Bot preparando ideas y videos del cliente...';
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/auto-produce`, {
             method: 'POST',
             body: JSON.stringify({
@@ -2767,7 +2844,59 @@
               maxCount: 4
             })
           });
+          if (res?.needsVideos) {
+            $('reelsFactoryStatus').textContent = `⚠️ ${res.error}`;
+            showToast('Este cliente no tiene videos subidos todavía. Elegí los videos para subirlos ahora.');
+            $('reelsFactoryUploadInput')?.click();
+            return;
+          }
           if (!res.success) throw new Error(res.error || 'No se pudieron generar reels');
+
+          if (res.mode === 'client-render') {
+            const videos = (res.videos || []).map(v => ({
+              url: v.url.startsWith('http') ? v.url : `${location.origin}${v.url}`,
+              name: v.filename || `${v.id || 'video'}.mp4`,
+              uploadId: v.id
+            }));
+            if (!videos.length) {
+              $('reelsFactoryUploadInput')?.click();
+              throw new Error('Subí al menos 1 video del cliente para producir Reels.');
+            }
+            $('reelsFactoryStatus').textContent = '🎬 Cargando videos e ideas IA en la Fábrica Propia...';
+            const api = await waitForReelsFactoryApi();
+            if (typeof api.setHandle === 'function') api.setHandle(`@${c.igHandle || c.businessName}`);
+            await api.loadVideosFromUrls(videos, { replace: true });
+            if (Array.isArray(res.ideas) && res.ideas.length && typeof api.loadRows === 'function') {
+              const rows = res.ideas.map((idea, idx) => ({
+                id: `bot-${Date.now()}-${idx + 1}`,
+                badge: `BOT ${String(idx + 1).padStart(2, '0')}`,
+                hook: idea.hook || '',
+                reveal: idea.reveal || '',
+                description: idea.description || '',
+                hashtags: idea.hashtags || '#reels',
+                cfg: { video: String(idx % videos.length) }
+              }));
+              api.loadRows(rows);
+            }
+            $('reelsFactoryStatus').textContent = '⏳ Renderizando Reels 1080×1920 y guardando en el servidor...';
+            const exported = await api.exportBatch({
+              autoDownload: Boolean($('reelsDownloadLocalCheck')?.checked),
+              maxCount: 4
+            });
+            let saved = 0;
+            for (const item of exported || []) {
+              if (item?.blob) {
+                const saveResp = await saveProducedBlobToProfile(c, item);
+                if (saveResp?.success) saved++;
+              }
+            }
+            $('reelsFactoryStatus').textContent = `✅ Bot completado: ${saved} Reel(s) guardados en ${res.profileFolder || 'el perfil del cliente'}.`;
+            showToast(`🎬 Bot produjo y guardó ${saved} Reel(s) para @${c.igHandle || c.businessName}`);
+            await refreshReelsProfileState();
+            await loadOverview(true);
+            return;
+          }
+
           const producedItems = Array.isArray(res.produced) ? res.produced : (Array.isArray(res.results) ? res.results : []);
           const count = res.count || res.producedCount || producedItems.length || 0;
           $('reelsFactoryStatus').textContent = `✅ Bot completado: ${count} Reel(s) listos en ${res.profileFolder || 'la carpeta del perfil'}.`;

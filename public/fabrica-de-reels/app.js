@@ -1574,20 +1574,17 @@
       status('Deteniendo después del reel actual…');
     };
 
-    $('export').onclick = async () => {
+    async function exportRange({ from, to, autoDownload = true } = {}) {
       if (!state.rows.length) {
-        status('Sube videos o importa frases antes de exportar.');
-        return;
+        throw new Error('Sube videos o importa frases antes de exportar.');
       }
       if (!canvas.captureStream || !window.MediaRecorder) {
-        status('Este navegador no soporta grabación WebM. Usa Chrome o Edge de escritorio.');
-        return;
+        throw new Error('Este navegador no soporta grabación WebM. Usa Chrome o Edge de escritorio.');
       }
-      const from = clamp(Number($('from').value) || 1, 1, state.rows.length) - 1;
-      const to = clamp(Number($('to').value) || state.rows.length, 1, state.rows.length) - 1;
-      if (to < from) {
-        status('El reel final debe ser igual o mayor al inicial.');
-        return;
+      const startIdx = clamp(Number(from) || 0, 0, state.rows.length - 1);
+      const endIdx = clamp(Number(to ?? (state.rows.length - 1)), 0, state.rows.length - 1);
+      if (endIdx < startIdx) {
+        throw new Error('El reel final debe ser igual o mayor al inicial.');
       }
 
       state.exporting = true;
@@ -1601,19 +1598,20 @@
       const blobs = [];
 
       try {
-        for (let i = from; i <= to && !state.stop; i++) {
+        for (let i = startIdx; i <= endIdx && !state.stop; i++) {
           state.current = i;
           setCounter();
           renderList();
           syncControls();
-          status(`Grabando reel ${i + 1} de ${to + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
+          status(`Grabando reel ${i + 1} de ${endIdx + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
 
           const blob = await recordOne(i, quality);
           const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
-          blobs.push({ blob, filename, index: i });
-          download(blob, filename);
+          const idea = state.rows[i] || {};
+          blobs.push({ blob, filename, index: i, idea });
+          if (autoDownload) download(blob, filename);
 
-          const pct = Math.round(((i - from + 1) / (to - from + 1)) * 100);
+          const pct = Math.round(((i - startIdx + 1) / (endIdx - startIdx + 1)) * 100);
           $('progress').value = pct;
           await new Promise(resolve => setTimeout(resolve, 350));
         }
@@ -1627,12 +1625,12 @@
             size: x.blob.size
           }))
         };
-        download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-manifest.json');
+        if (autoDownload) {
+          download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-manifest.json');
+        }
         emit('reels:exported', { project: manifest, files: blobs });
-        status(`Exportados ${blobs.length} video(s) WebM y reels-manifest.json.`);
-        toast(`¡${blobs.length} reel(s) exportados!`);
-      } catch (err) {
-        status('Error al exportar: ' + err.message);
+        status(`Exportados ${blobs.length} video(s) WebM.`);
+        return blobs;
       } finally {
         state.exporting = false;
         $('export').disabled = false;
@@ -1641,6 +1639,18 @@
         canvas.width = 1080;
         canvas.height = 1920;
         drawCurrent(0);
+      }
+    }
+
+    $('export').onclick = async () => {
+      try {
+        const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
+        const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
+        const blobs = await exportRange({ from, to, autoDownload: true });
+        toast(`¡${blobs.length} reel(s) exportados!`);
+      } catch (err) {
+        status('Error al exportar: ' + err.message);
+        toast(err.message);
       }
     };
 
@@ -1655,6 +1665,7 @@
         dialog.close();
       }
     });
+    state._exportRange = exportRange;
   }
 
   /* Boot */
@@ -1675,6 +1686,42 @@
   window.ReelsFactory = Object.freeze({
     loadRows,
     getProject: project,
+    setHandle(nextHandle) {
+      state.handle = String(nextHandle || '').trim();
+      if ($('handle')) $('handle').value = state.handle;
+      if ($('profileAvatar')) {
+        $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
+      }
+      drawCurrent(state.scrubT);
+      changed();
+    },
+    async loadVideosFromUrls(items = [], { replace = false } = {}) {
+      const list = Array.isArray(items) ? items.filter(x => x && x.url) : [];
+      if (!list.length) return 0;
+      if (replace) {
+        state.videos.forEach(v => { try { URL.revokeObjectURL(v.url); } catch {} });
+        state.videos = [];
+        state.rows = [];
+      }
+      const files = [];
+      for (let i = 0; i < list.length; i++) {
+        const item = list[i];
+        const res = await fetch(item.url);
+        if (!res.ok) throw new Error(`No se pudo descargar el video ${item.name || i + 1}`);
+        const blob = await res.blob();
+        const filename = item.name || `video-${i + 1}.mp4`;
+        const mime = blob.type && blob.type.startsWith('video/') ? blob.type : 'video/mp4';
+        files.push(new File([blob], filename, { type: mime }));
+      }
+      await handleVideoFiles(files);
+      return files.length;
+    },
+    async exportBatch({ autoDownload = false, maxCount = 0 } = {}) {
+      if (!state.rows.length) throw new Error('No hay reels en la lista para exportar.');
+      if (typeof state._exportRange !== 'function') throw new Error('Editor aún inicializando.');
+      const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
+      return state._exportRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
+    },
     setGlobalConfig(config) {
       state.base = { ...state.base, ...config };
       state.rows.forEach(r => { r.cfg = {}; });
