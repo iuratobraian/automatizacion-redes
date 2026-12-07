@@ -43,8 +43,24 @@
             <span>VISTA PREVIA</span>
             <span class="live"><i aria-hidden="true"></i> <span id="phaseLabel">EN VIVO</span></span>
           </div>
-          <div class="canvas-wrap">
+          <div class="canvas-wrap" id="canvasWrap">
             <canvas id="canvas" width="1080" height="1920" aria-label="Vista previa vertical del reel"></canvas>
+            <div id="inlineTextBox" class="inline-text-box" hidden>
+              <textarea id="inlineTextInput" rows="2" aria-label="Editar texto directamente"></textarea>
+              <div class="inline-text-actions">
+                <button id="inlineTextDone" type="button" class="mini-btn accent-mini">✓ Listo</button>
+              </div>
+            </div>
+          </div>
+          <div id="previewSelectionBar" class="selection-bar" hidden>
+            <span id="selectedElemLabel" class="sel-pill">Gancho</span>
+            <div class="sel-actions">
+              <button id="selScaleDown" type="button" class="mini-btn" title="Reducir tamaño">A−</button>
+              <button id="selScaleUp" type="button" class="mini-btn" title="Aumentar tamaño">A+</button>
+              <button id="selCenter" type="button" class="mini-btn" title="Centrar elemento">⌖</button>
+              <button id="selReset" type="button" class="mini-btn" title="Restablecer posición y tamaño">↺</button>
+              <button id="selClose" type="button" class="mini-btn" title="Deseleccionar">✕</button>
+            </div>
           </div>
           <div class="scrubber-row">
             <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Línea de tiempo del reel">
@@ -63,6 +79,21 @@
               <input id="safeZoneToggle" type="checkbox"> 📱 Ver botones IG/TikTok
             </label>
             <button id="shuffleOne" type="button" class="mini-btn">🎲 Variar este reel</button>
+          </div>
+          <div class="preview-quick-bar" aria-label="Atajos rápidos de fuente y transición">
+            <div class="quick-ctrl-row">
+              <span class="quick-lbl" id="quickFontTargetLbl">Fuente</span>
+              <button id="quickFontPrev" type="button" class="quick-step-btn" title="Fuente anterior">‹</button>
+              <select id="quickFont" aria-label="Cambiar fuente rápidamente"></select>
+              <button id="quickFontNext" type="button" class="quick-step-btn" title="Siguiente fuente">›</button>
+            </div>
+            <div class="quick-ctrl-row">
+              <span class="quick-lbl" id="quickTxTargetLbl">Transición</span>
+              <button id="quickTxPrev" type="button" class="quick-step-btn" title="Transición anterior">‹</button>
+              <select id="quickTransition" aria-label="Cambiar transición rápidamente"></select>
+              <button id="quickTxNext" type="button" class="quick-step-btn" title="Siguiente transición">›</button>
+            </div>
+            <div class="preview-hint">💡 Arrastra textos, marca de agua o fondo directo en el video. Doble clic para editar texto.</div>
           </div>
         </div>
 
@@ -85,24 +116,111 @@
       </aside>
 
       <section class="workspace" aria-label="Panel de edición y exportación">
-        <!-- BARRA SIEMPRE VISIBLE PARA SUBIR VIDEOS -->
+        <!-- BARRA SIEMPRE VISIBLE PARA SUBIR VIDEOS E IMÁGENES -->
         <div id="videoDropZone" class="quick-video-card">
           <div class="quick-video-main">
             <div class="quick-video-info">
-              <strong>🎬 Videos de fondo <span id="quickVideoStatus" class="pill-tag">Sin videos cargados</span></strong>
-              <p>Arrastra o sube varios videos aquí: crearemos los reels automáticamente con plantillas distintas (o solo tus ★ favoritas).</p>
+              <strong>
+                🎬 Videos e Imágenes
+                <span id="quickVideoStatus" class="pill-tag">Sin videos</span>
+                <span id="quickImageStatus" class="pill-tag">Sin fotos</span>
+              </strong>
+              <p>Arrastra videos (sin límite) o imágenes (mín. 5 fotos para crear un reel automatizado con transiciones y sonidos).</p>
             </div>
             <div class="quick-video-actions">
               <label class="upload-cta-btn">
                 + Subir videos
                 <input id="videoFiles" type="file" accept="video/*" multiple>
               </label>
-              <button id="autoAssignVideos" type="button" class="secondary-btn">Distribuir + variar</button>
+              <label class="upload-cta-btn img-cta-btn">
+                + Subir fotos (mín. 5)
+                <input id="imageFiles" type="file" accept="image/*" multiple>
+              </label>
+              <button id="createImageReelBtn" type="button" class="secondary-btn accent" title="Crea un reel automatizado con tus imágenes (requiere al menos 5 imágenes)">🖼 Crear reel con fotos</button>
+              <button id="createMultiVideoReelBtn" type="button" class="secondary-btn" title="Une todos tus videos subidos en un solo reel con transiciones y sonidos">🎞 Unir en 1 reel</button>
+              <button id="autoAssignVideos" type="button" class="secondary-btn">Distribuir 1×reel</button>
               <button id="clearVideos" type="button" class="secondary-btn">Vaciar</button>
             </div>
           </div>
+          <div id="imageRequirementBanner" class="req-banner" hidden></div>
           <div id="quickVideoChips" class="video-chips-row" hidden></div>
+          <div id="quickImageChips" class="video-chips-row" hidden></div>
         </div>
+
+        <!-- EDITOR DE CLIPS ESTILO CAPCUT SIMPLE (MULTI-VIDEO / MULTI-IMAGEN + TRANSICIONES + SFX + CORTE) -->
+        <details id="timelineCard" class="card collapsible-card" open>
+          <summary class="card-head">
+            <span class="step">✂</span>
+            <h2>Línea de tiempo, cortes y transiciones entre clips</h2>
+            <span id="timelineSummaryHint" class="hint">1 clip · Modo simple</span>
+            <span class="collapse-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="card-body">
+            <div class="timeline-topbar">
+              <div class="timeline-tx-controls">
+                <div class="field inline-field">
+                  <label for="clipTransition">Transición entre clips</label>
+                  <select id="clipTransition"></select>
+                </div>
+                <div class="field inline-field">
+                  <label for="clipSfx">Sonido para romper cortes (SFX)</label>
+                  <div class="sfx-row">
+                    <select id="clipSfx"></select>
+                    <button id="testClipSfx" type="button" class="mini-btn" title="Escuchar sonido de transición">🔊</button>
+                  </div>
+                </div>
+                <div class="field inline-field sfx-vol-field">
+                  <label for="sfxVolume">Vol. SFX <span id="sfxVolVal" class="range-val">75%</span></label>
+                  <input id="sfxVolume" type="range" min="0" max="1" step="0.05" value="0.75">
+                </div>
+              </div>
+              <div class="timeline-add-actions">
+                <button id="addVideoClipToReelBtn" type="button" class="mini-btn accent-mini">+ Agregar video</button>
+                <button id="addImagesToReelBtn" type="button" class="mini-btn">+ Agregar fotos</button>
+                <button id="clearReelClipsBtn" type="button" class="mini-btn" title="Volver al fondo simple">Restablecer clips</button>
+              </div>
+            </div>
+
+            <div id="clipTimeline" class="clip-timeline" aria-label="Secuencia de clips del reel actual"></div>
+
+            <!-- RECORTADOR / DIVISOR SIMPLE ESTILO CAPCUT PARA VIDEO -->
+            <div id="clipTrimmerPanel" class="trimmer-panel" hidden>
+              <div class="trimmer-head">
+                <strong id="trimClipTitle">✂ Recortar video</strong>
+                <div class="trimmer-times">
+                  <span>Inicio: <b id="trimStartVal">0.0s</b></span>
+                  <span>Fin: <b id="trimEndVal">0.0s</b></span>
+                  <span>Duración: <b id="trimDurVal" class="range-val">0.0s</b></span>
+                </div>
+                <div class="trimmer-actions">
+                  <button id="splitClipBtn" type="button" class="mini-btn accent-mini" title="Divide este video en dos clips en la posición del cabezal">✂ Dividir aquí</button>
+                  <button id="resetTrimBtn" type="button" class="mini-btn">↺ Completo</button>
+                </div>
+              </div>
+              <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic en la barra para mover el cabezal de corte">
+                <div id="trimSelectedBar" class="trim-selected-bar"></div>
+                <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>
+                <div id="trimHandleEnd" class="trim-handle right" role="slider" aria-label="Fin del recorte" tabindex="0"></div>
+                <div id="trimPlayhead" class="trim-playhead" title="Posición de corte"></div>
+              </div>
+              <div class="trimmer-hint">Arrastra los extremos para acortar el video o haz clic sobre la línea y pulsa <b>✂ Dividir aquí</b> para cortarlo en 2 partes.</div>
+            </div>
+
+            <!-- DURACIÓN PARA CLIP DE IMAGEN -->
+            <div id="imageClipPanel" class="trimmer-panel" hidden>
+              <div class="trimmer-head">
+                <strong id="imageClipTitle">🖼 Ajustar imagen</strong>
+                <div class="trimmer-actions">
+                  <label class="inline-range-lbl">
+                    Duración: <b id="imageClipDurVal" class="range-val">1.8s</b>
+                    <input id="imageClipDuration" type="range" min="0.6" max="6" step="0.1" value="1.8">
+                  </label>
+                  <button id="applyImgDurAllBtn" type="button" class="mini-btn">Aplicar a todas las fotos</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
 
         <!-- PASO 01 COLAPSABLE: GUIONES Y LISTA DE REELS -->
         <details id="scriptsCard" class="card collapsible-card" open>
@@ -443,10 +561,12 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <video id="bgVideo" muted playsinline loop preload="auto" style="display:none"></video>
+  <video id="bgVideoPrev" muted playsinline preload="auto" style="display:none"></video>
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
 
   <script src="./ideas-library.js"></script>
   <script src="./render-presets.js"></script>
+  <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>
   <script src="./app.js"></script>
 </body>

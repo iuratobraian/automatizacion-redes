@@ -160,9 +160,34 @@
     return { zoom, panX, panY, rot };
   }
 
-  function drawVideoCover(ctx, video, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
-    const vw = video.videoWidth || 540;
-    const vh = video.videoHeight || 960;
+  function isMediaReady(src) {
+    if (!src) return false;
+    if (src instanceof HTMLCanvasElement || src.tagName === 'CANVAS') {
+      return Boolean(src.width > 0 && src.height > 0);
+    }
+    if (src instanceof HTMLImageElement || src.tagName === 'IMG') {
+      return Boolean(src.complete && src.naturalWidth > 0);
+    }
+    if (src instanceof HTMLVideoElement || src.tagName === 'VIDEO') {
+      return Boolean(src.src && src.readyState >= 2 && src.videoWidth > 0);
+    }
+    return false;
+  }
+
+  function mediaDimensions(src) {
+    if (!src) return { w: 540, h: 960 };
+    if (src instanceof HTMLCanvasElement || src.tagName === 'CANVAS') {
+      return { w: src.width || 540, h: src.height || 960 };
+    }
+    if (src instanceof HTMLImageElement || src.tagName === 'IMG') {
+      return { w: src.naturalWidth || 540, h: src.naturalHeight || 960 };
+    }
+    return { w: src.videoWidth || 540, h: src.videoHeight || 960 };
+  }
+
+  function drawSingleMediaCover(ctx, src, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
+    if (!isMediaReady(src)) return;
+    const { w: vw, h: vh } = mediaDimensions(src);
     const s = Math.max(rw / vw, rh / vh) * zoom;
     const dw = vw * s;
     const dh = vh * s;
@@ -172,13 +197,172 @@
       ctx.save();
       ctx.translate(cx, cy);
       ctx.rotate(rot);
-      ctx.drawImage(video, -dw / 2 + panX, -dh / 2 + panY, dw, dh);
+      ctx.drawImage(src, -dw / 2 + panX, -dh / 2 + panY, dw, dh);
       ctx.restore();
     } else {
       const dx = rx + (rw - dw) / 2 + panX;
       const dy = ry + (rh - dh) / 2 + panY;
-      ctx.drawImage(video, dx, dy, dw, dh);
+      ctx.drawImage(src, dx, dy, dw, dh);
     }
+  }
+
+  function drawVideoCover(ctx, mediaInput, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
+    // Soporte directo para elemento HTMLVideoElement / HTMLImageElement
+    if (!mediaInput || mediaInput.tagName) {
+      drawSingleMediaCover(ctx, mediaInput, rx, ry, rw, rh, zoom, panX, panY, rot);
+      return;
+    }
+
+    const ms = mediaInput;
+    const cur = ms.current;
+    const prev = ms.prev;
+    const uScale = Number(ms.userScale) || 1;
+    const uDx = Number(ms.userOffsetX) || 0;
+    const uDy = Number(ms.userOffsetY) || 0;
+    const fZoom = zoom * uScale;
+    const fPanX = panX + uDx;
+    const fPanY = panY + uDy;
+
+    const p = clamp(ms.transitionProgress ?? 1, 0, 1);
+    const tx = ms.transition || 'none';
+    const hasTransition = p < 0.999 && tx !== 'none' && isMediaReady(prev) && isMediaReady(cur);
+
+    if (!hasTransition) {
+      drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+      return;
+    }
+
+    const e = easeOutCubic(p);
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(rx, ry, rw, rh);
+    ctx.clip();
+
+    switch (tx) {
+      case 'crossfade':
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.save();
+        ctx.globalAlpha = e;
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+
+      case 'slide-left':
+        drawSingleMediaCover(ctx, prev, rx - rw * e, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx + rw * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        break;
+
+      case 'slide-right':
+        drawSingleMediaCover(ctx, prev, rx + rw * e, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx - rw * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        break;
+
+      case 'slide-up':
+        drawSingleMediaCover(ctx, prev, rx, ry - rh * e, rw, rh, fZoom, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx, ry + rh * (1 - e), rw, rh, fZoom, fPanX, fPanY, rot);
+        break;
+
+      case 'whip-pan': {
+        const blurPx = Math.sin(p * Math.PI) * 7;
+        ctx.save();
+        if (blurPx > 0.5) ctx.filter = `${ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : ''}blur(${blurPx.toFixed(1)}px)`;
+        drawSingleMediaCover(ctx, prev, rx - rw * e, ry, rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx + rw * (1 - e), ry, rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+      }
+
+      case 'zoom-in':
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom * (1 + e * 0.42), fPanX, fPanY, rot);
+        ctx.save();
+        ctx.globalAlpha = e;
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom * lerp(0.76, 1, e), fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+
+      case 'zoom-out':
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom * lerp(1, 0.78, e), fPanX, fPanY, rot);
+        ctx.save();
+        ctx.globalAlpha = e;
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom * lerp(1.38, 1, e), fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+
+      case 'flash-white': {
+        drawSingleMediaCover(ctx, p < 0.5 ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const flash = Math.sin(p * Math.PI);
+        ctx.fillStyle = `rgba(255,255,255,${(flash * 0.92).toFixed(3)})`;
+        ctx.fillRect(rx, ry, rw, rh);
+        break;
+      }
+
+      case 'fade-black': {
+        drawSingleMediaCover(ctx, p < 0.5 ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const dark = Math.sin(p * Math.PI);
+        ctx.fillStyle = `rgba(0,0,0,${(dark * 0.96).toFixed(3)})`;
+        ctx.fillRect(rx, ry, rw, rh);
+        break;
+      }
+
+      case 'wipe-diagonal': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const shift = (rw + rh) * e;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx + shift, ry);
+        ctx.lineTo(rx + shift - rh * 0.65, ry + rh);
+        ctx.lineTo(rx, ry + rh);
+        ctx.closePath();
+        ctx.clip();
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+      }
+
+      case 'circle-reveal': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const maxR = Math.hypot(rw, rh) * 0.65;
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(rx + rw / 2, ry + rh / 2, Math.max(2, maxR * e), 0, Math.PI * 2);
+        ctx.clip();
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+      }
+
+      case 'glitch-cut': {
+        const showCur = p >= 0.45;
+        const srcA = showCur ? cur : prev;
+        const srcB = showCur ? prev : cur;
+        const jitter = Math.sin(p * Math.PI) * 26;
+        drawSingleMediaCover(ctx, srcA, rx, ry, rw, rh, fZoom, fPanX + jitter * 0.4, fPanY, rot);
+        // Bandas horizontales glitch
+        const bands = 6;
+        const bh = rh / bands;
+        for (let b = 0; b < bands; b++) {
+          if ((b + Math.floor(p * 12)) % 2 === 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.rect(rx, ry + b * bh, rw, bh);
+            ctx.clip();
+            const shift = ((b % 2 ? 1 : -1) * jitter);
+            drawSingleMediaCover(ctx, srcB, rx + shift, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+            ctx.fillStyle = b % 2 ? 'rgba(54,244,255,0.16)' : 'rgba(255,63,155,0.16)';
+            ctx.fillRect(rx, ry + b * bh, rw, bh);
+            ctx.restore();
+          }
+        }
+        break;
+      }
+
+      default:
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        break;
+    }
+
+    ctx.restore();
   }
 
   function drawProceduralBackground(ctx, t, preset, colors) {
@@ -323,10 +507,32 @@
     ctx.restore();
   }
 
-  function paintBackground(ctx, t, preset, colors, o, video) {
-    const hasVideo = Boolean(video && video.src && video.readyState >= 2);
+  function paintBackground(ctx, t, preset, colors, o, mediaInput) {
     const dur = Math.max(1, Number(o.duration) || 8);
-    const prog = clamp(t / dur, 0, 1);
+    const mediaOv = o.layoutOverrides?.media || {};
+    const mediaState = (mediaInput && !mediaInput.tagName && typeof mediaInput === 'object')
+      ? {
+          ...mediaInput,
+          userOffsetX: (Number(mediaInput.userOffsetX) || 0) + (Number(mediaOv.dx) || 0),
+          userOffsetY: (Number(mediaInput.userOffsetY) || 0) + (Number(mediaOv.dy) || 0),
+          userScale: (Number(mediaInput.userScale) || 1) * (Number(mediaOv.scale) || 1)
+        }
+      : {
+          current: mediaInput || null,
+          prev: null,
+          transition: 'none',
+          transitionProgress: 1,
+          clipTime: t,
+          clipDuration: dur,
+          clipIndex: 0,
+          isImage: Boolean(mediaInput && mediaInput.tagName === 'IMG'),
+          userOffsetX: Number(mediaOv.dx) || 0,
+          userOffsetY: Number(mediaOv.dy) || 0,
+          userScale: Number(mediaOv.scale) || 1
+        };
+
+    const video = mediaState;
+    const hasVideo = isMediaReady(mediaState.current);
     const layout = preset.layout || 'vogue';
     const framing = layout === 'split-sheet' ? 'split-top'
       : layout === 'polaroid-luxe' ? 'polaroid'
@@ -335,7 +541,14 @@
       : layout === 'device-frame' ? 'phone-mock'
       : (o.framing || 'full');
 
-    const cam = computeCameraMotion(t, dur, o.cameraMotion, framing, preset);
+    const clipT = Number.isFinite(mediaState.clipTime) ? mediaState.clipTime : t;
+    const clipDur = Math.max(0.4, Number(mediaState.clipDuration) || dur);
+    let motionId = o.cameraMotion;
+    if (mediaState.isImage && (!motionId || motionId === 'auto' || motionId === 'static')) {
+      const imgMotions = ['zoom-in-slow', 'zoom-out-slow', 'pan-left', 'pan-right', 'pan-up'];
+      motionId = imgMotions[(mediaState.clipIndex || 0) % imgMotions.length];
+    }
+    const cam = computeCameraMotion(clipT, clipDur, motionId, framing, preset);
     const gradeFilter = videoFilterString(o.colorGrade);
 
     drawProceduralBackground(ctx, t, preset, colors);
@@ -2092,29 +2305,60 @@
     if (preset.mode === 'paper') { hookColor = '#1e242b'; revealColor = '#7f352e'; }
     if (preset.mode === 'polaroid') { hookColor = '#1b1d22'; revealColor = '#4e5563'; }
 
+    const ov = o.layoutOverrides || {};
+    const hookOv = { dx: Number(ov.hook?.dx) || 0, dy: Number(ov.hook?.dy) || 0, scale: clamp(Number(ov.hook?.scale) || 1, 0.45, 2.4) };
+    const revealOv = { dx: Number(ov.reveal?.dx) || 0, dy: Number(ov.reveal?.dy) || 0, scale: clamp(Number(ov.reveal?.scale) || 1, 0.45, 2.4) };
+    const badgeOv = { dx: Number(ov.badge?.dx) || 0, dy: Number(ov.badge?.dy) || 0, scale: clamp(Number(ov.badge?.scale) || 1, 0.5, 2.2) };
+    const wmOv = { dx: Number(ov.watermark?.dx) || 0, dy: Number(ov.watermark?.dy) || 0, scale: clamp(Number(ov.watermark?.scale) || 1, 0.5, 2.5) };
+    const hitBoxes = { media: { x: 0, y: 0, w: W, h: H } };
+
     // Etiqueta superior estándar si la arquitectura no la integró ya
     const badgeText = (row.badge || '').trim();
     if (badgeText && !archInfo.badgeHandled) {
       ctx.save();
-      setFont(ctx, 10.5, 700, 'plus-jakarta');
-      const bw = ctx.measureText(badgeText.toUpperCase()).width + 24;
-      const bx = align === 'center' ? W / 2 - bw / 2 : marginX;
-      const by = topY - 40;
+      const bFontSize = 10.5 * badgeOv.scale;
+      setFont(ctx, bFontSize, 700, 'plus-jakarta');
+      const bw = ctx.measureText(badgeText.toUpperCase()).width + 24 * badgeOv.scale;
+      const bh = 22 * badgeOv.scale;
+      const bx = (align === 'center' ? W / 2 - bw / 2 : marginX) + badgeOv.dx;
+      const by = (topY - 40) + badgeOv.dy;
       ctx.fillStyle = colors.accent;
       ctx.beginPath();
-      ctx.roundRect(bx, by, bw, 22, 11);
+      ctx.roundRect(bx, by, bw, bh, bh / 2);
       ctx.fill();
       ctx.fillStyle = '#101216';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(badgeText.toUpperCase(), bx + bw / 2, by + 11.5);
+      ctx.fillText(badgeText.toUpperCase(), bx + bw / 2, by + bh / 2 + 0.5);
       ctx.restore();
+      hitBoxes.badge = { x: bx - 6, y: by - 6, w: bw + 12, h: bh + 12 };
     }
 
     const duration = Math.max(3, Number(o.duration) || 8);
     const revealStart = Math.max(0.85, duration * 0.34);
     const effect = o.transition || 'fade-up';
     const textEffect = o.textEffect || 'clean';
+
+    function measureBlockHitBox(lines, baseY, size, lineHeight, weight, fontId, italic, xOffset, yOffset) {
+      if (!lines.length) return null;
+      setFont(ctx, size, weight, fontId, italic);
+      let minX = Infinity, maxX = -Infinity;
+      lines.forEach(line => {
+        const lw = ctx.measureText(line).width;
+        const ax = (align === 'center' ? x - lw / 2 : x) + xOffset;
+        minX = Math.min(minX, ax);
+        maxX = Math.max(maxX, ax + lw);
+      });
+      const padX = 14;
+      const padY = 10;
+      const bh = lines.length * lineHeight;
+      return {
+        x: Math.max(4, minX - padX),
+        y: baseY + yOffset - padY,
+        w: Math.max(40, (maxX - minX) + padX * 2),
+        h: Math.max(28, bh + padY * 2)
+      };
+    }
 
     function renderTextBlock(lines, startT, blockDur, baseY, size, lineHeight, color, weight, fontId, isHook, italic = false, xOffset = 0) {
       let curY = baseY;
@@ -2331,24 +2575,35 @@
 
     const revIndent = archInfo.revealIndent || 0;
     const isScriptOverlap = textMode === 'script-overlap';
+    const gSizeAdj = gSize * hookOv.scale;
+    const lineHAdj = lineH * hookOv.scale;
+    const rSizeAdj = rSize * revealOv.scale;
+    const rLineHAdj = rLineH * revealOv.scale;
+
     if (isTwoAct) {
       const actBlend = easeOutCubic(clamp((t - (revealStart - 0.35)) / 0.45, 0, 1));
       const hookScale = lerp(1.05, 0.78, actBlend);
       const hookYShift = lerp(blockH * 0.12, 0, actBlend);
       ctx.save();
       ctx.globalAlpha = lerp(1, 0.82, actBlend);
-      renderTextBlock(gLines, 0.08, revealStart - 0.2, topY + hookYShift, gSize * hookScale, lineH * hookScale, hookColor, 800, hookFont, true, hookItalic, 0);
+      renderTextBlock(gLines, 0.08, revealStart - 0.2, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
       ctx.restore();
-      renderTextBlock(rLines, revealStart, duration - revealStart - 0.35, revealStartY, rSize * 1.04, rLineH * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent);
+      renderTextBlock(rLines, revealStart, duration - revealStart - 0.35, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      hitBoxes.hook = measureBlockHitBox(gLines, topY + hookYShift, gSizeAdj * hookScale, lineHAdj * hookScale, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
+      hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj * 1.04, rLineHAdj * 1.04, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else if (isScriptOverlap) {
       // Pareja Script + Serif solapada elegante (estilo Beauty / Canva)
       const overlapY = topY + hookBlockH - Math.min(26, gSize * 0.45);
       const revBoost = ['allura', 'great-vibes', 'alex-brush', 'sacramento', 'parisienne', 'pinyon-script', 'tangerine', 'mr-de-haviland', 'dancing-script'].includes(revealFont) ? 1.48 : 1.08;
-      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY, gSize * 1.08, lineH * 1.04, hookColor, 400, hookFont, true, hookItalic, 0);
-      renderTextBlock(rLines, Math.max(0.45, revealStart * 0.55), duration - revealStart * 0.55 - 0.3, overlapY, rSize * revBoost, rLineH * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent);
+      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx);
+      renderTextBlock(rLines, Math.max(0.45, revealStart * 0.55), duration - revealStart * 0.55 - 0.3, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj * 1.08, lineHAdj * 1.04, 400, hookFont, hookItalic, hookOv.dx, hookOv.dy);
+      hitBoxes.reveal = measureBlockHitBox(rLines, overlapY, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), 400, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else {
-      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY, gSize, lineH, hookColor, 800, hookFont, true, hookItalic, 0);
-      renderTextBlock(rLines, revealStart, duration - revealStart - 0.3, revealStartY, rSize, rLineH, revealColor, 500, revealFont, false, revealItalic, revIndent);
+      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
+      renderTextBlock(rLines, revealStart, duration - revealStart - 0.3, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj, lineHAdj, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
+      hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj, rLineHAdj, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     }
 
     drawAmbientEffects(ctx, t, o, colors);
@@ -2367,29 +2622,46 @@
       ctx.restore();
     }
 
-    // Marca de agua redimensionable por el usuario
+    // Marca de agua redimensionable y movible por el usuario
     if (o.handle && preset.layout !== 'social-verified' && !archInfo.watermarkHandled) {
-      const wmSize = clamp(Number(o.watermarkSize) || 14, 8, 36);
+      const wmSize = clamp((Number(o.watermarkSize) || 14) * wmOv.scale, 8, 56);
       ctx.save();
       setFont(ctx, wmSize, 600, revealFont);
       const textW = ctx.measureText(o.handle).width;
-      const wy = H - Math.max(36, wmSize + 22);
+      const wx = W / 2 + wmOv.dx;
+      const wy = H - Math.max(36, wmSize + 22) + wmOv.dy;
+
+      const boxX = wx - textW / 2 - 12;
+      const boxY = wy - wmSize * 0.82;
+      const boxW = textW + 24;
+      const boxH = wmSize * 1.38;
 
       // Fondo sutil tipo cápsula de cristal para legibilidad perfecta a cualquier tamaño
       ctx.fillStyle = colors.isLightSurface ? 'rgba(255,255,255,0.72)' : 'rgba(10,12,16,0.52)';
       ctx.beginPath();
-      ctx.roundRect(W / 2 - textW / 2 - 12, wy - wmSize * 0.82, textW + 24, wmSize * 1.38, wmSize * 0.7);
+      ctx.roundRect(boxX, boxY, boxW, boxH, wmSize * 0.7);
       ctx.fill();
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
       ctx.fillStyle = colors.isLightSurface ? '#1f242c' : 'rgba(255,255,255,0.92)';
-      ctx.fillText(o.handle, W / 2, wy + wmSize * 0.12);
+      ctx.fillText(o.handle, wx, wy + wmSize * 0.12);
       ctx.restore();
+
+      hitBoxes.watermark = { x: boxX - 6, y: boxY - 6, w: boxW + 12, h: boxH + 12 };
+    }
+
+    if (renderOpts.outHitBoxes && typeof renderOpts.outHitBoxes === 'object') {
+      Object.assign(renderOpts.outHitBoxes, hitBoxes);
     }
 
     if (renderOpts.showSafeZones) {
       drawSocialUIOverlay(ctx, o.handle);
+    }
+
+    // Superposición interactiva de edición directa (solo vista previa, nunca al exportar)
+    if (!renderOpts.exporting && renderOpts.interactive) {
+      drawInteractiveOverlay(ctx, hitBoxes, renderOpts.selectedElement, renderOpts.hoveredElement, renderOpts.snapX, renderOpts.snapY);
     }
 
     ctx.filter = 'none';
@@ -2397,6 +2669,93 @@
     ctx.globalAlpha = 1;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
+  }
+
+  function drawInteractiveOverlay(ctx, hitBoxes, selected, hovered, snapX, snapY) {
+    const labels = {
+      hook: 'Gancho',
+      reveal: 'Revelación',
+      badge: 'Etiqueta',
+      watermark: 'Marca de agua',
+      media: 'Fondo (Video/Foto)'
+    };
+
+    ctx.save();
+    // Guías magnéticas de centrado
+    if (snapX) {
+      ctx.strokeStyle = 'rgba(169, 219, 114, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(W / 2, 0);
+      ctx.lineTo(W / 2, H);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (snapY) {
+      ctx.strokeStyle = 'rgba(169, 219, 114, 0.85)';
+      ctx.lineWidth = 1.2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(0, H / 2);
+      ctx.lineTo(W, H / 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Marco sutil en hover
+    if (hovered && hovered !== selected && hovered !== 'media' && hitBoxes[hovered]) {
+      const b = hitBoxes[hovered];
+      ctx.strokeStyle = 'rgba(169, 219, 114, 0.55)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+      ctx.setLineDash([]);
+    }
+
+    // Marco de selección activa + tiradores de escala en las esquinas
+    if (selected && hitBoxes[selected]) {
+      const b = hitBoxes[selected];
+      const isMedia = selected === 'media';
+      ctx.strokeStyle = isMedia ? 'rgba(94, 234, 212, 0.85)' : '#a9db72';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(isMedia ? 6 : b.x, isMedia ? 6 : b.y, isMedia ? W - 12 : b.w, isMedia ? H - 12 : b.h);
+
+      // Etiqueta de elemento seleccionado
+      const lbl = labels[selected] || selected;
+      setFont(ctx, 10, 700, 'plus-jakarta');
+      const lw = ctx.measureText(lbl).width + 14;
+      const lx = isMedia ? 14 : clamp(b.x, 8, W - lw - 8);
+      const ly = isMedia ? 14 : Math.max(8, b.y - 22);
+      ctx.fillStyle = isMedia ? '#5eead4' : '#a9db72';
+      ctx.beginPath();
+      ctx.roundRect(lx, ly, lw, 18, 5);
+      ctx.fill();
+      ctx.fillStyle = '#0e1210';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(lbl, lx + 7, ly + 9.5);
+
+      // 4 esquinas para redimensionar arrastrando
+      if (!isMedia) {
+        const corners = [
+          [b.x, b.y],
+          [b.x + b.w, b.y],
+          [b.x, b.y + b.h],
+          [b.x + b.w, b.y + b.h]
+        ];
+        corners.forEach(([cx, cy]) => {
+          ctx.fillStyle = '#ffffff';
+          ctx.strokeStyle = '#a9db72';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+        });
+      }
+    }
+    ctx.restore();
   }
 
   window.ReelRenderer = Object.freeze({ W, H, draw });

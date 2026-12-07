@@ -136,6 +136,35 @@
     { id: 'film-burn', label: 'Quemado de película 35mm' }
   ];
 
+  const clipTransitions = [
+    { id: 'crossfade', label: 'Fundido suave (Crossfade)' },
+    { id: 'slide-left', label: 'Deslizamiento izquierda' },
+    { id: 'slide-right', label: 'Deslizamiento derecha' },
+    { id: 'slide-up', label: 'Deslizamiento arriba' },
+    { id: 'zoom-in', label: 'Zoom impulso (CapCut)' },
+    { id: 'zoom-out', label: 'Zoom alejar' },
+    { id: 'whip-pan', label: 'Barrido rápido (Whip Pan)' },
+    { id: 'flash-white', label: 'Destello flash blanco' },
+    { id: 'fade-black', label: 'Corte a negro' },
+    { id: 'wipe-diagonal', label: 'Barrido diagonal' },
+    { id: 'circle-reveal', label: 'Apertura circular' },
+    { id: 'glitch-cut', label: 'Corte Glitch RGB' },
+    { id: 'none', label: 'Corte directo' }
+  ];
+
+  const transitionSounds = [
+    { id: 'auto', label: 'Automático (según transición)' },
+    { id: 'whoosh', label: 'Whoosh cinematográfico' },
+    { id: 'swoosh', label: 'Swoosh rápido (Whip)' },
+    { id: 'pop', label: 'Pop suave moderno' },
+    { id: 'shutter', label: 'Flash / Disparo cámara' },
+    { id: 'glitch', label: 'Glitch digital RGB' },
+    { id: 'riser', label: 'Impacto / Golpe suave' },
+    { id: 'chime', label: 'Destello editorial' },
+    { id: 'vinyl-cut', label: 'Corte vinilo / Tape' },
+    { id: 'none', label: 'Sin sonido de corte' }
+  ];
+
   const bgEffects = [
     { id: 'none', label: 'Limpio minimal' },
     { id: 'particles', label: 'Polvo de luz / Bokeh' },
@@ -561,6 +590,8 @@
     videoFramings,
     cameraMotions,
     sceneTransitions,
+    clipTransitions,
+    transitionSounds,
     bgEffects,
     colorGrades,
     palettes,
@@ -574,6 +605,8 @@
     videoFramingById: Object.fromEntries(videoFramings.map(x => [x.id, x])),
     cameraMotionById: Object.fromEntries(cameraMotions.map(x => [x.id, x])),
     sceneTransitionById: Object.fromEntries(sceneTransitions.map(x => [x.id, x])),
+    clipTransitionById: Object.fromEntries(clipTransitions.map(x => [x.id, x])),
+    transitionSoundById: Object.fromEntries(transitionSounds.map(x => [x.id, x])),
     bgEffectById: Object.fromEntries(bgEffects.map(x => [x.id, x])),
     colorGradeById: Object.fromEntries(colorGrades.map(x => [x.id, x])),
     paletteById: Object.fromEntries(palettes.map(x => [x.id, x]))
