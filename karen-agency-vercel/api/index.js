@@ -124,11 +124,119 @@ export const PRICING_CONFIG = {
   extraPlatformUSD: 40
 };
 
-export function calculateQuotePrice(params = {}) {
+export function getEffectivePricingConfig(db = null) {
+  const overrides = db?.settings?.pricingConfig || {};
+  return {
+    ...PRICING_CONFIG,
+    ...overrides,
+    currencies: {
+      USD: { symbol: 'US$', rate: 1 },
+      ARS: { symbol: 'ARS $', rate: Number(overrides?.currencies?.ARS?.rate) || PRICING_CONFIG.currencies.ARS.rate },
+      BRL: { symbol: 'R$', rate: Number(overrides?.currencies?.BRL?.rate) || PRICING_CONFIG.currencies.BRL.rate }
+    },
+    contentCreationMultiplier: {
+      ...PRICING_CONFIG.contentCreationMultiplier,
+      ...(overrides.contentCreationMultiplier || {})
+    },
+    addons: {
+      ...PRICING_CONFIG.addons,
+      ...(overrides.addons || {})
+    }
+  };
+}
+
+export function getEffectiveServicesCatalog(db = null) {
+  const priceOverrides = db?.settings?.servicePrices || {};
+  return VERCEL_ONE_TIME_SERVICES.map(s => {
+    const customPrice = priceOverrides[s.id];
+    return {
+      ...s,
+      priceUSD: Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD
+    };
+  });
+}
+
+export const SERVICE_PANELS_MAP = {
+  srv_tiendacloud: ['tienda'],
+  srv_store_management: ['tienda'],
+  srv_landingpage: ['landing'],
+  srv_meta_google_ads: ['ads'],
+  srv_custom_automation: ['automation'],
+  saas_solo: ['redes', 'automation'],
+  saas_creator: ['redes', 'dms', 'automation'],
+  saas_studio: ['redes', 'dms', 'automation'],
+  saas_agency: ['redes', 'dms', 'automation']
+};
+
+export function computeClientEnabledPanels(client = {}) {
+  const explicit = client.enabledPanels || {};
+  const isPaid = client.billing?.paymentStatus === 'paid';
+  const plan = client.plan || {};
+  const extras = Array.isArray(client.extras) ? client.extras : [];
+
+  const panels = {
+    redes: Boolean(explicit.redes),
+    dms: Boolean(explicit.dms),
+    tienda: Boolean(explicit.tienda),
+    landing: Boolean(explicit.landing),
+    ads: Boolean(explicit.ads),
+    automation: Boolean(explicit.automation)
+  };
+
+  if (isPaid) {
+    if (explicit.redes === undefined) panels.redes = true;
+    if (explicit.dms === undefined && (plan.dmAutomation || plan.communityManagement || client.id === 'cli_palermo_ba')) {
+      panels.dms = true;
+    }
+    if (explicit.tienda === undefined && plan.includeWebBundle) {
+      panels.tienda = true;
+    }
+  }
+
+  for (const ex of extras) {
+    const st = ex?.status || '';
+    if (st === 'approved' || st === 'active' || st === 'paid_in_progress') {
+      const unlocked = SERVICE_PANELS_MAP[ex.serviceId] || [];
+      for (const p of unlocked) {
+        if (explicit[p] === undefined || explicit[p] === true) panels[p] = true;
+      }
+    }
+  }
+
+  return panels;
+}
+
+export function unlockPanelsForService(client, serviceId) {
+  if (!client) return;
+  client.enabledPanels = { ...(client.enabledPanels || {}) };
+  if (!serviceId || serviceId === 'monthly_plan') {
+    client.enabledPanels.redes = true;
+    if (client.plan?.dmAutomation || client.plan?.communityManagement) client.enabledPanels.dms = true;
+    if (client.plan?.includeWebBundle) client.enabledPanels.tienda = true;
+    return;
+  }
+  const toUnlock = SERVICE_PANELS_MAP[serviceId] || [];
+  for (const p of toUnlock) {
+    client.enabledPanels[p] = true;
+  }
+  if (serviceId.startsWith('saas_')) {
+    const slotsMap = { saas_solo: 1, saas_creator: 3, saas_studio: 10, saas_agency: 25 };
+    client.serviceConfigs = client.serviceConfigs || {};
+    client.serviceConfigs.automation = {
+      ...(client.serviceConfigs.automation || {}),
+      planId: serviceId,
+      maxAccounts: slotsMap[serviceId] || 1,
+      active: true
+    };
+  }
+}
+
+export function calculateQuotePrice(params = {}, pricingOverride = null) {
+  const cfg = pricingOverride || PRICING_CONFIG;
   const postsPerMonth = Math.max(4, Math.min(60, Number(params.postsPerMonth) || 12));
   const reelsPerMonth = Math.max(0, Math.min(30, Number(params.reelsPerMonth) || 4));
   const storiesPerDay = Math.max(0, Math.min(5, Number(params.storiesPerDay) || 2));
-  const contentCreation = PRICING_CONFIG.contentCreationMultiplier[params.contentCreation] !== undefined
+  const contentCreation = cfg.contentCreationMultiplier[params.contentCreation] !== undefined
     ? params.contentCreation
     : 'hybrid';
   const platforms = Array.isArray(params.platforms) && params.platforms.length > 0
@@ -136,15 +244,15 @@ export function calculateQuotePrice(params = {}) {
     : ['instagram'];
 
   const breakdown = {
-    baseManagement: PRICING_CONFIG.baseManagementUSD,
-    postsCost: postsPerMonth * PRICING_CONFIG.perFeedPostUSD,
-    reelsCost: reelsPerMonth * PRICING_CONFIG.perReelUSD,
-    storiesCost: storiesPerDay * PRICING_CONFIG.perDailyStorySlotUSD,
-    creationCost: PRICING_CONFIG.contentCreationMultiplier[contentCreation],
-    communityCost: params.communityManagement ? PRICING_CONFIG.addons.communityManagement : 0,
-    dmAutomationCost: params.dmAutomation ? PRICING_CONFIG.addons.dmAutomation : 0,
-    growthOutreachCost: params.growthOutreach ? PRICING_CONFIG.addons.growthOutreach : 0,
-    extraPlatformsCost: Math.max(0, platforms.length - 1) * PRICING_CONFIG.extraPlatformUSD
+    baseManagement: Number(cfg.baseManagementUSD ?? 95),
+    postsCost: postsPerMonth * Number(cfg.perFeedPostUSD ?? 7),
+    reelsCost: reelsPerMonth * Number(cfg.perReelUSD ?? 14),
+    storiesCost: storiesPerDay * Number(cfg.perDailyStorySlotUSD ?? 25),
+    creationCost: Number(cfg.contentCreationMultiplier[contentCreation] ?? 45),
+    communityCost: params.communityManagement ? Number(cfg.addons.communityManagement ?? 65) : 0,
+    dmAutomationCost: params.dmAutomation ? Number(cfg.addons.dmAutomation ?? 75) : 0,
+    growthOutreachCost: params.growthOutreach ? Number(cfg.addons.growthOutreach ?? 60) : 0,
+    extraPlatformsCost: Math.max(0, platforms.length - 1) * Number(cfg.extraPlatformUSD ?? 40)
   };
 
   const subtotalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
@@ -155,8 +263,8 @@ export function calculateQuotePrice(params = {}) {
     subtotalUSD,
     bundleDiscountUSD,
     totalUSD,
-    totalARS: Math.round(totalUSD * PRICING_CONFIG.currencies.ARS.rate),
-    totalBRL: Math.round(totalUSD * PRICING_CONFIG.currencies.BRL.rate),
+    totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
+    totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),
     breakdown
   };
 }
@@ -465,6 +573,7 @@ async function saveDB(db) {
 function sanitizeClient(c) {
   if (!c) return null;
   const { passwordHash, ...safe } = c;
+  safe.enabledPanels = computeClientEnabledPanels(c);
   return safe;
 }
 
@@ -511,12 +620,18 @@ app.get('/api/health', (req, res) => {
   });
 });
 
-app.get('/api/agency/pricing-config', (req, res) => {
-  res.json({ success: true, config: PRICING_CONFIG });
+app.get('/api/agency/pricing-config', async (req, res) => {
+  const db = await readDB();
+  res.json({
+    success: true,
+    config: getEffectivePricingConfig(db),
+    services: getEffectiveServicesCatalog(db)
+  });
 });
 
-app.post('/api/agency/quotes/calculate', (req, res) => {
-  res.json({ success: true, pricing: calculateQuotePrice(req.body || {}) });
+app.post('/api/agency/quotes/calculate', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, pricing: calculateQuotePrice(req.body || {}, getEffectivePricingConfig(db)) });
 });
 
 app.post('/api/agency/quotes', async (req, res) => {
@@ -525,7 +640,7 @@ app.post('/api/agency/quotes', async (req, res) => {
     return res.status(400).json({ success: false, error: 'Email and businessName are required.' });
   }
   const db = await readDB();
-  const pricing = calculateQuotePrice(payload.plan || {});
+  const pricing = calculateQuotePrice(payload.plan || {}, getEffectivePricingConfig(db));
   const clientId = generateId('cli');
   const cleanHandle = String(payload.igHandle || payload.businessName || 'cliente')
     .replace(/^@/, '')
@@ -586,11 +701,26 @@ app.post('/api/agency/quotes', async (req, res) => {
       communityManagement: Boolean(payload.plan?.communityManagement),
       dmAutomation: Boolean(payload.plan?.dmAutomation),
       growthOutreach: Boolean(payload.plan?.growthOutreach),
+      includeWebBundle: Boolean(payload.plan?.includeWebBundle),
       platforms: Array.isArray(payload.plan?.platforms) ? payload.plan.platforms : ['instagram'],
       monthlyPriceUSD: pricing.totalUSD,
       currency: payload.currency || (payload.country === 'BR' ? 'BRL' : 'ARS'),
       acceptedAt: now
     },
+    billing: {
+      startDate: now.slice(0, 10),
+      dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      amountDueUSD: pricing.totalUSD,
+      currency: payload.currency || 'USD',
+      paymentStatus: 'pending',
+      paymentMethod: 'transfer',
+      contractedSummary: `${Number(payload.plan?.postsPerMonth) || 12} Feed · ${Number(payload.plan?.reelsPerMonth) || 4} Reels · ${Number(payload.plan?.storiesPerDay) || 2} Historias/día`,
+      lastPaymentAt: null,
+      payments: []
+    },
+    enabledPanels: { redes: false, dms: false, tienda: false, landing: false, ads: false, automation: false },
+    extras: [],
     objectives,
     metrics: { followers: 0, followersStart: 0, reachMonthly: 0, engagementRate: 0, postsPublished: 0, dmsReceived: 0, dmsSent: 0, commentsReplied: 0 },
     uploads: [],
@@ -1064,6 +1194,8 @@ app.get('/api/agency/admin/overview', async (req, res) => {
   let pendingCollectionUSD = 0;
   const recentPayments = [];
   const upcomingDueDates = [];
+  const pendingPayments = [];
+  const completedSales = [];
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
@@ -1094,8 +1226,52 @@ app.get('/api/agency/admin/overview', async (req, res) => {
         }
       }
     }
-    for (const p of c.billing?.payments || []) recentPayments.push({ clientId: c.id, businessName: c.businessName, ...p });
+    for (const p of c.billing?.payments || []) {
+      const entry = {
+        sourceType: 'client_payment',
+        clientId: c.id,
+        businessName: c.businessName,
+        igHandle: c.igHandle || '',
+        email: c.email || '',
+        paymentId: p.id,
+        ...p
+      };
+      recentPayments.push(entry);
+      if (p.status === 'pending_verification') pendingPayments.push(entry);
+      else if (p.status === 'approved' || p.status === 'paid') completedSales.push(entry);
+    }
   }
+  for (const q of db.quotes || []) {
+    if (q.serviceId) {
+      const qEntry = {
+        sourceType: 'quote_order',
+        orderId: q.id,
+        clientId: q.clientId || null,
+        businessName: q.businessName,
+        email: q.email,
+        igHandle: q.igHandle || '',
+        serviceId: q.serviceId,
+        serviceTitle: q.serviceTitle || q.serviceId,
+        amountUSD: Number(q.priceUSD || 0),
+        method: q.paymentMethod || 'transfer',
+        reference: q.reference || '',
+        receiptImage: q.receiptImage || '',
+        notes: q.notes || '',
+        status: q.status || 'pending_payment',
+        createdAt: q.createdAt
+      };
+      if (q.status === 'paid' || q.status === 'approved') {
+        if (q.billingType === 'one_time') totalCollectedUSD += Number(q.priceUSD || 0);
+        completedSales.push(qEntry);
+      } else if (q.status === 'pending_verification' || q.status === 'pending_payment') {
+        if (q.billingType === 'one_time') pendingCollectionUSD += Number(q.priceUSD || 0);
+        pendingPayments.push(qEntry);
+      }
+    }
+  }
+  pendingPayments.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  completedSales.sort((a, b) => String(b.approvedAt || b.createdAt || '').localeCompare(String(a.approvedAt || a.createdAt || '')));
+
   if (notifChanged) await saveDB(db);
   res.json({
     success: true,
@@ -1108,12 +1284,16 @@ app.get('/api/agency/admin/overview', async (req, res) => {
     notifications: db.notifications,
     unreadCount: db.notifications.filter(n => !n.read).length,
     settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
+    pricingConfig: getEffectivePricingConfig(db),
+    servicesCatalog: getEffectiveServicesCatalog(db),
     walletSummary: {
       totalCollectedUSD,
       pendingCollectionUSD,
       totalMRR: (db.clients || []).reduce((s, c) => s + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0),
       recentPayments: recentPayments.slice(0, 8),
-      upcomingDueDates: upcomingDueDates.slice(0, 8)
+      upcomingDueDates: upcomingDueDates.slice(0, 8),
+      pendingPayments,
+      completedSales: completedSales.slice(0, 50)
     },
     adminNotes: db.adminNotes || '',
     portalMusic: db.portalMusic || DEFAULT_PORTAL_MUSIC,
@@ -1184,19 +1364,61 @@ app.post('/api/agency/client/extra-checkout', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const { serviceId, paymentMethod, reference, network, notes } = req.body || {};
-  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === serviceId);
+  const catalog = getEffectiveServicesCatalog(db);
+  const { serviceId, paymentMethod, reference, receiptImage, receiptFilename, network, notes } = req.body || {};
+  const srv = catalog.find(s => s.id === serviceId);
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
-  if (!reference) return res.status(400).json({ success: false, error: 'Comprobante o TxHash requerido.' });
+  const cleanRef = String(reference || '').trim();
+  const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
+  if (!cleanRef && !cleanImg) return res.status(400).json({ success: false, error: 'Subí o pegá la captura del comprobante, o ingresá el N° de referencia/TxHash.' });
   const now = new Date().toISOString();
-  const item = { id: generateId('srvreq'), serviceId: srv.id, title: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time', paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer', network: network || 'ERC20', reference: String(reference).trim(), notes: String(notes || '').slice(0, 300), status: 'paid_in_progress', requestedAt: now };
+  const item = {
+    id: generateId('srvreq'),
+    serviceId: srv.id,
+    title: srv.title,
+    priceUSD: srv.priceUSD,
+    billingType: srv.billingType || 'one_time',
+    paymentMethod: String(paymentMethod || 'transfer').toLowerCase(),
+    network: network || 'ERC20',
+    reference: cleanRef || 'Comprobante adjunto',
+    receiptImage: cleanImg,
+    receiptFilename: String(receiptFilename || '').slice(0, 120),
+    notes: String(notes || '').slice(0, 300),
+    status: 'pending_verification',
+    requestedAt: now
+  };
   client.extras = client.extras || [];
   client.extras.unshift(item);
   client.billing = client.billing || {};
   client.billing.payments = client.billing.payments || [];
-  client.billing.payments.unshift({ id: generateId('pay'), method: item.paymentMethod, network: item.network, amountUSD: srv.priceUSD, reference: item.reference, notes: `Extra: ${srv.title}`, status: 'pending_verification', createdAt: now });
+  client.billing.payments.unshift({
+    id: generateId('pay'),
+    type: 'service',
+    extraId: item.id,
+    serviceId: srv.id,
+    serviceTitle: srv.title,
+    method: item.paymentMethod,
+    network: item.network,
+    amountUSD: srv.priceUSD,
+    reference: item.reference,
+    receiptImage: cleanImg,
+    receiptFilename: item.receiptFilename,
+    notes: item.notes || `Servicio: ${srv.title}`,
+    status: 'pending_verification',
+    createdAt: now
+  });
+  db.notifications = db.notifications || [];
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'extra_paid',
+    message: `💳 ¡PAGO POR CONFIRMAR! ${client.businessName} envió comprobante por ${srv.title} (US$ ${srv.priceUSD}). Autorizalo en Panel General.`,
+    read: false,
+    createdAt: now
+  });
   await saveDB(db);
-  res.json({ success: true, item, confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.` });
+  res.json({ success: true, item, confirmationMessage: `⏳ ¡Comprobante recibido para "${srv.title}"! Tu pago está en revisión y apenas el administrador lo confirme se habilitará el panel correspondiente.` });
 });
 
 app.put('/api/agency/client/posts/:postId', async (req, res) => {
@@ -1548,22 +1770,174 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
 
 app.get('/api/agency/admin/settings', async (req, res) => {
   const db = await readDB();
-  res.json({ success: true, settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' } });
+  res.json({
+    success: true,
+    settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
+    pricingConfig: getEffectivePricingConfig(db),
+    servicesCatalog: getEffectiveServicesCatalog(db)
+  });
 });
 
 app.put('/api/agency/admin/settings', async (req, res) => {
   const db = await readDB();
   const cur = db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' };
   const stagger = Number(req.body?.botStaggerMinutes);
+
+  let nextPricingConfig = cur.pricingConfig;
+  if (req.body?.pricingConfig && typeof req.body.pricingConfig === 'object') {
+    const p = req.body.pricingConfig;
+    nextPricingConfig = {
+      ...(cur.pricingConfig || {}),
+      ...(Number.isFinite(Number(p.baseManagementUSD)) ? { baseManagementUSD: Number(p.baseManagementUSD) } : {}),
+      ...(Number.isFinite(Number(p.perFeedPostUSD)) ? { perFeedPostUSD: Number(p.perFeedPostUSD) } : {}),
+      ...(Number.isFinite(Number(p.perReelUSD)) ? { perReelUSD: Number(p.perReelUSD) } : {}),
+      ...(Number.isFinite(Number(p.perDailyStorySlotUSD)) ? { perDailyStorySlotUSD: Number(p.perDailyStorySlotUSD) } : {}),
+      ...(Number.isFinite(Number(p.extraPlatformUSD)) ? { extraPlatformUSD: Number(p.extraPlatformUSD) } : {}),
+      contentCreationMultiplier: {
+        ...(cur.pricingConfig?.contentCreationMultiplier || PRICING_CONFIG.contentCreationMultiplier),
+        ...(p.contentCreationMultiplier || {})
+      },
+      addons: {
+        ...(cur.pricingConfig?.addons || PRICING_CONFIG.addons),
+        ...(p.addons || {})
+      },
+      currencies: {
+        USD: { symbol: 'US$', rate: 1 },
+        ARS: { symbol: 'ARS $', rate: Number(p.currencies?.ARS?.rate) || cur.pricingConfig?.currencies?.ARS?.rate || PRICING_CONFIG.currencies.ARS.rate },
+        BRL: { symbol: 'R$', rate: Number(p.currencies?.BRL?.rate) || cur.pricingConfig?.currencies?.BRL?.rate || PRICING_CONFIG.currencies.BRL.rate }
+      }
+    };
+  }
+
+  let nextServicePrices = cur.servicePrices || {};
+  if (req.body?.servicePrices && typeof req.body.servicePrices === 'object') {
+    nextServicePrices = { ...nextServicePrices };
+    for (const [k, v] of Object.entries(req.body.servicePrices)) {
+      const num = Number(v);
+      if (Number.isFinite(num) && num >= 0) nextServicePrices[k] = num;
+    }
+  }
+
   db.settings = {
     ...cur,
     botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
     fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm', 'luxury', 'tech'].includes(req.body?.fontPreset)
       ? req.body.fontPreset
-      : (cur.fontPreset || 'classic')
+      : (cur.fontPreset || 'classic'),
+    pricingConfig: nextPricingConfig,
+    servicePrices: nextServicePrices
   };
   await saveDB(db);
-  res.json({ success: true, settings: db.settings });
+  res.json({
+    success: true,
+    settings: db.settings,
+    pricingConfig: getEffectivePricingConfig(db),
+    servicesCatalog: getEffectiveServicesCatalog(db)
+  });
+});
+
+app.post('/api/agency/admin/payments/authorize', async (req, res) => {
+  const db = await readDB();
+  const { sourceType, clientId, paymentId, orderId, action, rejectionReason } = req.body || {};
+  const act = action === 'reject' ? 'reject' : 'approve';
+  const now = new Date().toISOString();
+
+  if (sourceType === 'quote_order' || orderId) {
+    const order = (db.quotes || []).find(q => q.id === orderId);
+    if (!order) return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
+    if (act === 'approve') {
+      order.status = 'paid';
+      order.approvedAt = now;
+      const linkedClient = (db.clients || []).find(c =>
+        (order.clientId && c.id === order.clientId) ||
+        (order.email && c.email?.toLowerCase() === order.email.toLowerCase())
+      );
+      if (linkedClient) {
+        linkedClient.extras = linkedClient.extras || [];
+        linkedClient.extras.unshift({
+          id: generateId('srvreq'),
+          serviceId: order.serviceId,
+          title: order.serviceTitle,
+          priceUSD: order.priceUSD,
+          billingType: order.billingType || 'one_time',
+          paymentMethod: order.paymentMethod || 'transfer',
+          reference: order.reference || 'Aprobado por Admin',
+          status: 'approved',
+          requestedAt: order.createdAt,
+          approvedAt: now
+        });
+        unlockPanelsForService(linkedClient, order.serviceId);
+      }
+    } else {
+      order.status = 'rejected';
+      order.rejectedAt = now;
+      order.rejectionReason = String(rejectionReason || 'Comprobante no verificado').slice(0, 200);
+    }
+    await saveDB(db);
+    return res.json({ success: true, order });
+  }
+
+  const client = (db.clients || []).find(c => c.id === clientId);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+  const payment = (client.billing?.payments || []).find(p => p.id === paymentId);
+  if (!payment) return res.status(404).json({ success: false, error: 'Pago no encontrado.' });
+
+  if (act === 'approve') {
+    payment.status = 'approved';
+    payment.approvedAt = now;
+    if (payment.type === 'service' || payment.extraId || payment.serviceId) {
+      const extra = (client.extras || []).find(e => e.id === payment.extraId || (payment.serviceId && e.serviceId === payment.serviceId && e.status === 'pending_verification'));
+      if (extra) {
+        extra.status = 'approved';
+        extra.approvedAt = now;
+      }
+      unlockPanelsForService(client, payment.serviceId || extra?.serviceId);
+    } else {
+      client.billing.paymentStatus = 'paid';
+      client.billing.lastPaymentAt = now;
+      unlockPanelsForService(client, 'monthly_plan');
+    }
+    client.status = 'active';
+  } else {
+    payment.status = 'rejected';
+    payment.rejectedAt = now;
+    payment.rejectionReason = String(rejectionReason || 'Comprobante no verificado').slice(0, 200);
+    if (payment.type === 'service' || payment.extraId) {
+      const extra = (client.extras || []).find(e => e.id === payment.extraId);
+      if (extra) {
+        extra.status = 'rejected';
+        extra.rejectionReason = payment.rejectionReason;
+      }
+    } else if (client.billing.paymentStatus === 'pending_verification') {
+      client.billing.paymentStatus = 'rejected';
+    }
+  }
+
+  await saveDB(db);
+  res.json({ success: true, payment, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+  const { enabledPanels, serviceConfigs } = req.body || {};
+  if (enabledPanels && typeof enabledPanels === 'object') {
+    client.enabledPanels = {
+      ...(client.enabledPanels || {}),
+      ...(enabledPanels.redes !== undefined ? { redes: Boolean(enabledPanels.redes) } : {}),
+      ...(enabledPanels.dms !== undefined ? { dms: Boolean(enabledPanels.dms) } : {}),
+      ...(enabledPanels.tienda !== undefined ? { tienda: Boolean(enabledPanels.tienda) } : {}),
+      ...(enabledPanels.landing !== undefined ? { landing: Boolean(enabledPanels.landing) } : {}),
+      ...(enabledPanels.ads !== undefined ? { ads: Boolean(enabledPanels.ads) } : {}),
+      ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {})
+    };
+  }
+  if (serviceConfigs && typeof serviceConfigs === 'object') {
+    client.serviceConfigs = { ...(client.serviceConfigs || {}), ...serviceConfigs };
+  }
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(client), enabledPanels: computeClientEnabledPanels(client) });
 });
 
 app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
@@ -1853,31 +2227,38 @@ const VERCEL_ONE_TIME_SERVICES = [
   { id: 'saas_agency', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Agencia (hasta 25 cuentas)', badge: 'SUSCRIPCIÓN · 25 CUENTAS', description: 'Infraestructura dedicada para escalar hasta 25 cuentas con automatización completa.', priceUSD: 69, deliveryDays: 'Activación inmediata' }
 ];
 
-app.get('/api/agency/one-time-services', (req, res) => {
-  res.json({ success: true, services: VERCEL_ONE_TIME_SERVICES });
+app.get('/api/agency/one-time-services', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, services: getEffectiveServicesCatalog(db) });
 });
 
 app.post('/api/agency/one-time-orders', async (req, res) => {
-  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope } = req.body || {};
-  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === serviceId);
+  const db = await readDB();
+  const catalog = getEffectiveServicesCatalog(db);
+  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename } = req.body || {};
+  const srv = catalog.find(s => s.id === serviceId);
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
   if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
   const allowedMethods = new Set(['mercadopago', 'transfer', 'card', 'usdt']);
   const method = allowedMethods.has(String(paymentMethod || '').toLowerCase()) ? String(paymentMethod).toLowerCase() : 'mercadopago';
-  const db = await readDB();
+  const cleanRef = String(reference || '').trim();
+  const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
   const order = {
     id: generateId('ord'), serviceId: srv.id, serviceTitle: srv.title, priceUSD: srv.priceUSD, billingType: srv.billingType || 'one_time',
     name: String(name || businessName).trim(), businessName: String(businessName).trim(), email: String(email).trim().toLowerCase(),
     igHandle: String(igHandle || '').replace(/^@/, '').trim(), paymentMethod: method,
+    reference: cleanRef,
+    receiptImage: cleanImg,
+    receiptFilename: String(receiptFilename || '').slice(0, 120),
     automationScope: String(automationScope || '').slice(0, 300),
-    notes: String(notes || '').slice(0, 800), status: 'pending_payment', createdAt: new Date().toISOString()
+    notes: String(notes || '').slice(0, 800), status: (cleanRef || cleanImg) ? 'pending_verification' : 'pending_payment', createdAt: new Date().toISOString()
   };
   db.quotes = db.quotes || [];
   db.quotes.unshift(order);
   db.notifications = db.notifications || [];
   db.notifications.unshift({
     id: generateId('notif'), clientId: null, clientName: order.businessName, type: 'one_time_order',
-    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${order.automationScope ? ` · Alcance: ${order.automationScope}` : ''}`,
+    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`,
     read: false, createdAt: new Date().toISOString()
   });
   await saveDB(db);
@@ -1956,14 +2337,22 @@ app.post('/api/agency/client/payment-proof', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const { method, amountUSD, reference, network, notes } = req.body || {};
-  if (!method || !reference) return res.status(400).json({ success: false, error: 'Método y comprobante requeridos.' });
+  const { method, amountUSD, reference, receiptImage, receiptFilename, network, notes } = req.body || {};
+  const cleanRef = String(reference || '').trim();
+  const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
+  if (!method || (!cleanRef && !cleanImg)) {
+    return res.status(400).json({ success: false, error: 'Subí o pegá la captura del comprobante, o ingresá el N° de referencia/TxHash.' });
+  }
   const payment = {
     id: generateId('pay'),
-    method: method === 'usdt' ? 'usdt' : 'transfer',
+    type: 'monthly',
+    serviceTitle: 'Mensualidad / Plan Activo',
+    method: String(method).toLowerCase(),
     network: network || 'ERC20',
     amountUSD: Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0,
-    reference: String(reference).trim(),
+    reference: cleanRef || 'Comprobante adjunto',
+    receiptImage: cleanImg,
+    receiptFilename: String(receiptFilename || '').slice(0, 120),
     notes: String(notes || '').slice(0, 300),
     status: 'pending_verification',
     createdAt: new Date().toISOString()
@@ -1971,7 +2360,18 @@ app.post('/api/agency/client/payment-proof', async (req, res) => {
   client.billing = client.billing || {};
   client.billing.payments = client.billing.payments || [];
   client.billing.payments.unshift(payment);
+  client.billing.paymentMethod = payment.method;
   client.billing.paymentStatus = 'pending_verification';
+  db.notifications = db.notifications || [];
+  db.notifications.unshift({
+    id: generateId('notif'),
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'payment_proof',
+    message: `${client.businessName} envió comprobante (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Esperando autorización.`,
+    read: false,
+    createdAt: new Date().toISOString()
+  });
   await saveDB(db);
   res.json({ success: true, payment });
 });
@@ -2318,6 +2718,46 @@ function computeNextReelScheduleIso(client, publishNow = false) {
   return new Date(maxTs + 24 * 60 * 60_000).toISOString();
 }
 
+function deriveCloudinaryThumbUrl(url) {
+  const s = String(url || '').trim();
+  if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
+  return s
+    .replace('/video/upload/', '/video/upload/so_1,f_jpg,w_480,q_75/')
+    .replace(/\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i, '.jpg$2');
+}
+
+function extractCloudinaryPublicId(url) {
+  const s = String(url || '').trim();
+  const m = s.match(/res\.cloudinary\.com\/[^/]+\/video\/upload\/(?:v\d+\/)?(.+?)\.[a-z0-9]+(?:\?.*)?$/i);
+  return m ? decodeURIComponent(m[1]) : '';
+}
+
+async function deleteCloudinaryVideoIfConfigured(url) {
+  const apiKey = process.env.CLOUDINARY_API_KEY || '';
+  const apiSecret = process.env.CLOUDINARY_API_SECRET || '';
+  const publicId = extractCloudinaryPublicId(url);
+  if (!apiKey || !apiSecret || !publicId) return false;
+  try {
+    const crypto = await import('node:crypto');
+    const timestamp = Math.floor(Date.now() / 1000);
+    const sigBase = `public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
+    const signature = crypto.createHash('sha1').update(sigBase).digest('hex');
+    const fd = new URLSearchParams();
+    fd.set('public_id', publicId);
+    fd.set('timestamp', String(timestamp));
+    fd.set('api_key', apiKey);
+    fd.set('signature', signature);
+    const r = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/destroy`, {
+      method: 'POST',
+      body: fd
+    });
+    const data = await r.json();
+    return data?.result === 'ok' || data?.result === 'not found';
+  } catch {
+    return false;
+  }
+}
+
 app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
   try {
     const db = await readDB();
@@ -2340,6 +2780,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
     let reveal = '';
     let captionHeader = '';
     let hashtags = '';
+    let thumbnailUrl = '';
     let autoPublish = true;
     let publishNow = false;
 
@@ -2350,6 +2791,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       reveal = String(jsonPayload.reveal || '').trim().slice(0, 260);
       captionHeader = String(jsonPayload.caption || '').trim();
       hashtags = String(jsonPayload.hashtags || '').trim();
+      thumbnailUrl = String(jsonPayload.thumbnailUrl || '').trim();
       autoPublish = jsonPayload.autoPublish !== false && jsonPayload.autoPublish !== '0';
       publishNow = jsonPayload.publishNow === true || jsonPayload.publishNow === '1';
     } else {
@@ -2373,6 +2815,8 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       finalUrl = uploaded.url;
     }
 
+    if (!thumbnailUrl) thumbnailUrl = deriveCloudinaryThumbUrl(finalUrl);
+
     const nowIso = new Date().toISOString();
     const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const slug = getClientProfileSlugVercel(client);
@@ -2384,6 +2828,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       filename: rawName,
       profileFolder: `cloud/profiles/${slug}/reels`,
       url: finalUrl,
+      thumbnailUrl,
       hook,
       reveal,
       caption: fullCaption,
@@ -2400,6 +2845,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       caption: fullCaption,
       mediaUrl: finalUrl,
       mediaUrls: [finalUrl],
+      thumbnailUrl,
       producedReelId: prodItem.id,
       scheduledAt,
       autoPublish,
@@ -2415,6 +2861,61 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
 
     await saveDB(db);
     res.json({ success: true, production: prodItem, post, profileFolder: prodItem.profileFolder, client: sanitizeClient(client) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/reels-factory/cleanup-published', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const publishedPostIds = new Set(
+      (client.posts || []).filter(p => p.status === 'published').map(p => p.id)
+    );
+    let cleanedCount = 0;
+    let cloudinaryDeletedCount = 0;
+
+    for (const post of (client.posts || [])) {
+      if (post.status !== 'published' || post.videoCleaned) continue;
+      const vidUrl = post.mediaUrl || (post.mediaUrls && post.mediaUrls[0]) || '';
+      if (!vidUrl || !(/\.(mp4|mov|webm|m4v|avi|mkv)(\?|$)/i.test(vidUrl) || post.type === 'reel')) continue;
+      if (!post.thumbnailUrl) post.thumbnailUrl = deriveCloudinaryThumbUrl(vidUrl);
+      const deleted = await deleteCloudinaryVideoIfConfigured(vidUrl);
+      if (deleted) cloudinaryDeletedCount++;
+      post.videoCleaned = true;
+      post.mediaUrl = '';
+      post.mediaUrls = [];
+      cleanedCount++;
+    }
+
+    const remainingProduced = [];
+    for (const prod of (client.producedReels || [])) {
+      const isPub = prod.postId && publishedPostIds.has(prod.postId);
+      if (isPub) {
+        if (prod.url) {
+          const deleted = await deleteCloudinaryVideoIfConfigured(prod.url);
+          if (deleted) cloudinaryDeletedCount++;
+        }
+        if (!prod.thumbnailUrl && prod.url) prod.thumbnailUrl = deriveCloudinaryThumbUrl(prod.url);
+        prod.videoCleaned = true;
+        prod.url = '';
+        remainingProduced.push(prod);
+      } else {
+        remainingProduced.push(prod);
+      }
+    }
+    client.producedReels = remainingProduced;
+
+    await saveDB(db);
+    res.json({
+      success: true,
+      cleanedCount,
+      cloudinaryDeletedCount,
+      cloudinaryDestroyConfigured: Boolean(process.env.CLOUDINARY_API_KEY && process.env.CLOUDINARY_API_SECRET)
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

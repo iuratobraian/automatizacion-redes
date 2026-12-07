@@ -110,8 +110,14 @@
     .clean-folder-card:hover { transform:translateY(-2px); border-color:var(--gold); }
     .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.9; z-index:4; }
     .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.9); color:#fff; }
-    .dm-card-clean { padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:8px; }
-    .dm-card-clean.is-priority { border-color:rgba(248,113,113,.45); background:rgba(248,113,113,.06); }
+    dialog:modal { overscroll-behavior:contain; }
+    dialog#clientDmDialog[open] { display:flex; flex-direction:column; gap:14px; }
+    .dm-card-clean { padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:10px; }
+    .dm-card-clean.is-priority { border-color:rgba(248,113,113,.38); background:rgba(248,113,113,.05); }
+    .dm-tag-mini { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.08); color:var(--text-muted); line-height:1.4; }
+    .dm-tag-mini.is-hot { background:rgba(248,113,113,.16); color:#fda4af; }
+    .dm-tag-mini.is-queued { background:rgba(245,185,66,.16); color:#fcd34d; }
+    .dm-tag-mini.is-ok { background:rgba(52,211,153,.15); color:#6ee7b7; }
     .billing-due-banner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:13px 18px; border-radius:14px; margin-bottom:16px; border:1px solid rgba(245,185,66,.45); background:linear-gradient(135deg, rgba(245,185,66,.12), rgba(225,29,137,.08)); }
     .billing-due-banner.is-overdue { border-color:rgba(251,113,133,.55); background:linear-gradient(135deg, rgba(225,29,72,.16), rgba(15,23,42,.9)); }
     .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
@@ -193,7 +199,6 @@
         <div id="cursiveGreeting" class="cursive-greeting" aria-live="polite"></div>
         <div style="display:flex; align-items:baseline; gap:10px; flex-wrap:wrap;">
           <h1 id="bizName" class="font-serif" style="margin:0; font-size:1.3rem; font-weight:600; letter-spacing:-0.01em;"></h1>
-          <span id="igStatusBadge" class="status-inline"></span>
         </div>
         <p id="welcomeLine" style="margin:2px 0 0; color:var(--text-muted); font-size:12px;"></p>
       </div>
@@ -404,34 +409,29 @@
         </dialog>
 
         <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
-        <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(720px,95vw); border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
-          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:14px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08);">
-            <div style="min-width:0; flex:1;">
-              <h2 id="clientDmTitle" class="font-serif" style="margin:0; font-size:1.3rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
-              <p style="font-size:12px; color:var(--text-muted); margin:4px 0 0;">Respondé los chats prioritarios para encolarlos en el próximo envío del bot.</p>
+        <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
+            <div style="min-width:0;">
+              <h2 id="clientDmTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
+              <div id="clDmSummaryLine" style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">0 sin leer · 0 en cola · 0 contestados</div>
             </div>
-            <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; font-size:11px;">
-              <span class="badge badge-danger">🔥 Sin leer: <b id="clDmUnreadCount">0</b></span>
-              <span class="badge badge-pending">⏳ En cola: <b id="clDmQueuedCount">0</b></span>
-              <span class="badge badge-success">✅ Contestados: <b id="clDmAnsweredCount">0</b></span>
-              <button type="button" id="closeClientDmBtn" class="btn btn-outline btn-sm" aria-label="Cerrar mensajes">✕</button>
-            </div>
+            <button type="button" id="closeClientDmBtn" class="btn btn-outline btn-sm" aria-label="Cerrar mensajes">✕</button>
           </div>
 
-          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px; max-height:300px; overflow-y:auto; padding-right:4px;"></div>
+          <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:12px; flex:1; min-height:260px; overflow-y:auto; padding-right:4px;"></div>
 
-          <details style="margin-bottom:14px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 12px;">
-            <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver mensajes ya contestados / en cola</summary>
+          <details style="flex-shrink:0; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 14px;">
+            <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver respondidos, en cola y pausados</summary>
             <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px; max-height:220px; overflow-y:auto;"></div>
           </details>
 
-          <div style="border-top:1px solid rgba(255,255,255,.08); padding-top:12px;">
-            <div style="font-size:12px; color:var(--text-muted); margin-bottom:6px;">🚫 Usuarios excluidos (el bot no les responderá automáticamente):</div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <input id="clDmExcludedInput" placeholder="Ej: @socio, @familia (separados por coma)" style="flex:1; min-width:180px; font-size:12px;" />
-              <button type="button" id="saveClDmExcludedBtn" class="btn btn-outline btn-sm">Guardar Filtros</button>
+          <div style="flex-shrink:0; border-top:1px solid rgba(255,255,255,.08); padding-top:12px;">
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <span style="font-size:11.5px; color:var(--text-muted);">🚫 Excluidos:</span>
+              <input id="clDmExcludedInput" placeholder="@usuario1, @usuario2" style="flex:1; min-width:180px; font-size:12px;" />
+              <button type="button" id="saveClDmExcludedBtn" class="btn btn-outline btn-sm">Guardar</button>
             </div>
-            <div id="clDmExcludedList" style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;"></div>
+            <div id="clDmExcludedList" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;"></div>
           </div>
         </dialog>
 
@@ -614,12 +614,51 @@
           </form>
         </dialog>
 
-        <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (DISEÑO LIMPIO SIN ETIQUETAS) -->
+        <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PUBLICIDAD + SLIDER 1 A 1) -->
         <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible" data-client-sec="extras">
-          <span class="services-eyebrow">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
-          <h2 class="font-serif" style="margin:6px 0 4px; font-size:1.38rem;">Potenciá tu crecimiento con desarrollos a medida</h2>
-          <p id="upsellSubtitle" style="margin:0 0 18px; font-size:12.5px; color:var(--text-muted);"></p>
-          <div id="clientUpsellGrid" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(255px,1fr)); gap:16px;"></div>
+          <div id="upsellAdBanner" class="upsell-ad-banner">
+            <img id="upsellAdImg" class="upsell-ad-bg" src="/agency-assets/srv-tiendacloud.jpg" alt="" loading="lazy" />
+            <div class="upsell-ad-overlay" aria-hidden="true"></div>
+            <div class="upsell-ad-content">
+              <div class="upsell-ad-top">
+                <span class="upsell-ad-pill">✦ IMPULSO COMERCIAL · RECOMENDADO</span>
+                <span class="upsell-ad-sponsored">Publicidad · Karen Studio</span>
+              </div>
+              <h2 class="font-serif upsell-ad-title">Potenciá tu crecimiento con desarrollos a medida</h2>
+              <p id="upsellSubtitle" class="upsell-ad-copy"></p>
+            </div>
+            <div class="upsell-ad-footer">
+              <span id="upsellAdTeaser" class="upsell-ad-teaser">Soluciones exclusivas listas para impulsar tu marca</span>
+              <button type="button" id="upsellAdCta" class="upsell-ad-cta" aria-expanded="false" aria-controls="upsellCarouselWrap">
+                Explorar desarrollos disponibles →
+              </button>
+            </div>
+          </div>
+
+          <div id="upsellCarouselWrap" class="upsell-carousel-wrap hidden">
+            <div class="upsell-carousel-header">
+              <div>
+                <span class="services-eyebrow">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
+                <h2 class="font-serif" style="margin:4px 0 0; font-size:1.25rem;">Elegí tu próximo desarrollo a medida</h2>
+              </div>
+              <div class="upsell-carousel-meta">
+                <span id="upsellSlideCounter" class="upsell-slide-counter">1 / 1</span>
+                <button type="button" id="upsellCollapseBtn" class="btn btn-outline btn-sm" aria-label="Volver al anuncio">✕ Cerrar</button>
+              </div>
+            </div>
+
+            <div class="upsell-carousel" role="region" aria-roledescription="carousel" aria-label="Desarrollos a medida para tu marca">
+              <div class="upsell-carousel-viewport">
+                <div class="upsell-carousel-controls">
+                  <button type="button" id="upsellPrevBtn" class="upsell-nav-btn" aria-label="Tarjeta anterior">‹</button>
+                  <button type="button" id="upsellNextBtn" class="upsell-nav-btn" aria-label="Siguiente tarjeta">›</button>
+                </div>
+                <div id="clientUpsellGrid" class="upsell-carousel-track" tabindex="0" role="group" aria-label="Tarjetas de servicios"></div>
+              </div>
+              <p id="upsellCarouselStatus" class="visually-hidden" role="status" aria-live="polite"></p>
+              <nav id="upsellMarkers" class="upsell-carousel-markers" aria-label="Elegir desarrollo"></nav>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -993,8 +1032,6 @@
       $('bizName').textContent = c.businessName;
       $('igHandleDisplay').textContent = `@${c.igHandle}`;
       $('welcomeLine').textContent = `Hola ${c.name} · Equipo dedicado a tu crecimiento`;
-      $('igStatusBadge').textContent = c.igConnected ? '🟢 Cuenta activa' : '🟡 En preparación';
-      $('igStatusBadge').style.color = c.igConnected ? '#6ee7b7' : '#fcd34d';
       renderClientSocialLinks(c);
       if (typeof renderBillingAlert === 'function') renderBillingAlert(c);
       if (typeof renderClientDms === 'function') renderClientDms();
@@ -1269,8 +1306,9 @@
 
       const folderCardsHtml = [...folderGroups.entries()].map(([gid, groupItems]) => {
         const cover = groupItems[0];
+        const coverThumb = cover.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(cover.url, cover.thumbnailUrl) : '';
         const coverEl = cover.type === 'video'
-          ? `<video src="${cover.url}" preload="metadata" muted></video>`
+          ? (coverThumb ? `<img src="${coverThumb}" alt="Video" loading="lazy" />` : `<video src="${cover.url}" preload="none" muted></video>`)
           : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
         return `
           <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
@@ -1299,8 +1337,9 @@
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
+      const vidThumb = u.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u.url, u.thumbnailUrl) : '';
       const mediaEl = u.type === 'video'
-        ? `<video src="${u.url}" preload="metadata" muted></video>`
+        ? (vidThumb ? `<img src="${vidThumb}" alt="${escapeHtml(u.notes || 'Video')}" loading="lazy" />` : `<video src="${u.url}" preload="none" muted></video>`)
         : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" />`;
       return `
         <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
@@ -1565,10 +1604,24 @@
       if ($('clPostDetailCaption')) $('clPostDetailCaption').textContent = post.caption || 'Sin descripción cargada aún.';
       if ($('clPostDetailMedia')) {
         const mediaUrl = post.mediaUrl || (Array.isArray(post.mediaUrls) ? post.mediaUrls[0] : '');
-        const isVid = mediaUrl && /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl);
-        $('clPostDetailMedia').innerHTML = mediaUrl
-          ? (isVid ? `<video src="${mediaUrl}" controls style="max-width:100%; max-height:230px; display:block;"></video>` : `<img src="${mediaUrl}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`)
-          : '<div style="padding:26px; font-size:12px; color:var(--text-muted);">Sin imagen previa adjunta</div>';
+        const isVid = post.type === 'reel' || (mediaUrl && /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl));
+        const thumbUrl = window.karenVideoThumbUrl ? window.karenVideoThumbUrl(mediaUrl, post.thumbnailUrl) : (post.thumbnailUrl || '');
+        const igHandle = String(clientData?.igHandle || '').replace(/^@+/, '').trim();
+        const pubLink = post.publishedUrl || post.permalink || (isPub && igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '');
+        if (isVid) {
+          const capImg = thumbUrl
+            ? `<img src="${escapeHtml(thumbUrl)}" alt="Captura del Reel" style="max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;" />`
+            : `<div style="padding:24px; font-size:12px; color:var(--text-muted); text-align:center;">🎬 Reel (${isPub ? 'Publicado' : 'Programado'})</div>`;
+          $('clPostDetailMedia').innerHTML = `
+            <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+              ${capImg}
+              ${pubLink ? `<a href="${escapeHtml(pubLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Ver publicación en Instagram</a>` : ''}
+            </div>`;
+        } else {
+          $('clPostDetailMedia').innerHTML = mediaUrl
+            ? `<img src="${escapeHtml(mediaUrl)}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`
+            : '<div style="padding:26px; font-size:12px; color:var(--text-muted);">Sin imagen previa adjunta</div>';
+        }
       }
       if ($('clPostNewDate')) {
         $('clPostNewDate').value = toLocalDatetimeInputValue(post.scheduledAt || post.publishedAt);
@@ -1762,23 +1815,137 @@
       btn.onclick = () => selectExtraPayMethod(btn.dataset.method || 'transfer');
     });
 
+    let upsellCarouselCleanup = null;
+
+    function initUpsellCarousel(total) {
+      if (typeof upsellCarouselCleanup === 'function') {
+        upsellCarouselCleanup();
+        upsellCarouselCleanup = null;
+      }
+      const track = $('clientUpsellGrid');
+      const markersEl = $('upsellMarkers');
+      const counterEl = $('upsellSlideCounter');
+      const statusEl = $('upsellCarouselStatus');
+      const prevBtn = $('upsellPrevBtn');
+      const nextBtn = $('upsellNextBtn');
+      if (!track || !markersEl || !total) return;
+
+      const slides = Array.from(track.children);
+      let activeIdx = 0;
+
+      markersEl.innerHTML = slides.map((slide, idx) => {
+        const title = slide.dataset.slideTitle || `Servicio ${idx + 1}`;
+        return `<button type="button" class="upsell-marker-btn" data-slide-idx="${idx}" aria-label="Ir a tarjeta ${idx + 1}: ${escapeHtml(title)}"${idx === 0 ? ' aria-current="true"' : ''}></button>`;
+      }).join('');
+
+      const markerBtns = Array.from(markersEl.querySelectorAll('.upsell-marker-btn'));
+
+      const updateActiveUI = (idx, announce = false) => {
+        activeIdx = Math.max(0, Math.min(total - 1, idx));
+        if (counterEl) counterEl.textContent = `${activeIdx + 1} / ${total}`;
+        markerBtns.forEach((btn, i) => {
+          if (i === activeIdx) btn.setAttribute('aria-current', 'true');
+          else btn.removeAttribute('aria-current');
+        });
+        if (announce && statusEl) {
+          const title = slides[activeIdx]?.dataset.slideTitle || '';
+          statusEl.textContent = `Tarjeta ${activeIdx + 1} de ${total}${title ? `: ${title}` : ''}`;
+        }
+      };
+
+      const goToSlide = (idx) => {
+        const targetIdx = ((idx % total) + total) % total;
+        const target = slides[targetIdx];
+        if (!target) return;
+        const behavior = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+        track.scrollTo({ left: target.offsetLeft, behavior });
+        updateActiveUI(targetIdx, true);
+      };
+
+      const detectSettledSlide = () => {
+        const width = track.clientWidth || 1;
+        const approx = Math.round(track.scrollLeft / width);
+        if (approx !== activeIdx) updateActiveUI(approx, true);
+      };
+
+      let scrollTimer = null;
+      const onScroll = () => {
+        clearTimeout(scrollTimer);
+        scrollTimer = setTimeout(detectSettledSlide, 90);
+      };
+      const onScrollEnd = () => {
+        clearTimeout(scrollTimer);
+        detectSettledSlide();
+      };
+
+      const onPrev = () => goToSlide(activeIdx - 1);
+      const onNext = () => goToSlide(activeIdx + 1);
+      const onMarkerClick = (e) => {
+        const btn = e.target.closest('.upsell-marker-btn');
+        if (!btn) return;
+        const idx = Number(btn.dataset.slideIdx);
+        if (!Number.isNaN(idx)) goToSlide(idx);
+      };
+      const onKeyDown = (e) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); onPrev(); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); onNext(); }
+      };
+
+      track.addEventListener('scroll', onScroll, { passive: true });
+      track.addEventListener('scrollend', onScrollEnd);
+      track.addEventListener('keydown', onKeyDown);
+      prevBtn?.addEventListener('click', onPrev);
+      nextBtn?.addEventListener('click', onNext);
+      markersEl.addEventListener('click', onMarkerClick);
+
+      const showNav = total > 1;
+      if (prevBtn) prevBtn.style.display = showNav ? '' : 'none';
+      if (nextBtn) nextBtn.style.display = showNav ? '' : 'none';
+      markersEl.style.display = showNav ? '' : 'none';
+      updateActiveUI(0, false);
+
+      upsellCarouselCleanup = () => {
+        clearTimeout(scrollTimer);
+        track.removeEventListener('scroll', onScroll);
+        track.removeEventListener('scrollend', onScrollEnd);
+        track.removeEventListener('keydown', onKeyDown);
+        prevBtn?.removeEventListener('click', onPrev);
+        nextBtn?.removeEventListener('click', onNext);
+        markersEl.removeEventListener('click', onMarkerClick);
+      };
+    }
+
     async function renderClientUpsells() {
       const res = await fetch('/api/agency/one-time-services').then(r => r.json()).catch(() => null);
       if (!res?.success) return;
       oneTimeServices = (res.services || []).filter(s => !String(s.id || '').startsWith('saas_'));
       const text = `${clientData.niche || ''} ${clientData.businessName || ''}`.toLowerCase();
       const isSales = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/.test(text);
+      const recId = isSales ? 'srv_tiendacloud' : 'srv_landingpage';
+
       $('upsellSubtitle').textContent = isSales
         ? 'Según el perfil comercial de tu marca, sumar tu Tienda Online en TiendaCloud potenciará tus ventas directas.'
         : 'Conectá una Landing Page personalizada a tu perfil para recibir más consultas listas para cerrar.';
 
+      const adImg = $('upsellAdImg');
+      if (adImg) {
+        adImg.src = (SERVICE_VISUALS[recId] || {}).img || '/agency-assets/srv-tiendacloud.jpg';
+      }
+
+      const sortedServices = [...oneTimeServices].sort((a, b) => (a.id === recId ? -1 : b.id === recId ? 1 : 0));
+      const minPrice = sortedServices.reduce((m, s) => Math.min(m, Number(s.priceUSD) || Infinity), Infinity);
+      const adTeaser = $('upsellAdTeaser');
+      if (adTeaser && sortedServices.length) {
+        adTeaser.textContent = `${sortedServices.length} desarrollos disponibles${Number.isFinite(minPrice) ? ` · Desde US$ ${minPrice}` : ''}`;
+      }
+
       const paidMap = new Map((clientData.extras || []).map(e => [e.serviceId, e.status]));
-      $('clientUpsellGrid').innerHTML = oneTimeServices.map(s => {
-        const rec = (isSales && s.id === 'srv_tiendacloud') || (!isSales && s.id === 'srv_landingpage');
+      $('clientUpsellGrid').innerHTML = sortedServices.map((s, idx) => {
+        const rec = s.id === recId;
         const st = paidMap.get(s.id);
         const vis = SERVICE_VISUALS[s.id] || { img: '/agency-assets/hero-3d.jpg' };
         return `
-          <article class="upsell-card-pro ${rec ? 'is-recommended' : ''}">
+          <article class="upsell-card-pro ${rec ? 'is-recommended' : ''}" role="group" aria-roledescription="slide" aria-label="${idx + 1} de ${sortedServices.length}" data-slide-title="${escapeHtml(s.title)}">
             <div class="upsell-card-media">
               <img src="${vis.img}" alt="${escapeHtml(s.title)}" loading="lazy" />
             </div>
@@ -1801,6 +1968,33 @@
             </div>
           </article>`;
       }).join('');
+
+      initUpsellCarousel(sortedServices.length);
+
+      const adBanner = $('upsellAdBanner');
+      const adCta = $('upsellAdCta');
+      const carouselWrap = $('upsellCarouselWrap');
+      const collapseBtn = $('upsellCollapseBtn');
+
+      if (adCta && adBanner && carouselWrap) {
+        adCta.onclick = () => {
+          adBanner.classList.add('hidden');
+          carouselWrap.classList.remove('hidden');
+          adCta.setAttribute('aria-expanded', 'true');
+          const track = $('clientUpsellGrid');
+          if (track) track.scrollTo({ left: 0, behavior: 'auto' });
+          setTimeout(() => ($('upsellNextBtn')?.offsetParent ? $('upsellNextBtn') : track)?.focus(), 40);
+        };
+      }
+
+      if (collapseBtn && adBanner && carouselWrap) {
+        collapseBtn.onclick = () => {
+          carouselWrap.classList.add('hidden');
+          adBanner.classList.remove('hidden');
+          adCta?.setAttribute('aria-expanded', 'false');
+          adCta?.focus();
+        };
+      }
     }
 
     window.openExtraCheckout = (id) => {
@@ -2183,60 +2377,74 @@
 
     function renderClientDms() {
       const dms = Array.isArray(clientData?.dms) ? clientData.dms : [];
-      const unreadOrPriority = dms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted' || d.priorityFollowUp) && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'queued_reply');
+      const unreadOrPriority = dms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted' || d.priorityFollowUp) && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'queued_reply' && d.status !== 'paused');
       const queued = dms.filter(d => d.status === 'queued_reply');
+      const paused = dms.filter(d => d.status === 'paused');
       const answered = dms.filter(d => d.status === 'replied' || d.status === 'auto_replied' || d.direction === 'sent');
 
-      if ($('clDmUnreadCount')) $('clDmUnreadCount').textContent = unreadOrPriority.length;
       if ($('clDmBtnBadge')) $('clDmBtnBadge').textContent = unreadOrPriority.length;
       if ($('clDmMobileBadge')) $('clDmMobileBadge').textContent = unreadOrPriority.length;
-      if ($('clDmQueuedCount')) $('clDmQueuedCount').textContent = queued.length;
-      if ($('clDmAnsweredCount')) $('clDmAnsweredCount').textContent = answered.length;
+      if ($('clDmSummaryLine')) {
+        $('clDmSummaryLine').textContent = `${unreadOrPriority.length} sin leer · ${queued.length} en cola · ${answered.length} contestados${paused.length ? ` · ${paused.length} pausados` : ''}`;
+      }
 
       if ($('clDmPriorityList')) {
-        $('clDmPriorityList').innerHTML = unreadOrPriority.length ? unreadOrPriority.slice(0, 12).map(d => {
+        $('clDmPriorityList').innerHTML = unreadOrPriority.length ? unreadOrPriority.slice(0, 20).map(d => {
           const ts = d.receivedAt || d.timestamp;
           const timeLabel = ts ? new Date(ts).toLocaleString('es-AR', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' }) : '';
           return `
             <div class="dm-card-clean ${d.priorityFollowUp ? 'is-priority' : ''}">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:12.5px; color:var(--gold-light);">@${escapeHtml(d.username || 'usuario')} <span style="font-weight:500; color:${d.priorityFollowUp ? '#fda4af' : '#cbd5e1'};">${d.priorityFollowUp ? '🔥 Seguimiento' : '📩 Sin leer'}</span></strong>
-                <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(timeLabel)}</span>
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <strong style="font-size:13.5px; color:var(--gold-light);">@${escapeHtml(d.username || 'usuario')}</strong>
+                  ${d.priorityFollowUp ? '<span class="dm-tag-mini is-hot">Seguimiento</span>' : ''}
+                </div>
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(timeLabel)}</span>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="pauseClientDm('${escapeHtml(d.id)}')" title="Pausar respuestas automáticas para esta cuenta">⏸️ Pausar</button>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:#fda4af;" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar mensaje">🗑️</button>
+                </div>
               </div>
-              <div style="font-size:12.5px; color:#f1f5f9; line-height:1.45; word-break:break-word; background:rgba(0,0,0,.22); padding:8px 10px; border-radius:8px;">"${escapeHtml(d.message || '')}"</div>
+              <div style="font-size:13.5px; color:#f1f5f9; line-height:1.55; word-break:break-word; background:rgba(0,0,0,.26); padding:10px 12px; border-radius:10px;">${escapeHtml(d.message || '')}</div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-                <input id="clReply_${escapeHtml(d.id)}" value="${escapeHtml(d.aiSuggestedReply || '')}" placeholder="Escribí tu respuesta para encolar..." style="flex:1; min-width:190px; font-size:12.5px;" />
-                <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${escapeHtml(d.id)}')">🤖 Agregar a Cola</button>
+                <input id="clReply_${escapeHtml(d.id)}" value="${escapeHtml(d.aiSuggestedReply || '')}" placeholder="Escribí tu respuesta..." style="flex:1; min-width:200px; font-size:13px;" />
+                <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${escapeHtml(d.id)}')">Enviar</button>
               </div>
             </div>`;
-        }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px; text-align:center;">✨ No tenés mensajes sin leer pendientes de respuesta.</div>';
+        }).join('') : '<div style="font-size:13px; color:var(--text-muted); padding:20px 12px; text-align:center;">✨ No tenés mensajes pendientes por revisar.</div>';
       }
 
       if ($('clDmAnsweredList')) {
-        const list = [...queued, ...answered].slice(0, 20);
-        $('clDmAnsweredList').innerHTML = list.length ? list.map(d => `
-          <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); font-size:12px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-              <b>@${escapeHtml(d.username || 'usuario')}</b>
-              <span class="badge ${d.status === 'queued_reply' ? 'badge-pending' : 'badge-success'}">${d.status === 'queued_reply' ? '⏳ En cola' : '✅ Respondido'}</span>
-            </div>
-            <div style="color:var(--text-muted); margin-top:4px; word-break:break-word;">Recibido: "${escapeHtml(d.message || '')}"</div>
-            ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:4px; word-break:break-word;">Respuesta: "${escapeHtml(d.aiSuggestedReply)}"</div>` : ''}
-          </div>
-        `).join('') : '<div style="font-size:12px; color:var(--text-muted);">Aún no hay mensajes contestados ni en cola.</div>';
+        const list = [...queued, ...paused, ...answered].slice(0, 25);
+        $('clDmAnsweredList').innerHTML = list.length ? list.map(d => {
+          const tagClass = d.status === 'queued_reply' ? 'is-queued' : (d.status === 'paused' ? '' : 'is-ok');
+          const tagLabel = d.status === 'queued_reply' ? 'En cola' : (d.status === 'paused' ? 'Pausado' : 'Respondido');
+          return `
+            <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); font-size:12px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
+                <div style="display:flex; align-items:center; gap:6px;">
+                  <b>@${escapeHtml(d.username || 'usuario')}</b>
+                  <span class="dm-tag-mini ${tagClass}">${tagLabel}</span>
+                </div>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10.5px; color:#fda4af;" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar">🗑️</button>
+              </div>
+              <div style="color:var(--text-muted); margin-top:4px; word-break:break-word;">"${escapeHtml(d.message || '')}"</div>
+              ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:4px; word-break:break-word;">↳ "${escapeHtml(d.aiSuggestedReply)}"</div>` : ''}
+            </div>`;
+        }).join('') : '<div style="font-size:12px; color:var(--text-muted);">Aún no hay mensajes contestados, en cola ni pausados.</div>';
       }
 
       const excluded = Array.isArray(clientData?.dmExcludedUsers) ? clientData.dmExcludedUsers : [];
       if ($('clDmExcludedInput')) $('clDmExcludedInput').value = excluded.join(', ');
       if ($('clDmExcludedList')) {
-        $('clDmExcludedList').innerHTML = excluded.map(u => `<span class="badge badge-danger" style="font-size:10.5px;">@${escapeHtml(u)}</span>`).join('');
+        $('clDmExcludedList').innerHTML = excluded.map(u => `<span class="dm-tag-mini is-hot">@${escapeHtml(u)}</span>`).join('');
       }
     }
 
     window.queueClientDmReply = async (dmId) => {
       const input = document.getElementById(`clReply_${dmId}`);
       const reply = (input?.value || '').trim();
-      if (!reply) return showToast('Escribí una respuesta antes de encolar');
+      if (!reply) return showToast('Escribí una respuesta antes de enviar');
       try {
         const res = await fetch(`/api/agency/client/dms/${dmId}/queue-reply`, {
           method: 'POST',
@@ -2247,6 +2455,32 @@
         clientData = res.client;
         renderClientDms();
         showToast('🤖 Respuesta agregada a la cola de envío');
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.pauseClientDm = async (dmId) => {
+      try {
+        const res = await fetch(`/api/agency/client/dms/${dmId}/pause`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        clientData = res.client;
+        renderClientDms();
+        showToast('⏸️ Usuario pausado (no se responderá automáticamente)');
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.deleteClientDm = async (dmId) => {
+      try {
+        const res = await fetch(`/api/agency/client/dms/${dmId}`, {
+          method: 'DELETE',
+          headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'Error');
+        clientData = res.client;
+        renderClientDms();
+        showToast('🗑️ Mensaje eliminado');
       } catch (err) { showToast(err.message); }
     };
 

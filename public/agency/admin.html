@@ -755,7 +755,10 @@
     <div id="producedReelsDrawer" class="hidden" style="padding:10px 18px; background:rgba(6,9,18,.96); border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
         <strong style="font-size:12.5px; color:var(--gold-light);">📁 Reels producidos en la carpeta del perfil</strong>
-        <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button type="button" id="cleanupPublishedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" title="Eliminar videos ya publicados para ahorrar espacio y dejar solo la captura + link">🧹 Limpiar Publicados</button>
+          <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
+        </div>
       </div>
       <div id="profileProducedReelsList" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; color:var(--text-muted);">Sin reels generados todavía para este perfil.</div>
     </div>
@@ -1641,6 +1644,8 @@
         ? '<span style="color:var(--text-muted); font-weight:600;">Últimos ingresos:</span> ' + rec.slice(0, 4).map(p => `<span class="payment-chip">💚 <b>${p.businessName}</b> US$${p.amountUSD} · ${(p.method || 'PAGO').toUpperCase()}</span>`).join('')
         : '<span style="color:var(--text-muted);">Sin movimientos registrados recientemente.</span>';
 
+      renderSalesAndPendingPayments(w);
+
       const allClients = overviewData.clients || [];
       const connectedCount = allClients.filter(c => c.igConnected).length;
       const totalUnreadDms = allClients.reduce((acc, c) => acc + (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length, 0);
@@ -1753,23 +1758,21 @@
     function renderClientWorkspace() {
       const c = currentClient();
       if (!c) return;
-      $('cBizName').textContent = c.businessName;
-      $('cSessionBadge').textContent = c.igConnected ? '🟢 IG Activa' : '🟡 Sin sesión IG';
-      $('cSessionBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
-      $('cBillingBadge').textContent = `${c.billing?.paymentStatus === 'paid' ? '✅ Al día' : '🟡 Pago pend.'} · Vence ${c.billing?.dueDate || '—'}`;
-      $('cBillingBadge').className = c.billing?.paymentStatus === 'paid' ? 'badge badge-success' : 'badge badge-pending';
-      $('cMetaLine').textContent = `Plan ${c.plan?.name || 'Mensual'} · Tono: ${c.brandTone || 'Profesional'}`;
+      if ($('cBizName')) $('cBizName').textContent = c.businessName;
+      if ($('cSessionBadge')) {
+        $('cSessionBadge').textContent = c.igConnected ? '🟢 IG Activa' : '🟡 Sin sesión IG';
+        $('cSessionBadge').className = c.igConnected ? 'badge badge-success' : 'badge badge-pending';
+      }
+      if ($('cBillingBadge')) {
+        $('cBillingBadge').textContent = `${c.billing?.paymentStatus === 'paid' ? '✅ Al día' : '🟡 Pago pend.'} · Vence ${c.billing?.dueDate || '—'}`;
+        $('cBillingBadge').className = c.billing?.paymentStatus === 'paid' ? 'badge badge-success' : 'badge badge-pending';
+      }
+      if ($('cMetaLine')) $('cMetaLine').textContent = `Plan ${c.plan?.name || 'Mensual'} · Tono: ${c.brandTone || 'Profesional'}`;
 
-      if ($('adminClientSocialLinks')) {
-        const s = c.socialLinks || {};
-        const igUrl = s.instagram || (c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '');
-        const items = [
-          igUrl ? `<a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">📸 IG</a>` : '',
-          s.facebook ? `<a href="${s.facebook}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">📘 FB</a>` : '',
-          s.tiktok ? `<a href="${s.tiktok}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">🎵 TikTok</a>` : '',
-          s.storeUrl ? `<a href="${s.storeUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:2px 7px; font-size:11px;">🛒 Tienda</a>` : ''
-        ].filter(Boolean);
-        $('adminClientSocialLinks').innerHTML = items.join('');
+      const sLinks = c.socialLinks || {};
+      const igUrl = sLinks.instagram || (c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '#');
+      if ($('adminMockAvatarLink')) {
+        $('adminMockAvatarLink').href = igUrl || '#';
       }
       if ($('clientNotesInput') && document.activeElement !== $('clientNotesInput')) {
         $('clientNotesInput').value = c.adminNotes || '';
@@ -2004,8 +2007,9 @@
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
       const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
+      const vidThumb = u.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u.url, u.thumbnailUrl) : '';
       const media = u.type === 'video'
-        ? `<video src="${u.url}" preload="metadata" muted></video>`
+        ? (vidThumb ? `<img src="${vidThumb}" alt="${safeNotes}" loading="lazy" />` : `<video src="${u.url}" preload="none" muted></video>`)
         : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" />`;
       return `
         <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver en tamaño completo">
@@ -2070,8 +2074,9 @@
 
       const folderHtml = [...folders.entries()].map(([gid, items]) => {
         const cover = items[0];
+        const coverThumb = cover.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(cover.url, cover.thumbnailUrl) : '';
         const coverEl = cover.type === 'video'
-          ? `<video src="${cover.url}" preload="metadata" muted></video>`
+          ? (coverThumb ? `<img src="${coverThumb}" alt="Video" loading="lazy" />` : `<video src="${cover.url}" preload="none" muted></video>`)
           : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
         return `
           <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${gid}')" title="Abrir carpeta de carrusel (${items.length} archivos)">
@@ -2607,6 +2612,8 @@
     function renderProducedReelsList() {
       const box = $('profileProducedReelsList');
       if (!box) return;
+      const c = currentClient();
+      const postsById = new Map(((c && c.posts) || []).map(p => [p.id, p]));
       const items = (lastReelsClientData.producedReels && lastReelsClientData.producedReels.length)
         ? lastReelsClientData.producedReels
         : (lastReelsClientData.diskReels || []);
@@ -2614,15 +2621,32 @@
         box.innerHTML = '<span style="color:var(--text-muted);">Sin reels generados todavía para este perfil. Cargá videos del cliente o ejecutá el Bot Automático.</span>';
         return;
       }
-      box.innerHTML = items.slice(0, 12).map(r => `
+      const igHandle = String(c?.igHandle || '').replace(/^@+/, '').trim();
+      const igProfileHref = igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '';
+      box.innerHTML = items.slice(0, 12).map(r => {
+        const linkedPost = r.postId ? postsById.get(r.postId) : null;
+        const isPublished = linkedPost?.status === 'published' || Boolean(r.videoCleaned);
+        const pubUrl = linkedPost?.publishedUrl || linkedPost?.permalink || (isPublished ? igProfileHref : '');
+        const thumbSrc = window.karenVideoThumbUrl ? window.karenVideoThumbUrl(r.url, r.thumbnailUrl || linkedPost?.thumbnailUrl) : (r.thumbnailUrl || '');
+        const statusLabel = isPublished ? '✅ Publicado' : (linkedPost?.status === 'scheduled' ? '🗓️ Programado' : '🎬 Listo');
+        const thumbHtml = thumbSrc
+          ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(r.hook || 'Captura Reel')}" loading="lazy" style="width:100%; height:130px; border-radius:7px; object-fit:cover; background:#0b1020;" />`
+          : `<div style="width:100%; height:130px; border-radius:7px; background:linear-gradient(135deg,#0f172a,#1e293b); display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:12px;">🎬 Reel</div>`;
+        return `
         <div style="min-width:170px; max-width:185px; padding:7px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:5px;">
-          <video src="${escapeHtml(r.url)}" muted playsinline controls style="width:100%; height:130px; border-radius:7px; object-fit:cover; background:#000;"></video>
+          <div style="position:relative;">
+            ${thumbHtml}
+            <span style="position:absolute; top:6px; left:6px; font-size:10px; padding:2px 6px; border-radius:999px; background:rgba(2,6,23,.82); color:#f8fafc; border:1px solid rgba(255,255,255,.16);">${statusLabel}</span>
+          </div>
           <strong style="font-size:11px; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.hook || r.filename || '')}">${escapeHtml(r.hook || r.filename || 'Reel generado')}</strong>
           <div style="display:flex; gap:5px;">
-            <a href="${escapeHtml(r.url)}" download="${escapeHtml(r.filename || 'reel.mp4')}" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">⬇ Bajar</a>
-            ${r.postId ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;" onclick="closeFabricaReelsView(); launchPostBot('${escapeHtml(r.postId)}');">🚀 Bot</button>` : ''}
+            ${pubUrl
+              ? `<a href="${escapeHtml(pubUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">↗ Ver Reel</a>`
+              : (r.url ? `<a href="${escapeHtml(r.url)}" download="${escapeHtml(r.filename || 'reel.mp4')}" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">⬇ Bajar</a>` : `<span style="flex:1; font-size:10.5px; color:var(--text-muted); text-align:center;">🧹 Limpiado</span>`)}
+            ${r.postId && !isPublished ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;" onclick="closeFabricaReelsView(); launchPostBot('${escapeHtml(r.postId)}');">🚀 Bot</button>` : ''}
           </div>
-        </div>`).join('');
+        </div>`;
+      }).join('');
     }
 
     async function refreshReelsProfileState() {
@@ -2704,7 +2728,7 @@
       return data.secure_url;
     }
 
-    async function saveProducedBlobToProfile(c, { blob, filename, idea }) {
+    async function saveProducedBlobToProfile(c, { blob, filename, idea, thumbnailDataUrl }) {
       const autoPublish = $('reelsAutoScheduleCheck')?.checked !== false;
       const publishNow = Boolean($('reelsAutoPublishCheck')?.checked);
 
@@ -2714,6 +2738,7 @@
           method: 'POST',
           body: JSON.stringify({
             mediaUrl,
+            thumbnailUrl: thumbnailDataUrl || '',
             filename: filename || `reel_${Date.now()}.webm`,
             hook: idea?.hook || '',
             reveal: idea?.reveal || '',
@@ -2876,6 +2901,24 @@
     if ($('reelsVersionLocalBtn')) $('reelsVersionLocalBtn').onclick = () => setReelsFactoryMode('local');
     if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').onclick = () => setReelsFactoryMode('external');
     if ($('refreshProducedReelsBtn')) $('refreshProducedReelsBtn').onclick = refreshReelsProfileState;
+    if ($('cleanupPublishedReelsBtn')) {
+      $('cleanupPublishedReelsBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return showToast('Seleccioná un cliente.');
+        try {
+          $('cleanupPublishedReelsBtn').disabled = true;
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/cleanup-published`, { method: 'POST' });
+          if (!res?.success) throw new Error(res?.error || 'No se pudo limpiar');
+          showToast(`🧹 ${res.cleanedCount || 0} video(s) publicados limpiados (captura y link preservados).`);
+          await refreshReelsProfileState();
+          await loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          $('cleanupPublishedReelsBtn').disabled = false;
+        }
+      };
+    }
     if ($('loadClientVideosToFactoryBtn')) $('loadClientVideosToFactoryBtn').onclick = loadClientVideosIntoFactory;
     if ($('uploadVideosToFactoryBtn')) {
       $('uploadVideosToFactoryBtn').onclick = () => {

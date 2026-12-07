@@ -1606,9 +1606,20 @@
           status(`Grabando reel ${i + 1} de ${endIdx + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
 
           const blob = await recordOne(i, quality);
+          let thumbnailDataUrl = '';
+          try {
+            const thumbCanvas = document.createElement('canvas');
+            thumbCanvas.width = 360;
+            thumbCanvas.height = 640;
+            const tCtx = thumbCanvas.getContext('2d');
+            if (tCtx) {
+              tCtx.drawImage(canvas, 0, 0, 360, 640);
+              thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
+            }
+          } catch {}
           const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
           const idea = state.rows[i] || {};
-          blobs.push({ blob, filename, index: i, idea });
+          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl });
           if (autoDownload) download(blob, filename);
 
           const pct = Math.round(((i - startIdx + 1) / (endIdx - startIdx + 1)) * 100);

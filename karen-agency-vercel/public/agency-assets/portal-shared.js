@@ -528,6 +528,15 @@
     }, { passive: true });
   }
 
+  window.karenVideoThumbUrl = function (url, explicitThumb = '') {
+    if (explicitThumb) return String(explicitThumb);
+    const s = String(url || '').trim();
+    if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
+    return s
+      .replace('/video/upload/', '/video/upload/so_1,f_jpg,w_480,q_75/')
+      .replace(/\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i, '.jpg$2');
+  };
+
   // Boot immediately
   syncThemeFromServer();
   const bootShared = () => {
