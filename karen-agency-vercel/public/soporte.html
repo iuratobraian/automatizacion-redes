@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Centro de Soporte — Karen Studio</title>
+  <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <style>
+    .support-hero {
+      border-radius: 26px;
+      padding: 28px 30px;
+      background: linear-gradient(140deg, rgba(16, 24, 54, 0.94), rgba(6, 9, 22, 0.98));
+      border: 1px solid rgba(245, 185, 66, 0.28);
+      box-shadow: var(--shadow-premium);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 18px;
+      margin: 22px 0 20px;
+    }
+    .support-tabs {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 18px;
+    }
+    .support-tab {
+      padding: 10px 16px;
+      border-radius: 999px;
+      border: 1px solid var(--border-bright);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-soft);
+      font-size: 13px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      transition: all 0.2s ease;
+    }
+    .support-tab:hover { border-color: rgba(245, 185, 66, 0.45); color: #fff; }
+    .support-tab.active {
+      background: linear-gradient(135deg, var(--gold), #d97706);
+      color: #0b0f19;
+      border-color: transparent;
+    }
+    .support-tab.is-admin.active {
+      background: linear-gradient(135deg, #ef4444, #be123c);
+      color: #fff;
+    }
+    .support-split {
+      display: grid;
+      grid-template-columns: 340px minmax(0, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 920px) {
+      .support-split { grid-template-columns: 1fr; }
+    }
+    .ticket-list-card {
+      border-radius: 22px;
+      padding: 16px;
+      background: rgba(11, 18, 40, 0.85);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .filter-pills {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .filter-pill {
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .filter-pill.active {
+      background: rgba(245, 185, 66, 0.18);
+      border-color: rgba(245, 185, 66, 0.55);
+      color: var(--gold-light);
+    }
+    .ticket-item {
+      padding: 12px 14px;
+      border-radius: 14px;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(255, 255, 255, 0.025);
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+      width: 100%;
+      color: inherit;
+    }
+    .ticket-item:hover { border-color: rgba(245, 185, 66, 0.38); background: rgba(255, 255, 255, 0.045); }
+    .ticket-item.selected {
+      border-color: var(--gold);
+      background: rgba(245, 185, 66, 0.1);
+    }
+    .ticket-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+    .st-open { background: rgba(245, 185, 66, 0.18); color: #fcd34d; border: 1px solid rgba(245, 185, 66, 0.4); }
+    .st-review { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
+    .st-closed { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+
+    .chat-panel {
+      border-radius: 22px;
+      background: rgba(11, 18, 40, 0.88);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      min-height: 500px;
+      overflow: hidden;
+    }
+    .chat-header {
+      padding: 16px 20px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      background: rgba(255, 255, 255, 0.02);
+    }
+    .chat-messages {
+      flex: 1;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      max-height: 460px;
+      overflow-y: auto;
+    }
+    .msg-bubble {
+      max-width: 82%;
+      padding: 11px 14px;
+      border-radius: 16px;
+      font-size: 13.5px;
+      line-height: 1.5;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .msg-mine {
+      align-self: flex-end;
+      background: linear-gradient(135deg, rgba(245, 185, 66, 0.25), rgba(217, 119, 6, 0.28));
+      border: 1px solid rgba(245, 185, 66, 0.45);
+      color: #fff;
+    }
+    .msg-other {
+      align-self: flex-start;
+      background: rgba(30, 41, 59, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      color: var(--text-main);
+    }
+    .msg-system {
+      align-self: center;
+      max-width: 92%;
+      background: rgba(245, 185, 66, 0.08);
+      border: 1px solid rgba(245, 185, 66, 0.28);
+      color: var(--gold-light);
+      font-size: 12.5px;
+      text-align: center;
+    }
+    .msg-meta {
+      font-size: 10.5px;
+      color: var(--text-muted);
+      margin-bottom: 4px;
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .chat-composer {
+      padding: 14px 18px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      display: flex;
+      gap: 10px;
+      background: rgba(4, 7, 18, 0.55);
+    }
+    .faq-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+    .faq-card {
+      padding: 20px;
+      border-radius: 20px;
+      background: rgba(11, 18, 40, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .faq-card h3 { margin: 0 0 10px; font-size: 1rem; color: var(--gold-light); }
+    .faq-item { padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .faq-item:first-of-type { border-top: 0; padding-top: 0; }
+    .faq-item strong { display: block; font-size: 13px; margin-bottom: 4px; color: #fff; }
+    .faq-item p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a href="/agency" class="brand" aria-label="Karen Studio">
+        <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
+      </a>
+      <nav style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <a href="/agency" class="btn btn-outline btn-sm">Inicio</a>
+        <a href="/client" class="btn btn-outline btn-sm">Panel Clientes</a>
+        <a href="/admin" id="navAdminBtn" class="btn btn-outline btn-sm hidden">Portal Dirección</a>
+        <a href="/soporte" class="btn btn-gold btn-sm">🛟 Soporte</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container" style="padding-bottom:64px;">
+    <section class="support-hero">
+      <div>
+        <span class="badge badge-gold">SOPORTE DEDICADO · KAREN STUDIO</span>
+        <h1 class="font-serif" style="margin:10px 0 6px; font-size:clamp(1.6rem, 3vw, 2.3rem);">Centro de Soporte y Reclamos</h1>
+        <p style="margin:0; font-size:13.5px; color:var(--text-soft); max-width:58ch;">
+          Abrí un ticket para resolver consultas de pagos, fallas técnicas, calendario o publicaciones. Todo queda registrado con seguimiento directo de nuestro equipo.
+        </p>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <button type="button" id="heroNewTicketBtn" class="btn btn-primary">+ Nuevo Reclamo / Ticket</button>
+      </div>
+    </section>
+
+    <div class="support-tabs" role="tablist">
+      <button type="button" class="support-tab active" data-stab="reclamos" onclick="switchSupportTab('reclamos')">
+        🎫 Gestión de Reclamos <span id="clientOpenCountBadge" class="badge badge-gold" style="padding:1px 7px; font-size:11px;">0</span>
+      </button>
+      <button type="button" class="support-tab" data-stab="faq" onclick="switchSupportTab('faq')">
+        ❓ Preguntas Frecuentes
+      </button>
+      <button type="button" id="adminSupportTabBtn" class="support-tab is-admin hidden" data-stab="admin" onclick="switchSupportTab('admin')">
+        🛡️ Bandeja Admin <span id="adminOpenCountBadge" class="badge badge-danger" style="padding:1px 7px; font-size:11px;">0</span>
+      </button>
+    </div>
+
+    <!-- TAB: RECLAMOS / ADMIN -->
+    <section id="ticketsWorkspace" class="support-split">
+      <aside class="ticket-list-card">
+        <button type="button" id="sidebarNewTicketBtn" class="btn btn-gold btn-sm" style="width:100%;">+ Crear Reclamo / Ticket</button>
+        <div class="filter-pills">
+          <button type="button" class="filter-pill active" data-sfilter="all" onclick="setStatusFilter('all')">Todos</button>
+          <button type="button" class="filter-pill" data-sfilter="open" onclick="setStatusFilter('open')">Abiertos</button>
+          <button type="button" class="filter-pill" data-sfilter="review" onclick="setStatusFilter('review')">En Revisión</button>
+          <button type="button" class="filter-pill" data-sfilter="closed" onclick="setStatusFilter('closed')">Cerrados</button>
+        </div>
+        <div id="ticketsListContainer" style="display:flex; flex-direction:column; gap:8px; max-height:520px; overflow-y:auto;">
+          <div style="font-size:12.5px; color:var(--text-muted); padding:12px 4px;">Cargando tickets...</div>
+        </div>
+      </aside>
+
+      <div id="ticketDetailHost" class="chat-panel">
+        <!-- Rendered dynamically: either New Ticket form or Ticket Chat -->
+      </div>
+    </section>
+
+    <!-- TAB: FAQ -->
+    <section id="faqWorkspace" class="hidden">
+      <div class="faq-grid">
+        <article class="faq-card">
+          <h3>💳 Pagos, Planes y Facturación</h3>
+          <div class="faq-item">
+            <strong>¿Cómo informo un comprobante de pago?</strong>
+            <p>Desde tu Panel de Clientes podés cargar tu transferencia o hash USDT y el equipo valida tu plan en el día.</p>
+          </div>
+          <div class="faq-item">
+            <strong>¿Puedo sumar o cambiar servicios en cualquier momento?</strong>
+            <p>Sí, podés sumar packs de Reels, TiendaCloud, Meta Ads o cambios de frecuencia desde el panel o abriendo un ticket.</p>
+          </div>
+        </article>
+        <article class="faq-card">
+          <h3>📸 Contenido, Fotos y Calendario</h3>
+          <div class="faq-item">
+            <strong>¿Qué calidad deben tener mis fotos y videos?</strong>
+            <p>Recomendamos usar la cámara trasera con buena luz natural y sin compresión de WhatsApp. Revisá la guía de ángulos debajo del celular en tu panel.</p>
+          </div>
+          <div class="faq-item">
+            <strong>¿Puedo cambiar el día de una publicación?</strong>
+            <p>Sí, desde Tu Calendario de Publicaciones tocás cualquier post programado y elegís el nuevo día y horario al instante.</p>
+          </div>
+        </article>
+        <article class="faq-card">
+          <h3>🛒 TiendaCloud y Sitios Web</h3>
+          <div class="faq-item">
+            <strong>¿Cómo pido carga o actualización de productos?</strong>
+            <p>Desde el bloque de tu Tienda Online en el Panel de Clientes o abriendo un reclamo en categoría Contenido/Tienda.</p>
+          </div>
+          <div class="faq-item">
+            <strong>¿Tienen respuesta rápida ante fallas técnicas?</strong>
+            <p>Sí, los tickets técnicos notifican inmediatamente a Dirección para que revisemos y resolvamos cualquier inconveniente.</p>
+          </div>
+        </article>
+        <article class="faq-card">
+          <h3>🔐 Acceso y Seguridad de Cuenta</h3>
+          <div class="faq-item">
+            <strong>¿Puedo ingresar con Google para no perder mi sesión?</strong>
+            <p>Sí, podés iniciar sesión con tu cuenta de Google en el Panel de Clientes y mantener tu sesión abierta de forma segura.</p>
+          </div>
+          <div class="faq-item">
+            <strong>¿Quién ve mis reclamos de soporte?</strong>
+            <p>Cada ticket es privado entre tu cuenta y el equipo de Dirección de Karen Studio.</p>
+          </div>
+        </article>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/agency-assets/portal-shared.js"></script>
+  <script>
+    const $ = id => document.getElementById(id);
+    const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+
+    const clientToken = () => localStorage.getItem('karen_client_token') || '';
+    const adminToken = () => localStorage.getItem('karen_admin_token') || '';
+    const isAdminSession = () => Boolean(adminToken());
+
+    let currentTab = 'reclamos'; // 'reclamos' | 'faq' | 'admin'
+    let statusFilter = 'all';
+    let tickets = [];
+    let selectedTicketId = 'new';
+    let currentClientInfo = null;
+    let pollTimer = null;
+
+    function showToast(msg) {
+      const t = $('toast');
+      if (!t) return;
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(t._tm);
+      t._tm = setTimeout(() => t.classList.remove('show'), 3200);
+    }
+
+    function activeAuthHeader() {
+      const tok = currentTab === 'admin' ? adminToken() : (clientToken() || adminToken());
+      return tok ? { Authorization: `Bearer ${tok}` } : {};
+    }
+
+    function statusMeta(st) {
+      if (st === 'closed') return { label: 'Resuelto', cls: 'st-closed' };
+      if (st === 'pending_user') return { label: 'En Revisión', cls: 'st-review' };
+      return { label: 'Abierto', cls: 'st-open' };
+    }
+
+    function categoryLabel(cat) {
+      const map = {
+        payments: 'Pagos y Facturación',
+        technical: 'Fallas Técnicas / Plataforma',
+        content: 'Contenido, Redes y Calendario',
+        tienda: 'TiendaCloud / Web',
+        other: 'Consulta General'
+      };
+      return map[cat] || cat || 'General';
+    }
+
+    function fmtShortDate(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' });
+    }
+
+    function fmtTime(iso) {
+      if (!iso) return '';
+      const d = new Date(iso);
+      if (Number.isNaN(d.getTime())) return '';
+      return d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+    }
+
+    window.switchSupportTab = (tab) => {
+      currentTab = tab;
+      document.querySelectorAll('.support-tab').forEach(b => b.classList.toggle('active', b.dataset.stab === tab));
+      $('ticketsWorkspace').classList.toggle('hidden', tab === 'faq');
+      $('faqWorkspace').classList.toggle('hidden', tab !== 'faq');
+      if (tab !== 'faq') {
+        selectedTicketId = tab === 'admin' ? '' : 'new';
+        loadTickets();
+      }
+    };
+
+    window.setStatusFilter = (f) => {
+      statusFilter = f;
+      document.querySelectorAll('.filter-pill').forEach(b => b.classList.toggle('active', b.dataset.sfilter === f));
+      renderTicketsList();
+    };
+
+    async function loadTickets(silent = false) {
+      try {
+        if (currentTab === 'admin') {
+          if (!adminToken()) {
+            tickets = [];
+            renderTicketsList();
+            renderDetailPanel();
+            return;
+          }
+          const res = await fetch('/api/agency/admin/support', { headers: { Authorization: `Bearer ${adminToken()}` } }).then(r => r.json());
+          tickets = Array.isArray(res?.tickets) ? res.tickets : [];
+        } else if (clientToken()) {
+          const res = await fetch('/api/agency/client/support', { headers: { Authorization: `Bearer ${clientToken()}` } }).then(r => r.json());
+          tickets = Array.isArray(res?.tickets) ? res.tickets : [];
+        } else {
+          // Visitante sin sesión: puede ver tickets creados en esta sesión (guardados en localStorage)
+          const savedIds = JSON.parse(localStorage.getItem('karen_guest_ticket_ids') || '[]');
+          tickets = JSON.parse(localStorage.getItem('karen_guest_tickets_cache') || '[]').filter(t => savedIds.includes(t.id));
+        }
+
+        const openCount = tickets.filter(t => t.status === 'open' || t.status === 'pending_admin').length;
+        if (currentTab === 'admin') {
+          if ($('adminOpenCountBadge')) $('adminOpenCountBadge').textContent = String(openCount);
+        } else {
+          if ($('clientOpenCountBadge')) $('clientOpenCountBadge').textContent = String(openCount);
+        }
+
+        if (selectedTicketId && selectedTicketId !== 'new' && !tickets.some(t => t.id === selectedTicketId)) {
+          selectedTicketId = tickets[0]?.id || 'new';
+        }
+        if (!selectedTicketId && tickets.length > 0) {
+          selectedTicketId = tickets[0].id;
+        }
+        renderTicketsList();
+        renderDetailPanel();
+      } catch (err) {
+        if (!silent) showToast('No se pudieron cargar los tickets.');
+      }
+    }
+
+    function renderTicketsList() {
+      const host = $('ticketsListContainer');
+      if (!host) return;
+      const filtered = tickets.filter(t => {
+        if (statusFilter === 'all') return true;
+        if (statusFilter === 'open') return t.status === 'open' || t.status === 'pending_admin';
+        if (statusFilter === 'review') return t.status === 'pending_user';
+        if (statusFilter === 'closed') return t.status === 'closed';
+        return true;
+      });
+      if (!filtered.length) {
+        host.innerHTML = `<div style="padding:18px 10px; text-align:center; color:var(--text-muted); font-size:12.5px;">No hay tickets en esta vista.<br/>Creá uno nuevo cuando lo necesites.</div>`;
+        return;
+      }
+      host.innerHTML = filtered.map(t => {
+        const sm = statusMeta(t.status);
+        const isSel = selectedTicketId === t.id;
+        const vipTag = t.priority === 'vip' ? '<span style="font-size:10px; color:var(--gold-light); font-weight:700;">👑 VIP</span>' : '';
+        return `
+          <button type="button" class="ticket-item ${isSel ? 'selected' : ''}" onclick="selectTicket('${escapeHtml(t.id)}')">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px;">
+              <div style="display:flex; align-items:center; gap:6px;">
+                <span class="ticket-status-pill ${sm.cls}">${sm.label}</span>
+                ${vipTag}
+              </div>
+              <span style="font-size:11px; color:var(--text-muted);">${fmtShortDate(t.updatedAt || t.createdAt)}</span>
+            </div>
+            <div style="font-weight:700; font-size:13px; color:#fff; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.subject || t.messages?.[0]?.text || 'Consulta de soporte')}</div>
+            <div style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; gap:8px;">
+              <span>${escapeHtml(categoryLabel(t.category))}</span>
+              <span>${escapeHtml(t.name || '')}</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+    }
+
+    window.selectTicket = (id) => {
+      selectedTicketId = id;
+      renderTicketsList();
+      renderDetailPanel();
+    };
+
+    function renderDetailPanel() {
+      const host = $('ticketDetailHost');
+      if (!host) return;
+
+      if (selectedTicketId === 'new' || (!selectedTicketId && currentTab !== 'admin')) {
+        const preName = currentClientInfo?.contactName || currentClientInfo?.businessName || '';
+        const preEmail = currentClientInfo?.email || '';
+        const preWa = currentClientInfo?.whatsapp || '';
+        host.innerHTML = `
+          <div class="chat-header">
+            <div>
+              <strong style="font-size:15px; color:#fff;">✍️ Abrir Nuevo Reclamo o Consulta</strong>
+              <div style="font-size:12px; color:var(--text-muted);">Nuestro equipo recibe notificación inmediata apenas enviás el ticket.</div>
+            </div>
+          </div>
+          <form id="newTicketForm" style="padding:20px; display:flex; flex-direction:column; gap:12px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px;">
+              <div>
+                <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Tu nombre *</label>
+                <input id="tktName" required value="${escapeHtml(preName)}" placeholder="Nombre o marca" style="width:100%;" />
+              </div>
+              <div>
+                <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Email *</label>
+                <input id="tktEmail" type="email" required value="${escapeHtml(preEmail)}" placeholder="tu@email.com" style="width:100%;" />
+              </div>
+              <div>
+                <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">WhatsApp</label>
+                <input id="tktWa" value="${escapeHtml(preWa)}" placeholder="+54 9 11..." style="width:100%;" />
+              </div>
+            </div>
+            <div>
+              <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Categoría</label>
+              <select id="tktCategory" style="width:100%;">
+                <option value="technical">⚙️ Fallas Técnicas / Plataforma</option>
+                <option value="content">📸 Contenido, Calendario y Redes</option>
+                <option value="payments">💳 Pagos, Facturación y Planes</option>
+                <option value="tienda">🛒 TiendaCloud / Sitio Web</option>
+                <option value="other">💬 Otra Consulta General</option>
+              </select>
+            </div>
+            <div>
+              <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Asunto *</label>
+              <input id="tktSubject" required placeholder="Ej: Error al subir material / Consulta sobre mi publicación" style="width:100%;" />
+            </div>
+            <div>
+              <label style="display:block; font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Detalle del reclamo o consulta *</label>
+              <textarea id="tktMessage" rows="5" required placeholder="Contanos qué ocurrió o en qué podemos ayudarte..." style="width:100%;"></textarea>
+            </div>
+            <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:4px;">
+              <button type="submit" id="submitTicketBtn" class="btn btn-primary">Enviar Ticket a Soporte →</button>
+            </div>
+          </form>
+        `;
+        $('newTicketForm').onsubmit = handleCreateTicket;
+        return;
+      }
+
+      const ticket = tickets.find(t => t.id === selectedTicketId);
+      if (!ticket) {
+        host.innerHTML = `<div style="padding:48px 20px; text-align:center; color:var(--text-muted); font-size:13.5px;">Seleccioná un reclamo de la izquierda para ver la conversación o responder.</div>`;
+        return;
+      }
+
+      const sm = statusMeta(ticket.status);
+      const isAdminView = currentTab === 'admin' && isAdminSession();
+      const msgs = Array.isArray(ticket.messages) ? ticket.messages : [];
+      const msgsHtml = msgs.map(m => {
+        const isSys = m.sender === 'system' || m.isAutomated;
+        const isMine = isAdminView ? m.sender === 'admin' : m.sender === 'user';
+        const cls = isSys ? 'msg-system' : (isMine ? 'msg-mine' : 'msg-other');
+        const label = isSys ? (m.senderName || '🤖 Asistente Karen Studio') : (isMine ? 'Tú' : (m.senderName || (m.sender === 'admin' ? '🛡️ Soporte Karen Studio' : ticket.name)));
+        return `
+          <div class="msg-bubble ${cls}">
+            <div class="msg-meta">
+              <strong>${escapeHtml(label)}</strong>
+              <span>${fmtTime(m.createdAt)}</span>
+            </div>
+            <div>${escapeHtml(m.text || m.content || '')}</div>
+          </div>
+        `;
+      }).join('');
+
+      host.innerHTML = `
+        <div class="chat-header">
+          <div style="min-width:0;">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <span class="ticket-status-pill ${sm.cls}">${sm.label}</span>
+              <span style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(categoryLabel(ticket.category))}</span>
+              ${ticket.priority === 'vip' ? '<span style="font-size:11px; color:var(--gold-light); font-weight:700;">👑 VIP</span>' : ''}
+            </div>
+            <h2 class="font-serif" style="margin:4px 0 2px; font-size:1.15rem;">${escapeHtml(ticket.subject || 'Consulta de soporte')}</h2>
+            <div style="font-size:11.5px; color:var(--text-muted);">
+              ${escapeHtml(ticket.name || 'Cliente')} ${ticket.email ? `· ${escapeHtml(ticket.email)}` : ''} ${ticket.whatsapp ? `· ${escapeHtml(ticket.whatsapp)}` : ''}
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            ${isAdminView && ticket.status !== 'closed' ? `<button type="button" class="btn btn-gold btn-sm" onclick="updateTicketStatus('${escapeHtml(ticket.id)}', 'closed')">✓ Marcar Resuelto</button>` : ''}
+            ${isAdminView && ticket.status === 'closed' ? `<button type="button" class="btn btn-outline btn-sm" onclick="updateTicketStatus('${escapeHtml(ticket.id)}', 'open')">🔄 Reabrir</button>` : ''}
+          </div>
+        </div>
+        <div id="chatMessagesScroll" class="chat-messages">${msgsHtml}</div>
+        ${ticket.status === 'closed' ? `
+          <div style="padding:14px 18px; text-align:center; font-size:12.5px; color:#6ee7b7; border-top:1px solid rgba(255,255,255,.08);">
+            ✅ Este ticket fue marcado como resuelto. Si necesitás ayuda adicional, abrí un nuevo ticket.
+          </div>
+        ` : `
+          <form id="replyTicketForm" class="chat-composer">
+            <input id="replyTicketInput" required placeholder="${isAdminView ? 'Responder al cliente...' : 'Escribí tu respuesta...'}" style="flex:1;" />
+            <button type="submit" class="btn btn-primary btn-sm">Enviar →</button>
+          </form>
+        `}
+      `;
+
+      const sc = $('chatMessagesScroll');
+      if (sc) sc.scrollTop = sc.scrollHeight;
+      if ($('replyTicketForm')) {
+        $('replyTicketForm').onsubmit = (e) => handleSendReply(e, ticket.id);
+      }
+    }
+
+    async function handleCreateTicket(e) {
+      e.preventDefault();
+      const btn = $('submitTicketBtn');
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+      try {
+        const res = await fetch('/api/agency/support/tickets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...activeAuthHeader() },
+          body: JSON.stringify({
+            name: $('tktName').value.trim(),
+            email: $('tktEmail').value.trim(),
+            whatsapp: $('tktWa').value.trim(),
+            category: $('tktCategory').value,
+            subject: $('tktSubject').value.trim(),
+            message: $('tktMessage').value.trim()
+          })
+        }).then(r => r.json());
+        if (!res?.success || !res.ticket) throw new Error(res?.error || 'Error creando ticket');
+
+        if (!clientToken() && !adminToken()) {
+          const ids = JSON.parse(localStorage.getItem('karen_guest_ticket_ids') || '[]');
+          ids.unshift(res.ticket.id);
+          localStorage.setItem('karen_guest_ticket_ids', JSON.stringify(ids.slice(0, 20)));
+          const cache = JSON.parse(localStorage.getItem('karen_guest_tickets_cache') || '[]');
+          cache.unshift(res.ticket);
+          localStorage.setItem('karen_guest_tickets_cache', JSON.stringify(cache.slice(0, 20)));
+        }
+
+        selectedTicketId = res.ticket.id;
+        showToast('🛟 Ticket enviado. El equipo de soporte fue notificado.');
+        await loadTickets(true);
+      } catch (err) {
+        showToast(err.message || 'Error al enviar el ticket');
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = 'Enviar Ticket a Soporte →'; }
+      }
+    }
+
+    async function handleSendReply(e, ticketId) {
+      e.preventDefault();
+      const inp = $('replyTicketInput');
+      const text = inp?.value?.trim();
+      if (!text) return;
+      inp.disabled = true;
+      try {
+        const res = await fetch(`/api/agency/support/tickets/${encodeURIComponent(ticketId)}/messages`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', ...activeAuthHeader() },
+          body: JSON.stringify({ text })
+        }).then(r => r.json());
+        if (!res?.success) throw new Error(res?.error || 'No se pudo enviar la respuesta');
+        inp.value = '';
+        await loadTickets(true);
+      } catch (err) {
+        showToast(err.message || 'Error enviando mensaje');
+      } finally {
+        inp.disabled = false;
+        inp.focus();
+      }
+    }
+
+    window.updateTicketStatus = async (ticketId, status) => {
+      try {
+        const res = await fetch(`/api/agency/admin/support/${encodeURIComponent(ticketId)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${adminToken()}` },
+          body: JSON.stringify({ status })
+        }).then(r => r.json());
+        if (!res?.success) throw new Error(res?.error || 'Error actualizando estado');
+        showToast(status === 'closed' ? '✅ Ticket marcado como resuelto' : '🔄 Ticket reabierto');
+        await loadTickets(true);
+      } catch (err) {
+        showToast(err.message || 'Error actualizando estado');
+      }
+    };
+
+    $('heroNewTicketBtn').onclick = () => {
+      if (currentTab === 'faq') switchSupportTab('reclamos');
+      selectedTicketId = 'new';
+      renderTicketsList();
+      renderDetailPanel();
+    };
+    $('sidebarNewTicketBtn').onclick = () => {
+      selectedTicketId = 'new';
+      renderTicketsList();
+      renderDetailPanel();
+    };
+
+    async function bootSupport() {
+      if (isAdminSession()) {
+        $('adminSupportTabBtn')?.classList.remove('hidden');
+        $('navAdminBtn')?.classList.remove('hidden');
+        fetch('/api/agency/admin/support/unread-count', { headers: { Authorization: `Bearer ${adminToken()}` } })
+          .then(r => r.json())
+          .then(d => { if (d?.success && $('adminOpenCountBadge')) $('adminOpenCountBadge').textContent = String(d.count || 0); })
+          .catch(() => {});
+      }
+      if (clientToken()) {
+        try {
+          const me = await fetch('/api/agency/client/me', { headers: { Authorization: `Bearer ${clientToken()}` } }).then(r => r.json());
+          if (me?.success && me.client) currentClientInfo = me.client;
+        } catch {}
+      }
+
+      const params = new URLSearchParams(location.search);
+      const qTab = params.get('tab');
+      const qTicket = params.get('ticketId');
+      if (qTab === 'admin' && isAdminSession()) {
+        currentTab = 'admin';
+      } else if (qTab === 'faq') {
+        currentTab = 'faq';
+      }
+      if (qTicket) selectedTicketId = qTicket;
+      switchSupportTab(currentTab);
+
+      pollTimer = setInterval(() => {
+        if (currentTab !== 'faq' && document.visibilityState === 'visible') {
+          loadTickets(true);
+        }
+      }, 8000);
+    }
+
+    bootSupport();
+  </script>
+</body>
+</html>

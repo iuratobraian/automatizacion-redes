@@ -323,6 +323,7 @@
         <button type="button" id="newClientBtn" class="btn btn-outline btn-sm desktop-only">➕ Cliente</button>
         <button type="button" id="openFabricaReelsBtn" class="btn btn-outline btn-sm desktop-only">🎬 Fábrica Reels</button>
         <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm desktop-only">⚙️ Configuración</button>
+        <a href="/soporte?tab=admin" id="adminSupportTopBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;" title="Centro de Soporte y Reclamos">🛟 Soporte <span id="adminSupportBadge" class="badge badge-danger hidden" style="margin-left:4px; padding:1px 6px; font-size:10px;">0</span></a>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;">🔔 <span id="unreadBadge">0</span></button>
         <a href="/client" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
         <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm desktop-only">Salir</button>
@@ -348,6 +349,7 @@
 
         <span class="ks-drawer-group-label">Navegación</span>
         <button type="button" class="ks-drawer-link is-accent" data-drawer-close onclick="showOverviewView()"><span>📊 Paneo General</span><span>→</span></button>
+        <a href="/soporte?tab=admin" class="ks-drawer-link" data-drawer-close><span>🛟 Soporte &amp; Reclamos</span><span id="adminDrawerSupportBadge" class="badge badge-danger hidden" style="font-size:10px;">0</span></a>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('notifsBtn')?.click()"><span>🔔 Notificaciones</span><span id="drawerUnreadBadge" class="badge badge-pending" style="font-size:10px;">0</span></button>
 
         <div id="drawerWorkspaceLinks" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
@@ -375,12 +377,18 @@
     </div>
   </dialog>
 
-  <!-- LOGIN ADMIN + ACCESO DEMO -->
+  <!-- LOGIN ADMIN + GOOGLE + ACCESO DEMO -->
   <main id="adminAuthSection" class="container hidden" style="max-width:460px; padding-top:60px;">
     <div class="glass-card gold-accent">
       <span class="badge badge-gold">DIRECCIÓN DE AGENCIA</span>
       <h1 class="font-serif" style="margin:12px 0 6px;">Centro de Mando</h1>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Ingresá la clave de administración para gestionar cartera, música del portal y agentes.</p>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Ingresá con Google para mantener tu sesión abierta o usá la clave de administración.</p>
+      <div id="adminGoogleAuthHost" style="display:flex; justify-content:center; margin-bottom:12px; min-height:42px;"></div>
+      <div style="display:flex; align-items:center; gap:10px; margin:10px 0 14px; color:var(--text-muted); font-size:11.5px;">
+        <span style="flex:1; height:1px; background:var(--border-subtle);"></span>
+        <span>o con clave de administración</span>
+        <span style="flex:1; height:1px; background:var(--border-subtle);"></span>
+      </div>
       <form id="adminLoginForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group" style="margin:0;">
           <label for="adminPassInput">Clave de Administración</label>
@@ -791,6 +799,33 @@
           <div id="commentsRoundsLogBox" class="scroll-box" style="max-height:160px; margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
         </details>
       </details>
+
+      <!-- 5B. RECOMENDACIONES & ALERTAS POR FALLAS PARA EL CLIENTE -->
+      <article id="adminClientRecommendationsSection" class="glass-card" data-admin-sec="recommendations" style="padding:18px 20px; border-color:rgba(245,185,66,.32);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Aviso Destacado en Panel Cliente</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">⚠️ Recomendaciones y Alertas al Cliente</h2>
+            <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Enviá recomendaciones por fallas detectadas (iluminación, fotos, links, stock, etc.). El cliente lo verá destacado apenas entra a su panel.</p>
+          </div>
+          <span id="adminRecCountBadge" class="badge badge-gold">0 enviadas</span>
+        </div>
+
+        <form id="adminSendRecForm" style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; margin-bottom:14px;">
+          <input id="adminRecTitle" required placeholder="Título breve (ej: Mejorar luz y enfoque en fotos de productos)" style="font-size:12.5px;" />
+          <select id="adminRecSeverity" style="font-size:12.5px;">
+            <option value="warning">⚠️ Recomendación de Mejora</option>
+            <option value="critical">🚨 Falla / Atención Urgente</option>
+            <option value="info">💡 Sugerencia del Equipo</option>
+          </select>
+          <textarea id="adminRecMessage" rows="2" required placeholder="Explicá claramente qué falla están viendo y qué debe corregir el cliente..." style="grid-column:1/-1; font-size:12.5px;"></textarea>
+          <div style="grid-column:1/-1; display:flex; justify-content:flex-end;">
+            <button type="submit" id="adminSendRecBtn" class="btn btn-gold btn-sm">Enviar Mensaje Destacado al Cliente →</button>
+          </div>
+        </form>
+
+        <div id="adminRecList" style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto;"></div>
+      </article>
 
       <!-- 6. GESTIÓN OPERATIVA DE TIENDA ONLINE (TIENDACLOUD) -->
       <article id="adminTiendaCloudSection" class="glass-card" data-admin-sec="tiendacloud" style="padding:18px 20px; border-color:rgba(59,130,246,.32);">
@@ -1836,10 +1871,33 @@
       return data;
     }
 
+    function mountAdminGoogleAuth() {
+      if (window.KarenAuth && $('adminGoogleAuthHost')) {
+        window.KarenAuth.mountGoogleButton('adminGoogleAuthHost', {
+          mode: 'admin',
+          onSuccess: () => {
+            $('adminAuthErr')?.classList.add('hidden');
+            $('adminAuthSection').classList.add('hidden');
+            $('adminMainShell').classList.remove('hidden');
+            $('adminTopControls').classList.remove('hidden');
+            showToast('✅ Sesión de Dirección iniciada con Google');
+            loadOverview();
+          },
+          onError: (msg) => {
+            if ($('adminAuthErr')) {
+              $('adminAuthErr').textContent = msg;
+              $('adminAuthErr').classList.remove('hidden');
+            }
+          }
+        });
+      }
+    }
+
     function showAuthGate() {
       $('adminAuthSection').classList.remove('hidden');
       $('adminMainShell').classList.add('hidden');
       $('adminTopControls').classList.add('hidden');
+      mountAdminGoogleAuth();
     }
 
     async function doAdminLogin(password) {
@@ -1851,7 +1909,8 @@
           body: JSON.stringify({ password })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error || 'Clave incorrecta');
-        localStorage.setItem('karen_admin_token', res.token);
+        if (window.KarenAuth) window.KarenAuth.saveSession('admin', res.token, { role: 'admin' });
+        else localStorage.setItem('karen_admin_token', res.token);
         $('adminAuthSection').classList.add('hidden');
         $('adminMainShell').classList.remove('hidden');
         $('adminTopControls').classList.remove('hidden');
@@ -1864,7 +1923,14 @@
 
     $('adminLoginForm').onsubmit = (e) => { e.preventDefault(); doAdminLogin($('adminPassInput').value); };
     $('demoAdminQuickBtn').onclick = () => doAdminLogin('karen2026');
-    $('adminLogoutBtn').onclick = () => { localStorage.removeItem('karen_admin_token'); location.reload(); };
+    $('adminLogoutBtn').onclick = () => {
+      if (window.KarenAuth) window.KarenAuth.clearSession('admin');
+      else localStorage.removeItem('karen_admin_token');
+      location.reload();
+    };
+    window.addEventListener('karen:session-sync', (ev) => {
+      if (ev?.detail?.mode === 'admin') loadOverview(true);
+    });
 
     async function checkBridge() {
       try {
@@ -1981,6 +2047,15 @@
       applyFontPreset(globalFont, Boolean(s.fontPreset));
       $('unreadBadge').textContent = overviewData.unreadCount || 0;
       if ($('drawerUnreadBadge')) $('drawerUnreadBadge').textContent = overviewData.unreadCount || 0;
+      const openSupportTickets = (overviewData.supportTickets || []).filter(t => t.status === 'open' || t.status === 'pending_admin').length;
+      if ($('adminSupportBadge')) {
+        $('adminSupportBadge').textContent = String(openSupportTickets);
+        $('adminSupportBadge').classList.toggle('hidden', openSupportTickets === 0);
+      }
+      if ($('adminDrawerSupportBadge')) {
+        $('adminDrawerSupportBadge').textContent = String(openSupportTickets);
+        $('adminDrawerSupportBadge').classList.toggle('hidden', openSupportTickets === 0);
+      }
       $('adminNotesInput').value = overviewData.adminNotes || '';
 
       const m = overviewData.portalMusic || {};
@@ -2388,6 +2463,9 @@
 
       renderAdminObjectivesAndRequests(c);
       renderCalendarGrid();
+      if (typeof window.renderAdminClientRecommendations === 'function') {
+        window.renderAdminClientRecommendations();
+      }
       if (typeof window.refreshTiendaCloudForActiveClient === 'function') {
         window.refreshTiendaCloudForActiveClient();
       }
@@ -4068,6 +4146,30 @@
       goAdminUploadStep(3);
     };
 
+    async function uploadAdminFileDirectToCloudinary(file, isVideo) {
+      let cloudName = 'dpm4bnral';
+      let uploadPreset = 'tradeshare_uploads';
+      try {
+        const cfg = await fetch('/api/agency/cloudinary/config').then(r => r.json());
+        if (cfg?.cloudName) cloudName = cfg.cloudName;
+        if (cfg?.uploadPreset) uploadPreset = cfg.uploadPreset;
+      } catch {}
+      const fd = new FormData();
+      fd.append('file', file);
+      fd.append('upload_preset', uploadPreset);
+      fd.append('folder', 'karen-studio');
+      const resourceType = isVideo ? 'video' : 'image';
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cloudName}/${resourceType}/upload`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await r.json().catch(() => ({}));
+      if (!r.ok || !data?.secure_url) {
+        throw new Error(data?.error?.message || `Error subiendo ${isVideo ? 'video' : 'imagen'} a Cloudinary (HTTP ${r.status})`);
+      }
+      return data.secure_url;
+    }
+
     async function handleAdminWizardFiles(fileList) {
       const files = [...(fileList || [])];
       const c = currentClient();
@@ -4089,7 +4191,7 @@
       let videoAutoCount = 0;
       for (let i = 0; i < files.length; i++) {
         const file = files[i];
-        const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name);
+        const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
         if (progText) progText.textContent = `Subiendo ${i + 1} de ${files.length}: ${file.name}...`;
         if (progBar) progBar.style.width = `${Math.round(((i + 0.3) / files.length) * 100)}%`;
 
@@ -4103,21 +4205,29 @@
         grid?.appendChild(tile);
 
         try {
-          const base64Data = await new Promise((res, rej) => {
-            const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
-          });
+          const uploadPayload = {
+            filename: file.name,
+            type: isVideo ? 'video' : 'image',
+            targetFormat: fmt,
+            groupId,
+            groupName,
+            notes
+          };
+          if (isVideo || file.size > 2.5 * 1024 * 1024) {
+            const st = tile.querySelector('.up-preview-status');
+            if (st) st.textContent = isVideo ? '☁️ Subiendo video...' : '☁️ Subiendo...';
+            uploadPayload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo);
+          } else {
+            uploadPayload.base64Data = await new Promise((res, rej) => {
+              const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+            });
+          }
+
           const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
             method: 'POST',
-            body: JSON.stringify({
-              filename: file.name,
-              base64Data,
-              type: isVideo ? 'video' : 'image',
-              targetFormat: fmt,
-              groupId,
-              groupName,
-              notes
-            })
+            body: JSON.stringify(uploadPayload)
           });
+          if (!resp?.success) throw new Error(resp?.error || 'Error guardando archivo en el panel');
           okCount++;
           if (resp?.autoReelTriggered) videoAutoCount++;
           const st = tile.querySelector('.up-preview-status');
@@ -4185,19 +4295,21 @@
       btn.textContent = `Subiendo (${files.length})...`;
       try {
         for (const file of files) {
-          const base64Data = await new Promise((res, rej) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result);
-            r.onerror = rej;
-            r.readAsDataURL(file);
-          });
+          const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
+          const payload = { filename: file.name, type: isVideo ? 'video' : 'image' };
+          if (isVideo || file.size > 2.5 * 1024 * 1024) {
+            payload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo);
+          } else {
+            payload.base64Data = await new Promise((res, rej) => {
+              const r = new FileReader();
+              r.onload = () => res(r.result);
+              r.onerror = rej;
+              r.readAsDataURL(file);
+            });
+          }
           const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
             method: 'POST',
-            body: JSON.stringify({
-              filename: file.name,
-              base64Data,
-              type: file.type.startsWith('video') ? 'video' : 'image'
-            })
+            body: JSON.stringify(payload)
           });
           if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
           if (!selectedUploadId) selectedUploadId = resp.upload.id;
@@ -5178,22 +5290,110 @@
       if ($('tcTabOrders')) $('tcTabOrders').classList.toggle('hidden', tab !== 'orders');
     };
 
+    // ── RECOMENDACIONES & ALERTAS AL CLIENTE ───────────────────────────────
+    window.renderAdminClientRecommendations = () => {
+      const c = currentClient();
+      const listEl = $('adminRecList');
+      const badge = $('adminRecCountBadge');
+      if (!listEl || !c) return;
+      const recs = Array.isArray(c.recommendations) ? c.recommendations : [];
+      if (badge) badge.textContent = `${recs.length} enviada${recs.length === 1 ? '' : 's'}`;
+      if (!recs.length) {
+        listEl.innerHTML = '<div style="font-size:12px; color:var(--text-muted); padding:8px 4px;">Todavía no enviaste recomendaciones a este cliente.</div>';
+        return;
+      }
+      listEl.innerHTML = recs.map(r => {
+        const ico = r.severity === 'critical' ? '🚨' : (r.severity === 'info' ? '💡' : '⚠️');
+        const statusTxt = r.readAt ? '✓ Visto por el cliente' : '⏳ Pendiente de lectura';
+        const statusCol = r.readAt ? '#6ee7b7' : '#fcd34d';
+        const dt = r.createdAt ? new Date(r.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
+        return `
+          <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:2px;">
+                <strong style="font-size:12.5px; color:#fff;">${ico} ${escapeHtml(r.title || 'Recomendación')}</strong>
+                <span style="font-size:10.5px; color:${statusCol}; font-weight:700;">${statusTxt}</span>
+                ${dt ? `<span style="font-size:10.5px; color:var(--text-muted);">· ${escapeHtml(dt)}</span>` : ''}
+              </div>
+              <div style="font-size:12px; color:var(--text-soft); white-space:pre-wrap;">${escapeHtml(r.message || '')}</div>
+            </div>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px; color:#fda4af;" onclick="deleteAdminClientRecommendation('${escapeHtml(r.id)}')" title="Eliminar aviso">🗑️</button>
+          </div>
+        `;
+      }).join('');
+    };
+
+    if ($('adminSendRecForm')) {
+      $('adminSendRecForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const c = currentClient();
+        if (!c) return;
+        const btn = $('adminSendRecBtn');
+        if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/recommendations`, {
+            method: 'POST',
+            body: JSON.stringify({
+              title: $('adminRecTitle').value.trim(),
+              severity: $('adminRecSeverity').value,
+              message: $('adminRecMessage').value.trim()
+            })
+          });
+          if (!res?.success) throw new Error(res?.error || 'Error enviando recomendación');
+          c.recommendations = res.recommendations || [res.recommendation, ...(c.recommendations || [])];
+          $('adminRecTitle').value = '';
+          $('adminRecMessage').value = '';
+          renderAdminClientRecommendations();
+          await pushBridgeToCloud();
+          showToast('⚠️ Recomendación enviada — el cliente la verá destacada en su panel');
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          if (btn) { btn.disabled = false; btn.textContent = 'Enviar Mensaje Destacado al Cliente →'; }
+        }
+      };
+    }
+
+    window.deleteAdminClientRecommendation = async (recId) => {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/recommendations/${encodeURIComponent(recId)}`, { method: 'DELETE' });
+        if (res?.success) {
+          c.recommendations = res.recommendations || (c.recommendations || []).filter(r => r.id !== recId);
+          renderAdminClientRecommendations();
+          await pushBridgeToCloud();
+          showToast('🗑️ Recomendación eliminada');
+        }
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
     async function loadAllTiendaCloudStores() {
+      const c = currentClient();
+      const currentSlug = (c?.tiendacloudSlug || '').trim().toLowerCase();
       try {
         const res = await apiAdmin('/api/agency/admin/tiendacloud/stores');
         tcAllStores = Array.isArray(res.stores) ? res.stores : [];
         const sel = $('tcStoreSelect');
         if (sel) {
-          const c = currentClient();
-          const currentSlug = (c?.tiendacloudSlug || '').toLowerCase();
+          const hasCurrent = Boolean(currentSlug && tcAllStores.some(st => String(st.slug || '').toLowerCase() === currentSlug));
+          const extraLinkedOpt = (currentSlug && !hasCurrent)
+            ? `<option value="${escapeHtml(currentSlug)}" selected>🟢 ${escapeHtml(c?.businessName || currentSlug)} (/${escapeHtml(currentSlug)}) · Vinculada</option>`
+            : '';
           sel.innerHTML = '<option value="">— Seleccionar tienda TiendaCloud —</option>' +
+            extraLinkedOpt +
             tcAllStores.map(st =>
-              `<option value="${escapeHtml(st.slug)}" ${st.slug.toLowerCase() === currentSlug ? 'selected' : ''}>${escapeHtml(st.name)} (/${escapeHtml(st.slug)}) · ${st.productsCount} prod.</option>`
+              `<option value="${escapeHtml(st.slug)}" ${String(st.slug || '').toLowerCase() === currentSlug ? 'selected' : ''}>${escapeHtml(st.name)} (/${escapeHtml(st.slug)}) · ${st.productsCount || 0} prod.</option>`
             ).join('');
+          if (currentSlug) sel.value = currentSlug;
         }
       } catch (err) {
         if ($('tcStoreSelect')) {
-          $('tcStoreSelect').innerHTML = `<option value="">Error al conectar con TiendaCloud: ${escapeHtml(err.message)}</option>`;
+          $('tcStoreSelect').innerHTML = currentSlug
+            ? `<option value="${escapeHtml(currentSlug)}" selected>🟢 ${escapeHtml(c?.businessName || currentSlug)} (/${escapeHtml(currentSlug)}) · Vinculada</option>`
+            : `<option value="">Error al conectar con TiendaCloud: ${escapeHtml(err.message)}</option>`;
         }
       }
     }
@@ -5221,9 +5421,14 @@
 
       try {
         const res = await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}`);
+        const st = res.store || { slug, name: c.businessName || slug, products: [], orders: [] };
+        if (!Array.isArray(st.products)) {
+          st.products = Array.isArray(res.products) ? res.products : [];
+        }
+        res.store = st;
         tcActiveStoreDetail = res;
         const sum = res.summary || {};
-        const st = res.store || {};
+
         if (ws) ws.classList.remove('hidden');
         if (badge) {
           badge.textContent = `🟢 Conectada: ${st.name || slug}`;
@@ -5236,12 +5441,25 @@
             : (st.vercelUrl || `https://tiendacloud-portal.vercel.app/tienda/${encodeURIComponent(slug)}`);
         }
 
-        if ($('tcKpiProducts')) $('tcKpiProducts').textContent = String(sum.productsCount || 0);
+        if ($('tcStoreSelect')) {
+          const sel = $('tcStoreSelect');
+          if (![...sel.options].some(o => o.value.toLowerCase() === slug.toLowerCase())) {
+            const opt = document.createElement('option');
+            opt.value = slug;
+            opt.textContent = `🟢 ${st.name || slug} (/${slug}) · ${st.products.length} prod.`;
+            opt.selected = true;
+            sel.appendChild(opt);
+          }
+          sel.value = slug;
+        }
+
+        if ($('tcKpiProducts')) $('tcKpiProducts').textContent = String(sum.productsCount ?? st.products.length ?? 0);
         if ($('tcKpiStock')) $('tcKpiStock').textContent = String(sum.totalStockUnits || 0);
         if ($('tcKpiLowStock')) $('tcKpiLowStock').textContent = `${sum.lowStockCount || 0} / ${sum.outOfStockCount || 0}`;
         if ($('tcKpiOrders')) $('tcKpiOrders').textContent = `${sum.ordersCount || 0} (${sum.pendingOrdersCount || 0})`;
         if ($('tcKpiRevenue')) $('tcKpiRevenue').textContent = `$${Number(sum.revenueTotal || 0).toLocaleString('es-AR')}`;
 
+        setTcSubTab('products');
         renderTcProductsGrid();
         renderTcStockTable(tcStockFilter);
         renderTcOrdersList();
@@ -5254,11 +5472,36 @@
       }
     };
 
+    window.seedSampleTiendaCloudProducts = async () => {
+      const c = currentClient();
+      const slug = (c?.tiendacloudSlug || '').trim();
+      if (!slug) return;
+      const samples = [
+        { name: 'Producto Destacado #1', category: 'Destacados', price: 18500, stock: 25, description: 'Producto inicial cargado desde Karen Studio.', isFeatured: true, images: ['/agency-assets/srv-tiendacloud.jpg'] },
+        { name: 'Combo Promocional #2', category: 'Promociones', price: 24900, originalPrice: 29900, stock: 15, description: 'Oferta destacada en tienda online.', isOnSale: true, images: ['/agency-assets/guide-angle-45deg.jpg'] },
+        { name: 'Edición Premium #3', category: 'Novedades', price: 32000, stock: 10, description: 'Nuevo ingreso en catálogo.', isNovedad: true, images: ['/agency-assets/guide-angle-flatlay.jpg'] }
+      ];
+      try {
+        showToast('📦 Cargando productos iniciales en TiendaCloud...');
+        for (const prod of samples) {
+          await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/products`, {
+            method: 'POST',
+            body: JSON.stringify(prod)
+          });
+        }
+        showToast('✅ 3 productos cargados en TiendaCloud');
+        await refreshTiendaCloudForActiveClient();
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
     function renderTcProductsGrid() {
       const container = $('tcProductsList');
       if (!container || !tcActiveStoreDetail?.store) return;
       const q = ($('tcProductSearch')?.value || '').trim().toLowerCase();
-      const products = (tcActiveStoreDetail.store.products || []).filter(p => {
+      const rawProducts = Array.isArray(tcActiveStoreDetail.store.products) ? tcActiveStoreDetail.store.products : [];
+      const products = rawProducts.filter(p => {
         if (!q) return true;
         return String(p.name || '').toLowerCase().includes(q) ||
           String(p.sku || '').toLowerCase().includes(q) ||
@@ -5266,7 +5509,16 @@
       });
 
       if (!products.length) {
-        container.innerHTML = '<div style="grid-column:1/-1; padding:18px; text-align:center; color:var(--text-muted); font-size:13px;">No hay productos cargados todavía. Usá "+ Nuevo Producto" para publicar en la tienda.</div>';
+        container.innerHTML = `
+          <div style="grid-column:1/-1; padding:22px 16px; text-align:center; border-radius:14px; background:rgba(255,255,255,.025); border:1px dashed rgba(255,255,255,.14);">
+            <div style="color:var(--text-soft); font-size:13px; margin-bottom:10px;">
+              ${q ? 'No se encontraron productos con esa búsqueda.' : 'Esta tienda está conectada pero todavía no tiene productos guardados en TiendaCloud.'}
+            </div>
+            <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" onclick="openTcProductModal(null)">+ Nuevo Producto</button>
+              ${!q ? '<button type="button" class="btn btn-gold btn-sm" onclick="seedSampleTiendaCloudProducts()">✨ Cargar 3 Productos de Muestra</button>' : ''}
+            </div>
+          </div>`;
         return;
       }
 

@@ -604,6 +604,133 @@
     return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:14px;">🖼️</div>`;
   };
 
+  // ── Google Auth (GSI) & Persistent Cross-Tab Session Sync (TradeShare Architecture) ──
+  const SESSION_SYNC_CHANNEL = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('karen_session_sync') : null;
+  let gsiScriptPromise = null;
+  let cachedGoogleClientId = null;
+
+  function loadGsiScript() {
+    if (window.google?.accounts?.id) return Promise.resolve(true);
+    if (gsiScriptPromise) return gsiScriptPromise;
+    gsiScriptPromise = new Promise((resolve) => {
+      const existing = document.querySelector('script[src*="accounts.google.com/gsi/client"]');
+      if (existing) {
+        existing.addEventListener('load', () => resolve(Boolean(window.google?.accounts?.id)));
+        setTimeout(() => resolve(Boolean(window.google?.accounts?.id)), 2500);
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = 'https://accounts.google.com/gsi/client';
+      s.async = true;
+      s.defer = true;
+      s.onload = () => resolve(Boolean(window.google?.accounts?.id));
+      s.onerror = () => resolve(false);
+      document.head.appendChild(s);
+    });
+    return gsiScriptPromise;
+  }
+
+  async function fetchGoogleClientId() {
+    if (cachedGoogleClientId) return cachedGoogleClientId;
+    try {
+      const res = await fetch('/api/agency/auth/google-config', { cache: 'no-store' }).then(r => r.json());
+      if (res?.clientId) {
+        cachedGoogleClientId = res.clientId;
+        return cachedGoogleClientId;
+      }
+    } catch {}
+    return '';
+  }
+
+  function broadcastSessionEvent(type, payload = {}) {
+    try {
+      SESSION_SYNC_CHANNEL?.postMessage({ type, ...payload, ts: Date.now() });
+    } catch {}
+  }
+
+  function saveAuthSession(mode, token, user = null) {
+    try {
+      if (mode === 'admin') {
+        localStorage.setItem('karen_admin_token', token);
+      } else {
+        localStorage.setItem('karen_client_token', token);
+      }
+      localStorage.setItem(`karen_${mode}_session_at`, String(Date.now()));
+      if (user) localStorage.setItem(`karen_${mode}_user`, JSON.stringify(user));
+      broadcastSessionEvent('session_updated', { mode });
+    } catch {}
+  }
+
+  function clearAuthSession(mode) {
+    try {
+      if (mode === 'admin') localStorage.removeItem('karen_admin_token');
+      else localStorage.removeItem('karen_client_token');
+      localStorage.removeItem(`karen_${mode}_session_at`);
+      localStorage.removeItem(`karen_${mode}_user`);
+      broadcastSessionEvent('session_cleared', { mode });
+    } catch {}
+  }
+
+  async function mountGoogleButton(containerId, { mode = 'client', onSuccess, onError } = {}) {
+    const host = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
+    if (!host) return;
+    const [loaded, clientId] = await Promise.all([loadGsiScript(), fetchGoogleClientId()]);
+    if (!loaded || !clientId || !window.google?.accounts?.id) {
+      host.innerHTML = '';
+      return;
+    }
+    try {
+      window.google.accounts.id.initialize({
+        client_id: clientId,
+        auto_select: false,
+        cancel_on_tap_outside: true,
+        callback: async (response) => {
+          const credential = response?.credential;
+          if (!credential) return;
+          try {
+            const res = await fetch('/api/agency/auth/google', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ credential, mode })
+            }).then(r => r.json());
+            if (!res?.success || !res.token) {
+              throw new Error(res?.error || 'No se pudo iniciar sesión con Google.');
+            }
+            saveAuthSession(mode, res.token, res.user || null);
+            if (typeof onSuccess === 'function') onSuccess(res);
+          } catch (err) {
+            if (typeof onError === 'function') onError(err?.message || 'Error iniciando sesión con Google.');
+          }
+        }
+      });
+      host.innerHTML = '';
+      const width = Math.min(360, Math.max(240, host.offsetWidth || 320));
+      window.google.accounts.id.renderButton(host, {
+        type: 'standard',
+        theme: 'filled_black',
+        size: 'large',
+        shape: 'pill',
+        text: mode === 'admin' ? 'signin_with' : 'continue_with',
+        logo_alignment: 'left',
+        width
+      });
+    } catch {}
+  }
+
+  if (SESSION_SYNC_CHANNEL) {
+    SESSION_SYNC_CHANNEL.onmessage = (ev) => {
+      const msg = ev?.data;
+      if (!msg?.type) return;
+      window.dispatchEvent(new CustomEvent('karen:session-sync', { detail: msg }));
+    };
+  }
+
+  window.KarenAuth = Object.freeze({
+    mountGoogleButton,
+    saveSession: saveAuthSession,
+    clearSession: clearAuthSession
+  });
+
   // Boot immediately
   syncThemeFromServer();
   const bootShared = () => {

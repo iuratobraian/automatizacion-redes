@@ -14,7 +14,29 @@
   <style>
     .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; align-items:start; }
     @media (max-width: 1080px){ .panel-grid { grid-template-columns: 1fr; } }
-    .phone-wrap { position:sticky; top:92px; }
+    .phone-wrap { position:sticky; top:92px; display:flex; flex-direction:column; align-items:center; gap:12px; }
+    .client-rec-banner { margin-bottom:16px; display:flex; flex-direction:column; gap:10px; }
+    .client-rec-card {
+      padding:16px 18px;
+      border-radius:18px;
+      border:1px solid rgba(245,185,66,.45);
+      background:linear-gradient(135deg, rgba(245,185,66,.15), rgba(15,23,42,.92));
+      box-shadow:0 12px 32px rgba(0,0,0,.35);
+      display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;
+    }
+    .client-rec-card.sev-critical {
+      border-color:rgba(244,63,94,.55);
+      background:linear-gradient(135deg, rgba(244,63,94,.18), rgba(15,23,42,.94));
+    }
+    .client-rec-card.sev-info {
+      border-color:rgba(56,189,248,.45);
+      background:linear-gradient(135deg, rgba(56,189,248,.14), rgba(15,23,42,.92));
+    }
+    .photo-guide-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-top:14px; }
+    @media (max-width: 640px){ .photo-guide-grid { grid-template-columns:1fr; } }
+    .photo-guide-card { border-radius:16px; overflow:hidden; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.03); display:flex; flex-direction:column; }
+    .photo-guide-card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; }
+    .photo-guide-card .pg-body { padding:12px 14px; }
     .phone { width:296px; margin:0 auto; border-radius:42px; padding:10px; background:linear-gradient(160deg,#2a2f45,#0a0d1c); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.12); }
     .phone-screen { position:relative; border-radius:32px; background:#000; overflow:hidden; height:580px; display:flex; flex-direction:column; }
     .ig-top { padding:26px 14px 8px; display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:13.5px; }
@@ -159,8 +181,9 @@
       <a href="/agency" class="brand" aria-label="Karen Studio">
         <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
       </a>
-      <div style="display:flex; align-items:center; gap:10px;">
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <a href="/agency" class="btn btn-outline btn-sm">Inicio</a>
+        <a href="/soporte" class="btn btn-outline btn-sm">🛟 Soporte</a>
         <button type="button" id="logoutBtn" class="btn btn-outline btn-sm hidden">Cerrar Sesión</button>
       </div>
     </div>
@@ -171,7 +194,14 @@
     <div class="glass-card gold-accent">
       <span class="badge badge-gold">ACCESO PRIVADO DE MARCA</span>
       <h1 class="font-serif" style="margin:12px 0 6px;">Bienvenido a tu espacio</h1>
-      <p style="font-size:13px; color:var(--text-muted); margin-bottom:18px;">Ingresá con tus credenciales de cliente o solicitá acceso inmediato al Panel Demo.</p>
+      <p style="font-size:13px; color:var(--text-muted); margin-bottom:16px;">Ingresá con Google para mantener tu sesión abierta o usá tus credenciales de cliente.</p>
+      <div id="clientGoogleAuthHost" style="display:flex; justify-content:center; margin-bottom:14px; min-height:42px;"></div>
+      <div id="cGoogleErr" style="color:var(--rose); font-size:12.5px; margin-bottom:10px; text-align:center;" class="hidden"></div>
+      <div style="display:flex; align-items:center; gap:10px; margin:12px 0 14px; color:var(--text-muted); font-size:11.5px;">
+        <span style="flex:1; height:1px; background:var(--border-subtle);"></span>
+        <span>o ingresá con tu email</span>
+        <span style="flex:1; height:1px; background:var(--border-subtle);"></span>
+      </div>
       <form id="clientLoginForm">
         <div class="form-group"><label for="cEmail">Email</label><input type="email" id="cEmail" required placeholder="tu@marca.com" /></div>
         <div class="form-group"><label for="cPass">Contraseña</label><input type="password" id="cPass" required placeholder="Tu contraseña" /></div>
@@ -230,6 +260,7 @@
 
     <div id="clientBillingDueBanner" class="billing-due-banner hidden" role="alert"></div>
     <div id="clientPaymentPendingBanner" class="billing-due-banner hidden" role="status" style="border-color:rgba(245,185,66,.45); background:rgba(245,185,66,.08);"></div>
+    <section id="clientRecommendationsBanner" class="client-rec-banner hidden" role="region" aria-label="Recomendaciones del equipo"></section>
 
     <!-- BARRA PRÁCTICA MÓVIL DE NAVEGACIÓN ENTRE SECCIONES -->
     <nav id="clientMobileSectionBar" class="mobile-section-bar" aria-label="Secciones del panel cliente">
@@ -246,65 +277,59 @@
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
 
-        <!-- 1. OBJETIVOS, CRECIMIENTO DE SEGUIDORES & ESTADÍSTICAS MENSUALES -->
-        <section class="glass-card gold-accent reveal-section is-visible" data-client-sec="objectives" data-panel-key="redes">
-          <div class="monthly-stats-header" style="margin-bottom:12px;">
-            <div>
-              <h2 class="font-serif" style="margin:0; font-size:1.3rem;">Progreso de tus Objetivos &amp; Cambios</h2>
-              <span style="font-size:11.5px; color:var(--text-muted);">Crecimiento de seguidores, metas y registro histórico mensual de tu marca.</span>
-            </div>
-            <div style="display:flex; align-items:center; gap:8px; max-width:100%;">
-              <label for="clientStatsMonthSelect" style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; flex-shrink:0;">Mes:</label>
-              <select id="clientStatsMonthSelect" style="width:auto; min-width:155px; max-width:100%; padding:6px 12px; font-size:12.5px;"></select>
-            </div>
+        <!-- 1. OBJETIVOS & PROGRESO (SIMPLIFICADO) -->
+        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" data-panel-key="redes" style="padding:16px 18px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <h2 class="font-serif" style="margin:0; font-size:1.18rem;">Tus Objetivos</h2>
+            <select id="clientStatsMonthSelect" aria-label="Mes de estadísticas" style="width:auto; min-width:135px; padding:5px 10px; font-size:12px;"></select>
           </div>
 
-          <div id="monthlyGrowthPanel" class="monthly-growth-panel">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:13px; color:var(--gold-light);">📈 Crecimiento de Seguidores</strong>
-                <span id="mgFollowersGainBadge" class="growth-pill" style="font-size:11.5px;">+0</span>
+          <div id="monthlyGrowthPanel" style="padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); margin-bottom:12px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span style="font-size:12.5px; font-weight:700; color:var(--text-main);">Seguidores</span>
+                <span id="mgFollowersGainBadge" class="growth-pill" style="font-size:11px;">+0</span>
               </div>
-              <span id="mgFollowersTargetText" class="tabular" style="font-size:12px; color:var(--text-soft);">0 / 0 meta del mes</span>
+              <span id="mgFollowersTargetText" class="tabular" style="font-size:11.5px; color:var(--text-muted);">0 / 0 meta</span>
             </div>
-            <div class="growth-bar-track is-followers">
+            <div class="growth-bar-track is-followers" style="height:7px;">
               <div id="mgFollowersBarFill" class="growth-bar-fill is-followers" style="width:0%;"></div>
             </div>
-            <div id="mgMonthKpis" class="monthly-kpis-mini"></div>
+            <div id="mgMonthKpis" class="monthly-kpis-mini" style="margin-top:8px;"></div>
           </div>
 
-          <div id="objectivesList" style="display:flex; flex-direction:column; gap:10px; margin-bottom:14px;"></div>
+          <div id="objectivesList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
 
-          <div class="disclosure-triggers">
-            <button type="button" id="toggleObjectiveFormBtn" class="btn btn-gold btn-sm" aria-expanded="false" aria-controls="newObjectiveForm">🎯 Plantear un nuevo objetivo</button>
-            <button type="button" id="toggleChangeReqFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="changeRequestForm">✏️ Solicitar cambio o nueva pieza</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="toggleObjectiveFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="newObjectiveForm">+ Nuevo objetivo</button>
+            <button type="button" id="toggleChangeReqFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="changeRequestForm">✏️ Pedir cambio</button>
           </div>
 
-          <div id="disclosureFormsWrap" class="disclosure-forms hidden">
+          <div id="disclosureFormsWrap" class="disclosure-forms hidden" style="margin-top:10px;">
             <form id="newObjectiveForm" class="disclosure-form-card hidden">
-              <strong style="font-size:13px;">🎯 Nuevo objetivo</strong>
+              <strong style="font-size:12.5px;">Nuevo objetivo</strong>
               <input id="objTitle" required placeholder="Ej: Conseguir 40 consultas por semana" />
               <div style="display:flex; gap:8px;">
                 <input id="objTarget" type="number" min="1" required value="40" style="width:90px;" />
                 <input id="objUnit" required value="consultas" placeholder="unidad" />
               </div>
               <div style="display:flex; gap:8px;">
-                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Agregar Objetivo</button>
+                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Guardar</button>
                 <button type="button" id="cancelObjectiveFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
               </div>
             </form>
 
             <form id="changeRequestForm" class="disclosure-form-card hidden">
-              <strong style="font-size:13px;">✏️ Cambio o nueva pieza</strong>
-              <input id="reqTopic" required placeholder="Ej: Cambiar tono o armar promo fin de semana" />
+              <strong style="font-size:12.5px;">Pedir cambio o nueva pieza</strong>
+              <input id="reqTopic" required placeholder="Ej: Armar promo fin de semana" />
               <select id="reqFormat">
                 <option value="feed">Post Feed</option>
                 <option value="reel">Reel</option>
                 <option value="story">Historia</option>
-                <option value="cambio">Ajuste / Cambio general</option>
+                <option value="cambio">Ajuste general</option>
               </select>
               <div style="display:flex; gap:8px;">
-                <button type="submit" class="btn btn-outline btn-sm" style="flex:1;">Enviar al Equipo</button>
+                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Enviar</button>
                 <button type="button" id="cancelChangeReqFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
               </div>
             </form>
@@ -385,6 +410,7 @@
               <button type="button" id="clPrevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
               <strong id="clCalMonthLabel" style="font-size:12.5px; min-width:136px; text-align:center; letter-spacing:.04em;"></strong>
               <button type="button" id="clNextCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes siguiente">›</button>
+              <button type="button" id="clTodayCalBtn" class="btn btn-outline btn-sm hidden" style="padding:4px 10px; font-size:11px;">Hoy</button>
             </div>
           </div>
           <div class="cal-legend" style="margin-bottom:10px;">
@@ -653,29 +679,26 @@
         </dialog>
 
         <!-- PANELES FUNCIONALES SEGÚN SERVICIO / PLAN COMPRADO -->
-        <section id="panelTienda" class="glass-card gold-accent hidden" data-panel-key="tienda" style="padding:18px 20px;">
+        <section id="panelTienda" class="glass-card hidden" data-panel-key="tienda" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-            <div>
-              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO · TIENDACLOUD</span>
-              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🛒 Tienda Online &amp; Administración Web</h2>
-            </div>
-            <a id="tiendaLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm hidden">Abrir Mi Tienda ↗</a>
+            <h2 class="font-serif" style="margin:0; font-size:1.18rem;">🛒 Tienda Online</h2>
+            <a id="tiendaLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm hidden">Abrir Mi Tienda ↗</a>
           </div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu tienda online está conectada con nuestra agencia. Nos encargamos de la carga de productos, stock, precios, banners y campañas.</p>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Tu tienda online está conectada con nuestro equipo para carga de productos, stock, precios y banners.</p>
           <div id="clientTiendaCloudStats" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px;">
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Productos</div>
               <strong id="clTcProducts" style="font-size:1.1rem; color:#fff;">0</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Stock Total</div>
               <strong id="clTcStock" style="font-size:1.1rem; color:#34d399;">0 u.</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Stock Bajo</div>
               <strong id="clTcLowStock" style="font-size:1.1rem; color:#fbbf24;">0</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Pedidos</div>
               <strong id="clTcOrders" style="font-size:1.1rem; color:#60a5fa;">0</strong>
             </div>
@@ -686,46 +709,23 @@
           </div>
         </section>
 
-        <section id="panelLanding" class="glass-card gold-accent hidden" data-panel-key="landing" style="padding:18px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-            <div>
-              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
-              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🚀 Landing Page de Alta Conversión</h2>
-            </div>
-            <span class="badge badge-gold" style="font-size:10.5px;">Pixel &amp; WhatsApp Conectados</span>
+        <section id="panelLanding" class="glass-card hidden" data-panel-key="landing" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+            <h2 class="font-serif" style="margin:0; font-size:1.18rem;">🚀 Landing Page</h2>
           </div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu página de captación está habilitada. Solicitá cambios de textos, ofertas o formularios cuando lo necesites.</p>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Solicitá cambios de textos, ofertas o formularios cuando lo necesites.</p>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('landing', 'Actualizar oferta o textos de la Landing Page')">✏️ Editar Oferta / Textos</button>
           </div>
         </section>
 
-        <section id="panelAds" class="glass-card gold-accent hidden" data-panel-key="ads" style="padding:18px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-            <div>
-              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
-              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">📣 Campañas Meta Ads &amp; Google Ads</h2>
-            </div>
-            <span class="badge badge-gold" style="font-size:10.5px;">Tráfico &amp; Conversiones</span>
+        <section id="panelAds" class="glass-card hidden" data-panel-key="ads" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+            <h2 class="font-serif" style="margin:0; font-size:1.18rem;">📣 Campañas Meta Ads &amp; Google Ads</h2>
           </div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu módulo de pauta paga está activo. Coordiná nuevas creatividades, públicos o ajustes de presupuesto diario.</p>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Coordiná nuevas creatividades, públicos o ajustes de presupuesto diario.</p>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('ads', 'Ajustar presupuesto o lanzar nueva campaña en Meta/Google Ads')">📈 Solicitar Nueva Campaña / Ajuste</button>
-          </div>
-        </section>
-
-        <section id="panelAutomation" class="glass-card gold-accent hidden" data-panel-key="automation" style="padding:18px 20px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-            <div>
-              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
-              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🤖 Automatización 24/7 &amp; Bots en la Nube</h2>
-            </div>
-            <span id="automationPlanBadge" class="badge badge-gold" style="font-size:10.5px;">Bots Activos</span>
-          </div>
-          <p id="automationPlanDesc" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tus bots 24/7 y herramientas de producción automática están habilitados según tu plan.</p>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <a href="/fabrica-de-reels" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">🎬 Abrir Fábrica de Reels →</a>
-            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('automation', 'Configurar o ajustar flujo de automatización 24/7')">⚙️ Ajustar Flujo de Bots</button>
           </div>
         </section>
 
@@ -826,8 +826,70 @@
             </div>
           </div>
         </div>
+        <button type="button" id="openPhotoRecsBtn" class="btn btn-gold btn-sm" style="width:min(312px,100%); justify-content:center; padding:11px 16px;" onclick="document.getElementById('photoRecommendationsDialog')?.showModal()">
+          📸 Recomendaciones
+        </button>
       </aside>
     </div>
+
+    <!-- POPUP RECOMENDACIONES DE FOTOS, ÁNGULOS Y CALIDAD DE CÁMARA -->
+    <dialog id="photoRecommendationsDialog" closedby="any" aria-labelledby="photoRecsTitle" style="width:min(780px,95vw); max-height:90dvh; overflow-y:auto; border:1px solid rgba(245,185,66,.35); border-radius:24px; background:linear-gradient(170deg, rgba(14,21,44,.98), rgba(6,9,20,.99)); color:#f8fafc; padding:24px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px;">
+        <div>
+          <h2 id="photoRecsTitle" class="font-serif" style="margin:0; font-size:1.35rem;">📸 Guía de Recomendaciones para tu Contenido</h2>
+          <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Tené en cuenta estos ángulos y consejos técnicos antes de subir tus fotos o videos para que tu Instagram se vea profesional y venda más.</p>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('photoRecommendationsDialog').close()" aria-label="Cerrar">✕</button>
+      </div>
+
+      <div style="padding:14px 16px; border-radius:16px; background:linear-gradient(135deg, rgba(245,185,66,.14), rgba(15,23,42,.8)); border:1px solid rgba(245,185,66,.38); margin-bottom:14px;">
+        <strong style="display:block; font-size:13.5px; color:var(--gold-light); margin-bottom:6px;">🎥 Calidad de Cámara e Iluminación (Fundamental)</strong>
+        <ul style="margin:0; padding-left:18px; font-size:12.5px; color:var(--text-soft); display:flex; flex-direction:column; gap:5px;">
+          <li><strong>Usá una cámara de buena calidad</strong> (cámara profesional o la cámara trasera principal de un celular en máxima resolución 1080p / 4K). Limpiá el lente antes de grabar o fotografiar.</li>
+          <li><strong>Evitá enviar material comprimido por WhatsApp:</strong> subilo directo desde tu galería en calidad original a este panel.</li>
+          <li><strong>Priorizá luz natural</strong> (cerca de una ventana o en exteriores con luz suave). Evitá fotos movidas, oscuras o con flash directo.</li>
+          <li><strong>Encuadre correcto:</strong> grabá videos para Reels e Historias en formato <strong>vertical (9:16)</strong> y dejá aire alrededor del producto para los textos.</li>
+        </ul>
+      </div>
+
+      <strong style="display:block; font-size:13px; color:#fff; margin-bottom:4px;">📐 Ejemplos de Ángulos Recomendados (Productos y Servicios)</strong>
+      <p style="margin:0; font-size:12px; color:var(--text-muted);">Combinar estos 4 ángulos en cada sesión nos permite armar carruseles, Reels e historias con gran impacto visual:</p>
+
+      <div class="photo-guide-grid">
+        <article class="photo-guide-card">
+          <img src="/agency-assets/guide-angle-45deg.jpg" alt="Ejemplo plano 45 grados" loading="lazy" />
+          <div class="pg-body">
+            <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">1. Plano Frontal / 45°</strong>
+            <p style="margin:0; font-size:12px; color:var(--text-soft);">Muestra volumen, profundidad y contexto real. Ideal para gastronomía, productos de mesa, espacios y atención en local.</p>
+          </div>
+        </article>
+        <article class="photo-guide-card">
+          <img src="/agency-assets/guide-angle-flatlay.jpg" alt="Ejemplo plano cenital Flat Lay" loading="lazy" />
+          <div class="pg-body">
+            <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">2. Plano Cenital (Desde arriba · 90°)</strong>
+            <p style="margin:0; font-size:12px; color:var(--text-soft);">Perfecto para combos, kits, indumentaria doblada, accesorios o ingredientes ordenados sobre un fondo prolijo y neutro.</p>
+          </div>
+        </article>
+        <article class="photo-guide-card">
+          <img src="/agency-assets/guide-angle-detail.jpg" alt="Ejemplo plano detalle macro" loading="lazy" />
+          <div class="pg-body">
+            <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">3. Plano Detalle (Primer Plano / Macro)</strong>
+            <p style="margin:0; font-size:12px; color:var(--text-soft);">Resalta texturas, costuras, terminaciones o ingredientes. Transmite calidad premium y confianza inmediata en lo que ofrecés.</p>
+          </div>
+        </article>
+        <article class="photo-guide-card">
+          <img src="/agency-assets/guide-angle-lifestyle.jpg" alt="Ejemplo plano en uso lifestyle" loading="lazy" />
+          <div class="pg-body">
+            <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">4. En Uso / Lifestyle (Personas Reales)</strong>
+            <p style="margin:0; font-size:12px; color:var(--text-soft);">Mostrá a alguien usando tu producto o recibiendo tu servicio. Las publicaciones con personas reales generan mayor retención y consultas.</p>
+          </div>
+        </article>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; margin-top:18px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('photoRecommendationsDialog').close()">¡Entendido, gracias!</button>
+      </div>
+    </dialog>
   </main>
 
   <footer class="site-footer" style="margin-top:48px;">
@@ -951,12 +1013,32 @@
     }
     function getToken() { return localStorage.getItem('karen_client_token') || ''; }
 
+    function mountClientGoogleAuth() {
+      if (window.KarenAuth && $('clientGoogleAuthHost')) {
+        window.KarenAuth.mountGoogleButton('clientGoogleAuthHost', {
+          mode: 'client',
+          onSuccess: async (res) => {
+            $('cGoogleErr')?.classList.add('hidden');
+            showToast(res?.isNewUser ? '✨ Cuenta creada con Google. ¡Bienvenido!' : '✅ Sesión iniciada con Google');
+            await loadMe();
+          },
+          onError: (msg) => {
+            if ($('cGoogleErr')) {
+              $('cGoogleErr').textContent = msg;
+              $('cGoogleErr').classList.remove('hidden');
+            }
+          }
+        });
+      }
+    }
+
     async function loadMe() {
       const token = getToken();
       if (!token || token === 'undefined' || token === 'null') {
         localStorage.removeItem('karen_client_token');
         $('authSection').classList.remove('hidden');
         $('dashSection').classList.add('hidden');
+        mountClientGoogleAuth();
         return;
       }
       let res;
@@ -969,6 +1051,7 @@
         localStorage.removeItem('karen_client_token');
         $('authSection').classList.remove('hidden');
         $('dashSection').classList.add('hidden');
+        mountClientGoogleAuth();
         return;
       }
 
@@ -995,12 +1078,21 @@
           body: JSON.stringify({ email: $('cEmail').value, password: $('cPass').value })
         }).then(r => r.json());
         if (!res.success || !res.token) throw new Error(res.error || 'No se pudo iniciar sesión');
-        localStorage.setItem('karen_client_token', res.token);
+        if (window.KarenAuth) window.KarenAuth.saveSession('client', res.token, { email: $('cEmail').value });
+        else localStorage.setItem('karen_client_token', res.token);
         await loadMe();
       } catch (err) { $('cLoginErr').textContent = err.message; $('cLoginErr').classList.remove('hidden'); }
     };
 
-    $('logoutBtn').onclick = () => { localStorage.removeItem('karen_client_token'); location.reload(); };
+    $('logoutBtn').onclick = () => {
+      if (window.KarenAuth) window.KarenAuth.clearSession('client');
+      else localStorage.removeItem('karen_client_token');
+      location.reload();
+    };
+
+    window.addEventListener('karen:session-sync', (ev) => {
+      if (ev?.detail?.mode === 'client') loadMe();
+    });
 
     const IG_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="2" width="20" height="20" rx="5.5"/><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"/><circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none"/></svg>`;
     const STORE_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-8"/><path d="M9 21v-6h6v6"/></svg>`;
@@ -1177,40 +1269,100 @@
       } catch {}
     }
 
+    let hasInitializedClientCalendar = false;
+
+    function renderClientRecommendations(c) {
+      const host = $('clientRecommendationsBanner');
+      if (!host) return;
+      const all = Array.isArray(c?.recommendations) ? c.recommendations : [];
+      const unread = all.filter(r => !r.readAt);
+      if (!unread.length) {
+        host.innerHTML = '';
+        host.classList.add('hidden');
+        return;
+      }
+      host.classList.remove('hidden');
+      host.innerHTML = unread.map(r => {
+        const sev = r.severity === 'critical' ? 'sev-critical' : (r.severity === 'info' ? 'sev-info' : '');
+        const ico = r.severity === 'critical' ? '🚨' : (r.severity === 'info' ? '💡' : '⚠️');
+        const label = r.severity === 'critical' ? 'ATENCIÓN IMPORTANTE' : (r.severity === 'info' ? 'SUGERENCIA DEL EQUIPO' : 'RECOMENDACIÓN DE MEJORA');
+        const dateStr = r.createdAt ? new Date(r.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
+        return `
+          <article class="client-rec-card ${sev}">
+            <div style="flex:1; min-width:220px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+                <span style="font-size:10.5px; font-weight:800; letter-spacing:.08em; color:var(--gold-light);">${ico} ${label}</span>
+                ${dateStr ? `<span style="font-size:11px; color:var(--text-muted);">· ${escapeHtml(dateStr)}</span>` : ''}
+              </div>
+              <strong style="display:block; font-size:14.5px; color:#fff; margin-bottom:4px;">${escapeHtml(r.title || 'Recomendación del equipo')}</strong>
+              <p style="margin:0; font-size:13px; color:var(--text-soft); line-height:1.5; white-space:pre-wrap;">${escapeHtml(r.message || '')}</p>
+            </div>
+            <button type="button" class="btn btn-gold btn-sm" onclick="ackClientRecommendation('${escapeHtml(r.id)}')" style="flex-shrink:0;">✓ Entendido</button>
+          </article>
+        `;
+      }).join('');
+    }
+
+    window.ackClientRecommendation = async (recId) => {
+      try {
+        const res = await fetch(`/api/agency/client/recommendations/${encodeURIComponent(recId)}/ack`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${getToken()}` }
+        }).then(r => r.json());
+        if (res?.success && clientData?.recommendations) {
+          const item = clientData.recommendations.find(r => r.id === recId);
+          if (item) item.readAt = new Date().toISOString();
+          renderClientRecommendations(clientData);
+          showToast('✓ Recomendación marcada como leída');
+        }
+      } catch {}
+    };
+
     function renderDashboard() {
       const c = clientData;
-      typeGreetingOnce();
-      $('bizName').textContent = c.businessName;
-      $('igHandleDisplay').textContent = `@${c.igHandle}`;
-      $('welcomeLine').textContent = `Hola ${c.name} · Equipo dedicado a tu crecimiento`;
-      renderClientSocialLinks(c);
-      if (typeof renderBillingAlert === 'function') renderBillingAlert(c);
-      if (typeof renderClientPendingPaymentBanner === 'function') renderClientPendingPaymentBanner(c);
-      if (typeof applyClientPanelAccess === 'function') applyClientPanelAccess(c);
-      if (typeof renderClientDms === 'function') renderClientDms();
-      if (typeof renderClientComments === 'function') renderClientComments();
-      if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
+      const safeRun = (fn) => { try { if (typeof fn === 'function') fn(); } catch (e) { console.warn('[CLIENT_DASH_PART]', e); } };
 
-      renderMonthlyGrowthStats(c);
+      safeRun(() => typeGreetingOnce());
+      if ($('bizName')) $('bizName').textContent = c.businessName || '';
+      if ($('igHandleDisplay')) $('igHandleDisplay').textContent = `@${c.igHandle || ''}`;
+      if ($('welcomeLine')) $('welcomeLine').textContent = `Hola ${c.name || c.contactName || ''} · Equipo dedicado a tu crecimiento`;
+      safeRun(() => renderClientSocialLinks(c));
+      safeRun(() => renderBillingAlert(c));
+      safeRun(() => renderClientPendingPaymentBanner(c));
+      safeRun(() => renderClientRecommendations(c));
+      safeRun(() => applyClientPanelAccess(c));
+      safeRun(() => renderClientDms());
+      safeRun(() => renderClientComments());
+      safeRun(() => checkObjectiveCelebration(c));
+      safeRun(() => renderMonthlyGrowthStats(c));
 
       // Objectives
-      $('objectivesList').innerHTML = (c.objectives || []).map(o => {
-        const pct = Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target)) * 100));
-        return `
-          <div>
-            <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
-              <span>${o.title}</span>
-              <strong class="tabular">${o.current || 0} / ${o.target} ${o.unit || ''} (${pct}%)</strong>
-            </div>
-            <div class="growth-bar-track"><div class="growth-bar-fill" style="width:${pct}%;"></div></div>
-          </div>`;
-      }).join('');
+      if ($('objectivesList')) {
+        const objs = Array.isArray(c.objectives) ? c.objectives : [];
+        $('objectivesList').innerHTML = objs.length ? objs.map(o => {
+          const pct = Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target)) * 100));
+          return `
+            <div>
+              <div style="display:flex; justify-content:space-between; font-size:12.5px; margin-bottom:4px;">
+                <span>${escapeHtml(o.title)}</span>
+                <strong class="tabular">${o.current || 0} / ${o.target} ${escapeHtml(o.unit || '')} (${pct}%)</strong>
+              </div>
+              <div class="growth-bar-track" style="height:6px;"><div class="growth-bar-fill" style="width:${pct}%;"></div></div>
+            </div>`;
+        }).join('') : '<div style="font-size:12px; color:var(--text-muted);">Sin objetivos cargados todavía.</div>';
+      }
 
-      renderCarousel();
-      renderClientCalendar();
-      renderMockup();
-      renderClientUpsells();
-      maybeOpenWelcomeUploadPopup();
+      if (!hasInitializedClientCalendar) {
+        clCalMonthOffset = 0;
+        clSelectedDayStr = '';
+        hasInitializedClientCalendar = true;
+      }
+
+      safeRun(() => renderCarousel());
+      safeRun(() => renderClientCalendar());
+      safeRun(() => renderMockup());
+      safeRun(() => renderClientUpsells());
+      safeRun(() => maybeOpenWelcomeUploadPopup());
     }
 
     function syncDisclosureWrap() {
@@ -1486,13 +1638,12 @@
         { key: 'comments', label: '💭 Comentarios & Bot IG', serviceId: 'saas_creator', desc: 'Lectura de comentarios en publicaciones, respuestas y registro.' },
         { key: 'tienda', label: '🛒 Tienda Online & Admin Web', serviceId: 'srv_tiendacloud', desc: 'TiendaCloud, carga de productos, precios y stock.' },
         { key: 'landing', label: '🚀 Landing Page Conversión', serviceId: 'srv_landingpage', desc: 'Página de captación de leads conectada a WhatsApp.' },
-        { key: 'ads', label: '📣 Meta Ads & Google Ads', serviceId: 'srv_meta_google_ads', desc: 'Campañas de pauta paga y seguimiento de conversiones.' },
-        { key: 'automation', label: '🤖 Bots 24/7 & Fábrica de Reels', serviceId: 'saas_studio', desc: 'Automatizaciones en la nube y producción de Reels.' }
+        { key: 'ads', label: '📣 Meta Ads & Google Ads', serviceId: 'srv_meta_google_ads', desc: 'Campañas de pauta paga y seguimiento de conversiones.' }
       ];
 
       document.querySelectorAll('[data-panel-key]').forEach(el => {
         const key = el.dataset.panelKey;
-        const allowed = Boolean(ep[key]);
+        const allowed = key === 'redes' ? (ep.redes !== false) : Boolean(ep[key]);
         el.classList.toggle('hidden', !allowed);
       });
 
@@ -1501,24 +1652,20 @@
         $('tiendaLiveLink').classList.remove('hidden');
       }
       if (ep.tienda && c.tiendacloudSlug) {
-        api('/api/agency/client/tiendacloud').then(tcRes => {
-          if (tcRes?.linked && tcRes.summary && $('clientTiendaCloudStats')) {
-            $('clientTiendaCloudStats').classList.remove('hidden');
-            if ($('clTcProducts')) $('clTcProducts').textContent = String(tcRes.summary.productsCount || 0);
-            if ($('clTcStock')) $('clTcStock').textContent = `${tcRes.summary.totalStockUnits || 0} u.`;
-            if ($('clTcLowStock')) $('clTcLowStock').textContent = String((tcRes.summary.lowStockCount || 0) + (tcRes.summary.outOfStockCount || 0));
-            if ($('clTcOrders')) $('clTcOrders').textContent = String(tcRes.summary.ordersCount || 0);
-          }
-        }).catch(() => {});
-      }
-      if (ep.automation) {
-        const autoCfg = c.serviceConfigs?.automation || {};
-        if ($('automationPlanBadge') && autoCfg.maxAccounts) {
-          $('automationPlanBadge').textContent = `Hasta ${autoCfg.maxAccounts} cuenta(s)`;
-        }
+        fetch('/api/agency/client/tiendacloud', { headers: { Authorization: `Bearer ${getToken()}` } })
+          .then(r => r.json())
+          .then(tcRes => {
+            if (tcRes?.linked && tcRes.summary && $('clientTiendaCloudStats')) {
+              $('clientTiendaCloudStats').classList.remove('hidden');
+              if ($('clTcProducts')) $('clTcProducts').textContent = String(tcRes.summary.productsCount || 0);
+              if ($('clTcStock')) $('clTcStock').textContent = `${tcRes.summary.totalStockUnits || 0} u.`;
+              if ($('clTcLowStock')) $('clTcLowStock').textContent = String((tcRes.summary.lowStockCount || 0) + (tcRes.summary.outOfStockCount || 0));
+              if ($('clTcOrders')) $('clTcOrders').textContent = String(tcRes.summary.ordersCount || 0);
+            }
+          }).catch(() => {});
       }
 
-      const locked = panelDefs.filter(d => !ep[d.key]);
+      const locked = panelDefs.filter(d => (d.key === 'redes' ? ep.redes === false : !ep[d.key]));
       if ($('lockedModulesCard') && $('lockedModulesGrid')) {
         if (locked.length > 0) {
           $('lockedModulesCard').classList.remove('hidden');
@@ -1811,13 +1958,15 @@
 
     function renderMockup() {
       const c = clientData;
-      $('mockHandle').textContent = `@${c.igHandle}`;
-      $('mockBiz').textContent = c.businessName;
+      if (!c) return;
+      $('mockHandle').textContent = `@${c.igHandle || 'marca'}`;
+      $('mockBiz').textContent = c.businessName || 'Tu Marca';
       $('mockNiche').style.whiteSpace = 'pre-line';
-      $('mockNiche').textContent = c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
+      $('mockNiche').textContent = c.recommendedBio || c.growthAudit?.recommendedBio || c.instagramSnapshot?.bio || c.niche || '';
+      const avatarSrc = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
       if ($('mockAvatar')) {
-        if (c.profilePicUrl) {
-          $('mockAvatar').src = c.profilePicUrl;
+        if (avatarSrc) {
+          $('mockAvatar').src = avatarSrc;
           $('mockAvatar').style.padding = '0';
           $('mockAvatar').style.objectFit = 'cover';
         } else {
@@ -1826,21 +1975,42 @@
           $('mockAvatar').style.objectFit = 'contain';
         }
       }
-      const publishedPosts = (c.posts || []).filter(p => p.status === 'published');
-      $('mockPostsCount').textContent = publishedPosts.length;
-      $('mockFollowers').textContent = (c.metrics?.followers || 0).toLocaleString('es-AR');
-      let posts = publishedPosts;
+      const allPosts = Array.isArray(c.posts) ? c.posts : [];
+      const publishedPosts = allPosts.filter(p => p.status === 'published');
+      const snapshotPosts = Array.isArray(c.instagramSnapshot?.posts)
+        ? c.instagramSnapshot.posts.map((sp, idx) => ({
+            id: sp.id || `snap_${idx}`,
+            type: sp.isVideo || sp.type === 'reel' ? 'reel' : 'feed',
+            title: sp.caption || 'Publicación IG',
+            mediaUrl: sp.mediaUrl || sp.thumbnailUrl || sp.displayUrl || sp.url || '',
+            thumbnailUrl: sp.thumbnailUrl || sp.displayUrl || '',
+            igPostUrl: sp.permalink || sp.postUrl || sp.igPostUrl || '',
+            status: 'published'
+          })).filter(sp => sp.mediaUrl || sp.thumbnailUrl)
+        : [];
+      const basePosts = publishedPosts.length
+        ? publishedPosts
+        : (snapshotPosts.length ? snapshotPosts : allPosts.filter(p => p.mediaUrl || (Array.isArray(p.mediaUrls) && p.mediaUrls.length)));
+
+      $('mockPostsCount').textContent = String(c.instagramSnapshot?.postsCount || publishedPosts.length || basePosts.length || 0);
+      $('mockFollowers').textContent = Number(c.metrics?.followers || c.instagramSnapshot?.followers || 0).toLocaleString('es-AR');
+
+      let posts = basePosts;
       if (mockTab !== 'all') posts = posts.filter(p => p.type === mockTab);
       const profileHref = c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '';
+      if (!posts.length) {
+        $('mockGrid').innerHTML = `<div style="grid-column:1/-1; padding:26px 14px; text-align:center; color:#94a3b8; font-size:11.5px; line-height:1.45;">Aún no hay publicaciones en esta pestaña.<br/>Apenas se publiquen o sincronicen aparecerán aquí.</div>`;
+        return;
+      }
       $('mockGrid').innerHTML = posts.map(p => {
         const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
-          : `<img src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
+          : `<img src="${p.mediaUrl || ''}" alt="${escapeHtml(p.title || '')}" />`;
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}">${adBadge}${cellMedia}</a>`;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${escapeHtml(title)}">${adBadge}${cellMedia}</a>`;
         }
         return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}">${adBadge}${cellMedia}</div>`;
       }).join('');
@@ -1875,6 +2045,13 @@
       return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
     }
 
+    function toLocalDateKey(isoStr) {
+      if (!isoStr) return '';
+      const d = new Date(isoStr);
+      if (Number.isNaN(d.getTime())) return String(isoStr).slice(0, 10);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
     function renderClientCalendar() {
       const grid = $('clientCalendarGrid');
       const agenda = $('clientCalendarMobileAgenda');
@@ -1888,6 +2065,9 @@
       if ($('clCalMonthLabel')) {
         $('clCalMonthLabel').textContent = viewDate.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).toUpperCase();
       }
+      if ($('clTodayCalBtn')) {
+        $('clTodayCalBtn').classList.toggle('hidden', clCalMonthOffset === 0);
+      }
       const daysInMonth = new Date(year, month + 1, 0).getDate();
       const firstDayOffset = (viewDate.getDay() + 6) % 7; // Lunes = 0
       const headers = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map(d => `<div class="cal-day-head">${d}</div>`).join('');
@@ -1896,7 +2076,7 @@
 
       for (let day = 1; day <= daysInMonth; day++) {
         const dayStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
-        const dayPosts = (clientData.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
+        const dayPosts = (clientData.posts || []).filter(p => toLocalDateKey(p.scheduledAt || p.publishedAt) === dayStr);
         const chips = dayPosts.map(p => {
           const isPub = p.status === 'published';
           const isSched = p.status === 'scheduled';
@@ -1918,7 +2098,7 @@
       if (agenda) {
         const monthPosts = (clientData.posts || [])
           .filter(p => {
-            const dStr = (p.scheduledAt || p.publishedAt || '').slice(0, 10);
+            const dStr = toLocalDateKey(p.scheduledAt || p.publishedAt);
             return clSelectedDayStr ? dStr === clSelectedDayStr : dStr.startsWith(monthPrefix);
           })
           .slice()
@@ -2023,6 +2203,7 @@
     if ($('closeClPostDetailBtn')) $('closeClPostDetailBtn').onclick = () => $('clientPostDetailDialog')?.close();
     if ($('clPrevCalMonthBtn')) $('clPrevCalMonthBtn').onclick = () => { clCalMonthOffset--; clSelectedDayStr = ''; renderClientCalendar(); };
     if ($('clNextCalMonthBtn')) $('clNextCalMonthBtn').onclick = () => { clCalMonthOffset++; clSelectedDayStr = ''; renderClientCalendar(); };
+    if ($('clTodayCalBtn')) $('clTodayCalBtn').onclick = () => { clCalMonthOffset = 0; clSelectedDayStr = ''; renderClientCalendar(); };
     if ($('clientPostRescheduleForm')) {
       $('clientPostRescheduleForm').onsubmit = async (e) => {
         e.preventDefault();

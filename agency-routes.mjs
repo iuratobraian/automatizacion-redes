@@ -187,6 +187,9 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.get('/admin', (req, res) => {
     res.sendFile(path.join(agencyPublicDir, 'admin.html'));
   });
+  app.get('/soporte', (req, res) => {
+    res.sendFile(path.join(agencyPublicDir, 'soporte.html'));
+  });
 
   // Endpoint público para fuente / tema global del sitio
   app.get('/api/agency/theme', (req, res) => {
@@ -1555,8 +1558,123 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, token: demoClient.token, client: sanitizeClientForPublic(demoClient) });
   });
 
+  const LOCAL_GOOGLE_CLIENT_ID = () => process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com';
+  const LOCAL_ADMIN_GOOGLE_EMAILS = () => {
+    const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+    return new Set(['iuratobraian@gmail.com', 'braiurato@gmail.com', 'karen@karenstudio.com', 'admin@karenstudio.com', ...envList]);
+  };
+
+  async function verifyLocalGoogleIdToken(idToken) {
+    if (!idToken || typeof idToken !== 'string') throw new Error('Token de Google inválido.');
+    const r = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
+    if (!r.ok) throw new Error('No se pudo verificar el token de Google.');
+    const payload = await r.json();
+    const expectedAud = LOCAL_GOOGLE_CLIENT_ID();
+    if (expectedAud && payload.aud !== expectedAud) throw new Error('Google Client ID no coincide.');
+    if (!['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss)) throw new Error('Emisor de Google inválido.');
+    if (!payload.email) throw new Error('Cuenta de Google sin email.');
+    return {
+      sub: String(payload.sub || ''),
+      email: String(payload.email || '').trim().toLowerCase(),
+      name: String(payload.name || payload.given_name || payload.email.split('@')[0]).trim(),
+      picture: String(payload.picture || '').trim()
+    };
+  }
+
+  app.get('/api/agency/auth/google-config', (req, res) => {
+    res.json({ success: true, clientId: LOCAL_GOOGLE_CLIENT_ID() });
+  });
+
+  app.post('/api/agency/auth/google', async (req, res) => {
+    try {
+      const { credential, mode = 'client' } = req.body || {};
+      const profile = await verifyLocalGoogleIdToken(credential);
+      const db = readAgencyDB();
+
+      if (mode === 'admin') {
+        const allowed = LOCAL_ADMIN_GOOGLE_EMAILS();
+        (db.settings?.adminEmails || []).forEach(e => { if (e) allowed.add(String(e).trim().toLowerCase()); });
+        if (!allowed.has(profile.email)) {
+          return res.status(403).json({
+            success: false,
+            error: `La cuenta ${profile.email} no tiene permisos de Dirección.`
+          });
+        }
+        return res.json({
+          success: true,
+          token: 'tok_admin_local_demo',
+          expiresIn: 30 * 24 * 60 * 60,
+          user: { email: profile.email, name: profile.name, picture: profile.picture, role: 'admin' }
+        });
+      }
+
+      db.clients = db.clients || [];
+      let client = db.clients.find(c =>
+        (c.googleSub && c.googleSub === profile.sub) ||
+        (c.email && String(c.email).trim().toLowerCase() === profile.email)
+      );
+      let isNewUser = false;
+      if (!client) {
+        isNewUser = true;
+        const baseHandle = profile.email.split('@')[0].replace(/[^a-z0-9._]/gi, '').toLowerCase() || 'marca';
+        client = {
+          id: `cli_g_${Date.now().toString(36)}`,
+          token: `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`,
+          googleSub: profile.sub,
+          businessName: profile.name,
+          contactName: profile.name,
+          email: profile.email,
+          whatsapp: '',
+          igHandle: baseHandle,
+          niche: 'Marca Digital',
+          profilePicUrl: profile.picture || '',
+          createdAt: new Date().toISOString(),
+          authProvider: 'google',
+          billing: { paymentStatus: 'pending', monthlyUSD: 0, currency: 'USD' },
+          enabledPanels: { redes: true },
+          metrics: { followers: 0, reach: 0, interactions: 0 },
+          objectives: [],
+          uploads: [],
+          posts: [],
+          recommendations: []
+        };
+        db.clients.unshift(client);
+        addAdminNotification(db, 'new_client_google', `Nuevo registro con Google: ${profile.name}`, `${profile.email} ingresó al Panel de Clientes.`);
+        saveAgencyDB(db);
+      } else {
+        let dirty = false;
+        if (!client.googleSub && profile.sub) { client.googleSub = profile.sub; dirty = true; }
+        if (!client.profilePicUrl && profile.picture) { client.profilePicUrl = profile.picture; dirty = true; }
+        if (!client.token) { client.token = `tok_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`; dirty = true; }
+        if (dirty) saveAgencyDB(db);
+      }
+
+      res.json({
+        success: true,
+        token: client.token,
+        client: sanitizeClientForPublic(client),
+        isNewUser,
+        user: { email: profile.email, name: profile.name, picture: profile.picture }
+      });
+    } catch (err) {
+      res.status(401).json({ success: false, error: err?.message || 'Error autenticando con Google.' });
+    }
+  });
+
+  app.post('/api/agency/client/recommendations/:recId/ack', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Token requerido' });
+    const rec = (client.recommendations || []).find(r => r.id === req.params.recId);
+    if (!rec) return res.status(404).json({ success: false, error: 'Recomendación no encontrada' });
+    rec.readAt = new Date().toISOString();
+    saveAgencyDB(db);
+    res.json({ success: true, recommendation: rec });
+  });
+
   app.post('/api/agency/support/tickets', (req, res) => {
-    const { name, email, whatsapp, category, message } = req.body || {};
+    const { name, email, whatsapp, category, subject, message, priority } = req.body || {};
     if (!message || String(message).trim().length < 5) {
       return res.status(400).json({ success: false, error: 'Contanos brevemente tu consulta o inconveniente.' });
     }
@@ -1564,19 +1682,42 @@ export function mountAgencyRoutes(app, orchestrator) {
     const token = getClientTokenFromReq(req);
     const client = token ? db.clients.find(c => c.token === token) : null;
     db.supportTickets = db.supportTickets || [];
+    const nowIso = new Date().toISOString();
+    const cleanMsg = String(message).trim();
+    const cleanSubject = String(subject || cleanMsg.slice(0, 70)).trim();
     const ticket = {
       id: `tkt_${Date.now().toString(36)}`,
       clientId: client ? client.id : null,
-      name: String(name || client?.contactName || 'Visitante').trim(),
-      email: String(email || client?.email || '').trim(),
+      name: String(name || client?.contactName || client?.businessName || 'Visitante').trim(),
+      email: String(email || client?.email || '').trim().toLowerCase(),
       whatsapp: String(whatsapp || client?.whatsapp || '').trim(),
-      category: String(category || 'compra').trim(),
+      category: String(category || 'other').trim(),
+      subject: cleanSubject,
+      priority: priority === 'vip' || client?.billing?.paymentStatus === 'paid' ? 'vip' : 'normal',
       status: 'open',
-      createdAt: new Date().toISOString(),
-      messages: [{ sender: 'user', text: String(message).trim(), createdAt: new Date().toISOString() }]
+      createdAt: nowIso,
+      updatedAt: nowIso,
+      messages: [
+        {
+          id: `msg_${Date.now().toString(36)}_u`,
+          sender: 'user',
+          senderName: String(name || client?.contactName || client?.businessName || 'Cliente').trim(),
+          text: cleanMsg,
+          isAutomated: false,
+          createdAt: nowIso
+        },
+        {
+          id: `msg_${Date.now().toString(36)}_sys`,
+          sender: 'system',
+          senderName: '🤖 Asistente Karen Studio',
+          text: '¡Recibimos tu reclamo/consulta! Nuestro equipo de soporte ya fue notificado y te responderá por este mismo chat a la brevedad.',
+          isAutomated: true,
+          createdAt: new Date(Date.now() + 1000).toISOString()
+        }
+      ]
     };
     db.supportTickets.unshift(ticket);
-    addAdminNotification(db, 'support_ticket', `Nuevo ticket de soporte (${ticket.category})`, `${ticket.name}: ${String(message).trim().slice(0, 80)}`);
+    addAdminNotification(db, 'support_ticket', `🛟 Nuevo reclamo de soporte (${ticket.category})`, `${ticket.name}: ${cleanSubject.slice(0, 80)}`);
     saveAgencyDB(db);
     res.json({ success: true, ticket });
   });
@@ -1586,13 +1727,65 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Token requerido' });
-    const tickets = (db.supportTickets || []).filter(t => t.clientId === client.id || (client.email && t.email === client.email));
+    const tickets = (db.supportTickets || [])
+      .filter(t => t.clientId === client.id || (client.email && String(t.email || '').toLowerCase() === String(client.email).toLowerCase()))
+      .sort((a, b) => new Date(b.updatedAt || b.createdAt).getTime() - new Date(a.updatedAt || a.createdAt).getTime());
     res.json({ success: true, tickets });
+  });
+
+  app.get('/api/agency/support/tickets/:id', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const isAdmin = token === 'tok_admin_local_demo' || (token && token.includes('.'));
+    const client = !isAdmin && token ? db.clients.find(c => c.token === token) : null;
+    const ticket = (db.supportTickets || []).find(t => t.id === req.params.id);
+    if (!ticket) return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
+    if (!isAdmin && (!client || (ticket.clientId !== client.id && String(ticket.email || '').toLowerCase() !== String(client.email || '').toLowerCase()))) {
+      return res.status(403).json({ success: false, error: 'Sin acceso a este ticket' });
+    }
+    res.json({ success: true, ticket });
+  });
+
+  app.post('/api/agency/support/tickets/:id/messages', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const text = String(req.body?.text || req.body?.message || '').trim();
+    if (!text) return res.status(400).json({ success: false, error: 'Escribí un mensaje.' });
+    const db = readAgencyDB();
+    const isAdmin = token === 'tok_admin_local_demo' || (token && token.includes('.'));
+    const client = !isAdmin && token ? db.clients.find(c => c.token === token) : null;
+    if (!isAdmin && !client) return res.status(401).json({ success: false, error: 'Sesión requerida' });
+    const ticket = (db.supportTickets || []).find(t => t.id === req.params.id);
+    if (!ticket) return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
+    const nowIso = new Date().toISOString();
+    ticket.messages = Array.isArray(ticket.messages) ? ticket.messages : [];
+    ticket.messages.push({
+      id: `msg_${Date.now().toString(36)}`,
+      sender: isAdmin ? 'admin' : 'user',
+      senderName: isAdmin ? '🛡️ Soporte Karen Studio' : (client?.contactName || client?.businessName || ticket.name || 'Cliente'),
+      text,
+      isAutomated: false,
+      createdAt: nowIso
+    });
+    ticket.updatedAt = nowIso;
+    if (ticket.status !== 'closed') {
+      ticket.status = isAdmin ? 'pending_user' : 'pending_admin';
+    }
+    if (!isAdmin) {
+      addAdminNotification(db, 'support_reply', `💬 Respuesta en reclamo: ${ticket.subject || ticket.id}`, `${ticket.name}: ${text.slice(0, 80)}`);
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, ticket });
   });
 
   app.get('/api/agency/admin/support', (req, res) => {
     const db = readAgencyDB();
     res.json({ success: true, tickets: db.supportTickets || [] });
+  });
+
+  app.get('/api/agency/admin/support/unread-count', (req, res) => {
+    const db = readAgencyDB();
+    const openCount = (db.supportTickets || []).filter(t => t.status === 'open' || t.status === 'pending_admin').length;
+    res.json({ success: true, count: openCount });
   });
 
   app.put('/api/agency/admin/support/:id', (req, res) => {
@@ -1602,10 +1795,139 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (req.body?.status) t.status = String(req.body.status);
     if (req.body?.reply && String(req.body.reply).trim()) {
       t.messages = t.messages || [];
-      t.messages.push({ sender: 'admin', text: String(req.body.reply).trim(), createdAt: new Date().toISOString() });
+      t.messages.push({ id: `msg_${Date.now().toString(36)}`, sender: 'admin', senderName: '🛡️ Soporte Karen Studio', text: String(req.body.reply).trim(), createdAt: new Date().toISOString() });
     }
+    t.updatedAt = new Date().toISOString();
     saveAgencyDB(db);
     res.json({ success: true, ticket: t });
+  });
+
+  // ── TIENDACLOUD OPERATIONAL BRIDGE (LOCAL PROXY) ────────────────────────
+  const TC_CONVEX_SITE = (process.env.TIENDACLOUD_CONVEX_SITE_URL || 'https://rare-pika-277.convex.site').replace(/\/+$/, '');
+  const TC_BRIDGE_KEY = process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || 'karen-tiendacloud-bridge-2026';
+
+  async function callLocalTiendaCloudBridge(endpoint, { method = 'GET', body = null } = {}) {
+    const r = await fetch(`${TC_CONVEX_SITE}${endpoint}`, {
+      method,
+      headers: { 'Content-Type': 'application/json', 'x-agency-bridge-key': TC_BRIDGE_KEY },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok || data.success === false) {
+      throw new Error(data.error || `TiendaCloud bridge HTTP ${r.status}`);
+    }
+    return data;
+  }
+
+  app.get('/api/agency/admin/tiendacloud/stores', async (req, res) => {
+    try { res.json(await callLocalTiendaCloudBridge('/api/agency/tiendacloud/stores')); }
+    catch (err) { res.status(502).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/tiendacloud/stores', async (req, res) => {
+    try {
+      const payload = req.body || {};
+      const data = await callLocalTiendaCloudBridge('/api/agency/tiendacloud/stores', { method: 'POST', body: payload });
+      if (payload.agencyClientId && data.store?.slug) {
+        const db = readAgencyDB();
+        const client = (db.clients || []).find(c => c.id === payload.agencyClientId);
+        if (client) {
+          client.tiendacloudSlug = data.store.slug;
+          client.enabledPanels = { ...(client.enabledPanels || {}), tienda: true };
+          client.socialLinks = {
+            ...(client.socialLinks || {}),
+            storeUrl: data.store.customDomain
+              ? (data.store.customDomain.startsWith('http') ? data.store.customDomain : `https://${data.store.customDomain}`)
+              : data.store.vercelUrl
+          };
+          saveAgencyDB(db);
+        }
+      }
+      res.json(data);
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.get('/api/agency/admin/tiendacloud/store/:slug', async (req, res) => {
+    try {
+      const data = await callLocalTiendaCloudBridge(`/api/agency/tiendacloud/store?slug=${encodeURIComponent(req.params.slug)}`);
+      res.json(data);
+    } catch (err) { res.status(404).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/tiendacloud/store/:slug/products', async (req, res) => {
+    try {
+      const data = await callLocalTiendaCloudBridge('/api/agency/tiendacloud/products/upsert', {
+        method: 'POST',
+        body: { storeSlug: req.params.slug, product: req.body }
+      });
+      res.json(data);
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/tiendacloud/store/:slug/stock', async (req, res) => {
+    try {
+      const data = await callLocalTiendaCloudBridge('/api/agency/tiendacloud/products/stock', {
+        method: 'POST',
+        body: { storeSlug: req.params.slug, ...(req.body || {}) }
+      });
+      res.json(data);
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.delete('/api/agency/admin/tiendacloud/store/:slug/products/:productId', async (req, res) => {
+    try {
+      const data = await callLocalTiendaCloudBridge('/api/agency/tiendacloud/products/delete', {
+        method: 'POST',
+        body: { storeSlug: req.params.slug, productId: req.params.productId }
+      });
+      res.json(data);
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/tiendacloud/store/:slug/orders/:orderId/status', async (req, res) => {
+    try {
+      const data = await callLocalTiendaCloudBridge('/api/agency/tiendacloud/orders/status', {
+        method: 'POST',
+        body: { storeSlug: req.params.slug, orderId: req.params.orderId, status: req.body?.status }
+      });
+      res.json(data);
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/tiendacloud/clients/:clientId/link', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === req.params.clientId);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const slug = String(req.body?.storeSlug || '').trim().toLowerCase();
+      client.tiendacloudSlug = slug;
+      if (slug) {
+        client.enabledPanels = { ...(client.enabledPanels || {}), tienda: true };
+        try {
+          await callLocalTiendaCloudBridge('/api/agency/tiendacloud/stores', {
+            method: 'POST',
+            body: { slug, name: client.businessName || client.name, agencyManaged: true, agencyClientId: client.id }
+          });
+        } catch {}
+      }
+      saveAgencyDB(db);
+      res.json({ success: true, client: sanitizeClientForPublic(client) });
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+
+  app.get('/api/agency/client/tiendacloud', async (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Token requerido' });
+    const slug = (client.tiendacloudSlug || '').trim();
+    if (!slug) return res.json({ success: true, linked: false, store: null });
+    try {
+      const data = await callLocalTiendaCloudBridge(`/api/agency/tiendacloud/store?slug=${encodeURIComponent(slug)}`);
+      res.json({ success: true, linked: true, ...data });
+    } catch (err) {
+      res.json({ success: true, linked: true, slug, error: err.message, summary: null });
+    }
   });
 
   app.post('/api/agency/admin/login', (req, res) => {
@@ -1953,24 +2275,24 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName } = req.body || {};
-      let finalUrl = url || '';
-      if (base64Data) {
-        const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg').catch(() => null);
+      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName } = req.body || {};
+      let finalUrl = String(mediaUrl || url || '').trim();
+      const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
+      if (!finalUrl && base64Data) {
+        const cloud = await uploadBase64ToCloudinary(base64Data, filename || (isVideo ? 'video.mp4' : 'asset.jpg')).catch(() => null);
         if (cloud?.url) {
           finalUrl = cloud.url;
         } else {
-          const saved = saveClientUploadFile({ clientId: client.id, filename: filename || 'asset.jpg', base64Data });
+          const saved = saveClientUploadFile(client.id, filename || (isVideo ? 'video.mp4' : 'asset.jpg'), base64Data);
           finalUrl = saved.url;
         }
       }
       if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
-      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
-      const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v)$/i.test(filename || finalUrl || '');
+      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : (isVideo ? 'reel' : 'feed');
       const uploadItem = {
         id: `up_${Date.now().toString(36)}`,
-        filename: filename || 'material_estudio.jpg',
+        filename: filename || (isVideo ? 'video_estudio.mp4' : 'material_estudio.jpg'),
         url: finalUrl,
         type: isVideo ? 'video' : 'image',
         targetFormat: validFormat,
@@ -2021,6 +2343,38 @@ export function mountAgencyRoutes(app, orchestrator) {
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
+  });
+
+  app.post('/api/agency/admin/clients/:id/recommendations', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const { title, message, severity = 'warning', category = 'mejora' } = req.body || {};
+    const cleanMsg = String(message || '').trim();
+    if (cleanMsg.length < 4) return res.status(400).json({ success: false, error: 'Escribí el mensaje de recomendación para el cliente.' });
+    client.recommendations = Array.isArray(client.recommendations) ? client.recommendations : [];
+    const rec = {
+      id: `rec_${Date.now().toString(36)}`,
+      title: String(title || 'Recomendación del equipo').trim().slice(0, 120),
+      message: cleanMsg.slice(0, 1200),
+      severity: ['critical', 'warning', 'info'].includes(severity) ? severity : 'warning',
+      category: String(category || 'mejora').trim().slice(0, 40),
+      authorName: 'Dirección · Karen Studio',
+      createdAt: new Date().toISOString(),
+      readAt: null
+    };
+    client.recommendations.unshift(rec);
+    saveAgencyDB(db);
+    res.json({ success: true, recommendation: rec, recommendations: client.recommendations });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/recommendations/:recId', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.recommendations = (client.recommendations || []).filter(r => r.id !== req.params.recId);
+    saveAgencyDB(db);
+    res.json({ success: true, recommendations: client.recommendations });
   });
 
   function pickStoryMusicByNiche(client) {
