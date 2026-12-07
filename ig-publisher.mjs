@@ -4,9 +4,13 @@ import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
+import { execFile } from 'child_process';
+import { promisify } from 'util';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
+
+const execFileAsync = promisify(execFile);
 
 dotenv.config({ path: '.env.local' });
 dotenv.config();
@@ -79,6 +83,43 @@ function parseArgs() {
   globalThis.resolvedImagePathsList = resolvedList;
 }
 
+async function ensureMp4ForVideo(filePath, tmpDir) {
+  const ext = path.extname(filePath).toLowerCase();
+  if (!['.webm', '.mkv', '.avi', '.ogv', '.m4v'].includes(ext)) {
+    return filePath;
+  }
+  const mp4Path = path.join(tmpDir, `reel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp4`);
+  console.log(`🎬 Convirtiendo ${path.basename(filePath)} (${ext}) -> MP4 compatible con Instagram...`);
+  const encoderCandidates = [
+    ['-c:v', 'libx264', '-preset', 'fast', '-crf', '22'],
+    ['-c:v', 'libopenh264', '-b:v', '3500k'],
+    ['-c:v', 'mpeg4', '-q:v', '3']
+  ];
+  let lastErr = null;
+  for (const codecArgs of encoderCandidates) {
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-i', filePath,
+        '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+        ...codecArgs,
+        '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac',
+        '-b:a', '128k',
+        '-movflags', '+faststart',
+        mp4Path
+      ], { timeout: 120000 });
+      if (fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 0) {
+        console.log(`  ✅ Video convertido a MP4: ${path.basename(mp4Path)}`);
+        return mp4Path;
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`No se pudo convertir ${path.basename(filePath)} a MP4 para Instagram: ${lastErr?.message || 'ffmpeg falló'}`);
+}
+
 async function ensureLocalMediaFiles() {
   const tmpDir = path.join(ROOT, '.agent', 'tmp-media');
   if (!fs.existsSync(tmpDir)) fs.mkdirSync(tmpDir, { recursive: true });
@@ -90,13 +131,13 @@ async function ensureLocalMediaFiles() {
       if (!resp.ok) throw new Error(`No se pudo descargar media (${resp.status}): ${item}`);
       const buf = Buffer.from(await resp.arrayBuffer());
       const ct = (resp.headers.get('content-type') || '').toLowerCase();
-      const extMatch = item.split('?')[0].match(/\.(jpg|jpeg|png|webp|mp4|mov|webm)$/i);
-      const ext = extMatch ? extMatch[0] : (ct.includes('video') ? '.mp4' : '.jpg');
+      const extMatch = item.split('?')[0].match(/\.(jpg|jpeg|png|webp|mp4|mov|webm|mkv|avi|m4v)$/i);
+      const ext = extMatch ? extMatch[0].toLowerCase() : (ct.includes('webm') ? '.webm' : (ct.includes('video') ? '.mp4' : '.jpg'));
       const localPath = path.join(tmpDir, `pub_${Date.now()}_${Math.random().toString(36).slice(2, 6)}${ext}`);
       fs.writeFileSync(localPath, buf);
-      updated.push(localPath);
+      updated.push(await ensureMp4ForVideo(localPath, tmpDir));
     } else {
-      updated.push(item);
+      updated.push(await ensureMp4ForVideo(item, tmpDir));
     }
   }
   if (updated.length > 0) {
@@ -955,57 +996,197 @@ async function publishReel(sessionPath, headless) {
     await page.waitForTimeout(4500);
     await dismissAllPopups(page, context);
     await page.waitForTimeout(1500);
+    if (/accounts\/(login|challenge|checkpoint)/i.test(page.url())) {
+      await debugScreenshot(page, 'reel_login_required');
+      throw new Error('La sesión de Instagram no está iniciada en este perfil. Usá "🤖 Conectar IG (Bot)" primero.');
+    }
+    await page.waitForSelector('nav, svg[aria-label], a[role="link"]', { timeout: 8000 }).catch(() => {});
+    await debugScreenshot(page, 'reel_01_home');
 
     console.log('➕ Buscando botón Crear / Publicación para Reel...');
     const createClicked = await clickCreateOrPostButton(page);
     if (!createClicked) {
+      await debugScreenshot(page, 'reel_crear_notfound');
       throw new Error('No se pudo encontrar el botón Crear/Publicación para Reel.');
     }
 
     await page.waitForTimeout(2500);
 
-    await page.evaluate(() => {
-      const allEls = [...document.querySelectorAll('span, div[role="button"], a')];
-      for (const el of allEls) {
-        const text = (el.textContent || '').trim();
-        if (text === 'Publicación' || text === 'Post' || text === 'Reel') {
-          const clickTarget = el.closest('a, div[role="button"], button') || el;
-          clickTarget.click();
-          return true;
-        }
+    let modalOpened = false;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (await page.locator('input[type="file"]').count() > 0) {
+        modalOpened = true;
+        break;
       }
-      return false;
-    });
 
-    await page.waitForTimeout(4000);
+      // Priorizar opción explícita "Reel" / "Reels" ANTES que "Publicación" / "Post"
+      let clickedOption = '';
+      for (const reelSel of [
+        '[role="menuitem"]:has-text("Reel")',
+        'a:has-text("Reel")',
+        'div[role="button"]:has-text("Reel")',
+        'span:text-is("Reel")',
+        'span:text-is("Reels")'
+      ]) {
+        try {
+          const opt = page.locator(reelSel).first();
+          if (await opt.count() > 0 && await opt.isVisible()) {
+            await opt.click({ force: true, timeout: 2500 });
+            clickedOption = 'Reel';
+            break;
+          }
+        } catch {}
+      }
 
-    const fileInput = page.locator('input[type="file"]').last();
-    if (await fileInput.count() === 0) {
+      if (!clickedOption) {
+        clickedOption = await page.evaluate(() => {
+          const allEls = [...document.querySelectorAll('span, div[role="button"], a, [role="menuitem"]')];
+          const reelEl = allEls.find(el => {
+            const t = (el.textContent || '').trim();
+            return t === 'Reel' || t === 'Reels';
+          });
+          if (reelEl) {
+            const clickTarget = reelEl.closest('a, div[role="button"], button, [role="menuitem"]') || reelEl;
+            clickTarget.click();
+            return 'Reel';
+          }
+          // En cuentas sin opción separada "Reel", "Publicación" abre el modal unificado que convierte videos a Reel
+          const postEl = allEls.find(el => {
+            const t = (el.textContent || '').trim();
+            return t === 'Publicación' || t === 'Post';
+          });
+          if (postEl) {
+            const clickTarget = postEl.closest('a, div[role="button"], button, [role="menuitem"]') || postEl;
+            clickTarget.click();
+            return 'Publicación';
+          }
+          return '';
+        });
+      }
+
+      if (clickedOption) {
+        console.log(`  ✅ Opción "${clickedOption}" clickeada para Reel (intento ${attempt + 1}).`);
+      }
+      await page.waitForTimeout(3000);
+
+      if (await page.locator('input[type="file"]').count() > 0) {
+        modalOpened = true;
+        break;
+      }
+
+      console.log(`  ⚠️ Modal de Reel no detectado. Reintentando Crear (${attempt + 2}/3)...`);
+      await clickCreateOrPostButton(page);
+      await page.waitForTimeout(2500);
+    }
+
+    await debugScreenshot(page, 'reel_02_modal');
+    if (!modalOpened) {
       throw new Error('No se abrió el modal de subida de archivo para Reel.');
     }
 
+    const fileInput = page.locator('input[type="file"]').last();
     console.log(`📥 Subiendo video de Reel: ${resolvedImagePath}`);
     await fileInput.setInputFiles(resolvedImagePath);
     await page.waitForTimeout(6000);
+    await debugScreenshot(page, 'reel_03_uploaded');
 
-    console.log('🔲 Configurando aspecto...');
-    for (const sel of ['svg[aria-label*="recort"]', 'button:has-text("9:16")', 'button:has-text("Original")']) {
+    // Verificar si Instagram rechazó el archivo
+    const uploadError = await page.evaluate(() => {
+      const dialog = document.querySelector('div[role="dialog"]');
+      const txt = (dialog?.innerText || '').toLowerCase();
+      if (/no es compatible|no permitido|no se admite|not supported|couldn't be uploaded|archivo no/i.test(txt)) {
+        return dialog.innerText.trim().slice(0, 220);
+      }
+      return '';
+    });
+    if (uploadError) {
+      throw new Error(`Instagram rechazó el archivo del Reel: ${uploadError}`);
+    }
+
+    // Cerrar aviso "Los videos ahora se comparten como reels" si aparece
+    try {
+      const okBtn = page.locator('div[role="dialog"] button:has-text("Aceptar"), div[role="dialog"] button:has-text("OK")').first();
+      if (await okBtn.count() > 0 && await okBtn.isVisible()) {
+        await okBtn.click({ force: true });
+        console.log('  ✅ Aviso de Reels aceptado.');
+        await page.waitForTimeout(1500);
+      }
+    } catch {}
+
+    console.log('🔲 Configurando aspecto 9:16...');
+    for (const cropSel of [
+      'svg[aria-label="Seleccionar recorte"]',
+      'svg[aria-label="Select crop"]',
+      'button:has(svg[aria-label*="recort"])'
+    ]) {
       try {
-        const el = page.locator(sel).first();
-        if (await el.count() > 0) { await el.click(); break; }
+        const cropEl = page.locator(cropSel).first();
+        if (await cropEl.count() > 0 && await cropEl.isVisible()) {
+          await cropEl.click();
+          await page.waitForTimeout(1000);
+          for (const ratioSel of ['button:has-text("9:16")', 'span:text-is("9:16")', 'button:has-text("Original")', 'svg[aria-label*="original"]']) {
+            const ratioBtn = page.locator(ratioSel).first();
+            if (await ratioBtn.count() > 0 && await ratioBtn.isVisible()) {
+              await ratioBtn.click();
+              console.log(`  ✅ Aspecto seleccionado (${ratioSel}).`);
+              break;
+            }
+          }
+          await page.waitForTimeout(800);
+          break;
+        }
       } catch {}
     }
 
     const shared = await navigateIGPostWizard(page, caption);
     if (!shared) {
+      await debugScreenshot(page, 'reel_share_failed');
       throw new Error('Fallo al compartir el Reel.');
     }
 
     console.log('⏳ Esperando procesamiento del Reel (15s)...');
     await page.waitForTimeout(15000);
+    try {
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(350);
+      await page.keyboard.press('Enter');
+      await page.waitForTimeout(1000);
+    } catch {}
+    await debugScreenshot(page, 'reel_04_done');
+
+    try {
+      if (!isPlaywriterUsed && activeSessionPath) {
+        await context.storageState({ path: activeSessionPath });
+        console.log('💾 Sesión guardada.');
+      }
+    } catch {}
+
+    // Extraer enlace del Reel publicado
+    try {
+      let loggedInUser = selectedAccount;
+      const detectedHref = await page.evaluate(() => {
+        const links = [...document.querySelectorAll('a[href]')];
+        const profileLink = links.find(a => /perfil|profile/i.test(a.textContent || ''));
+        return profileLink ? profileLink.getAttribute('href') : null;
+      });
+      if (detectedHref) loggedInUser = detectedHref.replace(/\//g, '');
+      await page.goto(`https://www.instagram.com/${loggedInUser}/reels/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForTimeout(4500);
+      const firstReel = page.locator('a[href*="/reel/"], a[href*="/p/"]').first();
+      if (await firstReel.count() > 0) {
+        const href = await firstReel.getAttribute('href');
+        const postUrl = `https://www.instagram.com${href}`;
+        console.log(`🎯 Enlace del post: ${postUrl}`);
+        updateVault({ instagramReelUrl: postUrl });
+      }
+    } catch (e) {
+      console.warn('⚠️ No se pudo extraer enlace del Reel:', e.message);
+    }
+
     console.log('🎉 ¡Reel publicado con éxito!');
   } catch (err) {
     console.error('❌ Error publicando Reel:', err.message);
+    await debugScreenshot(page, 'reel_error');
     throw err;
   } finally {
     if (page) await page.close().catch(() => {});
