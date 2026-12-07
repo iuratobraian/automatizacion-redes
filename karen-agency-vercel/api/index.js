@@ -162,10 +162,11 @@ export const SERVICE_PANELS_MAP = {
   srv_landingpage: ['landing'],
   srv_meta_google_ads: ['ads'],
   srv_custom_automation: ['automation'],
+  srv_comments_bot: ['comments'],
   saas_solo: ['redes', 'automation'],
-  saas_creator: ['redes', 'dms', 'automation'],
-  saas_studio: ['redes', 'dms', 'automation'],
-  saas_agency: ['redes', 'dms', 'automation']
+  saas_creator: ['redes', 'dms', 'comments', 'automation'],
+  saas_studio: ['redes', 'dms', 'comments', 'automation'],
+  saas_agency: ['redes', 'dms', 'comments', 'automation']
 };
 
 export function computeClientEnabledPanels(client = {}) {
@@ -177,6 +178,7 @@ export function computeClientEnabledPanels(client = {}) {
   const panels = {
     redes: Boolean(explicit.redes),
     dms: Boolean(explicit.dms),
+    comments: Boolean(explicit.comments),
     tienda: Boolean(explicit.tienda),
     landing: Boolean(explicit.landing),
     ads: Boolean(explicit.ads),
@@ -187,6 +189,9 @@ export function computeClientEnabledPanels(client = {}) {
     if (explicit.redes === undefined) panels.redes = true;
     if (explicit.dms === undefined && (plan.dmAutomation || plan.communityManagement || client.id === 'cli_palermo_ba')) {
       panels.dms = true;
+    }
+    if (explicit.comments === undefined && plan.communityManagement) {
+      panels.comments = true;
     }
     if (explicit.tienda === undefined && plan.includeWebBundle) {
       panels.tienda = true;
@@ -212,6 +217,7 @@ export function unlockPanelsForService(client, serviceId) {
   if (!serviceId || serviceId === 'monthly_plan') {
     client.enabledPanels.redes = true;
     if (client.plan?.dmAutomation || client.plan?.communityManagement) client.enabledPanels.dms = true;
+    if (client.plan?.communityManagement) client.enabledPanels.comments = true;
     if (client.plan?.includeWebBundle) client.enabledPanels.tienda = true;
     return;
   }
@@ -1927,6 +1933,7 @@ app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
       ...(client.enabledPanels || {}),
       ...(enabledPanels.redes !== undefined ? { redes: Boolean(enabledPanels.redes) } : {}),
       ...(enabledPanels.dms !== undefined ? { dms: Boolean(enabledPanels.dms) } : {}),
+      ...(enabledPanels.comments !== undefined ? { comments: Boolean(enabledPanels.comments) } : {}),
       ...(enabledPanels.tienda !== undefined ? { tienda: Boolean(enabledPanels.tienda) } : {}),
       ...(enabledPanels.landing !== undefined ? { landing: Boolean(enabledPanels.landing) } : {}),
       ...(enabledPanels.ads !== undefined ? { ads: Boolean(enabledPanels.ads) } : {}),
@@ -2213,6 +2220,106 @@ app.delete('/api/agency/admin/clients/:id/dms/:dmId', async (req, res) => {
   if (client.dms.length === before) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/comments/reply', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const ep = computeClientEnabledPanels(client);
+  if (!ep.comments) return res.status(403).json({ success: false, error: 'El servicio de Comentarios no está habilitado para este cliente.' });
+
+  const { commentId, reply, status } = req.body || {};
+  const com = (client.comments || []).find(c => c.id === commentId);
+  if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+  const nowIso = new Date().toISOString();
+  com.reply = String(reply ?? com.reply ?? '').slice(0, 1000);
+  com.status = status || 'replied';
+  com.repliedAt = nowIso;
+  com.repliedBy = 'admin';
+  com.history = Array.isArray(com.history) ? com.history : [];
+  com.history.push({ action: com.status, text: com.reply, by: 'admin', at: nowIso });
+  if (com.status === 'replied') {
+    client.metrics = client.metrics || {};
+    client.metrics.commentsReplied = (client.metrics.commentsReplied || 0) + 1;
+  }
+  await saveDB(db);
+  res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/comments/:commentId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const com = (client.comments || []).find(c => c.id === req.params.commentId);
+  if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+  const nowIso = new Date().toISOString();
+  if (req.body.aiSuggestedReply !== undefined) com.aiSuggestedReply = String(req.body.aiSuggestedReply).slice(0, 1000);
+  if (req.body.reply !== undefined) {
+    com.reply = String(req.body.reply).slice(0, 1000);
+    com.repliedAt = nowIso;
+  }
+  if (req.body.status) com.status = String(req.body.status);
+  com.history = Array.isArray(com.history) ? com.history : [];
+  com.history.push({ action: com.status || 'updated', text: com.reply || com.aiSuggestedReply || '', by: 'admin', at: nowIso });
+  await saveDB(db);
+  res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+});
+
+app.delete('/api/agency/admin/clients/:id/comments/:commentId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const before = (client.comments || []).length;
+  client.comments = (client.comments || []).filter(c => c.id !== req.params.commentId);
+  if (client.comments.length === before) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/client/comments/:commentId/queue-reply', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const ep = computeClientEnabledPanels(client);
+  if (!ep.comments) return res.status(403).json({ success: false, error: 'Servicio de Comentarios no habilitado.' });
+
+  const com = (client.comments || []).find(c => c.id === req.params.commentId);
+  if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+  const text = String(req.body?.replyText || com.aiSuggestedReply || com.reply || '').trim().slice(0, 1000);
+  if (!text) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de enviar.' });
+  const nowIso = new Date().toISOString();
+  com.aiSuggestedReply = text;
+  com.reply = text;
+  com.status = 'queued_reply';
+  com.queuedByClientAt = nowIso;
+  com.history = Array.isArray(com.history) ? com.history : [];
+  com.history.push({ action: 'queued_reply', text, by: 'client', at: nowIso });
+  await saveDB(db);
+  res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/client/comments/:commentId/ignore', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const ep = computeClientEnabledPanels(client);
+  if (!ep.comments) return res.status(403).json({ success: false, error: 'Servicio de Comentarios no habilitado.' });
+
+  const com = (client.comments || []).find(c => c.id === req.params.commentId);
+  if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+  const nowIso = new Date().toISOString();
+  com.status = 'ignored';
+  com.history = Array.isArray(com.history) ? com.history : [];
+  com.history.push({ action: 'ignored', text: '', by: 'client', at: nowIso });
+  await saveDB(db);
+  res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
 });
 
 const VERCEL_ONE_TIME_SERVICES = [
@@ -2885,9 +2992,15 @@ app.post('/api/agency/admin/clients/:id/reels-factory/cleanup-published', async 
       if (post.status !== 'published' || post.videoCleaned) continue;
       const vidUrl = post.mediaUrl || (post.mediaUrls && post.mediaUrls[0]) || '';
       if (!vidUrl || !(/\.(mp4|mov|webm|m4v|avi|mkv)(\?|$)/i.test(vidUrl) || post.type === 'reel')) continue;
-      if (!post.thumbnailUrl) post.thumbnailUrl = deriveCloudinaryThumbUrl(vidUrl);
       const deleted = await deleteCloudinaryVideoIfConfigured(vidUrl);
-      if (deleted) cloudinaryDeletedCount++;
+      if (deleted) {
+        cloudinaryDeletedCount++;
+        if (post.thumbnailUrl && post.thumbnailUrl.includes('res.cloudinary.com') && post.thumbnailUrl.includes('/video/upload/')) {
+          post.thumbnailUrl = '';
+        }
+      } else if (!post.thumbnailUrl) {
+        post.thumbnailUrl = deriveCloudinaryThumbUrl(vidUrl);
+      }
       post.videoCleaned = true;
       post.mediaUrl = '';
       post.mediaUrls = [];
@@ -2898,11 +3011,16 @@ app.post('/api/agency/admin/clients/:id/reels-factory/cleanup-published', async 
     for (const prod of (client.producedReels || [])) {
       const isPub = prod.postId && publishedPostIds.has(prod.postId);
       if (isPub) {
+        let deleted = false;
         if (prod.url) {
-          const deleted = await deleteCloudinaryVideoIfConfigured(prod.url);
+          deleted = await deleteCloudinaryVideoIfConfigured(prod.url);
           if (deleted) cloudinaryDeletedCount++;
         }
-        if (!prod.thumbnailUrl && prod.url) prod.thumbnailUrl = deriveCloudinaryThumbUrl(prod.url);
+        if (deleted && prod.thumbnailUrl && prod.thumbnailUrl.includes('res.cloudinary.com') && prod.thumbnailUrl.includes('/video/upload/')) {
+          prod.thumbnailUrl = '';
+        } else if (!deleted && !prod.thumbnailUrl && prod.url) {
+          prod.thumbnailUrl = deriveCloudinaryThumbUrl(prod.url);
+        }
         prod.videoCleaned = true;
         prod.url = '';
         remainingProduced.push(prod);
@@ -2989,6 +3107,235 @@ app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req,
     });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- TIENDACLOUD OPERATIONAL BRIDGE ---
+const TIENDACLOUD_CONVEX_SITE_URL = (process.env.TIENDACLOUD_CONVEX_SITE_URL || 'https://rare-pika-277.convex.site').replace(/\/+$/, '');
+const TIENDACLOUD_BRIDGE_KEY = process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || 'karen-tiendacloud-bridge-2026';
+
+async function callTiendaCloudBridge(endpoint, { method = 'GET', body = null } = {}) {
+  const url = `${TIENDACLOUD_CONVEX_SITE_URL}${endpoint}`;
+  const res = await fetch(url, {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+      'x-agency-bridge-key': TIENDACLOUD_BRIDGE_KEY
+    },
+    ...(body ? { body: JSON.stringify(body) } : {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.success === false) {
+    throw new Error(data.error || `TiendaCloud bridge HTTP ${res.status}`);
+  }
+  return data;
+}
+
+app.get('/api/agency/admin/tiendacloud/stores', async (req, res) => {
+  try {
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/stores');
+    res.json(data);
+  } catch (err) {
+    res.status(502).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/stores', async (req, res) => {
+  try {
+    const payload = req.body || {};
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/stores', {
+      method: 'POST',
+      body: payload
+    });
+    if (payload.agencyClientId && data.store?.slug) {
+      const db = await readDB();
+      const client = (db.clients || []).find(c => c.id === payload.agencyClientId);
+      if (client) {
+        client.tiendacloudSlug = data.store.slug;
+        client.enabledPanels = { ...(client.enabledPanels || {}), tienda: true };
+        client.socialLinks = {
+          ...(client.socialLinks || {}),
+          storeUrl: data.store.customDomain
+            ? (data.store.customDomain.startsWith('http') ? data.store.customDomain : `https://${data.store.customDomain}`)
+            : data.store.vercelUrl
+        };
+        await saveDB(db);
+      }
+    }
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/agency/admin/tiendacloud/store/:slug', async (req, res) => {
+  try {
+    const slug = encodeURIComponent(req.params.slug);
+    const data = await callTiendaCloudBridge(`/api/agency/tiendacloud/store?slug=${slug}`);
+    res.json(data);
+  } catch (err) {
+    res.status(404).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/store/:slug/products', async (req, res) => {
+  try {
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/products/upsert', {
+      method: 'POST',
+      body: { storeSlug: req.params.slug, product: req.body }
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/store/:slug/stock', async (req, res) => {
+  try {
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/products/stock', {
+      method: 'POST',
+      body: { storeSlug: req.params.slug, ...(req.body || {}) }
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/agency/admin/tiendacloud/store/:slug/products/:productId', async (req, res) => {
+  try {
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/products/delete', {
+      method: 'POST',
+      body: { storeSlug: req.params.slug, productId: req.params.productId }
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/store/:slug/orders/:orderId/status', async (req, res) => {
+  try {
+    const data = await callTiendaCloudBridge('/api/agency/tiendacloud/orders/status', {
+      method: 'POST',
+      body: { storeSlug: req.params.slug, orderId: req.params.orderId, status: req.body?.status }
+    });
+    res.json(data);
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/clients/:clientId/link', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = (db.clients || []).find(c => c.id === req.params.clientId);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { slug, storeUrl } = req.body || {};
+    if (!slug) return res.status(400).json({ success: false, error: 'El slug de TiendaCloud es obligatorio' });
+
+    client.tiendacloudSlug = String(slug).trim().toLowerCase();
+    client.enabledPanels = { ...(client.enabledPanels || {}), tienda: true };
+    client.socialLinks = {
+      ...(client.socialLinks || {}),
+      storeUrl: storeUrl || `https://tiendacloud-portal.vercel.app/tienda/${client.tiendacloudSlug}`
+    };
+
+    try {
+      await callTiendaCloudBridge('/api/agency/tiendacloud/stores', {
+        method: 'POST',
+        body: {
+          slug: client.tiendacloudSlug,
+          name: client.businessName || client.name,
+          agencyManaged: true,
+          agencyClientId: client.id
+        }
+      });
+    } catch {
+      // Non-blocking if store doesn't exist yet in Convex
+    }
+
+    await saveDB(db);
+    res.json({ success: true, client: sanitizeClient(client) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/tiendacloud/clients/:clientId/promote-product', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = (db.clients || []).find(c => c.id === req.params.clientId);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const { product, storeUrl, type = 'feed', scheduledAt } = req.body || {};
+    if (!product || !product.name) {
+      return res.status(400).json({ success: false, error: 'Datos del producto requeridos' });
+    }
+
+    const priceDisplay = product.priceOffer && Number(product.priceOffer) > 0
+      ? `$${Number(product.priceOffer).toLocaleString('es-AR')} (antes $${Number(product.price).toLocaleString('es-AR')})`
+      : `$${Number(product.price || 0).toLocaleString('es-AR')}`;
+
+    const badges = [
+      product.isFlashDeal ? '⚡ OFERTA FLASH' : '',
+      product.isTwoForOne ? '🎁 PROMO 2x1' : '',
+      product.isOnSale ? '🏷️ EN PROMOCIÓN' : '',
+      product.isNovedad ? '✨ NUEVO INGRESO' : ''
+    ].filter(Boolean).join(' · ');
+
+    const link = storeUrl || client.socialLinks?.storeUrl || 'https://tiendacloud-portal.vercel.app';
+    const caption = [
+      badges ? `${badges}\n` : '',
+      `🛒 ${product.name}`,
+      product.descriptionShort ? `\n${product.descriptionShort}` : '',
+      `\n💳 Precio: ${priceDisplay}`,
+      product.stock !== undefined ? `📦 Stock disponible: ${product.stock} u.` : '',
+      `\n👉 Comprá directo en nuestra tienda online: ${link}`
+    ].filter(Boolean).join('\n');
+
+    const now = new Date().toISOString();
+    const post = {
+      id: 'post_' + crypto.randomBytes(5).toString('hex'),
+      type,
+      title: `Producto TiendaCloud: ${product.name}`,
+      caption,
+      cta: `Comprá online en ${link}`,
+      mediaUrl: Array.isArray(product.images) && product.images[0] ? product.images[0] : '',
+      mediaUrls: Array.isArray(product.images) ? product.images.filter(Boolean) : [],
+      scheduledAt: scheduledAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      status: 'pending_approval',
+      autoPublish: false,
+      sourceTiendaCloudProductId: product.id || '',
+      createdAt: now
+    };
+
+    client.posts = client.posts || [];
+    client.posts.unshift(post);
+    await saveDB(db);
+
+    res.json({ success: true, post, client: sanitizeClient(client) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/agency/client/tiendacloud', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const slug = (client.tiendacloudSlug || '').trim();
+    if (!slug) {
+      return res.json({ success: true, linked: false, store: null });
+    }
+    const data = await callTiendaCloudBridge(`/api/agency/tiendacloud/store?slug=${encodeURIComponent(slug)}`);
+    res.json({ success: true, linked: true, ...data });
+  } catch (err) {
+    res.json({ success: true, linked: false, error: err.message, store: null });
   }
 });
 

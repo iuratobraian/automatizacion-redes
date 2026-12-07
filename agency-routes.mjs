@@ -1510,6 +1510,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         ...(client.enabledPanels || {}),
         ...(enabledPanels.redes !== undefined ? { redes: Boolean(enabledPanels.redes) } : {}),
         ...(enabledPanels.dms !== undefined ? { dms: Boolean(enabledPanels.dms) } : {}),
+        ...(enabledPanels.comments !== undefined ? { comments: Boolean(enabledPanels.comments) } : {}),
         ...(enabledPanels.tienda !== undefined ? { tienda: Boolean(enabledPanels.tienda) } : {}),
         ...(enabledPanels.landing !== undefined ? { landing: Boolean(enabledPanels.landing) } : {}),
         ...(enabledPanels.ads !== undefined ? { ads: Boolean(enabledPanels.ads) } : {}),
@@ -2668,20 +2669,197 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, billing: client.billing });
   });
 
+  app.post('/api/agency/admin/clients/:id/comments/round', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const ep = computeClientEnabledPanels(client);
+    if (!ep.comments) {
+      return res.status(403).json({ success: false, error: 'El servicio de Comentarios no está habilitado para este cliente.' });
+    }
+
+    const now = new Date().toISOString();
+    const roundId = `crnd_${Date.now().toString(36)}`;
+    client.comments = Array.isArray(client.comments) ? client.comments : [];
+
+    // Generar borrador IA para comentarios pendientes sin sugerencia
+    let draftedCount = 0;
+    const recentReplies = client.comments
+      .filter(c => c.reply || c.aiSuggestedReply)
+      .map(c => c.reply || c.aiSuggestedReply)
+      .slice(-10);
+
+    for (const com of client.comments) {
+      if ((com.status === 'pending' || !com.status) && !com.aiSuggestedReply && !com.reply) {
+        try {
+          const reply = await generateUniqueAiDmReply({
+            client,
+            incomingText: com.text,
+            senderUsername: com.username,
+            recentReplies
+          });
+          if (reply) {
+            com.aiSuggestedReply = reply;
+            recentReplies.push(reply);
+            draftedCount++;
+          }
+        } catch {}
+      }
+    }
+
+    const key = `${client.id}:ig_comments`;
+    const commentsScript = path.join(__dirname, 'ig-comments-bot.mjs');
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+    let botPid = null;
+    if (fs.existsSync(commentsScript) && client.igHandle) {
+      const child = spawn('node', [
+        commentsScript,
+        `--account=${client.igHandle}`,
+        `--client-id=${client.id}`,
+        `--profile-dir=${cfg.profileDir}`,
+        `--session-file=${cfg.sessionFile}`,
+        ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+        ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+        `--round=${roundId}`,
+        '--headless'
+      ], {
+        cwd: __dirname,
+        env: { ...process.env, IG_ACCOUNT: client.igHandle }
+      });
+      botPid = child.pid;
+      const procInfo = {
+        pid: botPid,
+        status: 'running',
+        startedAt: now,
+        logs: [`💭 Ronda Comentarios ${roundId} iniciada para @${client.igHandle} (${draftedCount} borradores IA)...`]
+      };
+      activeProcesses.set(key, procInfo);
+      child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      child.on('close', code => {
+        procInfo.status = code === 0 ? 'completed' : 'error';
+        appendLog(key, `Ronda Comentarios finalizada con código ${code}`);
+      });
+    }
+
+    saveAgencyDB(db);
+    res.json({
+      success: true,
+      roundId,
+      draftedCount,
+      botPid,
+      comments: client.comments,
+      commentRounds: client.commentRounds || []
+    });
+  });
+
   app.post('/api/agency/admin/clients/:id/comments/reply', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { commentId, reply } = req.body || {};
-    const com = client.comments.find(c => c.id === commentId);
+    const ep = computeClientEnabledPanels(client);
+    if (!ep.comments) {
+      return res.status(403).json({ success: false, error: 'El servicio de Comentarios no está habilitado para este cliente.' });
+    }
+
+    const { commentId, reply, status } = req.body || {};
+    const com = (client.comments || []).find(c => c.id === commentId);
     if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
 
-    com.reply = String(reply || '');
-    com.status = 'replied';
-    client.metrics.commentsReplied = (client.metrics.commentsReplied || 0) + 1;
+    const nowIso = new Date().toISOString();
+    com.reply = String(reply ?? com.reply ?? '').slice(0, 1000);
+    com.status = status || 'replied';
+    com.repliedAt = nowIso;
+    com.repliedBy = 'admin';
+    com.history = Array.isArray(com.history) ? com.history : [];
+    com.history.push({ action: com.status, text: com.reply, by: 'admin', at: nowIso });
+    if (com.status === 'replied') {
+      client.metrics = client.metrics || {};
+      client.metrics.commentsReplied = (client.metrics.commentsReplied || 0) + 1;
+    }
     saveAgencyDB(db);
-    res.json({ success: true, comment: com });
+    res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/comments/:commentId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const com = (client.comments || []).find(c => c.id === req.params.commentId);
+    if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+    const nowIso = new Date().toISOString();
+    if (req.body.aiSuggestedReply !== undefined) com.aiSuggestedReply = String(req.body.aiSuggestedReply).slice(0, 1000);
+    if (req.body.reply !== undefined) {
+      com.reply = String(req.body.reply).slice(0, 1000);
+      com.repliedAt = nowIso;
+    }
+    if (req.body.status) com.status = String(req.body.status);
+    com.history = Array.isArray(com.history) ? com.history : [];
+    com.history.push({ action: com.status || 'updated', text: com.reply || com.aiSuggestedReply || '', by: 'admin', at: nowIso });
+    saveAgencyDB(db);
+    res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/comments/:commentId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const before = (client.comments || []).length;
+    client.comments = (client.comments || []).filter(c => c.id !== req.params.commentId);
+    if (client.comments.length === before) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/client/comments/:commentId/queue-reply', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const ep = computeClientEnabledPanels(client);
+    if (!ep.comments) return res.status(403).json({ success: false, error: 'Servicio de Comentarios no habilitado.' });
+
+    const com = (client.comments || []).find(c => c.id === req.params.commentId);
+    if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+    const text = String(req.body?.replyText || com.aiSuggestedReply || com.reply || '').trim().slice(0, 1000);
+    if (!text) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de enviar.' });
+    const nowIso = new Date().toISOString();
+    com.aiSuggestedReply = text;
+    com.reply = text;
+    com.status = 'queued_reply';
+    com.queuedByClientAt = nowIso;
+    com.history = Array.isArray(com.history) ? com.history : [];
+    com.history.push({ action: 'queued_reply', text, by: 'client', at: nowIso });
+    saveAgencyDB(db);
+    res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/client/comments/:commentId/ignore', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const ep = computeClientEnabledPanels(client);
+    if (!ep.comments) return res.status(403).json({ success: false, error: 'Servicio de Comentarios no habilitado.' });
+
+    const com = (client.comments || []).find(c => c.id === req.params.commentId);
+    if (!com) return res.status(404).json({ success: false, error: 'Comentario no encontrado' });
+
+    const nowIso = new Date().toISOString();
+    com.status = 'ignored';
+    com.history = Array.isArray(com.history) ? com.history : [];
+    com.history.push({ action: 'ignored', text: '', by: 'client', at: nowIso });
+    saveAgencyDB(db);
+    res.json({ success: true, comment: com, client: sanitizeClientForPublic(client) });
   });
 
   // ── 4. ISOLATED & SYSTEM BROWSER PROFILE LAUNCHER & LOCAL BOTS ─────────
@@ -3251,6 +3429,18 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
       }
 
       const finalUrl = `${dirs.reelsPublicPrefix}/${encodeURIComponent(finalFilename)}`;
+      let thumbnailUrl = '';
+      try {
+        const thumbName = `${baseStem}_thumb.jpg`;
+        const thumbAbs = path.join(dirs.reelsDir, thumbName);
+        await execFileAsync('ffmpeg', ['-y', '-ss', '0.5', '-i', finalAbs, '-vframes', '1', '-vf', 'scale=360:-1', thumbAbs], { timeout: 15_000 });
+        if (fs.existsSync(thumbAbs)) {
+          thumbnailUrl = `${dirs.reelsPublicPrefix}/${encodeURIComponent(thumbName)}`;
+        }
+      } catch (thumbErr) {
+        console.warn('[REELS-FACTORY] No se pudo extraer miniatura con ffmpeg:', thumbErr.message);
+      }
+
       const fullCaption = [captionHeader || (hook && reveal ? `${hook}\n\n${reveal}` : hook || `Nuevo Reel de ${client.businessName}`), hashtags]
         .filter(Boolean)
         .join('\n\n')
@@ -3263,6 +3453,7 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         localPath: finalAbs,
         profileFolder: dirs.reelsDir,
         url: finalUrl,
+        thumbnailUrl,
         hook,
         reveal,
         caption: fullCaption,
@@ -3281,6 +3472,7 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         caption: fullCaption,
         mediaUrl: finalUrl,
         mediaUrls: [finalUrl],
+        thumbnailUrl,
         sourceUploadId,
         producedReelId: prodItem.id,
         localFilePath: finalAbs,

@@ -528,13 +528,80 @@
     }, { passive: true });
   }
 
+  const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i;
+
+  window.karenIsVideoUrl = function (url) {
+    const s = String(url || '').trim();
+    return Boolean(s && (VIDEO_EXT_RE.test(s) || s.includes('/video/upload/')));
+  };
+
   window.karenVideoThumbUrl = function (url, explicitThumb = '') {
-    if (explicitThumb) return String(explicitThumb);
+    const exp = String(explicitThumb || '').trim();
+    if (exp && !VIDEO_EXT_RE.test(exp)) return exp;
     const s = String(url || '').trim();
     if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
     return s
-      .replace('/video/upload/', '/video/upload/so_1,f_jpg,w_480,q_75/')
+      .replace('/video/upload/', '/video/upload/so_auto,f_jpg,w_480,q_75/')
       .replace(/\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i, '.jpg$2');
+  };
+
+  window.karenShowVideoPlaceholder = function (el, icon = '🎬', label = 'Reel') {
+    if (!el || !el.parentNode) return;
+    const box = document.createElement('div');
+    if (el.className) box.className = el.className;
+    const style = el.getAttribute('style') || '';
+    box.setAttribute('style', `${style}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#cbd5e1; font-size:11.5px; font-weight:600; text-align:center;`);
+    box.innerHTML = `<span style="font-size:18px; line-height:1;">${icon}</span>${label ? `<span style="font-size:10px; opacity:.8;">${label}</span>` : ''}`;
+    el.replaceWith(box);
+  };
+
+  window.karenHandleBrokenVideoThumb = function (imgEl, videoUrl = '') {
+    if (!imgEl || !imgEl.parentNode) return;
+    const vUrl = String(videoUrl || '').trim();
+    if (vUrl && !imgEl.dataset.triedVideoFallback) {
+      const vid = document.createElement('video');
+      if (imgEl.className) vid.className = imgEl.className;
+      const style = imgEl.getAttribute('style') || 'width:100%; height:100%; object-fit:cover; display:block;';
+      vid.setAttribute('style', `${style}; background:#0b1020;`);
+      vid.preload = 'metadata';
+      vid.muted = true;
+      vid.playsInline = true;
+      vid.src = vUrl.includes('#') ? vUrl : `${vUrl}#t=0.5`;
+      vid.onerror = () => window.karenShowVideoPlaceholder(vid, '🎬', 'Reel');
+      imgEl.replaceWith(vid);
+      return;
+    }
+    window.karenShowVideoPlaceholder(imgEl, '🎬', 'Reel');
+  };
+
+  window.karenPostMediaHtml = function (postOrUrl, opts = {}) {
+    const isObj = postOrUrl && typeof postOrUrl === 'object';
+    const mediaUrl = isObj
+      ? String(postOrUrl.mediaUrl || (Array.isArray(postOrUrl.mediaUrls) ? postOrUrl.mediaUrls[0] : '') || postOrUrl.url || '').trim()
+      : String(postOrUrl || '').trim();
+    const explicitThumb = isObj ? String(postOrUrl.thumbnailUrl || opts.thumbnailUrl || '').trim() : String(opts.thumbnailUrl || '').trim();
+    const isVideo = Boolean(opts.isVideo) || (isObj && (postOrUrl.type === 'reel' || postOrUrl.type === 'video')) || window.karenIsVideoUrl(mediaUrl);
+    const style = opts.style || 'width:100%; height:100%; object-fit:cover; display:block;';
+    const cls = opts.className || '';
+    const alt = String(opts.alt || (isObj ? postOrUrl.title : '') || '').replace(/"/g, '&quot;');
+    const escAttr = (v) => String(v || '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/</g, '&lt;');
+
+    if (isVideo) {
+      const thumb = window.karenVideoThumbUrl(mediaUrl, explicitThumb);
+      if (thumb) {
+        return `<img src="${escAttr(thumb)}" alt="${alt}" loading="lazy" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
+      }
+      if (mediaUrl) {
+        const srcWithT = mediaUrl.includes('#') ? mediaUrl : `${mediaUrl}#t=0.5`;
+        return `<video src="${escAttr(srcWithT)}" preload="metadata" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:#0b1020;" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
+      }
+      return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#cbd5e1; font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">Reel</span></div>`;
+    }
+
+    if (mediaUrl) {
+      return `<img src="${escAttr(mediaUrl)}" alt="${alt}" loading="lazy" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+    }
+    return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:14px;">🖼️</div>`;
   };
 
   // Boot immediately

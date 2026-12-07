@@ -111,7 +111,7 @@
     .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.9; z-index:4; }
     .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.9); color:#fff; }
     dialog:modal { overscroll-behavior:contain; }
-    dialog#clientDmDialog[open] { display:flex; flex-direction:column; gap:14px; }
+    dialog#clientDmDialog[open], dialog#clientCommentsDialog[open] { display:flex; flex-direction:column; gap:14px; }
     .dm-card-clean { padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:10px; }
     .dm-card-clean.is-priority { border-color:rgba(248,113,113,.38); background:rgba(248,113,113,.05); }
     .dm-tag-mini { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.08); color:var(--text-muted); line-height:1.4; }
@@ -365,6 +365,15 @@
           <button type="button" id="openClientDmBtn" class="btn btn-outline btn-sm">Abrir Mensajes <span id="clDmBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
         </section>
 
+        <!-- 3A. BOX INDEPENDIENTE: COMENTARIOS & BOT DE RESPUESTAS (SOLO SI ESTÁ HABILITADO) -->
+        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" data-panel-key="comments" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
+          <div>
+            <strong style="font-size:14px; display:block;">💭 Comentarios en Publicaciones &amp; Bot</strong>
+            <span style="font-size:12px; color:var(--text-muted);">Revisá comentarios con sus respuestas, enviá respuestas con el bot y consultá el historial.</span>
+          </div>
+          <button type="button" id="openClientCommentsBtn" class="btn btn-outline btn-sm">Abrir Comentarios <span id="clCommentsBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
+        </section>
+
         <!-- 3B. CALENDARIO DE PUBLICACIONES VISIBLE DIRECTAMENTE (ARRASTRAR Y REPROGRAMAR) -->
         <section id="clientCalendarSection" class="glass-card reveal-section is-visible" data-client-sec="calendar" data-panel-key="redes" style="padding:18px 20px;">
           <div class="cal-inline-header">
@@ -434,6 +443,25 @@
             </div>
             <div id="clDmExcludedList" style="display:flex; gap:5px; flex-wrap:wrap; margin-top:8px;"></div>
           </div>
+        </dialog>
+
+        <!-- MODAL DE COMENTARIOS & BOT DE RESPUESTAS -->
+        <dialog id="clientCommentsDialog" closedby="any" aria-labelledby="clientCommentsTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
+            <div style="min-width:0;">
+              <h2 id="clientCommentsTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💭 Comentarios en Publicaciones &amp; Registro</h2>
+              <div id="clCommentsSummaryLine" style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">0 pendientes · 0 en cola · 0 respondidos</div>
+            </div>
+            <button type="button" id="closeClientCommentsBtn" class="btn btn-outline btn-sm" aria-label="Cerrar comentarios">✕</button>
+          </div>
+
+          <div id="clCommentsPendingList" style="display:flex; flex-direction:column; gap:12px; flex:1; min-height:240px; overflow-y:auto; padding-right:4px;"></div>
+
+          <details style="flex-shrink:0; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 14px;">
+            <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver respondidos, en cola, ignorados y registro de rondas</summary>
+            <div id="clCommentsHistoryList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px; max-height:190px; overflow-y:auto;"></div>
+            <div id="clCommentsRoundsList" style="display:flex; flex-direction:column; gap:5px; margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,.07); max-height:120px; overflow-y:auto; font-size:11px; color:var(--text-muted);"></div>
+          </details>
         </dialog>
 
         <!-- LIGHTBOX TAMAÑO COMPLETO -->
@@ -628,12 +656,30 @@
         <section id="panelTienda" class="glass-card gold-accent hidden" data-panel-key="tienda" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
             <div>
-              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
+              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO · TIENDACLOUD</span>
               <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🛒 Tienda Online &amp; Administración Web</h2>
             </div>
             <a id="tiendaLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm hidden">Abrir Mi Tienda ↗</a>
           </div>
-          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu panel de e-commerce está habilitado. Podés pedir actualización de productos, precios, stock o banners promocionales.</p>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu tienda online está conectada con nuestra agencia. Nos encargamos de la carga de productos, stock, precios, banners y campañas.</p>
+          <div id="clientTiendaCloudStats" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px;">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:10.5px; color:var(--text-muted);">Productos</div>
+              <strong id="clTcProducts" style="font-size:1.1rem; color:#fff;">0</strong>
+            </div>
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:10.5px; color:var(--text-muted);">Stock Total</div>
+              <strong id="clTcStock" style="font-size:1.1rem; color:#34d399;">0 u.</strong>
+            </div>
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:10.5px; color:var(--text-muted);">Stock Bajo</div>
+              <strong id="clTcLowStock" style="font-size:1.1rem; color:#fbbf24;">0</strong>
+            </div>
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:10.5px; color:var(--text-muted);">Pedidos</div>
+              <strong id="clTcOrders" style="font-size:1.1rem; color:#60a5fa;">0</strong>
+            </div>
+          </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('tienda', 'Actualizar precios, stock o productos de la tienda')">📦 Pedir Carga / Cambio de Productos</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('tienda', 'Nuevo banner promocional en Tienda Online')">🎨 Pedir Banner Promocional</button>
@@ -1126,6 +1172,7 @@
       if (typeof renderClientPendingPaymentBanner === 'function') renderClientPendingPaymentBanner(c);
       if (typeof applyClientPanelAccess === 'function') applyClientPanelAccess(c);
       if (typeof renderClientDms === 'function') renderClientDms();
+      if (typeof renderClientComments === 'function') renderClientComments();
       if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
 
       renderMonthlyGrowthStats(c);
@@ -1420,6 +1467,7 @@
       const panelDefs = [
         { key: 'redes', label: '📱 Redes, Galería & Calendario', serviceId: 'saas_solo', desc: 'Gestión de publicaciones, galería y calendario editorial.' },
         { key: 'dms', label: '💬 Mensajes Directos (DM)', serviceId: 'saas_creator', desc: 'Bandeja inteligente de DMs y respuestas asistidas.' },
+        { key: 'comments', label: '💭 Comentarios & Bot IG', serviceId: 'saas_creator', desc: 'Lectura de comentarios en publicaciones, respuestas y registro.' },
         { key: 'tienda', label: '🛒 Tienda Online & Admin Web', serviceId: 'srv_tiendacloud', desc: 'TiendaCloud, carga de productos, precios y stock.' },
         { key: 'landing', label: '🚀 Landing Page Conversión', serviceId: 'srv_landingpage', desc: 'Página de captación de leads conectada a WhatsApp.' },
         { key: 'ads', label: '📣 Meta Ads & Google Ads', serviceId: 'srv_meta_google_ads', desc: 'Campañas de pauta paga y seguimiento de conversiones.' },
@@ -1435,6 +1483,17 @@
       if (ep.tienda && $('tiendaLiveLink') && c.socialLinks?.storeUrl) {
         $('tiendaLiveLink').href = c.socialLinks.storeUrl;
         $('tiendaLiveLink').classList.remove('hidden');
+      }
+      if (ep.tienda && c.tiendacloudSlug) {
+        api('/api/agency/client/tiendacloud').then(tcRes => {
+          if (tcRes?.linked && tcRes.summary && $('clientTiendaCloudStats')) {
+            $('clientTiendaCloudStats').classList.remove('hidden');
+            if ($('clTcProducts')) $('clTcProducts').textContent = String(tcRes.summary.productsCount || 0);
+            if ($('clTcStock')) $('clTcStock').textContent = `${tcRes.summary.totalStockUnits || 0} u.`;
+            if ($('clTcLowStock')) $('clTcLowStock').textContent = String((tcRes.summary.lowStockCount || 0) + (tcRes.summary.outOfStockCount || 0));
+            if ($('clTcOrders')) $('clTcOrders').textContent = String(tcRes.summary.ordersCount || 0);
+          }
+        }).catch(() => {});
       }
       if (ep.automation) {
         const autoCfg = c.serviceConfigs?.automation || {};
@@ -1618,10 +1677,9 @@
 
       const folderCardsHtml = [...folderGroups.entries()].map(([gid, groupItems]) => {
         const cover = groupItems[0];
-        const coverThumb = cover.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(cover.url, cover.thumbnailUrl) : '';
-        const coverEl = cover.type === 'video'
-          ? (coverThumb ? `<img src="${coverThumb}" alt="Video" loading="lazy" />` : `<video src="${cover.url}" preload="none" muted></video>`)
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
+        const coverEl = cover.type === 'video' && window.karenPostMediaHtml
+          ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
+          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
         return `
           <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
             <div class="gallery-folder-cover">
@@ -1649,10 +1707,9 @@
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
-      const vidThumb = u.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u.url, u.thumbnailUrl) : '';
-      const mediaEl = u.type === 'video'
-        ? (vidThumb ? `<img src="${vidThumb}" alt="${escapeHtml(u.notes || 'Video')}" loading="lazy" />` : `<video src="${u.url}" preload="none" muted></video>`)
-        : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" />`;
+      const mediaEl = u.type === 'video' && window.karenPostMediaHtml
+        ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: escapeHtml(u.notes || 'Video') }, { isVideo: true })
+        : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       return `
         <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
           ${mediaEl}
@@ -1763,10 +1820,13 @@
         const href = p.igPostUrl || p.instagramUrl || (p.status === 'published' ? profileHref : '');
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
+        const cellMedia = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
+          : `<img src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${title}">${adBadge}${cellMedia}</a>`;
         }
-        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}">${adBadge}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+        return `<div class="ig-cell ${p.status !== 'published' ? 'sched' : ''}">${adBadge}${cellMedia}</div>`;
       }).join('');
     }
     document.querySelectorAll('.ig-tab').forEach(b => {
@@ -1921,9 +1981,9 @@
         const igHandle = String(clientData?.igHandle || '').replace(/^@+/, '').trim();
         const pubLink = post.publishedUrl || post.permalink || (isPub && igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '');
         if (isVid) {
-          const capImg = thumbUrl
-            ? `<img src="${escapeHtml(thumbUrl)}" alt="Captura del Reel" style="max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;" />`
-            : `<div style="padding:24px; font-size:12px; color:var(--text-muted); text-align:center;">🎬 Reel (${isPub ? 'Publicado' : 'Programado'})</div>`;
+          const capImg = window.karenPostMediaHtml
+            ? window.karenPostMediaHtml(post, { isVideo: true, style: 'max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;' })
+            : (thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="Captura del Reel" style="max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;" />` : `<div style="padding:24px; font-size:12px; color:var(--text-muted); text-align:center;">🎬 Reel (${isPub ? 'Publicado' : 'Programado'})</div>`);
           $('clPostDetailMedia').innerHTML = `
             <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
               ${capImg}
@@ -2578,6 +2638,125 @@
     if ($('closeClientDmBtn') && $('clientDmDialog')) {
       $('closeClientDmBtn').onclick = () => $('clientDmDialog').close();
     }
+
+    if ($('openClientCommentsBtn') && $('clientCommentsDialog')) {
+      $('openClientCommentsBtn').onclick = () => $('clientCommentsDialog').showModal();
+    }
+    if ($('closeClientCommentsBtn') && $('clientCommentsDialog')) {
+      $('closeClientCommentsBtn').onclick = () => $('clientCommentsDialog').close();
+    }
+
+    function renderClientComments() {
+      const ep = clientData?.enabledPanels || {};
+      if (!ep.comments) return;
+      const all = Array.isArray(clientData?.comments) ? clientData.comments : [];
+      const pending = all.filter(c => !c.status || c.status === 'pending');
+      const queued = all.filter(c => c.status === 'queued_reply');
+      const replied = all.filter(c => c.status === 'replied');
+      const historyItems = all.filter(c => c.status && c.status !== 'pending');
+
+      if ($('clCommentsBtnBadge')) $('clCommentsBtnBadge').textContent = pending.length;
+      if ($('clCommentsSummaryLine')) {
+        $('clCommentsSummaryLine').textContent = `${pending.length} pendientes · ${queued.length} en cola · ${replied.length} respondidos`;
+      }
+
+      if ($('clCommentsPendingList')) {
+        $('clCommentsPendingList').innerHTML = pending.length
+          ? pending.map(c => {
+              const when = c.timestamp ? new Date(c.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+              const reps = Array.isArray(c.replies) ? c.replies : [];
+              const repsHtml = reps.length
+                ? `<div style="padding:8px 10px; border-radius:8px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.22); font-size:12px;">
+                    <div style="font-size:10.5px; color:#6ee7b7; font-weight:600; margin-bottom:4px;">Respuestas encontradas (${reps.length}):</div>
+                    ${reps.map(r => `<div>↳ <b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')}
+                  </div>`
+                : '';
+              const draft = c.aiSuggestedReply || c.reply || '';
+              return `
+                <article class="dm-card-clean">
+                  <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <div style="display:flex; align-items:center; gap:8px;">
+                      <strong style="font-size:13.5px;">@${escapeHtml(c.username || 'usuario')}</strong>
+                      <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(when)}</span>
+                    </div>
+                    ${c.postUrl ? `<a href="${escapeHtml(c.postUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;">↗ Ver post</a>` : ''}
+                  </div>
+                  <div style="font-size:13px; color:#f1f5f9; line-height:1.45;">${escapeHtml(c.text || '')}</div>
+                  ${repsHtml}
+                  <div style="display:flex; flex-direction:column; gap:6px;">
+                    <textarea id="clCmtReply_${escapeHtml(c.id)}" rows="2" placeholder="Escribí la respuesta para que la envíe el bot..." style="width:100%; font-size:12.5px;">${escapeHtml(draft)}</textarea>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                      <button type="button" class="btn btn-gold btn-sm" onclick="queueClientCommentReply('${escapeHtml(c.id)}')">🤖 Enviar con Bot</button>
+                      <button type="button" class="btn btn-outline btn-sm" onclick="ignoreClientComment('${escapeHtml(c.id)}')">✕ Ignorar</button>
+                    </div>
+                  </div>
+                </article>`;
+            }).join('')
+          : '<div style="padding:22px; text-align:center; color:var(--text-muted); font-size:13px;">✅ No hay comentarios pendientes por responder.</div>';
+      }
+
+      if ($('clCommentsHistoryList')) {
+        $('clCommentsHistoryList').innerHTML = historyItems.length
+          ? historyItems.map(c => {
+              const badge = c.status === 'replied' ? '✅ Respondido' : c.status === 'queued_reply' ? '🤖 En cola' : '🚫 Ignorado';
+              const reps = Array.isArray(c.replies) ? c.replies : [];
+              return `
+                <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); font-size:12px;">
+                  <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                    <strong>@${escapeHtml(c.username || 'usuario')}</strong>
+                    <span class="dm-tag-mini ${c.status === 'replied' ? 'is-ok' : c.status === 'queued_reply' ? 'is-queued' : ''}">${badge}</span>
+                  </div>
+                  <div style="color:var(--text-soft); margin-top:3px;">${escapeHtml(c.text || '')}</div>
+                  ${c.reply ? `<div style="color:#93c5fd; margin-top:4px;">💬 Respuesta: ${escapeHtml(c.reply)}</div>` : ''}
+                  ${reps.length ? `<div style="color:#6ee7b7; margin-top:3px; font-size:11px;">↳ ${reps.length} respuesta(s) en IG</div>` : ''}
+                </div>`;
+            }).join('')
+          : '<div style="font-size:12px; color:var(--text-muted);">Sin historial de comentarios todavía.</div>';
+      }
+
+      const rounds = Array.isArray(clientData?.commentRounds) ? clientData.commentRounds : [];
+      if ($('clCommentsRoundsList')) {
+        $('clCommentsRoundsList').innerHTML = rounds.length
+          ? `<div style="font-weight:600; color:var(--text-main); margin-bottom:2px;">📜 Registro de Rondas del Bot (${rounds.length}):</div>` +
+            rounds.map(r => `<div>• ${escapeHtml(r.timestamp ? new Date(r.timestamp).toLocaleString('es-AR') : '')}: ${escapeHtml(r.summary || r.status || '')}</div>`).join('')
+          : 'Sin rondas registradas todavía.';
+      }
+    }
+
+    window.queueClientCommentReply = async (commentId) => {
+      const replyText = $(`clCmtReply_${commentId}`)?.value?.trim() || '';
+      if (!replyText) return showToast('Escribí una respuesta antes de enviar.');
+      try {
+        const res = await fetch(`/api/agency/client/comments/${encodeURIComponent(commentId)}/queue-reply`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ replyText })
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'No se pudo encolar la respuesta');
+        clientData = data.client || clientData;
+        renderClientComments();
+        showToast('🤖 Respuesta encolada para el Bot de Comentarios');
+      } catch (err) {
+        showToast(err.message || 'Error encolando respuesta');
+      }
+    };
+
+    window.ignoreClientComment = async (commentId) => {
+      try {
+        const res = await fetch(`/api/agency/client/comments/${encodeURIComponent(commentId)}/ignore`, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        const data = await res.json();
+        if (!data.success) throw new Error(data.error || 'No se pudo ignorar el comentario');
+        clientData = data.client || clientData;
+        renderClientComments();
+        showToast('Comentario marcado como ignorado');
+      } catch (err) {
+        showToast(err.message || 'Error ignorando comentario');
+      }
+    };
 
     if ($('openClientUploadBtn') && $('clientUploadDialog')) {
       $('openClientUploadBtn').onclick = () => {

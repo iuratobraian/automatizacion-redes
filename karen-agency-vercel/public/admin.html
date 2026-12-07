@@ -142,6 +142,7 @@
       #workspaceView[data-mobile-tab="pending"] [data-admin-sec]:not([data-admin-sec="pending"]),
       #workspaceView[data-mobile-tab="calendar"] [data-admin-sec]:not([data-admin-sec="calendar"]),
       #workspaceView[data-mobile-tab="dms"] [data-admin-sec]:not([data-admin-sec="dms"]),
+      #workspaceView[data-mobile-tab="comments"] [data-admin-sec]:not([data-admin-sec="comments"]),
       #workspaceView[data-mobile-tab="ig"] [data-admin-sec]:not([data-admin-sec="ig"]) {
         display: none !important;
       }
@@ -474,43 +475,36 @@
         <button type="button" class="mobile-section-pill" data-amtab-sec="pending" onclick="setAdminMobileTab('pending')">📦 Pendientes</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="calendar" onclick="setAdminMobileTab('calendar')">📅 Calendario</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="dms" onclick="setAdminMobileTab('dms')">💬 DMs</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="comments" onclick="setAdminMobileTab('comments')">💭 Comentarios</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="tiendacloud" onclick="setAdminMobileTab('tiendacloud')">🛒 TiendaCloud</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="ig" onclick="setAdminMobileTab('ig')">📱 Vista IG</button>
       </nav>
 
-      <!-- HERO SUPERIOR: IZQUIERDA (MENÚ COMPACTO + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
+      <!-- HERO SUPERIOR: IZQUIERDA (BOTONES CREAR & ACCIONES + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid" style="align-items:stretch;">
         <div style="display:flex; flex-direction:column; gap:14px; min-width:0; height:100%;">
-          <div class="glass-card" style="padding:10px 14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; overflow:visible; position:relative; z-index:40;">
-            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
-              <h1 id="cBizName" class="font-serif" style="margin:0; font-size:1.15rem;">Cliente</h1>
-              <span id="cSessionBadge" class="badge" style="font-size:10px; padding:2px 7px;">IG</span>
-              <span id="cBillingBadge" class="badge" style="font-size:10px; padding:2px 7px;">Pago</span>
-              <span id="cMetaLine" style="font-size:11px; color:var(--text-muted);"></span>
-              <span style="font-size:11px; color:var(--text-soft);">· 📦 <strong id="kPubs">0</strong> · 💬 <strong id="kUnreadDms">0</strong> · 💰 <strong id="kDmSales">0</strong></span>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <div id="adminClientSocialLinks" style="display:flex; gap:4px; flex-wrap:wrap;"></div>
-              <button type="button" id="openComposerModalBtn" class="btn btn-primary btn-sm">✍️ Crear</button>
-              <div class="action-menu-wrap">
-                <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones ▾</button>
-                <div id="actionsMenuPanel" class="action-menu-panel hidden">
-                  <div class="mobile-only-flex" style="justify-content:space-between; align-items:center; padding:4px 6px 8px; border-bottom:1px solid var(--border-subtle); margin-bottom:4px;">
-                    <strong style="font-size:12.5px; color:var(--gold-light);">⚡ Acciones de Cuenta</strong>
-                    <button type="button" class="btn btn-outline btn-icon" style="width:28px; height:28px;" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden')">✕</button>
-                  </div>
-                  <button type="button" id="scrapeIgBtn" class="menu-item">🔍 Recolectar IG</button>
-                  <button type="button" id="openAdvisorBtn" class="menu-item">🧠 Asesor Crecimiento</button>
-                  <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
-                  <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
-                  <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
-                  <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
-                  <button type="button" id="syncDriveNowBtn" class="menu-item">☁️ Sincronizar Google Drive</button>
-                  <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
-                  <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
-                  <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
-                  <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
-                  <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
+          <div style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; overflow:visible; position:relative; z-index:40;">
+            <button type="button" id="openComposerModalBtn" class="btn btn-primary btn-sm">✍️ Crear</button>
+            <div class="action-menu-wrap">
+              <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones ▾</button>
+              <div id="actionsMenuPanel" class="action-menu-panel hidden">
+                <div class="mobile-only-flex" style="justify-content:space-between; align-items:center; padding:4px 6px 8px; border-bottom:1px solid var(--border-subtle); margin-bottom:4px;">
+                  <strong style="font-size:12.5px; color:var(--gold-light);">⚡ Acciones de Cuenta</strong>
+                  <button type="button" class="btn btn-outline btn-icon" style="width:28px; height:28px;" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden')">✕</button>
                 </div>
+                <button type="button" id="scrapeIgBtn" class="menu-item">🔍 Recolectar IG</button>
+                <button type="button" id="openAdvisorBtn" class="menu-item">🧠 Asesor Crecimiento</button>
+                <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
+                <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
+                <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
+                <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
+                <button type="button" id="syncDriveNowBtn" class="menu-item">☁️ Sincronizar Google Drive</button>
+                <button type="button" class="menu-item" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden'); document.getElementById('adminTiendaCloudSection')?.scrollIntoView({behavior:'smooth'});">🛒 Gestión TiendaCloud (Productos &amp; Stock)</button>
+                <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
+                <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
+                <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
+                <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
+                <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
               </div>
             </div>
           </div>
@@ -709,6 +703,157 @@
         </summary>
         <div id="dmQueueList" class="scroll-box" style="max-height:260px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
       </details>
+
+      <!-- 5B. COMENTARIOS DE PUBLICACIONES & BOT DE RESPUESTAS -->
+      <details id="commentsInboxDetails" class="sector-card" data-admin-sec="comments" style="padding:12px 16px;">
+        <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <strong style="font-size:13.5px;">💭 Comentarios &amp; Bot de Respuestas</strong>
+            <span id="commentsCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
+            <span id="commentsServiceBadge" class="badge badge-pending" style="font-size:10px;">🔒 Desactivado</span>
+          </div>
+          <span style="font-size:11.5px; color:var(--text-muted);">Abrir / Gestionar ▾</span>
+        </summary>
+        <div id="commentsLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
+          <span>🔒 El servicio de <b>Comentarios &amp; Bot</b> no está habilitado para este cliente.</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('openSettingsBtn')?.click()">⚙️ Habilitar en Módulos</button>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+          <select id="commentsFilterSelect" style="font-size:12px; padding:5px 10px; width:auto; flex:1 1 130px;">
+            <option value="all">Todos</option>
+            <option value="pending">⏳ Pendientes</option>
+            <option value="queued_reply">🤖 En cola</option>
+            <option value="replied">✅ Respondidos</option>
+            <option value="ignored">🚫 Ignorados</option>
+          </select>
+          <button type="button" id="runCommentsRoundBtn" class="btn btn-outline btn-sm">🔄 Traer Comentarios / Ronda</button>
+        </div>
+        <div id="commentsInboxList" class="scroll-box" style="max-height:360px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
+        <details style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.02); border:1px solid var(--border-subtle);">
+          <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📜 Registro de Rondas y Actividad (<span id="commentsRoundsCount">0</span>)</summary>
+          <div id="commentsRoundsLogBox" class="scroll-box" style="max-height:160px; margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
+        </details>
+      </details>
+
+      <!-- 6. GESTIÓN OPERATIVA DE TIENDA ONLINE (TIENDACLOUD) -->
+      <article id="adminTiendaCloudSection" class="glass-card" data-admin-sec="tiendacloud" style="padding:18px 20px; border-color:rgba(59,130,246,.32);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+          <div>
+            <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#60a5fa; font-weight:700;">E-Commerce Conectado · TiendaCloud</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.3rem;">🛒 Gestión de Tienda Online, Productos &amp; Stock</h2>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <span id="tcBridgeStatusBadge" class="badge badge-pending">Sin tienda vinculada</span>
+            <a id="tcOpenLiveStoreBtn" href="https://tiendacloud-portal.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm hidden">🌐 Ver Tienda</a>
+            <button type="button" id="tcRefreshStoreBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
+          </div>
+        </div>
+
+        <!-- VINCULAR O CREAR TIENDA EN TIENDACLOUD -->
+        <div id="tcLinkBar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:14px; background:rgba(15,23,42,.65); border:1px solid rgba(255,255,255,.08); margin-bottom:14px;">
+          <div style="flex:1 1 220px; min-width:200px;">
+            <label style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;">TiendaCloud vinculada a este cliente</label>
+            <select id="tcStoreSelect" style="width:100%; padding:8px 10px; border-radius:10px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.14); color:#fff; font-size:12.5px;">
+              <option value="">Cargando tiendas de TiendaCloud...</option>
+            </select>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
+            <button type="button" id="tcLinkSelectedStoreBtn" class="btn btn-primary btn-sm">🔗 Vincular Tienda</button>
+            <button type="button" id="tcToggleCreateStoreBtn" class="btn btn-outline btn-sm">✨ + Crear Tienda Nueva</button>
+          </div>
+        </div>
+
+        <!-- FORMULARIO RÁPIDO PARA CREAR TIENDA NUEVA DESDE LA AGENCIA -->
+        <form id="tcCreateStoreForm" class="hidden" style="padding:14px; border-radius:14px; background:rgba(30,58,138,.18); border:1px solid rgba(59,130,246,.35); margin-bottom:14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
+          <div>
+            <label style="font-size:11px; color:var(--text-muted);">Nombre de la Tienda *</label>
+            <input id="tcNewName" required placeholder="Ej: Aura Deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-muted);">Slug URL *</label>
+            <input id="tcNewSlug" required placeholder="ej: aura-deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-muted);">Rubro / Modelo</label>
+            <select id="tcNewModel" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;">
+              <option value="indumentaria_calzado">Indumentaria &amp; Calzado</option>
+              <option value="tecnologia">Tecnología</option>
+              <option value="gaming">Gaming</option>
+              <option value="gastronomia_burger">Gastronomía</option>
+              <option value="servicios_digitales">Servicios Digitales</option>
+              <option value="basica_multipropósito" selected>Multipropósito / Hogar</option>
+            </select>
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-muted);">Dominio Propio (opcional)</label>
+            <input id="tcNewDomain" placeholder="ej: mitienda.com.ar" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+          </div>
+          <div style="display:flex; align-items:flex-end; gap:8px;">
+            <button type="submit" class="btn btn-primary btn-sm">🚀 Crear y Vincular</button>
+            <button type="button" onclick="document.getElementById('tcCreateStoreForm').classList.add('hidden')" class="btn btn-outline btn-sm">Cancelar</button>
+          </div>
+        </form>
+
+        <!-- PANEL OPERATIVO CUANDO HAY TIENDA VINCULADA -->
+        <div id="tcStoreWorkspace" class="hidden">
+          <!-- KPIs -->
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px;">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:11px; color:var(--text-muted);">Productos</div>
+              <strong id="tcKpiProducts" style="font-size:1.25rem; color:#fff;">0</strong>
+            </div>
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:11px; color:var(--text-muted);">Stock Total (u.)</div>
+              <strong id="tcKpiStock" style="font-size:1.25rem; color:#34d399;">0</strong>
+            </div>
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:11px; color:var(--text-muted);">Stock Bajo / Sin Stock</div>
+              <strong id="tcKpiLowStock" style="font-size:1.25rem; color:#fbbf24;">0 / 0</strong>
+            </div>
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:11px; color:var(--text-muted);">Pedidos (Pend.)</div>
+              <strong id="tcKpiOrders" style="font-size:1.25rem; color:#60a5fa;">0 (0)</strong>
+            </div>
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="font-size:11px; color:var(--text-muted);">Facturación</div>
+              <strong id="tcKpiRevenue" style="font-size:1.25rem; color:var(--gold-light);">$0</strong>
+            </div>
+          </div>
+
+          <!-- SUB-TABS -->
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm tc-subtab-btn" data-tctab="products" onclick="setTcSubTab('products')">📦 Productos &amp; Detalles</button>
+              <button type="button" class="btn btn-outline btn-sm tc-subtab-btn" data-tctab="stock" onclick="setTcSubTab('stock')">📊 Control de Stock</button>
+              <button type="button" class="btn btn-outline btn-sm tc-subtab-btn" data-tctab="orders" onclick="setTcSubTab('orders')">🧾 Pedidos</button>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <input id="tcProductSearch" type="search" placeholder="Buscar producto o SKU..." style="padding:7px 12px; border-radius:999px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.12); color:#fff; font-size:12px; width:200px;" />
+              <button type="button" id="tcNewProductBtn" class="btn btn-primary btn-sm">+ Nuevo Producto</button>
+            </div>
+          </div>
+
+          <!-- TAB 1: PRODUCTOS -->
+          <div id="tcTabProducts" class="tc-tabpanel">
+            <div id="tcProductsList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(290px, 1fr)); gap:12px;"></div>
+          </div>
+
+          <!-- TAB 2: CONTROL DE STOCK -->
+          <div id="tcTabStock" class="tc-tabpanel hidden">
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:10px;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="renderTcStockTable('all')">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="renderTcStockTable('low')">⚠️ Stock Bajo (≤5)</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="renderTcStockTable('zero')">🚨 Sin Stock (0)</button>
+            </div>
+            <div id="tcStockTableWrap" class="scroll-box" style="max-height:420px;"></div>
+          </div>
+
+          <!-- TAB 3: PEDIDOS -->
+          <div id="tcTabOrders" class="tc-tabpanel hidden">
+            <div id="tcOrdersList" class="scroll-box" style="max-height:420px; display:flex; flex-direction:column; gap:8px;"></div>
+          </div>
+        </div>
+      </article>
     </section>
   </main>
 
@@ -1037,7 +1182,43 @@
       </div>
       <button type="button" id="saveAgencyPrefsBtn" class="btn btn-outline btn-sm" style="grid-column:1/-1;">💾 Guardar Tipografía Global e Intervalo</button>
     </div>
+    <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
+    <form id="clientPanelsForm" style="display:flex; flex-direction:column; gap:8px;">
+      <strong style="font-size:12px; color:var(--gold-light);">🧩 Módulos y Servicios Habilitados para este Cliente</strong>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(155px, 1fr)); gap:6px; font-size:12px;">
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlRedes" /> 📱 Redes &amp; Calendario</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlDms" /> 💬 Mensajes Directos (DM)</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlComments" /> 💭 Comentarios &amp; Bot</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlTienda" /> 🛒 TiendaCloud</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlLanding" /> 🚀 Landing Page</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlAds" /> 📣 Meta / Google Ads</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlAutomation" /> 🤖 Bots &amp; Fábrica Reels</label>
+      </div>
+      <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Módulos Habilitados</button>
+    </form>
     <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
+  </dialog>
+
+  <dialog id="commentDetailDialog" closedby="any" aria-labelledby="commentDetailTitle" class="premium-dialog" style="max-width:600px; width:94vw;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <div>
+        <h2 id="commentDetailTitle" class="font-serif" style="margin:0; font-size:1.2rem;">💭 Detalle de Comentario</h2>
+        <div id="commentDetailMeta" style="font-size:11.5px; color:var(--text-muted); margin-top:2px;"></div>
+      </div>
+      <button type="button" onclick="document.getElementById('commentDetailDialog').close()" class="btn btn-outline btn-sm">✕</button>
+    </div>
+    <div id="commentDetailOriginal" style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid var(--border-subtle); font-size:13px; margin-bottom:10px;"></div>
+    <div id="commentDetailRepliesBox" style="margin-bottom:10px;"></div>
+    <label for="commentDetailReplyInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Respuesta (borrador IA o manual):</label>
+    <textarea id="commentDetailReplyInput" rows="3" style="width:100%; font-size:12.5px; margin-bottom:10px;" placeholder="Escribí la respuesta para el comentario..."></textarea>
+    <div style="display:flex; gap:6px; flex-wrap:wrap; justify-content:space-between; align-items:center;">
+      <div style="display:flex; gap:6px; flex-wrap:wrap;">
+        <button type="button" id="commentQueueBotBtn" class="btn btn-primary btn-sm">🤖 Encolar para Bot</button>
+        <button type="button" id="commentMarkRepliedBtn" class="btn btn-outline btn-sm">✅ Marcar Respondido</button>
+      </div>
+      <button type="button" id="commentDeleteBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);">🗑️ Eliminar</button>
+    </div>
+    <div id="commentDetailHistoryBox" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-subtle); font-size:11px; color:var(--text-muted); max-height:130px; overflow-y:auto;"></div>
   </dialog>
 
   <dialog id="notifsDialog" closedby="any" class="premium-dialog" style="max-width:680px; width:94vw;">
@@ -1239,6 +1420,82 @@
       <strong style="font-size:11px; color:var(--text-muted); text-transform:uppercase; display:block; margin-bottom:6px;">✏️ Solicitudes de Cambios / Piezas del Cliente</strong>
       <div id="adminChangeRequestsList" style="display:flex; flex-direction:column; gap:6px;"></div>
     </div>
+  </dialog>
+
+  <!-- MODAL PRODUCTO TIENDACLOUD (DETALLES COMPLETOS, STOCK Y VARIANTES) -->
+  <dialog id="tcProductDialog" class="premium-dialog" style="max-width:680px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <h2 id="tcProdModalTitle" class="font-serif" style="margin:0;">📦 Nuevo Producto en TiendaCloud</h2>
+      <button type="button" onclick="document.getElementById('tcProductDialog').close()" class="btn btn-outline btn-sm">✕</button>
+    </div>
+    <form id="tcProductForm" style="display:flex; flex-direction:column; gap:10px; max-height:76vh; overflow-y:auto; padding-right:4px;">
+      <input type="hidden" id="tcProdId" />
+      <div style="display:grid; grid-template-columns:2fr 1fr; gap:10px;">
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Nombre del Producto *</label>
+          <input id="tcProdName" required placeholder="Ej: Remera Oversize Cotton" style="width:100%;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">SKU</label>
+          <input id="tcProdSku" placeholder="REM-001" style="width:100%;" />
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Categoría</label>
+          <input id="tcProdCategory" placeholder="Ej: Indumentaria" value="General" style="width:100%;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Marca (opcional)</label>
+          <input id="tcProdBrand" placeholder="Ej: Karen Studio" style="width:100%;" />
+        </div>
+      </div>
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:10px;">
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Precio Lista ($) *</label>
+          <input id="tcProdPrice" type="number" min="0" required placeholder="25000" style="width:100%;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Precio Oferta ($)</label>
+          <input id="tcProdOffer" type="number" min="0" placeholder="Opcional" style="width:100%;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Stock Base (u.) *</label>
+          <input id="tcProdStock" type="number" min="0" value="10" required style="width:100%;" />
+        </div>
+        <div>
+          <label style="font-size:11px; color:var(--text-muted);">Precio Mayorista ($)</label>
+          <input id="tcProdWholesale" type="number" min="0" placeholder="Opcional" style="width:100%;" />
+        </div>
+      </div>
+      <div>
+        <label style="font-size:11px; color:var(--text-muted);">Descripción Corta</label>
+        <input id="tcProdDescShort" placeholder="Resumen atractivo para catálogo y redes..." style="width:100%;" />
+      </div>
+      <div>
+        <label style="font-size:11px; color:var(--text-muted);">Descripción Detallada</label>
+        <textarea id="tcProdDescLong" rows="3" placeholder="Detalles técnicos, materiales, medidas, envíos..." style="width:100%;"></textarea>
+      </div>
+      <div>
+        <label style="font-size:11px; color:var(--text-muted);">Imágenes (URLs separadas por coma)</label>
+        <input id="tcProdImages" placeholder="https://res.cloudinary.com/..." style="width:100%;" />
+      </div>
+      <div>
+        <label style="font-size:11px; color:var(--text-muted);">Variantes / Talles / Colores (JSON opcional: [{"size":"M","color":"Negro","stock":5}])</label>
+        <textarea id="tcProdVariants" rows="2" placeholder='[{"size":"S","color":"Negro","stock":4},{"size":"M","color":"Negro","stock":8}]' style="width:100%; font-family:monospace; font-size:11.5px;"></textarea>
+      </div>
+      <div style="display:flex; gap:12px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+        <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdFeatured" /> ⭐ Destacado</label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdOnSale" /> 🏷️ En Promoción</label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdFlash" /> ⚡ Oferta Flash</label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProd2x1" /> 🎁 2x1</label>
+        <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdNovedad" /> ✨ Novedad</label>
+      </div>
+      <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:6px;">
+        <button type="button" onclick="document.getElementById('tcProductDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
+        <button type="submit" class="btn btn-primary">💾 Guardar Producto en TiendaCloud</button>
+      </div>
+    </form>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -1905,8 +2162,8 @@
         const pct = goal > baseStart ? Math.min(100, Math.max(6, Math.round(((followersNow - baseStart) / (goal - baseStart)) * 100))) : 6;
         $('adminFollowersGrowthFill').style.width = `${followersNow > 0 ? pct : 0}%`;
       }
-      $('kPubs').textContent = published.length;
-      $('kUnreadDms').textContent = unreadCount;
+      if ($('kPubs')) $('kPubs').textContent = published.length;
+      if ($('kUnreadDms')) $('kUnreadDms').textContent = unreadCount;
 
       const dmSalesCount = Number(c.metrics?.dmSalesCount || (c.dms || []).filter(d => d.saleGenerated).length || 0);
       const dmSalesRev = Number(c.metrics?.dmSalesRevenueUSD || 0);
@@ -1919,6 +2176,7 @@
       }
 
       renderDmInbox(c);
+      if (typeof renderCommentsInbox === 'function') renderCommentsInbox(c);
       renderCarouselByFormat(c);
 
       // Actualizar enlace de Biblioteca de Anuncios con la cuenta del cliente
@@ -1938,10 +2196,13 @@
         const schedLabel = p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const isApproval = p.status === 'pending_approval';
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
+        const thumbHtml = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(p, { style: 'width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;' })
+          : `<img src="${p.mediaUrl || ''}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
         return `
         <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.rescheduledByClient ? 'rgba(251,146,60,.65)' : p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
-            <img src="${p.mediaUrl}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />
+            ${thumbHtml}
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
             <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
@@ -1962,19 +2223,27 @@
       }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Sin publicaciones pendientes.</div>';
 
       if ($('publishedPostsBox')) {
-        $('publishedPostsBox').innerHTML = published.length ? published.map(p => `
+        $('publishedPostsBox').innerHTML = published.length ? published.map(p => {
+          const pubThumb = window.karenPostMediaHtml
+            ? window.karenPostMediaHtml(p, { style: 'width:38px; height:38px; border-radius:8px; object-fit:cover; flex-shrink:0;' })
+            : `<img src="${p.mediaUrl || ''}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
+          return `
           <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
-            <img src="${p.mediaUrl}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />
+            ${pubThumb}
             <div style="flex:1; min-width:0;">
               <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
               <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title || 'Publicación'}</strong>
             </div>
             <button type="button" class="btn ${p.isAdActive ? 'btn-outline' : 'btn-outline'} btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Marcar Pauta'}</button>
-          </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
+          </div>`;
+        }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
       }
 
       renderAdminObjectivesAndRequests(c);
       renderCalendarGrid();
+      if (typeof window.refreshTiendaCloudForActiveClient === 'function') {
+        window.refreshTiendaCloudForActiveClient();
+      }
     }
 
     function renderAdminObjectivesAndRequests(c) {
@@ -2110,10 +2379,9 @@
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
       const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
-      const vidThumb = u.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u.url, u.thumbnailUrl) : '';
-      const media = u.type === 'video'
-        ? (vidThumb ? `<img src="${vidThumb}" alt="${safeNotes}" loading="lazy" />` : `<video src="${u.url}" preload="none" muted></video>`)
-        : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" />`;
+      const media = u.type === 'video' && window.karenPostMediaHtml
+        ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: safeNotes }, { isVideo: true })
+        : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       return `
         <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver en tamaño completo">
           ${media}
@@ -2177,10 +2445,9 @@
 
       const folderHtml = [...folders.entries()].map(([gid, items]) => {
         const cover = items[0];
-        const coverThumb = cover.type === 'video' && window.karenVideoThumbUrl ? window.karenVideoThumbUrl(cover.url, cover.thumbnailUrl) : '';
-        const coverEl = cover.type === 'video'
-          ? (coverThumb ? `<img src="${coverThumb}" alt="Video" loading="lazy" />` : `<video src="${cover.url}" preload="none" muted></video>`)
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
+        const coverEl = cover.type === 'video' && window.karenPostMediaHtml
+          ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
+          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
         return `
           <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${gid}')" title="Abrir carpeta de carrusel (${items.length} archivos)">
             <div class="gallery-folder-cover">
@@ -2730,10 +2997,12 @@
         const linkedPost = r.postId ? postsById.get(r.postId) : null;
         const isPublished = linkedPost?.status === 'published' || Boolean(r.videoCleaned);
         const pubUrl = linkedPost?.publishedUrl || linkedPost?.permalink || (isPublished ? igProfileHref : '');
-        const thumbSrc = window.karenVideoThumbUrl ? window.karenVideoThumbUrl(r.url, r.thumbnailUrl || linkedPost?.thumbnailUrl) : (r.thumbnailUrl || '');
         const statusLabel = isPublished ? '✅ Publicado' : (linkedPost?.status === 'scheduled' ? '🗓️ Programado' : '🎬 Listo');
-        const thumbHtml = thumbSrc
-          ? `<img src="${escapeHtml(thumbSrc)}" alt="${escapeHtml(r.hook || 'Captura Reel')}" loading="lazy" style="width:100%; height:130px; border-radius:7px; object-fit:cover; background:#0b1020;" />`
+        const thumbHtml = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(
+              { url: r.url, thumbnailUrl: r.thumbnailUrl || linkedPost?.thumbnailUrl, type: 'reel', title: r.hook || 'Captura Reel' },
+              { isVideo: true, style: 'width:100%; height:130px; border-radius:7px; object-fit:cover; background:#0b1020; display:block;' }
+            )
           : `<div style="width:100%; height:130px; border-radius:7px; background:linear-gradient(135deg,#0f172a,#1e293b); display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:12px;">🎬 Reel</div>`;
         return `
         <div style="min-width:170px; max-width:185px; padding:7px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:5px;">
@@ -3451,10 +3720,13 @@
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
         const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
+        const cellMedia = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
+          : `<img src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
         if (href) {
-          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell" style="display:block;" title="${title}">${adBadge}${delBtn}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></a>`;
+          return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell" style="display:block;" title="${title}">${adBadge}${delBtn}${cellMedia}</a>`;
         }
-        return `<div class="ig-cell">${adBadge}${delBtn}<img src="${p.mediaUrl}" alt="${p.title || ''}" /></div>`;
+        return `<div class="ig-cell">${adBadge}${delBtn}${cellMedia}</div>`;
       }).join('');
     }
 
@@ -4189,6 +4461,7 @@
       const ep = c.enabledPanels || {};
       if ($('pnlRedes')) $('pnlRedes').checked = Boolean(ep.redes);
       if ($('pnlDms')) $('pnlDms').checked = Boolean(ep.dms);
+      if ($('pnlComments')) $('pnlComments').checked = Boolean(ep.comments);
       if ($('pnlTienda')) $('pnlTienda').checked = Boolean(ep.tienda);
       if ($('pnlLanding')) $('pnlLanding').checked = Boolean(ep.landing);
       if ($('pnlAds')) $('pnlAds').checked = Boolean(ep.ads);
@@ -4209,6 +4482,7 @@
               enabledPanels: {
                 redes: Boolean($('pnlRedes')?.checked),
                 dms: Boolean($('pnlDms')?.checked),
+                comments: Boolean($('pnlComments')?.checked),
                 tienda: Boolean($('pnlTienda')?.checked),
                 landing: Boolean($('pnlLanding')?.checked),
                 ads: Boolean($('pnlAds')?.checked),
@@ -4220,6 +4494,187 @@
           showToast('✅ Accesos de paneles actualizados para el cliente');
           loadOverview(true);
         } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+
+    // ── COMENTARIOS DE PUBLICACIONES & BOT DE RESPUESTAS ─────────────────────
+    let activeCommentDetailId = null;
+
+    function renderCommentsInbox(c) {
+      if (!c) return;
+      const ep = c.enabledPanels || {};
+      const isEnabled = Boolean(ep.comments);
+      if ($('commentsServiceBadge')) {
+        $('commentsServiceBadge').textContent = isEnabled ? '🟢 Servicio Activo' : '🔒 Desactivado';
+        $('commentsServiceBadge').className = isEnabled ? 'badge badge-success' : 'badge badge-pending';
+      }
+      if ($('commentsLockedBanner')) {
+        $('commentsLockedBanner').classList.toggle('hidden', isEnabled);
+      }
+      if ($('runCommentsRoundBtn')) {
+        $('runCommentsRoundBtn').disabled = !isEnabled;
+        $('runCommentsRoundBtn').title = isEnabled
+          ? 'Ejecutar Bot de Comentarios para traer comentarios con respuestas y responder en cola'
+          : 'Servicio deshabilitado para este cliente';
+      }
+
+      const allComments = Array.isArray(c.comments) ? c.comments : [];
+      const pendingCount = allComments.filter(x => !x.status || x.status === 'pending').length;
+      if ($('commentsCountBadge')) {
+        $('commentsCountBadge').textContent = `${pendingCount} pend. / ${allComments.length}`;
+      }
+
+      const filter = $('commentsFilterSelect')?.value || 'all';
+      let list = allComments;
+      if (filter === 'pending') list = allComments.filter(x => !x.status || x.status === 'pending');
+      else if (filter !== 'all') list = allComments.filter(x => x.status === filter);
+
+      if ($('commentsInboxList')) {
+        if (!isEnabled) {
+          $('commentsInboxList').innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:8px;">Activá el módulo <b>💭 Comentarios &amp; Bot</b> en Configuración para habilitar este sector.</div>';
+        } else if (!list.length) {
+          $('commentsInboxList').innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:8px;">Sin comentarios registrados en esta vista. Tocá <b>🔄 Traer Comentarios / Ronda</b> para escanear las publicaciones.</div>';
+        } else {
+          $('commentsInboxList').innerHTML = list.map(com => {
+            const st = com.status || 'pending';
+            const icon = st === 'replied' ? '✅' : st === 'queued_reply' ? '🤖' : st === 'ignored' ? '🚫' : '⏳';
+            const when = com.timestamp ? new Date(com.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+            const replies = Array.isArray(com.replies) ? com.replies : [];
+            const repliesPreview = replies.length
+              ? `<div style="margin-top:4px; padding-left:8px; border-left:2px solid rgba(52,211,153,.4); font-size:11px; color:#a7f3d0;">${replies.slice(0, 2).map(r => `<div>↳ <b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')}${replies.length > 2 ? `<div style="opacity:.75;">+${replies.length - 2} respuestas más</div>` : ''}</div>`
+              : '';
+            const ownReplyPreview = com.reply
+              ? `<div style="margin-top:3px; font-size:11px; color:#93c5fd;">💬 Respuesta (${escapeHtml(st === 'queued_reply' ? 'en cola' : 'enviada')}): ${escapeHtml(com.reply)}</div>`
+              : (com.aiSuggestedReply ? `<div style="margin-top:3px; font-size:11px; color:var(--gold-light);">🤖 Borrador IA: ${escapeHtml(com.aiSuggestedReply)}</div>` : '');
+            return `
+              <div class="dm-inbox-row" onclick="openCommentDetailDialog('${escapeHtml(com.id)}')" style="padding:8px 10px; align-items:flex-start;">
+                <span style="font-size:14px;">${icon}</span>
+                <div style="flex:1; min-width:0;">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong style="font-size:12.5px;">@${escapeHtml(com.username || 'usuario')}</strong>
+                    <span style="font-size:10.5px; color:var(--text-muted);">${when}</span>
+                    ${com.postUrl ? `<a href="${escapeHtml(com.postUrl)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()" style="font-size:10.5px; color:var(--gold-light); text-decoration:none;">↗ Ver post</a>` : ''}
+                  </div>
+                  <div style="font-size:12.5px; color:var(--text-soft); margin-top:2px;">${escapeHtml(com.text)}</div>
+                  ${repliesPreview}
+                  ${ownReplyPreview}
+                </div>
+              </div>`;
+          }).join('');
+        }
+      }
+
+      const rounds = Array.isArray(c.commentRounds) ? c.commentRounds : [];
+      if ($('commentsRoundsCount')) $('commentsRoundsCount').textContent = rounds.length;
+      if ($('commentsRoundsLogBox')) {
+        $('commentsRoundsLogBox').innerHTML = rounds.length
+          ? rounds.map(r => {
+              const dt = r.timestamp ? new Date(r.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+              return `<div style="padding:5px 8px; border-radius:7px; background:rgba(255,255,255,.03); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+                <span><b>${escapeHtml(dt)}</b> · ${escapeHtml(r.summary || r.status || 'Ronda')}</span>
+                <span class="badge badge-success" style="font-size:9.5px;">${escapeHtml(r.id || '')}</span>
+              </div>`;
+            }).join('')
+          : '<div style="color:var(--text-muted);">Sin rondas ejecutadas todavía.</div>';
+      }
+    }
+
+    window.openCommentDetailDialog = function(commentId) {
+      const c = currentClient();
+      if (!c) return;
+      const com = (c.comments || []).find(x => x.id === commentId);
+      if (!com) return;
+      activeCommentDetailId = com.id;
+      if ($('commentDetailTitle')) $('commentDetailTitle').textContent = `💭 @${com.username || 'usuario'}`;
+      if ($('commentDetailMeta')) {
+        const when = com.timestamp ? new Date(com.timestamp).toLocaleString('es-AR') : '';
+        $('commentDetailMeta').innerHTML = `${escapeHtml(when)} · Estado: <b>${escapeHtml(com.status || 'pending')}</b> ${com.postUrl ? `· <a href="${escapeHtml(com.postUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--gold-light);">Abrir post en IG ↗</a>` : ''}`;
+      }
+      if ($('commentDetailOriginal')) $('commentDetailOriginal').textContent = com.text || '';
+      if ($('commentDetailRepliesBox')) {
+        const reps = Array.isArray(com.replies) ? com.replies : [];
+        $('commentDetailRepliesBox').innerHTML = reps.length
+          ? `<div style="font-size:11.5px; color:var(--text-muted); margin-bottom:4px;">Respuestas encontradas en IG (${reps.length}):</div>` +
+            reps.map(r => `<div style="padding:6px 10px; border-radius:8px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.22); font-size:12px; margin-bottom:4px;"><b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')
+          : '';
+      }
+      if ($('commentDetailReplyInput')) {
+        $('commentDetailReplyInput').value = com.reply || com.aiSuggestedReply || '';
+      }
+      if ($('commentDetailHistoryBox')) {
+        const hist = Array.isArray(com.history) ? com.history : [];
+        $('commentDetailHistoryBox').innerHTML = hist.length
+          ? `<strong>📜 Registro de acciones:</strong>` + hist.map(h => `<div>• ${escapeHtml(h.at ? new Date(h.at).toLocaleString('es-AR') : '')} [${escapeHtml(h.by || 'sys')}] <b>${escapeHtml(h.action)}</b>${h.text ? `: "${escapeHtml(h.text)}"` : ''}</div>`).join('')
+          : 'Sin historial adicional.';
+      }
+      $('commentDetailDialog')?.showModal();
+    };
+
+    if ($('commentsFilterSelect')) {
+      $('commentsFilterSelect').onchange = () => renderCommentsInbox(currentClient());
+    }
+
+    if ($('runCommentsRoundBtn')) {
+      $('runCommentsRoundBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return;
+        const ep = c.enabledPanels || {};
+        if (!ep.comments) {
+          showToast('🔒 Habilitá primero el módulo de Comentarios en Configuración.');
+          return;
+        }
+        try {
+          $('runCommentsRoundBtn').disabled = true;
+          $('runCommentsRoundBtn').textContent = '⏳ Ejecutando...';
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/comments/round`, { method: 'POST' }, true);
+          if (!res.success) throw new Error(res.error || 'No se pudo iniciar la ronda de comentarios');
+          showToast('💭 Bot de Comentarios iniciado. Traerá comentarios y respuestas en unos segundos.');
+          setTimeout(() => loadOverview(true), 5000);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          if ($('runCommentsRoundBtn')) {
+            $('runCommentsRoundBtn').disabled = false;
+            $('runCommentsRoundBtn').textContent = '🔄 Traer Comentarios / Ronda';
+          }
+        }
+      };
+    }
+
+    async function submitAdminCommentReply(status) {
+      const c = currentClient();
+      if (!c || !activeCommentDetailId) return;
+      const reply = $('commentDetailReplyInput')?.value?.trim() || '';
+      if (!reply) return showToast('Escribí una respuesta primero.');
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/comments/reply`, {
+          method: 'POST',
+          body: JSON.stringify({ commentId: activeCommentDetailId, reply, status })
+        });
+        if (!res.success) throw new Error(res.error || 'Error guardando respuesta');
+        showToast(status === 'queued_reply' ? '🤖 Respuesta encolada para el Bot' : '✅ Comentario marcado como respondido');
+        $('commentDetailDialog')?.close();
+        await loadOverview(true);
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    }
+
+    if ($('commentQueueBotBtn')) $('commentQueueBotBtn').onclick = () => submitAdminCommentReply('queued_reply');
+    if ($('commentMarkRepliedBtn')) $('commentMarkRepliedBtn').onclick = () => submitAdminCommentReply('replied');
+    if ($('commentDeleteBtn')) {
+      $('commentDeleteBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c || !activeCommentDetailId) return;
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/comments/${activeCommentDetailId}`, { method: 'DELETE' });
+          if (!res.success) throw new Error(res.error || 'Error eliminando comentario');
+          showToast('🗑️ Comentario eliminado');
+          $('commentDetailDialog')?.close();
+          await loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        }
       };
     }
 
@@ -4429,6 +4884,415 @@
     $('saveBridgeBtn').onclick = () => { localStorage.setItem('karen_bridge_url', bridge()); loadOverview(); };
     $('refreshBtn').onclick = loadOverview;
     $('clientSearch').oninput = renderWalletAndPortfolio;
+
+    // --- MÓDULO OPERATIVO TIENDACLOUD EN AGENCIA ---
+    let tcAllStores = [];
+    let tcActiveStoreDetail = null;
+    let tcStockFilter = 'all';
+
+    window.setTcSubTab = (tab) => {
+      document.querySelectorAll('.tc-subtab-btn').forEach(btn => {
+        const active = btn.getAttribute('data-tctab') === tab;
+        btn.className = active ? 'btn btn-primary btn-sm tc-subtab-btn' : 'btn btn-outline btn-sm tc-subtab-btn';
+      });
+      if ($('tcTabProducts')) $('tcTabProducts').classList.toggle('hidden', tab !== 'products');
+      if ($('tcTabStock')) $('tcTabStock').classList.toggle('hidden', tab !== 'stock');
+      if ($('tcTabOrders')) $('tcTabOrders').classList.toggle('hidden', tab !== 'orders');
+    };
+
+    async function loadAllTiendaCloudStores() {
+      try {
+        const res = await apiAdmin('/api/agency/admin/tiendacloud/stores');
+        tcAllStores = Array.isArray(res.stores) ? res.stores : [];
+        const sel = $('tcStoreSelect');
+        if (sel) {
+          const c = currentClient();
+          const currentSlug = (c?.tiendacloudSlug || '').toLowerCase();
+          sel.innerHTML = '<option value="">— Seleccionar tienda TiendaCloud —</option>' +
+            tcAllStores.map(st =>
+              `<option value="${escapeHtml(st.slug)}" ${st.slug.toLowerCase() === currentSlug ? 'selected' : ''}>${escapeHtml(st.name)} (/${escapeHtml(st.slug)}) · ${st.productsCount} prod.</option>`
+            ).join('');
+        }
+      } catch (err) {
+        if ($('tcStoreSelect')) {
+          $('tcStoreSelect').innerHTML = `<option value="">Error al conectar con TiendaCloud: ${escapeHtml(err.message)}</option>`;
+        }
+      }
+    }
+
+    window.refreshTiendaCloudForActiveClient = async () => {
+      const c = currentClient();
+      if (!c) return;
+      await loadAllTiendaCloudStores();
+
+      const slug = (c.tiendacloudSlug || '').trim();
+      const ws = $('tcStoreWorkspace');
+      const badge = $('tcBridgeStatusBadge');
+      const liveBtn = $('tcOpenLiveStoreBtn');
+
+      if (!slug) {
+        if (ws) ws.classList.add('hidden');
+        if (liveBtn) liveBtn.classList.add('hidden');
+        if (badge) {
+          badge.textContent = 'Sin tienda vinculada';
+          badge.className = 'badge badge-pending';
+        }
+        tcActiveStoreDetail = null;
+        return;
+      }
+
+      try {
+        const res = await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}`);
+        tcActiveStoreDetail = res;
+        const sum = res.summary || {};
+        const st = res.store || {};
+        if (ws) ws.classList.remove('hidden');
+        if (badge) {
+          badge.textContent = `🟢 Conectada: ${st.name || slug}`;
+          badge.className = 'badge badge-success';
+        }
+        if (liveBtn) {
+          liveBtn.classList.remove('hidden');
+          liveBtn.href = st.customDomain
+            ? (st.customDomain.startsWith('http') ? st.customDomain : `https://${st.customDomain}`)
+            : (st.vercelUrl || `https://tiendacloud-portal.vercel.app/tienda/${encodeURIComponent(slug)}`);
+        }
+
+        if ($('tcKpiProducts')) $('tcKpiProducts').textContent = String(sum.productsCount || 0);
+        if ($('tcKpiStock')) $('tcKpiStock').textContent = String(sum.totalStockUnits || 0);
+        if ($('tcKpiLowStock')) $('tcKpiLowStock').textContent = `${sum.lowStockCount || 0} / ${sum.outOfStockCount || 0}`;
+        if ($('tcKpiOrders')) $('tcKpiOrders').textContent = `${sum.ordersCount || 0} (${sum.pendingOrdersCount || 0})`;
+        if ($('tcKpiRevenue')) $('tcKpiRevenue').textContent = `$${Number(sum.revenueTotal || 0).toLocaleString('es-AR')}`;
+
+        renderTcProductsGrid();
+        renderTcStockTable(tcStockFilter);
+        renderTcOrdersList();
+      } catch (err) {
+        if (ws) ws.classList.add('hidden');
+        if (badge) {
+          badge.textContent = `⚠️ ${err.message}`;
+          badge.className = 'badge badge-pending';
+        }
+      }
+    };
+
+    function renderTcProductsGrid() {
+      const container = $('tcProductsList');
+      if (!container || !tcActiveStoreDetail?.store) return;
+      const q = ($('tcProductSearch')?.value || '').trim().toLowerCase();
+      const products = (tcActiveStoreDetail.store.products || []).filter(p => {
+        if (!q) return true;
+        return String(p.name || '').toLowerCase().includes(q) ||
+          String(p.sku || '').toLowerCase().includes(q) ||
+          String(p.category || '').toLowerCase().includes(q);
+      });
+
+      if (!products.length) {
+        container.innerHTML = '<div style="grid-column:1/-1; padding:18px; text-align:center; color:var(--text-muted); font-size:13px;">No hay productos cargados todavía. Usá "+ Nuevo Producto" para publicar en la tienda.</div>';
+        return;
+      }
+
+      container.innerHTML = products.map(p => {
+        const img = (Array.isArray(p.images) && p.images[0]) ? p.images[0] : '/agency-assets/srv-tiendacloud.jpg';
+        const stockNum = Number(p.stock || 0);
+        const stockColor = stockNum === 0 ? '#fda4af' : stockNum <= 5 ? '#fbbf24' : '#34d399';
+        const badges = [
+          p.isFlashDeal ? '⚡ Flash' : '',
+          p.isTwoForOne ? '🎁 2x1' : '',
+          p.isOnSale ? '🏷️ Oferta' : '',
+          p.isFeatured ? '⭐ Dest.' : '',
+          p.isNovedad ? '✨ Nuevo' : ''
+        ].filter(Boolean).join(' · ');
+        const safeId = escapeHtml(p.id);
+        return `
+          <div style="padding:12px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; gap:10px; align-items:center;">
+              <img src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:#0f172a; flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.jpg'" />
+              <div style="min-width:0; flex:1;">
+                <div style="font-weight:700; font-size:13.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
+                <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(p.category || 'General')} · SKU ${escapeHtml(p.sku || '—')}</div>
+                <div style="font-size:12.5px; margin-top:2px;">
+                  <strong style="color:var(--gold-light);">$${Number(p.priceOffer || p.price || 0).toLocaleString('es-AR')}</strong>
+                  ${p.priceOffer ? `<span style="text-decoration:line-through; color:var(--text-muted); font-size:11px; margin-left:4px;">$${Number(p.price || 0).toLocaleString('es-AR')}</span>` : ''}
+                  <span style="margin-left:8px; font-weight:700; color:${stockColor};">Stock: ${stockNum}</span>
+                </div>
+              </div>
+            </div>
+            ${badges ? `<div style="font-size:11px; color:#93c5fd;">${escapeHtml(badges)}</div>` : ''}
+            <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">
+              <button type="button" class="btn btn-outline btn-sm" onclick="openTcProductEditor('${safeId}')">✏️ Editar</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="promoteTcProductToSocial('${safeId}')">📣 Publicar en Redes</button>
+              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af;" onclick="deleteTcProduct('${safeId}')">🗑️</button>
+            </div>
+          </div>`;
+      }).join('');
+    }
+
+    window.renderTcStockTable = (filter = tcStockFilter) => {
+      tcStockFilter = filter;
+      const wrap = $('tcStockTableWrap');
+      if (!wrap || !tcActiveStoreDetail?.store) return;
+      const q = ($('tcProductSearch')?.value || '').trim().toLowerCase();
+      let products = tcActiveStoreDetail.store.products || [];
+      if (q) {
+        products = products.filter(p => String(p.name || '').toLowerCase().includes(q) || String(p.sku || '').toLowerCase().includes(q));
+      }
+      if (filter === 'low') products = products.filter(p => Number(p.stock || 0) > 0 && Number(p.stock || 0) <= 5);
+      if (filter === 'zero') products = products.filter(p => Number(p.stock || 0) === 0);
+
+      if (!products.length) {
+        wrap.innerHTML = '<div style="padding:14px; color:var(--text-muted); font-size:12.5px;">No hay productos en este filtro de stock.</div>';
+        return;
+      }
+
+      wrap.innerHTML = `
+        <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+          <thead>
+            <tr style="text-align:left; color:var(--text-muted); border-bottom:1px solid rgba(255,255,255,.1);">
+              <th style="padding:8px 6px;">Producto</th>
+              <th style="padding:8px 6px;">SKU</th>
+              <th style="padding:8px 6px;">Stock Actual</th>
+              <th style="padding:8px 6px;">Ajuste Rápido</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${products.map(p => {
+              const sid = escapeHtml(p.id);
+              const qty = Number(p.stock || 0);
+              const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
+              return `
+                <tr style="border-bottom:1px solid rgba(255,255,255,.06);">
+                  <td style="padding:8px 6px; font-weight:600; color:#fff;">
+                    ${escapeHtml(p.name)}
+                    ${hasVariants ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Variantes: ${p.variants.map(v => `${escapeHtml(v.size || v.color || 'Var')}: ${v.stock}`).join(' · ')}</div>` : ''}
+                  </td>
+                  <td style="padding:8px 6px; color:var(--text-muted);">${escapeHtml(p.sku || '—')}</td>
+                  <td style="padding:8px 6px; font-weight:700; color:${qty === 0 ? '#fda4af' : qty <= 5 ? '#fbbf24' : '#34d399'};">${qty} u.</td>
+                  <td style="padding:8px 6px;">
+                    <div style="display:flex; gap:4px; align-items:center;">
+                      <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="adjustTcStock('${sid}', -1)">-1</button>
+                      <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="adjustTcStock('${sid}', 1)">+1</button>
+                      <input type="number" min="0" value="${qty}" id="tcStockInput_${sid}" style="width:64px; padding:4px 6px; border-radius:6px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+                      <button type="button" class="btn btn-primary btn-sm" style="padding:4px 8px;" onclick="setTcExactStock('${sid}')">OK</button>
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>`;
+    };
+
+    function renderTcOrdersList() {
+      const wrap = $('tcOrdersList');
+      if (!wrap || !tcActiveStoreDetail?.store) return;
+      const orders = tcActiveStoreDetail.store.orders || [];
+      if (!orders.length) {
+        wrap.innerHTML = '<div style="padding:14px; color:var(--text-muted); font-size:12.5px;">Todavía no hay pedidos registrados en esta tienda.</div>';
+        return;
+      }
+      const statuses = ['pending', 'paid', 'preparing', 'shipped', 'delivered', 'cancelled'];
+      wrap.innerHTML = orders.map(o => `
+        <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <div>
+            <strong style="color:#fff; font-size:13px;">Pedido #${escapeHtml(String(o.id || '').slice(-6))} · ${escapeHtml(o.customerName || 'Cliente')}</strong>
+            <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(o.customerEmail || '')} · ${escapeHtml(o.customerPhone || '')} · Total: <strong style="color:var(--gold-light);">$${Number(o.total || 0).toLocaleString('es-AR')}</strong></div>
+          </div>
+          <select onchange="updateTcOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:6px 10px; border-radius:8px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12px;">
+            ${statuses.map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`).join('')}
+          </select>
+        </div>`).join('');
+    }
+
+    window.adjustTcStock = async (productId, delta) => {
+      const slug = currentClient()?.tiendacloudSlug;
+      if (!slug) return;
+      try {
+        await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/stock`, {
+          method: 'POST',
+          body: JSON.stringify({ productId, delta })
+        });
+        showToast('📦 Stock actualizado en TiendaCloud');
+        await refreshTiendaCloudForActiveClient();
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.setTcExactStock = async (productId) => {
+      const slug = currentClient()?.tiendacloudSlug;
+      const input = document.getElementById(`tcStockInput_${productId}`);
+      if (!slug || !input) return;
+      try {
+        await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/stock`, {
+          method: 'POST',
+          body: JSON.stringify({ productId, stock: Math.max(0, Number(input.value || 0)) })
+        });
+        showToast('📦 Stock guardado en TiendaCloud');
+        await refreshTiendaCloudForActiveClient();
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.openTcProductEditor = (productId = '') => {
+      const prod = productId
+        ? (tcActiveStoreDetail?.store?.products || []).find(p => String(p.id) === String(productId))
+        : null;
+      $('tcProdModalTitle').textContent = prod ? `✏️ Editar: ${prod.name}` : '📦 Nuevo Producto en TiendaCloud';
+      $('tcProdId').value = prod?.id || '';
+      $('tcProdName').value = prod?.name || '';
+      $('tcProdSku').value = prod?.sku || '';
+      $('tcProdCategory').value = prod?.category || 'General';
+      $('tcProdBrand').value = prod?.brand || '';
+      $('tcProdPrice').value = prod?.price ?? '';
+      $('tcProdOffer').value = prod?.priceOffer ?? '';
+      $('tcProdStock').value = prod?.stock ?? 10;
+      $('tcProdWholesale').value = prod?.wholesalePrice ?? '';
+      $('tcProdDescShort').value = prod?.descriptionShort || '';
+      $('tcProdDescLong').value = prod?.descriptionLong || '';
+      $('tcProdImages').value = Array.isArray(prod?.images) ? prod.images.join(', ') : '';
+      $('tcProdVariants').value = Array.isArray(prod?.variants) && prod.variants.length ? JSON.stringify(prod.variants) : '';
+      $('tcProdFeatured').checked = Boolean(prod?.isFeatured);
+      $('tcProdOnSale').checked = Boolean(prod?.isOnSale);
+      $('tcProdFlash').checked = Boolean(prod?.isFlashDeal);
+      $('tcProd2x1').checked = Boolean(prod?.isTwoForOne);
+      $('tcProdNovedad').checked = Boolean(prod?.isNovedad);
+      $('tcProductDialog').showModal();
+    };
+
+    window.deleteTcProduct = async (productId) => {
+      const slug = currentClient()?.tiendacloudSlug;
+      if (!slug || !confirm('¿Eliminar este producto de la tienda online?')) return;
+      try {
+        await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`, { method: 'DELETE' });
+        showToast('🗑️ Producto eliminado de TiendaCloud');
+        await refreshTiendaCloudForActiveClient();
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.updateTcOrderStatus = async (orderId, status) => {
+      const slug = currentClient()?.tiendacloudSlug;
+      if (!slug) return;
+      try {
+        await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/orders/${encodeURIComponent(orderId)}/status`, {
+          method: 'POST',
+          body: JSON.stringify({ status })
+        });
+        showToast(`🧾 Pedido actualizado a ${status}`);
+        await refreshTiendaCloudForActiveClient();
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.promoteTcProductToSocial = async (productId) => {
+      const c = currentClient();
+      const prod = (tcActiveStoreDetail?.store?.products || []).find(p => String(p.id) === String(productId));
+      if (!c || !prod) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/tiendacloud/clients/${encodeURIComponent(c.id)}/promote-product`, {
+          method: 'POST',
+          body: JSON.stringify({
+            product: prod,
+            storeUrl: $('tcOpenLiveStoreBtn')?.href || ''
+          })
+        });
+        if (res.success) {
+          showToast('📣 Post creado en el Calendario Editorial listo para aprobar/publicar');
+          await loadOverview(true);
+        }
+      } catch (err) { showToast(err.message); }
+    };
+
+    if ($('tcProductSearch')) {
+      $('tcProductSearch').oninput = () => {
+        renderTcProductsGrid();
+        renderTcStockTable(tcStockFilter);
+      };
+    }
+    if ($('tcNewProductBtn')) $('tcNewProductBtn').onclick = () => openTcProductEditor('');
+    if ($('tcRefreshStoreBtn')) $('tcRefreshStoreBtn').onclick = () => refreshTiendaCloudForActiveClient();
+    if ($('tcToggleCreateStoreBtn')) {
+      $('tcToggleCreateStoreBtn').onclick = () => $('tcCreateStoreForm').classList.toggle('hidden');
+    }
+    if ($('tcLinkSelectedStoreBtn')) {
+      $('tcLinkSelectedStoreBtn').onclick = async () => {
+        const c = currentClient();
+        const slug = $('tcStoreSelect')?.value;
+        if (!c || !slug) return showToast('Seleccioná una tienda para vincular');
+        try {
+          await apiAdmin(`/api/agency/admin/tiendacloud/clients/${encodeURIComponent(c.id)}/link`, {
+            method: 'POST',
+            body: JSON.stringify({ slug })
+          });
+          showToast('🔗 TiendaCloud vinculada al cliente');
+          await loadOverview(true);
+        } catch (err) { showToast(err.message); }
+      };
+    }
+    if ($('tcCreateStoreForm')) {
+      $('tcCreateStoreForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const c = currentClient();
+        if (!c) return;
+        try {
+          const res = await apiAdmin('/api/agency/admin/tiendacloud/stores', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: $('tcNewName').value.trim(),
+              slug: $('tcNewSlug').value.trim(),
+              modelId: $('tcNewModel').value,
+              customDomain: $('tcNewDomain').value.trim(),
+              ownerName: c.name || c.businessName,
+              ownerEmail: c.email || '',
+              agencyClientId: c.id,
+              agencyManaged: true
+            })
+          });
+          if (res.success) {
+            $('tcCreateStoreForm').classList.add('hidden');
+            $('tcCreateStoreForm').reset();
+            showToast('🚀 Tienda creada en TiendaCloud y vinculada');
+            await loadOverview(true);
+          }
+        } catch (err) { showToast(err.message); }
+      };
+    }
+    if ($('tcProductForm')) {
+      $('tcProductForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const slug = currentClient()?.tiendacloudSlug;
+        if (!slug) return;
+        let variants;
+        const rawVar = $('tcProdVariants').value.trim();
+        if (rawVar) {
+          try { variants = JSON.parse(rawVar); } catch { return showToast('JSON de variantes inválido'); }
+        }
+        const payload = {
+          ...( $('tcProdId').value ? { id: $('tcProdId').value } : {} ),
+          name: $('tcProdName').value.trim(),
+          sku: $('tcProdSku').value.trim(),
+          category: $('tcProdCategory').value.trim() || 'General',
+          brand: $('tcProdBrand').value.trim(),
+          price: Number($('tcProdPrice').value || 0),
+          priceOffer: $('tcProdOffer').value ? Number($('tcProdOffer').value) : undefined,
+          stock: Number($('tcProdStock').value || 0),
+          wholesalePrice: $('tcProdWholesale').value ? Number($('tcProdWholesale').value) : undefined,
+          descriptionShort: $('tcProdDescShort').value.trim(),
+          descriptionLong: $('tcProdDescLong').value.trim(),
+          images: $('tcProdImages').value.split(',').map(s => s.trim()).filter(Boolean),
+          ...(variants ? { variants } : {}),
+          isFeatured: $('tcProdFeatured').checked,
+          isOnSale: $('tcProdOnSale').checked,
+          isFlashDeal: $('tcProdFlash').checked,
+          isTwoForOne: $('tcProd2x1').checked,
+          isNovedad: $('tcProdNovedad').checked
+        };
+        try {
+          await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/products`, {
+            method: 'POST',
+            body: JSON.stringify(payload)
+          });
+          $('tcProductDialog').close();
+          showToast('💾 Producto guardado en TiendaCloud');
+          await refreshTiendaCloudForActiveClient();
+        } catch (err) { showToast(err.message); }
+      };
+    }
 
     loadOverview();
     if (window.KarenDrawer) {

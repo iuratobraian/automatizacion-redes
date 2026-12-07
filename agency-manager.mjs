@@ -267,10 +267,11 @@ export const SERVICE_PANELS_MAP = {
   srv_landingpage: ['landing'],
   srv_meta_google_ads: ['ads'],
   srv_custom_automation: ['automation'],
+  srv_comments_bot: ['comments'],
   saas_solo: ['redes', 'automation'],
-  saas_creator: ['redes', 'dms', 'automation'],
-  saas_studio: ['redes', 'dms', 'automation'],
-  saas_agency: ['redes', 'dms', 'automation']
+  saas_creator: ['redes', 'dms', 'comments', 'automation'],
+  saas_studio: ['redes', 'dms', 'comments', 'automation'],
+  saas_agency: ['redes', 'dms', 'comments', 'automation']
 };
 
 export function computeClientEnabledPanels(client = {}) {
@@ -282,6 +283,7 @@ export function computeClientEnabledPanels(client = {}) {
   const panels = {
     redes: Boolean(explicit.redes),
     dms: Boolean(explicit.dms),
+    comments: Boolean(explicit.comments),
     tienda: Boolean(explicit.tienda),
     landing: Boolean(explicit.landing),
     ads: Boolean(explicit.ads),
@@ -292,6 +294,9 @@ export function computeClientEnabledPanels(client = {}) {
     if (explicit.redes === undefined) panels.redes = true;
     if (explicit.dms === undefined && (plan.dmAutomation || plan.communityManagement || client.id === 'cli_palermo_ba')) {
       panels.dms = true;
+    }
+    if (explicit.comments === undefined && plan.communityManagement) {
+      panels.comments = true;
     }
     if (explicit.tienda === undefined && plan.includeWebBundle) {
       panels.tienda = true;
@@ -317,6 +322,7 @@ export function unlockPanelsForService(client, serviceId) {
   if (!serviceId || serviceId === 'monthly_plan') {
     client.enabledPanels.redes = true;
     if (client.plan?.dmAutomation || client.plan?.communityManagement) client.enabledPanels.dms = true;
+    if (client.plan?.communityManagement) client.enabledPanels.comments = true;
     if (client.plan?.includeWebBundle) client.enabledPanels.tienda = true;
     return;
   }

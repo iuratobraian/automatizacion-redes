@@ -1,5 +1,5 @@
 import path from 'path';
-import { readAgencyDB, saveAgencyDB, DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
+import { readAgencyDB, saveAgencyDB, computeClientEnabledPanels, DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 
 function getArgValue(name) {
@@ -14,6 +14,7 @@ const CLI_PROFILE_DIR = getArgValue('profile-dir');
 const CLI_PROFILE_NAME = getArgValue('profile-name');
 const CLI_EXECUTABLE_PATH = getArgValue('executable-path');
 const CLI_SESSION_FILE = getArgValue('session-file');
+const CLI_ROUND_ID = getArgValue('round') || `crnd_${Date.now().toString(36)}`;
 const RUN_HEADLESS = process.argv.includes('--headless');
 
 function log(msg, level = 'INFO') {
@@ -31,6 +32,12 @@ async function runCommentsRound() {
     process.exit(1);
   }
 
+  const ep = computeClientEnabledPanels(client);
+  if (!ep.comments) {
+    log(`🔒 Servicio de Comentarios deshabilitado para ${client.businessName}. Abortando.`, 'WARN');
+    process.exit(0);
+  }
+
   const handle = String(client.igHandle || CLI_ACCOUNT || '').replace(/^@/, '').trim();
   if (!handle) {
     log('❌ El cliente no tiene @igHandle configurado.', 'ERROR');
@@ -42,7 +49,7 @@ async function runCommentsRound() {
   const executablePath = CLI_EXECUTABLE_PATH || client.browserExecutable || '';
   const sessionFile = CLI_SESSION_FILE || path.join(DATA_DIR, client.sessionFile || `instagram_auth_${handle}.json`);
 
-  log(`💬 Iniciando Bot de Comentarios para @${handle}...`);
+  log(`💬 Iniciando Bot de Comentarios para @${handle} (ronda ${CLI_ROUND_ID})...`);
 
   let ctx;
   try {
@@ -87,52 +94,154 @@ async function runCommentsRound() {
     const freshDb = readAgencyDB();
     const target = freshDb.clients.find(c => c.id === client.id);
     target.comments = Array.isArray(target.comments) ? target.comments : [];
+    target.commentRounds = Array.isArray(target.commentRounds) ? target.commentRounds : [];
     target.metrics = target.metrics || {};
 
     let newComments = 0;
+    let repliesFound = 0;
     let repliedCount = 0;
 
     for (const postUrl of postLinks) {
       try {
         await pg.goto(postUrl, { waitUntil: 'domcontentloaded', timeout: 30_000 });
-        await pg.waitForTimeout(2000);
+        await pg.waitForTimeout(2200);
+
+        // Expandir respuestas ocultas ("Ver respuestas") si existen
+        try {
+          const viewRepliesBtns = pg.locator('button:has-text("Ver respuestas"), button:has-text("View replies"), span:has-text("Ver respuestas")');
+          const cnt = Math.min(await viewRepliesBtns.count(), 4);
+          for (let i = 0; i < cnt; i++) {
+            await viewRepliesBtns.nth(i).click({ force: true }).catch(() => {});
+            await pg.waitForTimeout(400);
+          }
+        } catch {}
 
         const extracted = await pg.evaluate((ownHandle) => {
           const items = [];
-          const list = [...document.querySelectorAll('ul ul, div[role="button"] ~ div')];
           const seen = new Set();
-          for (const node of document.querySelectorAll('ul li')) {
+          const topListItems = [...document.querySelectorAll('ul > li, ul ul > li')];
+          for (const node of topListItems) {
+            // Saltar sub-items que ya se procesan dentro del padre
+            if (node.parentElement?.closest('li')) continue;
             const userLink = node.querySelector('a[href^="/"]');
             const uname = (userLink?.getAttribute('href') || '').replace(/\//g, '').trim();
             if (!uname || uname.toLowerCase() === ownHandle.toLowerCase()) continue;
+
             const spans = [...node.querySelectorAll('span[dir="auto"], span')];
-            const msg = spans.map(s => (s.innerText || '').trim()).find(t => t && t !== uname && t.length > 1 && !/^\d+\s*(sem|d|h|m|s|w)$/i.test(t) && !/^(Responder|Reply|Me gusta|Like)$/i.test(t));
-            if (msg) {
-              const key = `${uname}:${msg}`;
-              if (!seen.has(key)) {
-                seen.add(key);
-                items.push({ username: uname, text: msg.slice(0, 500) });
+            const msg = spans.map(s => (s.innerText || '').trim()).find(t =>
+              t && t !== uname && t.length > 1 &&
+              !/^\d+\s*(sem|d|h|m|s|w)$/i.test(t) &&
+              !/^(Responder|Reply|Me gusta|Like|Ver respuestas|View replies)/i.test(t)
+            );
+            if (!msg) continue;
+
+            const key = `${uname}:${msg}`;
+            if (seen.has(key)) continue;
+            seen.add(key);
+
+            const replies = [];
+            const nestedLis = node.querySelectorAll('ul li');
+            for (const rNode of nestedLis) {
+              const rLink = rNode.querySelector('a[href^="/"]');
+              const rUser = (rLink?.getAttribute('href') || '').replace(/\//g, '').trim();
+              if (!rUser) continue;
+              const rSpans = [...rNode.querySelectorAll('span[dir="auto"], span')];
+              const rMsg = rSpans.map(s => (s.innerText || '').trim()).find(t =>
+                t && t !== rUser && t.length > 1 &&
+                !/^\d+\s*(sem|d|h|m|s|w)$/i.test(t) &&
+                !/^(Responder|Reply|Me gusta|Like)$/i.test(t)
+              );
+              if (rMsg) {
+                replies.push({
+                  username: rUser,
+                  text: rMsg.slice(0, 500),
+                  isOwn: rUser.toLowerCase() === ownHandle.toLowerCase()
+                });
               }
             }
+
+            items.push({ username: uname, text: msg.slice(0, 500), replies });
           }
-          return items.slice(0, 15);
+          return items.slice(0, 20);
         }, handle);
 
+        const nowIso = new Date().toISOString();
         for (const cItem of extracted) {
-          const exists = target.comments.some(
+          const existing = target.comments.find(
             x => x.username?.toLowerCase() === cItem.username.toLowerCase() && x.text === cItem.text && x.postUrl === postUrl
           );
-          if (!exists) {
+          const ownReply = (cItem.replies || []).find(r => r.isOwn);
+
+          if (!existing) {
+            const hasOwnReply = Boolean(ownReply);
+            if (cItem.replies?.length) repliesFound += cItem.replies.length;
             target.comments.unshift({
               id: `cmt_${Date.now().toString(36)}_${newComments}`,
               username: cItem.username,
               text: cItem.text,
               postUrl,
-              status: 'pending',
-              timestamp: new Date().toISOString()
+              replies: cItem.replies || [],
+              reply: hasOwnReply ? ownReply.text : '',
+              status: hasOwnReply ? 'replied' : 'pending',
+              repliedAt: hasOwnReply ? nowIso : null,
+              repliedBy: hasOwnReply ? 'ig_existing' : null,
+              roundId: CLI_ROUND_ID,
+              timestamp: nowIso,
+              history: [
+                { action: 'fetched', text: cItem.text, by: 'bot', at: nowIso },
+                ...(hasOwnReply ? [{ action: 'replied', text: ownReply.text, by: 'ig_existing', at: nowIso }] : [])
+              ]
             });
             newComments++;
-            log(`💬 Nuevo comentario de @${cItem.username}: "${cItem.text.slice(0, 60)}"`);
+            log(`💬 Nuevo comentario de @${cItem.username}: "${cItem.text.slice(0, 60)}" (${cItem.replies?.length || 0} respuestas)`);
+          } else {
+            // Actualizar respuestas si aparecieron nuevas en IG
+            const prevLen = Array.isArray(existing.replies) ? existing.replies.length : 0;
+            if ((cItem.replies || []).length > prevLen) {
+              existing.replies = cItem.replies;
+              repliesFound += cItem.replies.length - prevLen;
+              if (ownReply && existing.status !== 'replied') {
+                existing.reply = ownReply.text;
+                existing.status = 'replied';
+                existing.repliedAt = nowIso;
+                existing.history = Array.isArray(existing.history) ? existing.history : [];
+                existing.history.push({ action: 'replied', text: ownReply.text, by: 'ig_existing', at: nowIso });
+              }
+            }
+          }
+        }
+
+        // Enviar respuestas en cola para este postUrl
+        const queuedForPost = target.comments.filter(
+          x => x.postUrl === postUrl && x.status === 'queued_reply' && (x.reply || x.aiSuggestedReply)
+        );
+        for (const qItem of queuedForPost) {
+          const replyText = String(qItem.reply || qItem.aiSuggestedReply || '').trim();
+          if (!replyText) continue;
+          try {
+            const commentBox = pg.locator('textarea[aria-label*="comentario" i], textarea[aria-label*="comment" i], textarea[placeholder*="comentario" i], textarea[placeholder*="comment" i]').first();
+            if (await commentBox.count() > 0 && await commentBox.isVisible()) {
+              await commentBox.click({ force: true });
+              await commentBox.fill(`@${qItem.username} ${replyText}`);
+              await pg.waitForTimeout(500);
+              const postBtn = pg.locator('button:has-text("Publicar"), button:has-text("Post"), div[role="button"]:has-text("Publicar"), div[role="button"]:has-text("Post")').first();
+              if (await postBtn.count() > 0 && await postBtn.isVisible()) {
+                await postBtn.click({ force: true });
+                await pg.waitForTimeout(2000);
+                const sentAt = new Date().toISOString();
+                qItem.status = 'replied';
+                qItem.reply = replyText;
+                qItem.repliedAt = sentAt;
+                qItem.repliedBy = 'bot';
+                qItem.history = Array.isArray(qItem.history) ? qItem.history : [];
+                qItem.history.push({ action: 'replied', text: replyText, by: 'bot', at: sentAt });
+                target.metrics.commentsReplied = (target.metrics.commentsReplied || 0) + 1;
+                repliedCount++;
+                log(`✅ Respuesta enviada a @${qItem.username} en ${postUrl}`);
+              }
+            }
+          } catch (repErr) {
+            log(`⚠️ No se pudo enviar respuesta a @${qItem.username}: ${repErr.message}`, 'WARN');
           }
         }
       } catch (err) {
@@ -140,8 +249,20 @@ async function runCommentsRound() {
       }
     }
 
+    target.commentRounds.unshift({
+      id: CLI_ROUND_ID,
+      timestamp: new Date().toISOString(),
+      postsScanned: postLinks.length,
+      newComments,
+      repliesFound,
+      repliesSent: repliedCount,
+      status: 'completed',
+      summary: `${postLinks.length} posts · ${newComments} nuevos · ${repliesFound} respuestas · ${repliedCount} enviadas`
+    });
+    target.commentRounds = target.commentRounds.slice(0, 60);
+
     saveAgencyDB(freshDb);
-    log(`✅ Bot de Comentarios finalizado: ${newComments} comentarios nuevos registrados, ${repliedCount} respondidos.`);
+    log(`✅ Bot de Comentarios finalizado: ${newComments} nuevos, ${repliesFound} respuestas traídas, ${repliedCount} enviadas.`);
   } finally {
     if (ctx) await ctx.close().catch(() => {});
   }
