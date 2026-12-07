@@ -18,6 +18,8 @@
     textEffect: 'clean',
     transition: 'fade-up',
     framing: 'ken-burns',
+    cameraMotion: 'auto',
+    sceneTransition: 'none',
     bgEffect: 'vignette',
     colorGrade: 'warm-cine',
     duration: 8,
@@ -31,7 +33,7 @@
     video: 'auto'
   };
 
-  const FLAGSHIP_FAVORITES = ['editorial', 'cristal', 'tiktok', 'split', 'cine', 'poster'];
+  const FLAGSHIP_FAVORITES = ['beauty-script', 'script-serif-clean', 'collage-moda', 'verano-pop', 'aesthetic-play', 'editorial'];
 
   const state = {
     rows: [],
@@ -231,6 +233,8 @@
     fillSelect('textEffect', P.textEffects, state.base.textEffect);
     fillSelect('transition', P.transitions, state.base.transition);
     fillSelect('framing', P.videoFramings, state.base.framing);
+    fillSelect('cameraMotion', P.cameraMotions, state.base.cameraMotion);
+    fillSelect('sceneTransition', P.sceneTransitions, state.base.sceneTransition);
     fillSelect('colorGrade', P.colorGrades, state.base.colorGrade);
     fillSelect('bgEffect', P.bgEffects, state.base.bgEffect);
   }
@@ -274,6 +278,8 @@
       textEffect: d.textEffect || 'clean',
       transition: d.transition || 'fade-up',
       framing: d.framing || 'ken-burns',
+      cameraMotion: d.cameraMotion || 'auto',
+      sceneTransition: d.sceneTransition || 'none',
       bgEffect: d.bgEffect || 'vignette',
       colorGrade: d.colorGrade || 'natural',
       position: d.position || 'center'
@@ -300,15 +306,27 @@
   function renderTemplateGrid() {
     const grid = $('templateGrid');
     const activeStyle = state.rows.length ? value(state.current, 'style') : state.base.style;
+    const cleanCount = P.templates.filter(t => t.category === 'Letras Limpias').length;
+    const canvaCount = P.templates.filter(t => t.category === 'Canva Pro').length;
+
     $('filterAllTpl').textContent = `Todas (${P.templates.length})`;
+    $('filterCleanTpl').textContent = `✒ Letras Limpias (${cleanCount})`;
+    $('filterCanvaTpl').textContent = `✨ Canva Pro (${canvaCount})`;
     $('filterFavTpl').textContent = `★ Mis favoritas (${state.favorites.length})`;
+
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
+    $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
+    $('filterCanvaTpl').classList.toggle('active', state.tplFilter === 'canva');
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
     grid.replaceChildren();
     const visibleTemplates = state.tplFilter === 'fav'
       ? P.templates.filter(t => state.favorites.includes(t.id))
-      : P.templates;
+      : state.tplFilter === 'clean'
+        ? P.templates.filter(t => t.category === 'Letras Limpias')
+        : state.tplFilter === 'canva'
+          ? P.templates.filter(t => t.category === 'Canva Pro')
+          : P.templates;
 
     if (!visibleTemplates.length) {
       const empty = document.createElement('div');
@@ -437,6 +455,8 @@
       textEffect: 'textEffect',
       transition: 'transition',
       framing: 'framing',
+      cameraMotion: 'cameraMotion',
+      sceneTransition: 'sceneTransition',
       colorGrade: 'colorGrade',
       bgEffect: 'bgEffect',
       duration: 'duration',
@@ -459,7 +479,7 @@
     if (state.onlyFavorites && state.favorites.length) {
       $('designScopeHint').textContent = `Usando solo ${state.favorites.length} favorita(s) ★`;
     } else if (state.rotate) {
-      $('designScopeHint').textContent = 'Variedad automática activa (28 diseños)';
+      $('designScopeHint').textContent = `Variedad automática activa (${P.templates.length} diseños)`;
     } else {
       $('designScopeHint').textContent = 'Plantilla global uniforme';
     }
@@ -752,7 +772,7 @@
   }
 
   function clearAutoStyleOverrides() {
-    const styleKeys = ['style', 'palette', 'font', 'bodyFont', 'textMode', 'textEffect', 'transition', 'framing', 'bgEffect', 'colorGrade', 'position'];
+    const styleKeys = ['style', 'palette', 'font', 'bodyFont', 'textMode', 'textEffect', 'transition', 'framing', 'cameraMotion', 'sceneTransition', 'bgEffect', 'colorGrade', 'position'];
     state.rows.forEach(r => {
       if (!r.cfg) return;
       for (const k of styleKeys) delete r.cfg[k];
@@ -958,7 +978,7 @@
     }
     const pool = allowedTemplatePool();
     const seed = Math.floor(Math.random() * 1000) + 1;
-    const pick = P.curatedConfigForIndex(state.current + Math.floor(Math.random() * 28), seed, pool);
+    const pick = P.curatedConfigForIndex(state.current + Math.floor(Math.random() * P.templates.length), seed, pool);
     const row = state.rows[state.current];
     const prevVideo = row.cfg?.video;
     row.cfg = { ...(row.cfg || {}), ...pick };
@@ -1183,6 +1203,8 @@
       ['textEffect', 'textEffect'],
       ['transition', 'transition'],
       ['framing', 'framing'],
+      ['cameraMotion', 'cameraMotion'],
+      ['sceneTransition', 'sceneTransition'],
       ['colorGrade', 'colorGrade'],
       ['bgEffect', 'bgEffect'],
       ['duration', 'duration'],
@@ -1231,6 +1253,16 @@
 
     $('filterAllTpl').onclick = () => {
       state.tplFilter = 'all';
+      renderTemplateGrid();
+    };
+
+    $('filterCleanTpl').onclick = () => {
+      state.tplFilter = 'clean';
+      renderTemplateGrid();
+    };
+
+    $('filterCanvaTpl').onclick = () => {
+      state.tplFilter = 'canva';
       renderTemplateGrid();
     };
 
