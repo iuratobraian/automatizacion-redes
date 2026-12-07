@@ -2,6 +2,8 @@
   "version": 2,
   "rewrites": [
     { "source": "/api/(.*)", "destination": "/api/index.js" },
+    { "source": "/fabrica-de-reels", "destination": "/fabrica-de-reels/index.html" },
+    { "source": "/fabrica-de-reels/", "destination": "/fabrica-de-reels/index.html" },
     { "source": "/agency-assets/(.*)", "destination": "/agency/$1" },
     { "source": "/agency", "destination": "/agency/index.html" },
     { "source": "/portal", "destination": "/agency/index.html" },

@@ -1063,11 +1063,12 @@
       topY = clamp(H * 0.62 - blockH * 0.4, 140, H - 115 - blockH);
     }
 
-    const revealStartY = topY + (isTwoAct ? hookBlockH * 0.78 : hookBlockH) + sepGap;
+    const effectiveHookH = isTwoAct ? hookBlockH * 0.78 : hookBlockH;
+    const revealStartY = topY + effectiveHookH + sepGap;
     const archInfo = drawLayoutArchitecture(ctx, t, preset, colors, o, row, index, {
       top: topY,
-      height: blockH,
-      sepY: topY + hookBlockH + sepGap * 0.48,
+      height: effectiveHookH + sepGap + revealBlockH,
+      sepY: topY + effectiveHookH + sepGap * 0.48,
       revealY: revealStartY,
       revealH: revealBlockH
     }, mediaBounds);
