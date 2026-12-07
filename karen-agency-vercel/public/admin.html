@@ -137,31 +137,75 @@
     @media (max-width: 960px) {
       #adminTopControls { flex: 1; min-width: 0; justify-content: flex-end; flex-wrap: nowrap !important; }
       #quickClientSelect { flex: 1; min-width: 0 !important; max-width: 100%; }
+      #adminMobileSectionBar {
+        position: static !important;
+        top: auto !important;
+        background: transparent !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+        padding: 2px 0 6px !important;
+        margin: 0 !important;
+        gap: 5px !important;
+      }
+      #adminMobileSectionBar .mobile-section-pill {
+        padding: 5px 10px !important;
+        font-size: 11.5px !important;
+        white-space: nowrap;
+      }
       #workspaceView[data-mobile-tab]:not([data-mobile-tab="all"]) #unifiedObjectivesCard { display: none !important; }
       #workspaceView[data-mobile-tab="material"] [data-admin-sec]:not([data-admin-sec="material"]),
       #workspaceView[data-mobile-tab="pending"] [data-admin-sec]:not([data-admin-sec="pending"]),
       #workspaceView[data-mobile-tab="calendar"] [data-admin-sec]:not([data-admin-sec="calendar"]),
       #workspaceView[data-mobile-tab="dms"] [data-admin-sec]:not([data-admin-sec="dms"]),
       #workspaceView[data-mobile-tab="comments"] [data-admin-sec]:not([data-admin-sec="comments"]),
+      #workspaceView[data-mobile-tab="tiendacloud"] [data-admin-sec]:not([data-admin-sec="tiendacloud"]),
       #workspaceView[data-mobile-tab="ig"] [data-admin-sec]:not([data-admin-sec="ig"]) {
         display: none !important;
       }
     }
     @media (max-width: 768px) {
-      .hero-top-grid { grid-template-columns: 1fr !important; }
-      .iphone-shell { width: 100% !important; max-width: 310px; }
+      .mobile-hide-compact { display: none !important; }
+      .hero-top-grid { grid-template-columns: 1fr !important; gap: 10px !important; }
+      #workspaceView { gap: 10px !important; }
+      #workspaceView .glass-card,
+      #workspaceView .sector-card { padding: 11px 12px !important; border-radius: 14px !important; gap: 8px !important; }
+      #workspaceView .sector-head { padding-bottom: 7px !important; gap: 6px !important; }
+      #workspaceView .sector-head h2 { font-size: 0.94rem !important; }
+      #workspaceView .btn-sm { padding: 5px 9px !important; font-size: 11.5px !important; }
+      .workspace-action-bar { justify-content: stretch !important; gap: 6px !important; flex-wrap: nowrap !important; }
+      .workspace-action-bar > #openComposerModalBtn { flex: 1; justify-content: center; }
+      .workspace-action-bar > .action-menu-wrap { flex: 1; display: flex; }
+      .workspace-action-bar > .action-menu-wrap > #actionsMenuBtn { width: 100%; justify-content: center; }
+      #unifiedObjectivesCard { padding: 9px 11px !important; }
+      #workspaceView .gallery-toolbar-glass {
+        flex-direction: row !important;
+        flex-wrap: nowrap !important;
+        align-items: center !important;
+        overflow-x: auto !important;
+        scrollbar-width: none;
+        gap: 6px !important;
+        padding: 5px 6px !important;
+      }
+      #workspaceView .gallery-toolbar-glass::-webkit-scrollbar { display: none; }
+      #workspaceView .gallery-pill-group { gap: 4px !important; flex-shrink: 0; padding-bottom: 0 !important; }
+      #workspaceView .gallery-pill-group .btn { padding: 4px 8px !important; font-size: 11px !important; }
+      .iphone-shell { width: 100% !important; max-width: 290px; }
+      #workspaceView .iphone-screen-ig { height: 450px !important; min-height: 440px !important; }
+      #workspaceView [data-admin-sec="ig"] > .glass-card { width: 100% !important; }
       #pendingPreviewDialog > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
-      .dm-inbox-row { flex-direction: column; align-items: flex-start !important; gap: 6px; }
+      .dm-inbox-row { flex-direction: row !important; align-items: center !important; gap: 7px !important; padding: 7px 9px !important; }
+      .dm-inbox-row > div[style*="min-width:120px"],
+      .dm-inbox-row > div[style*="min-width:125px"] { min-width: 92px !important; max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
+      .cal-legend { font-size: 10px !important; gap: 8px !important; }
       .overview-hero { padding: 16px; border-radius: 18px; }
       .wallet-banner.wallet-luxury { padding: 16px; border-radius: 18px; }
       .material-card-mobile { min-height: 0 !important; }
-      #reusableCarouselBox { min-height: 180px !important; max-height: 420px !important; }
+      #reusableCarouselBox { min-height: 160px !important; max-height: 440px !important; }
       .composer-split[data-mobile-mode="edit"] .composer-preview-col { display: none !important; }
       .composer-split[data-mobile-mode="preview"] .composer-form-col { display: none !important; }
       .pending-prev-grid[data-mobile-mode="preview"] .pending-form-col { display: none !important; }
       .pending-prev-grid[data-mobile-mode="edit"] .pending-phone-col { display: none !important; }
-      #floatingBridgeWrap { left: 12px !important; bottom: 12px !important; }
-      #floatingBridgeBtn { padding: 6px 10px !important; font-size: 11px !important; max-width: calc(100vw - 90px); }
+      #floatingBridgeWrap { display: none !important; }
     }
     dialog { margin: auto; max-height: 90dvh; overflow-y: auto; }
     dialog:modal { overscroll-behavior: contain; }
@@ -469,21 +513,21 @@
     <section id="workspaceView" class="hidden" data-mobile-tab="all" style="display:flex; flex-direction:column; gap:14px;">
       <!-- BARRA PRÁCTICA MÓVIL DE SECCIONES DEL CLIENTE -->
       <nav id="adminMobileSectionBar" class="mobile-section-bar" aria-label="Secciones de la cuenta">
-        <button type="button" class="mobile-section-pill" onclick="showOverviewView()" style="border-color:rgba(245,185,66,.35); color:var(--gold-light);">← Paneo</button>
-        <button type="button" class="mobile-section-pill active" data-amtab-sec="all" onclick="setAdminMobileTab('all')">✨ Todo</button>
+        <button type="button" class="mobile-section-pill" onclick="showOverviewView()" style="border-color:rgba(245,185,66,.35); color:var(--gold-light);" title="Volver a Paneo">←</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="material" onclick="setAdminMobileTab('material')">♻️ Material</button>
-        <button type="button" class="mobile-section-pill" data-amtab-sec="pending" onclick="setAdminMobileTab('pending')">📦 Pendientes</button>
-        <button type="button" class="mobile-section-pill" data-amtab-sec="calendar" onclick="setAdminMobileTab('calendar')">📅 Calendario</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="pending" onclick="setAdminMobileTab('pending')">📦 Pend.</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="calendar" onclick="setAdminMobileTab('calendar')">📅 Cal.</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="dms" onclick="setAdminMobileTab('dms')">💬 DMs</button>
-        <button type="button" class="mobile-section-pill" data-amtab-sec="comments" onclick="setAdminMobileTab('comments')">💭 Comentarios</button>
-        <button type="button" class="mobile-section-pill" data-amtab-sec="tiendacloud" onclick="setAdminMobileTab('tiendacloud')">🛒 TiendaCloud</button>
-        <button type="button" class="mobile-section-pill" data-amtab-sec="ig" onclick="setAdminMobileTab('ig')">📱 Vista IG</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="comments" onclick="setAdminMobileTab('comments')">💭 Com.</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="tiendacloud" onclick="setAdminMobileTab('tiendacloud')">🛒 Tienda</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="ig" onclick="setAdminMobileTab('ig')">📱 IG</button>
+        <button type="button" class="mobile-section-pill active" data-amtab-sec="all" onclick="setAdminMobileTab('all')">✨ Todo</button>
       </nav>
 
       <!-- HERO SUPERIOR: IZQUIERDA (BOTONES CREAR & ACCIONES + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid" style="align-items:stretch;">
         <div style="display:flex; flex-direction:column; gap:14px; min-width:0; height:100%;">
-          <div style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; overflow:visible; position:relative; z-index:40;">
+          <div class="workspace-action-bar" style="display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:8px; overflow:visible; position:relative; z-index:40;">
             <button type="button" id="openComposerModalBtn" class="btn btn-primary btn-sm">✍️ Crear</button>
             <div class="action-menu-wrap">
               <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones ▾</button>
@@ -525,13 +569,13 @@
           <article class="glass-card" id="unifiedObjectivesCard" onclick="document.getElementById('objectivesDetailDialog').showModal()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver el detalle de todos los objetivos y solicitudes">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
               <div style="display:flex; align-items:center; gap:8px;">
-                <strong style="font-size:13px;">🎯 Progreso General de Objetivos &amp; Seguidores</strong>
+                <strong style="font-size:13px;">🎯 Objetivos<span class="mobile-hide-compact"> &amp; Seguidores</span></strong>
                 <span id="unifiedObjectivesPctBadge" class="badge badge-success" style="font-size:10.5px;">0%</span>
               </div>
               <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
                 <span>👥 <strong id="kFollowers" class="tabular" style="color:#fff;">0</strong></span>
                 <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
-                <span>Ver detalle ▾</span>
+                <span class="mobile-hide-compact">Ver detalle ▾</span>
               </div>
             </div>
             <div class="growth-bar-track" style="height:9px;">
@@ -542,17 +586,17 @@
 
           <!-- 2. MATERIAL DEL CLIENTE (IGUAL QUE TU GALERÍA & MATERIAL DEL CLIENTE) -->
           <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:18px 20px; flex:1; display:flex; flex-direction:column; min-height:460px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:14px;">♻️ Material del Cliente</strong>
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                <strong style="font-size:14px;">♻️ Material<span class="mobile-hide-compact"> del Cliente</span></strong>
                 <span id="adminGalleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
-                <span id="selectedUploadsCount" class="badge badge-outline" style="font-size:10.5px;">0 selecc.</span>
+                <span id="selectedUploadsCount" class="badge badge-outline mobile-hide-compact" style="font-size:10.5px;">0 selecc.</span>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm">📤 Subir</button>
-                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 Producir Reels</button>
-                <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm hidden" disabled>👁️ Analizar &amp; Copy</button>
+                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 <span class="mobile-hide-compact">Producir </span>Reels</button>
+                <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm hidden" disabled>👁️ Analizar<span class="mobile-hide-compact"> &amp; Copy</span></button>
                 <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm hidden" disabled>📥 Composer</button>
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
               </div>
@@ -639,7 +683,7 @@
             <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
             <span id="dmInboxCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
           </div>
-          <span style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
+          <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
         </summary>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
           <select id="dmFilterSelect" style="font-size:12px; padding:5px 10px; width:auto; flex:1 1 130px;">
@@ -657,10 +701,10 @@
       <!-- 4. PUBLICACIONES PENDIENTES & PROGRAMACIÓN AUTOMÁTICA -->
       <article class="sector-card" data-admin-sec="pending">
         <div class="sector-head">
-          <h2>📦 Publicaciones Pendientes &amp; Programación</h2>
+          <h2>📦 Pendientes<span class="mobile-hide-compact"> &amp; Programación</span></h2>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
-            <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm">📅 Calendario</button>
+            <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm mobile-hide-compact">📅 Calendario</button>
             <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta</button>
           </div>
         </div>
@@ -675,12 +719,12 @@
       <article id="adminInlineCalendarSection" class="sector-card" data-admin-sec="calendar">
         <div class="sector-head">
           <div>
-            <h2 style="margin:0;">📅 Calendario Mensual de Publicaciones</h2>
-            <span style="font-size:11.5px; color:var(--text-muted);">Tocá un día o publicación para previsualizar y reprogramar (sincronizado con el cliente).</span>
+            <h2 style="margin:0;">📅 Calendario<span class="mobile-hide-compact"> Mensual de Publicaciones</span></h2>
+            <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Tocá un día o publicación para previsualizar y reprogramar (sincronizado con el cliente).</span>
           </div>
           <div class="cal-nav-group">
             <button type="button" id="prevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
-            <strong id="calMonthLabel" style="font-size:12.5px; min-width:136px; text-align:center; letter-spacing:.04em;"></strong>
+            <strong id="calMonthLabel" style="font-size:12.5px; min-width:120px; text-align:center; letter-spacing:.04em;"></strong>
             <button type="button" id="nextCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes siguiente">›</button>
           </div>
         </div>
@@ -688,7 +732,7 @@
           <span><i class="cal-legend-dot" style="background:#f5b942;"></i>Programada</span>
           <span><i class="cal-legend-dot" style="background:#ec4899;"></i>Pendiente</span>
           <span><i class="cal-legend-dot" style="background:#34d399;"></i>Publicada</span>
-          <span><i class="cal-legend-dot" style="background:#fb923c;"></i>Editada por cliente</span>
+          <span><i class="cal-legend-dot" style="background:#fb923c;"></i>Editada</span>
         </div>
         <div id="adminCalendarAuditBanner" class="cal-audit-alert hidden" style="margin-bottom:10px;"></div>
         <div id="calendarGrid" class="cal-grid"></div>
@@ -708,15 +752,15 @@
       <details id="commentsInboxDetails" class="sector-card" data-admin-sec="comments" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
           <div style="display:flex; align-items:center; gap:8px;">
-            <strong style="font-size:13.5px;">💭 Comentarios &amp; Bot de Respuestas</strong>
+            <strong style="font-size:13.5px;">💭 Comentarios<span class="mobile-hide-compact"> &amp; Bot de Respuestas</span></strong>
             <span id="commentsCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
             <span id="commentsServiceBadge" class="badge badge-pending" style="font-size:10px;">🔒 Desactivado</span>
           </div>
-          <span style="font-size:11.5px; color:var(--text-muted);">Abrir / Gestionar ▾</span>
+          <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Gestionar ▾</span>
         </summary>
         <div id="commentsLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
           <span>🔒 El servicio de <b>Comentarios &amp; Bot</b> no está habilitado para este cliente.</span>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('openSettingsBtn')?.click()">⚙️ Habilitar en Módulos</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('openSettingsBtn')?.click()">⚙️ Habilitar</button>
         </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
           <select id="commentsFilterSelect" style="font-size:12px; padding:5px 10px; width:auto; flex:1 1 130px;">
@@ -726,21 +770,21 @@
             <option value="replied">✅ Respondidos</option>
             <option value="ignored">🚫 Ignorados</option>
           </select>
-          <button type="button" id="runCommentsRoundBtn" class="btn btn-outline btn-sm">🔄 Traer Comentarios / Ronda</button>
+          <button type="button" id="runCommentsRoundBtn" class="btn btn-outline btn-sm">🔄 <span class="mobile-hide-compact">Traer Comentarios / </span>Ronda</button>
         </div>
         <div id="commentsInboxList" class="scroll-box" style="max-height:360px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
         <details style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.02); border:1px solid var(--border-subtle);">
-          <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📜 Registro de Rondas y Actividad (<span id="commentsRoundsCount">0</span>)</summary>
+          <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📜 Registro de Rondas (<span id="commentsRoundsCount">0</span>)</summary>
           <div id="commentsRoundsLogBox" class="scroll-box" style="max-height:160px; margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
         </details>
       </details>
 
       <!-- 6. GESTIÓN OPERATIVA DE TIENDA ONLINE (TIENDACLOUD) -->
       <article id="adminTiendaCloudSection" class="glass-card" data-admin-sec="tiendacloud" style="padding:18px 20px; border-color:rgba(59,130,246,.32);">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#60a5fa; font-weight:700;">E-Commerce Conectado · TiendaCloud</span>
-            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.3rem;">🛒 Gestión de Tienda Online, Productos &amp; Stock</h2>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#60a5fa; font-weight:700;">E-Commerce Conectado · TiendaCloud</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🛒 Tienda<span class="mobile-hide-compact"> Online, Productos &amp; Stock</span></h2>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
             <span id="tcBridgeStatusBadge" class="badge badge-pending">Sin tienda vinculada</span>
@@ -1965,7 +2009,11 @@
       document.querySelectorAll('#adminMobileSectionBar [data-amtab-sec]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.amtabSec === (tab || 'all'));
       });
-      if (tab === 'dms' && $('dmInboxDetails')) $('dmInboxDetails').open = true;
+      if (tab === 'dms') {
+        if ($('dmInboxDetails')) $('dmInboxDetails').open = true;
+        if ($('dmQueueDetails')) $('dmQueueDetails').open = true;
+      }
+      if (tab === 'comments' && $('commentsInboxDetails')) $('commentsInboxDetails').open = true;
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -1990,7 +2038,7 @@
       $('overviewView').classList.add('hidden');
       $('workspaceView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.remove('hidden');
-      setAdminMobileTab('all');
+      setAdminMobileTab(window.innerWidth <= 960 ? 'material' : 'all');
       renderQuickClientSelect();
       renderClientWorkspace();
       window.scrollTo({ top: 0 });
@@ -2564,22 +2612,45 @@
       if (!c) return;
       const incoming = (c.dms || []).filter(d => d.direction === 'received');
       const queuedDms = incoming.filter(d => d.status === 'queued_reply');
+      const queuedGroupedMap = new Map();
+      for (const d of queuedDms) {
+        const uKey = String(d.username || 'usuario').toLowerCase().replace(/^@+/, '');
+        const existing = queuedGroupedMap.get(uKey);
+        if (!existing) {
+          queuedGroupedMap.set(uKey, { latest: d, ids: [d.id], messages: d.message ? [d.message] : [], count: 1 });
+        } else {
+          existing.ids.push(d.id);
+          existing.count++;
+          if (d.message && !existing.messages.includes(d.message)) existing.messages.push(d.message);
+          const prevTs = Date.parse(existing.latest.timestamp || existing.latest.receivedAt || 0) || 0;
+          const curTs = Date.parse(d.timestamp || d.receivedAt || 0) || 0;
+          if (curTs >= prevTs) existing.latest = d;
+        }
+      }
+      const queuedByUserList = [...queuedGroupedMap.values()];
 
-      if ($('dmQueueCountBadge')) $('dmQueueCountBadge').textContent = `${queuedDms.length} en cola`;
+      if ($('dmQueueCountBadge')) $('dmQueueCountBadge').textContent = `${queuedByUserList.length} en cola`;
       if ($('dmQueueList')) {
-        $('dmQueueList').innerHTML = queuedDms.length ? queuedDms.map(d => `
+        $('dmQueueList').innerHTML = queuedByUserList.length ? queuedByUserList.map(entry => {
+          const d = entry.latest;
+          const combinedMsg = entry.messages.length > 1 ? entry.messages.slice(-3).join(' · ') : (d.message || '');
+          const idsAttr = escapeHtml(entry.ids.join(','));
+          return `
           <div class="dm-inbox-row" onclick="openDmThreadPopup('${escapeHtml(d.id)}')" style="padding:8px 10px;">
-            <strong style="font-size:12.5px; min-width:120px;">@${escapeHtml(d.username)}</strong>
+            <div style="min-width:120px;">
+              <strong style="font-size:12.5px;">@${escapeHtml(d.username)}</strong>
+              ${entry.count > 1 ? `<span style="font-size:10px; color:var(--text-muted); margin-left:4px;">(${entry.count} msgs)</span>` : ''}
+            </div>
             <div style="flex:1; min-width:0; font-size:12px;">
-              <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${escapeHtml(d.message)}</div>
+              <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${escapeHtml(combinedMsg)}</div>
               <div style="color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${escapeHtml(d.aiSuggestedReply || '')}</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${escapeHtml(d.id)}')" title="Editar respuesta">✏️</button>
-              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${escapeHtml(d.id)}')" title="Eliminar mensaje de la cola">🗑️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${idsAttr}')" title="Eliminar de la cola">🗑️</button>
             </div>
-          </div>
-        `).join('') : '<div style="color:var(--text-muted); font-size:12px;">No hay respuestas pendientes en cola.</div>';
+          </div>`;
+        }).join('') : '<div style="color:var(--text-muted); font-size:12px;">No hay respuestas pendientes en cola.</div>';
       }
 
       let list = incoming.filter(d => d.status !== 'queued_reply');
@@ -4717,17 +4788,19 @@
       loadOverview();
     };
 
-    window.deleteQueuedDm = async (dmId) => {
+    window.deleteQueuedDm = async (dmIdOrList) => {
       const c = currentClient();
-      if (!c || !dmId) return;
-      if (!confirm('¿Eliminar este mensaje de la cola de envío?')) return;
+      const ids = String(dmIdOrList || '').split(',').map(s => s.trim()).filter(Boolean);
+      if (!c || !ids.length) return;
+      if (!confirm(ids.length > 1 ? `¿Eliminar los ${ids.length} mensajes agrupados de este usuario de la cola de envío?` : '¿Eliminar este mensaje de la cola de envío?')) return;
+      const idSet = new Set(ids);
       const prevDms = Array.isArray(c.dms) ? [...c.dms] : [];
-      c.dms = prevDms.filter(d => d.id !== dmId);
+      c.dms = prevDms.filter(d => !idSet.has(d.id));
       renderDmInbox(c);
       try {
-        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${dmId}`, { method: 'DELETE' });
-        if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
-        showToast('🗑️ Mensaje eliminado de la cola');
+        const results = await Promise.all(ids.map(id => apiAdmin(`/api/agency/admin/clients/${c.id}/dms/${id}`, { method: 'DELETE' })));
+        if (results.some(r => !r.success)) throw new Error(results.find(r => !r.success)?.error || 'No se pudo eliminar');
+        showToast('🗑️ Eliminado de la cola');
         await loadOverview(true);
       } catch (err) {
         c.dms = prevDms;

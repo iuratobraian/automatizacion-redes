@@ -2167,6 +2167,14 @@ app.post('/api/agency/client/dms/:dmId/queue-reply', async (req, res) => {
   if (!replyText) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de encolar.' });
 
   const now = new Date().toISOString();
+  const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+  if (uKey) {
+    for (const other of client.dms || []) {
+      if (other.id !== dm.id && other.direction === 'received' && other.status === 'queued_reply') {
+        if (String(other.username || '').toLowerCase().replace(/^@+/, '') === uKey) other.status = 'ai_drafted';
+      }
+    }
+  }
   dm.aiSuggestedReply = replyText;
   dm.status = 'queued_reply';
   dm.priorityFollowUp = true;
@@ -2547,12 +2555,34 @@ app.put('/api/agency/admin/clients/:id/dms/:dmId', async (req, res) => {
     dm.repliedAt = new Date().toISOString();
   }
   if (req.body.status) dm.status = req.body.status;
-  if ((req.body.status === 'replied' || req.body.status === 'auto_replied') && dm.replyText) {
-    const unameLower = String(dm.username || '').toLowerCase().replace(/^@/, '');
-    const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@/, '') === unameLower && d.message === dm.replyText);
-    if (!alreadySent) {
-      client.dms.unshift({ id: generateId('dm'), direction: 'sent', username: dm.username, message: dm.replyText, timestamp: new Date().toISOString(), status: 'sent' });
-      client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+  const unameLower = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+  if (req.body.status === 'queued_reply' && unameLower) {
+    for (const other of client.dms || []) {
+      if (other.id !== dm.id && other.direction === 'received' && other.status === 'queued_reply') {
+        if (String(other.username || '').toLowerCase().replace(/^@+/, '') === unameLower) {
+          other.status = 'ai_drafted';
+        }
+      }
+    }
+  }
+  if (req.body.status === 'replied' || req.body.status === 'auto_replied') {
+    if (unameLower) {
+      for (const other of client.dms || []) {
+        if (other.id !== dm.id && other.direction === 'received' && (other.status === 'queued_reply' || other.status === 'unread' || other.status === 'ai_drafted')) {
+          if (String(other.username || '').toLowerCase().replace(/^@+/, '') === unameLower) {
+            other.status = req.body.status;
+            if (dm.replyText) other.replyText = other.replyText || dm.replyText;
+            other.repliedAt = other.repliedAt || dm.repliedAt || new Date().toISOString();
+          }
+        }
+      }
+    }
+    if (dm.replyText) {
+      const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@+/, '') === unameLower && d.message === dm.replyText);
+      if (!alreadySent) {
+        client.dms.unshift({ id: generateId('dm'), direction: 'sent', username: dm.username, message: dm.replyText, timestamp: new Date().toISOString(), status: 'sent' });
+        client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+      }
     }
   }
   if (req.body.saleGenerated !== undefined) {

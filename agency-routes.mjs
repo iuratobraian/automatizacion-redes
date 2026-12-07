@@ -2271,6 +2271,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!replyText) return res.status(400).json({ success: false, error: 'Escribí una respuesta antes de encolar.' });
 
     const now = new Date().toISOString();
+    const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+    if (uKey) {
+      for (const other of client.dms || []) {
+        if (other.id !== dm.id && other.direction === 'received' && other.status === 'queued_reply') {
+          const otherUser = String(other.username || '').toLowerCase().replace(/^@+/, '');
+          if (otherUser === uKey) other.status = 'ai_drafted';
+        }
+      }
+    }
     dm.aiSuggestedReply = replyText;
     dm.status = 'queued_reply';
     dm.priorityFollowUp = true;
@@ -2417,38 +2426,65 @@ export function mountAgencyRoutes(app, orchestrator) {
         .filter(Boolean)
     );
 
-    // 1. Marcar respuestas en cola (queued_reply) para que dm-monitor.mjs las envíe en IG real (respetando exclusiones)
+    // 1. Marcar respuestas en cola (queued_reply) consolidando 1 por usuario para que dm-monitor.mjs no envíe múltiples mensajes al mismo usuario
+    const queuedUsers = new Map();
     for (const dm of client.dms || []) {
-      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
       if (excludedSet.has(uKey)) continue;
       if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply) {
-        dm.roundId = roundId;
-        queuedCount++;
+        const prev = queuedUsers.get(uKey);
+        if (!prev) {
+          queuedUsers.set(uKey, dm);
+          dm.roundId = roundId;
+          queuedCount++;
+        } else {
+          const prevTs = Date.parse(prev.timestamp || prev.receivedAt || 0) || 0;
+          const curTs = Date.parse(dm.timestamp || dm.receivedAt || 0) || 0;
+          if (curTs >= prevTs) {
+            prev.status = 'ai_drafted';
+            dm.roundId = roundId;
+            queuedUsers.set(uKey, dm);
+          } else {
+            dm.status = 'ai_drafted';
+          }
+        }
       }
     }
 
-    // 2. Generar respuesta IA automática variada (anti-spam) para DMs entrantes sin borrador
+    // 2. Generar respuesta IA automática variada (anti-spam) agrupada por usuario para DMs entrantes sin borrador
     const recentReplies = (client.dms || [])
       .filter(d => d.direction === 'sent' || d.status === 'auto_replied' || d.status === 'replied' || d.aiSuggestedReply)
       .map(d => d.aiSuggestedReply || d.message)
       .filter(Boolean)
       .slice(-15);
 
+    const pendingByUser = new Map();
     for (const dm of client.dms || []) {
-      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
-      if (excludedSet.has(uKey)) continue;
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+      if (!uKey || excludedSet.has(uKey) || queuedUsers.has(uKey)) continue;
       if (dm.direction === 'received' && (dm.status === 'unread' || !dm.aiSuggestedReply) && dm.status !== 'replied' && dm.status !== 'auto_replied' && dm.status !== 'queued_reply' && dm.status !== 'filtered_manual') {
-        const reply = await generateUniqueAiDmReply({
-          client,
-          incomingText: dm.message,
-          senderUsername: dm.username,
-          recentReplies
-        });
-        dm.aiSuggestedReply = reply;
-        recentReplies.push(reply);
-        dm.status = reply ? 'queued_reply' : 'ai_drafted';
-        draftedCount++;
+        if (!pendingByUser.has(uKey)) pendingByUser.set(uKey, []);
+        pendingByUser.get(uKey).push(dm);
       }
+    }
+
+    for (const [uKey, userDms] of pendingByUser.entries()) {
+      userDms.sort((a, b) => (Date.parse(a.timestamp || a.receivedAt || 0) || 0) - (Date.parse(b.timestamp || b.receivedAt || 0) || 0));
+      const latestDm = userDms[userDms.length - 1];
+      const combinedText = userDms.map(d => d.message).filter(Boolean).join(' | ').slice(0, 900);
+      const reply = await generateUniqueAiDmReply({
+        client,
+        incomingText: combinedText || latestDm.message,
+        senderUsername: latestDm.username,
+        recentReplies
+      });
+      if (reply) recentReplies.push(reply);
+      for (const d of userDms) {
+        d.aiSuggestedReply = reply;
+        d.status = d === latestDm ? (reply ? 'queued_reply' : 'ai_drafted') : 'ai_drafted';
+      }
+      if (reply) queuedUsers.set(uKey, latestDm);
+      draftedCount++;
     }
 
     // 3. Lanzar script local dm-monitor.mjs para revisar bandeja real en IG y enviar respuestas en cola
@@ -2523,19 +2559,42 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
     if (req.body.status) dm.status = req.body.status;
 
-    if ((req.body.status === 'replied' || req.body.status === 'auto_replied') && dm.replyText) {
-      const unameLower = String(dm.username || '').toLowerCase().replace(/^@/, '');
-      const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@/, '') === unameLower && d.message === dm.replyText);
-      if (!alreadySent) {
-        client.dms.unshift({
-          id: `dm_${Date.now().toString(36)}_sent`,
-          direction: 'sent',
-          username: dm.username,
-          message: dm.replyText,
-          timestamp: new Date().toISOString(),
-          status: 'sent'
-        });
-        client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+    const unameLower = String(dm.username || '').toLowerCase().replace(/^@+/, '');
+    if (req.body.status === 'queued_reply' && unameLower) {
+      for (const other of client.dms || []) {
+        if (other.id !== dm.id && other.direction === 'received' && other.status === 'queued_reply') {
+          if (String(other.username || '').toLowerCase().replace(/^@+/, '') === unameLower) {
+            other.status = 'ai_drafted';
+          }
+        }
+      }
+    }
+
+    if (req.body.status === 'replied' || req.body.status === 'auto_replied') {
+      if (unameLower) {
+        for (const other of client.dms || []) {
+          if (other.id !== dm.id && other.direction === 'received' && (other.status === 'queued_reply' || other.status === 'unread' || other.status === 'ai_drafted')) {
+            if (String(other.username || '').toLowerCase().replace(/^@+/, '') === unameLower) {
+              other.status = req.body.status;
+              if (dm.replyText) other.replyText = other.replyText || dm.replyText;
+              other.repliedAt = other.repliedAt || dm.repliedAt || new Date().toISOString();
+            }
+          }
+        }
+      }
+      if (dm.replyText) {
+        const alreadySent = (client.dms || []).some(d => d.direction === 'sent' && String(d.username || '').toLowerCase().replace(/^@+/, '') === unameLower && d.message === dm.replyText);
+        if (!alreadySent) {
+          client.dms.unshift({
+            id: `dm_${Date.now().toString(36)}_sent`,
+            direction: 'sent',
+            username: dm.username,
+            message: dm.replyText,
+            timestamp: new Date().toISOString(),
+            status: 'sent'
+          });
+          client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
+        }
       }
     }
 

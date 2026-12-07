@@ -727,9 +727,16 @@ async function runAgencyDmRound() {
     let sentReplies = 0;
     const queuedByUser = new Map();
     for (const dm of target.dms) {
-      const uKey = String(dm.username || '').toLowerCase().replace(/^@/, '');
+      const uKey = String(dm.username || '').toLowerCase().replace(/^@+/, '');
       if (dm.direction === 'received' && dm.status === 'queued_reply' && dm.aiSuggestedReply && !excludedSet.has(uKey)) {
-        queuedByUser.set(uKey, dm);
+        const prev = queuedByUser.get(uKey);
+        if (!prev) {
+          queuedByUser.set(uKey, dm);
+        } else {
+          const prevTs = Date.parse(prev.timestamp || prev.receivedAt || 0) || 0;
+          const curTs = Date.parse(dm.timestamp || dm.receivedAt || 0) || 0;
+          if (curTs >= prevTs) queuedByUser.set(uKey, dm);
+        }
       }
     }
 
@@ -848,6 +855,7 @@ async function runAgencyDmRound() {
         const nowIso = new Date().toISOString();
         const hadPriorSent = target.dms.some(d => d.direction === 'sent' && (d.threadId === currentThreadId || d.username?.toLowerCase().replace(/^@/, '') === unameLower));
         const recentReplies = target.dms.filter(d => d.direction === 'sent' || d.replyText).slice(0, 8).map(d => d.replyText || d.message);
+        const newInboundEntries = [];
 
         for (let idx = 0; idx < threadMsgs.length; idx++) {
           const m = threadMsgs[idx];
@@ -859,25 +867,25 @@ async function runAgencyDmRound() {
           );
           if (!already) {
             if (dir === 'received') {
-              const draft = isExcluded ? '' : await generateUniqueAiDmReply({ client: target, incomingText: m.text, senderUsername: resolvedUser, recentReplies });
-              if (draft) recentReplies.unshift(draft);
               const isPriority = !isExcluded && (hadPriorSent || chat.isUnread);
-              target.dms.unshift({
+              const dmObj = {
                 id: `dm_${Date.now().toString(36)}_${newInbound}_${idx}`,
                 direction: 'received',
                 username: resolvedUser,
                 displayName: headerInfo.displayName || chat.username,
                 threadId: currentThreadId,
                 message: m.text,
-                aiSuggestedReply: draft,
+                aiSuggestedReply: '',
                 timestamp: nowIso,
-                status: isExcluded ? 'filtered_manual' : (draft ? 'queued_reply' : 'ai_drafted'),
+                status: isExcluded ? 'filtered_manual' : 'unread',
                 priorityFollowUp: isPriority,
                 excluded: isExcluded,
                 roundId: CLI_ROUND_ID
-              });
+              };
+              target.dms.unshift(dmObj);
               target.metrics.dmsReceived = (target.metrics.dmsReceived || 0) + 1;
               newInbound++;
+              newInboundEntries.push(dmObj);
               if (!isExcluded) {
                 addAdminNotification(freshDb, {
                   clientId: target.id,
@@ -900,6 +908,29 @@ async function runAgencyDmRound() {
                 roundId: CLI_ROUND_ID
               });
             }
+          }
+        }
+
+        const lastMsgInThread = threadMsgs[threadMsgs.length - 1];
+        if (newInboundEntries.length > 0 && !isExcluded && lastMsgInThread?.isThem) {
+          const combinedIncoming = newInboundEntries.map(e => e.message).join(' | ').slice(0, 900);
+          const draft = await generateUniqueAiDmReply({
+            client: target,
+            incomingText: combinedIncoming,
+            senderUsername: resolvedUser,
+            recentReplies
+          });
+          if (draft) recentReplies.unshift(draft);
+          for (const existingDm of target.dms) {
+            const dUser = String(existingDm.username || '').toLowerCase().replace(/^@+/, '');
+            if (existingDm.direction === 'received' && existingDm.status === 'queued_reply' && (dUser === unameLower || (currentThreadId && existingDm.threadId === currentThreadId))) {
+              existingDm.status = 'ai_drafted';
+            }
+          }
+          const latestInbound = newInboundEntries[newInboundEntries.length - 1];
+          for (const entry of newInboundEntries) {
+            entry.aiSuggestedReply = draft;
+            entry.status = entry === latestInbound ? (draft ? 'queued_reply' : 'ai_drafted') : 'ai_drafted';
           }
         }
 
@@ -971,10 +1002,17 @@ async function runAgencyDmRound() {
           if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
           else await pg.keyboard.press('Enter');
           await pg.waitForTimeout(900);
-          queued.status = 'replied';
-          queued.replyText = queued.aiSuggestedReply;
-          queued.repliedAt = new Date().toISOString();
-          queued.roundId = CLI_ROUND_ID;
+          const sentAtIso = new Date().toISOString();
+          for (const d of target.dms) {
+            const dUser = String(d.username || '').toLowerCase().replace(/^@+/, '');
+            const sameUser = (uKey && dUser === uKey) || (queued.threadId && d.threadId === queued.threadId);
+            if (d.direction === 'received' && sameUser && (d.status === 'queued_reply' || d.status === 'unread' || d.status === 'ai_drafted')) {
+              d.status = 'replied';
+              d.replyText = d.replyText || queued.aiSuggestedReply;
+              d.repliedAt = d.repliedAt || sentAtIso;
+              d.roundId = CLI_ROUND_ID;
+            }
+          }
           target.dms.unshift({
             id: `dm_${Date.now().toString(36)}_s_${sentReplies}`,
             direction: 'sent',

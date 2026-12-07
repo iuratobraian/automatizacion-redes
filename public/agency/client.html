@@ -2876,7 +2876,16 @@
     function renderClientDms() {
       const dms = Array.isArray(clientData?.dms) ? clientData.dms : [];
       const unreadOrPriority = dms.filter(d => d.direction === 'received' && (d.status === 'unread' || d.status === 'ai_drafted' || d.priorityFollowUp) && d.status !== 'replied' && d.status !== 'auto_replied' && d.status !== 'queued_reply' && d.status !== 'paused');
-      const queued = dms.filter(d => d.status === 'queued_reply');
+      const queuedRaw = dms.filter(d => d.status === 'queued_reply');
+      const queuedByUser = new Map();
+      for (const d of queuedRaw) {
+        const uKey = String(d.username || 'usuario').toLowerCase().replace(/^@+/, '');
+        const prev = queuedByUser.get(uKey);
+        if (!prev || (Date.parse(d.timestamp || d.receivedAt || 0) || 0) >= (Date.parse(prev.timestamp || prev.receivedAt || 0) || 0)) {
+          queuedByUser.set(uKey, d);
+        }
+      }
+      const queued = [...queuedByUser.values()];
       const paused = dms.filter(d => d.status === 'paused');
       const answered = dms.filter(d => d.status === 'replied' || d.status === 'auto_replied' || d.direction === 'sent');
 
