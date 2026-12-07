@@ -1794,6 +1794,42 @@ app.post('/api/agency/client/dms/:dmId/queue-reply', async (req, res) => {
   res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
 });
 
+app.post('/api/agency/client/dms/:dmId/pause', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+  if (!dm) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+
+  dm.status = 'paused';
+  dm.priorityFollowUp = false;
+  dm.pausedByClientAt = new Date().toISOString();
+  const handle = String(dm.username || '').trim().replace(/^@+/, '').toLowerCase();
+  if (handle) {
+    client.dmExcludedUsers = Array.isArray(client.dmExcludedUsers) ? client.dmExcludedUsers : [];
+    if (!client.dmExcludedUsers.includes(handle)) {
+      client.dmExcludedUsers.push(handle);
+    }
+  }
+  await saveDB(db);
+  res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
+});
+
+app.delete('/api/agency/client/dms/:dmId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const before = (client.dms || []).length;
+  client.dms = (client.dms || []).filter(d => d.id !== req.params.dmId);
+  if (client.dms.length === before) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
 app.delete('/api/agency/admin/clients/:id/dms/:dmId', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
@@ -2261,40 +2297,93 @@ app.get('/api/agency/admin/clients/:id/reels-factory/videos', async (req, res) =
   });
 });
 
+app.get('/api/agency/cloudinary-config', (req, res) => {
+  res.json({
+    success: true,
+    cloudName: CLOUDINARY_CLOUD_NAME,
+    uploadPreset: CLOUDINARY_UPLOAD_PRESET
+  });
+});
+
+function computeNextReelScheduleIso(client, publishNow = false) {
+  if (publishNow) return new Date().toISOString();
+  const existingFuture = (client.posts || [])
+    .filter(p => p.type === 'reel' && p.scheduledAt && (p.status === 'scheduled' || p.status === 'pending_publish'))
+    .map(p => new Date(p.scheduledAt).getTime())
+    .filter(ts => Number.isFinite(ts) && ts > Date.now());
+  if (!existingFuture.length) {
+    return new Date(Date.now() + 15 * 60_000).toISOString();
+  }
+  const maxTs = Math.max(...existingFuture);
+  return new Date(maxTs + 24 * 60 * 60_000).toISOString();
+}
+
 app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
   try {
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
-    if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    let jsonPayload = null;
+    if (contentType.includes('application/json')) {
+      if (Buffer.isBuffer(req.body)) {
+        jsonPayload = JSON.parse(req.body.toString('utf8') || '{}');
+      } else if (req.body && typeof req.body === 'object') {
+        jsonPayload = req.body;
+      }
+    }
 
-    const rawName = decodeURIComponent(String(req.headers['x-filename'] || `reel_${Date.now()}.webm`)).replace(/[^a-zA-Z0-9._-]/g, '_');
-    const hook = decodeURIComponent(String(req.headers['x-hook'] || '')).trim().slice(0, 140);
-    const reveal = decodeURIComponent(String(req.headers['x-reveal'] || '')).trim().slice(0, 260);
-    const captionHeader = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
-    const hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
-    const autoPublish = req.headers['x-auto-publish'] !== '0';
-    const publishNow = req.headers['x-publish-now'] === '1';
+    let finalUrl = '';
+    let rawName = '';
+    let hook = '';
+    let reveal = '';
+    let captionHeader = '';
+    let hashtags = '';
+    let autoPublish = true;
+    let publishNow = false;
 
-    const mime = String(req.headers['content-type'] || 'video/webm').split(';')[0];
-    const dataUri = `data:${mime};base64,${buffer.toString('base64')}`;
-    const uploaded = await uploadBase64ToCloudinary(dataUri, rawName);
-    if (!uploaded?.url) {
-      return res.status(502).json({ success: false, error: 'No se pudo subir el Reel exportado a Cloudinary.' });
+    if (jsonPayload && jsonPayload.mediaUrl) {
+      finalUrl = String(jsonPayload.mediaUrl).trim();
+      rawName = String(jsonPayload.filename || `reel_${Date.now()}.webm`).replace(/[^a-zA-Z0-9._-]/g, '_');
+      hook = String(jsonPayload.hook || '').trim().slice(0, 140);
+      reveal = String(jsonPayload.reveal || '').trim().slice(0, 260);
+      captionHeader = String(jsonPayload.caption || '').trim();
+      hashtags = String(jsonPayload.hashtags || '').trim();
+      autoPublish = jsonPayload.autoPublish !== false && jsonPayload.autoPublish !== '0';
+      publishNow = jsonPayload.publishNow === true || jsonPayload.publishNow === '1';
+    } else {
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
+
+      rawName = decodeURIComponent(String(req.headers['x-filename'] || `reel_${Date.now()}.webm`)).replace(/[^a-zA-Z0-9._-]/g, '_');
+      hook = decodeURIComponent(String(req.headers['x-hook'] || '')).trim().slice(0, 140);
+      reveal = decodeURIComponent(String(req.headers['x-reveal'] || '')).trim().slice(0, 260);
+      captionHeader = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
+      hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
+      autoPublish = req.headers['x-auto-publish'] !== '0';
+      publishNow = req.headers['x-publish-now'] === '1';
+
+      const mime = String(req.headers['content-type'] || 'video/webm').split(';')[0];
+      const dataUri = `data:${mime};base64,${buffer.toString('base64')}`;
+      const uploaded = await uploadBase64ToCloudinary(dataUri, rawName);
+      if (!uploaded?.url) {
+        return res.status(502).json({ success: false, error: 'No se pudo subir el Reel exportado a Cloudinary.' });
+      }
+      finalUrl = uploaded.url;
     }
 
     const nowIso = new Date().toISOString();
-    const stamp = Date.now().toString(36);
+    const stamp = Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
     const slug = getClientProfileSlugVercel(client);
     const fullCaption = [hook, reveal, captionHeader, hashtags].filter(Boolean).join('\n\n').trim();
+    const scheduledAt = computeNextReelScheduleIso(client, publishNow);
 
     const prodItem = {
       id: `prod_${stamp}`,
       filename: rawName,
       profileFolder: `cloud/profiles/${slug}/reels`,
-      url: uploaded.url,
+      url: finalUrl,
       hook,
       reveal,
       caption: fullCaption,
@@ -2309,10 +2398,10 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       type: 'reel',
       title: (hook || `Reel ${client.businessName}`).slice(0, 80),
       caption: fullCaption,
-      mediaUrl: uploaded.url,
-      mediaUrls: [uploaded.url],
+      mediaUrl: finalUrl,
+      mediaUrls: [finalUrl],
       producedReelId: prodItem.id,
-      scheduledAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      scheduledAt,
       autoPublish,
       publishedAt: publishNow ? nowIso : null,
       status: publishNow ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),

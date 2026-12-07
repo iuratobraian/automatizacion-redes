@@ -546,37 +546,45 @@
             <div class="growth-bar-track hidden"><div id="adminFollowersGrowthFill" class="growth-bar-fill" style="width:0%;"></div></div>
           </article>
 
-          <!-- 2. MATERIAL DEL CLIENTE (OCUPA TODO EL ESPACIO HASTA BANDEJA DE ENTRADA) -->
-          <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:14px 16px; flex:1; display:flex; flex-direction:column; min-height:460px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <!-- 2. MATERIAL DEL CLIENTE (IGUAL QUE TU GALERÍA & MATERIAL DEL CLIENTE) -->
+          <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:18px 20px; flex:1; display:flex; flex-direction:column; min-height:460px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-                <strong style="font-size:13.5px;">♻️ Material del Cliente</strong>
+                <strong style="font-size:14px;">♻️ Material del Cliente</strong>
+                <span id="adminGalleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
                 <span id="selectedUploadsCount" class="badge badge-outline" style="font-size:10.5px;">0 selecc.</span>
-                <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
-                <button type="button" id="adminUploadMediaBtn" class="btn btn-outline btn-sm">📤 Subir</button>
-                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 Producir Reels</button>
               </div>
-              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center; min-height:30px;">
-                <select id="carouselFormatSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
-                  <option value="all">Todos los formatos</option>
-                  <option value="feed">⊞ Feed</option>
-                  <option value="story">◎ Historias</option>
-                  <option value="reel">▶ Reels</option>
-                  <option value="logo_business">🏢 Logo/Negocio</option>
-                </select>
+              <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
+                <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm">📤 Subir</button>
+                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 Producir Reels</button>
                 <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm hidden" disabled>👁️ Analizar &amp; Copy</button>
                 <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm hidden" disabled>📥 Composer</button>
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
               </div>
             </div>
-            <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 10px; border-radius:10px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28); margin-bottom:8px;">
-              <div style="display:flex; align-items:center; gap:8px; font-size:12px;">
-                <button type="button" id="exitAdminGalleryFolderBtn" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">← Volver</button>
+            <div class="gallery-toolbar-glass">
+              <div class="gallery-pill-group" id="adminGalleryFormatTabs">
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn active" data-fmt="all">Todos</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="feed">⊞ Feed</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
+              </div>
+              <div class="gallery-pill-group" id="adminGalleryFilterTabs">
+                <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
+              </div>
+            </div>
+            <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; margin-bottom:12px; border-radius:12px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
+              <div style="display:flex; align-items:center; gap:8px; font-size:12.5px;">
+                <button type="button" id="exitAdminGalleryFolderBtn" class="btn btn-outline btn-sm">← Volver</button>
                 <strong id="adminGalleryFolderTitle" style="color:var(--gold-light);">📁 Carpeta Carrusel</strong>
               </div>
-              <span id="adminGalleryFolderCount" style="font-size:11px; color:var(--text-muted);"></span>
+              <span id="adminGalleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
             </div>
-            <div id="reusableCarouselBox" class="clean-carousel-grid" style="flex:1; min-height:380px; max-height:580px; overflow-y:auto; align-content:start;"></div>
+            <div id="reusableCarouselBox" class="gallery-grid-pro" style="flex:1; min-height:380px; max-height:580px; overflow-y:auto; align-content:start;"></div>
           </section>
         </div>
 
@@ -1961,6 +1969,7 @@
     };
 
     let activeCarouselFormat = 'all';
+    let activeAdminGalleryStatusFilter = 'all';
     let activeAdminGalleryFolderId = null;
 
     window.openAdminLightbox = (url, title, caption, type = 'image') => {
@@ -1989,14 +1998,24 @@
 
     function renderAdminThumbCard(u) {
       const isSelected = selectedUploadIds.has(u.id);
-      const safeNotes = String(u.notes || u.filename || 'Material').replace(/"/g, '&quot;');
+      const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
+      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
+      const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
+      const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
+      const safeUrl = String(u.url || '').replace(/'/g, "\\'");
+      const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
       const media = u.type === 'video'
-        ? `<video src="${u.url}" preload="metadata" style="width:100%; height:106px; object-fit:cover; display:block; background:#000;"></video>`
-        : `<img src="${u.url}" alt="Material del cliente" loading="lazy" style="width:100%; height:106px; object-fit:cover; display:block;" />`;
+        ? `<video src="${u.url}" preload="metadata" muted></video>`
+        : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" />`;
       return `
-        <div class="clean-carousel-thumb ${isSelected ? 'is-selected' : ''}" onclick="toggleUploadSelection('${u.id}')" title="${safeNotes} (${u.usageCount || 0} usos)">
+        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver en tamaño completo">
           ${media}
-          <button type="button" class="thumb-zoom-btn" onclick="event.stopPropagation(); openAdminLightbox('${u.url}', '${safeNotes}', '${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}', '${u.type || 'image'}')" title="Ver en tamaño completo">🔍</button>
+          <div class="gallery-card-scrim"></div>
+          <input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />
+          <div class="gallery-card-meta">
+            <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
+            ${u.isUrgent ? '<span class="badge badge-danger" style="font-size:9px; padding:1px 5px;">⚡</span>' : (isUsed ? '<span class="gallery-used-dot" title="Ya utilizado"></span>' : '')}
+          </div>
         </div>`;
     }
 
@@ -2007,9 +2026,18 @@
       for (const id of [...selectedUploadIds]) {
         if (!validIds.has(id)) selectedUploadIds.delete(id);
       }
-      const uploads = activeCarouselFormat === 'all'
+      let uploads = activeCarouselFormat === 'all'
         ? allUploads
         : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
+      if (activeAdminGalleryStatusFilter === 'pending') {
+        uploads = uploads.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
+      } else if (activeAdminGalleryStatusFilter === 'used') {
+        uploads = uploads.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+      }
+
+      if ($('adminGalleryCountBadge')) {
+        $('adminGalleryCountBadge').textContent = `${uploads.length} ${uploads.length === 1 ? 'archivo' : 'archivos'}`;
+      }
 
       const breadcrumb = $('adminGalleryFolderBreadcrumb');
       if (activeAdminGalleryFolderId) {
@@ -2043,32 +2071,48 @@
       const folderHtml = [...folders.entries()].map(([gid, items]) => {
         const cover = items[0];
         const coverEl = cover.type === 'video'
-          ? `<video src="${cover.url}" preload="metadata" style="width:100%; height:78px; object-fit:cover; display:block; background:#000;"></video>`
-          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" style="width:100%; height:78px; object-fit:cover; display:block;" />`;
+          ? `<video src="${cover.url}" preload="metadata" muted></video>`
+          : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" />`;
         return `
-          <div class="clean-folder-card" onclick="openAdminGalleryFolder('${gid}')" title="Abrir carpeta (${items.length} archivos)">
-            <div style="position:relative;">
+          <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${gid}')" title="Abrir carpeta de carrusel (${items.length} archivos)">
+            <div class="gallery-folder-cover">
               ${coverEl}
-              <span class="badge badge-gold" style="position:absolute; top:4px; left:4px; font-size:9px; padding:1px 5px;">📁 ${items.length}</span>
+              <div class="gallery-card-scrim"></div>
+              <span class="badge badge-gold" style="position:absolute; top:8px; left:8px; font-size:9.5px; padding:2px 7px; z-index:2;">📁 ${items.length} fotos</span>
             </div>
-            <div style="padding:5px 7px; font-size:10.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-              ${cover.groupName || 'Carrusel'}
+            <div class="gallery-folder-foot">
+              <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                ${cover.groupName || 'Carrusel'}
+              </div>
+              <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Carpeta Carrusel →</div>
             </div>
           </div>`;
       }).join('');
 
       const looseHtml = loose.map(u => renderAdminThumbCard(u)).join('');
-      $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px;">Sin material en esta categoría.</div>';
+      $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(255,255,255,.1); border-radius:14px;">Sin material en esta vista.</div>';
       syncUploadSelectionUI();
     }
 
-    if ($('carouselFormatSelect')) {
-      $('carouselFormatSelect').onchange = () => {
-        activeCarouselFormat = $('carouselFormatSelect').value || 'all';
+    document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeCarouselFormat = btn.dataset.fmt || 'all';
         activeAdminGalleryFolderId = null;
         renderCarouselByFormat(currentClient());
       };
-    }
+    });
+
+    document.querySelectorAll('#adminGalleryFilterTabs .gallery-filter').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('#adminGalleryFilterTabs .gallery-filter').forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeAdminGalleryStatusFilter = btn.dataset.filter || 'all';
+        activeAdminGalleryFolderId = null;
+        renderCarouselByFormat(currentClient());
+      };
+    });
 
     window.approveClientPost = async function(postId) {
       const c = currentClient();
@@ -2630,7 +2674,57 @@
       }
     }
 
+    let cachedCloudinaryConfig = null;
+    async function getCloudinaryConfig() {
+      if (cachedCloudinaryConfig) return cachedCloudinaryConfig;
+      try {
+        const res = await fetch(`${apiUrlBase()}/api/agency/cloudinary-config`).then(r => r.json());
+        if (res?.cloudName && res?.uploadPreset) {
+          cachedCloudinaryConfig = { cloudName: res.cloudName, uploadPreset: res.uploadPreset };
+          return cachedCloudinaryConfig;
+        }
+      } catch {}
+      cachedCloudinaryConfig = { cloudName: 'dpm4bnral', uploadPreset: 'tradeshare_uploads' };
+      return cachedCloudinaryConfig;
+    }
+
+    async function uploadVideoDirectToCloudinary(fileOrBlob, filename = 'reel.webm') {
+      const cfg = await getCloudinaryConfig();
+      const fd = new FormData();
+      fd.append('file', fileOrBlob, filename);
+      fd.append('upload_preset', cfg.uploadPreset);
+      const r = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/video/upload`, {
+        method: 'POST',
+        body: fd
+      });
+      const data = await r.json();
+      if (!r.ok || !data?.secure_url) {
+        throw new Error(data?.error?.message || 'Error subiendo video directo a Cloudinary');
+      }
+      return data.secure_url;
+    }
+
     async function saveProducedBlobToProfile(c, { blob, filename, idea }) {
+      const autoPublish = $('reelsAutoScheduleCheck')?.checked !== false;
+      const publishNow = Boolean($('reelsAutoPublishCheck')?.checked);
+
+      if (!bridgeOnline) {
+        const mediaUrl = await uploadVideoDirectToCloudinary(blob, filename || `reel_${Date.now()}.webm`);
+        return apiAdmin(`/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
+          method: 'POST',
+          body: JSON.stringify({
+            mediaUrl,
+            filename: filename || `reel_${Date.now()}.webm`,
+            hook: idea?.hook || '',
+            reveal: idea?.reveal || '',
+            caption: idea?.description || '',
+            hashtags: idea?.hashtags || '',
+            autoPublish,
+            publishNow
+          })
+        });
+      }
+
       const fdHeaders = {
         Authorization: `Bearer ${getAdminToken()}`,
         'Content-Type': blob.type || 'video/webm',
@@ -2639,8 +2733,8 @@
         'X-Reveal': encodeURIComponent(idea?.reveal || ''),
         'X-Caption': encodeURIComponent(idea?.description || ''),
         'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
-        'X-Auto-Publish': $('reelsAutoScheduleCheck')?.checked === false ? '0' : '1',
-        'X-Publish-Now': $('reelsAutoPublishCheck')?.checked ? '1' : '0'
+        'X-Auto-Publish': autoPublish ? '1' : '0',
+        'X-Publish-Now': publishNow ? '1' : '0'
       };
       const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
         method: 'POST',
@@ -2679,20 +2773,22 @@
       }
       try {
         for (const file of videoFiles) {
-          const base64Data = await new Promise((res, rej) => {
-            const r = new FileReader();
-            r.onload = () => res(r.result);
-            r.onerror = rej;
-            r.readAsDataURL(file);
-          });
+          let payload;
+          if (!bridgeOnline) {
+            const url = await uploadVideoDirectToCloudinary(file, file.name);
+            payload = { filename: file.name, url, type: 'video', targetFormat: 'reel' };
+          } else {
+            const base64Data = await new Promise((res, rej) => {
+              const r = new FileReader();
+              r.onload = () => res(r.result);
+              r.onerror = rej;
+              r.readAsDataURL(file);
+            });
+            payload = { filename: file.name, base64Data, type: 'video', targetFormat: 'reel' };
+          }
           const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
             method: 'POST',
-            body: JSON.stringify({
-              filename: file.name,
-              base64Data,
-              type: 'video',
-              targetFormat: 'reel'
-            })
+            body: JSON.stringify(payload)
           });
           if (resp && resp.success === false) throw new Error(resp.error || 'Error subiendo video');
         }
