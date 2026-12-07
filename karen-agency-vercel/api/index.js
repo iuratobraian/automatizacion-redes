@@ -2192,6 +2192,152 @@ app.post('/api/agency/sync/import', async (req, res) => {
   res.json({ success: true, clientsCount: incoming.clients.length });
 });
 
+// ==========================================
+// FÁBRICA DE REELS (Vercel Cloud Endpoints)
+// ==========================================
+function getClientProfileSlugVercel(client) {
+  const raw = String(client?.igHandle || client?.businessName || client?.id || 'perfil')
+    .toLowerCase()
+    .replace(/^@+/, '')
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return raw || 'perfil';
+}
+
+const handleVercelFactoryStatus = (req, res) => {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+  res.json({ success: true, geminiReady: Boolean(key), model: 'gemini-2.5-flash' });
+};
+
+const handleVercelFactoryIdeas = async (req, res) => {
+  const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
+  if (!key) {
+    return res.status(503).json({ success: false, error: 'GEMINI_API_KEY no configurada en Vercel.' });
+  }
+  const topic = String(req.body?.topic || 'marketing');
+  const count = Math.max(1, Math.min(25, Math.trunc(Number(req.body?.count) || 10)));
+  const brief = String(req.body?.brief || '').trim().slice(0, 240);
+  const prompt = `Eres un estratega de Reels virales en español. Genera exactamente ${count} ideas en JSON puro: {"ideas":[{"hook":"...","reveal":"...","description":"...","hashtags":"#tag1 #tag2 #tag3"}]}. Tema: ${topic}. ${brief ? `Brief: ${brief}.` : ''} Hook máximo 9 palabras con alto impacto, reveal máximo 22 palabras.`;
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: { temperature: 0.9, responseMimeType: 'application/json' }
+      })
+    });
+    const data = await r.json();
+    const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    const parsed = JSON.parse(rawText);
+    if (!Array.isArray(parsed?.ideas)) throw new Error('Respuesta IA inválida');
+    res.json({ success: true, model: 'gemini-2.5-flash', ideas: parsed.ideas.slice(0, count) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+};
+
+app.get('/api/status', handleVercelFactoryStatus);
+app.post('/api/generate-ideas', handleVercelFactoryIdeas);
+app.get('/api/fabrica-reels/status', handleVercelFactoryStatus);
+app.post('/api/fabrica-reels/generate-ideas', handleVercelFactoryIdeas);
+
+app.get('/api/agency/admin/clients/:id/reels-factory/videos', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const slug = getClientProfileSlugVercel(client);
+  const videos = (client.uploads || []).filter(u =>
+    u.type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(u.filename || u.url || '')
+  );
+  res.json({
+    success: true,
+    profileFolder: `cloud/profiles/${slug}/reels`,
+    profileSlug: slug,
+    videos,
+    producedReels: client.producedReels || [],
+    diskReels: client.producedReels || []
+  });
+});
+
+app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '50mb' }), async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+    if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
+
+    const rawName = decodeURIComponent(String(req.headers['x-filename'] || `reel_${Date.now()}.webm`)).replace(/[^a-zA-Z0-9._-]/g, '_');
+    const hook = decodeURIComponent(String(req.headers['x-hook'] || '')).trim().slice(0, 140);
+    const reveal = decodeURIComponent(String(req.headers['x-reveal'] || '')).trim().slice(0, 260);
+    const captionHeader = decodeURIComponent(String(req.headers['x-caption'] || '')).trim();
+    const hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
+    const autoPublish = req.headers['x-auto-publish'] !== '0';
+    const publishNow = req.headers['x-publish-now'] === '1';
+
+    const mime = String(req.headers['content-type'] || 'video/webm').split(';')[0];
+    const dataUri = `data:${mime};base64,${buffer.toString('base64')}`;
+    const uploaded = await uploadBase64ToCloudinary(dataUri, rawName);
+    if (!uploaded?.url) {
+      return res.status(502).json({ success: false, error: 'No se pudo subir el Reel exportado a Cloudinary.' });
+    }
+
+    const nowIso = new Date().toISOString();
+    const stamp = Date.now().toString(36);
+    const slug = getClientProfileSlugVercel(client);
+    const fullCaption = [hook, reveal, captionHeader, hashtags].filter(Boolean).join('\n\n').trim();
+
+    const prodItem = {
+      id: `prod_${stamp}`,
+      filename: rawName,
+      profileFolder: `cloud/profiles/${slug}/reels`,
+      url: uploaded.url,
+      hook,
+      reveal,
+      caption: fullCaption,
+      createdAt: nowIso
+    };
+    client.producedReels = Array.isArray(client.producedReels) ? client.producedReels : [];
+    client.producedReels.unshift(prodItem);
+    client.producedReels = client.producedReels.slice(0, 120);
+
+    const post = {
+      id: `post_${stamp}`,
+      type: 'reel',
+      title: (hook || `Reel ${client.businessName}`).slice(0, 80),
+      caption: fullCaption,
+      mediaUrl: uploaded.url,
+      mediaUrls: [uploaded.url],
+      producedReelId: prodItem.id,
+      scheduledAt: new Date(Date.now() + 15 * 60_000).toISOString(),
+      autoPublish,
+      publishedAt: publishNow ? nowIso : null,
+      status: publishNow ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
+      createdByAgent: 'Fábrica de Reels Studio',
+      likes: 0,
+      comments: 0
+    };
+    client.posts = Array.isArray(client.posts) ? client.posts : [];
+    client.posts.unshift(post);
+    prodItem.postId = post.id;
+
+    await saveDB(db);
+    res.json({ success: true, production: prodItem, post, profileFolder: prodItem.profileFolder, client: sanitizeClient(client) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/reels-factory/auto-produce', async (req, res) => {
+  res.status(501).json({
+    success: false,
+    error: 'El renderizado automático con ffmpeg en servidor requiere el Puente PC Local conectado. Usá "Cargar Videos del Cliente al Editor" + "Exportar Editor → Carpeta del Perfil" en el navegador, o conectá el Puente PC Local.'
+  });
+});
+
 // Local dev fallback
 if (!process.env.VERCEL && process.argv[1] && process.argv[1].endsWith('index.js')) {
   const publicDir = path.join(path.dirname(new URL(import.meta.url).pathname), '..', 'public');
