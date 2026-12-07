@@ -131,6 +131,17 @@
     .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
     .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }
     .mode-opt input:checked + div { border-color:var(--gold); background:rgba(245,185,66,.1); }
+    .growth-pill { white-space:nowrap; flex-shrink:0; }
+    @media (max-width:960px) {
+      #dashSection[data-mobile-tab="objectives"] [data-client-sec]:not([data-client-sec="objectives"]),
+      #dashSection[data-mobile-tab="gallery"] [data-client-sec]:not([data-client-sec="gallery"]),
+      #dashSection[data-mobile-tab="calendar"] [data-client-sec]:not([data-client-sec="calendar"]),
+      #dashSection[data-mobile-tab="extras"] [data-client-sec]:not([data-client-sec="extras"]),
+      #dashSection[data-mobile-tab="ig"] [data-client-sec]:not([data-client-sec="ig"]),
+      #dashSection[data-mobile-tab="ig"] .panel-grid > div:first-child {
+        display:none !important;
+      }
+    }
     .hidden { display:none !important; }
   </style>
 </head>
@@ -214,25 +225,37 @@
 
     <div id="clientBillingDueBanner" class="billing-due-banner hidden" role="alert"></div>
 
+    <!-- BARRA PRÁCTICA MÓVIL DE NAVEGACIÓN ENTRE SECCIONES -->
+    <nav id="clientMobileSectionBar" class="mobile-section-bar" aria-label="Secciones del panel cliente">
+      <button type="button" class="mobile-section-pill active" data-cmtab="all" onclick="setClientMobileTab('all')">✨ Todo</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="objectives" onclick="setClientMobileTab('objectives')">🎯 Objetivos</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="gallery" onclick="setClientMobileTab('gallery')">📸 Galería</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="calendar" onclick="setClientMobileTab('calendar')">📅 Calendario</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="ig" onclick="setClientMobileTab('ig')">📱 Vista IG</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="extras" onclick="setClientMobileTab('extras')">⚡ Extras</button>
+      <button type="button" class="mobile-section-pill" onclick="document.getElementById('openClientUploadBtn')?.click()" style="border-color:rgba(245,185,66,.45); color:var(--gold-light);">📤 Subir</button>
+      <button type="button" class="mobile-section-pill" onclick="document.getElementById('openClientDmBtn')?.click()">💬 DMs <span id="clDmMobileBadge" class="badge badge-danger" style="font-size:9.5px; padding:1px 5px; margin-left:2px;">0</span></button>
+    </nav>
+
     <div class="panel-grid">
-      <div style="display:flex; flex-direction:column; gap:22px; min-width:0;">
+      <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
 
         <!-- 1. OBJETIVOS, CRECIMIENTO DE SEGUIDORES & ESTADÍSTICAS MENSUALES -->
-        <section class="glass-card gold-accent reveal-section is-visible">
+        <section class="glass-card gold-accent reveal-section is-visible" data-client-sec="objectives">
           <div class="monthly-stats-header" style="margin-bottom:12px;">
             <div>
-              <h2 class="font-serif" style="margin:0; font-size:1.35rem;">Progreso de tus Objetivos &amp; Cambios</h2>
+              <h2 class="font-serif" style="margin:0; font-size:1.3rem;">Progreso de tus Objetivos &amp; Cambios</h2>
               <span style="font-size:11.5px; color:var(--text-muted);">Crecimiento de seguidores, metas y registro histórico mensual de tu marca.</span>
             </div>
-            <div style="display:flex; align-items:center; gap:8px;">
-              <label for="clientStatsMonthSelect" style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em;">Mes:</label>
-              <select id="clientStatsMonthSelect" style="width:auto; min-width:165px; padding:6px 12px; font-size:12.5px;"></select>
+            <div style="display:flex; align-items:center; gap:8px; max-width:100%;">
+              <label for="clientStatsMonthSelect" style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.06em; flex-shrink:0;">Mes:</label>
+              <select id="clientStatsMonthSelect" style="width:auto; min-width:155px; max-width:100%; padding:6px 12px; font-size:12.5px;"></select>
             </div>
           </div>
 
           <div id="monthlyGrowthPanel" class="monthly-growth-panel">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-              <div style="display:flex; align-items:center; gap:8px;">
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong style="font-size:13px; color:var(--gold-light);">📈 Crecimiento de Seguidores</strong>
                 <span id="mgFollowersGainBadge" class="growth-pill" style="font-size:11.5px;">+0</span>
               </div>
@@ -283,7 +306,7 @@
         </section>
 
         <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
-        <section class="glass-card reveal-section is-visible" style="padding:20px 22px;">
+        <section class="glass-card reveal-section is-visible" data-client-sec="gallery" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div style="display:flex; align-items:center; gap:10px;">
               <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
@@ -293,11 +316,11 @@
           </div>
 
           <div id="galleryQuickUploadBanner" class="gallery-upload-hero" role="button" tabindex="0" onclick="document.getElementById('openClientUploadBtn').click()">
-            <div style="display:flex; align-items:center; gap:14px; min-width:0;">
-              <div style="width:48px; height:48px; border-radius:14px; display:grid; place-items:center; background:linear-gradient(135deg, rgba(245,185,66,.22), rgba(225,29,137,.22)); border:1px solid rgba(245,185,66,.4); font-size:22px; flex-shrink:0;">☁️</div>
+            <div style="display:flex; align-items:center; gap:12px; min-width:0;">
+              <div style="width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:linear-gradient(135deg, rgba(245,185,66,.22), rgba(225,29,137,.22)); border:1px solid rgba(245,185,66,.4); font-size:20px; flex-shrink:0;">☁️</div>
               <div style="min-width:0;">
-                <strong style="display:block; font-size:14.5px; color:#fff;">Subí fotos, videos o importá desde Google Drive</strong>
-                <span style="font-size:12px; color:var(--text-muted);">Sin perder calidad original · Feed, Historias, Carruseles o Reels listos para nuestro equipo.</span>
+                <strong style="display:block; font-size:14px; color:#fff;">Subí fotos, videos o Google Drive</strong>
+                <span style="font-size:11.5px; color:var(--text-muted);">Sin perder calidad original · Listo para tu equipo.</span>
               </div>
             </div>
             <span class="btn btn-gold btn-sm">✨ Abrir Cargador →</span>
@@ -328,7 +351,7 @@
         </section>
 
         <!-- 3. BOX INDEPENDIENTE: MENSAJES DIRECTOS (DM) -->
-        <section class="glass-card reveal-section is-visible" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
+        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
           <div>
             <strong style="font-size:14px; display:block;">💬 Mensajes Directos (DM)</strong>
             <span style="font-size:12px; color:var(--text-muted);">Revisá mensajes sin leer, respondé prioridades o excluí cuentas.</span>
@@ -337,11 +360,11 @@
         </section>
 
         <!-- 3B. CALENDARIO DE PUBLICACIONES VISIBLE DIRECTAMENTE (ARRASTRAR Y REPROGRAMAR) -->
-        <section id="clientCalendarSection" class="glass-card reveal-section is-visible" style="padding:18px 20px;">
+        <section id="clientCalendarSection" class="glass-card reveal-section is-visible" data-client-sec="calendar" style="padding:18px 20px;">
           <div class="cal-inline-header">
             <div>
               <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📅 Tu Calendario de Publicaciones</h2>
-              <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Arrastrá cualquier publicación pendiente a otro día (o hacé clic) para reprogramarla. Se actualiza al instante con tu equipo.</p>
+              <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Tocá cualquier día o publicación para verla y reprogramarla al instante.</p>
             </div>
             <div class="cal-nav-group">
               <button type="button" id="clPrevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
@@ -355,6 +378,7 @@
             <span><i class="cal-legend-dot" style="background:#34d399;"></i>Publicada</span>
           </div>
           <div id="clientCalendarGrid" class="cal-grid"></div>
+          <div id="clientCalendarMobileAgenda" class="cal-mobile-agenda"></div>
         </section>
 
         <!-- MODAL DETALLE Y CAMBIO DE DÍA DE PUBLICACIÓN (CLIENTE) -->
@@ -591,7 +615,7 @@
         </dialog>
 
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (DISEÑO LIMPIO SIN ETIQUETAS) -->
-        <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible">
+        <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible" data-client-sec="extras">
           <span class="services-eyebrow">SERVICIOS EXCLUSIVOS PARA TU MARCA</span>
           <h2 class="font-serif" style="margin:6px 0 4px; font-size:1.38rem;">Potenciá tu crecimiento con desarrollos a medida</h2>
           <p id="upsellSubtitle" style="margin:0 0 18px; font-size:12.5px; color:var(--text-muted);"></p>
@@ -600,7 +624,7 @@
       </div>
 
       <!-- MOCKUP DE INSTAGRAM EN VIVO (IPHONE REALISTA) -->
-      <aside class="phone-wrap">
+      <aside class="phone-wrap" data-client-sec="ig">
         <div class="iphone-shell pro-glow" style="width:min(312px,100%);">
           <div class="iphone-screen-ig" style="height:575px; min-height:575px;">
             <div class="ios-statusbar">
@@ -1398,9 +1422,24 @@
       b.onclick = () => { document.querySelectorAll('.ig-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); mockTab = b.dataset.mtab; renderMockup(); };
     });
 
-    // ── CALENDARIO INTERACTIVO DEL CLIENTE (VISIBLE DIRECTAMENTE) ───────────
+    // ── NAVEGACIÓN MÓVIL POR SECCIONES & CALENDARIO INTERACTIVO ─────────────
     let clCalMonthOffset = 0;
+    let clSelectedDayStr = '';
     let activeClientCalPostId = '';
+
+    window.setClientMobileTab = (tab) => {
+      const dash = $('dashSection');
+      if (dash) dash.dataset.mobileTab = tab || 'all';
+      document.querySelectorAll('#clientMobileSectionBar [data-cmtab]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.cmtab === (tab || 'all'));
+      });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.selectClientCalendarDay = (dayStr) => {
+      clSelectedDayStr = (clSelectedDayStr === dayStr) ? '' : dayStr;
+      renderClientCalendar();
+    };
 
     function toLocalDatetimeInputValue(isoStr) {
       const d = isoStr ? new Date(isoStr) : new Date();
@@ -1411,12 +1450,14 @@
 
     function renderClientCalendar() {
       const grid = $('clientCalendarGrid');
+      const agenda = $('clientCalendarMobileAgenda');
       if (!clientData || !grid) return;
       const base = new Date();
       const todayStr = `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(base.getDate()).padStart(2, '0')}`;
       const viewDate = new Date(base.getFullYear(), base.getMonth() + clCalMonthOffset, 1);
       const year = viewDate.getFullYear();
       const month = viewDate.getMonth();
+      const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
       if ($('clCalMonthLabel')) {
         $('clCalMonthLabel').textContent = viewDate.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).toUpperCase();
       }
@@ -1427,7 +1468,7 @@
       const cells = [];
 
       for (let day = 1; day <= daysInMonth; day++) {
-        const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
         const dayPosts = (clientData.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
         const chips = dayPosts.map(p => {
           const isPub = p.status === 'published';
@@ -1435,12 +1476,53 @@
           const chipCls = isPub ? 'is-published' : (isSched ? 'is-scheduled' : '');
           const label = (p.title || p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 20);
           const typeTag = (p.type || 'feed').toUpperCase();
-          return `<div class="cal-chip ${chipCls}" draggable="${isPub ? 'false' : 'true'}" ondragstart="event.dataTransfer.setData('text/plain','${escapeHtml(p.id)}')" onclick="openClientPostDetail('${escapeHtml(p.id)}')" title="${escapeHtml(p.caption || p.title || '')}">${isPub ? '✓ ' : ''}${typeTag} · ${escapeHtml(label)}</div>`;
+          return `<div class="cal-chip ${chipCls}" draggable="${isPub ? 'false' : 'true'}" ondragstart="event.dataTransfer.setData('text/plain','${escapeHtml(p.id)}')" onclick="event.stopPropagation(); openClientPostDetail('${escapeHtml(p.id)}')" title="${escapeHtml(p.caption || p.title || '')}">${isPub ? '✓ ' : ''}${typeTag} · ${escapeHtml(label)}</div>`;
+        }).join('');
+        const dots = dayPosts.slice(0, 4).map(p => {
+          const cls = p.status === 'published' ? 'is-published' : (p.status === 'scheduled' ? 'is-scheduled' : '');
+          return `<span class="cal-mobile-dot ${cls}"></span>`;
         }).join('');
         const isToday = dayStr === todayStr;
-        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''}" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleClientCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}</div>`);
+        const isSel = clSelectedDayStr === dayStr;
+        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected-day' : ''}" onclick="selectClientCalendarDay('${dayStr}')" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleClientCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}${dots ? `<div class="cal-mobile-dots">${dots}</div>` : ''}</div>`);
       }
       grid.innerHTML = headers + blanks + cells.join('');
+
+      if (agenda) {
+        const monthPosts = (clientData.posts || [])
+          .filter(p => {
+            const dStr = (p.scheduledAt || p.publishedAt || '').slice(0, 10);
+            return clSelectedDayStr ? dStr === clSelectedDayStr : dStr.startsWith(monthPrefix);
+          })
+          .slice()
+          .sort((a, b) => String(a.scheduledAt || a.publishedAt || '').localeCompare(String(b.scheduledAt || b.publishedAt || '')));
+
+        const headBar = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:2px;">
+            <strong style="font-size:12px; color:var(--gold-light);">${clSelectedDayStr ? `📅 Día ${clSelectedDayStr.split('-').reverse().join('/')}` : '📋 Agenda del mes'} (${monthPosts.length})</strong>
+            ${clSelectedDayStr ? `<button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" onclick="selectClientCalendarDay('${clSelectedDayStr}')">Ver todo el mes</button>` : ''}
+          </div>`;
+
+        const rowsHtml = monthPosts.length ? monthPosts.map(p => {
+          const isPub = p.status === 'published';
+          const dtRaw = p.scheduledAt || p.publishedAt || '';
+          const dtLbl = dtRaw ? new Date(dtRaw).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha';
+          const badgeCls = isPub ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta');
+          return `
+            <div class="cal-agenda-item" onclick="openClientPostDetail('${escapeHtml(p.id)}')">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="badge ${badgeCls}" style="font-size:9.5px; padding:2px 7px;">${escapeHtml((p.type || 'feed').toUpperCase())}</span>
+                  <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(dtLbl)}</span>
+                </div>
+                <strong style="display:block; font-size:12.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
+              </div>
+              <span class="btn btn-outline btn-sm" style="padding:5px 10px; font-size:11px; flex-shrink:0;">${isPub ? 'Ver' : '📅 Mover'}</span>
+            </div>`;
+        }).join('') : `<div style="font-size:12px; color:var(--text-muted); padding:8px 4px;">${clSelectedDayStr ? 'Sin publicaciones este día.' : 'No hay publicaciones en este mes.'}</div>`;
+
+        agenda.innerHTML = headBar + rowsHtml;
+      }
     }
 
     async function rescheduleClientPost(postId, nextIsoDate, displayDay) {
@@ -1498,8 +1580,8 @@
     };
 
     if ($('closeClPostDetailBtn')) $('closeClPostDetailBtn').onclick = () => $('clientPostDetailDialog')?.close();
-    if ($('clPrevCalMonthBtn')) $('clPrevCalMonthBtn').onclick = () => { clCalMonthOffset--; renderClientCalendar(); };
-    if ($('clNextCalMonthBtn')) $('clNextCalMonthBtn').onclick = () => { clCalMonthOffset++; renderClientCalendar(); };
+    if ($('clPrevCalMonthBtn')) $('clPrevCalMonthBtn').onclick = () => { clCalMonthOffset--; clSelectedDayStr = ''; renderClientCalendar(); };
+    if ($('clNextCalMonthBtn')) $('clNextCalMonthBtn').onclick = () => { clCalMonthOffset++; clSelectedDayStr = ''; renderClientCalendar(); };
     if ($('clientPostRescheduleForm')) {
       $('clientPostRescheduleForm').onsubmit = async (e) => {
         e.preventDefault();
@@ -2107,6 +2189,7 @@
 
       if ($('clDmUnreadCount')) $('clDmUnreadCount').textContent = unreadOrPriority.length;
       if ($('clDmBtnBadge')) $('clDmBtnBadge').textContent = unreadOrPriority.length;
+      if ($('clDmMobileBadge')) $('clDmMobileBadge').textContent = unreadOrPriority.length;
       if ($('clDmQueuedCount')) $('clDmQueuedCount').textContent = queued.length;
       if ($('clDmAnsweredCount')) $('clDmAnsweredCount').textContent = answered.length;
 

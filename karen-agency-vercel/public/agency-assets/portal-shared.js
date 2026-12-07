@@ -225,7 +225,9 @@
 
     if (titleEl) titleEl.textContent = musicCfg.title || 'Lounge Studio';
     if (volEl) volEl.value = savedVol;
-    if (saved.minimized) {
+    const isSmallScreen = typeof window !== 'undefined' && window.innerWidth <= 768;
+    const startMinimized = saved.minimized !== undefined ? Boolean(saved.minimized) : isSmallScreen;
+    if (startMinimized) {
       playerEl.classList.add('is-minimized');
       if (collapseBtn) collapseBtn.textContent = '♫';
     }
@@ -402,6 +404,115 @@
     snapshot: snapshotPlaybackState
   });
 
+  // ── Accessible Swipe-to-Close Mobile Navigation Drawer ─────────────────────
+  function bindDrawer(drawerId, openBtnId, closeBtnId) {
+    const drawer = typeof drawerId === 'string' ? document.getElementById(drawerId) : drawerId;
+    const openBtn = typeof openBtnId === 'string' ? document.getElementById(openBtnId) : openBtnId;
+    const closeBtn = typeof closeBtnId === 'string' ? document.getElementById(closeBtnId) : closeBtnId;
+    if (!drawer || !openBtn) return null;
+
+    const scroller = drawer.querySelector('.ks-drawer-scroller');
+    const sheet = drawer.querySelector('.ks-drawer-sheet');
+    if (!scroller || !sheet) return null;
+
+    let isClosing = false;
+    const supportsScrollInitial = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('scroll-initial-target', 'nearest');
+    const supportsScrollTimeline = typeof CSS !== 'undefined' && CSS.supports && CSS.supports('animation-timeline: scroll()');
+
+    if (!supportsScrollTimeline) {
+      scroller.addEventListener('scroll', () => {
+        const w = Math.max(1, sheet.offsetWidth);
+        const ratio = Math.max(0, Math.min(1, 1 - scroller.scrollLeft / w));
+        drawer.style.setProperty('--drawer-backdrop', String(ratio));
+      }, { passive: true });
+    }
+
+    async function openDrawer() {
+      if (drawer.open) return;
+      isClosing = false;
+      drawer.showModal();
+      if (!supportsScrollInitial) {
+        scroller.scrollTo({ left: scroller.offsetWidth, behavior: 'instant' });
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      }
+      if (!supportsScrollTimeline) {
+        drawer.style.setProperty('--drawer-backdrop', '1');
+      }
+      scroller.scrollTo({ left: 0, behavior: 'auto' });
+    }
+
+    function closeDrawer() {
+      if (!drawer.open || isClosing) return;
+      isClosing = true;
+      scroller.scrollTo({ left: scroller.offsetWidth, behavior: 'auto' });
+      // Safety fallback if scroll snap event doesn't trigger intersection immediately
+      setTimeout(() => {
+        if (drawer.open && scroller.scrollLeft >= sheet.offsetWidth * 0.85) {
+          drawer.close();
+          openBtn.setAttribute('aria-expanded', 'false');
+          isClosing = false;
+        }
+      }, 380);
+    }
+
+    const visibleThreshold = 1 / Math.max(320, window.innerWidth);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries.at(-1);
+        if (!entry || !drawer.open) return;
+        if (entry.intersectionRatio < visibleThreshold) {
+          drawer.close();
+          openBtn.setAttribute('aria-expanded', 'false');
+          isClosing = false;
+        } else if (entry.intersectionRatio >= 0.99) {
+          openBtn.setAttribute('aria-expanded', 'true');
+          isClosing = false;
+        }
+      },
+      { root: drawer, threshold: [visibleThreshold, 1] }
+    );
+    observer.observe(sheet);
+
+    openBtn.addEventListener('click', openDrawer);
+    if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
+    drawer.addEventListener('click', (e) => {
+      if (!sheet.contains(e.target)) closeDrawer();
+    });
+    drawer.addEventListener('cancel', (e) => {
+      if (e.cancelable) {
+        e.preventDefault();
+        closeDrawer();
+      }
+    });
+    drawer.addEventListener('click', (e) => {
+      const link = e.target?.closest?.('a[href^="#"], [data-drawer-close]');
+      if (link) closeDrawer();
+    });
+
+    return { open: openDrawer, close: closeDrawer };
+  }
+
+  window.KarenDrawer = Object.freeze({ bind: bindDrawer });
+
+  // ── Auto-hide Compact Topbar on Mobile Scroll Down ─────────────────────────
+  function initAutoHideTopbar() {
+    const bar = document.querySelector('.topbar[data-autohide="true"]');
+    if (!bar) return;
+    let lastY = window.scrollY;
+    window.addEventListener('scroll', () => {
+      if (window.innerWidth > 960) {
+        bar.classList.remove('is-hidden');
+        return;
+      }
+      const maxScroll = Math.max(0, document.documentElement.scrollHeight - window.innerHeight);
+      const y = Math.max(0, Math.min(window.scrollY, maxScroll));
+      if (y === lastY) return;
+      const hide = y > lastY && y > bar.offsetHeight + 12;
+      bar.classList.toggle('is-hidden', hide);
+      lastY = y;
+    }, { passive: true });
+  }
+
   // ── Tactile Button Ripple & Pointer Micro-Interactions ─────────────────────
   function bindInteractiveButtonEffects() {
     document.addEventListener('pointerdown', (e) => {
@@ -419,13 +530,14 @@
 
   // Boot immediately
   syncThemeFromServer();
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => {
-      initAmbientMusic();
-      bindInteractiveButtonEffects();
-    });
-  } else {
+  const bootShared = () => {
     initAmbientMusic();
     bindInteractiveButtonEffects();
+    initAutoHideTopbar();
+  };
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', bootShared);
+  } else {
+    bootShared();
   }
 })();

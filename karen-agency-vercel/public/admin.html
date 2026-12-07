@@ -134,17 +134,122 @@
     .notif-card { padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.09); display: flex; flex-direction: column; gap: 6px; transition: border-color .2s; }
     .notif-card.is-unread { border-color: rgba(245,185,66,.45); background: rgba(245,185,66,.06); }
     .notif-card.is-overdue { border-color: rgba(251,113,133,.5); background: rgba(225,29,72,.08); }
+    @media (max-width: 960px) {
+      #adminTopControls { flex: 1; min-width: 0; justify-content: flex-end; flex-wrap: nowrap !important; }
+      #quickClientSelect { flex: 1; min-width: 0 !important; max-width: 100%; }
+      #workspaceView[data-mobile-tab]:not([data-mobile-tab="all"]) #unifiedObjectivesCard { display: none !important; }
+      #workspaceView[data-mobile-tab="material"] [data-admin-sec]:not([data-admin-sec="material"]),
+      #workspaceView[data-mobile-tab="pending"] [data-admin-sec]:not([data-admin-sec="pending"]),
+      #workspaceView[data-mobile-tab="calendar"] [data-admin-sec]:not([data-admin-sec="calendar"]),
+      #workspaceView[data-mobile-tab="dms"] [data-admin-sec]:not([data-admin-sec="dms"]),
+      #workspaceView[data-mobile-tab="ig"] [data-admin-sec]:not([data-admin-sec="ig"]) {
+        display: none !important;
+      }
+    }
     @media (max-width: 768px) {
-      .topbar-inner { flex-direction: column; align-items: stretch !important; gap: 8px; }
-      #adminTopControls { justify-content: flex-start; }
       .hero-top-grid { grid-template-columns: 1fr !important; }
       .iphone-shell { width: 100% !important; max-width: 310px; }
       #pendingPreviewDialog > div[style*="grid-template-columns"] { grid-template-columns: 1fr !important; }
       .dm-inbox-row { flex-direction: column; align-items: flex-start !important; gap: 6px; }
+      .overview-hero { padding: 16px; border-radius: 18px; }
+      .wallet-banner.wallet-luxury { padding: 16px; border-radius: 18px; }
+      .material-card-mobile { min-height: 0 !important; }
+      #reusableCarouselBox { min-height: 180px !important; max-height: 420px !important; }
+      .composer-split[data-mobile-mode="edit"] .composer-preview-col { display: none !important; }
+      .composer-split[data-mobile-mode="preview"] .composer-form-col { display: none !important; }
+      .pending-prev-grid[data-mobile-mode="preview"] .pending-form-col { display: none !important; }
+      .pending-prev-grid[data-mobile-mode="edit"] .pending-phone-col { display: none !important; }
+      #floatingBridgeWrap { left: 12px !important; bottom: 12px !important; }
+      #floatingBridgeBtn { padding: 6px 10px !important; font-size: 11px !important; max-width: calc(100vw - 90px); }
     }
     dialog { margin: auto; max-height: 90dvh; overflow-y: auto; }
     dialog:modal { overscroll-behavior: contain; }
     dialog::backdrop { background: rgba(4,6,12,.76); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); overflow: hidden; overscroll-behavior: contain; }
+
+    /* ── Fábrica de Reels Full-Viewport Workspace & Blur Loader ── */
+    .fabrica-reels-workspace {
+      display: flex;
+      flex-direction: column;
+      width: 100%;
+      height: calc(100dvh - 64px);
+      min-height: 540px;
+      background: #05060a;
+    }
+    .fabrica-reels-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      padding: 10px 18px;
+      background: rgba(8, 12, 24, 0.95);
+      border-bottom: 1px solid rgba(245, 185, 66, 0.22);
+      flex-shrink: 0;
+    }
+    .fabrica-reels-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 18px;
+      background: rgba(11, 16, 32, 0.92);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      flex-shrink: 0;
+    }
+    .fabrica-reels-frame-wrap {
+      position: relative;
+      flex: 1;
+      min-height: 0;
+      width: 100%;
+      background: #05060a;
+    }
+    #fabricaReelsFrame {
+      width: 100%;
+      height: 100%;
+      border: 0;
+      display: block;
+      background: #05060a;
+    }
+    .fabrica-reels-loader {
+      position: absolute;
+      inset: 0;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      background: rgba(4, 7, 18, 0.68);
+      backdrop-filter: blur(22px) saturate(140%);
+      -webkit-backdrop-filter: blur(22px) saturate(140%);
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+    .fabrica-reels-loader.is-loaded {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .fabrica-loader-logo {
+      width: 96px;
+      height: auto;
+      filter: drop-shadow(0 0 24px rgba(245, 185, 66, 0.45));
+    }
+    @media (prefers-reduced-motion: no-preference) {
+      .fabrica-loader-logo {
+        animation: fabricaLogoPulse 1.8s ease-in-out infinite;
+      }
+      @keyframes fabricaLogoPulse {
+        0%, 100% { transform: scale(1); opacity: 0.88; }
+        50% { transform: scale(1.06); opacity: 1; }
+      }
+    }
+    .fabrica-loader-text {
+      font-size: 13px;
+      letter-spacing: 0.04em;
+      color: var(--gold-light, #f5d380);
+      font-weight: 600;
+    }
   </style>
 </head>
 <body>
@@ -157,15 +262,60 @@
       </a>
       <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
         <select id="quickClientSelect" aria-label="Vista o Cliente" style="width:auto; min-width:195px; padding:6px 10px; font-size:12px;"></select>
-        <button type="button" id="newClientBtn" class="btn btn-outline btn-sm">➕ Cliente</button>
-        <button type="button" id="openFabricaReelsBtn" class="btn btn-outline btn-sm">🎬 Fábrica Reels</button>
-        <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm">⚙️ Configuración</button>
-        <button type="button" id="notifsBtn" class="btn btn-outline btn-sm">🔔 <span id="unreadBadge">0</span></button>
-        <a href="/client" class="btn btn-outline btn-sm" title="Ver Portal Cliente">👤 Cliente</a>
-        <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm">Salir</button>
+        <button type="button" id="newClientBtn" class="btn btn-outline btn-sm desktop-only">➕ Cliente</button>
+        <button type="button" id="openFabricaReelsBtn" class="btn btn-outline btn-sm desktop-only">🎬 Fábrica Reels</button>
+        <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm desktop-only">⚙️ Configuración</button>
+        <button type="button" id="notifsBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;">🔔 <span id="unreadBadge">0</span></button>
+        <a href="/client" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
+        <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm desktop-only">Salir</button>
+        <button type="button" id="adminDrawerOpenBtn" class="btn btn-outline btn-sm mobile-only-flex" aria-label="Abrir menú admin" aria-expanded="false" aria-controls="adminMobileDrawer" style="flex-shrink:0;">☰</button>
       </div>
     </div>
   </header>
+
+  <!-- MENÚ MÓVIL DESLIZABLE CENTRO DE MANDO -->
+  <dialog id="adminMobileDrawer" class="ks-drawer" aria-label="Menú de dirección">
+    <div class="ks-drawer-scroller">
+      <nav class="ks-drawer-sheet">
+        <div class="ks-drawer-head">
+          <div style="display:flex; align-items:center; gap:10px;">
+            <img src="/agency-assets/karen-ks-logo.png" alt="KS" style="height:32px; width:auto;" />
+            <div>
+              <strong style="font-size:14px; display:block;">Centro de Mando</strong>
+              <span style="font-size:10.5px; color:var(--gold-light);">Karen Studio Admin</span>
+            </div>
+          </div>
+          <button type="button" id="adminDrawerCloseBtn" class="btn btn-outline btn-icon" aria-label="Cerrar menú" autofocus>✕</button>
+        </div>
+
+        <span class="ks-drawer-group-label">Navegación</span>
+        <button type="button" class="ks-drawer-link is-accent" data-drawer-close onclick="showOverviewView()"><span>📊 Paneo General</span><span>→</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('notifsBtn')?.click()"><span>🔔 Notificaciones</span><span id="drawerUnreadBadge" class="badge badge-pending" style="font-size:10px;">0</span></button>
+
+        <div id="drawerWorkspaceLinks" class="hidden" style="display:flex; flex-direction:column; gap:8px;">
+          <span class="ks-drawer-group-label">En Cuenta Actual</span>
+          <button type="button" class="ks-drawer-link is-primary" data-drawer-close onclick="document.getElementById('openComposerModalBtn')?.click()"><span>✍️ Crear Publicación</span><span>+</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('material')"><span>♻️ Material del Cliente</span><span>→</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('pending')"><span>📦 Pendientes</span><span>→</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('calendar')"><span>📅 Calendario</span><span>→</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('dms')"><span>💬 Bandeja DM</span><span>→</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('ig')"><span>📱 Vista IG &amp; Notas</span><span>→</span></button>
+        </div>
+
+        <span class="ks-drawer-group-label">Herramientas de Agencia</span>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('newClientBtn')?.click()"><span>➕ Nuevo Cliente</span><span>+</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openFabricaReelsBtn')?.click()"><span>🎬 Fábrica de Reels</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openGlobalConfigBtn')?.click()"><span>⚙️ Configuración Global</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openBotMonitorBtn')?.click()"><span>🖥️ Monitor de Bots</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
+
+        <span class="ks-drawer-group-label">Portales</span>
+        <a href="/client" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
+        <a href="/agency" class="ks-drawer-link" data-drawer-close><span>🌐 Ir al Portal Público</span><span>↗</span></a>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:#fda4af; border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
+      </nav>
+    </div>
+  </dialog>
 
   <!-- LOGIN ADMIN + ACCESO DEMO -->
   <main id="adminAuthSection" class="container hidden" style="max-width:460px; padding-top:60px;">
@@ -187,7 +337,7 @@
 
   <main id="adminMainShell" class="admin-shell hidden">
     <!-- BOTÓN FLOTANTE DE CONEXIÓN PC LOCAL + BOTS -->
-    <div style="position:fixed; bottom:16px; left:16px; z-index:950; display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
+    <div id="floatingBridgeWrap" style="position:fixed; bottom:16px; left:16px; z-index:950; display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
       <div id="floatingBridgePopover" class="glass-card hidden" style="padding:12px 14px; width:min(340px,90vw); border:1px solid rgba(255,255,255,.16); background:rgba(11,13,20,.96); box-shadow:0 16px 40px rgba(0,0,0,.55); display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
           <span id="bridgeStatusBadge" class="badge">⚪ Verificando Puente Local…</span>
@@ -306,7 +456,7 @@
             <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Cartera Activa</span>
             <h2 class="font-serif" style="margin:2px 0 0; font-size:1.45rem;">Cuentas en Gestión</h2>
           </div>
-          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:270px; padding:9px 14px; border-radius:999px; background:rgba(11,18,40,.75); border:1px solid rgba(255,255,255,.12);" />
+          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:min(100%, 270px); flex:1 1 210px; padding:9px 14px; border-radius:999px; background:rgba(11,18,40,.75); border:1px solid rgba(255,255,255,.12);" />
         </div>
         <div id="portfolioCardsGrid" class="client-grid-cards"></div>
       </div>
@@ -315,7 +465,18 @@
     <!-- ═══════════════════════════════════════════════════════════════════════
          VISTA 2: ESPACIO DEL CLIENTE (TODO EN UNA MISMA PANTALLA)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="workspaceView" class="hidden" style="display:flex; flex-direction:column; gap:18px;">
+    <section id="workspaceView" class="hidden" data-mobile-tab="all" style="display:flex; flex-direction:column; gap:14px;">
+      <!-- BARRA PRÁCTICA MÓVIL DE SECCIONES DEL CLIENTE -->
+      <nav id="adminMobileSectionBar" class="mobile-section-bar" aria-label="Secciones de la cuenta">
+        <button type="button" class="mobile-section-pill" onclick="showOverviewView()" style="border-color:rgba(245,185,66,.35); color:var(--gold-light);">← Paneo</button>
+        <button type="button" class="mobile-section-pill active" data-amtab-sec="all" onclick="setAdminMobileTab('all')">✨ Todo</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="material" onclick="setAdminMobileTab('material')">♻️ Material</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="pending" onclick="setAdminMobileTab('pending')">📦 Pendientes</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="calendar" onclick="setAdminMobileTab('calendar')">📅 Calendario</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="dms" onclick="setAdminMobileTab('dms')">💬 DMs</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="ig" onclick="setAdminMobileTab('ig')">📱 Vista IG</button>
+      </nav>
+
       <!-- HERO SUPERIOR: IZQUIERDA (MENÚ COMPACTO + OBJETIVOS UNIFICADOS + BANDEJA DM) / DERECHA (CELULAR IG) -->
       <div class="hero-top-grid" style="align-items:stretch;">
         <div style="display:flex; flex-direction:column; gap:14px; min-width:0; height:100%;">
@@ -333,6 +494,10 @@
               <div class="action-menu-wrap">
                 <button type="button" id="actionsMenuBtn" class="btn btn-outline btn-sm">⚡ Acciones ▾</button>
                 <div id="actionsMenuPanel" class="action-menu-panel hidden">
+                  <div class="mobile-only-flex" style="justify-content:space-between; align-items:center; padding:4px 6px 8px; border-bottom:1px solid var(--border-subtle); margin-bottom:4px;">
+                    <strong style="font-size:12.5px; color:var(--gold-light);">⚡ Acciones de Cuenta</strong>
+                    <button type="button" class="btn btn-outline btn-icon" style="width:28px; height:28px;" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden')">✕</button>
+                  </div>
                   <button type="button" id="scrapeIgBtn" class="menu-item">🔍 Recolectar IG</button>
                   <button type="button" id="openAdvisorBtn" class="menu-item">🧠 Asesor Crecimiento</button>
                   <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
@@ -382,7 +547,7 @@
           </article>
 
           <!-- 2. MATERIAL DEL CLIENTE (OCUPA TODO EL ESPACIO HASTA BANDEJA DE ENTRADA) -->
-          <section class="glass-card" style="padding:14px 16px; flex:1; display:flex; flex-direction:column; min-height:460px;">
+          <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:14px 16px; flex:1; display:flex; flex-direction:column; min-height:460px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
                 <strong style="font-size:13.5px;">♻️ Material del Cliente</strong>
@@ -416,7 +581,7 @@
         </div>
 
         <!-- DERECHA SUPERIOR: CELULAR IG EN VIVO + NOTAS/RECORDATORIOS -->
-        <div style="display:flex; flex-direction:column; align-items:center; gap:14px;">
+        <div data-admin-sec="ig" style="display:flex; flex-direction:column; align-items:center; gap:14px;">
           <div class="iphone-shell pro-glow" style="width:min(300px,100%);">
             <div class="iphone-screen-ig" style="height:560px; min-height:560px;">
               <div class="ios-statusbar">
@@ -466,28 +631,29 @@
       </div>
 
       <!-- 3. BANDEJA DE MENSAJES RECIBIDOS ANCHO COMPLETO (COLAPSABLE Y MINIMALISTA) -->
-      <details id="dmInboxDetails" class="sector-card" style="padding:12px 16px;">
+      <details id="dmInboxDetails" class="sector-card" data-admin-sec="dms" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
           <div style="display:flex; align-items:center; gap:8px;">
             <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
             <span id="dmInboxCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
           </div>
-          <div style="display:flex; gap:6px; align-items:center;" onclick="event.stopPropagation()">
-            <select id="dmFilterSelect" style="font-size:11.5px; padding:4px 8px; width:auto;">
-              <option value="all">Todos</option>
-              <option value="unread">📩 Sin resp.</option>
-              <option value="replied">✅ Respondidos</option>
-              <option value="sales">💰 Ventas</option>
-            </select>
-            <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm" title="Usuarios excluidos">🚫 <span id="dmExcludedBadge">0</span></button>
-            <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda</button>
-          </div>
+          <span style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
         </summary>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
+          <select id="dmFilterSelect" style="font-size:12px; padding:5px 10px; width:auto; flex:1 1 130px;">
+            <option value="all">Todos</option>
+            <option value="unread">📩 Sin resp.</option>
+            <option value="replied">✅ Respondidos</option>
+            <option value="sales">💰 Ventas</option>
+          </select>
+          <button type="button" id="openDmExcludedBtn" class="btn btn-outline btn-sm" title="Usuarios excluidos">🚫 <span id="dmExcludedBadge">0</span></button>
+          <button type="button" id="runDmRoundBtn" class="btn btn-outline btn-sm">🔄 Ronda</button>
+        </div>
         <div id="dmInboxList" class="scroll-box" style="max-height:340px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
       </details>
 
       <!-- 4. PUBLICACIONES PENDIENTES & PROGRAMACIÓN AUTOMÁTICA -->
-      <article class="sector-card">
+      <article class="sector-card" data-admin-sec="pending">
         <div class="sector-head">
           <h2>📦 Publicaciones Pendientes &amp; Programación</h2>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
@@ -504,11 +670,11 @@
       </article>
 
       <!-- 4B. CALENDARIO MENSUAL VISIBLE DIRECTAMENTE (ARRASTRAR Y SOLTAR) -->
-      <article id="adminInlineCalendarSection" class="sector-card">
+      <article id="adminInlineCalendarSection" class="sector-card" data-admin-sec="calendar">
         <div class="sector-head">
           <div>
             <h2 style="margin:0;">📅 Calendario Mensual de Publicaciones</h2>
-            <span style="font-size:11.5px; color:var(--text-muted);">Arrastrá cualquier publicación a otro día para reprogramarla (sincronizado con el panel del cliente).</span>
+            <span style="font-size:11.5px; color:var(--text-muted);">Tocá un día o publicación para previsualizar y reprogramar (sincronizado con el cliente).</span>
           </div>
           <div class="cal-nav-group">
             <button type="button" id="prevCalMonthBtn" class="btn btn-outline btn-icon" aria-label="Mes anterior">‹</button>
@@ -524,10 +690,11 @@
         </div>
         <div id="adminCalendarAuditBanner" class="cal-audit-alert hidden" style="margin-bottom:10px;"></div>
         <div id="calendarGrid" class="cal-grid"></div>
+        <div id="adminCalendarMobileAgenda" class="cal-mobile-agenda"></div>
       </article>
 
       <!-- 5. COLA DE ENVÍOS DM (RESPUESTAS LISTAS PARA ENVIAR) -->
-      <details id="dmQueueDetails" class="sector-card" style="padding:12px 16px;">
+      <details id="dmQueueDetails" class="sector-card" data-admin-sec="dms" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; list-style:none;">
           <strong style="font-size:13.5px;">⏳ Cola de Envíos DM</strong>
           <span id="dmQueueCountBadge" class="badge badge-pending">0 en cola</span>
@@ -536,6 +703,61 @@
       </details>
     </section>
   </main>
+
+  <!-- VISTA FULLSCREEN FÁBRICA DE REELS (SOLO BARRA SUPERIOR + APP) -->
+  <section id="fabricaReelsView" class="fabrica-reels-workspace hidden" aria-label="Fábrica de Reels">
+    <div class="fabrica-reels-bar">
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" id="closeFabricaReelsBtn" class="btn btn-outline btn-sm">← Volver</button>
+        <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Studio &amp; Bot</strong>
+        <span id="reelsFactoryClientBadge" class="badge badge-gold" style="font-size:11px;">Sin perfil</span>
+        <span id="reelsProfileFolderPath" class="badge badge-outline" style="font-size:10.5px;">media/profiles/...</span>
+      </div>
+      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+        <button type="button" id="reelsVersionLocalBtn" class="btn btn-primary btn-sm">🎬 Fábrica Propia</button>
+        <button type="button" id="reelsVersionExternalBtn" class="btn btn-outline btn-sm">🌐 Fábrica Externa</button>
+        <button type="button" id="toggleProducedReelsPanelBtn" class="btn btn-outline btn-sm">📁 Reels del Perfil</button>
+        <button type="button" id="reloadFabricaReelsBtn" class="btn btn-outline btn-sm" title="Recargar Fábrica de Reels">↻ Recargar</button>
+        <a id="reelsOpenExternalTabLink" href="/fabrica-de-reels/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Abrir Aparte</a>
+      </div>
+    </div>
+
+    <div class="fabrica-reels-actions">
+      <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+        <button type="button" id="loadClientVideosToFactoryBtn" class="btn btn-outline btn-sm">📥 Cargar Videos del Cliente</button>
+        <button type="button" id="exportFactoryToServerBtn" class="btn btn-outline btn-sm">💾 Exportar → Carpeta</button>
+        <button type="button" id="autoProduceReelsBtn" class="btn btn-gold btn-sm">🤖 Bot: Producir Reels</button>
+      </div>
+      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11.5px; color:var(--text-muted);">
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsDownloadLocalCheck" /> Bajar a mi PC
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Listo para publicar
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsAutoPublishCheck" /> Auto-publicar Bot
+        </label>
+      </div>
+      <div id="reelsFactoryStatus" style="font-size:11.5px; color:var(--text-muted); width:100%;">Elegí un perfil y cargá sus videos en la Fábrica Integrada, o ejecutá el Bot Automático.</div>
+    </div>
+
+    <div id="producedReelsDrawer" class="hidden" style="padding:10px 18px; background:rgba(6,9,18,.96); border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+        <strong style="font-size:12.5px; color:var(--gold-light);">📁 Reels producidos en la carpeta del perfil</strong>
+        <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
+      </div>
+      <div id="profileProducedReelsList" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; color:var(--text-muted);">Sin reels generados todavía para este perfil.</div>
+    </div>
+
+    <div class="fabrica-reels-frame-wrap">
+      <div id="fabricaReelsLoader" class="fabrica-reels-loader" role="status" aria-live="polite">
+        <img src="/agency-assets/karen-ks-logo.png" alt="Karen Studio" class="fabrica-loader-logo" />
+        <div id="fabricaReelsLoaderText" class="fabrica-loader-text">Cargando Fábrica de Reels…</div>
+      </div>
+      <iframe id="fabricaReelsFrame" src="about:blank" title="Fábrica de Reels" allow="autoplay; clipboard-write"></iframe>
+    </div>
+  </section>
 
   <footer class="site-footer" style="margin-top:40px;">
     <div class="container">
@@ -592,7 +814,7 @@
   </dialog>
 
   <dialog id="dmThreadDialog" class="premium-dialog" style="max-width:780px; width:92vw; background:rgba(9,15,36,0.84); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.12);">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
       <div>
         <h3 id="dmThreadTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💬 Conversación DM</h3>
         <span id="dmThreadSub" style="font-size:12px; color:var(--text-muted);"></span>
@@ -617,15 +839,19 @@
   </dialog>
 
   <dialog id="composerModal" class="premium-dialog" style="max-width:1020px; width:95vw; background:rgba(9,15,36,0.9); backdrop-filter:blur(24px); border:1px solid rgba(245,185,66,0.22);">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
-      <h2 class="font-serif" style="margin:0; font-size:1.35rem;">✍️ Crear Publicación + IA Copy &amp; CTA</h2>
-      <div style="display:flex; gap:8px;">
-        <button type="button" id="auroraGenerateBtn" class="btn btn-outline btn-sm">✦ Autogenerar Copy + CTA</button>
-        <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('composerModal').close()">Cerrar</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
+      <h2 class="font-serif" style="margin:0; font-size:1.18rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">✍️ Crear Post</h2>
+      <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
+        <button type="button" id="auroraGenerateBtn" class="btn btn-outline btn-sm">✦ IA Copy</button>
+        <button type="button" class="btn btn-outline btn-icon" onclick="document.getElementById('composerModal').close()" aria-label="Cerrar">✕</button>
       </div>
     </div>
-    <div class="composer-split">
-      <div style="display:flex; flex-direction:column; gap:10px;">
+    <div class="mobile-seg-toggle" role="tablist" aria-label="Modo del editor">
+      <button type="button" class="mobile-seg-btn active" id="cmpModeEditBtn" onclick="setComposerMobileMode('edit')">✏️ Redactar</button>
+      <button type="button" class="mobile-seg-btn" id="cmpModePrevBtn" onclick="setComposerMobileMode('preview')">📱 Vista Previa IG</button>
+    </div>
+    <div id="composerSplitGrid" class="composer-split" data-mobile-mode="edit">
+      <div class="composer-form-col" style="display:flex; flex-direction:column; gap:10px;">
         <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
           <select id="postType">
             <option value="feed">⊞ Feed</option>
@@ -696,7 +922,7 @@
       </div>
 
       <!-- PREVISUALIZACIÓN MÓVIL EN TIEMPO REAL -->
-      <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
+      <div class="composer-preview-col" style="display:flex; flex-direction:column; align-items:center; gap:8px;">
         <span style="font-size:11px; color:var(--gold-light); font-weight:700; letter-spacing:.06em; text-transform:uppercase;">📱 Vista Previa en Vivo</span>
         <div class="iphone-shell" style="width:276px; padding:9px;">
           <div class="iphone-screen-ig" style="height:495px; min-height:495px; display:flex; flex-direction:column; background:#000; color:#fff;">
@@ -845,12 +1071,16 @@
 
   <!-- MODAL PREVISUALIZACIÓN MÓVIL REALISTA Y EDICIÓN DE PUBLICACIÓN PENDIENTE -->
   <dialog id="pendingPreviewDialog" class="premium-dialog" style="max-width:790px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
-      <h2 class="font-serif" style="margin:0;">📱 Vista Previa Móvil &amp; Edición</h2>
-      <button type="button" onclick="document.getElementById('pendingPreviewDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+      <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📱 Vista Previa &amp; Edición</h2>
+      <button type="button" onclick="document.getElementById('pendingPreviewDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
     </div>
-    <div class="admin-mobile-stack" style="display:grid; grid-template-columns:288px 1fr; gap:16px; align-items:start;">
-      <div class="iphone-shell pro-glow" style="width:min(288px,100%); margin:0 auto;">
+    <div class="mobile-seg-toggle" role="tablist" aria-label="Modo de previsualización">
+      <button type="button" class="mobile-seg-btn active" id="prevModePhoneBtn" onclick="setPreviewMobileMode('preview')">📱 Vista Previa</button>
+      <button type="button" class="mobile-seg-btn" id="prevModeEditBtn" onclick="setPreviewMobileMode('edit')">✏️ Editar Post</button>
+    </div>
+    <div id="pendingPrevGrid" class="admin-mobile-stack pending-prev-grid" data-mobile-mode="preview" style="display:grid; grid-template-columns:288px 1fr; gap:16px; align-items:start;">
+      <div class="iphone-shell pro-glow pending-phone-col" style="width:min(288px,100%); margin:0 auto;">
         <div class="iphone-screen-ig" style="height:520px; min-height:520px; padding:0; display:flex; flex-direction:column; background:#000; color:#fff; overflow:hidden;">
           <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px 4px; font-size:10px; color:#e2e8f0;">
             <span>9:41</span>
@@ -888,7 +1118,7 @@
           </div>
         </div>
       </div>
-      <div style="display:flex; flex-direction:column; gap:10px;">
+      <div class="pending-form-col" style="display:flex; flex-direction:column; gap:10px;">
         <div id="prevRescheduleWarning" class="cal-audit-alert hidden"></div>
         <input type="hidden" id="prevPostId" />
         <div>
@@ -970,54 +1200,6 @@
         <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
         <button type="button" id="saveGlobalConfigBtn" class="btn btn-primary">💾 Guardar para Todo el Sitio</button>
       </div>
-    </div>
-  </dialog>
-
-  <!-- MODAL FÁBRICA DE REELS (2 VERSIONES + BOT AUTOMÁTICO POR PERFIL) -->
-  <dialog id="fabricaReelsDialog" closedby="any" class="premium-dialog" style="width:min(1180px,97vw); max-width:1180px; padding:14px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; gap:8px; flex-wrap:wrap;">
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Studio &amp; Bot</strong>
-        <span id="reelsFactoryClientBadge" class="badge badge-gold" style="font-size:11px;">Sin perfil</span>
-        <span id="reelsProfileFolderPath" class="badge badge-outline" style="font-size:10.5px;">media/profiles/...</span>
-      </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <button type="button" id="reelsVersionLocalBtn" class="btn btn-primary btn-sm">🎬 Fábrica Propia (Integrada)</button>
-        <button type="button" id="reelsVersionExternalBtn" class="btn btn-outline btn-sm">🌐 Fábrica Externa (Original)</button>
-        <a id="reelsOpenExternalTabLink" href="/fabrica-de-reels/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Abrir Aparte</a>
-        <button type="button" onclick="document.getElementById('fabricaReelsDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
-      </div>
-    </div>
-
-    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; padding:10px 12px; margin-bottom:10px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1);">
-      <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
-        <button type="button" id="loadClientVideosToFactoryBtn" class="btn btn-outline btn-sm">📥 Cargar Videos del Cliente al Editor</button>
-        <button type="button" id="exportFactoryToServerBtn" class="btn btn-outline btn-sm">💾 Exportar Editor → Carpeta del Perfil</button>
-        <button type="button" id="autoProduceReelsBtn" class="btn btn-gold btn-sm">🤖 Bot: Producir Reels Automáticos</button>
-      </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11.5px; color:var(--text-muted);">
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsDownloadLocalCheck" /> Descargar también a mi PC
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Dejar listo para publicar
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsAutoPublishCheck" /> Auto-publicar Bot
-        </label>
-      </div>
-    </div>
-
-    <div id="reelsFactoryStatus" style="font-size:12px; color:var(--text-muted); margin-bottom:8px;">Elegí un perfil y cargá sus videos en la Fábrica Integrada, o ejecutá el Bot Automático para generar Reels verticales 1080×1920 con guion IA listos en su carpeta.</div>
-
-    <iframe id="fabricaReelsFrame" src="about:blank" title="Fábrica de Reels" style="width:100%; height:64vh; border:1px solid rgba(212,175,55,.25); border-radius:12px; background:#05060a;"></iframe>
-
-    <div style="margin-top:10px; padding:10px 12px; border-radius:12px; background:rgba(0,0,0,.28); border:1px solid rgba(255,255,255,.08);">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-        <strong style="font-size:12.5px; color:var(--gold-light);">📁 Reels producidos en la carpeta del perfil</strong>
-        <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
-      </div>
-      <div id="profileProducedReelsList" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; color:var(--text-muted);">Sin reels generados todavía para este perfil.</div>
     </div>
   </dialog>
 
@@ -1382,6 +1564,7 @@
       if ($('globalBotStaggerInput') && s.botStaggerMinutes !== undefined) $('globalBotStaggerInput').value = s.botStaggerMinutes;
       applyFontPreset(globalFont, Boolean(s.fontPreset));
       $('unreadBadge').textContent = overviewData.unreadCount || 0;
+      if ($('drawerUnreadBadge')) $('drawerUnreadBadge').textContent = overviewData.unreadCount || 0;
       $('adminNotesInput').value = overviewData.adminNotes || '';
 
       const m = overviewData.portalMusic || {};
@@ -1501,19 +1684,51 @@
       }).join('') : '<div class="glass-card" style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted);">No hay cuentas que coincidan con tu búsqueda.</div>';
     }
 
+    window.setAdminMobileTab = (tab) => {
+      const ws = $('workspaceView');
+      if (ws) ws.dataset.mobileTab = tab || 'all';
+      document.querySelectorAll('#adminMobileSectionBar [data-amtab-sec]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.amtabSec === (tab || 'all'));
+      });
+      if (tab === 'dms' && $('dmInboxDetails')) $('dmInboxDetails').open = true;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    };
+
+    window.setComposerMobileMode = (mode) => {
+      const grid = $('composerSplitGrid');
+      if (grid) grid.dataset.mobileMode = mode;
+      $('cmpModeEditBtn')?.classList.toggle('active', mode === 'edit');
+      $('cmpModePrevBtn')?.classList.toggle('active', mode === 'preview');
+      if (mode === 'preview' && typeof updateComposerLivePreview === 'function') updateComposerLivePreview();
+    };
+
+    window.setPreviewMobileMode = (mode) => {
+      const grid = $('pendingPrevGrid');
+      if (grid) grid.dataset.mobileMode = mode;
+      $('prevModePhoneBtn')?.classList.toggle('active', mode === 'preview');
+      $('prevModeEditBtn')?.classList.toggle('active', mode === 'edit');
+    };
+
     window.enterClientSpace = (id) => {
+      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView();
       activeClientId = id;
       $('overviewView').classList.add('hidden');
       $('workspaceView').classList.remove('hidden');
+      $('drawerWorkspaceLinks')?.classList.remove('hidden');
+      setAdminMobileTab('all');
       renderQuickClientSelect();
       renderClientWorkspace();
+      window.scrollTo({ top: 0 });
     };
 
     function showOverviewView() {
+      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView();
       activeClientId = '';
       $('workspaceView').classList.add('hidden');
       $('overviewView').classList.remove('hidden');
+      $('drawerWorkspaceLinks')?.classList.add('hidden');
       renderQuickClientSelect();
+      window.scrollTo({ top: 0 });
     }
 
     $('quickClientSelect').onchange = (e) => {
@@ -2040,6 +2255,11 @@
     };
 
     let calMonthOffset = 0;
+    let adminSelectedDayStr = '';
+    window.selectAdminCalendarDay = (dayStr) => {
+      adminSelectedDayStr = (adminSelectedDayStr === dayStr) ? '' : dayStr;
+      renderCalendarGrid();
+    };
     function formatAuditShortDate(iso) {
       if (!iso) return '—';
       const d = new Date(iso);
@@ -2063,6 +2283,7 @@
     function renderCalendarGrid() {
       const c = currentClient();
       const grid = $('calendarGrid');
+      const agenda = $('adminCalendarMobileAgenda');
       if (!c || !grid) return;
 
       const auditBanner = $('adminCalendarAuditBanner');
@@ -2111,6 +2332,7 @@
       const viewDate = new Date(base.getFullYear(), base.getMonth() + calMonthOffset, 1);
       const year = viewDate.getFullYear();
       const month = viewDate.getMonth();
+      const monthPrefix = `${year}-${String(month + 1).padStart(2, '0')}`;
       if ($('calMonthLabel')) {
         $('calMonthLabel').textContent = viewDate.toLocaleDateString('es-AR', { month: 'long', year: 'numeric' }).toUpperCase();
       }
@@ -2120,7 +2342,7 @@
       const blanks = Array.from({ length: firstDayOffset }, () => '<div class="cal-blank"></div>').join('');
       const cells = [];
       for (let day = 1; day <= daysInMonth; day++) {
-        const dayStr = `${year}-${String(month + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+        const dayStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
         const dayPosts = (c.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
         const chips = dayPosts.map(p => {
           const isPub = p.status === 'published';
@@ -2131,12 +2353,54 @@
           const tip = isCliMod
             ? `Modificada por el cliente (original: ${formatAuditShortDate(p.originalScheduledAt)})`
             : (p.caption || '');
-          return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="openPendingPreviewModal('${p.id}')" title="${escapeHtml(tip)}">${isCliMod ? '⚠️ ' : (isPub ? '✓ ' : '')}${(p.type || 'feed').toUpperCase()} · ${escapeHtml(label)}</div>`;
+          return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="event.stopPropagation(); openPendingPreviewModal('${p.id}')" title="${escapeHtml(tip)}">${isCliMod ? '⚠️ ' : (isPub ? '✓ ' : '')}${(p.type || 'feed').toUpperCase()} · ${escapeHtml(label)}</div>`;
+        }).join('');
+        const dots = dayPosts.slice(0, 4).map(p => {
+          const dotCls = p.rescheduledByClient ? 'is-client-rescheduled' : (p.status === 'published' ? 'is-published' : (p.status === 'scheduled' ? 'is-scheduled' : ''));
+          return `<span class="cal-mobile-dot ${dotCls}"></span>`;
         }).join('');
         const isToday = dayStr === todayStr;
-        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''}" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}</div>`);
+        const isSel = adminSelectedDayStr === dayStr;
+        cells.push(`<div class="cal-cell ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected-day' : ''}" onclick="selectAdminCalendarDay('${dayStr}')" ondragover="event.preventDefault(); this.classList.add('drag-over')" ondragleave="this.classList.remove('drag-over')" ondrop="handleCalendarDrop(event, '${dayStr}')"><div class="cal-day-num"><span>${day}</span>${isToday ? '<span style="font-size:9px; color:var(--gold-light);">HOY</span>' : ''}</div>${chips}${dots ? `<div class="cal-mobile-dots">${dots}</div>` : ''}</div>`);
       }
       grid.innerHTML = headers + blanks + cells.join('');
+
+      if (agenda) {
+        const monthPosts = (c.posts || [])
+          .filter(p => {
+            const dStr = (p.scheduledAt || p.publishedAt || '').slice(0, 10);
+            return adminSelectedDayStr ? dStr === adminSelectedDayStr : dStr.startsWith(monthPrefix);
+          })
+          .slice()
+          .sort((a, b) => String(a.scheduledAt || a.publishedAt || '').localeCompare(String(b.scheduledAt || b.publishedAt || '')));
+
+        const headBar = `
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:2px;">
+            <strong style="font-size:12px; color:var(--gold-light);">${adminSelectedDayStr ? `📅 Día ${adminSelectedDayStr.split('-').reverse().join('/')}` : '📋 Agenda del mes'} (${monthPosts.length})</strong>
+            ${adminSelectedDayStr ? `<button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" onclick="selectAdminCalendarDay('${adminSelectedDayStr}')">Ver todo el mes</button>` : ''}
+          </div>`;
+
+        const rowsHtml = monthPosts.length ? monthPosts.map(p => {
+          const isPub = p.status === 'published';
+          const isCliMod = Boolean(p.rescheduledByClient);
+          const dtRaw = p.scheduledAt || p.publishedAt || '';
+          const dtLbl = dtRaw ? new Date(dtRaw).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha';
+          const badgeCls = isPub ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta');
+          return `
+            <div class="cal-agenda-item ${isCliMod ? 'is-client-rescheduled' : ''}" onclick="openPendingPreviewModal('${escapeHtml(p.id)}')">
+              <div style="min-width:0; flex:1;">
+                <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                  <span class="badge ${badgeCls}" style="font-size:9.5px; padding:2px 7px;">${isCliMod ? '⚠️ ' : ''}${escapeHtml((p.type || 'feed').toUpperCase())}</span>
+                  <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(dtLbl)}</span>
+                </div>
+                <strong style="display:block; font-size:12.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
+              </div>
+              <span class="btn btn-outline btn-sm" style="padding:5px 10px; font-size:11px; flex-shrink:0;">✏️ Editar</span>
+            </div>`;
+        }).join('') : `<div style="font-size:12px; color:var(--text-muted); padding:8px 4px;">${adminSelectedDayStr ? 'Sin publicaciones este día.' : 'No hay publicaciones en este mes.'}</div>`;
+
+        agenda.innerHTML = headBar + rowsHtml;
+      }
     }
     window.handleCalendarDrop = async (ev, targetDayStr) => {
       ev.preventDefault();
@@ -2166,8 +2430,8 @@
         $('adminInlineCalendarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
     }
-    if ($('prevCalMonthBtn')) $('prevCalMonthBtn').onclick = () => { calMonthOffset--; renderCalendarGrid(); };
-    if ($('nextCalMonthBtn')) $('nextCalMonthBtn').onclick = () => { calMonthOffset++; renderCalendarGrid(); };
+    if ($('prevCalMonthBtn')) $('prevCalMonthBtn').onclick = () => { calMonthOffset--; adminSelectedDayStr = ''; renderCalendarGrid(); };
+    if ($('nextCalMonthBtn')) $('nextCalMonthBtn').onclick = () => { calMonthOffset++; adminSelectedDayStr = ''; renderCalendarGrid(); };
 
     $('dmThreadQueueBtn').onclick = async () => {
       const c = currentClient();
@@ -2268,6 +2532,31 @@
     const EXTERNAL_REELS_URL = 'https://fabrica-de-reels-jhonier.netlify.app/';
     let reelsFactoryMode = 'local';
     let lastReelsClientData = { videos: [], producedReels: [], diskReels: [], profileFolder: '' };
+    let fabricaLoadTimer = 0;
+
+    function showFabricaLoader(msg = 'Cargando Fábrica de Reels…') {
+      const loader = $('fabricaReelsLoader');
+      const txt = $('fabricaReelsLoaderText');
+      if (txt) txt.textContent = msg;
+      if (loader) loader.classList.remove('is-loaded');
+    }
+
+    function hideFabricaLoader() {
+      if (fabricaLoadTimer) {
+        clearTimeout(fabricaLoadTimer);
+        fabricaLoadTimer = 0;
+      }
+      const loader = $('fabricaReelsLoader');
+      if (loader) loader.classList.add('is-loaded');
+    }
+
+    const fabricaFrameEl = $('fabricaReelsFrame');
+    if (fabricaFrameEl) {
+      fabricaFrameEl.addEventListener('load', () => {
+        if (fabricaFrameEl.getAttribute('src') === 'about:blank') return;
+        hideFabricaLoader();
+      });
+    }
 
     function renderProducedReelsList() {
       const box = $('profileProducedReelsList');
@@ -2285,7 +2574,7 @@
           <strong style="font-size:11px; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.hook || r.filename || '')}">${escapeHtml(r.hook || r.filename || 'Reel generado')}</strong>
           <div style="display:flex; gap:5px;">
             <a href="${escapeHtml(r.url)}" download="${escapeHtml(r.filename || 'reel.mp4')}" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">⬇ Bajar</a>
-            ${r.postId ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;" onclick="document.getElementById('fabricaReelsDialog').close(); launchPostBot('${escapeHtml(r.postId)}');">🚀 Bot</button>` : ''}
+            ${r.postId ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;" onclick="closeFabricaReelsView(); launchPostBot('${escapeHtml(r.postId)}');">🚀 Bot</button>` : ''}
           </div>
         </div>`).join('');
     }
@@ -2315,7 +2604,7 @@
       }
     }
 
-    function setReelsFactoryMode(mode) {
+    function setReelsFactoryMode(mode, forceReload = false) {
       reelsFactoryMode = mode === 'external' ? 'external' : 'local';
       const c = currentClient();
       const handle = encodeURIComponent(c?.igHandle ? `@${c.igHandle}` : (c?.businessName || ''));
@@ -2325,7 +2614,18 @@
       if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').className = reelsFactoryMode === 'external' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
       if ($('reelsOpenExternalTabLink')) $('reelsOpenExternalTabLink').href = targetUrl;
       const frame = $('fabricaReelsFrame');
-      if (frame && frame.src !== targetUrl) frame.src = targetUrl;
+      if (!frame) return;
+      if (forceReload || frame.dataset.targetUrl !== targetUrl) {
+        showFabricaLoader(reelsFactoryMode === 'local' ? 'Cargando Fábrica de Reels…' : 'Conectando con Fábrica Externa…');
+        frame.dataset.targetUrl = targetUrl;
+        frame.src = targetUrl;
+        if (fabricaLoadTimer) clearTimeout(fabricaLoadTimer);
+        fabricaLoadTimer = setTimeout(() => {
+          hideFabricaLoader();
+        }, 12000);
+      } else {
+        hideFabricaLoader();
+      }
     }
 
     async function saveProducedBlobToProfile(c, { blob, filename, idea }) {
@@ -2377,18 +2677,41 @@
       }
     }
 
-    function openFabricaReelsModal(autoLoadVideos = false) {
+    function openFabricaReelsView(autoLoadVideos = false) {
+      $('adminMainShell')?.classList.add('hidden');
+      document.querySelector('.site-footer')?.classList.add('hidden');
+      $('fabricaReelsView')?.classList.remove('hidden');
+      document.querySelector('.topbar')?.classList.remove('is-hidden');
+      if ($('openFabricaReelsBtn')) $('openFabricaReelsBtn').className = 'btn btn-primary btn-sm desktop-only';
+      window.scrollTo({ top: 0 });
       setReelsFactoryMode(reelsFactoryMode);
-      $('fabricaReelsDialog')?.showModal();
       refreshReelsProfileState();
       if (autoLoadVideos) setTimeout(() => { loadClientVideosIntoFactory(); }, 250);
     }
 
-    if ($('openFabricaReelsBtn') && $('fabricaReelsDialog')) {
-      $('openFabricaReelsBtn').onclick = () => openFabricaReelsModal(false);
+    function closeFabricaReelsView() {
+      const view = $('fabricaReelsView');
+      if (!view || view.classList.contains('hidden')) return;
+      view.classList.add('hidden');
+      const isAuthed = $('adminAuthSection')?.classList.contains('hidden');
+      if (isAuthed) $('adminMainShell')?.classList.remove('hidden');
+      document.querySelector('.site-footer')?.classList.remove('hidden');
+      if ($('openFabricaReelsBtn')) $('openFabricaReelsBtn').className = 'btn btn-outline btn-sm desktop-only';
+    }
+    window.closeFabricaReelsView = closeFabricaReelsView;
+
+    if ($('openFabricaReelsBtn') && $('fabricaReelsView')) {
+      $('openFabricaReelsBtn').onclick = () => openFabricaReelsView(false);
     }
     if ($('clientQuickReelsBtn')) {
-      $('clientQuickReelsBtn').onclick = () => openFabricaReelsModal(true);
+      $('clientQuickReelsBtn').onclick = () => openFabricaReelsView(true);
+    }
+    if ($('closeFabricaReelsBtn')) $('closeFabricaReelsBtn').onclick = closeFabricaReelsView;
+    if ($('reloadFabricaReelsBtn')) $('reloadFabricaReelsBtn').onclick = () => setReelsFactoryMode(reelsFactoryMode, true);
+    if ($('toggleProducedReelsPanelBtn')) {
+      $('toggleProducedReelsPanelBtn').onclick = () => {
+        $('producedReelsDrawer')?.classList.toggle('hidden');
+      };
     }
     if ($('reelsVersionLocalBtn')) $('reelsVersionLocalBtn').onclick = () => setReelsFactoryMode('local');
     if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').onclick = () => setReelsFactoryMode('external');
@@ -3252,7 +3575,8 @@
     };
     document.addEventListener('click', (e) => {
       const panel = $('actionsMenuPanel');
-      if (panel && !panel.classList.contains('hidden') && !e.target.closest('.action-menu-wrap')) {
+      if (!panel || panel.classList.contains('hidden')) return;
+      if (e.target.closest('#actionsMenuPanel .menu-item') || !e.target.closest('.action-menu-wrap')) {
         panel.classList.add('hidden');
       }
     });
@@ -3683,6 +4007,9 @@
     $('clientSearch').oninput = renderWalletAndPortfolio;
 
     loadOverview();
+    if (window.KarenDrawer) {
+      window.KarenDrawer.bind('adminMobileDrawer', 'adminDrawerOpenBtn', 'adminDrawerCloseBtn');
+    }
   </script>
 </body>
 </html>

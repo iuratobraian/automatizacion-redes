@@ -10,32 +10,39 @@
   const R = window.ReelRenderer;
 
   const baseDefaults = {
-    style: 'clasico',
+    style: 'editorial',
     palette: 'auto',
-    font: 'open-sans',
-    textMode: 'word',
+    font: 'playfair',
+    bodyFont: 'auto',
+    textMode: 'two-act',
     textEffect: 'clean',
     transition: 'fade-up',
-    framing: 'full',
+    framing: 'ken-burns',
     bgEffect: 'vignette',
-    colorGrade: 'natural',
+    colorGrade: 'warm-cine',
     duration: 8,
     speed: 0.75,
     position: 'center',
     textScale: 1,
-    grid: 0.2,
-    shade: 0.5,
+    grid: 0.15,
+    shade: 0.48,
     uppercaseHook: false,
     progressBar: true,
     video: 'auto'
   };
+
+  const FLAGSHIP_FAVORITES = ['editorial', 'cristal', 'tiktok', 'split', 'cine', 'poster'];
 
   const state = {
     rows: [],
     current: 0,
     base: { ...baseDefaults },
     handle: '',
+    watermarkSize: 14,
     rotate: true,
+    onlyFavorites: false,
+    favorites: [],
+    tplFilter: 'all',
     varietySeed: 0,
     safeZones: false,
     videos: [],
@@ -60,7 +67,7 @@
     el.textContent = msg;
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2400);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
   }
 
   function status(msg) {
@@ -71,19 +78,25 @@
     window.dispatchEvent(new CustomEvent(name, { detail }));
   }
 
+  function allowedTemplatePool() {
+    if (state.onlyFavorites && state.favorites.length > 0) {
+      return state.favorites;
+    }
+    return null;
+  }
+
   function cfgFor(i) {
     return state.rows[i]?.cfg || {};
   }
 
   function autoConfigFor(i) {
-    if (!state.rotate) return {};
-    return P.curatedConfigForIndex(i, state.varietySeed);
+    if (!state.rotate && !(state.onlyFavorites && state.favorites.length > 0)) return {};
+    return P.curatedConfigForIndex(i, state.varietySeed, allowedTemplatePool());
   }
 
   function value(i, k) {
     const rowCfg = cfgFor(i);
     if (Object.hasOwn(rowCfg, k)) return rowCfg[k];
-    // Compatibilidad con proyectos antiguos que usaban animation ('word' | 'block')
     if (k === 'textMode' && Object.hasOwn(rowCfg, 'animation')) return rowCfg.animation;
     const autoCfg = autoConfigFor(i);
     if (Object.hasOwn(autoCfg, k)) return autoCfg[k];
@@ -96,6 +109,7 @@
       out[k] = value(i, k);
     }
     out.handle = state.handle;
+    out.watermarkSize = state.watermarkSize;
     return out;
   }
 
@@ -206,6 +220,7 @@
     fillSelect('style', P.templates, state.base.style);
     fillSelect('palette', P.palettes, state.base.palette);
     fillSelect('font', P.fonts, state.base.font);
+    fillSelect('bodyFont', P.bodyFonts, state.base.bodyFont);
     fillSelect('textMode', P.textModes, state.base.textMode);
     fillSelect('textEffect', P.textEffects, state.base.textEffect);
     fillSelect('transition', P.transitions, state.base.transition);
@@ -214,12 +229,93 @@
     fillSelect('bgEffect', P.bgEffects, state.base.bgEffect);
   }
 
+  function persistFavorites() {
+    try {
+      localStorage.setItem('reels-factory-favorites-v1', JSON.stringify(state.favorites));
+    } catch (_) {}
+  }
+
+  function toggleFavorite(styleId) {
+    const idx = state.favorites.indexOf(styleId);
+    if (idx >= 0) {
+      state.favorites.splice(idx, 1);
+      if (!state.favorites.length && state.onlyFavorites) {
+        state.onlyFavorites = false;
+        $('onlyFavorites').checked = false;
+        toast('Se desactivó "Solo favoritas" porque quitaste la última estrella ★');
+      }
+    } else {
+      state.favorites.push(styleId);
+    }
+    persistFavorites();
+    renderTemplateGrid();
+    if (state.onlyFavorites) {
+      clearAutoStyleOverrides();
+      syncControls();
+      renderList();
+      drawCurrent(state.scrubT);
+    }
+    changed();
+  }
+
+  function selectTemplateSignature(tpl) {
+    const d = tpl.defaults || {};
+    const signature = {
+      style: tpl.id,
+      font: d.font || 'playfair',
+      bodyFont: 'auto',
+      textMode: d.textMode || 'line-by-line',
+      textEffect: d.textEffect || 'clean',
+      transition: d.transition || 'fade-up',
+      framing: d.framing || 'ken-burns',
+      bgEffect: d.bgEffect || 'vignette',
+      colorGrade: d.colorGrade || 'natural',
+      position: d.position || 'center'
+    };
+
+    if (!state.rows.length) {
+      Object.assign(state.base, signature);
+      syncControls();
+      drawCurrent(state.scrubT);
+      persist();
+      return;
+    }
+
+    const row = state.rows[state.current];
+    const prevVideo = row.cfg?.video;
+    row.cfg = { ...(row.cfg || {}), ...signature };
+    if (prevVideo !== undefined) row.cfg.video = prevVideo;
+    syncControls();
+    renderList();
+    drawCurrent(state.scrubT);
+    changed();
+  }
+
   function renderTemplateGrid() {
     const grid = $('templateGrid');
     const activeStyle = state.rows.length ? value(state.current, 'style') : state.base.style;
-    grid.replaceChildren();
+    $('filterAllTpl').textContent = `Todas (${P.templates.length})`;
+    $('filterFavTpl').textContent = `★ Mis favoritas (${state.favorites.length})`;
+    $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
+    $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
-    P.templates.forEach(tpl => {
+    grid.replaceChildren();
+    const visibleTemplates = state.tplFilter === 'fav'
+      ? P.templates.filter(t => state.favorites.includes(t.id))
+      : P.templates;
+
+    if (!visibleTemplates.length) {
+      const empty = document.createElement('div');
+      empty.style.cssText = 'grid-column:1/-1;padding:18px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed var(--line);border-radius:10px';
+      empty.textContent = 'Aún no marcaste plantillas favoritas. Pulsa la estrella ★ en tus preferidas o usa "★ Sugerir 6 de lujo".';
+      grid.append(empty);
+      return;
+    }
+
+    visibleTemplates.forEach(tpl => {
+      const wrap = document.createElement('div');
+      wrap.className = 'tpl-card-wrap';
+
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'tpl-card' + (tpl.id === activeStyle ? ' active' : '');
@@ -230,12 +326,13 @@
       const [t0, t1] = tpl.tint || ['#161a24', '#232938'];
       swatch.style.background = `linear-gradient(135deg, ${t0}, ${t1})`;
       swatch.style.color = tpl.fg;
+      swatch.style.fontFamily = P.fontById[tpl.defaults?.font]?.stack || 'serif';
 
+      const dot = document.createElement('span');
+      dot.style.cssText = `width:9px;height:9px;border-radius:50%;background:${tpl.accent};display:inline-block;flex-shrink:0`;
       const sample = document.createElement('span');
       sample.textContent = 'Aa';
-      const dot = document.createElement('span');
-      dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${tpl.accent};display:inline-block`;
-      swatch.append(sample, dot);
+      swatch.append(dot, sample);
 
       const name = document.createElement('span');
       name.className = 'tpl-name';
@@ -243,14 +340,26 @@
 
       const cat = document.createElement('span');
       cat.className = 'tpl-cat';
-      cat.textContent = tpl.category || tpl.mode;
+      const fontShort = (P.fontById[tpl.defaults?.font]?.label || '').split('(')[0].trim();
+      cat.textContent = `${tpl.category} · ${fontShort}`;
 
       btn.append(swatch, name, cat);
-      btn.onclick = () => {
-        $('style').value = tpl.id;
-        applySettingChange('style', tpl.id);
+      btn.onclick = () => selectTemplateSignature(tpl);
+
+      const isFav = state.favorites.includes(tpl.id);
+      const star = document.createElement('button');
+      star.type = 'button';
+      star.className = 'tpl-star-btn' + (isFav ? ' fav' : '');
+      star.textContent = isFav ? '★' : '☆';
+      star.title = isFav ? 'Quitar de favoritas' : 'Marcar como favorita';
+      star.setAttribute('aria-label', `${isFav ? 'Quitar' : 'Agregar'} ${tpl.label} a favoritas`);
+      star.onclick = e => {
+        e.stopPropagation();
+        toggleFavorite(tpl.id);
       };
-      grid.append(btn);
+
+      wrap.append(btn, star);
+      grid.append(wrap);
     });
   }
 
@@ -262,23 +371,21 @@
   function updateSummaryChips() {
     const wrap = $('previewSummary');
     if (!state.rows.length) {
-      wrap.innerHTML = '<span class="summary-chip">Sin reels activos · <strong>Sube videos o carga ideas</strong></span>';
+      wrap.innerHTML = '<span class="summary-chip">Sin reels activos · <strong>Sube tus videos arriba</strong></span>';
       return;
     }
     const o = options(state.current);
     const tpl = P.templateById[o.style]?.label || o.style;
+    const fontLbl = (P.fontById[o.font]?.label || o.font).split('(')[0].trim();
     const mode = P.textModeById[o.textMode]?.label || o.textMode;
-    const trans = P.transitionById[o.transition]?.label || o.transition;
-    const framing = P.videoFramingById[o.framing]?.label || o.framing;
     const vItem = videoFor(state.current);
 
     wrap.replaceChildren();
     const chips = [
       ['Plantilla', tpl],
+      ['Fuente', fontLbl],
       ['Letras', mode],
-      ['Transición', trans],
-      ['Encuadre', framing],
-      ['Fondo', vItem ? vItem.name : 'Generado']
+      ['Fondo', vItem ? vItem.name : 'Arte animado']
     ];
     for (const [k, v] of chips) {
       const span = document.createElement('span');
@@ -297,6 +404,7 @@
     $('shadeVal').textContent = `${Math.round(Number($('shade').value) * 100)}%`;
     $('textScaleVal').textContent = `${Number($('textScale').value).toFixed(2)}×`;
     $('audioVolVal').textContent = `${Math.round(Number($('audioVolume').value) * 100)}%`;
+    $('watermarkSizeVal').textContent = `${state.watermarkSize} px`;
   }
 
   function syncEditorFields() {
@@ -318,6 +426,7 @@
       style: 'style',
       palette: 'palette',
       font: 'font',
+      bodyFont: 'bodyFont',
       textMode: 'textMode',
       textEffect: 'textEffect',
       transition: 'transition',
@@ -339,9 +448,18 @@
     $('uppercaseHook').checked = Boolean(state.rows.length ? value(i, 'uppercaseHook') : state.base.uppercaseHook);
     $('progressBar').checked = Boolean(state.rows.length ? value(i, 'progressBar') : state.base.progressBar);
     $('rotate').checked = state.rotate;
-    $('designScopeHint').textContent = state.rotate ? 'Variedad automática activa' : 'Plantilla global uniforme';
+    $('onlyFavorites').checked = state.onlyFavorites;
+
+    if (state.onlyFavorites && state.favorites.length) {
+      $('designScopeHint').textContent = `Usando solo ${state.favorites.length} favorita(s) ★`;
+    } else if (state.rotate) {
+      $('designScopeHint').textContent = 'Variedad automática activa (28 diseños)';
+    } else {
+      $('designScopeHint').textContent = 'Plantilla global uniforme';
+    }
+
     $('handle').value = state.handle;
-    $('profileName').textContent = state.handle || 'Tu cuenta';
+    $('watermarkSize').value = String(state.watermarkSize);
     $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
     $('audioVolume').value = String(state.audioVolume);
     updateLabels();
@@ -378,10 +496,12 @@
       const badges = document.createElement('span');
       badges.className = 'row-badges';
 
+      const curStyle = value(i, 'style');
       const tplTag = document.createElement('span');
       tplTag.className = 'pill-tag';
-      const tplObj = P.templateById[value(i, 'style')];
-      tplTag.textContent = tplObj ? tplObj.label.split(' ')[0] : 'Estilo';
+      const tplObj = P.templateById[curStyle];
+      const favPrefix = state.favorites.includes(curStyle) ? '★ ' : '';
+      tplTag.textContent = favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo');
       badges.append(tplTag);
 
       if (state.videos.length) {
@@ -479,14 +599,15 @@
     const n = state.rows.length + 1;
     state.rows.push({
       id: `manual-${n}`,
-      badge: `IDEA #${String(n).padStart(2, '0')}`,
+      badge: `EDICIÓN ${String(n).padStart(2, '0')}`,
       hook: 'Escribe aquí una frase que atrape en 2 segundos',
-      reveal: 'Desarrolla aquí la idea clave, el ejemplo o el llamado a la acción.',
+      reveal: 'Desarrolla aquí la idea clave, el ejemplo o el cierre editorial.',
       description: '',
       hashtags: '#reels #contenido',
       cfg: {}
     });
     state.current = state.rows.length - 1;
+    $('scriptsCard').open = true;
     refreshAll();
     changed();
     $('editHook').focus();
@@ -546,10 +667,34 @@
   }
 
   function updateVideoLibraryUI() {
+    const count = state.videos.length;
+    $('quickVideoStatus').textContent = count
+      ? `${count} video${count === 1 ? '' : 's'} cargado${count === 1 ? '' : 's'}`
+      : 'Sin videos cargados';
+    $('quickVideoStatus').classList.toggle('edited', count > 0);
+
+    // Chips rápidos en la barra superior siempre visible
+    const chipsWrap = $('quickVideoChips');
+    chipsWrap.replaceChildren();
+    chipsWrap.hidden = count === 0;
+    state.videos.forEach((v, idx) => {
+      const chip = document.createElement('span');
+      chip.className = 'video-chip';
+      const txt = document.createElement('span');
+      txt.textContent = `V${idx + 1}: ${v.name}`;
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.textContent = '×';
+      rm.title = 'Quitar video';
+      rm.onclick = () => removeVideo(idx);
+      chip.append(txt, rm);
+      chipsWrap.append(chip);
+    });
+
     const select = $('videoSelect');
     const cur = select.value;
     select.replaceChildren(new Option(
-      state.videos.length ? 'Automático (rotar entre subidos)' : 'Automático (fondo animado)',
+      count ? 'Automático (rotar entre subidos)' : 'Automático (arte animado)',
       'auto'
     ));
     state.videos.forEach((v, idx) => {
@@ -600,6 +745,14 @@
     loadVideo(state.current).then(() => drawCurrent(state.scrubT));
   }
 
+  function clearAutoStyleOverrides() {
+    const styleKeys = ['style', 'palette', 'font', 'bodyFont', 'textMode', 'textEffect', 'transition', 'framing', 'bgEffect', 'colorGrade', 'position'];
+    state.rows.forEach(r => {
+      if (!r.cfg) return;
+      for (const k of styleKeys) delete r.cfg[k];
+    });
+  }
+
   async function handleVideoFiles(fileList) {
     const files = [...fileList].filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name));
     if (!files.length) {
@@ -618,7 +771,6 @@
       });
     }
 
-    // Si todavía no hay guiones, creamos automáticamente 1 reel distinto por cada video subido
     if (!state.rows.length) {
       const ideas = window.ReelsIdeaLibrary
         ? window.ReelsIdeaLibrary.pick('all', files.length)
@@ -633,7 +785,7 @@
       state.varietySeed++;
       state.rows = ideas.map((idea, idx) => ({
         id: idea.id || `vid-${idx + 1}`,
-        badge: idea.topic ? idea.topic.split(' ')[0].toUpperCase() : `REEL ${idx + 1}`,
+        badge: idea.topic ? idea.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(idx + 1).padStart(2, '0')}`,
         hook: idea.hook,
         reveal: idea.reveal,
         description: idea.description || '',
@@ -642,15 +794,16 @@
       }));
       state.current = 0;
       $('to').value = String(state.rows.length);
-      toast(`Se crearon ${files.length} reels automáticos con plantillas y estilos distintos`);
+      const favNote = state.onlyFavorites && state.favorites.length ? ' usando tus ★ favoritas' : ' con plantillas distintas';
+      toast(`Se crearon ${files.length} reels automáticos${favNote}`);
     } else {
-      // Distribuir videos entre los reels existentes y asegurar variedad visual
       state.rotate = true;
+      clearAutoStyleOverrides();
       state.rows.forEach((r, i) => {
         r.cfg ??= {};
         r.cfg.video = String((startIdx + i) % state.videos.length);
       });
-      toast(`${files.length} video(s) distribuidos con variedad automática`);
+      toast(`${files.length} video(s) distribuidos en el lote`);
     }
 
     updateVideoLibraryUI();
@@ -658,7 +811,7 @@
     await loadVideo(state.current);
     drawCurrent(0);
     changed();
-    status(`Listos ${state.videos.length} video(s) en biblioteca. Cada reel tiene estilo y encuadre propio.`);
+    status(`Listos ${state.videos.length} video(s) en biblioteca.`);
   }
 
   /* Drawing & Preview Playback */
@@ -676,7 +829,9 @@
   function drawCurrent(t = 0, renderOpts = {}) {
     state.scrubT = t;
     const row = state.rows[state.current] || null;
-    const o = state.rows.length ? options(state.current) : { ...state.base, handle: state.handle };
+    const o = state.rows.length
+      ? options(state.current)
+      : { ...state.base, handle: state.handle, watermarkSize: state.watermarkSize };
     R.draw(ctx, row, state.current, t, o, video, {
       pixelWidth: renderOpts.pixelWidth || 1080,
       pixelHeight: renderOpts.pixelHeight || 1920,
@@ -754,6 +909,14 @@
 
   /* Settings & Variety Actions */
   function applySettingChange(key, rawVal) {
+    if (key === 'style') {
+      const tpl = P.templateById[rawVal];
+      if (tpl) {
+        selectTemplateSignature(tpl);
+        return;
+      }
+    }
+
     const numKeys = ['duration', 'speed', 'grid', 'shade', 'textScale'];
     const v = numKeys.includes(key) ? Number(rawVal) : rawVal;
 
@@ -784,34 +947,38 @@
 
   function shuffleSingleReel() {
     if (!state.rows.length) {
-      toast('Carga primero un reel o sube un video');
+      toast('Carga primero un reel o sube un video arriba');
       return;
     }
+    const pool = allowedTemplatePool();
     const seed = Math.floor(Math.random() * 1000) + 1;
-    const pick = P.curatedConfigForIndex(state.current + Math.floor(Math.random() * 28), seed);
+    const pick = P.curatedConfigForIndex(state.current + Math.floor(Math.random() * 28), seed, pool);
     const row = state.rows[state.current];
+    const prevVideo = row.cfg?.video;
     row.cfg = { ...(row.cfg || {}), ...pick };
+    if (prevVideo !== undefined) row.cfg.video = prevVideo;
     syncControls();
     renderList();
     drawCurrent(state.scrubT);
     changed();
-    toast(`Estilo cambiado a "${P.templateById[pick.style]?.label || pick.style}"`);
+    toast(`Plantilla: "${P.templateById[pick.style]?.label || pick.style}"`);
   }
 
   function remixEntireBatch() {
-    if (!state.rows.length) return;
+    if (!state.rows.length) {
+      toast('Todavía no hay reels en el lote');
+      return;
+    }
     state.rotate = true;
     state.varietySeed++;
-    const styleKeys = ['style', 'palette', 'font', 'textMode', 'textEffect', 'transition', 'framing', 'bgEffect', 'colorGrade', 'position'];
-    state.rows.forEach(r => {
-      if (!r.cfg) return;
-      for (const k of styleKeys) delete r.cfg[k];
-    });
+    clearAutoStyleOverrides();
     syncControls();
     renderList();
     drawCurrent(state.scrubT);
     changed();
-    toast('Lote re-mezclado con estilos variados');
+    toast(state.onlyFavorites && state.favorites.length
+      ? `Lote re-mezclado usando tus ${state.favorites.length} favorita(s) ★`
+      : 'Lote re-mezclado con estilos premium variados');
   }
 
   /* Persistence & External API */
@@ -820,7 +987,10 @@
       schema: 'fabrica-de-reels/v1',
       name: state.projectName,
       handle: state.handle,
+      watermarkSize: state.watermarkSize,
       rotateStyles: state.rotate,
+      onlyFavorites: state.onlyFavorites,
+      favorites: [...state.favorites],
       varietySeed: state.varietySeed,
       defaults: { ...state.base },
       rows: state.rows.map(({ id, badge, hook, reveal, description, hashtags, cfg }) => ({
@@ -848,11 +1018,23 @@
 
   function restoreLocal() {
     try {
+      const savedFavs = JSON.parse(localStorage.getItem('reels-factory-favorites-v1') || 'null');
+      if (Array.isArray(savedFavs)) {
+        state.favorites = savedFavs.filter(id => P.templateById[id]);
+      }
+    } catch (_) {}
+
+    try {
       const p = JSON.parse(localStorage.getItem('reels-factory-project-v1') || 'null');
       if (!p || !Array.isArray(p.rows)) return;
       state.projectName = p.name || state.projectName;
       state.handle = p.handle || '';
+      state.watermarkSize = clamp(Number(p.watermarkSize) || 14, 8, 36);
       state.rotate = p.rotateStyles !== undefined ? Boolean(p.rotateStyles) : true;
+      if (Array.isArray(p.favorites) && p.favorites.length && !state.favorites.length) {
+        state.favorites = p.favorites.filter(id => P.templateById[id]);
+      }
+      state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
       state.varietySeed = Number(p.varietySeed) || 0;
       state.base = { ...baseDefaults, ...p.defaults };
       state.rows = p.rows.map((r, i) => ({
@@ -990,6 +1172,7 @@
       ['style', 'style'],
       ['palette', 'palette'],
       ['font', 'font'],
+      ['bodyFont', 'bodyFont'],
       ['textMode', 'textMode'],
       ['textEffect', 'textEffect'],
       ['transition', 'transition'],
@@ -1019,6 +1202,62 @@
       changed();
     };
 
+    // Favoritas y filtro de galería
+    $('onlyFavorites').onchange = () => {
+      if ($('onlyFavorites').checked && !state.favorites.length) {
+        $('onlyFavorites').checked = false;
+        toast('Primero marca al menos una plantilla con ★ (o pulsa "★ Sugerir 6 de lujo")');
+        return;
+      }
+      state.onlyFavorites = $('onlyFavorites').checked;
+      if (state.onlyFavorites) {
+        state.rotate = true;
+        clearAutoStyleOverrides();
+      }
+      syncControls();
+      renderList();
+      drawCurrent(state.scrubT);
+      changed();
+      if (state.onlyFavorites) {
+        toast(`Todos los reels usarán solo tus ${state.favorites.length} plantilla(s) favorita(s) ★`);
+      }
+    };
+
+    $('filterAllTpl').onclick = () => {
+      state.tplFilter = 'all';
+      renderTemplateGrid();
+    };
+
+    $('filterFavTpl').onclick = () => {
+      state.tplFilter = 'fav';
+      renderTemplateGrid();
+    };
+
+    $('seedFavsBtn').onclick = () => {
+      state.favorites = [...new Set([...state.favorites, ...FLAGSHIP_FAVORITES])];
+      state.onlyFavorites = true;
+      state.rotate = true;
+      persistFavorites();
+      clearAutoStyleOverrides();
+      syncControls();
+      renderList();
+      drawCurrent(state.scrubT);
+      changed();
+      toast('6 plantillas de lujo marcadas con ★ y activadas para el lote');
+    };
+
+    $('clearFavsBtn').onclick = () => {
+      state.favorites = [];
+      state.onlyFavorites = false;
+      state.tplFilter = 'all';
+      persistFavorites();
+      syncControls();
+      renderList();
+      drawCurrent(state.scrubT);
+      changed();
+      toast('Favoritas limpiadas');
+    };
+
     $('safeZoneToggle').onchange = () => {
       state.safeZones = $('safeZoneToggle').checked;
       drawCurrent(state.scrubT);
@@ -1036,6 +1275,7 @@
     $('applyAll').onclick = () => {
       const currentOpts = options(state.current);
       state.rotate = false;
+      state.onlyFavorites = false;
       for (const k of Object.keys(baseDefaults)) {
         state.base[k] = currentOpts[k];
       }
@@ -1099,8 +1339,8 @@
       if (!window.ReelsIdeaLibrary) return;
       const ideas = window.ReelsIdeaLibrary.pick('all', 6);
       state.rotate = true;
-      loadRows(ideas.map((x, idx) => ({ ...x, badge: `EJEMPLO ${idx + 1}` })));
-      toast('6 reels de ejemplo listos con estilos distintos');
+      loadRows(ideas.map((x, idx) => ({ ...x, badge: `EDICIÓN 0${idx + 1}` })));
+      toast('6 reels de ejemplo listos con diseños distintos');
     };
 
     // CSV & Project JSON
@@ -1132,7 +1372,13 @@
         if (!Array.isArray(p.rows)) throw Error('El JSON no contiene una lista rows.');
         state.projectName = p.name || f.name;
         state.handle = p.handle || '';
+        state.watermarkSize = clamp(Number(p.watermarkSize) || 14, 8, 36);
         state.rotate = p.rotateStyles !== undefined ? Boolean(p.rotateStyles) : true;
+        if (Array.isArray(p.favorites)) {
+          state.favorites = p.favorites.filter(id => P.templateById[id]);
+          persistFavorites();
+        }
+        state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
         state.varietySeed = Number(p.varietySeed) || 0;
         state.base = { ...baseDefaults, ...p.defaults };
         loadRows(p.rows);
@@ -1143,7 +1389,7 @@
       e.target.value = '';
     };
 
-    // Videos & Dropzone
+    // Videos & Always-visible Dropzone
     $('videoFiles').onchange = e => {
       if (e.target.files.length) handleVideoFiles(e.target.files);
       e.target.value = '';
@@ -1159,7 +1405,7 @@
     });
 
     $('autoAssignVideos').onclick = () => {
-      if (!state.videos.length) { toast('Primero sube al menos un video'); return; }
+      if (!state.videos.length) { toast('Primero sube al menos un video con "+ Subir videos"'); return; }
       state.rotate = true;
       state.varietySeed++;
       if (!state.rows.length) {
@@ -1173,7 +1419,7 @@
             }));
         state.rows = ideas.map((idea, idx) => ({
           id: idea.id || `vid-${idx + 1}`,
-          badge: idea.topic ? idea.topic.split(' ')[0].toUpperCase() : `REEL ${idx + 1}`,
+          badge: idea.topic ? idea.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(idx + 1).padStart(2, '0')}`,
           hook: idea.hook,
           reveal: idea.reveal,
           description: idea.description || '',
@@ -1183,6 +1429,7 @@
         state.current = 0;
         $('to').value = String(state.rows.length);
       } else {
+        clearAutoStyleOverrides();
         state.rows.forEach((r, i) => {
           r.cfg = { video: String(i % state.videos.length) };
         });
@@ -1190,7 +1437,7 @@
       refreshAll();
       loadVideo(state.current).then(() => drawCurrent(0));
       changed();
-      toast('Videos distribuidos y estilos re-variados');
+      toast('Videos distribuidos y estilos variados');
     };
 
     $('clearVideos').onclick = () => {
@@ -1231,14 +1478,21 @@
       if (audioGraph) setAudioMonitor(state.playing);
     };
 
-    // Navigation & Handle
+    // Navigation & Watermark
     $('prev').onclick = () => go(state.current - 1);
     $('next').onclick = () => go(state.current + 1);
     $('play').onclick = startPreview;
+
     $('handle').oninput = () => {
       state.handle = $('handle').value;
-      $('profileName').textContent = state.handle || 'Tu cuenta';
       $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
+      drawCurrent(state.scrubT);
+      changed();
+    };
+
+    $('watermarkSize').oninput = () => {
+      state.watermarkSize = clamp(Number($('watermarkSize').value) || 14, 8, 36);
+      updateLabels();
       drawCurrent(state.scrubT);
       changed();
     };
@@ -1265,12 +1519,12 @@
       if (!ideas.length) throw Error('No llegaron ideas para agregar.');
       const formatted = ideas.map((x, idx) => ({
         ...x,
-        badge: x.topic ? x.topic.split(' ')[0].toUpperCase() : `IDEA ${state.rows.length + idx + 1}`
+        badge: x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(state.rows.length + idx + 1).padStart(2, '0')}`
       }));
       loadRows([...state.rows, ...formatted]);
       state.projectName = 'ideas-' + new Date().toISOString().slice(0, 10);
       ideaStatus.textContent = `Se agregaron ${ideas.length} ideas de ${source}.`;
-      status(`Listas ${ideas.length} frases nuevas con estilos variados.`);
+      status(`Listas ${ideas.length} frases nuevas con diseños variados.`);
       toast(`${ideas.length} ideas agregadas`);
     };
 
@@ -1356,8 +1610,7 @@
 
           const blob = await recordOne(i, quality);
           const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
-          const row = state.rows[i] || {};
-          blobs.push({ blob, filename, index: i, row });
+          blobs.push({ blob, filename, index: i });
           download(blob, filename);
 
           const pct = Math.round(((i - from + 1) / (to - from + 1)) * 100);
@@ -1376,9 +1629,6 @@
         };
         download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-manifest.json');
         emit('reels:exported', { project: manifest, files: blobs });
-        if (window.parent && window.parent !== window) {
-          try { window.parent.postMessage({ type: 'karen:reels-exported', project: manifest, files: blobs }, '*'); } catch {}
-        }
         status(`Exportados ${blobs.length} video(s) WebM y reels-manifest.json.`);
         toast(`¡${blobs.length} reel(s) exportados!`);
       } catch (err) {
@@ -1407,93 +1657,6 @@
     });
   }
 
-  async function loadVideosFromUrls(items = [], { replace = false } = {}) {
-    if (replace) {
-      while (state.videos.length) removeVideo(0);
-    }
-    const fetchedFiles = [];
-    const uploadIds = [];
-    for (const item of items) {
-      const url = typeof item === 'string' ? item : item?.url;
-      const name = (typeof item === 'object' && item?.name) || `video_${fetchedFiles.length + 1}.mp4`;
-      if (!url) continue;
-      try {
-        const resp = await fetch(url);
-        if (!resp.ok) continue;
-        const blob = await resp.blob();
-        const file = new File([blob], name, { type: blob.type || 'video/mp4' });
-        fetchedFiles.push(file);
-        uploadIds.push(item?.uploadId || null);
-      } catch {}
-    }
-    if (fetchedFiles.length) {
-      const startIdx = state.videos.length;
-      await handleVideoFiles(fetchedFiles);
-      fetchedFiles.forEach((_, idx) => {
-        if (state.videos[startIdx + idx] && uploadIds[idx]) {
-          state.videos[startIdx + idx].sourceUploadId = uploadIds[idx];
-        }
-      });
-    }
-    return fetchedFiles.length;
-  }
-
-  function setHandle(nextHandle) {
-    state.handle = String(nextHandle || '').trim();
-    if ($('handle')) $('handle').value = state.handle;
-    if ($('profileName')) $('profileName').textContent = state.handle || 'Tu cuenta';
-    drawCurrent(state.scrubT);
-    changed();
-  }
-
-  async function exportBatch({ fromIndex = 0, toIndex = null, downloadLocal = true } = {}) {
-    if (!state.rows.length) throw new Error('No hay guiones/reels cargados.');
-    if (!canvas.captureStream || !window.MediaRecorder) throw new Error('Este navegador no soporta grabación WebM.');
-    const from = clamp(fromIndex, 0, state.rows.length - 1);
-    const to = clamp(toIndex ?? (state.rows.length - 1), from, state.rows.length - 1);
-
-    state.exporting = true;
-    state.stop = false;
-    cancelPlay();
-    $('export').disabled = true;
-    $('stop').disabled = false;
-    $('progress').value = 0;
-
-    const quality = $('exportQuality').value || '1080x1920@30';
-    const blobs = [];
-    try {
-      for (let i = from; i <= to && !state.stop; i++) {
-        state.current = i;
-        setCounter();
-        renderList();
-        syncControls();
-        status(`Produciendo reel ${i + 1} de ${to + 1}…`);
-        const blob = await recordOne(i, quality);
-        const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
-        const row = state.rows[i] || {};
-        const vidIdx = value(i, 'video');
-        const vidObj = vidIdx === 'auto' ? state.videos[i % Math.max(1, state.videos.length)] : state.videos[Number(vidIdx)];
-        blobs.push({ blob, filename, index: i, row, sourceUploadId: vidObj?.sourceUploadId || null });
-        if (downloadLocal) download(blob, filename);
-        $('progress').value = Math.round(((i - from + 1) / (to - from + 1)) * 100);
-        await new Promise(resolve => setTimeout(resolve, 250));
-      }
-      const manifest = { ...project(), exports: blobs.map(x => ({ filename: x.filename, index: x.index + 1, mime: x.blob.type, size: x.blob.size })) };
-      if (downloadLocal) download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-manifest.json');
-      emit('reels:exported', { project: manifest, files: blobs });
-      status(`Producidos ${blobs.length} reel(s).`);
-      return { project: manifest, files: blobs };
-    } finally {
-      state.exporting = false;
-      $('export').disabled = false;
-      $('stop').disabled = true;
-      state.stop = false;
-      canvas.width = 1080;
-      canvas.height = 1920;
-      drawCurrent(0);
-    }
-  }
-
   /* Boot */
   restoreLocal();
   initSelects();
@@ -1505,13 +1668,12 @@
   } else {
     drawCurrent(0);
   }
+  if (document.fonts?.ready) {
+    document.fonts.ready.then(() => drawCurrent(state.scrubT)).catch(() => {});
+  }
 
   window.ReelsFactory = Object.freeze({
     loadRows,
-    loadVideosFromUrls,
-    setHandle,
-    exportBatch,
-    getVideos() { return [...state.videos]; },
     getProject: project,
     setGlobalConfig(config) {
       state.base = { ...state.base, ...config };
