@@ -2,6 +2,7 @@ import express from 'express';
 import cors from 'cors';
 import path from 'path';
 import fs from 'fs';
+import { spawn } from 'child_process';
 import { fileURLToPath } from 'url';
 import { mountAgencyRoutes } from './agency-routes.mjs';
 import { readAgencyDB, saveAgencyDB, upsertClientMonthlyStats, BROWSER_PROFILES_DIR, DATA_DIR } from './agency-manager.mjs';
@@ -75,11 +76,47 @@ async function runDailyStatsBot() {
   }
 }
 
+let fabricaReelsProc = null;
+function startFabricaDeReelsServer() {
+  const reelsDir = path.join(__dirname, 'fabrica de reels');
+  const reelsServer = path.join(reelsDir, 'server.mjs');
+  if (!fs.existsSync(reelsServer)) return;
+
+  const reelsPort = process.env.REELS_PORT || '4173';
+  fabricaReelsProc = spawn(process.execPath, [reelsServer], {
+    cwd: reelsDir,
+    env: { ...process.env, REELS_PORT: reelsPort },
+    stdio: ['ignore', 'pipe', 'pipe']
+  });
+  fabricaReelsProc.stdout?.on('data', d => {
+    const line = d.toString().trim();
+    if (line) console.log(`🎬 [Fábrica de Reels] ${line}`);
+  });
+  fabricaReelsProc.stderr?.on('data', d => {
+    const line = d.toString().trim();
+    if (line && !line.includes('EADDRINUSE')) {
+      console.warn(`🎬 [Fábrica de Reels] ${line}`);
+    }
+  });
+  fabricaReelsProc.on('exit', () => { fabricaReelsProc = null; });
+}
+
+function stopFabricaDeReelsServer() {
+  if (fabricaReelsProc && !fabricaReelsProc.killed) {
+    try { fabricaReelsProc.kill('SIGTERM'); } catch (_) {}
+  }
+}
+process.on('exit', stopFabricaDeReelsServer);
+process.on('SIGINT', () => { stopFabricaDeReelsServer(); process.exit(0); });
+process.on('SIGTERM', () => { stopFabricaDeReelsServer(); process.exit(0); });
+
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`🚀 Karen Studio Puente Local activo en: http://localhost:${PORT}`);
   console.log(`   - Portal:  http://localhost:${PORT}/agency`);
   console.log(`   - Cliente: http://localhost:${PORT}/client`);
   console.log(`   - Admin:   http://localhost:${PORT}/admin`);
+  console.log(`   - Reels:   http://localhost:${PORT}/fabrica-de-reels/ (y http://127.0.0.1:${process.env.REELS_PORT || 4173})`);
+  startFabricaDeReelsServer();
   // Ejecutar bot de estadísticas diarias cada 24 horas (y primera pasada tras 30s)
   setTimeout(runDailyStatsBot, 30_000);
   setInterval(runDailyStatsBot, 24 * 60 * 60 * 1000);

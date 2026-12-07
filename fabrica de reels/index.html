@@ -501,7 +501,7 @@
           <div class="card-head">
             <span class="step">03</span>
             <h2>Exportar lote</h2>
-            <span class="hint">Grabación local en WebM</span>
+            <span class="hint">WebM en navegador · MP4 Pro con HyperFrames</span>
           </div>
           <div class="card-body">
             <div class="export-body">
@@ -524,15 +524,44 @@
                 </div>
               </div>
               <div class="export-actions">
-                <button id="export" type="button" class="primary-btn">● Grabar y descargar</button>
+                <button id="export" type="button" class="primary-btn">● Grabar WebM</button>
                 <button id="stop" type="button" class="stop-btn" disabled>Detener</button>
               </div>
             </div>
+
+            <div class="hf-panel" id="hfPanel">
+              <div class="hf-head">
+                <div class="hf-title">
+                  <strong>⚡ Motor HyperFrames MP4 (Sin imágenes ni videos)</strong>
+                  <span id="hfStatusPill" class="pill-tag">Comprobando…</span>
+                </div>
+                <p class="hf-desc">Genera reels 100% de motion graphics (HTML + Canvas + SVG + tipografía cinética) y renderiza MP4 H.264 exacto frame a frame.</p>
+              </div>
+              <div class="hf-controls">
+                <div class="field" style="flex:1;min-width:220px">
+                  <label for="hfTheme">Estilo Motion HyperFrames</label>
+                  <select id="hfTheme">
+                    <option value="auto">Automático (según plantilla activa)</option>
+                    <option value="aurora-editorial">Aurora Editorial Lujo (Mesh + Glass)</option>
+                    <option value="kinetic-bold">Tipografía Cinética Impacto (Póster)</option>
+                    <option value="fintech-hud">Trading &amp; Fintech HUD (Gráfico SVG animado)</option>
+                    <option value="swiss-minimal">Suizo Minimal Editorial (Grilla + Reglas)</option>
+                    <option value="neon-cyber">Cyber Motion 3D (Horizonte + Neón)</option>
+                    <option value="social-card">Tarjeta Viral Flotante (Glass + Aura)</option>
+                  </select>
+                </div>
+                <div class="hf-actions">
+                  <button id="hfPreviewBtn" type="button" class="secondary-btn" title="Abre la composición animada de HyperFrames del reel actual en una pestaña nueva">👁 Previsualizar HTML</button>
+                  <button id="hfExportBtn" type="button" class="hf-primary-btn" title="Renderiza el rango seleccionado a MP4 H.264 con HyperFrames">🎬 Renderizar MP4</button>
+                </div>
+              </div>
+            </div>
+
             <progress id="progress" class="export-progress" max="100" value="0" aria-label="Progreso de exportación"></progress>
             <div id="status" class="status" role="status" aria-live="polite">Sube tus videos arriba o carga frases para empezar.</div>
             <div class="privacy">
               <span>◉</span>
-              <span><strong>Privado por diseño.</strong> Tus videos, audios y guiones se procesan localmente en esta pestaña. Al exportar se descarga un archivo WebM por reel y <code>reels-manifest.json</code>.</span>
+              <span><strong>Privado por diseño.</strong> Tus videos, audios y guiones se procesan localmente. Puedes grabar WebM en el navegador o renderizar <strong>MP4 H.264</strong> con HyperFrames en tu servidor local (<code>node server.mjs</code>).</span>
             </div>
           </div>
         </article>

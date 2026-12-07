@@ -16,10 +16,14 @@ Estudio de edición automática de reels en formato vertical `9:16` que corre í
 4. **Simulación IG/TikTok y exportación WebM**:
    - Activa `📱 Ver botones IG/TikTok` para previsualizar dónde Instagram y TikTok superponen sus iconos (Me gusta, comentarios y descripción) sin que esa guía salga nunca en el video grabado.
 
-## Activar Gemini 2.5 Flash
+## Activar Gemini 2.5 Flash y Motor HyperFrames MP4
 
 ```sh
+npm start
+# o directamente:
 node server.mjs
 ```
 
-Abre `http://127.0.0.1:4173`. El servidor busca una clave en `GEMINI_API_KEY`, `GOOGLE_API_KEY` o `GOOGLE_AI_API_KEY` del entorno o en `.env.local` / `.env.aurora`.
+Abre `http://127.0.0.1:4173`.
+- **Motor HyperFrames MP4 (sin imágenes ni videos)**: en el paso **03 · Exportar lote**, elige un estilo de motion graphics (*Aurora Editorial Lujo*, *Tipografía Cinética Impacto*, *Trading & Fintech HUD*, *Suizo Minimal*, *Cyber Motion 3D* o *Tarjeta Viral Flotante*), pulsa **👁 Previsualizar HTML** para verlo en vivo o **🎬 Renderizar MP4** para exportar videos `MP4 H.264` frame a frame (usa `hyperframes` + `ffmpeg-static` locales).
+- **Gemini 2.5 Flash**: el servidor busca una clave en `GEMINI_API_KEY`, `GOOGLE_API_KEY` o `GOOGLE_AI_API_KEY` del entorno o en `.env.local` / `.env.aurora`.

@@ -3133,6 +3133,203 @@
       }
     };
 
+    /* HyperFrames MP4 Pro Integration (Pure Motion Graphics — No Images/Videos Needed) */
+    function buildHyperframesPayload(i) {
+      const row = state.rows[i] || { hook: 'Tu idea principal aparece aquí', reveal: '', badge: '' };
+      const opts = options(i);
+      const tpl = P.templateById[opts.style] || P.templates[0];
+      const pal = opts.palette && opts.palette !== 'auto'
+        ? (P.palettes.find(p => p.id === opts.palette) || tpl)
+        : tpl;
+      const headFontObj = P.fonts.find(f => f.id === opts.font);
+      const bodyFontId = opts.bodyFont && opts.bodyFont !== 'auto' ? opts.bodyFont : (tpl?.defaults?.bodyFont || 'plus-jakarta');
+      const bodyFontObj = P.fonts.find(f => f.id === bodyFontId);
+      const theme = $('hfTheme')?.value || 'auto';
+      const quality = $('exportQuality')?.value || '1080x1920@30';
+
+      return {
+        reelIndex: i,
+        hook: row.hook || '',
+        reveal: row.reveal || '',
+        badge: row.badge || `EDICIÓN ${String(i + 1).padStart(2, '0')}`,
+        handle: state.handle || '',
+        watermarkSize: state.watermarkSize || 14,
+        duration: Number(opts.duration) || 8,
+        style: opts.style || 'editorial',
+        theme,
+        quality,
+        textScale: Number(opts.textScale) || 1,
+        uppercaseHook: Boolean(opts.uppercaseHook || tpl?.upper),
+        progressBar: opts.progressBar !== false,
+        fontStack: headFontObj?.stack || '',
+        bodyFontStack: bodyFontObj?.stack || '',
+        palette: {
+          fg: pal?.fg,
+          secondary: pal?.secondary,
+          accent: pal?.accent,
+          tint: pal?.tint,
+          lightCard: Boolean(pal?.lightCard)
+        }
+      };
+    }
+
+    async function checkHyperframesStatus() {
+      const pill = $('hfStatusPill');
+      if (!pill) return false;
+      if (window.location.protocol === 'file:') {
+        pill.textContent = 'Ejecuta node server.mjs';
+        pill.className = 'pill-tag hf-offline';
+        return false;
+      }
+      try {
+        const res = await fetch('/api/hyperframes/status', { cache: 'no-store' });
+        const data = await res.json();
+        if (data?.hyperframesReady) {
+          pill.textContent = 'HyperFrames MP4 listo';
+          pill.className = 'pill-tag hf-ready';
+          return true;
+        }
+        pill.textContent = 'HyperFrames no instalado';
+        pill.className = 'pill-tag hf-offline';
+        return false;
+      } catch {
+        pill.textContent = 'Servidor local apagado';
+        pill.className = 'pill-tag hf-offline';
+        return false;
+      }
+    }
+
+    async function previewHyperframesCurrent() {
+      if (!state.rows.length) {
+        toast('Carga primero al menos 1 guion o reel');
+        return;
+      }
+      const btn = $('hfPreviewBtn');
+      if (btn) btn.disabled = true;
+      try {
+        status('Generando vista previa HTML de HyperFrames…');
+        const payload = buildHyperframesPayload(state.current);
+        const res = await fetch('/api/hyperframes/preview', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.previewUrl) {
+          throw new Error(data.error || 'No se pudo generar la vista previa. ¿Está corriendo `node server.mjs`?');
+        }
+        window.open(data.previewUrl, '_blank', 'noopener');
+        status(`Vista previa HyperFrames abierta (${data.theme}). Haz clic en el video para pausar/reanudar.`);
+        toast('Vista previa HyperFrames abierta');
+      } catch (err) {
+        status('Error en vista previa HyperFrames: ' + err.message);
+        toast(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function exportHyperframesRange({ from, to, autoDownload = true } = {}) {
+      if (!state.rows.length) {
+        throw new Error('Primero carga al menos un guion o reel para renderizar.');
+      }
+      if (state.exporting) {
+        throw new Error('Ya hay una exportación en curso.');
+      }
+      if (state.playing) cancelPlay();
+
+      const startIdx = Math.min(from, to);
+      const endIdx = Math.max(from, to);
+      const total = endIdx - startIdx + 1;
+
+      state.exporting = true;
+      state.stop = false;
+      $('export').disabled = true;
+      if ($('hfExportBtn')) $('hfExportBtn').disabled = true;
+      $('stop').disabled = false;
+      $('progress').value = 0;
+
+      const rendered = [];
+      try {
+        for (let i = startIdx; i <= endIdx && !state.stop; i++) {
+          state.current = i;
+          setCounter();
+          renderList();
+          syncControls();
+
+          const payload = buildHyperframesPayload(i);
+          payload.filename = `reel-${String(i + 1).padStart(3, '0')}`;
+          status(`HyperFrames renderizando MP4 ${i - startIdx + 1}/${total} (Reel #${i + 1} · ${payload.theme})…`);
+
+          const res = await fetch('/api/hyperframes/render', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.downloadUrl) {
+            throw new Error(data.error || 'Falló el renderizado con HyperFrames. Asegúrate de abrir la app desde `node server.mjs`.');
+          }
+
+          rendered.push({ ...data, index: i, idea: state.rows[i] || {} });
+
+          if (autoDownload) {
+            const a = document.createElement('a');
+            a.href = data.downloadUrl;
+            a.download = data.filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+
+          const pct = Math.round(((i - startIdx + 1) / total) * 100);
+          $('progress').value = pct;
+        }
+
+        const manifest = {
+          ...project(),
+          engine: 'hyperframes',
+          exports: rendered.map(x => ({
+            filename: x.filename,
+            index: x.index + 1,
+            mime: 'video/mp4',
+            size: x.size,
+            theme: x.theme,
+            durationMs: x.durationMs
+          }))
+        };
+        if (autoDownload && rendered.length) {
+          download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-hyperframes-manifest.json');
+        }
+        emit('reels:exported', { project: manifest, files: rendered, engine: 'hyperframes' });
+        status(`¡Listo! ${rendered.length} video(s) MP4 renderizados con HyperFrames.`);
+        return rendered;
+      } finally {
+        state.exporting = false;
+        $('export').disabled = false;
+        if ($('hfExportBtn')) $('hfExportBtn').disabled = false;
+        $('stop').disabled = true;
+        state.stop = false;
+      }
+    }
+
+    if ($('hfPreviewBtn')) $('hfPreviewBtn').onclick = previewHyperframesCurrent;
+    if ($('hfExportBtn')) {
+      $('hfExportBtn').onclick = async () => {
+        try {
+          const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
+          const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
+          const files = await exportHyperframesRange({ from, to, autoDownload: true });
+          toast(`¡${files.length} MP4 renderizado(s) con HyperFrames!`);
+        } catch (err) {
+          status('Error HyperFrames: ' + err.message);
+          toast(err.message);
+        }
+      };
+    }
+    state._exportHyperframesRange = exportHyperframesRange;
+    checkHyperframesStatus();
+
     // Native Help Dialog
     const dialog = $('helpDialog');
     $('help').onclick = () => dialog.showModal();
@@ -3200,6 +3397,12 @@
       if (typeof state._exportRange !== 'function') throw new Error('Editor aún inicializando.');
       const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
       return state._exportRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
+    },
+    async exportHyperframesBatch({ autoDownload = true, maxCount = 0 } = {}) {
+      if (!state.rows.length) throw new Error('No hay reels en la lista para renderizar.');
+      if (typeof state._exportHyperframesRange !== 'function') throw new Error('Editor aún inicializando.');
+      const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
+      return state._exportHyperframesRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
     },
     setGlobalConfig(config) {
       state.base = { ...state.base, ...config };

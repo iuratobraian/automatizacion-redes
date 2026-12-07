@@ -25,6 +25,8 @@ __pycache__/
 .threads-commented-posts.json
 .threads-cookies.json
 media/generated/
+.hyperframes/
+fabrica de reels/hyperframes-projects/
 
 # System files
 .DS_Store

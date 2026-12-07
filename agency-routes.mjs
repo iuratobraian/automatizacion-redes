@@ -4,6 +4,7 @@ import path from 'path';
 import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
+import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
@@ -172,6 +173,115 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.use('/media/profiles', express.static(PROFILE_MEDIA_ROOT));
   if (fs.existsSync(fabricaReelsDir)) {
     app.use('/fabrica-de-reels', express.static(fabricaReelsDir));
+    const hfDir = path.join(fabricaReelsDir, 'hyperframes-projects');
+    const hfPreviewDir = path.join(hfDir, 'preview');
+    const hfRendersDir = path.join(hfDir, 'renders');
+    app.use('/hyperframes-projects', express.static(hfDir));
+
+    const getHfBin = () => {
+      const p = path.join(fabricaReelsDir, 'node_modules', '.bin', 'hyperframes');
+      return fs.existsSync(p) ? p : '';
+    };
+    const getHfFfmpeg = () => {
+      if (process.env.HYPERFRAMES_FFMPEG_PATH && fs.existsSync(process.env.HYPERFRAMES_FFMPEG_PATH)) {
+        return process.env.HYPERFRAMES_FFMPEG_PATH;
+      }
+      const p = path.join(fabricaReelsDir, 'node_modules', 'ffmpeg-static', 'ffmpeg');
+      return fs.existsSync(p) ? p : '';
+    };
+    const parseHfQuality = spec => {
+      const m = String(spec || '1080x1920@30').match(/^(\d+)x(\d+)@(\d+)$/);
+      return { width: m ? Number(m[1]) : 1080, height: m ? Number(m[2]) : 1920, fps: m ? Number(m[3]) : 30 };
+    };
+
+    app.get('/api/hyperframes/status', (req, res) => {
+      res.json({
+        success: true,
+        hyperframesReady: Boolean(getHfBin()),
+        ffmpegStaticReady: Boolean(getHfFfmpeg()),
+        hyperframesThemes: HYPERFRAMES_THEMES
+      });
+    });
+
+    app.post('/api/hyperframes/preview', (req, res) => {
+      try {
+        const input = req.body || {};
+        const { width, height } = parseHfQuality(input.quality);
+        const html = buildHyperframesHtml({ ...input, width, height, isPreview: true });
+        fs.mkdirSync(hfPreviewDir, { recursive: true });
+        fs.writeFileSync(path.join(hfPreviewDir, 'index.html'), html, 'utf8');
+        res.json({
+          success: true,
+          theme: resolveTheme(input.theme, input.style),
+          previewUrl: `/hyperframes-projects/preview/index.html?t=${Date.now()}`
+        });
+      } catch (err) {
+        res.status(500).json({ error: err.message });
+      }
+    });
+
+    app.post('/api/hyperframes/render', (req, res) => {
+      const bin = getHfBin();
+      if (!bin) {
+        return res.status(503).json({ error: 'HyperFrames no está instalado. Ejecuta `npm install` dentro de "fabrica de reels".' });
+      }
+      const input = req.body || {};
+      const startedAt = Date.now();
+      const { width, height, fps } = parseHfQuality(input.quality);
+      const safeBase = String(input.filename || `reel-${String((Number(input.reelIndex) || 0) + 1).padStart(3, '0')}`)
+        .replace(/\.mp4$/i, '')
+        .replace(/[^a-zA-Z0-9_-]/g, '_')
+        .slice(0, 64) || 'reel-001';
+      const uniqueName = `${safeBase}-${Date.now().toString(36)}.mp4`;
+      const jobDir = path.join(hfRendersDir, safeBase);
+      fs.mkdirSync(jobDir, { recursive: true });
+
+      const htmlPath = path.join(jobDir, 'index.html');
+      const mp4Path = path.join(hfRendersDir, uniqueName);
+      fs.writeFileSync(htmlPath, buildHyperframesHtml({ ...input, width, height, isPreview: false }), 'utf8');
+
+      const env = { ...process.env, HYPERFRAMES_TELEMETRY: '0' };
+      const ffmpegBin = getHfFfmpeg();
+      if (ffmpegBin) env.HYPERFRAMES_FFMPEG_PATH = ffmpegBin;
+
+      const args = ['render', '-c', htmlPath, '-o', mp4Path, '--fps', String(fps), '--quality', width >= 1080 ? 'high' : 'standard'];
+      const child = spawn(bin, args, { cwd: fabricaReelsDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+      let out = '';
+      let err = '';
+      child.stdout.on('data', d => { out += d.toString(); });
+      child.stderr.on('data', d => { err += d.toString(); });
+      child.on('error', e => res.status(500).json({ error: `Error al iniciar HyperFrames: ${e.message}` }));
+      child.on('close', code => {
+        if (code === 0 && fs.existsSync(mp4Path)) {
+          const size = fs.statSync(mp4Path).size;
+          return res.json({
+            success: true,
+            filename: `${safeBase}.mp4`,
+            storedFilename: uniqueName,
+            downloadUrl: `/api/hyperframes/download/${encodeURIComponent(uniqueName)}?name=${encodeURIComponent(`${safeBase}.mp4`)}`,
+            size,
+            durationMs: Date.now() - startedAt,
+            theme: resolveTheme(input.theme, input.style)
+          });
+        }
+        const msg = (err || out || `HyperFrames salió con código ${code}`).trim().split('\n').slice(-6).join(' | ');
+        return res.status(500).json({ error: `Error al renderizar con HyperFrames: ${msg}` });
+      });
+    });
+
+    app.get('/api/hyperframes/download/:file', (req, res) => {
+      const safe = path.basename(req.params.file || '');
+      if (!safe || !safe.endsWith('.mp4')) return res.status(400).send('Invalid filename');
+      const target = path.resolve(hfRendersDir, safe);
+      if (!target.startsWith(hfRendersDir + path.sep) || !fs.existsSync(target)) {
+        return res.status(404).send('Render not found');
+      }
+      const outName = path.basename(String(req.query.name || safe)).replace(/[^a-zA-Z0-9._-]/g, '_');
+      res.setHeader('Content-Type', 'video/mp4');
+      res.setHeader('Content-Disposition', `attachment; filename="${outName}"`);
+      res.setHeader('Cache-Control', 'no-store');
+      fs.createReadStream(target).pipe(res);
+    });
   }
 
   // Rutas HTML limpias
