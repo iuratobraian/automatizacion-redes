@@ -7,7 +7,7 @@
   <title>Fábrica de Reels · Estudio Editorial Pro</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Bricolage+Grotesque:wght@700;800&family=Caveat:wght@700&family=Cinzel:wght@600;800&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600&family=DM+Serif+Display:ital@0;1&family=Fraunces:ital,wght@0,700;1,700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@600;800;900&family=Oswald:wght@600;700&family=Outfit:wght@500;700;800&family=Playfair+Display:ital,wght@0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@500;700;800&family=Righteous&family=Sora:wght@500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Unbounded:wght@700;900&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Aboreto&family=Abril+Fatface&family=Alex+Brush&family=Allura&family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Bricolage+Grotesque:wght@700;800&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=DM+Serif+Display:ital@0;1&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Great+Vibes&family=Instrument+Serif:ital@0;1&family=Italiana&family=JetBrains+Mono:wght@500;700&family=Kaushan+Script&family=La+Belle+Aurore&family=Lobster&family=Marcellus&family=Montserrat+Alternates:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Mr+De+Haviland&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Pacifico&family=Parisienne&family=Permanent+Marker&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Poiret+One&family=Prata&family=Raleway:wght@300;500;700&family=Righteous&family=Sacramento&family=Satisfy&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Tangerine:wght@700&family=Tenor+Sans&family=Unbounded:wght@700;900&family=Yeseva+One&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -18,7 +18,7 @@
     </div>
     <div class="top-right">
       <div class="local-pill"><i class="dot" aria-hidden="true"></i> Procesamiento local</div>
-      <span class="mono">v2.5</span>
+      <span class="mono">v3.0</span>
       <button id="help" type="button" class="top-button">Integración</button>
     </div>
   </header>
@@ -28,7 +28,7 @@
       <div>
         <div class="eyebrow">CREACIÓN EN LOTE · PLANTILLAS DE AUTOR 9:16</div>
         <h1>Tu estudio de reels</h1>
-        <p>Sube tus videos arriba, elige tus plantillas favoritas (★) y genera lotes con tipografías y diseños realmente distintos.</p>
+        <p>Sube tus videos arriba, elige tus plantillas favoritas (★) y genera lotes con tipografías, movimientos y efectos estilo Canva Pro.</p>
       </div>
       <div class="heading-actions">
         <button id="exportCsvBtn" type="button" class="top-button">Exportar CSV</button>
@@ -193,13 +193,14 @@
           </div>
         </details>
 
-        <!-- PASO 02: DISEÑO PREMIUM, FAVORITAS, LETRAS Y EFECTOS -->
-        <article class="card">
-          <div class="card-head">
+        <!-- PASO 02 COLAPSABLE: DISEÑO PREMIUM, FAVORITAS, LETRAS Y EFECTOS -->
+        <details id="designCard" class="card collapsible-card" open>
+          <summary class="card-head">
             <span class="step">02</span>
             <h2>Plantillas premium, favoritas, letras y efectos</h2>
             <span id="designScopeHint" class="hint">Variedad automática activa</span>
-          </div>
+            <span class="collapse-chevron" aria-hidden="true">▾</span>
+          </summary>
           <div class="card-body">
             <div class="variety-bar">
               <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
@@ -221,8 +222,8 @@
 
             <div class="tabs" role="tablist" aria-label="Categorías de diseño">
               <button id="tabBtnStyle" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelStyle">Plantillas y Favoritas ★</button>
-              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografías y Letras</button>
-              <button id="tabBtnEffects" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelEffects">Encuadre y Efectos</button>
+              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografías y Letras (53)</button>
+              <button id="tabBtnEffects" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelEffects">Movimientos y Efectos</button>
               <button id="tabBtnMedia" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelMedia">Video individual y Audio</button>
             </div>
 
@@ -230,7 +231,9 @@
             <section id="panelStyle" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnStyle">
               <div class="tpl-filter-bar">
                 <div class="tpl-filter-group">
-                  <button id="filterAllTpl" type="button" class="filter-pill active">Todas (28)</button>
+                  <button id="filterAllTpl" type="button" class="filter-pill active">Todas (44)</button>
+                  <button id="filterCleanTpl" type="button" class="filter-pill">✒ Letras Limpias (4)</button>
+                  <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro (12)</button>
                   <button id="filterFavTpl" type="button" class="filter-pill">★ Mis favoritas (0)</button>
                 </div>
                 <div class="tpl-filter-group">
@@ -257,7 +260,7 @@
             <section id="panelText" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnText" hidden>
               <div class="field-grid">
                 <div class="field">
-                  <label for="font">Fuente del Gancho (Titular)</label>
+                  <label for="font">Fuente del Gancho (53 tipos de letra)</label>
                   <select id="font"></select>
                 </div>
                 <div class="field">
@@ -265,15 +268,15 @@
                   <select id="bodyFont"></select>
                 </div>
                 <div class="field">
-                  <label for="textMode">Forma de mostrar las letras</label>
+                  <label for="textMode">Forma de mostrar las letras (10)</label>
                   <select id="textMode"></select>
                 </div>
                 <div class="field">
-                  <label for="textEffect">Acabado tipográfico</label>
+                  <label for="textEffect">Acabado / Efecto de letra (12)</label>
                   <select id="textEffect"></select>
                 </div>
                 <div class="field">
-                  <label for="transition">Transición de entrada (25)</label>
+                  <label for="transition">Transición de entrada de letras (35)</label>
                   <select id="transition"></select>
                 </div>
                 <div class="field">
@@ -297,19 +300,27 @@
               </div>
             </section>
 
-            <!-- TAB 3: ENCUADRE Y EFECTOS -->
+            <!-- TAB 3: ENCUADRE, MOVIMIENTOS Y EFECTOS -->
             <section id="panelEffects" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnEffects" hidden>
               <div class="field-grid">
                 <div class="field">
-                  <label for="framing">Encuadre del video</label>
+                  <label for="framing">Encuadre del video (10)</label>
                   <select id="framing"></select>
+                </div>
+                <div class="field">
+                  <label for="cameraMotion">Movimiento de cámara (11)</label>
+                  <select id="cameraMotion"></select>
+                </div>
+                <div class="field">
+                  <label for="sceneTransition">Transición de escena (10)</label>
+                  <select id="sceneTransition"></select>
                 </div>
                 <div class="field">
                   <label for="colorGrade">Gradación de color</label>
                   <select id="colorGrade"></select>
                 </div>
                 <div class="field">
-                  <label for="bgEffect">Atmósfera / Textura</label>
+                  <label for="bgEffect">Atmósfera / Efectos (13)</label>
                   <select id="bgEffect"></select>
                 </div>
                 <div class="field">
@@ -365,7 +376,7 @@
               <div id="videoLibraryList" class="media-list"></div>
             </section>
           </div>
-        </article>
+        </details>
 
         <!-- PASO 03: EXPORTAR -->
         <article class="card">

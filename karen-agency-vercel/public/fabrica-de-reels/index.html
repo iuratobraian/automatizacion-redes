@@ -193,13 +193,14 @@
           </div>
         </details>
 
-        <!-- PASO 02: DISEÑO PREMIUM, FAVORITAS, LETRAS Y EFECTOS -->
-        <article class="card">
-          <div class="card-head">
+        <!-- PASO 02 COLAPSABLE: DISEÑO PREMIUM, FAVORITAS, LETRAS Y EFECTOS -->
+        <details id="designCard" class="card collapsible-card" open>
+          <summary class="card-head">
             <span class="step">02</span>
             <h2>Plantillas premium, favoritas, letras y efectos</h2>
             <span id="designScopeHint" class="hint">Variedad automática activa</span>
-          </div>
+            <span class="collapse-chevron" aria-hidden="true">▾</span>
+          </summary>
           <div class="card-body">
             <div class="variety-bar">
               <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
@@ -365,7 +366,7 @@
               <div id="videoLibraryList" class="media-list"></div>
             </section>
           </div>
-        </article>
+        </details>
 
         <!-- PASO 03: EXPORTAR -->
         <article class="card">

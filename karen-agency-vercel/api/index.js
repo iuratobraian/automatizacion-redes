@@ -759,6 +759,10 @@ app.post('/api/agency/auth/login', async (req, res) => {
   if (!client) {
     return res.status(401).json({ success: false, error: 'Credenciales inválidas / Credenciais inválidas' });
   }
+  if (!client.token) {
+    client.token = `tok_${crypto.randomBytes(16).toString('hex')}`;
+    await saveDB(db);
+  }
   res.json({ success: true, client: sanitizeClient(client), token: client.token });
 });
 

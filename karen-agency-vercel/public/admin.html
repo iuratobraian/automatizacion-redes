@@ -295,6 +295,19 @@
       color: var(--gold-light, #f5d380);
       font-weight: 600;
     }
+    .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
+    .up-choice-grid.two-cols { grid-template-columns:repeat(2,1fr); }
+    @media (max-width:560px) { .up-choice-grid, .up-choice-grid.two-cols { grid-template-columns:1fr; } }
+    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:136px; padding:24px 16px; border-radius:20px; border:1px solid rgba(255,255,255,.16); background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:#f8fafc; cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.15); }
+    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(255,255,255,.25); }
+    .up-choice-btn:active { transform:translateY(0) scale(.97); }
+    .up-choice-btn .up-ico { font-size:32px; line-height:1; }
+    .up-choice-btn strong { font-size:15px; }
+    .up-choice-btn span { font-size:11.5px; color:var(--text-muted); }
+    .up-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:10px; margin-top:14px; max-height:220px; overflow-y:auto; }
+    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(255,255,255,.14); aspect-ratio:1; }
+    .up-preview-tile img, .up-preview-tile video { width:100%; height:100%; object-fit:cover; display:block; }
+    .up-preview-status { position:absolute; bottom:4px; left:4px; right:4px; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   </style>
 </head>
 <body>
@@ -1540,6 +1553,92 @@
         <button type="submit" class="btn btn-primary">💾 Guardar Producto en TiendaCloud</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="adminUploadDialog" closedby="any" class="upload-glass-dialog">
+    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:18px;">
+      <div>
+        <h3 class="font-serif" style="margin:0; font-size:1.4rem;">📤 Subir Material para el Cliente</h3>
+        <p style="margin:4px 0 0; font-size:12.5px; color:var(--text-muted);">Elegí qué tipo de material vas a subir; si subís un video para Reels, el bot lo procesará automáticamente.</p>
+      </div>
+      <button type="button" id="closeAdminUploadBtn" class="btn btn-outline btn-sm">Cerrar ✕</button>
+    </div>
+
+    <input type="hidden" id="adminUpTargetFormat" value="feed" />
+    <input type="hidden" id="adminUpFeedKind" value="simple" />
+
+    <div id="adminUpStep1">
+      <p style="margin:0 0 14px; font-size:13px; color:var(--text-soft); font-weight:500;">Paso 1 · Elegí qué tipo de material vas a subir:</p>
+      <div class="up-choice-grid">
+        <button type="button" class="up-choice-btn" onclick="selectAdminUploadFormat('feed')">
+          <span class="up-ico">⊞</span>
+          <strong>Feed</strong>
+          <span>Posts o Carruseles</span>
+        </button>
+        <button type="button" class="up-choice-btn" onclick="selectAdminUploadFormat('story')">
+          <span class="up-ico">◎</span>
+          <strong>Historia</strong>
+          <span>Contenido diario 24h</span>
+        </button>
+        <button type="button" class="up-choice-btn" onclick="selectAdminUploadFormat('reel')">
+          <span class="up-ico">▶</span>
+          <strong>Reels</strong>
+          <span>Videos verticales</span>
+        </button>
+      </div>
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,.1);">
+        <button type="button" class="btn btn-outline btn-sm" onclick="selectAdminUploadFormat('logo_business')">🏢 Logo / Fotos del Negocio</button>
+      </div>
+    </div>
+
+    <div id="adminUpStep2" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+        <p style="margin:0; font-size:13.5px; color:var(--text-soft);">Paso 2 · ¿Cómo es este contenido de Feed?</p>
+        <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goAdminUploadStep(1)">← Volver</button>
+      </div>
+      <div class="up-choice-grid two-cols">
+        <button type="button" class="up-choice-btn" onclick="selectAdminFeedKind('simple')">
+          <span class="up-ico">🖼️</span>
+          <strong>Simples</strong>
+          <span>Fotos individuales</span>
+        </button>
+        <button type="button" class="up-choice-btn" onclick="selectAdminFeedKind('carousel')">
+          <span class="up-ico">🧩</span>
+          <strong>Carrousel</strong>
+          <span>Carpeta con varias fotos</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="adminUpStep3" class="hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+        <span id="adminUpSelectedSummary" class="badge badge-gold">⊞ Feed · Simples</span>
+        <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goAdminUploadStep(1)">← Cambiar formato</button>
+      </div>
+
+      <div id="adminUploadGroupNameWrap" class="hidden" style="margin-bottom:12px;">
+        <input id="adminUploadGroupName" placeholder="Nombre del carrusel (ej: Lanzamiento Mayo)..." />
+      </div>
+
+      <div id="adminDropzone" class="dropzone-xl" tabindex="0" role="button">
+        <div style="font-size:36px; line-height:1;">☁️📸</div>
+        <strong style="font-size:15px; color:#fff;">Arrastrá fotos o videos aquí, o hacé clic para elegir</strong>
+        <span style="font-size:12px; color:var(--text-muted); max-width:44ch;">Se suben en calidad original. Si subís un video, se crea el Reel automático en Pendiente.</span>
+        <span class="btn btn-gold btn-sm" style="margin-top:6px;">Seleccionar Archivos</span>
+      </div>
+
+      <div id="adminUploadProgressWrap" class="hidden">
+        <div id="adminUploadProgressText" style="font-size:12px; margin-top:10px;">Subiendo...</div>
+        <div class="upload-progress"><div id="adminUploadProgressBar"></div></div>
+      </div>
+
+      <div id="adminUploadLivePreviewGrid" class="up-preview-grid hidden"></div>
+
+      <input id="adminUploadNotes" placeholder="Indicaciones o copy base opcional (ej: promo del viernes)..." style="margin-top:14px; font-size:12.5px; width:100%;" />
+      <div id="adminUpDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
+        <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('adminUploadDialog').close()">✅ Listo, ver en Material</button>
+      </div>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
@@ -3934,39 +4033,145 @@
       $('toggleComposerCarouselBtn')?.click();
     };
 
-    if ($('adminUploadMediaBtn') && $('adminUploadFileInput')) {
-      $('adminUploadMediaBtn').onclick = () => $('adminUploadFileInput').click();
+    let activeAdminCarouselGroupId = '';
+    window.goAdminUploadStep = (step) => {
+      $('adminUpStep1')?.classList.toggle('hidden', step !== 1);
+      $('adminUpStep2')?.classList.toggle('hidden', step !== 2);
+      $('adminUpStep3')?.classList.toggle('hidden', step !== 3);
+    };
+    window.selectAdminUploadFormat = (fmt) => {
+      if ($('adminUpTargetFormat')) $('adminUpTargetFormat').value = fmt;
+      if (fmt === 'feed') {
+        goAdminUploadStep(2);
+        return;
+      }
+      if ($('adminUpFeedKind')) $('adminUpFeedKind').value = 'simple';
+      $('adminUploadGroupNameWrap')?.classList.add('hidden');
+      const labels = {
+        story: '◎ Historia · Contenido diario 24h',
+        reel: '▶ Reels · Video vertical',
+        logo_business: '🏢 Logo / Fotos del Negocio'
+      };
+      if ($('adminUpSelectedSummary')) $('adminUpSelectedSummary').textContent = labels[fmt] || fmt;
+      goAdminUploadStep(3);
+    };
+    window.selectAdminFeedKind = (kind) => {
+      if ($('adminUpFeedKind')) $('adminUpFeedKind').value = kind;
+      const isCar = kind === 'carousel';
+      $('adminUploadGroupNameWrap')?.classList.toggle('hidden', !isCar);
+      if ($('adminUpSelectedSummary')) {
+        $('adminUpSelectedSummary').textContent = isCar ? '⊞ Feed · Carrousel (varias fotos)' : '⊞ Feed · Simples';
+      }
+      if (isCar && !activeAdminCarouselGroupId) {
+        activeAdminCarouselGroupId = `grp_${Date.now().toString(36)}`;
+      }
+      goAdminUploadStep(3);
+    };
+
+    async function handleAdminWizardFiles(fileList) {
+      const files = [...(fileList || [])];
+      const c = currentClient();
+      if (!files.length || !c) return;
+      const fmt = $('adminUpTargetFormat')?.value || 'feed';
+      const isCarousel = fmt === 'feed' && ($('adminUpFeedKind')?.value === 'carousel');
+      const groupId = isCarousel ? (activeAdminCarouselGroupId || `grp_${Date.now().toString(36)}`) : null;
+      const groupName = isCarousel ? ($('adminUploadGroupName')?.value.trim() || `Carrusel ${new Date().toLocaleDateString('es-AR')}`) : null;
+      const notes = $('adminUploadNotes')?.value.trim() || '';
+
+      const progWrap = $('adminUploadProgressWrap');
+      const progBar = $('adminUploadProgressBar');
+      const progText = $('adminUploadProgressText');
+      const grid = $('adminUploadLivePreviewGrid');
+      if (progWrap) progWrap.classList.remove('hidden');
+      if (grid) grid.classList.remove('hidden');
+
+      let okCount = 0;
+      let videoAutoCount = 0;
+      for (let i = 0; i < files.length; i++) {
+        const file = files[i];
+        const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name);
+        if (progText) progText.textContent = `Subiendo ${i + 1} de ${files.length}: ${file.name}...`;
+        if (progBar) progBar.style.width = `${Math.round(((i + 0.3) / files.length) * 100)}%`;
+
+        const tile = document.createElement('div');
+        tile.className = 'up-preview-tile';
+        const objUrl = URL.createObjectURL(file);
+        tile.innerHTML = (isVideo
+          ? `<video src="${objUrl}" muted playsinline></video>`
+          : `<img src="${objUrl}" alt="${escapeHtml(file.name)}" />`) +
+          `<div class="up-preview-status">Subiendo...</div>`;
+        grid?.appendChild(tile);
+
+        try {
+          const base64Data = await new Promise((res, rej) => {
+            const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
+          });
+          const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: file.name,
+              base64Data,
+              type: isVideo ? 'video' : 'image',
+              targetFormat: fmt,
+              groupId,
+              groupName,
+              notes
+            })
+          });
+          okCount++;
+          if (resp?.autoReelTriggered) videoAutoCount++;
+          const st = tile.querySelector('.up-preview-status');
+          if (st) st.textContent = isVideo ? '🎬 Reel en proceso' : '✓ Subido';
+        } catch (err) {
+          const st = tile.querySelector('.up-preview-status');
+          if (st) { st.textContent = '✕ Error'; st.style.background = 'rgba(225,29,72,.85)'; }
+          showToast(explainFetchError(err));
+        }
+        if (progBar) progBar.style.width = `${Math.round(((i + 1) / files.length) * 100)}%`;
+      }
+
+      if (progText) progText.textContent = `✅ ${okCount} de ${files.length} archivo(s) subidos.`;
+      $('adminUpDoneActions')?.classList.remove('hidden');
+      if (okCount > 0) {
+        await pushBridgeToCloud();
+        showToast(videoAutoCount > 0
+          ? `📤 ${okCount} archivo(s) subidos · 🎬 Bot creando ${videoAutoCount} Reel(s) en Pendiente`
+          : `📤 ${okCount} archivo(s) subidos al material del cliente`);
+        loadOverview(true);
+      }
+    }
+
+    if ($('adminUploadMediaBtn') && $('adminUploadDialog')) {
+      $('adminUploadMediaBtn').onclick = () => {
+        if (!currentClient()) return showToast('Seleccioná un cliente primero.');
+        if ($('adminUploadLivePreviewGrid')) {
+          $('adminUploadLivePreviewGrid').innerHTML = '';
+          $('adminUploadLivePreviewGrid').classList.add('hidden');
+        }
+        $('adminUpDoneActions')?.classList.add('hidden');
+        $('adminUploadProgressWrap')?.classList.add('hidden');
+        if ($('adminUploadProgressBar')) $('adminUploadProgressBar').style.width = '0%';
+        activeAdminCarouselGroupId = '';
+        goAdminUploadStep(1);
+        $('adminUploadDialog').showModal();
+      };
+    }
+    if ($('closeAdminUploadBtn') && $('adminUploadDialog')) {
+      $('closeAdminUploadBtn').onclick = () => $('adminUploadDialog').close();
+    }
+    if ($('adminDropzone') && $('adminUploadFileInput')) {
+      $('adminDropzone').onclick = () => $('adminUploadFileInput').click();
+      $('adminDropzone').ondragover = (e) => { e.preventDefault(); $('adminDropzone').classList.add('is-dragover'); };
+      $('adminDropzone').ondragleave = () => $('adminDropzone').classList.remove('is-dragover');
+      $('adminDropzone').ondrop = (e) => {
+        e.preventDefault();
+        $('adminDropzone').classList.remove('is-dragover');
+        if (e.dataTransfer?.files?.length) handleAdminWizardFiles(e.dataTransfer.files);
+      };
       $('adminUploadFileInput').onchange = async (e) => {
         const files = [...(e.target.files || [])];
-        const c = currentClient();
-        if (!files.length || !c) return;
-        const btn = $('adminUploadMediaBtn');
-        btn.disabled = true;
-        btn.textContent = `Subiendo (${files.length})...`;
-        try {
-          for (const file of files) {
-            const base64Data = await new Promise((res, rej) => {
-              const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file);
-            });
-            await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
-              method: 'POST',
-              body: JSON.stringify({
-                filename: file.name,
-                base64Data,
-                type: file.type.startsWith('video') ? 'video' : 'image',
-                targetFormat: activeCarouselFormat === 'all' ? 'feed' : activeCarouselFormat
-              })
-            });
-          }
-          await pushBridgeToCloud();
-          showToast(`📤 ${files.length} archivo(s) subidos al Carrusel`);
-          loadOverview(true);
-        } catch (err) { showToast(explainFetchError(err)); }
-        finally {
-          btn.disabled = false;
-          btn.textContent = '📤 Subir Material';
-          e.target.value = '';
-        }
+        e.target.value = '';
+        if (files.length) await handleAdminWizardFiles(files);
       };
     }
 

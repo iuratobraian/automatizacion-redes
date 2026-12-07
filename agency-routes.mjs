@@ -507,7 +507,17 @@ export function mountAgencyRoutes(app, orchestrator) {
       });
 
       saveAgencyDB(db);
-      res.json({ success: true, upload: uploadItem, autoDraftPost });
+      const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+      if (autoReelTriggered && autoDraftPost) {
+        setImmediate(() => {
+          triggerAutoReelFromUploadedVideo({
+            clientId: client.id,
+            uploadId: uploadItem.id,
+            postId: autoDraftPost.id
+          }).catch(() => {});
+        });
+      }
+      res.json({ success: true, upload: uploadItem, autoDraftPost, autoReelTriggered });
     } catch (err) {
       console.error('[AGENCY] Error en upload cliente:', err);
       res.status(500).json({ success: false, error: err.message });
@@ -1943,7 +1953,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { filename, base64Data, url, type, notes, processingMode } = req.body || {};
+      const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName } = req.body || {};
       let finalUrl = url || '';
       if (base64Data) {
         const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg').catch(() => null);
@@ -1956,11 +1966,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
+      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
+      const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v)$/i.test(filename || finalUrl || '');
       const uploadItem = {
         id: `up_${Date.now().toString(36)}`,
         filename: filename || 'material_estudio.jpg',
         url: finalUrl,
-        type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
+        type: isVideo ? 'video' : 'image',
+        targetFormat: validFormat,
+        groupId: groupId || null,
+        groupName: groupName || null,
         processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
         notes: String(notes || '').slice(0, 500),
         status: 'pending',
@@ -1968,8 +1983,41 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
       client.uploads = client.uploads || [];
       client.uploads.unshift(uploadItem);
+
+      let autoDraftPost = null;
+      const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+      if (autoReelTriggered) {
+        autoDraftPost = {
+          id: `post_${Date.now().toString(36)}`,
+          type: 'reel',
+          title: (notes || filename || 'Reel Automático').slice(0, 80),
+          caption: String(notes || '').trim(),
+          cta: '',
+          mediaUrl: finalUrl,
+          mediaUrls: [finalUrl],
+          sourceUploadId: uploadItem.id,
+          scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+          autoPublish: true,
+          status: 'pending_approval',
+          createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
+          likes: 0,
+          comments: 0
+        };
+        client.posts = Array.isArray(client.posts) ? client.posts : [];
+        client.posts.unshift(autoDraftPost);
+      }
+
       saveAgencyDB(db);
-      res.json({ success: true, upload: uploadItem });
+      if (autoReelTriggered && autoDraftPost) {
+        setImmediate(() => {
+          triggerAutoReelFromUploadedVideo({
+            clientId: client.id,
+            uploadId: uploadItem.id,
+            postId: autoDraftPost.id
+          }).catch(() => {});
+        });
+      }
+      res.json({ success: true, upload: uploadItem, autoDraftPost, autoReelTriggered });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -3446,6 +3494,141 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
       diskReels
     });
   });
+
+  async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId }) {
+    try {
+      const db0 = readAgencyDB();
+      const c0 = db0.clients.find(c => c.id === clientId);
+      if (!c0) return;
+      const vid = (c0.uploads || []).find(u => u.id === uploadId);
+      if (!vid) return;
+
+      const dirs = getClientProfileMediaDirs(c0);
+      let localInput = resolveLocalMediaFile(vid.url);
+      let tempDownload = null;
+      if (!localInput && /^https?:\/\//i.test(vid.url || '')) {
+        try {
+          const resp = await fetch(vid.url);
+          if (resp.ok) {
+            const buf = Buffer.from(await resp.arrayBuffer());
+            tempDownload = path.join(dirs.uploadsDir, `tmp_auto_${Date.now()}.mp4`);
+            fs.writeFileSync(tempDownload, buf);
+            localInput = tempDownload;
+          }
+        } catch {}
+      }
+      if (!localInput || !fs.existsSync(localInput)) return;
+
+      const nicheBrief = `${c0.businessName} (${c0.niche || 'marca comercial'}, tono ${c0.brandTone || 'cercano y profesional'}). ${vid.notes || ''}`.trim();
+      const aiIdeas = await generateReelIdeasForFactory({ topicId: 'marketing', count: 1, brief: nicheBrief }).catch(() => ({ ok: false }));
+      const script = (aiIdeas?.ok && aiIdeas.ideas?.[0]) ? aiIdeas.ideas[0] : {
+        hook: `Lo que tenés que saber sobre ${c0.niche || c0.businessName}`,
+        reveal: vid.notes || 'Guardá este Reel y escribinos por DM.',
+        description: `En ${c0.businessName} cuidamos cada detalle para vos.`,
+        hashtags: `#${dirs.slug.replace(/[^a-z0-9]/g, '')} #reels #contenido`
+      };
+
+      const aiCopy = await generateCopyAndCtaWithAI({
+        client: c0,
+        topic: vid.notes || script.hook,
+        format: 'reel',
+        brief: `${script.hook}. ${script.reveal}. ${vid.notes || ''}`.trim()
+      }).catch(() => null);
+
+      const handleTag = c0.igHandle ? `@${c0.igHandle}` : c0.businessName;
+      const finalHook = (aiCopy?.hook || script.hook || '').slice(0, 120);
+      const finalReveal = (script.reveal || vid.notes || 'Deslizá y guardá este contenido').slice(0, 160);
+      const stamp = `${Date.now().toString(36)}_auto`;
+      const outFilename = `reel_auto_${dirs.slug}_${stamp}.mp4`;
+      const outAbs = path.join(dirs.reelsDir, outFilename);
+
+      await transcodeToPortraitMp4(localInput, outAbs, {
+        hook: finalHook,
+        reveal: finalReveal,
+        handle: handleTag,
+        duration: 8
+      });
+
+      if (tempDownload && fs.existsSync(tempDownload)) {
+        try { fs.unlinkSync(tempDownload); } catch {}
+      }
+
+      const outUrl = `${dirs.reelsPublicPrefix}/${encodeURIComponent(outFilename)}`;
+      const fullCaption = [
+        aiCopy?.caption || `${finalHook}\n\n${finalReveal}\n\n${script.description || ''}`,
+        script.hashtags || ''
+      ].filter(Boolean).join('\n\n').trim();
+
+      const freshDb = readAgencyDB();
+      const client = freshDb.clients.find(c => c.id === clientId);
+      if (!client) return;
+      const nowIso = new Date().toISOString();
+
+      const prodItem = {
+        id: `prod_${stamp}`,
+        filename: outFilename,
+        localPath: outAbs,
+        profileFolder: dirs.reelsDir,
+        url: outUrl,
+        hook: finalHook,
+        reveal: finalReveal,
+        caption: fullCaption,
+        sourceUploadId: uploadId,
+        createdByBot: true,
+        createdAt: nowIso
+      };
+
+      client.producedReels = Array.isArray(client.producedReels) ? client.producedReels : [];
+      client.producedReels.unshift(prodItem);
+
+      client.posts = Array.isArray(client.posts) ? client.posts : [];
+      let post = postId ? client.posts.find(p => p.id === postId) : null;
+      if (!post) {
+        post = {
+          id: `post_${stamp}`,
+          type: 'reel',
+          scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+          autoPublish: true,
+          status: 'pending_approval',
+          likes: 0,
+          comments: 0
+        };
+        client.posts.unshift(post);
+      }
+      post.type = 'reel';
+      post.title = (aiCopy?.title || finalHook || 'Reel Automático').slice(0, 80);
+      post.caption = fullCaption;
+      post.cta = aiCopy?.ctaDm || post.cta || '';
+      post.mediaUrl = outUrl;
+      post.mediaUrls = [outUrl];
+      post.localFilePath = outAbs;
+      post.producedReelId = prodItem.id;
+      post.sourceUploadId = uploadId;
+      post.status = 'pending_approval';
+      post.createdByAgent = 'Bot Fábrica de Reels + Aurora AI';
+      prodItem.postId = post.id;
+
+      const freshVid = (client.uploads || []).find(u => u.id === uploadId);
+      if (freshVid) {
+        freshVid.status = 'used';
+        freshVid.usedAt = nowIso;
+        freshVid.usageCount = (Number(freshVid.usageCount) || 0) + 1;
+        freshVid.usedInPostIds = Array.isArray(freshVid.usedInPostIds) ? [...freshVid.usedInPostIds, post.id] : [post.id];
+      }
+
+      addAdminNotification(freshDb, {
+        clientId: client.id,
+        clientName: client.businessName,
+        type: 'reel_auto_produced',
+        message: `🎬 Bot detectó un video nuevo de ${client.businessName}, creó el Reel "${post.title}" y lo dejó programado en Pendiente.`
+      });
+
+      saveAgencyDB(freshDb);
+      console.log(`[REELS-FACTORY] Auto-reel creado para ${client.businessName}: ${outFilename}`);
+    } catch (err) {
+      console.error('[REELS-FACTORY] Error en triggerAutoReelFromUploadedVideo:', err.message);
+    }
+  }
 
   app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
     try {

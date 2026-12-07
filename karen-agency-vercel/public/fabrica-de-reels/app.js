@@ -96,6 +96,12 @@
 
   function value(i, k) {
     const rowCfg = cfgFor(i);
+    if (state.onlyFavorites && state.favorites.length > 0 && k === 'style') {
+      if (Object.hasOwn(rowCfg, 'style') && state.favorites.includes(rowCfg.style)) return rowCfg.style;
+      const autoCfg = autoConfigFor(i);
+      if (Object.hasOwn(autoCfg, 'style') && state.favorites.includes(autoCfg.style)) return autoCfg.style;
+      return state.favorites[i % state.favorites.length];
+    }
     if (Object.hasOwn(rowCfg, k)) return rowCfg[k];
     if (k === 'textMode' && Object.hasOwn(rowCfg, 'animation')) return rowCfg.animation;
     const autoCfg = autoConfigFor(i);

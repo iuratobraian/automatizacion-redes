@@ -953,34 +953,50 @@
 
     async function loadMe() {
       const token = getToken();
-      if (!token) { $('authSection').classList.remove('hidden'); $('dashSection').classList.add('hidden'); return; }
-      try {
-        const res = await fetch('/api/agency/client/me', { headers: { Authorization: `Bearer ${token}` } }).then(r => r.json());
-        if (!res.success) throw new Error();
-        clientData = res.client;
-        $('authSection').classList.add('hidden');
-        $('dashSection').classList.remove('hidden');
-        $('logoutBtn').classList.remove('hidden');
-        const gw = await fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
-        if (gw?.success) gatewayConfig = gw.gateway;
-        renderDashboard();
-      } catch {
+      if (!token || token === 'undefined' || token === 'null') {
         localStorage.removeItem('karen_client_token');
         $('authSection').classList.remove('hidden');
         $('dashSection').classList.add('hidden');
+        return;
+      }
+      let res;
+      try {
+        const resp = await fetch('/api/agency/client/me', { headers: { Authorization: `Bearer ${token}` } });
+        res = await resp.json();
+        if (!resp.ok || !res?.success || !res?.client) throw new Error(res?.error || 'Sesión inválida');
+      } catch (err) {
+        console.warn('[CLIENT_AUTH] Sesión no válida:', err?.message || err);
+        localStorage.removeItem('karen_client_token');
+        $('authSection').classList.remove('hidden');
+        $('dashSection').classList.add('hidden');
+        return;
+      }
+
+      clientData = res.client;
+      $('authSection').classList.add('hidden');
+      $('dashSection').classList.remove('hidden');
+      $('logoutBtn').classList.remove('hidden');
+      const gw = await fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
+      if (gw?.success) gatewayConfig = gw.gateway;
+      try {
+        renderDashboard();
+      } catch (err) {
+        console.error('[CLIENT_DASH] Error al renderizar panel:', err);
+        showToast('Panel cargado con aviso: ' + (err?.message || 'revisá tus datos'));
       }
     }
 
     $('clientLoginForm').onsubmit = async (e) => {
       e.preventDefault();
+      $('cLoginErr').classList.add('hidden');
       try {
         const res = await fetch('/api/agency/auth/login', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: $('cEmail').value, password: $('cPass').value })
         }).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
+        if (!res.success || !res.token) throw new Error(res.error || 'No se pudo iniciar sesión');
         localStorage.setItem('karen_client_token', res.token);
-        loadMe();
+        await loadMe();
       } catch (err) { $('cLoginErr').textContent = err.message; $('cLoginErr').classList.remove('hidden'); }
     };
 
