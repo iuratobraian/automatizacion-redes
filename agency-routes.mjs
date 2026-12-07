@@ -35,7 +35,11 @@ import {
   generateCopyAndCtaWithAI,
   getClientProfileMediaDirs,
   upsertClientMonthlyStats,
-  loadAuroraEnvKey
+  loadAuroraEnvKey,
+  getEffectivePricingConfig,
+  getEffectiveServicesCatalog,
+  computeClientEnabledPanels,
+  unlockPanelsForService
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -196,11 +200,17 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── 1. PUBLIC PORTAL & QUOTES ──────────────────────────────────────────
   app.get('/api/agency/pricing-config', (req, res) => {
-    res.json({ success: true, config: PRICING_CONFIG });
+    const db = readAgencyDB();
+    res.json({
+      success: true,
+      config: getEffectivePricingConfig(db),
+      services: getEffectiveServicesCatalog(db)
+    });
   });
 
   app.post('/api/agency/quotes/calculate', (req, res) => {
-    const pricing = calculateQuotePrice(req.body || {});
+    const db = readAgencyDB();
+    const pricing = calculateQuotePrice(req.body || {}, getEffectivePricingConfig(db));
     res.json({ success: true, pricing });
   });
 
@@ -212,7 +222,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       if (payload.acceptImmediately === false) {
         const db = readAgencyDB();
-        const pricing = calculateQuotePrice(payload.plan || {});
+        const pricing = calculateQuotePrice(payload.plan || {}, getEffectivePricingConfig(db));
         const quote = {
           id: `quo_${Date.now().toString(36)}`,
           businessName: payload.businessName,
@@ -897,17 +907,23 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-    const { method, amountUSD, reference, network, notes } = req.body || {};
-    if (!method || !reference) {
-      return res.status(400).json({ success: false, error: 'Método y comprobante/TxHash requeridos.' });
+    const { method, amountUSD, reference, receiptImage, receiptFilename, network, notes } = req.body || {};
+    const cleanRef = String(reference || '').trim();
+    const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
+    if (!method || (!cleanRef && !cleanImg)) {
+      return res.status(400).json({ success: false, error: 'Subí o pegá la captura del comprobante, o ingresá el N° de referencia/TxHash.' });
     }
 
     const payment = {
       id: `pay_${Date.now().toString(36)}`,
-      method: method === 'usdt' ? 'usdt' : 'transfer',
+      type: 'monthly',
+      serviceTitle: 'Mensualidad / Plan Activo',
+      method: String(method).toLowerCase(),
       network: network || (method === 'usdt' ? 'ERC20' : 'ARS/CBU'),
       amountUSD: Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0,
-      reference: String(reference).trim(),
+      reference: cleanRef || 'Comprobante adjunto',
+      receiptImage: cleanImg,
+      receiptFilename: String(receiptFilename || '').slice(0, 120),
       notes: String(notes || '').slice(0, 300),
       status: 'pending_verification',
       createdAt: new Date().toISOString()
@@ -923,7 +939,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       clientId: client.id,
       clientName: client.businessName,
       type: 'payment_proof',
-      message: `${client.businessName} informó pago (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Ref: ${payment.reference.slice(0, 24)}`
+      message: `${client.businessName} envió comprobante (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Esperando autorización.`
     });
     saveAgencyDB(db);
     res.json({ success: true, payment });
@@ -931,12 +947,15 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── 2E. SERVICIOS WEB & PAUTA (TIENDACLOUD, LANDING PAGE, META/GOOGLE ADS) ─
   app.get('/api/agency/one-time-services', (req, res) => {
-    res.json({ success: true, services: ONE_TIME_SERVICES_CATALOG });
+    const db = readAgencyDB();
+    res.json({ success: true, services: getEffectiveServicesCatalog(db) });
   });
 
   app.post('/api/agency/one-time-orders', (req, res) => {
-    const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope } = req.body || {};
-    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    const db = readAgencyDB();
+    const catalog = getEffectiveServicesCatalog(db);
+    const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename } = req.body || {};
+    const srv = catalog.find(s => s.id === serviceId);
     if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
     if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
 
@@ -944,8 +963,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const method = allowedMethods.has(String(paymentMethod || '').toLowerCase())
       ? String(paymentMethod).toLowerCase()
       : 'mercadopago';
+    const cleanRef = String(reference || '').trim();
+    const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
 
-    const db = readAgencyDB();
     const order = {
       id: `ord_${Date.now().toString(36)}`,
       serviceId: srv.id,
@@ -957,9 +977,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       email: String(email).trim().toLowerCase(),
       igHandle: String(igHandle || '').replace(/^@/, '').trim(),
       paymentMethod: method,
+      reference: cleanRef,
+      receiptImage: cleanImg,
+      receiptFilename: String(receiptFilename || '').slice(0, 120),
       automationScope: String(automationScope || '').slice(0, 300),
       notes: String(notes || '').slice(0, 800),
-      status: 'pending_payment',
+      status: (cleanRef || cleanImg) ? 'pending_verification' : 'pending_payment',
       createdAt: new Date().toISOString()
     };
     db.quotes = db.quotes || [];
@@ -968,7 +991,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       clientId: null,
       clientName: order.businessName,
       type: 'one_time_order',
-      message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${order.automationScope ? ` · Alcance: ${order.automationScope}` : ''}`
+      message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`
     });
     saveAgencyDB(db);
     res.json({ success: true, order, service: srv });
@@ -1080,10 +1103,16 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-    const { serviceId, paymentMethod, reference, network, notes } = req.body || {};
-    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    const catalog = getEffectiveServicesCatalog(db);
+    const { serviceId, paymentMethod, reference, receiptImage, receiptFilename, network, notes } = req.body || {};
+    const srv = catalog.find(s => s.id === serviceId);
     if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
-    if (!reference) return res.status(400).json({ success: false, error: 'Ingresá el N° de comprobante o TxHash para activar el trabajo.' });
+
+    const cleanRef = String(reference || '').trim();
+    const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
+    if (!cleanRef && !cleanImg) {
+      return res.status(400).json({ success: false, error: 'Subí o pegá la captura del comprobante, o ingresá el N° de referencia/TxHash.' });
+    }
 
     const now = new Date().toISOString();
     const item = {
@@ -1091,12 +1120,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       serviceId: srv.id,
       title: srv.title,
       priceUSD: srv.priceUSD,
-      billingType: 'one_time',
-      paymentMethod: paymentMethod === 'usdt' ? 'usdt' : 'transfer',
+      billingType: srv.billingType || 'one_time',
+      paymentMethod: String(paymentMethod || 'transfer').toLowerCase(),
       network: network || (paymentMethod === 'usdt' ? 'ERC20' : 'CBU/Alias'),
-      reference: String(reference).trim(),
+      reference: cleanRef || 'Comprobante adjunto',
+      receiptImage: cleanImg,
+      receiptFilename: String(receiptFilename || '').slice(0, 120),
       notes: String(notes || '').slice(0, 300),
-      status: 'paid_in_progress',
+      status: 'pending_verification',
       requestedAt: now
     };
     client.extras = client.extras || [];
@@ -1106,11 +1137,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.billing.payments = client.billing.payments || [];
     client.billing.payments.unshift({
       id: `pay_${Date.now().toString(36)}`,
+      type: 'service',
+      extraId: item.id,
+      serviceId: srv.id,
+      serviceTitle: srv.title,
       method: item.paymentMethod,
       network: item.network,
       amountUSD: srv.priceUSD,
       reference: item.reference,
-      notes: `Extra: ${srv.title}`,
+      receiptImage: cleanImg,
+      receiptFilename: item.receiptFilename,
+      notes: item.notes || `Servicio: ${srv.title}`,
       status: 'pending_verification',
       createdAt: now
     });
@@ -1119,13 +1156,13 @@ export function mountAgencyRoutes(app, orchestrator) {
       clientId: client.id,
       clientName: client.businessName,
       type: 'extra_paid',
-      message: `💳 ¡PAGO DE EXTRA! ${client.businessName} abonó ${srv.title} (US$ ${srv.priceUSD} vía ${item.paymentMethod.toUpperCase()}) — Ref: ${item.reference}`
+      message: `💳 ¡PAGO POR CONFIRMAR! ${client.businessName} envió comprobante por ${srv.title} (US$ ${srv.priceUSD} vía ${item.paymentMethod.toUpperCase()}). Autorizalo en Panel General para habilitar su acceso.`
     });
     saveAgencyDB(db);
     res.json({
       success: true,
       item,
-      confirmationMessage: `¡Recibimos tu solicitud y comprobante para "${srv.title}"! Nuestro equipo ya fue notificado y se pone a trabajar hoy mismo para brindarte el mejor servicio.`
+      confirmationMessage: `⏳ ¡Comprobante recibido para "${srv.title}"! Tu pago está en revisión y apenas el administrador lo confirme se habilitará el panel correspondiente.`
     });
   });
 
@@ -1302,28 +1339,188 @@ export function mountAgencyRoutes(app, orchestrator) {
       demoLeads: db.demoLeads || [],
       bots,
       settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
+      pricingConfig: getEffectivePricingConfig(db),
+      servicesCatalog: getEffectiveServicesCatalog(db),
       auroraAvailable: fs.existsSync(AURORA_ROOT)
     });
   });
 
   app.get('/api/agency/admin/settings', (req, res) => {
     const db = readAgencyDB();
-    res.json({ success: true, settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' } });
+    res.json({
+      success: true,
+      settings: db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' },
+      pricingConfig: getEffectivePricingConfig(db),
+      servicesCatalog: getEffectiveServicesCatalog(db)
+    });
   });
 
   app.put('/api/agency/admin/settings', (req, res) => {
     const db = readAgencyDB();
     const cur = db.settings || { botStaggerMinutes: 5, fontPreset: 'classic' };
     const stagger = Number(req.body?.botStaggerMinutes);
+
+    let nextPricingConfig = cur.pricingConfig;
+    if (req.body?.pricingConfig && typeof req.body.pricingConfig === 'object') {
+      const p = req.body.pricingConfig;
+      nextPricingConfig = {
+        ...(cur.pricingConfig || {}),
+        ...(Number.isFinite(Number(p.baseManagementUSD)) ? { baseManagementUSD: Number(p.baseManagementUSD) } : {}),
+        ...(Number.isFinite(Number(p.perFeedPostUSD)) ? { perFeedPostUSD: Number(p.perFeedPostUSD) } : {}),
+        ...(Number.isFinite(Number(p.perReelUSD)) ? { perReelUSD: Number(p.perReelUSD) } : {}),
+        ...(Number.isFinite(Number(p.perDailyStorySlotUSD)) ? { perDailyStorySlotUSD: Number(p.perDailyStorySlotUSD) } : {}),
+        ...(Number.isFinite(Number(p.extraPlatformUSD)) ? { extraPlatformUSD: Number(p.extraPlatformUSD) } : {}),
+        contentCreationMultiplier: {
+          ...(cur.pricingConfig?.contentCreationMultiplier || PRICING_CONFIG.contentCreationMultiplier),
+          ...(p.contentCreationMultiplier || {})
+        },
+        addons: {
+          ...(cur.pricingConfig?.addons || PRICING_CONFIG.addons),
+          ...(p.addons || {})
+        },
+        currencies: {
+          USD: { symbol: 'US$', rate: 1 },
+          ARS: { symbol: 'ARS $', rate: Number(p.currencies?.ARS?.rate) || cur.pricingConfig?.currencies?.ARS?.rate || PRICING_CONFIG.currencies.ARS.rate },
+          BRL: { symbol: 'R$', rate: Number(p.currencies?.BRL?.rate) || cur.pricingConfig?.currencies?.BRL?.rate || PRICING_CONFIG.currencies.BRL.rate }
+        }
+      };
+    }
+
+    let nextServicePrices = cur.servicePrices || {};
+    if (req.body?.servicePrices && typeof req.body.servicePrices === 'object') {
+      nextServicePrices = { ...nextServicePrices };
+      for (const [k, v] of Object.entries(req.body.servicePrices)) {
+        const num = Number(v);
+        if (Number.isFinite(num) && num >= 0) nextServicePrices[k] = num;
+      }
+    }
+
     db.settings = {
       ...cur,
       botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
       fontPreset: ['classic', 'editorial', 'modern', 'minimal', 'warm', 'luxury', 'tech'].includes(req.body?.fontPreset)
         ? req.body.fontPreset
-        : (cur.fontPreset || 'classic')
+        : (cur.fontPreset || 'classic'),
+      pricingConfig: nextPricingConfig,
+      servicePrices: nextServicePrices
     };
     saveAgencyDB(db);
-    res.json({ success: true, settings: db.settings });
+    res.json({
+      success: true,
+      settings: db.settings,
+      pricingConfig: getEffectivePricingConfig(db),
+      servicesCatalog: getEffectiveServicesCatalog(db)
+    });
+  });
+
+  app.post('/api/agency/admin/payments/authorize', (req, res) => {
+    const db = readAgencyDB();
+    const { sourceType, clientId, paymentId, orderId, action, rejectionReason } = req.body || {};
+    const act = action === 'reject' ? 'reject' : 'approve';
+    const now = new Date().toISOString();
+
+    if (sourceType === 'quote_order' || orderId) {
+      const order = (db.quotes || []).find(q => q.id === orderId);
+      if (!order) return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
+      if (act === 'approve') {
+        order.status = 'paid';
+        order.approvedAt = now;
+        const linkedClient = (db.clients || []).find(c =>
+          (order.clientId && c.id === order.clientId) ||
+          (order.email && c.email?.toLowerCase() === order.email.toLowerCase())
+        );
+        if (linkedClient) {
+          linkedClient.extras = linkedClient.extras || [];
+          linkedClient.extras.unshift({
+            id: `srvreq_${Date.now().toString(36)}`,
+            serviceId: order.serviceId,
+            title: order.serviceTitle,
+            priceUSD: order.priceUSD,
+            billingType: order.billingType || 'one_time',
+            paymentMethod: order.paymentMethod || 'transfer',
+            reference: order.reference || 'Aprobado por Admin',
+            status: 'approved',
+            requestedAt: order.createdAt,
+            approvedAt: now
+          });
+          unlockPanelsForService(linkedClient, order.serviceId);
+        }
+      } else {
+        order.status = 'rejected';
+        order.rejectedAt = now;
+        order.rejectionReason = String(rejectionReason || 'Comprobante no verificado').slice(0, 200);
+      }
+      saveAgencyDB(db);
+      return res.json({ success: true, order, walletSummary: computeWalletSummary(db) });
+    }
+
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+    const payment = (client.billing?.payments || []).find(p => p.id === paymentId);
+    if (!payment) return res.status(404).json({ success: false, error: 'Pago no encontrado.' });
+
+    if (act === 'approve') {
+      payment.status = 'approved';
+      payment.approvedAt = now;
+      if (payment.type === 'service' || payment.extraId || payment.serviceId) {
+        const extra = (client.extras || []).find(e => e.id === payment.extraId || (payment.serviceId && e.serviceId === payment.serviceId && e.status === 'pending_verification'));
+        if (extra) {
+          extra.status = 'approved';
+          extra.approvedAt = now;
+        }
+        unlockPanelsForService(client, payment.serviceId || extra?.serviceId);
+      } else {
+        client.billing.paymentStatus = 'paid';
+        client.billing.lastPaymentAt = now;
+        unlockPanelsForService(client, 'monthly_plan');
+      }
+      client.status = 'active';
+    } else {
+      payment.status = 'rejected';
+      payment.rejectedAt = now;
+      payment.rejectionReason = String(rejectionReason || 'Comprobante no verificado').slice(0, 200);
+      if (payment.type === 'service' || payment.extraId) {
+        const extra = (client.extras || []).find(e => e.id === payment.extraId);
+        if (extra) {
+          extra.status = 'rejected';
+          extra.rejectionReason = payment.rejectionReason;
+        }
+      } else if (client.billing.paymentStatus === 'pending_verification') {
+        client.billing.paymentStatus = 'rejected';
+      }
+    }
+
+    saveAgencyDB(db);
+    res.json({
+      success: true,
+      payment,
+      client: sanitizeClientForPublic(client),
+      walletSummary: computeWalletSummary(db)
+    });
+  });
+
+  app.put('/api/agency/admin/clients/:id/panels', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+
+    const { enabledPanels, serviceConfigs } = req.body || {};
+    if (enabledPanels && typeof enabledPanels === 'object') {
+      client.enabledPanels = {
+        ...(client.enabledPanels || {}),
+        ...(enabledPanels.redes !== undefined ? { redes: Boolean(enabledPanels.redes) } : {}),
+        ...(enabledPanels.dms !== undefined ? { dms: Boolean(enabledPanels.dms) } : {}),
+        ...(enabledPanels.tienda !== undefined ? { tienda: Boolean(enabledPanels.tienda) } : {}),
+        ...(enabledPanels.landing !== undefined ? { landing: Boolean(enabledPanels.landing) } : {}),
+        ...(enabledPanels.ads !== undefined ? { ads: Boolean(enabledPanels.ads) } : {}),
+        ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {})
+      };
+    }
+    if (serviceConfigs && typeof serviceConfigs === 'object') {
+      client.serviceConfigs = { ...(client.serviceConfigs || {}), ...serviceConfigs };
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client), enabledPanels: computeClientEnabledPanels(client) });
   });
 
   app.post('/api/agency/demo-access', (req, res) => {
@@ -2079,6 +2276,42 @@ export function mountAgencyRoutes(app, orchestrator) {
     dm.queuedByClientAt = now;
     saveAgencyDB(db);
     res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/client/dms/:dmId/pause', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const dm = (client.dms || []).find(d => d.id === req.params.dmId);
+    if (!dm) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+
+    dm.status = 'paused';
+    dm.priorityFollowUp = false;
+    dm.pausedByClientAt = new Date().toISOString();
+    const handle = String(dm.username || '').trim().replace(/^@+/, '').toLowerCase();
+    if (handle) {
+      client.dmExcludedUsers = Array.isArray(client.dmExcludedUsers) ? client.dmExcludedUsers : [];
+      if (!client.dmExcludedUsers.includes(handle)) {
+        client.dmExcludedUsers.push(handle);
+      }
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
+  });
+
+  app.delete('/api/agency/client/dms/:dmId', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const before = (client.dms || []).length;
+    client.dms = (client.dms || []).filter(d => d.id !== req.params.dmId);
+    if (client.dms.length === before) return res.status(404).json({ success: false, error: 'Mensaje no encontrado' });
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
 
   app.delete('/api/agency/admin/clients/:id/dms/:dmId', (req, res) => {

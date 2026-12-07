@@ -229,11 +229,119 @@ export const PRICING_CONFIG = {
   extraPlatformUSD: 40
 };
 
-export function calculateQuotePrice(params = {}) {
+export function getEffectivePricingConfig(db = null) {
+  const overrides = db?.settings?.pricingConfig || {};
+  return {
+    ...PRICING_CONFIG,
+    ...overrides,
+    currencies: {
+      USD: { symbol: 'US$', rate: 1 },
+      ARS: { symbol: 'ARS $', rate: Number(overrides?.currencies?.ARS?.rate) || PRICING_CONFIG.currencies.ARS.rate },
+      BRL: { symbol: 'R$', rate: Number(overrides?.currencies?.BRL?.rate) || PRICING_CONFIG.currencies.BRL.rate }
+    },
+    contentCreationMultiplier: {
+      ...PRICING_CONFIG.contentCreationMultiplier,
+      ...(overrides.contentCreationMultiplier || {})
+    },
+    addons: {
+      ...PRICING_CONFIG.addons,
+      ...(overrides.addons || {})
+    }
+  };
+}
+
+export function getEffectiveServicesCatalog(db = null) {
+  const priceOverrides = db?.settings?.servicePrices || {};
+  return ONE_TIME_SERVICES_CATALOG.map(s => {
+    const customPrice = priceOverrides[s.id];
+    return {
+      ...s,
+      priceUSD: Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD
+    };
+  });
+}
+
+export const SERVICE_PANELS_MAP = {
+  srv_tiendacloud: ['tienda'],
+  srv_store_management: ['tienda'],
+  srv_landingpage: ['landing'],
+  srv_meta_google_ads: ['ads'],
+  srv_custom_automation: ['automation'],
+  saas_solo: ['redes', 'automation'],
+  saas_creator: ['redes', 'dms', 'automation'],
+  saas_studio: ['redes', 'dms', 'automation'],
+  saas_agency: ['redes', 'dms', 'automation']
+};
+
+export function computeClientEnabledPanels(client = {}) {
+  const explicit = client.enabledPanels || {};
+  const isPaid = client.billing?.paymentStatus === 'paid';
+  const plan = client.plan || {};
+  const extras = Array.isArray(client.extras) ? client.extras : [];
+
+  const panels = {
+    redes: Boolean(explicit.redes),
+    dms: Boolean(explicit.dms),
+    tienda: Boolean(explicit.tienda),
+    landing: Boolean(explicit.landing),
+    ads: Boolean(explicit.ads),
+    automation: Boolean(explicit.automation)
+  };
+
+  if (isPaid) {
+    if (explicit.redes === undefined) panels.redes = true;
+    if (explicit.dms === undefined && (plan.dmAutomation || plan.communityManagement || client.id === 'cli_palermo_ba')) {
+      panels.dms = true;
+    }
+    if (explicit.tienda === undefined && plan.includeWebBundle) {
+      panels.tienda = true;
+    }
+  }
+
+  for (const ex of extras) {
+    const st = ex?.status || '';
+    if (st === 'approved' || st === 'active' || st === 'paid_in_progress') {
+      const unlocked = SERVICE_PANELS_MAP[ex.serviceId] || [];
+      for (const p of unlocked) {
+        if (explicit[p] === undefined || explicit[p] === true) panels[p] = true;
+      }
+    }
+  }
+
+  return panels;
+}
+
+export function unlockPanelsForService(client, serviceId) {
+  if (!client) return;
+  client.enabledPanels = { ...(client.enabledPanels || {}) };
+  if (!serviceId || serviceId === 'monthly_plan') {
+    client.enabledPanels.redes = true;
+    if (client.plan?.dmAutomation || client.plan?.communityManagement) client.enabledPanels.dms = true;
+    if (client.plan?.includeWebBundle) client.enabledPanels.tienda = true;
+    return;
+  }
+  const toUnlock = SERVICE_PANELS_MAP[serviceId] || [];
+  for (const p of toUnlock) {
+    client.enabledPanels[p] = true;
+  }
+  if (serviceId.startsWith('saas_')) {
+    const slotsMap = { saas_solo: 1, saas_creator: 3, saas_studio: 10, saas_agency: 25 };
+    client.serviceConfigs = client.serviceConfigs || {};
+    client.serviceConfigs.automation = {
+      ...(client.serviceConfigs.automation || {}),
+      planId: serviceId,
+      maxAccounts: slotsMap[serviceId] || 1,
+      active: true
+    };
+  }
+}
+
+export function calculateQuotePrice(params = {}, pricingOverride = null) {
+  const cfg = pricingOverride || PRICING_CONFIG;
   const postsPerMonth = Math.max(4, Math.min(60, Number(params.postsPerMonth) || 12));
   const reelsPerMonth = Math.max(0, Math.min(30, Number(params.reelsPerMonth) || 4));
   const storiesPerDay = Math.max(0, Math.min(5, Number(params.storiesPerDay) || 2));
-  const contentCreation = PRICING_CONFIG.contentCreationMultiplier[params.contentCreation] !== undefined
+  const contentCreation = cfg.contentCreationMultiplier[params.contentCreation] !== undefined
     ? params.contentCreation
     : 'hybrid';
   const platforms = Array.isArray(params.platforms) && params.platforms.length > 0
@@ -241,15 +349,15 @@ export function calculateQuotePrice(params = {}) {
     : ['instagram'];
 
   const breakdown = {
-    baseManagement: PRICING_CONFIG.baseManagementUSD,
-    postsCost: postsPerMonth * PRICING_CONFIG.perFeedPostUSD,
-    reelsCost: reelsPerMonth * PRICING_CONFIG.perReelUSD,
-    storiesCost: storiesPerDay * PRICING_CONFIG.perDailyStorySlotUSD,
-    creationCost: PRICING_CONFIG.contentCreationMultiplier[contentCreation],
-    communityCost: params.communityManagement ? PRICING_CONFIG.addons.communityManagement : 0,
-    dmAutomationCost: params.dmAutomation ? PRICING_CONFIG.addons.dmAutomation : 0,
-    growthOutreachCost: params.growthOutreach ? PRICING_CONFIG.addons.growthOutreach : 0,
-    extraPlatformsCost: Math.max(0, platforms.length - 1) * PRICING_CONFIG.extraPlatformUSD
+    baseManagement: Number(cfg.baseManagementUSD ?? 95),
+    postsCost: postsPerMonth * Number(cfg.perFeedPostUSD ?? 7),
+    reelsCost: reelsPerMonth * Number(cfg.perReelUSD ?? 14),
+    storiesCost: storiesPerDay * Number(cfg.perDailyStorySlotUSD ?? 25),
+    creationCost: Number(cfg.contentCreationMultiplier[contentCreation] ?? 45),
+    communityCost: params.communityManagement ? Number(cfg.addons.communityManagement ?? 65) : 0,
+    dmAutomationCost: params.dmAutomation ? Number(cfg.addons.dmAutomation ?? 75) : 0,
+    growthOutreachCost: params.growthOutreach ? Number(cfg.addons.growthOutreach ?? 60) : 0,
+    extraPlatformsCost: Math.max(0, platforms.length - 1) * Number(cfg.extraPlatformUSD ?? 40)
   };
 
   const subtotalUSD = Object.values(breakdown).reduce((sum, v) => sum + v, 0);
@@ -266,8 +374,8 @@ export function calculateQuotePrice(params = {}) {
     subtotalUSD,
     bundleDiscountUSD,
     totalUSD,
-    totalARS: Math.round(totalUSD * PRICING_CONFIG.currencies.ARS.rate),
-    totalBRL: Math.round(totalUSD * PRICING_CONFIG.currencies.BRL.rate),
+    totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
+    totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),
     breakdown
   };
 }
@@ -792,12 +900,13 @@ export function saveAgencyDB(db) {
 export function sanitizeClientForPublic(client) {
   if (!client) return null;
   const { passwordHash, ...safe } = client;
+  safe.enabledPanels = computeClientEnabledPanels(client);
   return safe;
 }
 
 export function createClientFromQuote(payload) {
   const db = readAgencyDB();
-  const pricing = calculateQuotePrice(payload.plan || {});
+  const pricing = calculateQuotePrice(payload.plan || {}, getEffectivePricingConfig(db));
 
   const clientId = generateId('cli');
   const cleanHandle = String(payload.igHandle || payload.businessName || 'cliente')
@@ -874,12 +983,33 @@ export function createClientFromQuote(payload) {
       communityManagement: Boolean(payload.plan?.communityManagement),
       dmAutomation: Boolean(payload.plan?.dmAutomation),
       growthOutreach: Boolean(payload.plan?.growthOutreach),
+      includeWebBundle: Boolean(payload.plan?.includeWebBundle),
       platforms: Array.isArray(payload.plan?.platforms) && payload.plan.platforms.length > 0
         ? payload.plan.platforms
         : ['instagram'],
       monthlyPriceUSD: pricing.totalUSD,
       currency: payload.currency || (payload.country === 'BR' ? 'BRL' : 'ARS'),
       acceptedAt: now
+    },
+    billing: {
+      startDate: now.slice(0, 10),
+      dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
+      amountDueUSD: pricing.totalUSD,
+      currency: payload.currency || 'USD',
+      paymentStatus: 'pending',
+      paymentMethod: 'transfer',
+      contractedSummary: `${Number(payload.plan?.postsPerMonth) || 12} Feed · ${Number(payload.plan?.reelsPerMonth) || 4} Reels · ${Number(payload.plan?.storiesPerDay) || 2} Historias/día`,
+      lastPaymentAt: null,
+      payments: []
+    },
+    enabledPanels: {
+      redes: false,
+      dms: false,
+      tienda: false,
+      landing: false,
+      ads: false,
+      automation: false
     },
     extras: [],
     objectives,
@@ -1146,6 +1276,8 @@ export function computeWalletSummary(db) {
   let overdueCount = 0;
   const recentPayments = [];
   const upcomingDueDates = [];
+  const pendingPayments = [];
+  const completedSales = [];
 
   for (const c of clients) {
     const b = c.billing || {};
@@ -1165,23 +1297,57 @@ export function computeWalletSummary(db) {
       });
     }
     for (const p of b.payments || []) {
-      recentPayments.push({
+      const entry = {
+        sourceType: 'client_payment',
         clientId: c.id,
         businessName: c.businessName,
+        igHandle: c.igHandle || '',
+        email: c.email || '',
+        paymentId: p.id,
         ...p
-      });
+      };
+      recentPayments.push(entry);
+      if (p.status === 'pending_verification') {
+        pendingPayments.push(entry);
+      } else if (p.status === 'approved' || p.status === 'paid') {
+        completedSales.push(entry);
+      }
     }
   }
 
-  // Sumar extras / servicios de pago único
+  // Sumar extras / servicios / órdenes públicas
   for (const q of db?.quotes || []) {
-    if (q.billingType === 'one_time') {
-      if (q.status === 'paid') totalCollectedUSD += Number(q.priceUSD || 0);
-      else pendingCollectionUSD += Number(q.priceUSD || 0);
+    if (q.serviceId) {
+      const qEntry = {
+        sourceType: 'quote_order',
+        orderId: q.id,
+        clientId: q.clientId || null,
+        businessName: q.businessName,
+        email: q.email,
+        igHandle: q.igHandle || '',
+        serviceId: q.serviceId,
+        serviceTitle: q.serviceTitle || q.serviceId,
+        amountUSD: Number(q.priceUSD || 0),
+        method: q.paymentMethod || 'transfer',
+        reference: q.reference || '',
+        receiptImage: q.receiptImage || '',
+        notes: q.notes || '',
+        status: q.status || 'pending_payment',
+        createdAt: q.createdAt
+      };
+      if (q.status === 'paid' || q.status === 'approved') {
+        if (q.billingType === 'one_time') totalCollectedUSD += Number(q.priceUSD || 0);
+        completedSales.push(qEntry);
+      } else if (q.status === 'pending_verification' || q.status === 'pending_payment') {
+        if (q.billingType === 'one_time') pendingCollectionUSD += Number(q.priceUSD || 0);
+        pendingPayments.push(qEntry);
+      }
     }
   }
 
   recentPayments.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  pendingPayments.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+  completedSales.sort((a, b) => String(b.approvedAt || b.createdAt || '').localeCompare(String(a.approvedAt || a.createdAt || '')));
   upcomingDueDates.sort((a, b) => String(a.dueDate || '').localeCompare(String(b.dueDate || '')));
 
   return {
@@ -1190,7 +1356,9 @@ export function computeWalletSummary(db) {
     overdueCount,
     totalMRR: clients.reduce((s, c) => s + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0),
     recentPayments: recentPayments.slice(0, 8),
-    upcomingDueDates: upcomingDueDates.slice(0, 8)
+    upcomingDueDates: upcomingDueDates.slice(0, 8),
+    pendingPayments,
+    completedSales: completedSales.slice(0, 50)
   };
 }
 

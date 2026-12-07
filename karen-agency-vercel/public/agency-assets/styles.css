@@ -2923,3 +2923,375 @@ dialog.ks-drawer::backdrop {
   }
 }
 
+/* ── Upsell Ad Spotlight & 1-by-1 Slider ─────────────────────────────── */
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.upsell-ad-banner {
+  position: relative;
+  border-radius: 20px;
+  overflow: hidden;
+  min-height: 220px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 22px 24px;
+  border: 1px solid rgba(245, 185, 66, 0.42);
+  background: linear-gradient(135deg, rgba(16, 23, 52, 0.92), rgba(8, 12, 26, 0.96));
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(245, 185, 66, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.28s ease, box-shadow 0.28s ease;
+  cursor: pointer;
+}
+
+.upsell-ad-banner:hover {
+  transform: translateY(-2px);
+  border-color: rgba(245, 185, 66, 0.78);
+  box-shadow: 0 24px 56px rgba(0, 0, 0, 0.58), 0 0 32px rgba(245, 185, 66, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+}
+
+.upsell-ad-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.36;
+  filter: saturate(1.12) contrast(1.05);
+  transition: transform 0.6s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.upsell-ad-banner:hover .upsell-ad-bg {
+  transform: scale(1.04);
+  opacity: 0.45;
+}
+
+.upsell-ad-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, rgba(7, 10, 24, 0.94) 0%, rgba(11, 17, 38, 0.82) 52%, rgba(245, 185, 66, 0.12) 100%);
+  pointer-events: none;
+}
+
+.upsell-ad-content {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.upsell-ad-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.upsell-ad-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #0b0e18;
+  background: linear-gradient(135deg, #fde68a, #f5b942);
+  box-shadow: 0 4px 14px rgba(245, 185, 66, 0.35);
+}
+
+.upsell-ad-sponsored {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(248, 250, 252, 0.72);
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(7, 10, 24, 0.55);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+.upsell-ad-title {
+  margin: 2px 0 0;
+  font-size: clamp(1.25rem, 2.4vw, 1.55rem);
+  line-height: 1.22;
+  color: #ffffff;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.45);
+}
+
+.upsell-ad-copy {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: rgba(241, 245, 249, 0.88);
+  max-width: 56ch;
+}
+
+.upsell-ad-footer {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.upsell-ad-teaser {
+  font-size: 12px;
+  color: var(--gold-light);
+  font-weight: 600;
+}
+
+.upsell-ad-cta {
+  position: static;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 18px;
+  border-radius: 999px;
+  border: none;
+  background: linear-gradient(135deg, #fde68a 0%, #f5b942 55%, #e59a1a 100%);
+  color: #090c17;
+  font-weight: 800;
+  font-size: 12.5px;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(245, 185, 66, 0.35);
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.upsell-ad-cta::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.upsell-ad-banner:hover .upsell-ad-cta {
+  transform: translateX(2px);
+  box-shadow: 0 12px 28px rgba(245, 185, 66, 0.48);
+}
+
+.upsell-ad-cta:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 3px;
+}
+
+.upsell-carousel-wrap {
+  animation: upsellReveal 0.36s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes upsellReveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.upsell-carousel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.upsell-carousel-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.upsell-slide-counter {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--gold-light);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(245, 185, 66, 0.12);
+  border: 1px solid rgba(245, 185, 66, 0.3);
+  font-variant-numeric: tabular-nums;
+}
+
+.upsell-carousel {
+  position: relative;
+}
+
+.upsell-carousel-viewport {
+  position: relative;
+}
+
+.upsell-carousel-track {
+  display: flex;
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  scrollbar-width: none;
+  border-radius: 18px;
+}
+
+.upsell-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+.upsell-carousel-track:focus-visible {
+  outline: 2px solid var(--gold-light);
+  outline-offset: 3px;
+}
+
+.upsell-carousel-track > * {
+  flex: 0 0 100%;
+  min-width: 100%;
+  scroll-snap-align: center;
+  scroll-snap-stop: always;
+}
+
+.upsell-carousel-controls {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  justify-content: space-between;
+  padding: 0 10px;
+  pointer-events: none;
+  z-index: 4;
+}
+
+.upsell-nav-btn {
+  pointer-events: auto;
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid rgba(245, 185, 66, 0.45);
+  background: rgba(7, 10, 24, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: #fde68a;
+  font-size: 20px;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+  box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  transition: transform 0.18s ease, background-color 0.18s ease, border-color 0.18s ease;
+}
+
+.upsell-nav-btn:hover {
+  transform: scale(1.08);
+  background: rgba(245, 185, 66, 0.22);
+  border-color: var(--gold-light);
+}
+
+.upsell-nav-btn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+}
+
+.upsell-carousel-markers {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.upsell-marker-btn {
+  position: relative;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  touch-action: manipulation;
+}
+
+.upsell-marker-btn::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.28);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  transition: width 0.22s ease, background-color 0.22s ease, border-color 0.22s ease;
+}
+
+.upsell-marker-btn[aria-current="true"]::before {
+  width: 22px;
+  background: var(--gold-light);
+  border-color: #fde68a;
+  box-shadow: 0 0 10px rgba(245, 185, 66, 0.55);
+}
+
+.upsell-marker-btn:focus-visible {
+  outline: 2px solid #fde68a;
+  outline-offset: 2px;
+  border-radius: 999px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .upsell-carousel-track {
+    scroll-behavior: smooth;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .upsell-carousel-wrap {
+    animation: none;
+  }
+  .upsell-ad-banner,
+  .upsell-ad-bg,
+  .upsell-ad-cta,
+  .upsell-nav-btn,
+  .upsell-marker-btn::before {
+    transition: none;
+  }
+}
+
+@media (max-width: 560px) {
+  .upsell-ad-banner {
+    padding: 18px 16px;
+    min-height: 200px;
+  }
+  .upsell-ad-cta {
+    width: 100%;
+    justify-content: center;
+  }
+  .upsell-nav-btn {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+}

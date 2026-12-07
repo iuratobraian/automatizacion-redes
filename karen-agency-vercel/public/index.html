@@ -899,17 +899,26 @@
       <div>
         <label for="otPayMethod" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">💳 Medio de pago preferido</label>
         <select id="otPayMethod">
+          <option value="transfer">Transferencia Bancaria</option>
           <option value="mercadopago">MercadoPago (Link de pago / Cuotas)</option>
           <option value="card">Tarjeta de Crédito / Débito</option>
-          <option value="transfer">Transferencia Bancaria</option>
           <option value="usdt">Cripto (USDT / Binance)</option>
         </select>
       </div>
+      <div id="otProofPasteZone" tabindex="0" style="padding:12px; border-radius:12px; border:1.5px dashed rgba(245,185,66,.45); background:rgba(245,185,66,.05); text-align:center; cursor:pointer;">
+        <input type="file" id="otProofFile" accept="image/*" class="hidden" />
+        <div style="font-size:12px; font-weight:600; color:var(--gold-light);">📋 Si ya abonaste: pegá tu captura acá (Ctrl+V) o hacé clic para subir comprobante</div>
+        <div id="otProofPreviewWrap" class="hidden" style="margin-top:8px; display:flex; flex-direction:column; align-items:center; gap:6px;">
+          <img id="otProofPreviewImg" src="" alt="Comprobante" style="max-height:120px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+          <button type="button" id="otProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
+        </div>
+      </div>
+      <input type="text" id="otRef" placeholder="N° de comprobante / referencia / TxHash (opcional)" />
       <textarea id="otNotes" rows="3" placeholder="Contanos brevemente qué querés vender, administrar o automatizar (trabajamos en cualquier proyecto a medida)..."></textarea>
       <div id="otOrderResult" class="hidden" style="padding:12px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px;"></div>
       <div style="display:flex; gap:10px; margin-top:4px;">
         <button type="button" onclick="document.getElementById('oneTimeDialog').close()" class="btn btn-outline" style="flex:1;">Cerrar</button>
-        <button type="submit" class="btn btn-primary" style="flex:1;">Confirmar &amp; Recibir Link de Pago →</button>
+        <button type="submit" class="btn btn-primary" style="flex:1;">Confirmar Pedido &amp; Comprobante →</button>
       </div>
     </form>
   </dialog>
@@ -1078,6 +1087,73 @@
       saas_agency: { title: 'Suscripción Automatización — Plan Agencia Pro (hasta 25 cuentas)', priceUSD: 69, billingType: 'monthly', badge: 'BOTS 24/7 EN LA NUBE · 25 CUENTAS' }
     };
     let selectedOneTimeId = '';
+    let otReceiptState = { image: '', filename: '' };
+
+    fetch('/api/agency/pricing-config').then(r => r.json()).then(res => {
+      if (res?.success && Array.isArray(res.services)) {
+        for (const s of res.services) {
+          if (CATALOG_META[s.id]) CATALOG_META[s.id].priceUSD = Number(s.priceUSD ?? CATALOG_META[s.id].priceUSD);
+        }
+      }
+    }).catch(() => {});
+
+    (function initOtReceiptUpload() {
+      const zone = $('otProofPasteZone');
+      const fileInp = $('otProofFile');
+      const wrap = $('otProofPreviewWrap');
+      const imgEl = $('otProofPreviewImg');
+      const clearBtn = $('otProofClearBtn');
+      const dialog = $('oneTimeDialog');
+      const render = () => {
+        if (otReceiptState.image) {
+          if (imgEl) imgEl.src = otReceiptState.image;
+          wrap?.classList.remove('hidden');
+        } else {
+          if (imgEl) imgEl.src = '';
+          wrap?.classList.add('hidden');
+        }
+      };
+      const handleFile = (file) => {
+        if (!file || !file.type?.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const im = new Image();
+          im.onload = () => {
+            const maxW = 1200;
+            const scale = im.width > maxW ? maxW / im.width : 1;
+            const c = document.createElement('canvas');
+            c.width = Math.round(im.width * scale);
+            c.height = Math.round(im.height * scale);
+            c.getContext('2d').drawImage(im, 0, 0, c.width, c.height);
+            otReceiptState.image = c.toDataURL('image/jpeg', 0.82);
+            otReceiptState.filename = file.name || `comprobante_${Date.now()}.jpg`;
+            render();
+            showToast('📸 Captura de comprobante adjuntada');
+          };
+          im.src = reader.result;
+        };
+        reader.readAsDataURL(file);
+      };
+      if (zone && fileInp) {
+        zone.onclick = (e) => { if (e.target !== clearBtn) fileInp.click(); };
+        fileInp.onchange = () => { if (fileInp.files?.[0]) handleFile(fileInp.files[0]); fileInp.value = ''; };
+      }
+      if (clearBtn) {
+        clearBtn.onclick = (e) => { e.stopPropagation(); otReceiptState = { image: '', filename: '' }; render(); };
+      }
+      if (dialog) {
+        dialog.addEventListener('paste', (e) => {
+          for (const item of e.clipboardData?.items || []) {
+            if (item.type?.startsWith('image/')) {
+              const f = item.getAsFile();
+              if (f) { e.preventDefault(); handleFile(f); break; }
+            }
+          }
+        });
+      }
+      window._resetOtReceipt = () => { otReceiptState = { image: '', filename: '' }; render(); };
+    })();
+
     window.openOneTimeOrder = (id) => {
       selectedOneTimeId = id;
       const s = CATALOG_META[id];
@@ -1088,6 +1164,8 @@
         ? `Suscripción mensual: US$ ${s.priceUSD}/mes`
         : (s.isAutomation ? `Inversión base desde US$ ${s.priceUSD} (según alcance)` : `Inversión única: US$ ${s.priceUSD}`);
       if ($('otAutomationScopeWrap')) $('otAutomationScopeWrap').classList.toggle('hidden', !s.isAutomation);
+      if ($('otRef')) $('otRef').value = '';
+      window._resetOtReceipt?.();
       $('otOrderResult').classList.add('hidden');
       $('oneTimeDialog').showModal();
     };
@@ -1105,6 +1183,9 @@
             email: $('otEmail').value.trim(),
             igHandle: $('otIg').value.trim(),
             paymentMethod: $('otPayMethod')?.value || 'mercadopago',
+            reference: $('otRef')?.value.trim() || '',
+            receiptImage: otReceiptState.image,
+            receiptFilename: otReceiptState.filename,
             automationScope: $('otAutomationScope')?.value.trim() || '',
             notes: $('otNotes').value.trim()
           })
@@ -1112,9 +1193,9 @@
         if (!res.success) throw new Error(res.error);
         const box = $('otOrderResult');
         box.classList.remove('hidden');
-        box.innerHTML = `✨ ¡Pedido registrado! Te enviamos el link de pago y los próximos pasos a <b>${res.order.email}</b>.`;
+        box.innerHTML = `✨ ¡Pedido registrado! ${otReceiptState.image || $('otRef')?.value.trim() ? 'Recibimos tu comprobante y lo estamos confirmando para habilitar tu acceso.' : `Te enviamos los próximos pasos a <b>${res.order.email}</b>.`}`;
         $('oneTimeDialog').close();
-        showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Recibimos tu solicitud y medio de pago. Nuestro equipo ya se comunica con vos para activar todo hoy mismo.');
+        showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Recibimos tu solicitud y comprobante. Nuestro equipo confirma tu pago y habilita tus paneles hoy mismo.');
       } catch (err) { showToast(err.message); }
     };
 

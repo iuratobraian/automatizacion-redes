@@ -229,6 +229,7 @@
     </form>
 
     <div id="clientBillingDueBanner" class="billing-due-banner hidden" role="alert"></div>
+    <div id="clientPaymentPendingBanner" class="billing-due-banner hidden" role="status" style="border-color:rgba(245,185,66,.45); background:rgba(245,185,66,.08);"></div>
 
     <!-- BARRA PRÁCTICA MÓVIL DE NAVEGACIÓN ENTRE SECCIONES -->
     <nav id="clientMobileSectionBar" class="mobile-section-bar" aria-label="Secciones del panel cliente">
@@ -246,7 +247,7 @@
       <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
 
         <!-- 1. OBJETIVOS, CRECIMIENTO DE SEGUIDORES & ESTADÍSTICAS MENSUALES -->
-        <section class="glass-card gold-accent reveal-section is-visible" data-client-sec="objectives">
+        <section class="glass-card gold-accent reveal-section is-visible" data-client-sec="objectives" data-panel-key="redes">
           <div class="monthly-stats-header" style="margin-bottom:12px;">
             <div>
               <h2 class="font-serif" style="margin:0; font-size:1.3rem;">Progreso de tus Objetivos &amp; Cambios</h2>
@@ -311,7 +312,7 @@
         </section>
 
         <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
-        <section class="glass-card reveal-section is-visible" data-client-sec="gallery" style="padding:18px 20px;">
+        <section class="glass-card reveal-section is-visible" data-client-sec="gallery" data-panel-key="redes" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div style="display:flex; align-items:center; gap:10px;">
               <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
@@ -356,7 +357,7 @@
         </section>
 
         <!-- 3. BOX INDEPENDIENTE: MENSAJES DIRECTOS (DM) -->
-        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
+        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" data-panel-key="dms" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
           <div>
             <strong style="font-size:14px; display:block;">💬 Mensajes Directos (DM)</strong>
             <span style="font-size:12px; color:var(--text-muted);">Revisá mensajes sin leer, respondé prioridades o excluí cuentas.</span>
@@ -365,7 +366,7 @@
         </section>
 
         <!-- 3B. CALENDARIO DE PUBLICACIONES VISIBLE DIRECTAMENTE (ARRASTRAR Y REPROGRAMAR) -->
-        <section id="clientCalendarSection" class="glass-card reveal-section is-visible" data-client-sec="calendar" style="padding:18px 20px;">
+        <section id="clientCalendarSection" class="glass-card reveal-section is-visible" data-client-sec="calendar" data-panel-key="redes" style="padding:18px 20px;">
           <div class="cal-inline-header">
             <div>
               <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📅 Tu Calendario de Publicaciones</h2>
@@ -594,7 +595,7 @@
         </dialog>
 
         <!-- MODAL INFORMAR PAGO DE MENSUALIDAD -->
-        <dialog id="clientMonthlyPayDialog" closedby="any" style="width:min(480px,95vw); border:1px solid rgba(245,185,66,.35); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
+        <dialog id="clientMonthlyPayDialog" closedby="any" style="width:min(500px,95vw); border:1px solid rgba(245,185,66,.35); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <h3 class="font-serif" style="margin:0; font-size:1.25rem;">💳 Informar Pago de Mensualidad</h3>
             <button type="button" onclick="document.getElementById('clientMonthlyPayDialog').close()" class="btn btn-outline btn-sm">✕</button>
@@ -602,17 +603,96 @@
           <p id="monthlyPaySummary" style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;"></p>
           <form id="clientMonthlyPayForm" style="display:flex; flex-direction:column; gap:10px;">
             <select id="mpMethod">
+              <option value="transfer">Transferencia Bancaria (Alias / CBU)</option>
               <option value="mercadopago">MercadoPago</option>
-              <option value="transfer">Transferencia Bancaria</option>
               <option value="card">Tarjeta de Crédito / Débito</option>
               <option value="usdt">Cripto (USDT)</option>
             </select>
             <input id="mpAmount" type="number" min="1" step="0.01" required placeholder="Monto abonado (USD)" />
-            <input id="mpRef" required placeholder="N° de comprobante / referencia / TxHash" />
+            <input id="mpRef" placeholder="N° de comprobante / referencia / TxHash (opcional si subís captura)" />
+            <div id="mpProofPasteZone" tabindex="0" style="padding:14px; border-radius:12px; border:1.5px dashed rgba(245,185,66,.45); background:rgba(245,185,66,.05); text-align:center; cursor:pointer;">
+              <input type="file" id="mpProofFile" accept="image/*" class="hidden" />
+              <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
+              <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">Acepta capturas de pantalla desde tu celular o PC</div>
+              <div id="mpProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
+                <img id="mpProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+                <button type="button" id="mpProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
+              </div>
+            </div>
             <input id="mpNotes" placeholder="Nota opcional..." />
-            <button type="submit" class="btn btn-gold btn-sm">Enviar Comprobante al Equipo →</button>
+            <button type="submit" class="btn btn-gold btn-sm">Enviar Comprobante &amp; Esperar Confirmación →</button>
           </form>
         </dialog>
+
+        <!-- PANELES FUNCIONALES SEGÚN SERVICIO / PLAN COMPRADO -->
+        <section id="panelTienda" class="glass-card gold-accent hidden" data-panel-key="tienda" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
+              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🛒 Tienda Online &amp; Administración Web</h2>
+            </div>
+            <a id="tiendaLiveLink" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm hidden">Abrir Mi Tienda ↗</a>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu panel de e-commerce está habilitado. Podés pedir actualización de productos, precios, stock o banners promocionales.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('tienda', 'Actualizar precios, stock o productos de la tienda')">📦 Pedir Carga / Cambio de Productos</button>
+            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('tienda', 'Nuevo banner promocional en Tienda Online')">🎨 Pedir Banner Promocional</button>
+          </div>
+        </section>
+
+        <section id="panelLanding" class="glass-card gold-accent hidden" data-panel-key="landing" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
+              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🚀 Landing Page de Alta Conversión</h2>
+            </div>
+            <span class="badge badge-gold" style="font-size:10.5px;">Pixel &amp; WhatsApp Conectados</span>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu página de captación está habilitada. Solicitá cambios de textos, ofertas o formularios cuando lo necesites.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('landing', 'Actualizar oferta o textos de la Landing Page')">✏️ Editar Oferta / Textos</button>
+          </div>
+        </section>
+
+        <section id="panelAds" class="glass-card gold-accent hidden" data-panel-key="ads" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
+              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">📣 Campañas Meta Ads &amp; Google Ads</h2>
+            </div>
+            <span class="badge badge-gold" style="font-size:10.5px;">Tráfico &amp; Conversiones</span>
+          </div>
+          <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tu módulo de pauta paga está activo. Coordiná nuevas creatividades, públicos o ajustes de presupuesto diario.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('ads', 'Ajustar presupuesto o lanzar nueva campaña en Meta/Google Ads')">📈 Solicitar Nueva Campaña / Ajuste</button>
+          </div>
+        </section>
+
+        <section id="panelAutomation" class="glass-card gold-accent hidden" data-panel-key="automation" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <span class="badge badge-success" style="font-size:10px;">✓ PANEL ACTIVO</span>
+              <h2 class="font-serif" style="margin:4px 0 0; font-size:1.2rem;">🤖 Automatización 24/7 &amp; Bots en la Nube</h2>
+            </div>
+            <span id="automationPlanBadge" class="badge badge-gold" style="font-size:10.5px;">Bots Activos</span>
+          </div>
+          <p id="automationPlanDesc" style="font-size:12.5px; color:var(--text-muted); margin:0 0 10px;">Tus bots 24/7 y herramientas de producción automática están habilitados según tu plan.</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <a href="/fabrica-de-reels" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm">🎬 Abrir Fábrica de Reels →</a>
+            <button type="button" class="btn btn-outline btn-sm" onclick="quickPanelRequest('automation', 'Configurar o ajustar flujo de automatización 24/7')">⚙️ Ajustar Flujo de Bots</button>
+          </div>
+        </section>
+
+        <!-- MÓDULOS DISPONIBLES PARA HABILITAR -->
+        <section id="lockedModulesCard" class="glass-card hidden" style="padding:16px 20px; border:1px dashed rgba(245,185,66,.3);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <div>
+              <strong style="font-size:13.5px; color:var(--gold-light);">🔒 Paneles Disponibles según tu Plan</strong>
+              <div style="font-size:11.5px; color:var(--text-muted);">Cada panel se habilita automáticamente apenas confirmamos tu pago del servicio correspondiente.</div>
+            </div>
+          </div>
+          <div id="lockedModulesGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px;"></div>
+        </section>
 
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PUBLICIDAD + SLIDER 1 A 1) -->
         <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible" data-client-sec="extras">
@@ -663,7 +743,7 @@
       </div>
 
       <!-- MOCKUP DE INSTAGRAM EN VIVO (IPHONE REALISTA) -->
-      <aside class="phone-wrap" data-client-sec="ig">
+      <aside class="phone-wrap" data-client-sec="ig" data-panel-key="redes">
         <div class="iphone-shell pro-glow" style="width:min(312px,100%);">
           <div class="iphone-screen-ig" style="height:575px; min-height:575px;">
             <div class="ios-statusbar">
@@ -782,16 +862,25 @@
         </div>
 
         <div style="display:flex; flex-direction:column; gap:8px;">
-          <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2. Confirmá tu comprobante para activar el equipo hoy mismo:</div>
-          <input id="epRef" required placeholder="N° de comprobante, referencia o TxHash" />
+          <div style="font-size:11.5px; color:var(--text-muted); font-weight:600;">2. Subí o pegá tu comprobante y esperá la confirmación para habilitar el panel:</div>
+          <div id="epProofPasteZone" tabindex="0" style="padding:14px; border-radius:12px; border:1.5px dashed rgba(245,185,66,.45); background:rgba(245,185,66,.05); text-align:center; cursor:pointer;">
+            <input type="file" id="epProofFile" accept="image/*" class="hidden" />
+            <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
+            <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">También podés escribir el N° de comprobante abajo</div>
+            <div id="epProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
+              <img id="epProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+              <button type="button" id="epProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
+            </div>
+          </div>
+          <input id="epRef" placeholder="N° de comprobante, referencia o TxHash (opcional si subís captura)" />
           <textarea id="epNotes" rows="2" placeholder="Contanos preferencias, links o detalles para empezar (opcional)..."></textarea>
         </div>
 
-        <div id="epResult" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.35); font-size:12.5px; color:#d1fae5; line-height:1.45;"></div>
+        <div id="epResult" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(245,185,66,.12); border:1px solid rgba(245,185,66,.35); font-size:12.5px; color:#fef3c7; line-height:1.45;"></div>
 
         <div style="display:flex; gap:10px; margin-top:2px;">
           <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline" style="flex:0.8;">Cancelar</button>
-          <button type="submit" id="epSubmitBtn" class="btn btn-primary" style="flex:1.4;">Confirmar Compra &amp; Comenzar →</button>
+          <button type="submit" id="epSubmitBtn" class="btn btn-primary" style="flex:1.4;">Enviar Pago &amp; Esperar Confirmación →</button>
         </div>
       </form>
     </div>
@@ -1034,6 +1123,8 @@
       $('welcomeLine').textContent = `Hola ${c.name} · Equipo dedicado a tu crecimiento`;
       renderClientSocialLinks(c);
       if (typeof renderBillingAlert === 'function') renderBillingAlert(c);
+      if (typeof renderClientPendingPaymentBanner === 'function') renderClientPendingPaymentBanner(c);
+      if (typeof applyClientPanelAccess === 'function') applyClientPanelAccess(c);
       if (typeof renderClientDms === 'function') renderClientDms();
       if (typeof checkObjectiveCelebration === 'function') checkObjectiveCelebration(c);
 
@@ -1169,6 +1260,220 @@
         </div>`;
     }
 
+    let mpReceiptState = { image: '', filename: '' };
+    let epReceiptState = { image: '', filename: '' };
+
+    function compressReceiptImage(file) {
+      return new Promise((resolve, reject) => {
+        if (!file || !file.type?.startsWith('image/')) {
+          reject(new Error('Seleccioná o pegá una imagen válida (PNG, JPG, WEBP).'));
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 1200;
+            const scale = img.width > maxW ? maxW / img.width : 1;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(img.width * scale);
+            canvas.height = Math.round(img.height * scale);
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+            resolve({ dataUrl: canvas.toDataURL('image/jpeg', 0.82), filename: file.name || `comprobante_${Date.now()}.jpg` });
+          };
+          img.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+          img.src = reader.result;
+        };
+        reader.onerror = () => reject(new Error('Error leyendo archivo.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function setupReceiptPasteAndUpload({ zoneId, fileInputId, previewWrapId, previewImgId, clearBtnId, dialogId, state }) {
+      const zone = $(zoneId);
+      const fileInput = $(fileInputId);
+      const previewWrap = $(previewWrapId);
+      const previewImg = $(previewImgId);
+      const clearBtn = $(clearBtnId);
+      const dialog = $(dialogId);
+
+      const renderPreview = () => {
+        if (state.image) {
+          if (previewImg) previewImg.src = state.image;
+          previewWrap?.classList.remove('hidden');
+        } else {
+          if (previewImg) previewImg.src = '';
+          previewWrap?.classList.add('hidden');
+        }
+      };
+
+      const handleFile = async (file) => {
+        if (!file) return;
+        try {
+          const res = await compressReceiptImage(file);
+          state.image = res.dataUrl;
+          state.filename = res.filename;
+          renderPreview();
+          showToast('📸 Captura de comprobante adjuntada');
+        } catch (err) { showToast(err.message); }
+      };
+
+      if (zone && fileInput) {
+        zone.onclick = (e) => { if (e.target !== clearBtn) fileInput.click(); };
+        zone.ondragover = (e) => { e.preventDefault(); zone.style.borderColor = '#f5b942'; };
+        zone.ondragleave = () => { zone.style.borderColor = 'rgba(245,185,66,.45)'; };
+        zone.ondrop = (e) => {
+          e.preventDefault();
+          zone.style.borderColor = 'rgba(245,185,66,.45)';
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleFile(file);
+        };
+        fileInput.onchange = () => {
+          const file = fileInput.files?.[0];
+          if (file) handleFile(file);
+          fileInput.value = '';
+        };
+      }
+
+      if (clearBtn) {
+        clearBtn.onclick = (e) => {
+          e.stopPropagation();
+          state.image = '';
+          state.filename = '';
+          renderPreview();
+        };
+      }
+
+      if (dialog) {
+        dialog.addEventListener('paste', (e) => {
+          const items = e.clipboardData?.items || [];
+          for (const item of items) {
+            if (item.type && item.type.startsWith('image/')) {
+              const file = item.getAsFile();
+              if (file) {
+                e.preventDefault();
+                handleFile(file);
+                break;
+              }
+            }
+          }
+        });
+      }
+      return { reset: () => { state.image = ''; state.filename = ''; renderPreview(); } };
+    }
+
+    const mpReceiptCtrl = setupReceiptPasteAndUpload({
+      zoneId: 'mpProofPasteZone',
+      fileInputId: 'mpProofFile',
+      previewWrapId: 'mpProofPreviewWrap',
+      previewImgId: 'mpProofPreviewImg',
+      clearBtnId: 'mpProofClearBtn',
+      dialogId: 'clientMonthlyPayDialog',
+      state: mpReceiptState
+    });
+
+    const epReceiptCtrl = setupReceiptPasteAndUpload({
+      zoneId: 'epProofPasteZone',
+      fileInputId: 'epProofFile',
+      previewWrapId: 'epProofPreviewWrap',
+      previewImgId: 'epProofPreviewImg',
+      clearBtnId: 'epProofClearBtn',
+      dialogId: 'extraPayDialog',
+      state: epReceiptState
+    });
+
+    function renderClientPendingPaymentBanner(c) {
+      const el = $('clientPaymentPendingBanner');
+      if (!el || !c) return;
+      const bStatus = c.billing?.paymentStatus || 'paid';
+      const pendingExtras = (c.extras || []).filter(ex => ex.status === 'pending_verification');
+      if (bStatus === 'pending_verification' || pendingExtras.length > 0) {
+        const extraNames = pendingExtras.map(ex => ex.title).join(', ');
+        el.classList.remove('hidden');
+        el.innerHTML = `
+          <div style="font-size:13px;">
+            <strong style="color:var(--gold-light); display:block; margin-bottom:2px;">⏳ Pago enviado · Esperando confirmación del administrador</strong>
+            <span>${pendingExtras.length ? `Servicios en revisión: <b>${escapeHtml(extraNames)}</b>. ` : ''}Apenas confirmemos tu comprobante se habilitarán los paneles correspondientes.</span>
+          </div>`;
+        return;
+      }
+      if (bStatus === 'pending' || bStatus === 'rejected') {
+        const amt = Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0);
+        el.classList.remove('hidden');
+        el.innerHTML = `
+          <div style="font-size:13px;">
+            <strong style="color:${bStatus === 'rejected' ? '#fda4af' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
+              ${bStatus === 'rejected' ? '❌ Comprobante rechazado · Subí uno nuevo' : '💳 Activá tus paneles enviando tu comprobante de pago'}
+            </strong>
+            <span>Plan contratado: <b>US$ ${amt}</b>. Subí o pegá la captura del pago para que habilitemos tus módulos.</span>
+          </div>
+          <button type="button" onclick="openClientMonthlyPayDialog()" class="btn btn-gold btn-sm">Subir / Pegar Comprobante →</button>`;
+        return;
+      }
+      el.classList.add('hidden');
+    }
+
+    function applyClientPanelAccess(c) {
+      if (!c) return;
+      const ep = c.enabledPanels || {};
+      const panelDefs = [
+        { key: 'redes', label: '📱 Redes, Galería & Calendario', serviceId: 'saas_solo', desc: 'Gestión de publicaciones, galería y calendario editorial.' },
+        { key: 'dms', label: '💬 Mensajes Directos (DM)', serviceId: 'saas_creator', desc: 'Bandeja inteligente de DMs y respuestas asistidas.' },
+        { key: 'tienda', label: '🛒 Tienda Online & Admin Web', serviceId: 'srv_tiendacloud', desc: 'TiendaCloud, carga de productos, precios y stock.' },
+        { key: 'landing', label: '🚀 Landing Page Conversión', serviceId: 'srv_landingpage', desc: 'Página de captación de leads conectada a WhatsApp.' },
+        { key: 'ads', label: '📣 Meta Ads & Google Ads', serviceId: 'srv_meta_google_ads', desc: 'Campañas de pauta paga y seguimiento de conversiones.' },
+        { key: 'automation', label: '🤖 Bots 24/7 & Fábrica de Reels', serviceId: 'saas_studio', desc: 'Automatizaciones en la nube y producción de Reels.' }
+      ];
+
+      document.querySelectorAll('[data-panel-key]').forEach(el => {
+        const key = el.dataset.panelKey;
+        const allowed = Boolean(ep[key]);
+        el.classList.toggle('hidden', !allowed);
+      });
+
+      if (ep.tienda && $('tiendaLiveLink') && c.socialLinks?.storeUrl) {
+        $('tiendaLiveLink').href = c.socialLinks.storeUrl;
+        $('tiendaLiveLink').classList.remove('hidden');
+      }
+      if (ep.automation) {
+        const autoCfg = c.serviceConfigs?.automation || {};
+        if ($('automationPlanBadge') && autoCfg.maxAccounts) {
+          $('automationPlanBadge').textContent = `Hasta ${autoCfg.maxAccounts} cuenta(s)`;
+        }
+      }
+
+      const locked = panelDefs.filter(d => !ep[d.key]);
+      if ($('lockedModulesCard') && $('lockedModulesGrid')) {
+        if (locked.length > 0) {
+          $('lockedModulesCard').classList.remove('hidden');
+          $('lockedModulesGrid').innerHTML = locked.map(d => `
+            <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+              <div>
+                <div style="font-size:12.5px; font-weight:700; color:#fff;">🔒 ${d.label}</div>
+                <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${d.desc}</div>
+              </div>
+              <button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openExtraPayDialog('${d.serviceId}')">Habilitar este Panel →</button>
+            </div>
+          `).join('');
+        } else {
+          $('lockedModulesCard').classList.add('hidden');
+        }
+      }
+    }
+
+    window.quickPanelRequest = async (panelKey, topic) => {
+      try {
+        const res = await fetch('/api/agency/client/requests', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ topic, format: panelKey })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'No se pudo enviar la solicitud');
+        showToast('✅ Solicitud enviada al equipo. Te respondemos a la brevedad.');
+      } catch (err) { showToast(err.message); }
+    };
+
     window.openClientMonthlyPayDialog = () => {
       const c = clientData;
       const amt = Number(c?.billing?.amountDueUSD ?? c?.plan?.monthlyPriceUSD ?? 0);
@@ -1177,6 +1482,7 @@
       if ($('mpAmount')) $('mpAmount').value = amt || '';
       if ($('mpRef')) $('mpRef').value = '';
       if ($('mpNotes')) $('mpNotes').value = '';
+      mpReceiptCtrl.reset();
       $('clientMonthlyPayDialog')?.showModal();
     };
 
@@ -1184,19 +1490,25 @@
       $('clientMonthlyPayForm').onsubmit = async (e) => {
         e.preventDefault();
         try {
+          const refVal = $('mpRef')?.value.trim() || '';
+          if (!refVal && !mpReceiptState.image) {
+            throw new Error('Pegá o subí la captura del comprobante, o ingresá el N° de referencia.');
+          }
           const res = await fetch('/api/agency/client/payment-proof', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
             body: JSON.stringify({
               method: $('mpMethod')?.value || 'transfer',
               amountUSD: Number($('mpAmount')?.value || 0),
-              reference: $('mpRef')?.value.trim(),
+              reference: refVal,
+              receiptImage: mpReceiptState.image,
+              receiptFilename: mpReceiptState.filename,
               notes: $('mpNotes')?.value.trim()
             })
           }).then(r => r.json());
           if (!res.success) throw new Error(res.error || 'Error enviando comprobante');
           $('clientMonthlyPayDialog')?.close();
-          showToast('✅ ¡Comprobante recibido! Nuestro equipo actualizará tu cuenta.');
+          showToast('⏳ ¡Comprobante recibido! Esperando confirmación del administrador.');
           loadMe();
         } catch (err) { showToast(err.message); }
       };
@@ -2023,6 +2335,7 @@
       }
       if ($('epRef')) $('epRef').value = '';
       if ($('epNotes')) $('epNotes').value = '';
+      epReceiptCtrl.reset();
       $('epResult')?.classList.add('hidden');
       epSelectedUsdtNetIdx = 0;
       selectExtraPayMethod('transfer');
@@ -2032,6 +2345,10 @@
     $('extraCheckoutForm').onsubmit = async (e) => {
       e.preventDefault();
       try {
+        const refVal = $('epRef').value.trim();
+        if (!refVal && !epReceiptState.image) {
+          throw new Error('Pegá o subí la captura del comprobante, o ingresá el N° de referencia.');
+        }
         const method = $('epMethod').value;
         const selectedNet = method === 'usdt' ? (gatewayConfig?.usdt?.networks?.[epSelectedUsdtNetIdx]?.id || 'ERC20') : 'CBU/Alias';
         const res = await fetch('/api/agency/client/extra-checkout', {
@@ -2040,7 +2357,9 @@
             serviceId: selectedExtraId,
             paymentMethod: method,
             network: selectedNet,
-            reference: $('epRef').value.trim(),
+            reference: refVal,
+            receiptImage: epReceiptState.image,
+            receiptFilename: epReceiptState.filename,
             notes: $('epNotes').value.trim()
           })
         }).then(r => r.json());
@@ -2062,7 +2381,7 @@
             });
           }
         } catch {}
-        showToast('¡Felicitaciones! Compra confirmada, ya nos ponemos a trabajar.');
+        showToast('⏳ ¡Comprobante enviado! Esperando confirmación del administrador.');
         loadMe();
       } catch (err) { showToast(err.message); }
     };
