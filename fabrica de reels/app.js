@@ -1620,7 +1620,20 @@
           const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
           const idea = state.rows[i] || {};
           blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl });
-          if (autoDownload) download(blob, filename);
+          if (autoDownload) {
+            download(blob, filename);
+            if (window.parent && window.parent !== window) {
+              try {
+                window.parent.postMessage({
+                  type: 'karen:reels-exported',
+                  blob,
+                  filename,
+                  idea,
+                  thumbnailDataUrl
+                }, '*');
+              } catch {}
+            }
+          }
 
           const pct = Math.round(((i - startIdx + 1) / (endIdx - startIdx + 1)) * 100);
           $('progress').value = pct;

@@ -2708,7 +2708,7 @@ app.get('/api/agency/cloudinary-config', (req, res) => {
 function computeNextReelScheduleIso(client, publishNow = false) {
   if (publishNow) return new Date().toISOString();
   const existingFuture = (client.posts || [])
-    .filter(p => p.type === 'reel' && p.scheduledAt && (p.status === 'scheduled' || p.status === 'pending_publish'))
+    .filter(p => p.type === 'reel' && p.scheduledAt && (p.status === 'scheduled' || p.status === 'pending_publish' || p.status === 'pending_approval'))
     .map(p => new Date(p.scheduledAt).getTime())
     .filter(ts => Number.isFinite(ts) && ts > Date.now());
   if (!existingFuture.length) {
@@ -2783,6 +2783,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
     let thumbnailUrl = '';
     let autoPublish = true;
     let publishNow = false;
+    let pendingApproval = false;
 
     if (jsonPayload && jsonPayload.mediaUrl) {
       finalUrl = String(jsonPayload.mediaUrl).trim();
@@ -2794,6 +2795,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       thumbnailUrl = String(jsonPayload.thumbnailUrl || '').trim();
       autoPublish = jsonPayload.autoPublish !== false && jsonPayload.autoPublish !== '0';
       publishNow = jsonPayload.publishNow === true || jsonPayload.publishNow === '1';
+      pendingApproval = jsonPayload.pendingApproval === true || jsonPayload.pendingApproval === '1';
     } else {
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
@@ -2805,6 +2807,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       hashtags = decodeURIComponent(String(req.headers['x-hashtags'] || '')).trim();
       autoPublish = req.headers['x-auto-publish'] !== '0';
       publishNow = req.headers['x-publish-now'] === '1';
+      pendingApproval = req.headers['x-pending-approval'] === '1';
 
       const mime = String(req.headers['content-type'] || 'video/webm').split(';')[0];
       const dataUri = `data:${mime};base64,${buffer.toString('base64')}`;
@@ -2850,7 +2853,7 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       scheduledAt,
       autoPublish,
       publishedAt: publishNow ? nowIso : null,
-      status: publishNow ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
+      status: publishNow ? 'published' : (pendingApproval ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish')),
       createdByAgent: 'Fábrica de Reels Studio',
       likes: 0,
       comments: 0

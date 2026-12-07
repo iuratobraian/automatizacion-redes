@@ -743,7 +743,10 @@
           <input type="checkbox" id="reelsDownloadLocalCheck" /> Bajar a mi PC
         </label>
         <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Listo para publicar
+          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Programar
+        </label>
+        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
+          <input type="checkbox" id="reelsPendingApprovalCheck" checked /> Esperando aprobación
         </label>
         <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
           <input type="checkbox" id="reelsAutoPublishCheck" /> Auto-publicar Bot
@@ -1751,6 +1754,106 @@
       else showOverviewView();
     };
 
+    window.switchAdminSalesTab = (tab) => {
+      const isPending = tab !== 'completed';
+      $('pendingPaymentsList')?.classList.toggle('hidden', !isPending);
+      $('completedSalesList')?.classList.toggle('hidden', isPending);
+      $('salesTabPendingBtn')?.classList.toggle('btn-gold', isPending);
+      $('salesTabPendingBtn')?.classList.toggle('btn-outline', !isPending);
+      $('salesTabCompletedBtn')?.classList.toggle('btn-gold', !isPending);
+      $('salesTabCompletedBtn')?.classList.toggle('btn-outline', isPending);
+    };
+
+    window._receiptCache = new Map();
+    window.openReceiptLightbox = (key, title) => {
+      const src = window._receiptCache.get(key);
+      if (!src) return;
+      if ($('receiptLightboxTitle')) $('receiptLightboxTitle').textContent = title || 'Comprobante de Pago';
+      if ($('receiptLightboxImg')) $('receiptLightboxImg').src = src;
+      $('receiptLightboxDialog')?.showModal();
+    };
+
+    function renderSalesAndPendingPayments(w = {}) {
+      const pending = Array.isArray(w.pendingPayments) ? w.pendingPayments : [];
+      const completed = Array.isArray(w.completedSales) ? w.completedSales : [];
+      if ($('pendingPaymentsCount')) $('pendingPaymentsCount').textContent = pending.length;
+      if ($('completedSalesCount')) $('completedSalesCount').textContent = completed.length;
+      window._receiptCache.clear();
+
+      if ($('pendingPaymentsList')) {
+        $('pendingPaymentsList').innerHTML = pending.length ? pending.map((p, idx) => {
+          const cacheKey = `pend_${idx}`;
+          if (p.receiptImage) window._receiptCache.set(cacheKey, p.receiptImage);
+          const dateStr = p.createdAt ? new Date(p.createdAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 14px; border-radius:14px; background:rgba(245,185,66,.07); border:1px solid rgba(245,185,66,.28);">
+              <div style="display:flex; align-items:center; gap:12px; min-width:220px; flex:1;">
+                ${p.receiptImage
+                  ? `<img src="${p.receiptImage}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(255,255,255,.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
+                  : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                    <strong style="font-size:13.5px; color:#fff;">${escapeHtml(p.businessName || 'Cliente')}</strong>
+                    <span class="badge badge-gold" style="font-size:10px;">US$ ${Number(p.amountUSD || 0)}</span>
+                    <span class="badge badge-pending" style="font-size:10px;">${escapeHtml((p.method || 'PAGO').toUpperCase())}</span>
+                  </div>
+                  <div style="font-size:12px; color:var(--gold-light); margin-top:2px;">${escapeHtml(p.serviceTitle || p.notes || 'Plan / Servicio')}</div>
+                  <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
+                    Ref: <b>${escapeHtml(p.reference || '—')}</b> ${dateStr ? `· ${dateStr}` : ''}
+                    ${p.receiptImage ? `· <a href="javascript:void(0)" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="color:#6ee7b7; text-decoration:underline;">Ver captura</a>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                <button type="button" class="btn btn-primary btn-sm" onclick="authorizePayment('${escapeHtml(p.sourceType || 'client_payment')}', '${escapeHtml(p.clientId || '')}', '${escapeHtml(p.paymentId || '')}', '${escapeHtml(p.orderId || '')}', 'approve')">✅ Autorizar y Habilitar</button>
+                <button type="button" class="btn btn-outline btn-sm" style="border-color:rgba(251,113,133,.4); color:#fda4af;" onclick="authorizePayment('${escapeHtml(p.sourceType || 'client_payment')}', '${escapeHtml(p.clientId || '')}', '${escapeHtml(p.paymentId || '')}', '${escapeHtml(p.orderId || '')}', 'reject')">✕ Rechazar</button>
+              </div>
+            </div>`;
+        }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px 4px;">✅ No hay pagos pendientes de confirmación en este momento.</div>';
+      }
+
+      if ($('completedSalesList')) {
+        $('completedSalesList').innerHTML = completed.length ? completed.map((p, idx) => {
+          const cacheKey = `done_${idx}`;
+          if (p.receiptImage) window._receiptCache.set(cacheKey, p.receiptImage);
+          const dateStr = (p.approvedAt || p.createdAt) ? new Date(p.approvedAt || p.createdAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: '2-digit' }) : '';
+          return `
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:10px 14px; border-radius:12px; background:rgba(16,185,129,.06); border:1px solid rgba(16,185,129,.22);">
+              <div style="display:flex; align-items:center; gap:10px; min-width:200px;">
+                <span style="font-size:16px;">💚</span>
+                <div>
+                  <strong style="font-size:13px; color:#fff;">${escapeHtml(p.businessName || 'Cliente')}</strong>
+                  <span style="font-size:11.5px; color:var(--text-muted); margin-left:6px;">${escapeHtml(p.serviceTitle || p.notes || 'Plan / Servicio')}</span>
+                  <div style="font-size:11px; color:var(--text-muted);">Ref: ${escapeHtml(p.reference || '—')} · ${(p.method || 'PAGO').toUpperCase()} · ${dateStr}</div>
+                </div>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px;">
+                ${p.receiptImage ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 8px;" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')">🖼️ Comprobante</button>` : ''}
+                <strong class="tabular" style="color:#6ee7b7; font-size:14px;">US$ ${Number(p.amountUSD || 0)}</strong>
+              </div>
+            </div>`;
+        }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px 4px;">Todavía no hay ventas confirmadas registradas.</div>';
+      }
+    }
+
+    window.authorizePayment = async (sourceType, clientId, paymentId, orderId, action) => {
+      let rejectionReason = '';
+      if (action === 'reject') {
+        rejectionReason = prompt('Motivo del rechazo (opcional):', 'El comprobante no coincide o no se acreditó todavía') || '';
+      }
+      try {
+        const res = await apiAdmin('/api/agency/admin/payments/authorize', {
+          method: 'POST',
+          body: JSON.stringify({ sourceType, clientId, paymentId, orderId, action, rejectionReason })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo procesar el pago');
+        showToast(action === 'approve' ? '✅ Pago autorizado y paneles habilitados' : '❌ Pago rechazado');
+        await loadOverview(true);
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
     function currentClient() {
       return (overviewData.clients || []).find(c => c.id === activeClientId) || null;
     }
@@ -2731,6 +2834,7 @@
     async function saveProducedBlobToProfile(c, { blob, filename, idea, thumbnailDataUrl }) {
       const autoPublish = $('reelsAutoScheduleCheck')?.checked !== false;
       const publishNow = Boolean($('reelsAutoPublishCheck')?.checked);
+      const pendingApproval = !publishNow && ($('reelsPendingApprovalCheck')?.checked !== false);
 
       if (!bridgeOnline) {
         const mediaUrl = await uploadVideoDirectToCloudinary(blob, filename || `reel_${Date.now()}.webm`);
@@ -2745,7 +2849,8 @@
             caption: idea?.description || '',
             hashtags: idea?.hashtags || '',
             autoPublish,
-            publishNow
+            publishNow,
+            pendingApproval
           })
         });
       }
@@ -2759,7 +2864,8 @@
         'X-Caption': encodeURIComponent(idea?.description || ''),
         'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
         'X-Auto-Publish': autoPublish ? '1' : '0',
-        'X-Publish-Now': publishNow ? '1' : '0'
+        'X-Publish-Now': publishNow ? '1' : '0',
+        'X-Pending-Approval': pendingApproval ? '1' : '0'
       };
       const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
         method: 'POST',
@@ -3068,13 +3174,24 @@
       const c = currentClient();
       if (!c || !ev.data.blob) return;
       try {
+        if ($('reelsFactoryStatus')) {
+          $('reelsFactoryStatus').textContent = `⏳ Guardando Reel grabado en la carpeta de @${c.igHandle || c.businessName} y programando...`;
+        }
         const res = await saveProducedBlobToProfile(c, ev.data);
         if (res.success) {
-          showToast(`🎬 Reel guardado en carpeta del perfil @${c.igHandle}`);
+          const stLabel = res.post?.status === 'pending_approval' ? 'programado (esperando aprobación)' : 'programado';
+          if ($('reelsFactoryStatus')) {
+            $('reelsFactoryStatus').textContent = `✅ Reel guardado en carpeta y ${stLabel} con su descripción.`;
+          }
+          showToast(`🎬 Reel guardado y ${stLabel} para @${c.igHandle || c.businessName}`);
           await refreshReelsProfileState();
           await loadOverview(true);
         }
-      } catch {}
+      } catch (err) {
+        const msg = explainFetchError(err);
+        if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `❌ ${msg}`;
+        showToast(msg);
+      }
     });
 
     let prevSlides = [];
@@ -3105,7 +3222,13 @@
       $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
       $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.png';
-      prevSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
+      const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
+      prevSlides = rawSlides.map(u => {
+        const isVid = post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u);
+        if (!isVid) return u;
+        return (window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u, post.thumbnailUrl) : '') || post.thumbnailUrl || u;
+      });
+      if (!prevSlides.length && post.thumbnailUrl) prevSlides = [post.thumbnailUrl];
       prevSlideIdx = 0;
       renderPreviewSlide();
       $('prevEditTitle').value = post.title || '';
@@ -4063,9 +4186,42 @@
       $('billAmount').value = b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0;
       $('billStatus').value = b.paymentStatus || 'paid';
       $('billSummary').value = b.contractedSummary || '';
+      const ep = c.enabledPanels || {};
+      if ($('pnlRedes')) $('pnlRedes').checked = Boolean(ep.redes);
+      if ($('pnlDms')) $('pnlDms').checked = Boolean(ep.dms);
+      if ($('pnlTienda')) $('pnlTienda').checked = Boolean(ep.tienda);
+      if ($('pnlLanding')) $('pnlLanding').checked = Boolean(ep.landing);
+      if ($('pnlAds')) $('pnlAds').checked = Boolean(ep.ads);
+      if ($('pnlAutomation')) $('pnlAutomation').checked = Boolean(ep.automation);
       loadBrowserProfilesIntoSettings(c);
       $('settingsDialog').showModal();
     };
+
+    if ($('clientPanelsForm')) {
+      $('clientPanelsForm').onsubmit = async (e) => {
+        e.preventDefault();
+        const c = currentClient();
+        if (!c) return;
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/panels`, {
+            method: 'PUT',
+            body: JSON.stringify({
+              enabledPanels: {
+                redes: Boolean($('pnlRedes')?.checked),
+                dms: Boolean($('pnlDms')?.checked),
+                tienda: Boolean($('pnlTienda')?.checked),
+                landing: Boolean($('pnlLanding')?.checked),
+                ads: Boolean($('pnlAds')?.checked),
+                automation: Boolean($('pnlAutomation')?.checked)
+              }
+            })
+          });
+          if (!res.success) throw new Error(res.error || 'Error guardando paneles');
+          showToast('✅ Accesos de paneles actualizados para el cliente');
+          loadOverview(true);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
 
     $('socialAccountsForm').onsubmit = async (e) => {
       e.preventDefault();
