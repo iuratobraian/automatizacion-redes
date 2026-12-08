@@ -8,10 +8,15 @@
   --line-strong: #323a47;
   --ink: #eef2f6;
   --muted: #8a94a0;
-  --accent: #e94e3d;
-  --accent-hover: #f35e4d;
-  --green: #a9db72;
-  --green-soft: rgba(169, 219, 114, 0.13);
+  --accent: #e11d89;
+  --accent-hover: #ff4db2;
+  --pink: #e11d89;
+  --pink-glow: #ff4db2;
+  --pink-soft: rgba(225, 29, 137, 0.14);
+  --gold: #f5b942;
+  --gold-light: #fde68a;
+  --green: #f5b942;
+  --green-soft: rgba(245, 185, 66, 0.14);
   --radius: 12px;
   font-family: "Plus Jakarta Sans", "Outfit", system-ui, -apple-system, sans-serif;
 }
@@ -85,7 +90,7 @@ input[type="checkbox"] {
 .brandmark {
   width: 28px;
   height: 28px;
-  background: linear-gradient(135deg, var(--accent), #f58242);
+  background: linear-gradient(135deg, var(--pink), var(--gold));
   border-radius: 8px;
   display: grid;
   place-items: center;
@@ -267,7 +272,7 @@ input[type="checkbox"] {
 }
 
 .seg-btn.accent-seg:hover {
-  background: rgba(169, 219, 114, 0.22);
+  background: rgba(245, 185, 66, 0.22);
 }
 
 /* Main Workspace Layout */
@@ -494,7 +499,7 @@ canvas {
 
 .mini-btn.accent-mini {
   background: var(--green-soft);
-  border-color: rgba(169, 219, 114, 0.32);
+  border-color: rgba(245, 185, 66, 0.32);
   color: var(--green);
 }
 
@@ -630,7 +635,7 @@ canvas {
 
 .quick-video-card.dragover {
   border-color: var(--green);
-  box-shadow: 0 0 0 2px rgba(169, 219, 114, 0.22);
+  box-shadow: 0 0 0 2px rgba(245, 185, 66, 0.22);
 }
 
 .quick-video-main {
@@ -918,7 +923,7 @@ details[open] > summary .collapse-chevron {
 
 .idea-actions .ai-action {
   background: var(--green-soft);
-  border-color: rgba(169, 219, 114, 0.35);
+  border-color: rgba(245, 185, 66, 0.35);
   color: var(--green);
 }
 
@@ -982,7 +987,7 @@ details[open] > summary .collapse-chevron {
 
 .secondary-btn.accent {
   background: var(--green-soft);
-  border-color: rgba(169, 219, 114, 0.35);
+  border-color: rgba(245, 185, 66, 0.35);
   color: var(--green);
 }
 
@@ -1097,7 +1102,7 @@ details[open] > summary .collapse-chevron {
 
 .pill-tag.edited {
   color: var(--green);
-  border-color: rgba(169, 219, 114, 0.35);
+  border-color: rgba(245, 185, 66, 0.35);
   background: var(--green-soft);
 }
 
@@ -1322,7 +1327,7 @@ details[open] > summary .collapse-chevron {
 
 .filter-pill.active {
   background: var(--green-soft);
-  border-color: rgba(169, 219, 114, 0.45);
+  border-color: rgba(245, 185, 66, 0.45);
   color: var(--green);
 }
 
@@ -1639,8 +1644,8 @@ dialog.modal code {
 .selection-bar {
   margin-top: 8px;
   border-radius: 9px;
-  background: rgba(169, 219, 114, 0.09);
-  border: 1px solid rgba(169, 219, 114, 0.32);
+  background: rgba(245, 185, 66, 0.09);
+  border: 1px solid rgba(245, 185, 66, 0.32);
 }
 
 .selection-bar-rich {
@@ -1773,7 +1778,7 @@ dialog.modal code {
 
 .req-banner.ready {
   background: var(--green-soft);
-  border-color: rgba(169, 219, 114, 0.38);
+  border-color: rgba(245, 185, 66, 0.38);
   color: var(--green);
 }
 
@@ -1942,7 +1947,7 @@ dialog.modal code {
   width: 24px;
   height: 24px;
   border-radius: 50%;
-  border: 1px solid rgba(169, 219, 114, 0.35);
+  border: 1px solid rgba(245, 185, 66, 0.35);
   background: var(--green-soft);
   color: var(--green);
   font-size: 10px;
@@ -2027,7 +2032,7 @@ dialog.modal code {
   position: absolute;
   top: 0;
   bottom: 0;
-  background: rgba(169, 219, 114, 0.2);
+  background: rgba(245, 185, 66, 0.2);
   border-top: 2px solid var(--green);
   border-bottom: 2px solid var(--green);
   pointer-events: none;
@@ -2144,8 +2149,8 @@ dialog.modal code {
   height: 34px;
   border-radius: 8px;
   border: 0;
-  background: linear-gradient(135deg, #10b981, #34d399);
-  color: #061510;
+  background: linear-gradient(135deg, var(--pink), var(--gold));
+  color: #ffffff;
   font-size: 12px;
   font-weight: 700;
   cursor: pointer;

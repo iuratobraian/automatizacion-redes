@@ -3388,44 +3388,41 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       if (snapshot.insights?.account) {
         const acc = snapshot.insights.account;
         if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
-        if (acc.engagementRate > 0) target.metrics.engagementRate = acc.engagementRate;
+        let eng = Number(acc.engagementRate || 0);
+        if (!eng && Number(acc.followers || snapshot.followers || 0) > 0) {
+          const f = Number(acc.followers || snapshot.followers);
+          const inter = Number(acc.totalInteractions28d || acc.accountsEngaged28d || 0);
+          if (inter > 0) eng = Number(((inter / f) * 100).toFixed(2));
+        }
+        if (eng > 0) target.metrics.engagementRate = eng;
         target.igAnalytics = {
           ...snapshot.insights,
+          account: { ...acc, engagementRate: eng || acc.engagementRate || 0 },
           dmSalesCount: target.metrics.dmSalesCount || 0,
           postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
         };
       }
-    } else if (composioData) {
-      target.composioConnected = true;
-      target.composioConnectionId = composioData.connectionId || target.composioConnectionId;
-      const acc = composioData.account || {};
-      if (Number.isFinite(acc.followers) && acc.followers > 0) {
-        if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = acc.followers;
-        target.metrics.followers = acc.followers;
+    } else if (target.instagramSnapshot?.insights?.account) {
+      const acc = target.instagramSnapshot.insights.account;
+      if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
+      let eng = Number(acc.engagementRate || 0);
+      if (!eng && Number(acc.followers || target.metrics.followers || 0) > 0) {
+        const f = Number(acc.followers || target.metrics.followers);
+        const inter = Number(acc.totalInteractions28d || acc.accountsEngaged28d || 0);
+        if (inter > 0) eng = Number(((inter / f) * 100).toFixed(2));
       }
-      if (Number.isFinite(acc.mediaCount)) target.metrics.igPostsTotal = acc.mediaCount;
-      if (Number.isFinite(acc.reach28d)) target.metrics.reachMonthly = acc.reach28d;
-      if (Number.isFinite(acc.engagementRate)) target.metrics.engagementRate = acc.engagementRate;
-      if (acc.profilePictureUrl && !target.profilePicUrl) target.profilePicUrl = acc.profilePictureUrl;
-      if (acc.username && !target.igHandle) target.igHandle = acc.username;
-      if (acc.biography) {
-        if (!target.originalBio) target.originalBio = acc.biography;
-        target.currentBio = acc.biography;
-      }
-      target.igConnected = true;
-      if (target.status === 'pending_setup') target.status = 'active';
+      if (eng > 0) target.metrics.engagementRate = eng;
       target.igAnalytics = {
-        ...composioData,
+        ...target.instagramSnapshot.insights,
+        account: { ...acc, engagementRate: eng || acc.engagementRate || 0 },
         dmSalesCount: target.metrics.dmSalesCount || 0,
         postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
       };
     }
 
-    const sourceLabel = snapshot
+    const sourceLabel = (snapshot || target.instagramSnapshot)
       ? 'Bot Scraper IG (Playwright Local)'
-      : composioData
-        ? 'Composio IG API + CRM'
-        : 'Gestor Interno';
+      : 'Gestor Interno';
 
     const entry = {
       date: today,
@@ -3458,7 +3455,6 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       monthlyStats: target.monthlyStats,
       snapshot: target.instagramSnapshot,
       igAnalytics: target.igAnalytics || null,
-      composioError,
       scrapeError,
       client: sanitizeClientForPublic(target)
     };
@@ -3559,20 +3555,20 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     }
   });
 
-  // ── ESTADÍSTICAS DIARIAS (HÍBRIDO: COMPOSIO + SCRAPER + CRM) ────────────
+  // ── ESTADÍSTICAS DIARIAS (BOT SCRAPER + CRM) ────────────────────────────
   app.post('/api/agency/admin/clients/:id/stats/collect', async (req, res) => {
     try {
-      const result = await collectRobustClientInstagramStats(req.params.id, { preferComposio: true });
+      const result = await collectRobustClientInstagramStats(req.params.id, { preferComposio: false });
       res.json({ success: true, ...result });
     } catch (err) {
       res.status(err.message === 'Cliente no encontrado' ? 404 : 500).json({ success: false, error: err.message });
     }
   });
 
-  // Permite que el cliente actualice sus métricas desde su propio panel si tiene Composio conectado
+  // Permite que el cliente actualice sus métricas desde su propio panel vía Bot Scraper + CRM
   app.post('/api/agency/client/stats/refresh', authenticateClient, async (req, res) => {
     try {
-      const result = await collectRobustClientInstagramStats(req.client.id, { preferComposio: true });
+      const result = await collectRobustClientInstagramStats(req.client.id, { preferComposio: false });
       res.json({ success: true, ...result });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });

@@ -279,9 +279,15 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
     const totalPostViews = postMetricsSource.reduce((s, p) => s + (p.views || 0), 0);
     const totalEngagement = postMetricsSource.reduce((s, p) => s + (p.engagement || 0), 0);
     const avgEngagementPerPost = postMetricsSource.length ? totalEngagement / postCount : 0;
-    const engagementRate = followers > 0
+    let engagementRate = followers > 0
       ? Number(((avgEngagementPerPost / followers) * 100).toFixed(2))
       : 0;
+    if (engagementRate === 0 && followers > 0) {
+      const fallbackInteractions = totalInteractions28d || accountsEngaged28d || 0;
+      if (fallbackInteractions > 0) {
+        engagementRate = Number(((fallbackInteractions / followers) * 100).toFixed(2));
+      }
+    }
 
     const summarizeFormat = (fmt) => {
       const items = postMetricsSource.filter(p => p.format === fmt);

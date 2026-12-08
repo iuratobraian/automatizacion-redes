@@ -1044,6 +1044,7 @@
     let clientData = null;
     let gatewayConfig = null;
     let oneTimeServices = [];
+    let allAgencyServices = [];
     let selectedExtraId = '';
     let galleryFilter = 'all';
     let mockTab = 'all';
@@ -1724,7 +1725,7 @@
                 <div style="font-size:12.5px; font-weight:700; color:#fff;">🔒 ${d.label}</div>
                 <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${d.desc}</div>
               </div>
-              <button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openExtraPayDialog('${d.serviceId}')">Habilitar este Panel →</button>
+              <button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openExtraCheckout('${d.serviceId}')">Habilitar este Panel →</button>
             </div>
           `).join('');
         } else {
@@ -1735,12 +1736,19 @@
 
     window.quickPanelRequest = async (panelKey, topic) => {
       try {
-        const res = await fetch('/api/agency/client/requests', {
+        const resp = await fetch('/api/agency/client/content-requests', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
           body: JSON.stringify({ topic, format: panelKey })
-        }).then(r => r.json());
-        if (!res.success) throw new Error(res.error || 'No se pudo enviar la solicitud');
+        });
+        const rawText = await resp.text();
+        let res;
+        try {
+          res = JSON.parse(rawText);
+        } catch {
+          throw new Error(`El servidor respondió con un formato inesperado (HTTP ${resp.status}).`);
+        }
+        if (!resp.ok || !res?.success) throw new Error(res?.error || 'No se pudo enviar la solicitud');
         showToast('✅ Solicitud enviada al equipo. Te respondemos a la brevedad.');
       } catch (err) { showToast(err.message); }
     };
@@ -2073,11 +2081,17 @@
       const kpiGrid = $('clStatsKpiGrid');
       if (!c || !kpiGrid) return;
 
-      const analytics = c.igAnalytics || null;
+      const analytics = c.igAnalytics || c.instagramSnapshot?.insights || null;
       const acc = analytics?.account || {};
       const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
       const reach28d = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0);
-      const engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
+      let engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
+      if (!engRate && followers > 0) {
+        const interactions = Number(acc.totalInteractions28d ?? acc.accountsEngaged28d ?? 0);
+        if (interactions > 0) {
+          engRate = Number(((interactions / followers) * 100).toFixed(2));
+        }
+      }
       const views28d = Number(acc.views28d ?? 0);
       const profileViews = Number(acc.profileViews28d ?? 0);
       const dmSales = Number(c.metrics?.dmSalesCount ?? 0);
@@ -2086,10 +2100,7 @@
 
       const badge = $('clStatsSourceBadge');
       if (badge) {
-        if (analytics?.source?.includes('Composio')) {
-          badge.textContent = '✨ Composio IG API (Oficial)';
-          badge.className = 'badge badge-published';
-        } else if (c.instagramSnapshot || analytics) {
+        if (c.instagramSnapshot || analytics) {
           badge.textContent = '🤖 Bot Scraper IG (Propio)';
           badge.className = 'badge badge-published';
         } else {
@@ -2103,9 +2114,11 @@
       }
 
       const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
+      const hasScraped = Boolean(c.instagramSnapshot || analytics);
+      const engDisplay = engRate > 0 ? `${engRate}%` : (hasScraped ? '0%' : '—');
       const cards = [
         `<article class="ig-stat-card"><span>Seguidores</span><strong>${fmtNum(followers)}</strong><small>${postsTotal ? `${fmtNum(postsTotal)} publicaciones` : 'Cuenta activa'}${following ? ` · ${fmtNum(following)} seg.` : ''}</small></article>`,
-        `<article class="ig-stat-card"><span>Engagement Rate</span><strong>${engRate ? `${engRate}%` : '—'}</strong><small>${(acc.avgLikes || acc.avgComments) ? `${fmtNum(acc.avgLikes || 0)} likes · ${fmtNum(acc.avgComments || 0)} com.` : 'Por publicación'}</small></article>`
+        `<article class="ig-stat-card"><span>Engagement Rate</span><strong>${engDisplay}</strong><small>${(acc.avgLikes || acc.avgComments) ? `${fmtNum(acc.avgLikes || 0)} likes · ${fmtNum(acc.avgComments || 0)} com.` : (acc.totalInteractions28d ? `${fmtNum(acc.totalInteractions28d)} interacciones (28d)` : 'Por publicación')}</small></article>`
       ];
       if (reach28d > 0) {
         cards.push(`<article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${fmtNum(reach28d)}</strong><small>Panel profesional IG</small></article>`);
@@ -2164,8 +2177,8 @@
           if (res.client) clientData = res.client;
           renderClientAccountStats();
           renderMockup();
-          showToast(res.composioError && !res.igAnalytics?.source?.includes('Composio')
-            ? `ℹ️ ${res.composioError}`
+          showToast(res.scrapeError && !res.snapshot
+            ? `ℹ️ ${res.scrapeError}`
             : '✅ Estadísticas actualizadas');
         } catch (err) {
           showToast(err.message || 'Error actualizando estadísticas');
@@ -2690,7 +2703,8 @@
     async function renderClientUpsells() {
       const res = await fetch('/api/agency/one-time-services').then(r => r.json()).catch(() => null);
       if (!res?.success) return;
-      oneTimeServices = (res.services || []).filter(s => !String(s.id || '').startsWith('saas_'));
+      allAgencyServices = res.services || [];
+      oneTimeServices = allAgencyServices.filter(s => !String(s.id || '').startsWith('saas_'));
       const text = `${clientData.niche || ''} ${clientData.businessName || ''}`.toLowerCase();
       const isSales = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/.test(text);
       const recId = isSales ? 'srv_tiendacloud' : 'srv_landingpage';
@@ -2769,10 +2783,23 @@
       }
     }
 
-    window.openExtraCheckout = (id) => {
+    window.openExtraCheckout = async (id) => {
       selectedExtraId = id;
-      const s = oneTimeServices.find(x => x.id === id);
-      if (!s) return;
+      let s = allAgencyServices.find(x => x.id === id) || oneTimeServices.find(x => x.id === id);
+      if (!s) {
+        try {
+          const res = await fetch('/api/agency/one-time-services').then(r => r.json());
+          if (res?.success && Array.isArray(res.services)) {
+            allAgencyServices = res.services;
+            oneTimeServices = allAgencyServices.filter(x => !String(x.id || '').startsWith('saas_'));
+            s = allAgencyServices.find(x => x.id === id);
+          }
+        } catch {}
+      }
+      if (!s) {
+        showToast('ℹ️ Servicio no disponible en este momento. Consultá con tu asesor.');
+        return;
+      }
       const vis = SERVICE_VISUALS[s.id] || {
         img: '/agency-assets/hero-3d.jpg',
         includes: [
@@ -2801,6 +2828,7 @@
       selectExtraPayMethod('transfer');
       $('extraPayDialog').showModal();
     };
+    window.openExtraPayDialog = window.openExtraCheckout;
 
     $('extraCheckoutForm').onsubmit = async (e) => {
       e.preventDefault();

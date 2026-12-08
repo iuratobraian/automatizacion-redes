@@ -2081,63 +2081,59 @@ app.put('/api/agency/admin/clients/:id/monthly-stats', async (req, res) => {
   res.json({ success: true, entry, monthlyStats: client.monthlyStats, client: sanitizeClient(client) });
 });
 
-async function collectCloudClientStats(clientId, { preferComposio = true } = {}) {
+async function collectCloudClientStats(clientId) {
   const db = await readDB();
   const client = db.clients.find(c => c.id === clientId);
   if (!client) throw new Error('Cliente no encontrado');
 
-  const apiKey = resolveComposioApiKey(db.settings);
-  const composioUserId = client.composioUserId || client.id;
   const today = new Date().toISOString().slice(0, 10);
-
-  let composioData = null;
-  let composioError = null;
-  if (preferComposio && apiKey) {
-    try {
-      const conn = await getClientInstagramConnection({ apiKey, userId: composioUserId });
-      if (conn.connected) {
-        composioData = await fetchComposioInstagramAnalytics({ apiKey, userId: composioUserId, mediaLimit: 12 });
-      } else {
-        composioError = 'Cuenta de Instagram no conectada en Composio todavía.';
-      }
-    } catch (e) {
-      composioError = e.message;
-    }
-  } else if (!apiKey) {
-    composioError = 'Falta configurar COMPOSIO_API_KEY en Dirección → API Keys.';
-  }
-
   client.metrics = client.metrics || {};
-  if (composioData) {
-    client.composioConnected = true;
-    client.composioConnectionId = composioData.connectionId || client.composioConnectionId;
-    const acc = composioData.account || {};
-    if (Number.isFinite(acc.followers) && acc.followers > 0) {
-      if (!(client.metrics.followersStart > 0)) client.metrics.followersStart = acc.followers;
-      client.metrics.followers = acc.followers;
+
+  const snap = client.instagramSnapshot || null;
+  if (snap) {
+    if (Number.isFinite(snap.followers) && snap.followers > 0) {
+      if (!(client.metrics.followersStart > 0)) client.metrics.followersStart = snap.followers;
+      client.metrics.followers = snap.followers;
     }
-    if (Number.isFinite(acc.mediaCount)) client.metrics.igPostsTotal = acc.mediaCount;
-    if (Number.isFinite(acc.reach28d)) client.metrics.reachMonthly = acc.reach28d;
-    if (Number.isFinite(acc.engagementRate)) client.metrics.engagementRate = acc.engagementRate;
-    if (acc.profilePictureUrl && !client.profilePicUrl) client.profilePicUrl = acc.profilePictureUrl;
-    if (acc.username && !client.igHandle) client.igHandle = acc.username;
-    client.igConnected = true;
-    if (client.status === 'pending_setup') client.status = 'active';
-    client.igAnalytics = {
-      ...composioData,
-      dmSalesCount: client.metrics.dmSalesCount || 0,
-      postsPublishedInternal: (client.posts || []).filter(p => p.status === 'published').length
-    };
+    if (Number.isFinite(snap.postsTotal)) client.metrics.igPostsTotal = snap.postsTotal;
+    if (snap.profilePicUrl && !client.profilePicUrl) client.profilePicUrl = snap.profilePicUrl;
+    if (snap.handle && !client.igHandle) client.igHandle = snap.handle;
+    if (snap.isLoggedIn || snap.followers !== null || snap.postsTotal !== null) {
+      client.igConnected = true;
+      if (client.status === 'pending_setup') client.status = 'active';
+    }
+    if (snap.insights?.account) {
+      const acc = snap.insights.account;
+      if (Number(acc.reach28d) > 0) client.metrics.reachMonthly = Number(acc.reach28d);
+      let eng = Number(acc.engagementRate || 0);
+      if (!eng && Number(acc.followers || snap.followers || client.metrics.followers || 0) > 0) {
+        const f = Number(acc.followers || snap.followers || client.metrics.followers);
+        const inter = Number(acc.totalInteractions28d || acc.accountsEngaged28d || 0);
+        if (inter > 0) eng = Number(((inter / f) * 100).toFixed(2));
+      }
+      if (eng > 0) client.metrics.engagementRate = eng;
+      client.igAnalytics = {
+        ...snap.insights,
+        account: { ...acc, engagementRate: eng || acc.engagementRate || 0 },
+        dmSalesCount: client.metrics.dmSalesCount || 0,
+        postsPublishedInternal: (client.posts || []).filter(p => p.status === 'published').length
+      };
+    }
+  } else if (client.igAnalytics?.account) {
+    const acc = client.igAnalytics.account;
+    if (!Number(client.metrics.engagementRate) && Number(acc.engagementRate) > 0) {
+      client.metrics.engagementRate = Number(acc.engagementRate);
+    }
   }
 
   const entry = {
     date: today,
-    followers: client.metrics.followers || client.instagramSnapshot?.followers || 0,
+    followers: client.metrics.followers || snap?.followers || 0,
     postsPublished: (client.posts || []).filter(p => p.status === 'published').length,
     dmSalesCount: client.metrics.dmSalesCount || 0,
     reachMonthly: client.metrics.reachMonthly || 0,
     engagementRate: client.metrics.engagementRate || 0,
-    source: composioData ? 'Composio IG API + CRM' : (client.instagramSnapshot ? 'IG Live Scraper Bot' : 'Gestor Interno'),
+    source: snap ? 'Bot Scraper IG (Propio)' : 'Gestor Interno',
     collectedAt: new Date().toISOString()
   };
 
@@ -2159,9 +2155,8 @@ async function collectCloudClientStats(clientId, { preferComposio = true } = {})
     entry,
     statsHistory: client.statsHistory,
     monthlyStats: client.monthlyStats,
-    snapshot: client.instagramSnapshot || null,
+    snapshot: snap,
     igAnalytics: client.igAnalytics || null,
-    composioError,
     client: sanitizeClient(client)
   };
 }
