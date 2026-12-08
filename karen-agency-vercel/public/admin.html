@@ -3763,20 +3763,89 @@
       return cachedCloudinaryConfig;
     }
 
-    async function uploadVideoDirectToCloudinary(fileOrBlob, filename = 'reel.webm') {
+    async function uploadVideoDirectToCloudinary(fileOrBlob, filename = 'reel.webm', onProgress = null) {
       const cfg = await getCloudinaryConfig();
-      const fd = new FormData();
-      fd.append('file', fileOrBlob, filename);
-      fd.append('upload_preset', cfg.uploadPreset);
-      const r = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/video/upload`, {
-        method: 'POST',
-        body: fd
-      });
-      const data = await r.json();
-      if (!r.ok || !data?.secure_url) {
-        throw new Error(data?.error?.message || 'Error subiendo video directo a Cloudinary');
+      const totalSize = Number(fileOrBlob?.size || 0);
+      const CHUNK_SIZE = 20 * 1024 * 1024; // 20 MB por bloque (estándar Cloudinary chunked upload)
+      const endpoint = `https://api.cloudinary.com/v1_1/${cfg.cloudName}/video/upload`;
+
+      if (totalSize <= CHUNK_SIZE) {
+        const fd = new FormData();
+        fd.append('file', fileOrBlob, filename);
+        fd.append('upload_preset', cfg.uploadPreset);
+        const r = await fetch(endpoint, { method: 'POST', body: fd });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || !data?.secure_url) {
+          throw new Error(data?.error?.message || 'Error subiendo video directo a Cloudinary');
+        }
+        if (typeof onProgress === 'function') onProgress(100);
+        return data.secure_url;
       }
-      return data.secure_url;
+
+      const uniqueUploadId = `rf_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+      let lastData = null;
+      for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
+        const end = Math.min(start + CHUNK_SIZE, totalSize);
+        const chunk = fileOrBlob.slice(start, end);
+        const fd = new FormData();
+        fd.append('file', chunk, filename);
+        fd.append('upload_preset', cfg.uploadPreset);
+
+        const r = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'X-Unique-Upload-Id': uniqueUploadId,
+            'Content-Range': `bytes ${start}-${end - 1}/${totalSize}`
+          },
+          body: fd
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          const rawErr = data?.error?.message || `HTTP ${r.status}`;
+          if (/file size too large|maximum is/i.test(rawErr)) {
+            throw new Error(`Cloudinary rechazó el archivo (${(totalSize / (1024 * 1024)).toFixed(1)} MB) por límite de cuenta (100 MB). Conectá el servidor local (Bridge) para subir hasta 500 MB sin compresión.`);
+          }
+          throw new Error(rawErr || 'Error subiendo video por bloques a Cloudinary');
+        }
+        lastData = data;
+        if (typeof onProgress === 'function') {
+          onProgress(Math.min(99, Math.round((end / totalSize) * 100)));
+        }
+      }
+
+      if (!lastData?.secure_url) {
+        throw new Error(lastData?.error?.message || 'Cloudinary no devolvió la URL final del video');
+      }
+      if (typeof onProgress === 'function') onProgress(100);
+      return lastData.secure_url;
+    }
+
+    async function uploadVideoRawToBridge(clientId, file, onProgress = null) {
+      return new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', `${apiUrlBase()}/api/agency/admin/clients/${clientId}/upload-raw`);
+        xhr.setRequestHeader('Authorization', `Bearer ${getAdminToken()}`);
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
+        xhr.setRequestHeader('X-Target-Format', 'reel');
+        xhr.setRequestHeader('X-Media-Type', 'video');
+        xhr.upload.onprogress = ev => {
+          if (ev.lengthComputable && typeof onProgress === 'function') {
+            onProgress(Math.round((ev.loaded / ev.total) * 100));
+          }
+        };
+        xhr.onload = () => {
+          try {
+            const data = JSON.parse(xhr.responseText || '{}');
+            if (xhr.status >= 200 && xhr.status < 300 && data?.success) resolve(data);
+            else reject(new Error(data?.error || `Error HTTP ${xhr.status} subiendo video`));
+          } catch {
+            reject(new Error(`Error HTTP ${xhr.status} subiendo video`));
+          }
+        };
+        xhr.onerror = () => reject(new Error('Error de red al subir el video al servidor local'));
+        xhr.send(file);
+      });
     }
 
     async function saveProducedBlobToProfile(c, { blob, filename, idea, thumbnailDataUrl }) {
@@ -3851,25 +3920,25 @@
         $('reelsFactoryStatus').textContent = `📤 Subiendo ${videoFiles.length} video(s) al perfil @${c.igHandle || c.businessName}...`;
       }
       try {
-        for (const file of videoFiles) {
-          let payload;
+        for (let idx = 0; idx < videoFiles.length; idx++) {
+          const file = videoFiles[idx];
+          const sizeMb = (file.size / (1024 * 1024)).toFixed(1);
+          const updateProgress = pct => {
+            if ($('reelsFactoryStatus')) {
+              $('reelsFactoryStatus').textContent = `📤 Subiendo ${idx + 1}/${videoFiles.length}: ${file.name} (${sizeMb} MB) · ${pct}%`;
+            }
+          };
           if (!bridgeOnline) {
-            const url = await uploadVideoDirectToCloudinary(file, file.name);
-            payload = { filename: file.name, url, type: 'video', targetFormat: 'reel' };
-          } else {
-            const base64Data = await new Promise((res, rej) => {
-              const r = new FileReader();
-              r.onload = () => res(r.result);
-              r.onerror = rej;
-              r.readAsDataURL(file);
+            const url = await uploadVideoDirectToCloudinary(file, file.name, updateProgress);
+            const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
+              method: 'POST',
+              body: JSON.stringify({ filename: file.name, url, type: 'video', targetFormat: 'reel' })
             });
-            payload = { filename: file.name, base64Data, type: 'video', targetFormat: 'reel' };
+            if (resp && resp.success === false) throw new Error(resp.error || 'Error subiendo video');
+          } else {
+            const resp = await uploadVideoRawToBridge(c.id, file, updateProgress);
+            if (resp && resp.success === false) throw new Error(resp.error || 'Error subiendo video');
           }
-          const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
-            method: 'POST',
-            body: JSON.stringify(payload)
-          });
-          if (resp && resp.success === false) throw new Error(resp.error || 'Error subiendo video');
         }
         if (typeof pushBridgeToCloud === 'function') await pushBridgeToCloud();
         showToast(`📤 ${videoFiles.length} video(s) subidos al perfil @${c.igHandle || c.businessName}`);
@@ -4661,6 +4730,9 @@
     };
 
     async function uploadAdminFileDirectToCloudinary(file, isVideo) {
+      if (isVideo && Number(file?.size || 0) > 20 * 1024 * 1024) {
+        return uploadVideoDirectToCloudinary(file, file.name || 'video.mp4');
+      }
       let cloudName = 'dpm4bnral';
       let uploadPreset = 'tradeshare_uploads';
       try {

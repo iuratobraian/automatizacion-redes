@@ -1,5 +1,6 @@
 import express from 'express';
 import fs from 'fs';
+import crypto from 'crypto';
 import path from 'path';
 import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
@@ -35,6 +36,7 @@ import {
   uploadBase64ToCloudinary,
   generateCopyAndCtaWithAI,
   getClientProfileMediaDirs,
+  getClientProfileSlug,
   upsertClientMonthlyStats,
   loadAuroraEnvKey,
   getEffectivePricingConfig,
@@ -44,6 +46,7 @@ import {
   unlockPanelsForService
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
+import { PersistentJobQueue } from './persistent-job-queue.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import {
@@ -68,6 +71,10 @@ const __dirname = path.dirname(__filename);
 const activeProcesses = new Map(); // key: `${clientId}:${botType}` -> { pid, status, startedAt, logs: [] }
 const activeBrowsers = new Map();  // key: clientId -> { status, startedAt }
 const activeScrapes = new Set();
+const adminSessions = new Map(); // token -> expiresAt
+const adminLoginAttempts = new Map(); // client IP -> { count, resetAt }
+const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
 
 function appendLog(key, line) {
   const proc = activeProcesses.get(key);
@@ -80,7 +87,45 @@ function appendLog(key, line) {
 function getClientTokenFromReq(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return req.headers['x-client-token'] || req.query.token || '';
+  return req.headers['x-client-token'] || '';
+}
+
+function isValidAdminToken(token) {
+  if (!token) return false;
+  const expiresAt = adminSessions.get(token);
+  if (!expiresAt) return false;
+  if (expiresAt <= Date.now()) {
+    adminSessions.delete(token);
+    return false;
+  }
+  return true;
+}
+
+function isAdminToken(token) {
+  if (isValidAdminToken(token)) return true;
+  const secret = ADMIN_SECRET();
+  const [payload, signature, extra] = String(token || '').split('.');
+  if (!secret || !payload || !signature || extra) return false;
+  const expected = crypto.createHmac('sha256', secret).update(payload).digest();
+  let actual;
+  try { actual = Buffer.from(signature, 'base64url'); } catch { return false; }
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return false;
+  try { return JSON.parse(Buffer.from(payload, 'base64url').toString()).exp > Date.now(); } catch { return false; }
+}
+
+function issueAdminToken() {
+  const token = `adm_${crypto.randomBytes(32).toString('hex')}`;
+  adminSessions.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
+  return token;
+}
+
+function requireAdmin(req, res, next) {
+  // Login must remain reachable without a session.
+  if (req.path === '/login') return next();
+  if (!isAdminToken(getClientTokenFromReq(req))) {
+    return res.status(401).json({ success: false, error: 'Admin authentication required' });
+  }
+  next();
 }
 
 function resolveClientProfileDir(client) {
@@ -109,17 +154,32 @@ function resolveClientSessionFile(client) {
 export function mountAgencyRoutes(app, orchestrator) {
   const agencyPublicDir = path.join(__dirname, 'public', 'agency');
   const fabricaReelsDir = path.join(__dirname, 'fabrica de reels');
+  let publisherQueue;
   if (!fs.existsSync(agencyPublicDir)) fs.mkdirSync(agencyPublicDir, { recursive: true });
 
   // Permitir que la web en Vercel (HTTPS) se conecte directo al puente local (http://localhost:5680)
   app.use((req, res, next) => {
-    res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
+    const requestOrigin = String(req.headers.origin || '');
+    const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
+      .split(',').map(origin => origin.trim()).filter(Boolean);
+    if (requestOrigin && allowedOrigins.includes(requestOrigin)) {
+      res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+      res.setHeader('Vary', 'Origin');
+    }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
     if (req.method === 'OPTIONS') return res.sendStatus(204);
+    next();
+  });
+
+  app.use('/api/agency/admin', requireAdmin);
+  app.use('/api/agency/sync', (req, res, next) => {
+    if (!isAdminToken(getClientTokenFromReq(req))) {
+      return res.status(401).json({ success: false, error: 'Admin authentication required' });
+    }
     next();
   });
 
@@ -143,7 +203,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       port: 5680,
       botsAvailable: true,
       activeBrowsers: activeBrowsers.size,
-      activeBots: Array.from(activeProcesses.entries()).filter(([, v]) => v.status === 'running').length
+      activeBots: Array.from(activeProcesses.entries()).filter(([, v]) => v.status === 'running').length,
+      publisherJobs: publisherQueue?.snapshot?.() || [],
+      automationJobs: publisherQueue?.snapshot?.() || []
     });
   });
 
@@ -176,14 +238,45 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
   app.use('/agency-assets', express.static(agencyPublicDir));
-  app.use('/agency-uploads', express.static(CLIENT_UPLOADS_DIR));
-  app.use('/media/profiles', express.static(PROFILE_MEDIA_ROOT));
+  app.use('/agency-uploads', (req, res, next) => {
+    const token = getClientTokenFromReq(req);
+    const clientId = path.basename(String(req.path || '').split('/')[1] || '');
+    const client = readAgencyDB().clients.find(item => item.id === clientId);
+    if (!client || (client.token !== token && !isAdminToken(token))) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    next();
+  }, express.static(CLIENT_UPLOADS_DIR));
+  app.use('/media/profiles', (req, res, next) => {
+    const token = getClientTokenFromReq(req);
+    const slug = path.basename(String(req.path || '').split('/')[1] || '');
+    const client = readAgencyDB().clients.find(item => getClientProfileSlug(item) === slug);
+    if (!client || (client.token !== token && !isAdminToken(token))) {
+      return res.status(401).json({ success: false, error: 'Unauthorized' });
+    }
+    next();
+  }, express.static(PROFILE_MEDIA_ROOT));
   if (fs.existsSync(fabricaReelsDir)) {
     app.use('/fabrica-de-reels', express.static(fabricaReelsDir));
     const hfDir = path.join(fabricaReelsDir, 'hyperframes-projects');
     const hfPreviewDir = path.join(hfDir, 'preview');
     const hfRendersDir = path.join(hfDir, 'renders');
+    const activeRenderJobs = new Set();
+    const MAX_CONCURRENT_RENDERS = Math.max(1, Math.min(4, Number(process.env.MAX_CONCURRENT_RENDERS) || 2));
+    let renderQueue;
     app.use('/hyperframes-projects', express.static(hfDir));
+
+    const cleanupOldRenders = () => {
+      if (!fs.existsSync(hfRendersDir)) return;
+      const cutoff = Date.now() - 7 * 24 * 60 * 60 * 1000;
+      for (const name of fs.readdirSync(hfRendersDir)) {
+        if (!name.endsWith('.mp4')) continue;
+        const file = path.join(hfRendersDir, name);
+        try {
+          if (fs.statSync(file).mtimeMs < cutoff) fs.unlinkSync(file);
+        } catch {}
+      }
+    };
 
     const getHfBin = () => {
       const p = path.join(fabricaReelsDir, 'node_modules', '.bin', 'hyperframes');
@@ -199,6 +292,47 @@ export function mountAgencyRoutes(app, orchestrator) {
     const parseHfQuality = spec => {
       const m = String(spec || '1080x1920@30').match(/^(\d+)x(\d+)@(\d+)$/);
       return { width: m ? Number(m[1]) : 1080, height: m ? Number(m[2]) : 1920, fps: m ? Number(m[3]) : 30 };
+    };
+
+    const runHyperframesJob = async ({ input, safeBase, uniqueName }) => {
+      const startedAt = Date.now();
+      const { width, height, fps } = parseHfQuality(input.quality);
+      cleanupOldRenders();
+      const jobDir = path.join(hfRendersDir, safeBase);
+      const htmlPath = path.join(jobDir, 'index.html');
+      const mp4Path = path.join(hfRendersDir, uniqueName);
+      fs.mkdirSync(jobDir, { recursive: true });
+      fs.writeFileSync(htmlPath, buildHyperframesHtml({ ...input, width, height, isPreview: false }), 'utf8');
+      activeRenderJobs.add(uniqueName);
+      try {
+        const bin = getHfBin();
+        if (!bin) throw new Error('HyperFrames no está instalado. Ejecuta `npm install` dentro de "fabrica de reels".');
+        const env = { ...process.env, HYPERFRAMES_TELEMETRY: '0' };
+        const ffmpegBin = getHfFfmpeg();
+        if (ffmpegBin) env.HYPERFRAMES_FFMPEG_PATH = ffmpegBin;
+        const args = ['render', '-c', htmlPath, '-o', mp4Path, '--fps', String(fps), '--quality', width >= 1080 ? 'high' : 'standard'];
+        const result = await new Promise((resolve, reject) => {
+          const child = spawn(bin, args, { cwd: fabricaReelsDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
+          let out = '';
+          let err = '';
+          child.stdout.on('data', d => { out += d.toString(); });
+          child.stderr.on('data', d => { err += d.toString(); });
+          child.on('error', reject);
+          child.on('close', code => code === 0 ? resolve({ out, err }) : reject(new Error((err || out || `HyperFrames salió con código ${code}`).trim().split('\n').slice(-6).join(' | '))));
+        });
+        if (!fs.existsSync(mp4Path)) throw new Error('HyperFrames terminó sin crear el MP4.');
+        return {
+          success: true,
+          filename: `${safeBase}.mp4`,
+          storedFilename: uniqueName,
+          downloadUrl: `/api/hyperframes/download/${encodeURIComponent(uniqueName)}?name=${encodeURIComponent(`${safeBase}.mp4`)}`,
+          size: fs.statSync(mp4Path).size,
+          durationMs: Date.now() - startedAt,
+          theme: resolveTheme(input.theme, input.style)
+        };
+      } finally {
+        activeRenderJobs.delete(uniqueName);
+      }
     };
 
     const readEnvKeyFromFile = (file, key) => {
@@ -260,6 +394,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         geminiReady: Boolean(getReelsGeminiKey()),
         hyperframesReady: Boolean(getHfBin()),
         ffmpegStaticReady: Boolean(getHfFfmpeg()),
+        activeRenderJobs: activeRenderJobs.size,
+        renderJobs: renderQueue?.snapshot?.() || [],
         hyperframesThemes: HYPERFRAMES_THEMES
       });
     });
@@ -340,64 +476,50 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
         const { width, height } = parseHfQuality(input.quality);
         const html = buildHyperframesHtml({ ...input, width, height, isPreview: true });
         fs.mkdirSync(hfPreviewDir, { recursive: true });
-        fs.writeFileSync(path.join(hfPreviewDir, 'index.html'), html, 'utf8');
+        const previewName = `preview-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.html`;
+        fs.writeFileSync(path.join(hfPreviewDir, previewName), html, 'utf8');
         res.json({
           success: true,
           theme: resolveTheme(input.theme, input.style),
-          previewUrl: `/hyperframes-projects/preview/index.html?t=${Date.now()}`
+          previewUrl: `/hyperframes-projects/preview/${previewName}`
         });
       } catch (err) {
         res.status(500).json({ error: err.message });
       }
     });
 
-    app.post('/api/hyperframes/render', (req, res) => {
+    app.post('/api/hyperframes/render', async (req, res) => {
       const bin = getHfBin();
       if (!bin) {
         return res.status(503).json({ error: 'HyperFrames no está instalado. Ejecuta `npm install` dentro de "fabrica de reels".' });
       }
       const input = req.body || {};
-      const startedAt = Date.now();
-      const { width, height, fps } = parseHfQuality(input.quality);
+      cleanupOldRenders();
       const safeBase = String(input.filename || `reel-${String((Number(input.reelIndex) || 0) + 1).padStart(3, '0')}`)
         .replace(/\.mp4$/i, '')
         .replace(/[^a-zA-Z0-9_-]/g, '_')
         .slice(0, 64) || 'reel-001';
       const uniqueName = `${safeBase}-${Date.now().toString(36)}.mp4`;
-      const jobDir = path.join(hfRendersDir, safeBase);
-      fs.mkdirSync(jobDir, { recursive: true });
-
-      const htmlPath = path.join(jobDir, 'index.html');
-      const mp4Path = path.join(hfRendersDir, uniqueName);
-      fs.writeFileSync(htmlPath, buildHyperframesHtml({ ...input, width, height, isPreview: false }), 'utf8');
-
-      const env = { ...process.env, HYPERFRAMES_TELEMETRY: '0' };
-      const ffmpegBin = getHfFfmpeg();
-      if (ffmpegBin) env.HYPERFRAMES_FFMPEG_PATH = ffmpegBin;
-
-      const args = ['render', '-c', htmlPath, '-o', mp4Path, '--fps', String(fps), '--quality', width >= 1080 ? 'high' : 'standard'];
-      const child = spawn(bin, args, { cwd: fabricaReelsDir, env, stdio: ['ignore', 'pipe', 'pipe'] });
-      let out = '';
-      let err = '';
-      child.stdout.on('data', d => { out += d.toString(); });
-      child.stderr.on('data', d => { err += d.toString(); });
-      child.on('error', e => res.status(500).json({ error: `Error al iniciar HyperFrames: ${e.message}` }));
-      child.on('close', code => {
-        if (code === 0 && fs.existsSync(mp4Path)) {
-          const size = fs.statSync(mp4Path).size;
-          return res.json({
-            success: true,
-            filename: `${safeBase}.mp4`,
-            storedFilename: uniqueName,
-            downloadUrl: `/api/hyperframes/download/${encodeURIComponent(uniqueName)}?name=${encodeURIComponent(`${safeBase}.mp4`)}`,
-            size,
-            durationMs: Date.now() - startedAt,
-            theme: resolveTheme(input.theme, input.style)
-          });
-        }
-        const msg = (err || out || `HyperFrames salió con código ${code}`).trim().split('\n').slice(-6).join(' | ');
-        return res.status(500).json({ error: `Error al renderizar con HyperFrames: ${msg}` });
+      const job = renderQueue.enqueue('render_hyperframes', { input, safeBase, uniqueName }, {
+        idempotencyKey: `render:${uniqueName}`,
+        maxAttempts: 1
       });
+      try {
+        const result = await renderQueue.waitFor(job.id);
+        return res.json(result);
+      } catch (error) {
+        const current = renderQueue.get(job.id);
+        if (current && ['queued', 'running', 'retrying'].includes(current.status)) {
+          return res.status(202).json({ success: false, queued: true, jobId: job.id, statusUrl: `/api/hyperframes/jobs/${encodeURIComponent(job.id)}`, error: error.message });
+        }
+        return res.status(500).json({ error: `Error al renderizar con HyperFrames: ${error.message}` });
+      }
+    });
+
+    app.get('/api/hyperframes/jobs/:id', (req, res) => {
+      const job = renderQueue?.get(req.params.id);
+      if (!job) return res.status(404).json({ success: false, error: 'Trabajo no encontrado.' });
+      res.json({ success: true, job });
     });
 
     app.get('/api/hyperframes/download/:file', (req, res) => {
@@ -413,6 +535,16 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       res.setHeader('Cache-Control', 'no-store');
       fs.createReadStream(target).pipe(res);
     });
+
+    renderQueue = new PersistentJobQueue({
+      filePath: path.join(DATA_DIR, 'render-jobs.json'),
+      concurrency: MAX_CONCURRENT_RENDERS,
+      handler: async job => {
+        if (job.type !== 'render_hyperframes') return null;
+        return runHyperframesJob(job.payload);
+      }
+    });
+    renderQueue.start();
   }
 
   // Rutas HTML limpias
@@ -467,8 +599,8 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   app.post('/api/agency/quotes', (req, res) => {
     try {
       const payload = req.body || {};
-      if (!payload.email || !payload.businessName) {
-        return res.status(400).json({ success: false, error: 'Email and businessName are required.' });
+      if (!payload.email || !payload.businessName || String(payload.password || '').length < 12) {
+        return res.status(400).json({ success: false, error: 'Email, businessName y una contraseña de al menos 12 caracteres son requeridos.' });
       }
       if (payload.acceptImmediately === false) {
         const db = readAgencyDB();
@@ -842,7 +974,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     try {
       const token = getClientTokenFromReq(req);
       const db = readAgencyDB();
-      const client = db.clients.find(c => c.token === token) || (req.query.clientId ? db.clients.find(c => c.id === req.query.clientId) : null);
+      const client = db.clients.find(c => c.token === token);
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
       const rawName = decodeURIComponent(String(req.headers['x-filename'] || req.query.filename || `video_${Date.now()}.mp4`));
@@ -2032,7 +2164,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   app.get('/api/agency/support/tickets/:id', (req, res) => {
     const token = getClientTokenFromReq(req);
     const db = readAgencyDB();
-    const isAdmin = token === 'tok_admin_local_demo' || (token && token.includes('.'));
+    const isAdmin = isAdminToken(token);
     const client = !isAdmin && token ? db.clients.find(c => c.token === token) : null;
     const ticket = (db.supportTickets || []).find(t => t.id === req.params.id);
     if (!ticket) return res.status(404).json({ success: false, error: 'Ticket no encontrado' });
@@ -2047,7 +2179,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     const text = String(req.body?.text || req.body?.message || '').trim();
     if (!text) return res.status(400).json({ success: false, error: 'Escribí un mensaje.' });
     const db = readAgencyDB();
-    const isAdmin = token === 'tok_admin_local_demo' || (token && token.includes('.'));
+    const isAdmin = isAdminToken(token);
     const client = !isAdmin && token ? db.clients.find(c => c.token === token) : null;
     if (!isAdmin && !client) return res.status(401).json({ success: false, error: 'Sesión requerida' });
     const ticket = (db.supportTickets || []).find(t => t.id === req.params.id);
@@ -2231,11 +2363,27 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   });
 
   app.post('/api/agency/admin/login', (req, res) => {
-    const expected = process.env.ADMIN_PASSWORD || 'karen2026';
-    if (String(req.body?.password || '') !== expected) {
+    const ip = req.ip || req.socket.remoteAddress || 'unknown';
+    const now = Date.now();
+    const attempt = adminLoginAttempts.get(ip);
+    if (attempt && attempt.resetAt > now && attempt.count >= 8) {
+      return res.status(429).json({ success: false, error: 'Demasiados intentos. Esperá unos minutos.' });
+    }
+    const expected = String(process.env.ADMIN_PASSWORD || '');
+    if (!expected) {
+      return res.status(503).json({ success: false, error: 'ADMIN_PASSWORD no está configurada.' });
+    }
+    const supplied = Buffer.from(String(req.body?.password || ''));
+    const expectedBuffer = Buffer.from(expected);
+    const valid = supplied.length === expectedBuffer.length && crypto.timingSafeEqual(supplied, expectedBuffer);
+    if (!valid) {
+      const next = attempt && attempt.resetAt > now ? attempt : { count: 0, resetAt: now + 10 * 60 * 1000 };
+      next.count += 1;
+      adminLoginAttempts.set(ip, next);
       return res.status(401).json({ success: false, error: 'Contraseña incorrecta.' });
     }
-    res.json({ success: true, token: 'tok_admin_local_demo' });
+    adminLoginAttempts.delete(ip);
+    res.json({ success: true, token: issueAdminToken(), expiresIn: ADMIN_SESSION_TTL_MS / 1000 });
   });
 
   app.get('/api/agency/music', (req, res) => {
@@ -2551,10 +2699,14 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       try {
         const hum = await humanizeText(rawCaption);
         if (hum?.humanized) finalCaption = hum.humanized;
-      } catch {}
+      } catch (error) {
+        console.warn('[AGENCY-AI] Humanización no disponible:', error.message);
+      }
       try {
         hookScore = await scoreHook(bestHook);
-      } catch {}
+      } catch (error) {
+        console.warn('[AGENCY-AI] Score de hook no disponible:', error.message);
+      }
       try {
         captionLint = await lintCaption(finalCaption);
       } catch {}
@@ -2583,6 +2735,116 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     }
   });
 
+  function registerAdminClientUpload({
+    db,
+    client,
+    finalUrl,
+    filename,
+    isVideo,
+    notes = '',
+    processingMode = 'edit',
+    targetFormat = '',
+    groupId = null,
+    groupName = null,
+    sizeBytes = null,
+    provider = null
+  }) {
+    const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : (isVideo ? 'reel' : 'feed');
+    const uploadItem = {
+      id: `up_${Date.now().toString(36)}`,
+      filename: filename || (isVideo ? 'video_estudio.mp4' : 'material_estudio.jpg'),
+      url: finalUrl,
+      ...(provider ? { provider } : {}),
+      ...(Number.isFinite(sizeBytes) ? { sizeBytes } : {}),
+      type: isVideo ? 'video' : 'image',
+      targetFormat: validFormat,
+      groupId: groupId || null,
+      groupName: groupName || null,
+      processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
+      notes: String(notes || '').slice(0, 500),
+      status: 'pending',
+      uploadedAt: new Date().toISOString()
+    };
+    client.uploads = client.uploads || [];
+    client.uploads.unshift(uploadItem);
+
+    let autoDraftPost = null;
+    const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+    if (autoReelTriggered) {
+      autoDraftPost = {
+        id: `post_${Date.now().toString(36)}`,
+        type: 'reel',
+        title: (notes || filename || 'Reel Automático').slice(0, 80),
+        caption: String(notes || '').trim(),
+        cta: '',
+        mediaUrl: finalUrl,
+        mediaUrls: [finalUrl],
+        sourceUploadId: uploadItem.id,
+        scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
+        autoPublish: true,
+        status: 'pending_approval',
+        createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
+        likes: 0,
+        comments: 0
+      };
+      client.posts = Array.isArray(client.posts) ? client.posts : [];
+      client.posts.unshift(autoDraftPost);
+    }
+
+    saveAgencyDB(db);
+    if (autoReelTriggered && autoDraftPost) {
+      setImmediate(() => {
+        triggerAutoReelFromUploadedVideo({
+          clientId: client.id,
+          uploadId: uploadItem.id,
+          postId: autoDraftPost.id
+        }).catch(() => {});
+      });
+    }
+    return { upload: uploadItem, autoDraftPost, autoReelTriggered };
+  }
+
+  app.post('/api/agency/admin/clients/:id/upload-raw', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) {
+        return res.status(400).json({ success: false, error: 'Archivo vacío.' });
+      }
+
+      const rawName = decodeURIComponent(String(req.headers['x-filename'] || req.query.filename || `video_${Date.now()}.mp4`));
+      const notes = decodeURIComponent(String(req.headers['x-notes'] || '')).slice(0, 500);
+      const targetFormat = String(req.headers['x-target-format'] || '');
+      const processingMode = req.headers['x-processing-mode'] === 'as_is' ? 'as_is' : 'edit';
+      const groupId = req.headers['x-group-id'] ? String(req.headers['x-group-id']).slice(0, 64) : null;
+      const groupName = req.headers['x-group-name'] ? decodeURIComponent(String(req.headers['x-group-name'])).slice(0, 80) : null;
+      const isVideo = /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(rawName) || String(req.headers['x-media-type'] || '').includes('video');
+
+      const saved = saveRawClientUploadFile(client.id, rawName, buffer);
+      const result = registerAdminClientUpload({
+        db,
+        client,
+        finalUrl: saved.url,
+        filename: saved.filename,
+        isVideo,
+        notes,
+        processingMode,
+        targetFormat,
+        groupId,
+        groupName,
+        sizeBytes: saved.sizeBytes,
+        provider: 'local-lossless'
+      });
+      res.json({ success: true, ...result });
+    } catch (err) {
+      console.error('[AGENCY] Error en admin upload-raw:', err);
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
   app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
     try {
       const db = readAgencyDB();
@@ -2603,57 +2865,19 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       }
       if (!finalUrl) return res.status(400).json({ success: false, error: 'Archivo requerido.' });
 
-      const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : (isVideo ? 'reel' : 'feed');
-      const uploadItem = {
-        id: `up_${Date.now().toString(36)}`,
-        filename: filename || (isVideo ? 'video_estudio.mp4' : 'material_estudio.jpg'),
-        url: finalUrl,
-        type: isVideo ? 'video' : 'image',
-        targetFormat: validFormat,
-        groupId: groupId || null,
-        groupName: groupName || null,
-        processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
-        notes: String(notes || '').slice(0, 500),
-        status: 'pending',
-        uploadedAt: new Date().toISOString()
-      };
-      client.uploads = client.uploads || [];
-      client.uploads.unshift(uploadItem);
-
-      let autoDraftPost = null;
-      const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
-      if (autoReelTriggered) {
-        autoDraftPost = {
-          id: `post_${Date.now().toString(36)}`,
-          type: 'reel',
-          title: (notes || filename || 'Reel Automático').slice(0, 80),
-          caption: String(notes || '').trim(),
-          cta: '',
-          mediaUrl: finalUrl,
-          mediaUrls: [finalUrl],
-          sourceUploadId: uploadItem.id,
-          scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
-          autoPublish: true,
-          status: 'pending_approval',
-          createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
-          likes: 0,
-          comments: 0
-        };
-        client.posts = Array.isArray(client.posts) ? client.posts : [];
-        client.posts.unshift(autoDraftPost);
-      }
-
-      saveAgencyDB(db);
-      if (autoReelTriggered && autoDraftPost) {
-        setImmediate(() => {
-          triggerAutoReelFromUploadedVideo({
-            clientId: client.id,
-            uploadId: uploadItem.id,
-            postId: autoDraftPost.id
-          }).catch(() => {});
-        });
-      }
-      res.json({ success: true, upload: uploadItem, autoDraftPost, autoReelTriggered });
+      const result = registerAdminClientUpload({
+        db,
+        client,
+        finalUrl,
+        filename,
+        isVideo,
+        notes,
+        processingMode,
+        targetFormat,
+        groupId,
+        groupName
+      });
+      res.json({ success: true, ...result });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -2707,6 +2931,11 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     if (!fs.existsSync(absScript)) return null;
     const postType = ['feed', 'story', 'reel'].includes(post.type) ? post.type : 'feed';
     const key = `${client.id}:ig_publish_${postType}`;
+    const existing = activeProcesses.get(key);
+    if (existing?.status === 'running') return null;
+    post.publishState = 'running';
+    post.publishAttemptCount = (Number(post.publishAttemptCount) || 0) + 1;
+    post.lastPublishAttemptAt = new Date().toISOString();
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const now = new Date().toISOString();
@@ -2753,14 +2982,75 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
           const targetPost = targetClient?.posts?.find(p => p.id === post.id);
           if (targetPost) {
             targetPost.status = 'published';
+            targetPost.publishState = 'published';
+            targetPost.lastPublishError = '';
             targetPost.publishedAt = targetPost.publishedAt || new Date().toISOString();
             if (capturedUrl) targetPost.igPostUrl = capturedUrl;
             saveAgencyDB(freshDb);
           }
         } catch {}
+      } else {
+        try {
+          const freshDb = readAgencyDB();
+          const targetClient = freshDb.clients.find(c => c.id === client.id);
+          const targetPost = targetClient?.posts?.find(p => p.id === post.id);
+          if (targetPost) {
+            targetPost.publishState = 'error';
+            targetPost.lastPublishError = `El bot terminó con código ${code}`;
+            targetPost.nextPublishRetryAt = new Date(Date.now() + 5 * 60_000).toISOString();
+            saveAgencyDB(freshDb);
+            if ((Number(targetPost.publishAttemptCount) || 0) < 3) {
+              publisherQueue?.enqueue('publish_post', {
+                clientId: client.id,
+                postId: post.id
+              }, {
+                idempotencyKey: `publish:${client.id}:${post.id}:${targetPost.publishAttemptCount}`,
+                maxAttempts: 1,
+                runAfter: targetPost.nextPublishRetryAt
+              });
+            }
+          }
+        } catch (error) {
+          console.warn('[AGENCY-PUBLISHER] No se pudo guardar el error:', error.message);
+        }
       }
     });
     return { pid: child.pid, botType: `ig_publish_${postType}` };
+  }
+
+  function launchDmMonitorForClient(client, message = '') {
+    const dmScript = path.join(__dirname, 'dm-monitor.mjs');
+    if (!fs.existsSync(dmScript)) return null;
+    const key = `${client.id}:dm_monitor`;
+    if (activeProcesses.get(key)?.status === 'running') return null;
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+    const roundId = `auto_${Date.now().toString(36)}`;
+    const child = spawn('node', [
+      dmScript,
+      `--account=${client.igHandle}`,
+      `--client-id=${client.id}`,
+      `--profile-dir=${cfg.profileDir}`,
+      `--session-file=${cfg.sessionFile}`,
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      `--round=${roundId}`,
+      '--once'
+    ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+    const procInfo = {
+      pid: child.pid,
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      logs: [`🔄 Ronda DM ${roundId} para @${client.igHandle}${message ? ` · ${message}` : ''}`]
+    };
+    activeProcesses.set(key, procInfo);
+    child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      procInfo.status = code === 0 ? 'completed' : 'error';
+      appendLog(key, `Ronda DM finalizada con código ${code}`);
+    });
+    return { pid: child.pid, roundId };
   }
 
   app.post('/api/agency/admin/clients/:id/posts', (req, res) => {
@@ -3062,6 +3352,9 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
 
     const now = new Date().toISOString();
     const spawned = spawnPublisherBotForPost(client, post);
+    if (!spawned) {
+      return res.status(409).json({ success: false, error: 'Ya hay un bot publicando este tipo de contenido o el publicador no está disponible.' });
+    }
 
     if (post.status !== 'published') {
       post.status = 'published';
@@ -3585,8 +3878,8 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   app.post('/api/agency/admin/clients', (req, res) => {
     try {
       const payload = req.body || {};
-      if (!payload.businessName || !payload.email) {
-        return res.status(400).json({ success: false, error: 'businessName y email son requeridos.' });
+      if (!payload.businessName || !payload.email || String(payload.password || '').length < 12) {
+        return res.status(400).json({ success: false, error: 'businessName, email y una contraseña de al menos 12 caracteres son requeridos.' });
       }
       const created = createClientFromQuote({ ...payload, acceptImmediately: true });
       res.json({ success: true, ...created });
@@ -4932,6 +5225,34 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
     }
   });
 
+  publisherQueue = new PersistentJobQueue({
+    filePath: path.join(DATA_DIR, 'automation-jobs.json'),
+    concurrency: 1,
+    handler: async job => {
+      if (!['publish_post', 'dm_round', 'drive_sync'].includes(job.type)) return;
+      if (job.type === 'dm_round') {
+        const db = readAgencyDB();
+        const client = (db.clients || []).find(item => item.id === job.payload?.clientId);
+        if (!client || !launchDmMonitorForClient(client, 'cola persistente')) throw new Error('No se pudo iniciar la ronda DM.');
+        return;
+      }
+      if (job.type === 'drive_sync') {
+        const db = readAgencyDB();
+        const client = (db.clients || []).find(item => item.id === job.payload?.clientId);
+        if (!client) return;
+        await runDriveSyncForClient(db, client);
+        return;
+      }
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(item => item.id === job.payload?.clientId);
+      const post = client?.posts?.find(item => item.id === job.payload?.postId);
+      if (!client || !post || post.publishState === 'published') return;
+      if (!spawnPublisherBotForPost(client, post)) throw new Error('Ya existe un publicador activo o el script no está disponible.');
+      saveAgencyDB(db);
+    }
+  });
+  publisherQueue.start();
+
   if (process.env.NODE_ENV !== 'test' && !globalThis.__agencySchedulersStarted) {
     globalThis.__agencySchedulersStarted = true;
 
@@ -4946,7 +5267,8 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         for (const client of db.clients || []) {
           if (!client.igConnected || activeBrowsers.has(client.id) || !computeClientBotConfig(client).autoPublisher) continue;
           for (const post of client.posts || []) {
-            if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && !post.autoLaunchedAt) {
+            const retryDue = post.publishState === 'error' && post.nextPublishRetryAt && new Date(post.nextPublishRetryAt).getTime() <= nowMs && (Number(post.publishAttemptCount) || 0) < 3;
+            if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && (!post.autoLaunchedAt || retryDue)) {
               const dueMs = new Date(post.scheduledAt).getTime();
               if (Number.isFinite(dueMs) && dueMs <= nowMs) {
                 post.autoLaunchedAt = new Date().toISOString();
@@ -4963,15 +5285,15 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
           }
         }
         if (changed) saveAgencyDB(db);
-      } catch {}
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en auto-publicador:', error.message);
+      }
     }, 60_000).unref();
 
     // 2. Ronda automática de DMs cada 15 minutos escalonada entre clientes para no saturar la PC
     setInterval(() => {
       try {
         const db = readAgencyDB();
-        const dmScript = path.join(__dirname, 'dm-monitor.mjs');
-        if (!fs.existsSync(dmScript)) return;
         const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
         let slot = 0;
         for (const client of db.clients || []) {
@@ -4981,31 +5303,15 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
           if (cur?.status === 'running') continue;
           const delayMs = slot * staggerMin * 60_000;
           slot++;
-          const launchClientDm = () => {
-            const cfg = resolveClientBrowserConfig(client);
-            if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
-            const roundId = `auto_${Date.now().toString(36)}`;
-            const child = spawn('node', [
-              dmScript,
-              `--account=${client.igHandle}`,
-              `--client-id=${client.id}`,
-              `--profile-dir=${cfg.profileDir}`,
-              `--session-file=${cfg.sessionFile}`,
-              ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
-              ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
-              `--round=${roundId}`,
-              '--once'
-            ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
-            const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`⏱️ Ronda DM automática (${roundId}) escalonada (${staggerMin}m) para @${client.igHandle}...`] };
-            activeProcesses.set(key, procInfo);
-            child.stdout.on('data', d => appendLog(key, d.toString().trim()));
-            child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
-            child.on('close', code => { procInfo.status = code === 0 ? 'completed' : 'error'; });
-          };
-          if (delayMs === 0) launchClientDm();
-          else setTimeout(launchClientDm, delayMs).unref();
+          publisherQueue?.enqueue('dm_round', { clientId: client.id }, {
+            idempotencyKey: `dm-round:${client.id}:${new Date().toISOString().slice(0, 13)}`,
+            maxAttempts: 3,
+            runAfter: new Date(Date.now() + delayMs).toISOString()
+          });
         }
-      } catch {}
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en ronda DM:', error.message);
+      }
     }, 15 * 60_000).unref();
 
     // 3. Agente de sincronización continua de Google Drive (cada 10 minutos revisa carpetas vinculadas)
@@ -5014,10 +5320,15 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         const db = readAgencyDB();
         for (const client of db.clients || []) {
           if (Array.isArray(client.driveSyncFolders) && client.driveSyncFolders.length > 0) {
-            await runDriveSyncForClient(db, client);
+            publisherQueue?.enqueue('drive_sync', { clientId: client.id }, {
+              idempotencyKey: `drive-sync:${client.id}:${new Date().toISOString().slice(0, 10)}:${Math.floor(Date.now() / 600_000)}`,
+              maxAttempts: 3
+            });
           }
         }
-      } catch {}
+      } catch (error) {
+        console.warn('[AGENCY-SCHEDULER] Error en sincronización Drive:', error.message);
+      }
     };
     setTimeout(runAllDriveSyncPass, 45_000).unref();
     setInterval(runAllDriveSyncPass, 10 * 60_000).unref();

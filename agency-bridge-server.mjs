@@ -11,9 +11,19 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.AGENCY_PORT || 5680;
 
-app.use(cors());
+const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
+  .split(',').map(origin => origin.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by agency CORS policy'));
+  }
+}));
 app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   next();
 });
 app.use(express.json({ limit: '150mb' }));
@@ -23,6 +33,16 @@ app.use(express.urlencoded({ extended: true, limit: '150mb' }));
 app.use('/media', express.static(path.join(__dirname, 'media')));
 
 mountAgencyRoutes(app, null);
+
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, error: 'API route not found' });
+});
+
+app.use((err, req, res, next) => {
+  console.error('[AGENCY-HTTP]', err);
+  if (res.headersSent) return next(err);
+  res.status(err.status || 500).json({ success: false, error: 'Internal server error' });
+});
 
 app.get('/', (req, res) => {
   res.redirect('/agency');

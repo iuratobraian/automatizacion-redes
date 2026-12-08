@@ -683,6 +683,20 @@ canvas {
   filter: brightness(1.06);
 }
 
+.drive-btn {
+  white-space: nowrap;
+}
+
+.drive-status {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border: 1px solid rgba(115, 204, 255, .22);
+  border-radius: 10px;
+  color: #cceeff;
+  background: rgba(30, 116, 170, .12);
+  font-size: 12px;
+}
+
 .upload-cta-btn input {
   display: none;
 }

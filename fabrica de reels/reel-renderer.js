@@ -187,6 +187,8 @@
 
   function drawSingleMediaCover(ctx, src, rx, ry, rw, rh, zoom = 1, panX = 0, panY = 0, rot = 0) {
     if (!isMediaReady(src)) return;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     const { w: vw, h: vh } = mediaDimensions(src);
     const s = Math.max(rw / vw, rh / vh) * zoom;
     const dw = vw * s;
@@ -2203,6 +2205,8 @@
     const targetW = ctx.canvas.width || renderOpts.pixelWidth || 1080;
     const targetH = ctx.canvas.height || renderOpts.pixelHeight || 1920;
     ctx.setTransform(targetW / W, 0, 0, targetH / H, 0, 0);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.filter = 'none';
     ctx.shadowBlur = 0;
     ctx.globalAlpha = 1;
@@ -2338,7 +2342,21 @@
     }
 
     const duration = Math.max(3, Number(o.duration) || 8);
-    const revealStart = Math.max(0.85, duration * 0.34);
+    const defaultRevealStart = Math.max(0.85, duration * 0.34);
+    const hookStart = Number.isFinite(Number(o.hookStart)) && o.hookStart !== '' && o.hookStart !== null && o.hookStart !== undefined
+      ? clamp(Number(o.hookStart), 0, Math.max(0.1, duration - 0.5))
+      : 0.08;
+    const revealStart = Number.isFinite(Number(o.revealStart)) && o.revealStart !== '' && o.revealStart !== null && o.revealStart !== undefined
+      ? clamp(Number(o.revealStart), 0.1, Math.max(0.2, duration - 0.4))
+      : defaultRevealStart;
+    const hookBlockDur = Number(o.hookDuration) > 0.2
+      ? clamp(Number(o.hookDuration), 0.3, duration)
+      : Math.max(0.6, revealStart - hookStart - 0.12);
+    const revealBlockDur = Number(o.revealDuration) > 0.2
+      ? clamp(Number(o.revealDuration), 0.3, duration)
+      : Math.max(0.6, duration - revealStart - 0.3);
+    const hookExplicitEnd = Number(o.hookDuration) > 0.2 ? hookStart + Number(o.hookDuration) : null;
+    const revealExplicitEnd = Number(o.revealDuration) > 0.2 ? revealStart + Number(o.revealDuration) : null;
     const effect = o.transition || 'fade-up';
     const textEffect = o.textEffect || 'clean';
 
@@ -2583,28 +2601,65 @@
     const rSizeAdj = rSize * revealOv.scale;
     const rLineHAdj = rLineH * revealOv.scale;
 
+    const hookVisAlpha = hookExplicitEnd !== null
+      ? (t > hookExplicitEnd + 0.15 ? 0 : t > hookExplicitEnd - 0.15 ? clamp((hookExplicitEnd + 0.15 - t) / 0.3, 0, 1) : 1)
+      : 1;
+    const revealVisAlpha = revealExplicitEnd !== null
+      ? (t > revealExplicitEnd + 0.15 ? 0 : t > revealExplicitEnd - 0.15 ? clamp((revealExplicitEnd + 0.15 - t) / 0.3, 0, 1) : 1)
+      : 1;
+
     if (isTwoAct) {
       const actBlend = easeOutCubic(clamp((t - (revealStart - 0.35)) / 0.45, 0, 1));
       const hookScale = lerp(1.05, 0.78, actBlend);
       const hookYShift = lerp(blockH * 0.12, 0, actBlend);
-      ctx.save();
-      ctx.globalAlpha = lerp(1, 0.82, actBlend);
-      renderTextBlock(gLines, 0.08, revealStart - 0.2, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
-      ctx.restore();
-      renderTextBlock(rLines, revealStart, duration - revealStart - 0.35, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      if (hookVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = lerp(1, 0.82, actBlend) * hookVisAlpha;
+        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
+        ctx.restore();
+      }
+      if (revealVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = revealVisAlpha;
+        renderTextBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        ctx.restore();
+      }
       hitBoxes.hook = measureBlockHitBox(gLines, topY + hookYShift, gSizeAdj * hookScale, lineHAdj * hookScale, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj * 1.04, rLineHAdj * 1.04, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else if (isScriptOverlap) {
       // Pareja Script + Serif solapada elegante (estilo Beauty / Canva)
       const overlapY = topY + hookBlockH - Math.min(26, gSize * 0.45);
       const revBoost = ['allura', 'great-vibes', 'alex-brush', 'sacramento', 'parisienne', 'pinyon-script', 'tangerine', 'mr-de-haviland', 'dancing-script'].includes(revealFont) ? 1.48 : 1.08;
-      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx);
-      renderTextBlock(rLines, Math.max(0.45, revealStart * 0.55), duration - revealStart * 0.55 - 0.3, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      if (hookVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = hookVisAlpha;
+        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx);
+        ctx.restore();
+      }
+      if (revealVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = revealVisAlpha;
+        const revStartOverlap = Number.isFinite(Number(o.revealStart)) && o.revealStart !== '' && o.revealStart !== null && o.revealStart !== undefined
+          ? revealStart
+          : Math.max(0.45, revealStart * 0.55);
+        renderTextBlock(rLines, revStartOverlap, revealBlockDur, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        ctx.restore();
+      }
       hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj * 1.08, lineHAdj * 1.04, 400, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       hitBoxes.reveal = measureBlockHitBox(rLines, overlapY, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), 400, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else {
-      renderTextBlock(gLines, 0.08, revealStart - 0.15, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
-      renderTextBlock(rLines, revealStart, duration - revealStart - 0.3, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+      if (hookVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = hookVisAlpha;
+        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
+        ctx.restore();
+      }
+      if (revealVisAlpha > 0.01) {
+        ctx.save();
+        ctx.globalAlpha = revealVisAlpha;
+        renderTextBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        ctx.restore();
+      }
       hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj, lineHAdj, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj, rLineHAdj, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     }

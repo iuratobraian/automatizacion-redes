@@ -193,6 +193,9 @@
                 ↑ Subir medios
                 <input id="mediaFiles" type="file" accept="video/*,image/*" multiple>
               </label>
+              <button id="driveConnectBtn" type="button" class="secondary-btn drive-btn" title="Conectar Google Drive e importar videos">☁️ Importar Drive</button>
+              <button id="driveUploadBtn" type="button" class="secondary-btn drive-btn" title="Subir videos desde tu PC a Google Drive">☁️ Subir a Drive</button>
+              <input id="driveUploadFiles" type="file" accept="video/*" multiple hidden>
               <!-- Inputs ocultos preservados por compatibilidad -->
               <input id="videoFiles" type="file" accept="video/*" multiple hidden>
               <input id="imageFiles" type="file" accept="image/*" multiple hidden>
@@ -213,6 +216,7 @@
           <div id="imageRequirementBanner" class="req-banner" hidden></div>
           <div id="quickVideoChips" class="video-chips-row" hidden></div>
           <div id="quickImageChips" class="video-chips-row" hidden></div>
+          <div id="driveStatus" class="drive-status" role="status" aria-live="polite" hidden></div>
         </div>
 
         <!-- NAVEGACIÓN DE ESPACIO DE TRABAJO EN 4 ETAPAS FLUIDAS (CERO SCROLL INFINITO) -->
@@ -735,6 +739,8 @@
   <video id="bgVideoPrev" muted playsinline preload="auto" style="display:none"></video>
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
 
+  <script src="https://apis.google.com/js/api.js"></script>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script src="./ideas-library.js"></script>
   <script src="./render-presets.js"></script>
   <script src="./sfx-engine.js"></script>

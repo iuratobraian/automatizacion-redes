@@ -20,7 +20,6 @@
   --radius: 12px;
   font-family: "Plus Jakarta Sans", "Outfit", system-ui, -apple-system, sans-serif;
 }
-
 * {
   box-sizing: border-box;
   min-width: 0;
@@ -2837,4 +2836,3 @@ dialog.modal code {
     width: 100%;
   }
 }
-

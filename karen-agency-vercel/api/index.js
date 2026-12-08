@@ -11,7 +11,21 @@ import {
 } from './composio-instagram.mjs';
 
 const app = express();
-app.use(cors());
+const adminLoginAttempts = new Map();
+const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || '')
+  .split(',').map(origin => origin.trim()).filter(Boolean);
+app.use(cors({
+  origin(origin, callback) {
+    if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+    return callback(new Error('Origin not allowed by agency CORS policy'));
+  }
+}));
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+  next();
+});
 app.use(express.json({ limit: '25mb' }));
 
 const DB_FILE = '/tmp/karen-agency-db.json';
@@ -33,7 +47,8 @@ app.use('/api/agency', (req, res, next) => {
     '/api/agency/admin/login'
   ]);
   const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !readOnlyPosts.has(pathOnly);
-  if (isMutation && process.env.REQUIRE_PERSISTENT_KV === 'true' && !hasPersistentStorage()) {
+  const requirePersistentKv = process.env.REQUIRE_PERSISTENT_KV !== 'false' && process.env.NODE_ENV === 'production';
+  if (isMutation && requirePersistentKv && !hasPersistentStorage()) {
     return res.status(503).json({
       success: false,
       error: 'El gestor todavía no tiene almacenamiento persistente configurado.'
@@ -302,7 +317,22 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
 }
 
 function hashPassword(password) {
-  return crypto.createHash('sha256').update(String(password || 'karen2026')).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const raw = String(stored || '');
+  if (raw.startsWith('scrypt$')) {
+    const [, salt, expectedHex] = raw.split('$');
+    if (!salt || !expectedHex) return false;
+    const actual = crypto.scryptSync(String(password || ''), salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  }
+  const legacy = crypto.createHash('sha256').update(String(password || '')).digest('hex');
+  return raw === legacy;
 }
 
 function generateId(prefix = 'id') {
@@ -560,17 +590,27 @@ function normalizeDbClients(db) {
 async function readDB() {
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  const production = process.env.NODE_ENV === 'production';
+  if (production && (!kvUrl || !kvToken)) {
+    throw new Error('Persistencia no disponible: configura KV_REST_API_URL y KV_REST_API_TOKEN.');
+  }
   if (kvUrl && kvToken) {
-    try {
-      const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
-        headers: { Authorization: `Bearer ${kvToken}` }
-      });
-      const data = await resp.json();
-      if (data && data.result) {
-        const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
-        return normalizeDbClients(parsed);
-      }
-    } catch {}
+    const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
+      headers: { Authorization: `Bearer ${kvToken}` },
+      signal: AbortSignal.timeout(8_000)
+    });
+    if (!resp.ok) throw new Error(`Error leyendo KV (${resp.status}).`);
+    const data = await resp.json();
+    if (data?.error) throw new Error(`Error leyendo KV: ${data.error}`);
+    if (data && data.result) {
+      const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
+      return normalizeDbClients(parsed);
+    }
+    if (production) {
+      const seed = normalizeDbClients(createInitialSeed());
+      await saveDB(seed);
+      return seed;
+    }
   }
 
   if (memoryDB) return normalizeDbClients(memoryDB);
@@ -591,14 +631,19 @@ async function saveDB(db) {
 
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (process.env.NODE_ENV === 'production' && (!kvUrl || !kvToken)) {
+    throw new Error('Persistencia no disponible: no se guardó el cambio.');
+  }
   if (kvUrl && kvToken) {
-    try {
-      await fetch(`${kvUrl}/set/karen_agency_db`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify(db)
-      });
-    } catch {}
+    const resp = await fetch(`${kvUrl}/set/karen_agency_db`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${kvToken}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(db),
+      signal: AbortSignal.timeout(8_000)
+    });
+    if (!resp.ok) throw new Error(`Error guardando en KV (${resp.status}); el cambio no se confirmó.`);
+    const result = await resp.json().catch(() => ({}));
+    if (result?.error) throw new Error(`Error guardando en KV: ${result.error}`);
   }
 }
 
@@ -614,11 +659,11 @@ const sanitizeClientForPublic = sanitizeClient;
 function getClientTokenFromReq(req) {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return req.headers['x-client-token'] || req.query.token || '';
+  return req.headers['x-client-token'] || '';
 }
 
-const ADMIN_PASS = () => process.env.ADMIN_PASSWORD || 'karen2026';
-const ADMIN_SECRET = () => process.env.ADMIN_SESSION_SECRET || 'karen_studio_secret_2026';
+const ADMIN_PASS = () => String(process.env.ADMIN_PASSWORD || '');
+const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
 const GOOGLE_CLIENT_ID = (db = null) => {
   const settingsId = db?.settings?.googleClientId;
   return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com').trim();
@@ -659,6 +704,7 @@ async function verifyGoogleIdToken(idToken, db = null) {
 }
 
 function createAdminToken() {
+  if (!ADMIN_SECRET()) throw new Error('ADMIN_SESSION_SECRET no está configurado.');
   const expiresAt = Date.now() + 30 * 24 * 60 * 60 * 1000;
   const payload = Buffer.from(JSON.stringify({ exp: expiresAt })).toString('base64url');
   const signature = crypto.createHmac('sha256', ADMIN_SECRET()).update(payload).digest('base64url');
@@ -666,7 +712,7 @@ function createAdminToken() {
 }
 
 function isValidAdminToken(token) {
-  if (token === 'tok_admin_local_demo') return true;
+  if (!ADMIN_SECRET()) return false;
   const [payload, signature, extra] = String(token || '').split('.');
   if (!payload || !signature || extra) return false;
   const expected = crypto.createHmac('sha256', ADMIN_SECRET()).update(payload).digest();
@@ -708,8 +754,8 @@ app.post('/api/agency/quotes/calculate', async (req, res) => {
 
 app.post('/api/agency/quotes', async (req, res) => {
   const payload = req.body || {};
-  if (!payload.email || !payload.businessName) {
-    return res.status(400).json({ success: false, error: 'Email and businessName are required.' });
+  if (!payload.email || !payload.businessName || String(payload.password || '').length < 12) {
+    return res.status(400).json({ success: false, error: 'Email, businessName y una contraseña de al menos 12 caracteres son requeridos.' });
   }
   const db = await readDB();
   const pricing = calculateQuotePrice(payload.plan || {}, getEffectivePricingConfig(db));
@@ -751,7 +797,7 @@ app.post('/api/agency/quotes', async (req, res) => {
     name: String(payload.name || 'Cliente').trim(),
     businessName: String(payload.businessName).trim(),
     email: String(payload.email).trim().toLowerCase(),
-    passwordHash: hashPassword(payload.password || 'karen2026'),
+    passwordHash: hashPassword(payload.password),
     token,
     country: payload.country || 'AR',
     language: payload.language || 'es',
@@ -820,10 +866,13 @@ app.post('/api/agency/auth/login', async (req, res) => {
   const { email, password } = req.body || {};
   const db = await readDB();
   const cleanEmail = String(email || '').trim().toLowerCase();
-  const hash = hashPassword(password);
-  const client = db.clients.find(c => c.email === cleanEmail && c.passwordHash === hash);
-  if (!client) {
+  const client = db.clients.find(c => c.email === cleanEmail);
+  if (!client || !verifyPassword(password, client.passwordHash)) {
     return res.status(401).json({ success: false, error: 'Credenciales inválidas / Credenciais inválidas' });
+  }
+  if (!String(client.passwordHash || '').startsWith('scrypt$')) {
+    client.passwordHash = hashPassword(password);
+    await saveDB(db);
   }
   if (!client.token) {
     client.token = `tok_${crypto.randomBytes(16).toString('hex')}`;
@@ -1431,14 +1480,26 @@ app.post('/api/agency/support/tickets/:id/messages', async (req, res) => {
 });
 
 app.post('/api/agency/admin/login', (req, res) => {
+  if (!ADMIN_PASS() || !ADMIN_SECRET()) {
+    return res.status(503).json({ success: false, error: 'ADMIN_PASSWORD y ADMIN_SESSION_SECRET son obligatorios.' });
+  }
+  const ip = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket.remoteAddress || 'unknown';
+  const now = Date.now();
+  const attempt = adminLoginAttempts.get(ip);
+  if (attempt && attempt.resetAt > now && attempt.count >= 8) {
+    return res.status(429).json({ success: false, error: 'Demasiados intentos. Esperá unos minutos.' });
+  }
   const rawSupplied = String(req.body?.password || '').trim();
   const supplied = Buffer.from(rawSupplied);
   const expected = Buffer.from(ADMIN_PASS());
   const matchEnv = supplied.length === expected.length && crypto.timingSafeEqual(supplied, expected);
-  const matchFallback = rawSupplied === 'karen2026';
-  if (!matchEnv && !matchFallback) {
+  if (!matchEnv) {
+    const next = attempt && attempt.resetAt > now ? attempt : { count: 0, resetAt: now + 10 * 60 * 1000 };
+    next.count += 1;
+    adminLoginAttempts.set(ip, next);
     return res.status(401).json({ success: false, error: 'Contraseña incorrecta.' });
   }
+  adminLoginAttempts.delete(ip);
   res.json({ success: true, token: createAdminToken(), expiresIn: 30 * 24 * 60 * 60 });
 });
 
@@ -2987,19 +3048,19 @@ app.get('/api/agency/payment-gateway', (req, res) => {
     success: true,
     gateway: {
       transfer: {
-        enabled: true,
-        bankName: process.env.AGENCY_BANK_NAME || 'Banco Galicia / Brubank ARS',
-        holder: process.env.AGENCY_BANK_HOLDER || 'Karen Studio & TradeShare SAS',
-        cbu: process.env.AGENCY_BANK_CBU || '0070000030004012345678',
-        alias: process.env.AGENCY_BANK_ALIAS || 'KAREN.STUDIO.AGENCIA',
-        cuit: process.env.AGENCY_BANK_CUIT || '30-71849201-9'
+        enabled: Boolean(process.env.AGENCY_BANK_CBU || process.env.AGENCY_BANK_ALIAS),
+        bankName: process.env.AGENCY_BANK_NAME || '',
+        holder: process.env.AGENCY_BANK_HOLDER || '',
+        cbu: process.env.AGENCY_BANK_CBU || '',
+        alias: process.env.AGENCY_BANK_ALIAS || '',
+        cuit: process.env.AGENCY_BANK_CUIT || ''
       },
       usdt: {
-        enabled: true,
+        enabled: Boolean(process.env.AGENCY_USDT_ERC20 || process.env.AGENCY_USDT_TRC20 || process.env.AGENCY_USDT_BEP20),
         networks: [
-          { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' },
-          { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9' },
-          { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' }
+          { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '' },
+          { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || '' },
+          { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '' }
         ]
       }
     }

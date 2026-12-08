@@ -1,0 +1,18 @@
+# Puente local / agencia
+ADMIN_PASSWORD=replace-with-a-long-unique-password
+ADMIN_SESSION_SECRET=replace-with-a-different-long-random-secret
+AGENCY_ALLOWED_ORIGINS=https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680
+MAX_CONCURRENT_RENDERS=2
+AGENCY_BANK_NAME=
+AGENCY_BANK_HOLDER=
+AGENCY_BANK_CBU=
+AGENCY_BANK_ALIAS=
+AGENCY_BANK_CUIT=
+AGENCY_USDT_ERC20=
+AGENCY_USDT_TRC20=
+AGENCY_USDT_BEP20=
+
+# Vercel: activar almacenamiento persistente (Upstash/Vercel KV)
+REQUIRE_PERSISTENT_KV=true
+KV_REST_API_URL=
+KV_REST_API_TOKEN=

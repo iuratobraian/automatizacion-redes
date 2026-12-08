@@ -23,19 +23,19 @@ export const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 
 // Pasarela de pagos integrada (heredada de TradeShare: Transferencia Bancaria + USDT Cripto)
 export const PAYMENT_GATEWAY_CONFIG = {
   transfer: {
-    enabled: true,
-    bankName: process.env.AGENCY_BANK_NAME || 'Banco Galicia / Brubank ARS',
-    holder: process.env.AGENCY_BANK_HOLDER || 'Karen Studio & TradeShare SAS',
-    cbu: process.env.AGENCY_BANK_CBU || '0070000030004012345678',
-    alias: process.env.AGENCY_BANK_ALIAS || 'KAREN.STUDIO.AGENCIA',
-    cuit: process.env.AGENCY_BANK_CUIT || '30-71849201-9'
+    enabled: Boolean(process.env.AGENCY_BANK_CBU || process.env.AGENCY_BANK_ALIAS),
+    bankName: process.env.AGENCY_BANK_NAME || '',
+    holder: process.env.AGENCY_BANK_HOLDER || '',
+    cbu: process.env.AGENCY_BANK_CBU || '',
+    alias: process.env.AGENCY_BANK_ALIAS || '',
+    cuit: process.env.AGENCY_BANK_CUIT || ''
   },
   usdt: {
-    enabled: true,
+    enabled: Boolean(process.env.AGENCY_USDT_ERC20 || process.env.AGENCY_USDT_TRC20 || process.env.AGENCY_USDT_BEP20),
     networks: [
-      { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' },
-      { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || 'TN3W4H6rK2ce4vX9YnFQHwKENnHjoxb3m9' },
-      { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '0x742d35Cc6634C0532925a3b844Bc454e4438f44e' }
+      { id: 'ERC20', label: 'Ethereum (ERC-20 USDT)', address: process.env.AGENCY_USDT_ERC20 || '' },
+      { id: 'TRC20', label: 'TRON (TRC-20 USDT)', address: process.env.AGENCY_USDT_TRC20 || '' },
+      { id: 'BEP20', label: 'BNB Smart Chain (BEP-20 USDT)', address: process.env.AGENCY_USDT_BEP20 || '' }
     ]
   }
 };
@@ -402,7 +402,22 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
 }
 
 function hashPassword(password) {
-  return crypto.createHash('sha256').update(String(password || 'karen2026')).digest('hex');
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(String(password || ''), salt, 64).toString('hex');
+  return `scrypt$${salt}$${derived}`;
+}
+
+function verifyPassword(password, stored) {
+  const raw = String(stored || '');
+  if (raw.startsWith('scrypt$')) {
+    const [, salt, expectedHex] = raw.split('$');
+    if (!salt || !expectedHex) return false;
+    const actual = crypto.scryptSync(String(password || ''), salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  }
+  const legacy = crypto.createHash('sha256').update(String(password || '')).digest('hex');
+  return raw === legacy;
 }
 
 function generateId(prefix = 'id') {
@@ -915,7 +930,32 @@ export function readAgencyDB() {
 }
 
 export function saveAgencyDB(db) {
-  fs.writeFileSync(AGENCY_DB_PATH, JSON.stringify(db, null, 2), 'utf-8');
+  const serialized = JSON.stringify(db, null, 2);
+  const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
+  const lockPath = `${AGENCY_DB_PATH}.lock`;
+  const startedAt = Date.now();
+  let lockFd;
+  try {
+    while (!lockFd) {
+      try {
+        lockFd = fs.openSync(lockPath, 'wx');
+      } catch (error) {
+        if (error.code !== 'EEXIST' || Date.now() - startedAt > 2_000) throw error;
+        try {
+          if (Date.now() - fs.statSync(lockPath).mtimeMs > 30_000) fs.unlinkSync(lockPath);
+        } catch {}
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
+      }
+    }
+    fs.writeFileSync(tempPath, serialized, 'utf-8');
+    fs.renameSync(tempPath, AGENCY_DB_PATH);
+  } finally {
+    if (lockFd !== undefined) {
+      try { fs.closeSync(lockFd); } catch {}
+      try { fs.unlinkSync(lockPath); } catch {}
+    }
+    try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch {}
+  }
 }
 
 export function sanitizeClientForPublic(client) {
@@ -983,7 +1023,7 @@ export function createClientFromQuote(payload) {
     name: String(payload.name || 'Cliente').trim(),
     businessName: String(payload.businessName || 'Mi Marca').trim(),
     email: String(payload.email || '').trim().toLowerCase(),
-    passwordHash: hashPassword(payload.password || 'karen2026'),
+    passwordHash: hashPassword(payload.password),
     token,
     country: payload.country || 'AR',
     language: payload.language || 'es',
@@ -1080,8 +1120,12 @@ export function createClientFromQuote(payload) {
 export function authenticateClient(email, password) {
   const db = readAgencyDB();
   const cleanEmail = String(email || '').trim().toLowerCase();
-  const hash = hashPassword(password);
-  const client = db.clients.find(c => c.email === cleanEmail && c.passwordHash === hash);
+  const client = db.clients.find(c => c.email === cleanEmail);
+  if (!client || !verifyPassword(password, client.passwordHash)) return null;
+  if (!String(client.passwordHash || '').startsWith('scrypt$')) {
+    client.passwordHash = hashPassword(password);
+    saveAgencyDB(db);
+  }
   if (!client) return null;
   if (!client.token) {
     client.token = `tok_${crypto.randomBytes(16).toString('hex')}`;

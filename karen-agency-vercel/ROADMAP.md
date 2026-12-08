@@ -10,12 +10,22 @@
 - El proyecto Vercel mantiene autenticación para dominios de despliegue que no sean dominios personalizados. Antes de anunciar el portal, definir el dominio público de Karen Studio y dejar las vistas previas protegidas.
 - El portal público de Vercel y la copia que sirve el puente local (`../public/agency`) son dos versiones distintas; cualquier función nueva debe consolidarse en una sola fuente.
 
+## Trabajo aplicado en esta iteración
+
+- Admin local y Vercel usan sesiones temporales con secretos explícitos y límite de intentos.
+- Las escrituras locales usan lock y reemplazo atómico; las escrituras de Vercel fallan si KV no confirma el cambio.
+- Los archivos locales requieren token de cliente o sesión admin.
+- La fábrica local y la pública están sincronizadas.
+- La cola persistente `.agent/automation-jobs.json` recupera publicaciones, rondas DM y Drive Sync después de reinicios.
+- Las publicaciones guardan intentos, errores, estado y próxima reejecución.
+- El puente expone el estado de bots y trabajos en `/api/agency/bridge/status`.
+
 ## Fase 0 — acceso, datos y despliegues
 
 1. Definir el dominio estable de la agencia y separar acceso de producción del acceso a previews.
 2. Corregir la integración Git/Vercel para construir desde `karen-agency-vercel`; los despliegues no deben depender de archivos locales sin commit.
 3. Provisionar o conectar almacenamiento persistente (KV/Redis o base gestionada) con copias de seguridad y restauración comprobable.
-4. Configurar `ADMIN_PASSWORD` y `ADMIN_SESSION_SECRET` fuera del repositorio; revisar expiración y revocación de sesiones.
+4. Cargar `ADMIN_PASSWORD` y `ADMIN_SESSION_SECRET` en Vercel y en el puente local; las sesiones ya tienen expiración y límite de intentos.
 5. Retirar cuentas demo de producción y cargar cada cliente real mediante invitación individual.
 
 **Criterio de salida:** un visitante puede abrir el dominio público; las previews siguen privadas; el admin puede ingresar; clientes y publicaciones sobreviven a un nuevo despliegue y pueden restaurarse desde una copia.
@@ -51,7 +61,7 @@
 1. Crear/configurar una app de Meta y el flujo de autorización por cuenta profesional, guardando tokens del lado del servidor.
 2. Solicitar permisos adecuados para publicar, consultar insights, responder comentarios y gestionar mensajes; completar revisión de Meta cuando corresponda.
 3. Registrar eventos/webhooks con idempotencia para que posts, DMs y comentarios solo cuenten como respondidos tras confirmación de Meta.
-4. Mover bots a una cola con límites, reintentos, cancelación y registro de errores.
+4. La cola persistente ya cubre renders HyperFrames; queda añadir cancelación desde el panel y una vista de progreso para el operador.
 5. Añadir monitoreo de disponibilidad y alertas para desconexiones, publicaciones fallidas y vencimiento de credenciales.
 
 **Criterio de salida:** cada automatización se puede inspeccionar, detener y recuperar sin duplicar publicaciones ni mezclar datos entre clientes.

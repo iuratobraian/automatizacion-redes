@@ -702,7 +702,7 @@
               <div class="form-group" style="margin:0;"><label for="qIg">Usuario de Instagram</label><input type="text" id="qIg" required placeholder="@tumarca" /></div>
               <div class="form-group" style="margin:0;"><label for="qNiche">Rubro / Actividad</label><input type="text" id="qNiche" placeholder="Estética, Moda, Servicios, Gastronomía..." /></div>
               <div class="form-group" style="margin:0;"><label for="qEmail">Email para tu Panel Privado</label><input type="email" id="qEmail" required placeholder="vos@tumarca.com" /></div>
-              <div class="form-group" style="margin:0;"><label for="qPass">Creá tu contraseña de acceso</label><input type="password" id="qPass" value="cliente123" /></div>
+              <div class="form-group" style="margin:0;"><label for="qPass">Creá tu contraseña de acceso (mínimo 12 caracteres)</label><input type="password" id="qPass" minlength="12" required /></div>
             </div>
 
             <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
@@ -1054,7 +1054,7 @@
             igHandle: $('qIg').value.trim(),
             niche: $('qNiche').value.trim(),
             primaryGoal: selectedGoal,
-            password: $('qPass').value || 'cliente123',
+            password: $('qPass').value,
             acceptImmediately: true,
             plan: {
               postsPerMonth: Number($('qPosts').value),
