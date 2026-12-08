@@ -243,8 +243,47 @@
     return 'marketing';
   }
 
+  const CUSTOM_DB_KEY = 'reels-factory-custom-csv-db-v1';
+  let customLists = [];
+
+  function loadCustomLists() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_DB_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        customLists = saved
+          .filter(l => l && l.id && l.label && Array.isArray(l.items) && l.items.length)
+          .map(l => ({
+            id: String(l.id),
+            label: String(l.label),
+            createdAt: l.createdAt || new Date().toISOString(),
+            items: l.items.map((item, idx) => ({
+              id: String(item.id || `${l.id}-${String(idx + 1).padStart(3, '0')}`),
+              topicId: String(l.id),
+              topic: String(l.label),
+              badge: String(item.badge || l.label.toUpperCase().slice(0, 22)),
+              hook: String(item.hook || ''),
+              reveal: String(item.reveal || ''),
+              description: String(item.description || ''),
+              hashtags: String(item.hashtags || '')
+            })).filter(x => x.hook.trim())
+          }))
+          .filter(l => l.items.length > 0);
+      }
+    } catch (_) {
+      customLists = [];
+    }
+  }
+
+  function persistCustomLists() {
+    try {
+      localStorage.setItem(CUSTOM_DB_KEY, JSON.stringify(customLists));
+    } catch (_) {}
+  }
+
+  loadCustomLists();
+
   const slotNow = getTimeGreetingSlot();
-  const themeList = [
+  const baseThemeList = [
     { id: 'saludo-hora', label: `🕒 Saludo automático según la hora (Ahora: ${slotNow.label})`, count: 36 },
     { id: 'buenos-dias', label: greetingBanks['buenos-dias'].label, count: greetingBanks['buenos-dias'].items.length },
     { id: 'buenas-tardes', label: greetingBanks['buenas-tardes'].label, count: greetingBanks['buenas-tardes'].items.length },
@@ -252,28 +291,107 @@
     ...themes.map(t => ({ id: t.id, label: t.label, count: t.areas.length * t.angles.length }))
   ];
 
-  window.ReelsIdeaLibrary = Object.freeze({
-    themes: themeList,
-    total: all.length,
+  function getAllItems() {
+    const customItems = customLists.flatMap(l => l.items);
+    return [...customItems, ...all];
+  }
+
+  function getThemesList() {
+    const customThemes = customLists.map(l => ({
+      id: l.id,
+      label: `📂 ${l.label}`,
+      count: l.items.length,
+      custom: true,
+      createdAt: l.createdAt
+    }));
+    return [...customThemes, ...baseThemeList];
+  }
+
+  function addCustomList({ id, label, items }) {
+    const cleanLabel = String(label || 'Listado CSV').trim() || 'Listado CSV';
+    const slug = cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'csv';
+    const listId = id || `csv-${slug}-${Date.now().toString(36)}`;
+    const normalized = (Array.isArray(items) ? items : [])
+      .map((item, idx) => ({
+        id: `${listId}-${String(idx + 1).padStart(3, '0')}`,
+        topicId: listId,
+        topic: cleanLabel,
+        badge: String(item.badge || cleanLabel.toUpperCase().slice(0, 22)),
+        hook: String(item.hook || '').trim(),
+        reveal: String(item.reveal || '').trim(),
+        description: String(item.description || '').trim(),
+        hashtags: String(item.hashtags || '').trim()
+      }))
+      .filter(x => x.hook);
+
+    if (!normalized.length) {
+      throw new Error('El CSV no contiene guiones válidos con gancho.');
+    }
+
+    const entry = {
+      id: listId,
+      label: cleanLabel,
+      createdAt: new Date().toISOString(),
+      items: normalized
+    };
+    const existingIdx = customLists.findIndex(l => l.id === listId);
+    if (existingIdx >= 0) customLists[existingIdx] = entry;
+    else customLists.unshift(entry);
+
+    persistCustomLists();
+    return entry;
+  }
+
+  function removeCustomList(listId) {
+    const before = customLists.length;
+    customLists = customLists.filter(l => l.id !== listId);
+    if (customLists.length !== before) {
+      persistCustomLists();
+      return true;
+    }
+    return false;
+  }
+
+  function getCustomLists() {
+    return customLists.map(l => ({
+      id: l.id,
+      label: l.label,
+      count: l.items.length,
+      createdAt: l.createdAt
+    }));
+  }
+
+  window.ReelsIdeaLibrary = {
+    get themes() {
+      return getThemesList();
+    },
+    get total() {
+      return all.length + customLists.reduce((acc, l) => acc + l.items.length, 0);
+    },
     getTimeGreetingSlot,
     resolveTopicForClient,
-    all: () => all.map(x => ({ ...x })),
+    addCustomList,
+    removeCustomList,
+    getCustomLists,
+    all: () => getAllItems().map(x => ({ ...x })),
     pick(id, count) {
       let targetId = id || 'all';
       if (targetId === 'saludo-hora') {
         targetId = getTimeGreetingSlot().id;
       }
+      const combined = getAllItems();
       const pool = targetId === 'all'
-        ? all
-        : all.filter(x => x.topicId === targetId || x.id.startsWith(`${targetId}-`));
-      const effectivePool = pool.length ? pool : all;
+        ? combined
+        : combined.filter(x => x.topicId === targetId || x.id.startsWith(`${targetId}-`));
+      const effectivePool = pool.length ? pool : combined;
       const n = Math.min(Math.max(1, Number(count) || 12), effectivePool.length);
       return shuffled(effectivePool).slice(0, n).map(x => ({ ...x }));
     },
-    csv(items = all) {
+    csv(items) {
+      const list = Array.isArray(items) ? items : getAllItems();
       const cell = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-      return '\uFEFFgancho,revelacion,descripcion,hashtags\r\n'
-        + items.map(x => [x.hook, x.reveal, x.description, x.hashtags].map(cell).join(',')).join('\r\n');
+      return '\uFEFFgancho,revelacion,descripcion,hashtags,etiqueta\r\n'
+        + list.map(x => [x.hook, x.reveal, x.description, x.hashtags, x.badge || ''].map(cell).join(',')).join('\r\n');
     }
-  });
+  };
 })();

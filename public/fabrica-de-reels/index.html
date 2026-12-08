@@ -50,16 +50,108 @@
               <label class="safe-chip" title="Muestra en pantalla dónde Instagram y TikTok colocan sus iconos para que no tapen tus textos. Nunca sale en el video descargado.">
                 <input id="safeZoneToggle" type="checkbox"> Guías IG
               </label>
+              <button id="previewCtxTrigger" type="button" class="mini-btn" title="Opciones rápidas de estilo, fuentes, sonidos y transiciones (también clic derecho en vista previa)" aria-haspopup="menu" aria-label="Menú rápido de vista previa">⋮</button>
               <span class="live"><i aria-hidden="true"></i> <span id="phaseLabel">EN VIVO</span></span>
             </div>
           </div>
 
-          <div class="canvas-wrap" id="canvasWrap">
+          <div class="canvas-wrap" id="canvasWrap" title="Clic para mover · Doble clic para editar texto · Clic derecho para menú rápido">
             <canvas id="canvas" width="1080" height="1920" aria-label="Vista previa vertical del reel"></canvas>
+            <span id="previewCtxAnchor" class="menu-anchor" aria-hidden="true"></span>
             <div id="inlineTextBox" class="inline-text-box" hidden>
               <textarea id="inlineTextInput" rows="2" aria-label="Editar texto directamente"></textarea>
               <div class="inline-text-actions">
                 <button id="inlineTextDone" type="button" class="mini-btn accent-mini">✓ Listo</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- MENÚ CONTEXTUAL (CLIC DERECHO EN VISTA PREVIA) -->
+          <div id="previewContextMenu" popover="auto" class="preview-ctx-menu" role="menu" aria-label="Menú rápido de edición">
+            <div class="ctx-head">
+              <span id="ctxTargetLabel" class="ctx-target-pill">✨ Vista previa</span>
+              <div class="ctx-head-actions">
+                <button id="ctxEditText" type="button" class="ctx-icon-btn" title="Editar texto">✎</button>
+                <button id="ctxShuffleStyle" type="button" class="ctx-icon-btn" title="Estilo al azar">🎲</button>
+                <button id="ctxCenter" type="button" class="ctx-icon-btn" title="Centrar elemento">⌖</button>
+                <button id="ctxResetElem" type="button" class="ctx-icon-btn" title="Restablecer elemento">↺</button>
+                <button id="ctxClose" type="button" class="ctx-icon-btn" title="Cerrar menú">✕</button>
+              </div>
+            </div>
+
+            <div class="ctx-section">
+              <div class="ctx-section-title">🎨 Estilo y Color</div>
+              <div class="ctx-grid">
+                <label class="ctx-field">
+                  <span>Plantilla</span>
+                  <select id="ctxStyle"></select>
+                </label>
+                <label class="ctx-field">
+                  <span>Paleta</span>
+                  <select id="ctxPalette"></select>
+                </label>
+              </div>
+              <div class="ctx-inline-row">
+                <label class="ctx-color-pill" title="Color del elemento seleccionado">
+                  <span>Color</span>
+                  <input id="ctxColor" type="color" value="#ffffff">
+                </label>
+                <div class="ctx-size-group">
+                  <button id="ctxScaleDown" type="button" class="mini-btn" title="Reducir tamaño">A−</button>
+                  <button id="ctxScaleUp" type="button" class="mini-btn" title="Aumentar tamaño">A+</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="ctx-section">
+              <div class="ctx-section-title">🔤 Fuentes y Efectos</div>
+              <div class="ctx-grid">
+                <label class="ctx-field">
+                  <span id="ctxFontLabel">Fuente</span>
+                  <select id="ctxFont"></select>
+                </label>
+                <label class="ctx-field">
+                  <span>Efecto letra</span>
+                  <select id="ctxTextEffect"></select>
+                </label>
+              </div>
+            </div>
+
+            <div class="ctx-section">
+              <div class="ctx-section-title">✨ Transiciones</div>
+              <div class="ctx-grid">
+                <label class="ctx-field">
+                  <span>Texto</span>
+                  <select id="ctxTransition"></select>
+                </label>
+                <label class="ctx-field">
+                  <span>Escena</span>
+                  <select id="ctxSceneTransition"></select>
+                </label>
+                <label class="ctx-field ctx-full">
+                  <span>Entre clips</span>
+                  <select id="ctxClipTransition"></select>
+                </label>
+              </div>
+            </div>
+
+            <div class="ctx-section">
+              <div class="ctx-section-title">🔊 Sonidos (SFX)</div>
+              <div class="ctx-grid">
+                <label class="ctx-field">
+                  <span>SFX texto</span>
+                  <div class="ctx-sfx-row">
+                    <select id="ctxTextSfx"></select>
+                    <button id="ctxTestTextSfx" type="button" class="mini-btn" title="Probar sonido de texto">🔊</button>
+                  </div>
+                </label>
+                <label class="ctx-field">
+                  <span>SFX cortes</span>
+                  <div class="ctx-sfx-row">
+                    <select id="ctxClipSfx"></select>
+                    <button id="ctxTestClipSfx" type="button" class="mini-btn" title="Probar sonido de corte">🔊</button>
+                  </div>
+                </label>
               </div>
             </div>
           </div>
@@ -243,26 +335,31 @@
               <div class="segmented-group">
                 <button id="addReelBtn" type="button" class="seg-btn accent-seg">+ Nuevo reel</button>
                 <button id="toggleIdeasBtn" type="button" class="seg-btn">✨ Ideas e IA</button>
+                <button id="openScriptsBrowserBtn" type="button" class="seg-btn" title="Ver la lista completa de guiones y aplicar uno sin tocar tu edición actual">📚 Lista de guiones</button>
+                <label class="seg-btn" title="Subir archivo CSV desde tu PC e incorporarlo a nuestra base de datos" style="cursor:pointer">
+                  📥 Cargar CSV a BD
+                  <input id="csvDbFile" type="file" accept=".csv,text/csv" hidden>
+                </label>
               </div>
               <input id="reelSearch" type="search" class="search-input" placeholder="Buscar reel…" aria-label="Buscar reels">
             </div>
 
             <details id="ideaDetailsBox" class="idea-details">
               <summary>
-                <span>Generador de guiones (Banco local + Gemini IA)</span>
+                <span>Generador de guiones (Banco local + CSV en BD + Gemini IA)</span>
                 <span id="ideaTotal" class="idea-total">1.200 ideas · 10 temas</span>
               </summary>
               <div class="idea-inner">
                 <div class="idea-grid">
                   <div class="field">
-                    <label for="ideaTopic">Tema</label>
+                    <label for="ideaTopic">Tema o listado CSV</label>
                     <select id="ideaTopic">
                       <option value="all">Todos los temas · 1.200 ideas</option>
                     </select>
                   </div>
                   <div class="field">
-                    <label for="ideaCount">Cantidad</label>
-                    <input id="ideaCount" type="number" min="1" max="1200" value="12">
+                    <label for="ideaCount">Cantidad exacta (resetea la lista)</label>
+                    <input id="ideaCount" type="number" min="1" max="1200" value="6">
                   </div>
                   <div class="field api-key">
                     <label for="ideaBrief">Enfoque opcional para Gemini</label>
@@ -270,11 +367,13 @@
                   </div>
                 </div>
                 <div class="idea-actions">
-                  <button id="useLibrary" type="button" class="bank-action">Cargar del banco local</button>
-                  <button id="generateAI" type="button" class="ai-action">✨ Generar con Gemini</button>
+                  <button id="useLibrary" type="button" class="bank-action">Crear lote exacto (resetea)</button>
+                  <button id="generateAI" type="button" class="ai-action">✨ Generar con Gemini (resetea)</button>
+                  <button id="openScriptsBrowserBtn2" type="button">📚 Ver todos los guiones</button>
                   <button id="downloadBank" type="button">Descargar CSV banco</button>
                 </div>
-                <div id="ideaStatus" class="idea-status" role="status" aria-live="polite">Banco local listo sin conexión.</div>
+                <div id="customCsvListsBar" class="custom-csv-lists" hidden></div>
+                <div id="ideaStatus" class="idea-status" role="status" aria-live="polite">Banco local listo sin conexión. Al generar un lote nuevo se resetea la lista a la cantidad solicitada.</div>
               </div>
             </details>
 
@@ -591,6 +690,60 @@
               </div>
             </div>
 
+            <!-- PISTAS DE TEXTOS, ELEMENTOS Y AUDIO EN LÍNEA DE TIEMPO -->
+            <div id="layersTimelineWrap" class="layers-timeline-wrap">
+              <div class="layers-tl-head">
+                <strong>🎛 Textos, elementos y capas en línea de tiempo</strong>
+                <span id="layersTlDurationHint" class="range-val">0.0s — 8.0s</span>
+              </div>
+              <div id="layersTimeline" class="layers-timeline" aria-label="Pistas de textos y elementos del reel"></div>
+
+              <!-- INSPECTOR EN LÍNEA PARA LA CAPA SELECCIONADA -->
+              <div id="layerInspectorPanel" class="layer-inspector" hidden>
+                <div class="layer-insp-head">
+                  <strong id="layerInspTitle">🔤 Editando Gancho</strong>
+                  <div class="layer-insp-head-actions">
+                    <button id="layerInspResetTiming" type="button" class="mini-btn" title="Restablecer tiempos automáticos">↺ Tiempos auto</button>
+                    <button id="layerInspClose" type="button" class="mini-btn" title="Cerrar inspector">✕</button>
+                  </div>
+                </div>
+                <div class="layer-insp-grid">
+                  <div class="field full" id="layerInspTextWrap">
+                    <label for="tlLayerText">Texto en pantalla</label>
+                    <textarea id="tlLayerText" rows="2" placeholder="Edita el texto aquí…"></textarea>
+                  </div>
+                  <div class="field" id="layerInspFontWrap">
+                    <label for="tlLayerFont">Fuente / Letra</label>
+                    <select id="tlLayerFont"></select>
+                  </div>
+                  <div class="field" id="layerInspEffectWrap">
+                    <label for="tlLayerEffect">Efecto de letra</label>
+                    <select id="tlLayerEffect"></select>
+                  </div>
+                  <div class="field" id="layerInspTxWrap">
+                    <label for="tlLayerTransition">Transición de entrada</label>
+                    <select id="tlLayerTransition"></select>
+                  </div>
+                  <div class="field" id="layerInspColorWrap">
+                    <label for="tlLayerColor">Color</label>
+                    <input id="tlLayerColor" type="color" value="#ffffff" style="width:100%;height:34px;padding:2px;cursor:pointer">
+                  </div>
+                  <div class="field" id="layerInspScaleWrap">
+                    <label for="tlLayerScale">Tamaño <span id="tlLayerScaleVal" class="range-val">1.00×</span></label>
+                    <input id="tlLayerScale" type="range" min="0.5" max="2.2" step="0.05" value="1">
+                  </div>
+                  <div class="field" id="layerInspStartWrap">
+                    <label for="tlLayerStart">Inicio <span id="tlLayerStartVal" class="range-val">0.1s</span></label>
+                    <input id="tlLayerStart" type="range" min="0" max="14" step="0.1" value="0.1">
+                  </div>
+                  <div class="field" id="layerInspDurWrap">
+                    <label for="tlLayerDuration">Duración <span id="tlLayerDurVal" class="range-val">3.0s</span></label>
+                    <input id="tlLayerDuration" type="range" min="0.5" max="15" step="0.1" value="3">
+                  </div>
+                </div>
+              </div>
+            </div>
+
             <!-- MÚSICA DE FONDO Y VIDEO ASIGNADO (INTEGRADO EN AUDIO & CLIPS) -->
             <div class="audio-bar">
               <div class="field">
@@ -636,12 +789,12 @@
                   <label for="to">Hasta</label>
                   <input id="to" type="number" min="1" value="1">
                 </div>
-                <div class="field" style="min-width:200px;flex:2">
-                  <label for="exportQuality">Resolución y fluidez</label>
+                <div class="field" style="min-width:220px;flex:2">
+                  <label for="exportQuality">Resolución y calidad</label>
                   <select id="exportQuality">
-                    <option value="1080x1920@30">1080×1920 · 30 fps (Full HD)</option>
-                    <option value="720x1280@30">720×1280 · 30 fps (Rápido)</option>
-                    <option value="1080x1920@60">1080×1920 · 60 fps (Ultra fluido)</option>
+                    <option value="1080x1920@30">1080×1920 · 30 fps · Calidad 100% (24 Mbps)</option>
+                    <option value="1080x1920@60">1080×1920 · 60 fps · Calidad 100% Ultra fluido (32 Mbps)</option>
+                    <option value="720x1280@30">720×1280 · 30 fps · HD Rápido (12 Mbps)</option>
                   </select>
                 </div>
               </div>
@@ -727,6 +880,34 @@
       <button id="topicPromptSkip" type="button" class="secondary-btn">Omitir</button>
       <button id="topicPromptLocalBtn" type="button" class="secondary-btn accent">Banco local</button>
       <button id="topicPromptAiBtn" type="button" class="primary-btn">✨ Generar con IA</button>
+    </div>
+  </dialog>
+
+  <!-- MODAL: LISTA COMPLETA DE GUIONES (APLICAR SIN MODIFICAR EDICIÓN EN CURSO) -->
+  <dialog id="scriptsBrowserDialog" class="modal scripts-browser-modal" aria-labelledby="scriptsBrowserTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="scriptsBrowserTitle">📚 Lista completa de guiones</h3>
+        <p class="modal-sub">Selecciona cualquier guion para aplicarlo al reel actual <b>sin modificar tu diseño, clips ni tiempos</b>.</p>
+      </div>
+      <button id="closeScriptsBrowser" type="button" class="icon-btn" aria-label="Cerrar">×</button>
+    </div>
+    <div class="sb-toolbar">
+      <select id="sbTopicFilter" aria-label="Filtrar por tema o listado CSV"></select>
+      <input id="sbSearchInput" type="search" placeholder="Buscar por gancho, revelación, hashtag…" aria-label="Buscar guiones">
+      <label class="secondary-btn" title="Cargar archivo CSV local e incorporarlo a nuestra base de datos" style="cursor:pointer;white-space:nowrap">
+        📥 + CSV a BD
+        <input id="sbCsvDbFile" type="file" accept=".csv,text/csv" hidden>
+      </label>
+    </div>
+    <div class="sb-meta-row">
+      <span id="sbCountLabel" class="range-val">0 guiones</span>
+      <span class="sb-hint">Aplicar solo cambia textos (gancho, revelación, etiqueta y caption).</span>
+    </div>
+    <div id="sbList" class="sb-list" role="list"></div>
+    <div class="sb-footer">
+      <button id="sbLoadMoreBtn" type="button" class="secondary-btn" hidden>Cargar más guiones</button>
+      <button id="closeScriptsBrowser2" type="button" class="secondary-btn">Cerrar</button>
     </div>
   </dialog>
 
