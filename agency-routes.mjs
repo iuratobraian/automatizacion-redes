@@ -2302,6 +2302,16 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
         target.igConnected = true;
         if (target.status === 'pending_setup') target.status = 'active';
       }
+      if (snapshot.insights?.account) {
+        const acc = snapshot.insights.account;
+        if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
+        if (acc.engagementRate > 0) target.metrics.engagementRate = acc.engagementRate;
+        target.igAnalytics = {
+          ...snapshot.insights,
+          dmSalesCount: target.metrics.dmSalesCount || 0,
+          postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
+        };
+      }
       if (Array.isArray(snapshot.visiblePosts) && snapshot.visiblePosts.length) {
         target.posts = Array.isArray(target.posts) ? target.posts : [];
         const deletedSet = new Set((target.deletedPostIds || []).map(x => String(x || '').replace(/\/+$/, '')));
@@ -3269,8 +3279,8 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     res.json({ success: true, dm, client: sanitizeClientForPublic(client) });
   });
 
-  // ── HÍBRIDO ESTADÍSTICAS: COMPOSIO GRAPH API + SCRAPER PLAYWRIGHT + CRM ──
-  async function collectRobustClientInstagramStats(clientId, { preferComposio = true } = {}) {
+  // ── ESTADÍSTICAS PROPIAS: BOT SCRAPER PLAYWRIGHT (IG + INSIGHTS) + CRM ──
+  async function collectRobustClientInstagramStats(clientId, { preferComposio = false } = {}) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === clientId);
     if (!client) throw new Error('Cliente no encontrado');
@@ -3279,25 +3289,9 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     const composioUserId = client.composioUserId || client.id;
     const today = new Date().toISOString().slice(0, 10);
 
-    let composioData = null;
-    let composioError = null;
-    if (preferComposio && apiKey) {
-      try {
-        const conn = await getClientInstagramConnection({ apiKey, userId: composioUserId });
-        if (conn.connected) {
-          composioData = await fetchComposioInstagramAnalytics({ apiKey, userId: composioUserId, mediaLimit: 12 });
-        } else {
-          composioError = 'Cuenta no conectada en Composio.';
-        }
-      } catch (e) {
-        composioError = e.message;
-        console.warn('[COMPOSIO-IG] Fallback a scraper:', e.message);
-      }
-    }
-
     let snapshot = null;
     let scrapeError = null;
-    if (!composioData && client.igHandle) {
+    if (client.igHandle) {
       const cfg = resolveClientBrowserConfig(client);
       if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       try {
@@ -3308,7 +3302,20 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
         }
       } catch (e) {
         scrapeError = e.message;
-        console.warn('[STATS-BOT] Scrape fallback:', e.message);
+        console.warn('[STATS-BOT] Scrape error:', e.message);
+      }
+    }
+
+    let composioData = null;
+    let composioError = null;
+    if (!snapshot && preferComposio && apiKey && client.composioConnected) {
+      try {
+        const conn = await getClientInstagramConnection({ apiKey, userId: composioUserId });
+        if (conn.connected) {
+          composioData = await fetchComposioInstagramAnalytics({ apiKey, userId: composioUserId, mediaLimit: 12 });
+        }
+      } catch (e) {
+        composioError = e.message;
       }
     }
 
@@ -3316,7 +3323,33 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     const target = freshDb.clients.find(c => c.id === clientId);
     target.metrics = target.metrics || {};
 
-    if (composioData) {
+    if (snapshot) {
+      target.instagramSnapshot = snapshot;
+      if (snapshot.bio) {
+        if (!target.originalBio) target.originalBio = snapshot.bio;
+        target.currentBio = snapshot.bio;
+      }
+      if (snapshot.profilePicUrl) target.profilePicUrl = snapshot.profilePicUrl;
+      if (Number.isFinite(snapshot.followers)) {
+        if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
+        target.metrics.followers = snapshot.followers;
+      }
+      if (Number.isFinite(snapshot.postsTotal)) target.metrics.igPostsTotal = snapshot.postsTotal;
+      if (snapshot.isLoggedIn || snapshot.followers !== null || snapshot.postsTotal !== null) {
+        target.igConnected = true;
+        if (target.status === 'pending_setup') target.status = 'active';
+      }
+      if (snapshot.insights?.account) {
+        const acc = snapshot.insights.account;
+        if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
+        if (acc.engagementRate > 0) target.metrics.engagementRate = acc.engagementRate;
+        target.igAnalytics = {
+          ...snapshot.insights,
+          dmSalesCount: target.metrics.dmSalesCount || 0,
+          postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
+        };
+      }
+    } else if (composioData) {
       target.composioConnected = true;
       target.composioConnectionId = composioData.connectionId || target.composioConnectionId;
       const acc = composioData.account || {};
@@ -3342,72 +3375,10 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       };
     }
 
-    if (snapshot) {
-      target.instagramSnapshot = snapshot;
-      if (snapshot.bio) {
-        if (!target.originalBio) target.originalBio = snapshot.bio;
-        target.currentBio = snapshot.bio;
-      }
-      if (!composioData) {
-        if (Number.isFinite(snapshot.followers)) {
-          if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
-          target.metrics.followers = snapshot.followers;
-        }
-        if (Number.isFinite(snapshot.postsTotal)) target.metrics.igPostsTotal = snapshot.postsTotal;
-        if (snapshot.isLoggedIn || snapshot.followers !== null || snapshot.postsTotal !== null) {
-          target.igConnected = true;
-          if (target.status === 'pending_setup') target.status = 'active';
-        }
-        if (!target.igAnalytics) {
-          target.igAnalytics = {
-            source: 'IG Live Scraper Bot (Básico)',
-            updatedAt: snapshot.scrapedAt || new Date().toISOString(),
-            warnings: ['Conectá Composio para desbloquear alcance, guardados, compartidos y vistas reales.'],
-            account: {
-              username: snapshot.handle,
-              followers: snapshot.followers || 0,
-              following: snapshot.following || 0,
-              mediaCount: snapshot.postsTotal || 0,
-              reach28d: target.metrics.reachMonthly || 0,
-              views28d: 0,
-              profileViews28d: 0,
-              accountsEngaged28d: 0,
-              totalInteractions28d: 0,
-              engagementRate: target.metrics.engagementRate || 0,
-              avgLikes: 0,
-              avgComments: 0,
-              avgSaves: 0,
-              avgShares: 0,
-              avgReach: 0,
-              totalSaves: 0,
-              totalShares: 0
-            },
-            breakdown: { reel: { count: 0 }, feed: { count: 0 }, carousel: { count: 0 } },
-            followerGrowthSeries: [],
-            topPosts: (snapshot.visiblePosts || []).slice(0, 6).map((p, idx) => ({
-              id: `snap_${idx}`,
-              permalink: p.url,
-              mediaType: p.type === 'reel' ? 'VIDEO' : 'IMAGE',
-              format: p.type === 'reel' ? 'reel' : 'feed',
-              caption: p.caption || '',
-              thumbnailUrl: p.mediaUrl || null,
-              likes: null,
-              comments: null,
-              reach: null,
-              views: null,
-              saved: null,
-              shares: null,
-              engagement: 0
-            }))
-          };
-        }
-      }
-    }
-
-    const sourceLabel = composioData
-      ? 'Composio IG API + CRM'
-      : snapshot
-        ? 'IG Live Scraper Bot'
+    const sourceLabel = snapshot
+      ? 'Bot Scraper IG (Playwright Local)'
+      : composioData
+        ? 'Composio IG API + CRM'
         : 'Gestor Interno';
 
     const entry = {

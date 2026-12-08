@@ -2086,9 +2086,9 @@
         if (analytics?.source?.includes('Composio')) {
           badge.textContent = '✨ Composio IG API (Oficial)';
           badge.className = 'badge badge-published';
-        } else if (c.instagramSnapshot) {
-          badge.textContent = '🤖 Scraper Web IG';
-          badge.className = 'badge badge-feed';
+        } else if (c.instagramSnapshot || analytics) {
+          badge.textContent = '🤖 Bot Scraper IG (Propio)';
+          badge.className = 'badge badge-published';
         } else {
           badge.textContent = 'Sin sincronizar';
           badge.className = 'badge badge-pending';
@@ -2102,7 +2102,7 @@
       const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
       kpiGrid.innerHTML = `
         <article class="ig-stat-card"><span>Seguidores</span><strong>${fmtNum(followers)}</strong><small>${postsTotal ? `${fmtNum(postsTotal)} publicaciones` : 'Cuenta activa'}</small></article>
-        <article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong><small>${acc.avgReach ? `Prom. ${fmtNum(acc.avgReach)} / post` : 'Requiere Composio'}</small></article>
+        <article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong><small>${acc.avgReach ? `Prom. ${fmtNum(acc.avgReach)} / post` : 'Panel profesional IG'}</small></article>
         <article class="ig-stat-card"><span>Engagement Rate</span><strong>${engRate ? `${engRate}%` : '—'}</strong><small>${acc.avgLikes ? `${fmtNum(acc.avgLikes)} likes · ${fmtNum(acc.avgComments)} com.` : 'Por publicación'}</small></article>
         <article class="ig-stat-card"><span>Vistas / Reproducciones</span><strong>${views28d ? fmtNum(views28d) : '—'}</strong><small>${profileViews ? `${fmtNum(profileViews)} visitas al perfil` : 'Últimos 28 días'}</small></article>
         <article class="ig-stat-card"><span>Guardados &amp; Compartidos</span><strong>${(savesTotal + sharesTotal) ? fmtNum(savesTotal + sharesTotal) : '—'}</strong><small>${(savesTotal || sharesTotal) ? `${fmtNum(savesTotal)} guard. · ${fmtNum(sharesTotal)} comp.` : 'Señal de algoritmo'}</small></article>

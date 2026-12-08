@@ -46,12 +46,30 @@ async function runDailyStatsBot() {
         const target = freshDb.clients.find(c => c.id === client.id);
         if (target && snapshot) {
           target.instagramSnapshot = snapshot;
+          if (snapshot.bio) {
+            if (!target.originalBio) target.originalBio = snapshot.bio;
+            target.currentBio = snapshot.bio;
+          }
+          if (snapshot.profilePicUrl && !target.profilePicUrl) target.profilePicUrl = snapshot.profilePicUrl;
           target.metrics = target.metrics || {};
           if (Number.isFinite(snapshot.followers)) {
             if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
             target.metrics.followers = snapshot.followers;
           }
-          if (Number.isFinite(snapshot.postsTotal)) target.metrics.postsPublished = snapshot.postsTotal;
+          if (Number.isFinite(snapshot.postsTotal)) {
+            target.metrics.postsPublished = snapshot.postsTotal;
+            target.metrics.igPostsTotal = snapshot.postsTotal;
+          }
+          if (snapshot.insights?.account) {
+            const acc = snapshot.insights.account;
+            if (acc.reach28d > 0) target.metrics.reachMonthly = acc.reach28d;
+            if (acc.engagementRate > 0) target.metrics.engagementRate = acc.engagementRate;
+            target.igAnalytics = {
+              ...snapshot.insights,
+              dmSalesCount: target.metrics.dmSalesCount || 0,
+              postsPublishedInternal: (target.posts || []).filter(p => p.status === 'published').length
+            };
+          }
           target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
           target.statsHistory.unshift({
             date: today,

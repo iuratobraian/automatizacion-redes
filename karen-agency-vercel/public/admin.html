@@ -4700,9 +4700,9 @@
         if (analytics?.source?.includes('Composio')) {
           badge.textContent = '✨ Composio IG API';
           badge.className = 'badge badge-published';
-        } else if (c.instagramSnapshot) {
-          badge.textContent = '🤖 Scraper Web';
-          badge.className = 'badge badge-feed';
+        } else if (c.instagramSnapshot || analytics) {
+          badge.textContent = '🤖 Bot Scraper IG (Propio)';
+          badge.className = 'badge badge-published';
         } else {
           badge.textContent = 'Sin sincronizar';
           badge.className = 'badge badge-pending';
