@@ -3242,14 +3242,117 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
   return imported;
 }
 
+async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'feed', notes = '', processingMode = 'edit' } = {}) {
+  const cleanUrl = String(photosUrl || '').trim();
+  if (!cleanUrl || !/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(cleanUrl)) {
+    throw new Error('Link inválido. Pegá un enlace compartido de Google Photos (photos.app.goo.gl/... o photos.google.com/share/...).');
+  }
+
+  const resp = await fetch(cleanUrl, {
+    redirect: 'follow',
+    headers: {
+      'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+      'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'
+    }
+  });
+  if (!resp.ok) {
+    throw new Error(`No se pudo abrir el álbum de Google Photos (HTTP ${resp.status}). Verificá que sea público.`);
+  }
+  const html = await resp.text();
+  const baseUrls = [...new Set(html.match(/https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+/g) || [])];
+  if (baseUrls.length === 0) {
+    throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum compartido sea público y tenga fotos.');
+  }
+
+  const nowIso = new Date().toISOString();
+  const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
+  const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
+  client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
+
+  const existingBaseUrls = new Set(
+    client.uploads
+      .map(u => String(u.url || '').split('=')[0])
+      .filter(Boolean)
+  );
+
+  const imported = [];
+  for (const baseUrl of baseUrls) {
+    if (existingBaseUrls.has(baseUrl)) continue;
+    existingBaseUrls.add(baseUrl);
+    const photoId = baseUrl.split('/').pop() || generateId('gp');
+    const item = {
+      id: generateId('up'),
+      googlePhotosId: photoId,
+      googlePhotosAlbumUrl: cleanUrl,
+      filename: `gphotos_${photoId.slice(0, 10)}.jpg`,
+      url: `${baseUrl}=w1600`,
+      provider: 'google-photos',
+      source: 'google_photos',
+      type: 'image',
+      targetFormat: validFormat,
+      processingMode: mode,
+      notes: String(notes || 'Importado desde álbum de Google Photos').slice(0, 500),
+      status: 'pending',
+      usageCount: 0,
+      reusable: true,
+      usedInPostIds: [],
+      uploadedAt: nowIso
+    };
+    client.uploads.unshift(item);
+    imported.push(item);
+  }
+
+  if (imported.length > 0) {
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    db.notifications.unshift({
+      id: generateId('notif'),
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'new_upload',
+      message: `${client.businessName} importó ${imported.length} foto(s) desde un álbum de Google Photos.`,
+      read: false,
+      createdAt: nowIso
+    });
+    await saveDB(db);
+  }
+
+  return { imported, totalFound: baseUrls.length };
+}
+
 app.post('/api/agency/client/import-drive', async (req, res) => {
   try {
     const token = getClientTokenFromReq(req);
     const db = await readDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-    const imported = await handleVercelDriveFolderLink(db, client, req.body?.driveUrl, req.body?.notes, req.body?.processingMode);
+    const rawUrl = String(req.body?.driveUrl || '').trim();
+    if (/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(rawUrl)) {
+      const { imported, totalFound } = await importGooglePhotosAlbum(db, client, rawUrl, {
+        targetFormat: req.body?.targetFormat,
+        notes: req.body?.notes,
+        processingMode: req.body?.processingMode
+      });
+      return res.json({ success: true, imported, count: imported.length, totalFound, provider: 'google-photos', driveSyncFolders: client.driveSyncFolders || [] });
+    }
+    const imported = await handleVercelDriveFolderLink(db, client, rawUrl, req.body?.notes, req.body?.processingMode);
     res.json({ success: true, imported, count: imported.length, driveSyncFolders: client.driveSyncFolders || [] });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/client/import-google-photos', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const { imported, totalFound } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+      targetFormat: req.body?.targetFormat,
+      notes: req.body?.notes,
+      processingMode: req.body?.processingMode
+    });
+    res.json({ success: true, imported, count: imported.length, totalFound, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
@@ -3293,6 +3396,22 @@ app.post('/api/agency/admin/clients/:id/drive-sync', async (req, res) => {
       importedCount += added.length;
     }
     res.json({ success: true, importedCount, driveSyncFolders: client.driveSyncFolders || [], client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/import-google-photos', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const { imported, totalFound } = await importGooglePhotosAlbum(db, client, req.body?.photosUrl || req.body?.url, {
+      targetFormat: req.body?.targetFormat,
+      notes: req.body?.notes,
+      processingMode: req.body?.processingMode
+    });
+    res.json({ success: true, imported, count: imported.length, totalFound, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }

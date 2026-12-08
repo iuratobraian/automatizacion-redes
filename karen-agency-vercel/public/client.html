@@ -673,13 +673,13 @@
                   <path d="M59.8 53H27.5L13.75 76.8c1.35.8 2.9 1.2 4.5 1.2h50.8c1.6 0 3.15-.45 4.5-1.2L59.8 53z" fill="#2684FC"/>
                   <path d="M73.4 26.5L60.7 4.5c-.8-1.4-1.95-2.5-3.3-3.3L43.65 25l16.15 28h27.45c0-1.55-.4-3.1-1.2-4.5L73.4 26.5z" fill="#FFBA00"/>
                 </svg>
-                <strong style="font-size:14px;">Importar desde Google Drive</strong>
+                <strong style="font-size:14px;">Importar desde Google Drive o Google Photos</strong>
               </div>
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="goUploadStep(1)">← Volver</button>
             </div>
-            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Pegá el link de una carpeta pública de Google Drive. Traeremos todo el material y revisaremos periódicamente si agregás fotos nuevas.</p>
+            <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Pegá el link de una carpeta pública de Google Drive o un álbum compartido de Google Photos (<code>photos.app.goo.gl/...</code>).</p>
             <div style="display:flex; gap:10px; flex-wrap:wrap;">
-              <input id="driveUrlInput" placeholder="https://drive.google.com/drive/folders/..." style="flex:1; min-width:200px;" />
+              <input id="driveUrlInput" placeholder="https://drive.google.com/... o https://photos.app.goo.gl/..." style="flex:1; min-width:200px;" />
               <button type="button" id="importDriveBtn" class="btn btn-gold btn-sm">Importar →</button>
             </div>
             <div id="driveSyncFoldersWrap" class="hidden" style="margin-top:12px; padding:10px 12px; border-radius:12px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.28); font-size:11.5px;"></div>
@@ -3531,7 +3531,7 @@
 
     $('importDriveBtn').onclick = async () => {
       const driveUrl = $('driveUrlInput').value.trim();
-      if (!driveUrl) return showToast('Pegá el link de Google Drive');
+      if (!driveUrl) return showToast('Pegá el link de Google Drive o Google Photos');
       try {
         const mode = document.querySelector('input[name="procMode"]:checked')?.value || 'edit';
         const res = await fetch('/api/agency/client/import-drive', {
@@ -3539,7 +3539,11 @@
           body: JSON.stringify({ driveUrl, notes: $('uploadNotes').value.trim(), processingMode: mode })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
-        showToast(res.count > 0 ? `✅ ${res.count} archivo(s) importados y carpeta vinculada para auto-sincronización` : '✅ Carpeta vinculada (sin archivos nuevos pendientes)');
+        if (res.provider === 'google-photos') {
+          showToast(res.count > 0 ? `📸 ${res.count} foto(s) importadas desde Google Photos` : 'ℹ️ Todas las fotos del álbum ya estaban en tu galería');
+        } else {
+          showToast(res.count > 0 ? `✅ ${res.count} archivo(s) importados y carpeta vinculada para auto-sincronización` : '✅ Carpeta vinculada (sin archivos nuevos pendientes)');
+        }
         $('driveUrlInput').value = '';
         if ($('clientUploadDialog')?.open) $('clientUploadDialog').close();
         loadMe();
