@@ -563,6 +563,7 @@
                 <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
                 <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
                 <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
+                <button type="button" class="menu-item" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden'); document.getElementById('adminAccountStatsSection')?.scrollIntoView({behavior:'smooth'});">📈 Ver Panel Estadísticas (Composio)</button>
                 <button type="button" id="syncDriveNowBtn" class="menu-item">☁️ Sincronizar Google Drive</button>
                 <button type="button" class="menu-item" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden'); document.getElementById('adminTiendaCloudSection')?.scrollIntoView({behavior:'smooth'});">🛒 Gestión TiendaCloud (Productos &amp; Stock)</button>
                 <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
@@ -799,6 +800,46 @@
           <div id="commentsRoundsLogBox" class="scroll-box" style="max-height:160px; margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
         </details>
       </details>
+
+      <!-- 5A. PANEL DE ESTADÍSTICAS DE LA CUENTA (COMPOSIO IG API + SCRAPER + CRM) -->
+      <article id="adminAccountStatsSection" class="glass-card" data-admin-sec="stats" style="padding:18px 20px; border-color:rgba(16,185,129,.32);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#6ee7b7; font-weight:700;">Analítica Oficial · Composio + Scraper + CRM</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">📊 Estadísticas de la Cuenta <span id="admStatsSourceBadge" class="badge badge-feed" style="font-size:10px; vertical-align:middle; margin-left:6px;">Sin sincronizar</span></h2>
+          </div>
+          <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
+            <button type="button" id="adminComposioConnectBtn" class="btn btn-gold btn-sm">🔗 Conectar IG (Composio)</button>
+            <button type="button" id="adminComposioSyncBtn" class="btn btn-primary btn-sm">🔄 Sincronizar Insights</button>
+            <button type="button" id="adminComposioConfigToggleBtn" class="btn btn-outline btn-sm">⚙️ API Keys</button>
+          </div>
+        </div>
+
+        <form id="adminConnectionsConfigForm" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.1); margin-bottom:14px; display:grid; grid-template-columns:1fr 1fr; gap:10px;">
+          <div style="grid-column:1/-1; font-size:12px; color:var(--gold-light); font-weight:700;">🔑 Configuración Composio (Plan Gratuito Hobby) &amp; Google OAuth</div>
+          <div>
+            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Composio API Key (<a href="https://app.composio.dev/settings" target="_blank" rel="noopener" style="color:var(--gold-light);">obtener gratis →</a>)</label>
+            <input id="admComposioApiKeyInput" type="password" placeholder="ak_... (dejar vacío para mantener actual)" style="font-size:12px;" />
+          </div>
+          <div>
+            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Composio Auth Config ID (opcional, vacío = Managed OAuth)</label>
+            <input id="admComposioAuthConfigInput" placeholder="ac_... (opcional)" style="font-size:12px;" />
+          </div>
+          <div style="grid-column:1/-1;">
+            <label style="font-size:11px; color:var(--text-muted); display:block; margin-bottom:4px;">Google OAuth Client ID (para login con Google)</label>
+            <input id="admGoogleClientIdInput" placeholder="xxxx.apps.googleusercontent.com" style="font-size:12px;" />
+          </div>
+          <div style="grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+            <span id="admComposioConfigStatusText" style="font-size:11.5px; color:var(--text-muted);"></span>
+            <button type="submit" class="btn btn-gold btn-sm">💾 Guardar Configuración</button>
+          </div>
+        </form>
+
+        <div id="admStatsKpiGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:9px; margin-bottom:12px;"></div>
+        <div id="admStatsBreakdown" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:9px; margin-bottom:12px;"></div>
+        <div id="admStatsTopPosts" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:9px;"></div>
+        <div id="admStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
+      </article>
 
       <!-- 5B. RECOMENDACIONES & ALERTAS POR FALLAS PARA EL CLIENTE -->
       <article id="adminClientRecommendationsSection" class="glass-card" data-admin-sec="recommendations" style="padding:18px 20px; border-color:rgba(245,185,66,.32);">
@@ -2409,6 +2450,7 @@
 
       // Celular IG en vivo en parte superior derecha
       renderAdminMockup();
+      renderAdminAccountStats();
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_approval' || p.status === 'pending_publish' || p.status === 'scheduled');
       const approvalCount = pending.filter(p => p.status === 'pending_approval').length;
@@ -4601,14 +4643,192 @@
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
         await pushBridgeToCloud();
-        if (res.scrapeError) {
+        if (res.scrapeError && !res.igAnalytics?.source?.includes('Composio')) {
           showToast(`⚠️ Stats locales guardadas, pero IG falló: ${res.scrapeError}`);
         } else {
-          showToast(`📊 Stats guardadas (${res.entry.followers} seg. · ${res.entry.postsPublished} posts)`);
+          showToast(`📊 Stats guardadas (${res.entry.followers} seg. · ${res.entry.source})`);
         }
         loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
+
+    function renderAdminAccountStats() {
+      const c = currentClient();
+      const kpiGrid = $('admStatsKpiGrid');
+      if (!c || !kpiGrid) return;
+
+      const analytics = c.igAnalytics || null;
+      const acc = analytics?.account || {};
+      const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
+      const reach28d = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0);
+      const engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
+      const views28d = Number(acc.views28d ?? 0);
+      const savesTotal = Number(acc.totalSaves ?? 0);
+      const sharesTotal = Number(acc.totalShares ?? 0);
+      const profileViews = Number(acc.profileViews28d ?? 0);
+      const dmSales = Number(c.metrics?.dmSalesCount ?? 0);
+      const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
+
+      const badge = $('admStatsSourceBadge');
+      if (badge) {
+        if (analytics?.source?.includes('Composio')) {
+          badge.textContent = '✨ Composio IG API';
+          badge.className = 'badge badge-published';
+        } else if (c.instagramSnapshot) {
+          badge.textContent = '🤖 Scraper Web';
+          badge.className = 'badge badge-feed';
+        } else {
+          badge.textContent = 'Sin sincronizar';
+          badge.className = 'badge badge-pending';
+        }
+      }
+
+      kpiGrid.innerHTML = `
+        <div class="kpi-mini"><span>Seguidores</span><strong>${fmtNum(followers)}</strong></div>
+        <div class="kpi-mini"><span>Alcance 28d</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong></div>
+        <div class="kpi-mini"><span>Engagement</span><strong>${engRate ? `${engRate}%` : '—'}</strong></div>
+        <div class="kpi-mini"><span>Vistas 28d</span><strong>${views28d ? fmtNum(views28d) : '—'}</strong></div>
+        <div class="kpi-mini"><span>Guardados / Comp.</span><strong>${(savesTotal + sharesTotal) ? `${fmtNum(savesTotal)} / ${fmtNum(sharesTotal)}` : '—'}</strong></div>
+        <div class="kpi-mini"><span>Visitas Perfil / DMs</span><strong>${profileViews ? fmtNum(profileViews) : '—'} / ${fmtNum(dmSales)}</strong></div>
+      `;
+
+      const bdWrap = $('admStatsBreakdown');
+      const bd = analytics?.breakdown;
+      if (bdWrap) {
+        const hasBd = bd && ((bd.reel?.count || 0) + (bd.feed?.count || 0) + (bd.carousel?.count || 0)) > 0;
+        bdWrap.innerHTML = hasBd ? [
+          { label: '▶ Reels', data: bd.reel },
+          { label: '⊞ Feed', data: bd.feed },
+          { label: '🧩 Carruseles', data: bd.carousel }
+        ].map(it => `
+          <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); font-size:11.5px;">
+            <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><strong>${it.label}</strong><span style="color:var(--text-muted);">${it.data?.count || 0}</span></div>
+            <div style="color:var(--text-muted);">Alcance prom: <b style="color:#fff;">${fmtNum(it.data?.avgReach || 0)}</b> · Likes: <b style="color:#fff;">${fmtNum(it.data?.avgLikes || 0)}</b></div>
+          </div>
+        `).join('') : '';
+      }
+
+      const topEl = $('admStatsTopPosts');
+      const posts = Array.isArray(analytics?.topPosts) ? analytics.topPosts : [];
+      if (topEl) {
+        topEl.innerHTML = posts.slice(0, 6).map(p => `
+          <article style="display:grid; grid-template-columns:56px 1fr; gap:9px; padding:9px; border-radius:11px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); align-items:start;">
+            <img src="${escapeHtml(p.thumbnailUrl || '/agency-assets/karen-ks-logo.png')}" alt="Post" style="width:56px; height:56px; border-radius:8px; object-fit:cover;" loading="lazy" />
+            <div style="min-width:0; font-size:11px;">
+              <div style="color:#fff; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.caption || 'Publicación IG')}</div>
+              <div style="color:var(--text-muted); margin-top:4px; display:flex; flex-wrap:wrap; gap:5px;">
+                ${p.reach !== null ? `<span>👁 ${fmtNum(p.reach)}</span>` : ''}
+                ${p.likes !== null ? `<span>❤️ ${fmtNum(p.likes)}</span>` : ''}
+                ${p.saved !== null ? `<span>🔖 ${fmtNum(p.saved)}</span>` : ''}
+                ${p.shares !== null ? `<span>↗️ ${fmtNum(p.shares)}</span>` : ''}
+              </div>
+              ${p.permalink ? `<a href="${escapeHtml(p.permalink)}" target="_blank" rel="noopener" style="color:var(--gold-light); text-decoration:none; display:inline-block; margin-top:4px;">Abrir →</a>` : ''}
+            </div>
+          </article>
+        `).join('');
+      }
+
+      if ($('admStatsNotice')) {
+        const warns = Array.isArray(analytics?.warnings) ? analytics.warnings.filter(Boolean) : [];
+        $('admStatsNotice').textContent = warns.length
+          ? `ℹ️ ${warns[0]}`
+          : (!c.composioConnected ? 'Conectá la cuenta Business/Creator de este cliente con "🔗 Conectar IG (Composio)" para extraer alcance, guardados, compartidos y vistas.' : `Última sincronización: ${analytics?.updatedAt ? new Date(analytics.updatedAt).toLocaleString('es-AR') : 'reciente'}`);
+      }
+    }
+
+    if ($('adminComposioConfigToggleBtn')) {
+      $('adminComposioConfigToggleBtn').onclick = async () => {
+        const form = $('adminConnectionsConfigForm');
+        if (!form) return;
+        const willOpen = form.classList.contains('hidden');
+        form.classList.toggle('hidden');
+        if (willOpen) {
+          try {
+            const st = await apiAdmin('/api/agency/admin/composio/status', {}, true);
+            if ($('admComposioAuthConfigInput')) $('admComposioAuthConfigInput').value = st.authConfigId || '';
+            if ($('admGoogleClientIdInput')) $('admGoogleClientIdInput').value = st.googleClientId || '';
+            if ($('admComposioConfigStatusText')) {
+              $('admComposioConfigStatusText').textContent = st.configured
+                ? `✅ Composio API Key activa (${st.apiKeyMasked})`
+                : '⚠️ Sin COMPOSIO_API_KEY configurada.';
+            }
+          } catch {}
+        }
+      };
+    }
+
+    if ($('adminConnectionsConfigForm')) {
+      $('adminConnectionsConfigForm').onsubmit = async (ev) => {
+        ev.preventDefault();
+        try {
+          const payload = {
+            composioAuthConfigId: $('admComposioAuthConfigInput')?.value || '',
+            googleClientId: $('admGoogleClientIdInput')?.value || ''
+          };
+          const keyVal = $('admComposioApiKeyInput')?.value.trim();
+          if (keyVal) payload.composioApiKey = keyVal;
+          const res = await apiAdmin('/api/agency/admin/composio/config', {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          }, true);
+          if (!res.success) throw new Error(res.error || 'No se pudo guardar');
+          if ($('admComposioApiKeyInput')) $('admComposioApiKeyInput').value = '';
+          if ($('admComposioConfigStatusText')) {
+            $('admComposioConfigStatusText').textContent = res.configured
+              ? `✅ Guardado (${res.apiKeyMasked})`
+              : 'Guardado (sin Composio API Key)';
+          }
+          showToast('✅ Configuración de Composio & Google OAuth guardada');
+        } catch (err) {
+          showToast(explainFetchError(err));
+        }
+      };
+    }
+
+    if ($('adminComposioConnectBtn')) {
+      $('adminComposioConnectBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return;
+        try {
+          showToast('🔗 Generando enlace de autorización en Composio...');
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/connect`, {
+            method: 'POST',
+            body: JSON.stringify({ callbackUrl: window.location.href })
+          }, true);
+          if (!res.success) throw new Error(res.error || 'No se pudo generar el enlace');
+          if (res.redirectUrl) {
+            window.open(res.redirectUrl, '_blank', 'noopener');
+            showToast('🌐 Abrimos la ventana de autorización de Meta/Instagram. Al terminar, tocá "Sincronizar Insights".');
+          } else {
+            showToast('✅ Cuenta ya vinculada en Composio. Sincronizá para traer datos.');
+          }
+        } catch (err) {
+          showToast(explainFetchError(err));
+        }
+      };
+    }
+
+    if ($('adminComposioSyncBtn')) {
+      $('adminComposioSyncBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c) return;
+        const btn = $('adminComposioSyncBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Sincronizando...';
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/sync`, { method: 'POST' }, true);
+          if (!res.success) throw new Error(res.error || 'Error sincronizando');
+          await pushBridgeToCloud();
+          showToast(`✅ Insights actualizados (${res.entry?.source || 'Composio'})`);
+          await loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🔄 Sincronizar Insights';
+        }
+      };
+    }
 
     $('launchBrowserBtn').onclick = async () => {
       const c = currentClient();

@@ -597,7 +597,10 @@ function getClientTokenFromReq(req) {
 
 const ADMIN_PASS = () => process.env.ADMIN_PASSWORD || 'karen2026';
 const ADMIN_SECRET = () => process.env.ADMIN_SESSION_SECRET || 'karen_studio_secret_2026';
-const GOOGLE_CLIENT_ID = () => process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com';
+const GOOGLE_CLIENT_ID = (db = null) => {
+  const settingsId = db?.settings?.googleClientId;
+  return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com').trim();
+};
 const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   return new Set([
@@ -609,14 +612,17 @@ const ADMIN_GOOGLE_EMAILS = () => {
   ]);
 };
 
-async function verifyGoogleIdToken(idToken) {
+async function verifyGoogleIdToken(idToken, db = null) {
   if (!idToken || typeof idToken !== 'string') throw new Error('Token de Google inválido.');
   const res = await fetch(`https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(idToken)}`);
-  if (!res.ok) throw new Error('No se pudo verificar el token de Google.');
-  const payload = await res.json();
-  const expectedAud = GOOGLE_CLIENT_ID();
+  const payload = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const reason = payload?.error_description || payload?.error || `HTTP ${res.status}`;
+    throw new Error(`No se pudo verificar el token de Google (${reason}).`);
+  }
+  const expectedAud = GOOGLE_CLIENT_ID(db);
   if (expectedAud && payload.aud !== expectedAud) {
-    throw new Error('Google Client ID no coincide.');
+    throw new Error(`Google Client ID no coincide (esperado ${expectedAud.slice(0, 16)}…, recibido ${String(payload.aud || '').slice(0, 16)}…).`);
   }
   if (!['accounts.google.com', 'https://accounts.google.com'].includes(payload.iss)) {
     throw new Error('Emisor de Google inválido.');
@@ -1172,15 +1178,16 @@ app.post('/api/agency/demo-access', async (req, res) => {
   res.json({ success: true, token: demoClient.token, client: demoClient });
 });
 
-app.get('/api/agency/auth/google-config', (req, res) => {
-  res.json({ success: true, clientId: GOOGLE_CLIENT_ID() });
+app.get('/api/agency/auth/google-config', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, clientId: GOOGLE_CLIENT_ID(db) });
 });
 
 app.post('/api/agency/auth/google', async (req, res) => {
   try {
     const { credential, mode = 'client' } = req.body || {};
-    const profile = await verifyGoogleIdToken(credential);
     const db = await readDB();
+    const profile = await verifyGoogleIdToken(credential, db);
 
     if (mode === 'admin') {
       const allowed = ADMIN_GOOGLE_EMAILS();

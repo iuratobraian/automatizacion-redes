@@ -10,5 +10,13 @@
     { "source": "/admin", "destination": "/admin.html" },
     { "source": "/soporte", "destination": "/soporte.html" },
     { "source": "/", "destination": "/index.html" }
+  ],
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "Cross-Origin-Opener-Policy", "value": "same-origin-allow-popups" }
+      ]
+    }
   ]
 }

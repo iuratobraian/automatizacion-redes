@@ -674,19 +674,44 @@
   async function mountGoogleButton(containerId, { mode = 'client', onSuccess, onError } = {}) {
     const host = typeof containerId === 'string' ? document.getElementById(containerId) : containerId;
     if (!host) return;
+    const reportError = (msg) => {
+      if (typeof onError === 'function') onError(msg);
+    };
     const [loaded, clientId] = await Promise.all([loadGsiScript(), fetchGoogleClientId()]);
-    if (!loaded || !clientId || !window.google?.accounts?.id) {
+    if (!loaded || !window.google?.accounts?.id) {
       host.innerHTML = '';
+      reportError('No se pudo cargar Google Identity Services (verificá bloqueadores de rastreo o conexión).');
+      return;
+    }
+    if (!clientId) {
+      host.innerHTML = '';
+      reportError('Falta configurar GOOGLE_CLIENT_ID en el servidor.');
       return;
     }
     try {
       window.google.accounts.id.initialize({
         client_id: clientId,
+        ux_mode: 'popup',
+        use_fedcm_for_prompt: false,
         auto_select: false,
         cancel_on_tap_outside: true,
+        error_callback: (err) => {
+          const type = err?.type || 'unknown';
+          const origin = window.location.origin;
+          if (type === 'popup_failed_to_open') {
+            reportError('El navegador bloqueó la ventana emergente de Google. Permití popups para este sitio.');
+          } else if (type === 'popup_closed') {
+            reportError('Se cerró la ventana de Google antes de completar el acceso.');
+          } else {
+            reportError(`Error de autorización de Google (${type}). Verificá que "${origin}" esté autorizado en Google Cloud Console.`);
+          }
+        },
         callback: async (response) => {
           const credential = response?.credential;
-          if (!credential) return;
+          if (!credential) {
+            reportError('Google no devolvió credenciales válidas.');
+            return;
+          }
           try {
             const res = await fetch('/api/agency/auth/google', {
               method: 'POST',
@@ -699,7 +724,7 @@
             saveAuthSession(mode, res.token, res.user || null);
             if (typeof onSuccess === 'function') onSuccess(res);
           } catch (err) {
-            if (typeof onError === 'function') onError(err?.message || 'Error iniciando sesión con Google.');
+            reportError(err?.message || 'Error iniciando sesión con Google.');
           }
         }
       });
@@ -714,7 +739,9 @@
         logo_alignment: 'left',
         width
       });
-    } catch {}
+    } catch (err) {
+      reportError(`No se pudo inicializar el botón de Google (${err?.message || 'error'}). Origen actual: ${window.location.origin}`);
+    }
   }
 
   if (SESSION_SYNC_CHANNEL) {

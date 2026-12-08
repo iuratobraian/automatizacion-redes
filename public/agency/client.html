@@ -160,8 +160,27 @@
     .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }
     .mode-opt input:checked + div { border-color:var(--gold); background:rgba(245,185,66,.1); }
     .growth-pill { white-space:nowrap; flex-shrink:0; }
+    .ig-stats-kpi-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
+    .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:4px; }
+    .ig-stat-card span { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
+    .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
+    .ig-stat-card small { font-size:11px; color:#6ee7b7; }
+    .ig-format-bars { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
+    .ig-format-box { padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); }
+    .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.06); margin-bottom:14px; }
+    .ig-trend-bar-col { flex:1; min-width:10px; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
+    .ig-trend-bar-fill { width:100%; border-radius:4px 4px 2px 2px; background:linear-gradient(180deg, #f5b942, #e11d89); min-height:4px; transition:height .25s ease; }
+    .ig-top-posts-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
+    .ig-stat-post-card { display:grid; grid-template-columns:64px 1fr; gap:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); align-items:start; }
+    .ig-stat-post-card img { width:64px; height:64px; border-radius:9px; object-fit:cover; background:rgba(255,255,255,.05); }
+    .ig-stat-post-metrics { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; color:var(--text-muted); margin-top:6px; font-variant-numeric:tabular-nums; }
+    @media (max-width:760px) {
+      .ig-stats-kpi-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
+      .ig-format-bars { grid-template-columns:1fr; }
+    }
     @media (max-width:960px) {
       #dashSection[data-mobile-tab="objectives"] [data-client-sec]:not([data-client-sec="objectives"]),
+      #dashSection[data-mobile-tab="stats"] [data-client-sec]:not([data-client-sec="stats"]),
       #dashSection[data-mobile-tab="gallery"] [data-client-sec]:not([data-client-sec="gallery"]),
       #dashSection[data-mobile-tab="calendar"] [data-client-sec]:not([data-client-sec="calendar"]),
       #dashSection[data-mobile-tab="extras"] [data-client-sec]:not([data-client-sec="extras"]),
@@ -266,6 +285,7 @@
     <nav id="clientMobileSectionBar" class="mobile-section-bar" aria-label="Secciones del panel cliente">
       <button type="button" class="mobile-section-pill active" data-cmtab="all" onclick="setClientMobileTab('all')">✨ Todo</button>
       <button type="button" class="mobile-section-pill" data-cmtab="objectives" onclick="setClientMobileTab('objectives')">🎯 Objetivos</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="stats" onclick="setClientMobileTab('stats')">📊 Estadísticas</button>
       <button type="button" class="mobile-section-pill" data-cmtab="gallery" onclick="setClientMobileTab('gallery')">📸 Galería</button>
       <button type="button" class="mobile-section-pill" data-cmtab="calendar" onclick="setClientMobileTab('calendar')">📅 Calendario</button>
       <button type="button" class="mobile-section-pill" data-cmtab="ig" onclick="setClientMobileTab('ig')">📱 Vista IG</button>
@@ -334,6 +354,35 @@
               </div>
             </form>
           </div>
+        </section>
+
+        <!-- 1B. PANEL DE ESTADÍSTICAS DE LA CUENTA (COMPOSIO IG API + SCRAPER + CRM) -->
+        <section id="clientAccountStatsSection" class="glass-card reveal-section is-visible" data-client-sec="stats" data-panel-key="redes" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <h2 class="font-serif" style="margin:0; font-size:1.22rem;">📊 Estadísticas de la Cuenta</h2>
+              <span id="clStatsSourceBadge" class="badge badge-feed" style="font-size:10.5px;">Sin sincronizar</span>
+            </div>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span id="clStatsUpdatedAt" style="font-size:11px; color:var(--text-muted);"></span>
+              <button type="button" id="refreshClientStatsBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
+            </div>
+          </div>
+
+          <div id="clStatsKpiGrid" class="ig-stats-kpi-grid"></div>
+          <div id="clStatsFormatBreakdown" class="ig-format-bars hidden"></div>
+          <div id="clStatsTrendWrap" class="hidden">
+            <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); margin-bottom:5px;">
+              <span>Tendencia de seguidores recientes</span>
+              <span id="clStatsTrendRange"></span>
+            </div>
+            <div id="clStatsTrendBars" class="ig-trend-bars"></div>
+          </div>
+          <div id="clStatsTopPostsWrap" class="hidden">
+            <h3 style="margin:0 0 8px; font-size:12.5px; color:var(--gold-light); text-transform:uppercase; letter-spacing:.05em;">Top Publicaciones &amp; Insights</h3>
+            <div id="clStatsTopPostsGrid" class="ig-top-posts-grid"></div>
+          </div>
+          <div id="clStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
         </section>
 
         <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
@@ -1361,6 +1410,7 @@
       safeRun(() => renderCarousel());
       safeRun(() => renderClientCalendar());
       safeRun(() => renderMockup());
+      safeRun(() => renderClientAccountStats());
       safeRun(() => renderClientUpsells());
       safeRun(() => maybeOpenWelcomeUploadPopup());
     }
@@ -2018,6 +2068,156 @@
     document.querySelectorAll('.ig-tab').forEach(b => {
       b.onclick = () => { document.querySelectorAll('.ig-tab').forEach(x => x.classList.remove('active')); b.classList.add('active'); mockTab = b.dataset.mtab; renderMockup(); };
     });
+
+    function renderClientAccountStats() {
+      const c = clientData;
+      const kpiGrid = $('clStatsKpiGrid');
+      if (!c || !kpiGrid) return;
+
+      const analytics = c.igAnalytics || null;
+      const acc = analytics?.account || {};
+      const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
+      const reach28d = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0);
+      const engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
+      const views28d = Number(acc.views28d ?? 0);
+      const savesTotal = Number(acc.totalSaves ?? 0);
+      const sharesTotal = Number(acc.totalShares ?? 0);
+      const profileViews = Number(acc.profileViews28d ?? 0);
+      const dmSales = Number(c.metrics?.dmSalesCount ?? 0);
+      const postsTotal = Number(acc.mediaCount ?? c.metrics?.igPostsTotal ?? c.instagramSnapshot?.postsTotal ?? 0);
+
+      const badge = $('clStatsSourceBadge');
+      if (badge) {
+        if (analytics?.source?.includes('Composio')) {
+          badge.textContent = '✨ Composio IG API (Oficial)';
+          badge.className = 'badge badge-published';
+        } else if (c.instagramSnapshot) {
+          badge.textContent = '🤖 Scraper Web IG';
+          badge.className = 'badge badge-feed';
+        } else {
+          badge.textContent = 'Sin sincronizar';
+          badge.className = 'badge badge-pending';
+        }
+      }
+      if ($('clStatsUpdatedAt')) {
+        const ts = analytics?.updatedAt || c.instagramSnapshot?.scrapedAt;
+        $('clStatsUpdatedAt').textContent = ts ? `Actualizado: ${new Date(ts).toLocaleDateString('es-AR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' })}` : '';
+      }
+
+      const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
+      kpiGrid.innerHTML = `
+        <article class="ig-stat-card"><span>Seguidores</span><strong>${fmtNum(followers)}</strong><small>${postsTotal ? `${fmtNum(postsTotal)} publicaciones` : 'Cuenta activa'}</small></article>
+        <article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong><small>${acc.avgReach ? `Prom. ${fmtNum(acc.avgReach)} / post` : 'Requiere Composio'}</small></article>
+        <article class="ig-stat-card"><span>Engagement Rate</span><strong>${engRate ? `${engRate}%` : '—'}</strong><small>${acc.avgLikes ? `${fmtNum(acc.avgLikes)} likes · ${fmtNum(acc.avgComments)} com.` : 'Por publicación'}</small></article>
+        <article class="ig-stat-card"><span>Vistas / Reproducciones</span><strong>${views28d ? fmtNum(views28d) : '—'}</strong><small>${profileViews ? `${fmtNum(profileViews)} visitas al perfil` : 'Últimos 28 días'}</small></article>
+        <article class="ig-stat-card"><span>Guardados &amp; Compartidos</span><strong>${(savesTotal + sharesTotal) ? fmtNum(savesTotal + sharesTotal) : '—'}</strong><small>${(savesTotal || sharesTotal) ? `${fmtNum(savesTotal)} guard. · ${fmtNum(sharesTotal)} comp.` : 'Señal de algoritmo'}</small></article>
+        <article class="ig-stat-card"><span>Ventas por DM (CRM)</span><strong>${fmtNum(dmSales)}</strong><small>${(c.posts || []).filter(p => p.status === 'published').length} posts publicados</small></article>
+      `;
+
+      // Breakdown by format
+      const bdWrap = $('clStatsFormatBreakdown');
+      const bd = analytics?.breakdown;
+      if (bdWrap) {
+        const hasBd = bd && ((bd.reel?.count || 0) + (bd.feed?.count || 0) + (bd.carousel?.count || 0)) > 0;
+        bdWrap.classList.toggle('hidden', !hasBd);
+        if (hasBd) {
+          const items = [
+            { label: '▶ Reels', data: bd.reel },
+            { label: '⊞ Feed', data: bd.feed },
+            { label: '🧩 Carruseles', data: bd.carousel }
+          ];
+          bdWrap.innerHTML = items.map(it => `
+            <div class="ig-format-box">
+              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
+                <strong>${it.label}</strong>
+                <span style="color:var(--text-muted);">${it.data?.count || 0} piezas</span>
+              </div>
+              <div style="font-size:11.5px; color:var(--text-muted);">
+                Alcance prom: <b style="color:#fff;">${fmtNum(it.data?.avgReach || 0)}</b> · Likes: <b style="color:#fff;">${fmtNum(it.data?.avgLikes || 0)}</b>
+              </div>
+            </div>
+          `).join('');
+        }
+      }
+
+      // Trend bars from statsHistory
+      const trendWrap = $('clStatsTrendWrap');
+      const trendBars = $('clStatsTrendBars');
+      const hist = Array.isArray(c.statsHistory) ? [...c.statsHistory].slice(0, 14).reverse() : [];
+      if (trendWrap && trendBars) {
+        trendWrap.classList.toggle('hidden', hist.length < 2);
+        if (hist.length >= 2) {
+          const vals = hist.map(h => Number(h.followers || 0));
+          const minV = Math.min(...vals);
+          const maxV = Math.max(...vals);
+          const span = Math.max(1, maxV - minV);
+          if ($('clStatsTrendRange')) $('clStatsTrendRange').textContent = `${hist[0].date} → ${hist[hist.length - 1].date}`;
+          trendBars.innerHTML = hist.map(h => {
+            const pct = maxV === minV ? 60 : Math.max(14, Math.round(((Number(h.followers || 0) - minV) / span) * 100));
+            return `<div class="ig-trend-bar-col" title="${h.date}: ${fmtNum(h.followers)} seg."><div class="ig-trend-bar-fill" style="height:${pct}%;"></div></div>`;
+          }).join('');
+        }
+      }
+
+      // Top posts
+      const topWrap = $('clStatsTopPostsWrap');
+      const topGrid = $('clStatsTopPostsGrid');
+      const posts = Array.isArray(analytics?.topPosts) ? analytics.topPosts : [];
+      if (topWrap && topGrid) {
+        topWrap.classList.toggle('hidden', posts.length === 0);
+        if (posts.length) {
+          topGrid.innerHTML = posts.slice(0, 6).map(p => `
+            <article class="ig-stat-post-card">
+              <img src="${escapeHtml(p.thumbnailUrl || '/agency-assets/karen-ks-logo.png')}" alt="Publicación" loading="lazy" />
+              <div style="min-width:0;">
+                <div style="font-size:11.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;">
+                  ${escapeHtml(p.caption || (p.format === 'reel' ? 'Reel de Instagram' : 'Publicación IG'))}
+                </div>
+                <div class="ig-stat-post-metrics">
+                  ${p.reach !== null ? `<span>👁 ${fmtNum(p.reach)}</span>` : ''}
+                  ${p.likes !== null ? `<span>❤️ ${fmtNum(p.likes)}</span>` : ''}
+                  ${p.comments !== null ? `<span>💬 ${fmtNum(p.comments)}</span>` : ''}
+                  ${p.saved !== null ? `<span>🔖 ${fmtNum(p.saved)}</span>` : ''}
+                  ${p.shares !== null ? `<span>↗️ ${fmtNum(p.shares)}</span>` : ''}
+                </div>
+                ${p.permalink ? `<a href="${escapeHtml(p.permalink)}" target="_blank" rel="noopener" style="display:inline-block; margin-top:5px; font-size:11px; color:var(--gold-light); text-decoration:none;">Ver en IG →</a>` : ''}
+              </div>
+            </article>
+          `).join('');
+        }
+      }
+
+      if ($('clStatsNotice')) {
+        const warns = Array.isArray(analytics?.warnings) ? analytics.warnings.filter(Boolean) : [];
+        $('clStatsNotice').textContent = warns.length
+          ? `ℹ️ ${warns[0]}`
+          : (!analytics ? 'Tip: Pedile a tu equipo conectar tu cuenta Business/Creator vía Composio para ver alcance, guardados, compartidos y vistas reales.' : '');
+      }
+    }
+
+    if ($('refreshClientStatsBtn')) {
+      $('refreshClientStatsBtn').onclick = async () => {
+        const btn = $('refreshClientStatsBtn');
+        btn.disabled = true;
+        btn.textContent = '⏳ Sincronizando...';
+        try {
+          const res = await fetch('/api/agency/client/stats/refresh', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${getToken()}` }
+          }).then(r => r.json());
+          if (!res.success) throw new Error(res.error || 'No se pudieron actualizar las estadísticas');
+          if (res.client) clientData = res.client;
+          renderClientAccountStats();
+          renderMockup();
+          showToast('✅ Estadísticas actualizadas');
+        } catch (err) {
+          showToast(err.message || 'Error actualizando estadísticas');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '🔄 Actualizar';
+        }
+      };
+    }
 
     // ── NAVEGACIÓN MÓVIL POR SECCIONES & CALENDARIO INTERACTIVO ─────────────
     let clCalMonthOffset = 0;
