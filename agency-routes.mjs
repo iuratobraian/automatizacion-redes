@@ -2148,10 +2148,14 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       const db = readAgencyDB();
       const client = (db.clients || []).find(c => c.id === req.params.clientId);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-      const slug = String(req.body?.storeSlug || '').trim().toLowerCase();
+      const slug = String(req.body?.slug || req.body?.storeSlug || '').trim().toLowerCase();
       client.tiendacloudSlug = slug;
       if (slug) {
         client.enabledPanels = { ...(client.enabledPanels || {}), tienda: true };
+        client.socialLinks = {
+          ...(client.socialLinks || {}),
+          storeUrl: req.body?.storeUrl || `https://tiendacloud-portal.vercel.app/tienda/${slug}`
+        };
         try {
           await callLocalTiendaCloudBridge('/api/agency/tiendacloud/stores', {
             method: 'POST',
@@ -2283,6 +2287,10 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       const target = freshDb.clients.find(c => c.id === client.id);
       if (!target) return res.status(404).json({ success: false, error: 'El cliente ya no existe.' });
       target.instagramSnapshot = snapshot;
+      if (snapshot.bio) {
+        if (!target.originalBio) target.originalBio = snapshot.bio;
+        target.currentBio = snapshot.bio;
+      }
       if (snapshot.profilePicUrl) target.profilePicUrl = snapshot.profilePicUrl;
       target.metrics = target.metrics || {};
       if (Number.isFinite(snapshot.followers)) {
@@ -3321,6 +3329,10 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       if (Number.isFinite(acc.engagementRate)) target.metrics.engagementRate = acc.engagementRate;
       if (acc.profilePictureUrl && !target.profilePicUrl) target.profilePicUrl = acc.profilePictureUrl;
       if (acc.username && !target.igHandle) target.igHandle = acc.username;
+      if (acc.biography) {
+        if (!target.originalBio) target.originalBio = acc.biography;
+        target.currentBio = acc.biography;
+      }
       target.igConnected = true;
       if (target.status === 'pending_setup') target.status = 'active';
       target.igAnalytics = {
@@ -3332,6 +3344,10 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
 
     if (snapshot) {
       target.instagramSnapshot = snapshot;
+      if (snapshot.bio) {
+        if (!target.originalBio) target.originalBio = snapshot.bio;
+        target.currentBio = snapshot.bio;
+      }
       if (!composioData) {
         if (Number.isFinite(snapshot.followers)) {
           if (!(target.metrics.followersStart > 0)) target.metrics.followersStart = snapshot.followers;
@@ -3879,6 +3895,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     res.json({ success: true, started: true, key, message: 'Navegador abriéndose con el bot observador.' });
 
     (async () => {
+      let shouldAutoScrape = false;
       try {
         const result = await connectInstagramWithObserverBot(client, {
           onLog: (msg) => appendLog(key, msg)
@@ -3894,7 +3911,61 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
           target.igSessionVerifiedAt = new Date().toISOString();
           if (result.loggedIn && target.status === 'pending_setup') target.status = 'active';
           saveAgencyDB(freshDb);
+          shouldAutoScrape = Boolean(result.loggedIn && target.igHandle);
         }
+        activeBrowsers.delete(client.id);
+
+        if (shouldAutoScrape) {
+          try {
+            appendLog(key, `🔍 Recolectando automáticamente perfil, bio original y stats de @${client.igHandle}...`);
+            const cfg = resolveClientBrowserConfig(target);
+            const snapshot = await scrapeInstagramAccount({ handle: target.igHandle, ...cfg });
+            const db2 = readAgencyDB();
+            const t2 = db2.clients.find(c => c.id === client.id);
+            if (t2 && snapshot) {
+              t2.instagramSnapshot = snapshot;
+              if (snapshot.bio) {
+                if (!t2.originalBio) t2.originalBio = snapshot.bio;
+                t2.currentBio = snapshot.bio;
+              }
+              if (snapshot.profilePicUrl) t2.profilePicUrl = snapshot.profilePicUrl;
+              t2.metrics = t2.metrics || {};
+              if (Number.isFinite(snapshot.followers)) {
+                if (!(t2.metrics.followersStart > 0)) t2.metrics.followersStart = snapshot.followers;
+                t2.metrics.followers = snapshot.followers;
+              }
+              if (Number.isFinite(snapshot.postsTotal)) t2.metrics.igPostsTotal = snapshot.postsTotal;
+              if (Array.isArray(snapshot.visiblePosts) && snapshot.visiblePosts.length) {
+                t2.posts = Array.isArray(t2.posts) ? t2.posts : [];
+                const deletedSet = new Set((t2.deletedPostIds || []).map(x => String(x || '').replace(/\/+$/, '')));
+                for (const vp of snapshot.visiblePosts) {
+                  if (!vp?.url || !vp?.mediaUrl) continue;
+                  const cleanUrl = vp.url.replace(/\/+$/, '') + '/';
+                  if (deletedSet.has(cleanUrl.replace(/\/+$/, '')) || deletedSet.has(cleanUrl)) continue;
+                  const existing = t2.posts.find(p => (p.igPostUrl || '').replace(/\/+$/, '') + '/' === cleanUrl);
+                  if (!existing) {
+                    t2.posts.push({
+                      id: `ig_${Buffer.from(cleanUrl).toString('base64').replace(/[^a-zA-Z0-9]/g, '').slice(-10)}`,
+                      type: vp.type || 'feed',
+                      title: (vp.caption || 'Publicación IG').slice(0, 60),
+                      caption: vp.caption || '',
+                      mediaUrl: vp.mediaUrl,
+                      igPostUrl: cleanUrl,
+                      status: 'published',
+                      publishedAt: snapshot.scrapedAt || new Date().toISOString(),
+                      importedFromIg: true
+                    });
+                  }
+                }
+              }
+              saveAgencyDB(db2);
+              appendLog(key, `✅ Recolección automática lista: ${snapshot.followers ?? '?'} seg. · ${snapshot.postsTotal ?? '?'} posts${snapshot.bio ? ' · Bio original guardada' : ''}.`);
+            }
+          } catch (scrapeErr) {
+            appendLog(key, `⚠️ Conexión OK, pero la recolección automática falló: ${scrapeErr.message}`);
+          }
+        }
+
         const proc = activeProcesses.get(key);
         if (proc) {
           proc.status = result.ok ? 'done' : 'error';

@@ -156,13 +156,26 @@
     { id: 'auto', label: 'Automático (según transición)' },
     { id: 'whoosh', label: 'Whoosh cinematográfico' },
     { id: 'swoosh', label: 'Swoosh rápido (Whip)' },
+    { id: 'whip-crack', label: 'Latigazo rápido (Whip Crack)' },
+    { id: 'bass-drop', label: 'Bass Drop profundo (Impacto)' },
+    { id: 'cinematic-boom', label: 'Boom cinematográfico' },
+    { id: 'riser', label: 'Impacto / Riser ascendente' },
     { id: 'pop', label: 'Pop suave moderno' },
+    { id: 'bubble-pop', label: 'Burbuja Pop (Texto/Cartel)' },
+    { id: 'ui-click', label: 'Click UI nítido (Sticker)' },
+    { id: 'typewriter-tick', label: 'Tecla mecánica / Typewriter' },
+    { id: 'card-flip', label: 'Volteo de tarjeta / Cartel' },
+    { id: 'stamp-thud', label: 'Golpe Sello / Póster' },
+    { id: 'sparkle', label: 'Chispa mágica (Glamour)' },
+    { id: 'chime', label: 'Destello editorial' },
+    { id: 'bell-soft', label: 'Campana suave (Atención)' },
+    { id: 'marimba-hit', label: 'Nota Marimba moderna' },
     { id: 'shutter', label: 'Flash / Disparo cámara' },
     { id: 'glitch', label: 'Glitch digital RGB' },
-    { id: 'riser', label: 'Impacto / Golpe suave' },
-    { id: 'chime', label: 'Destello editorial' },
-    { id: 'vinyl-cut', label: 'Corte vinilo / Tape' },
-    { id: 'none', label: 'Sin sonido de corte' }
+    { id: 'laser-sweep', label: 'Barrido Laser / Tech' },
+    { id: 'tape-rewind', label: 'Rebobinado Tape / Retro' },
+    { id: 'vinyl-cut', label: 'Corte vinilo / Scratch' },
+    { id: 'none', label: 'Sin sonido' }
   ];
 
   const bgEffects = [
@@ -562,23 +575,70 @@
     return {
       style: tpl.id,
       font: d.font || 'playfair',
-      bodyFont: 'auto',
-      transition: varyExtra ? altTransitions[(index + seed + cycleRound) % altTransitions.length] : (d.transition || 'fade-up'),
-      textMode: varyExtra && tpl.layout !== 'social-verified'
-        ? altTextModes[(index + seed + cycleRound) % altTextModes.length]
-        : (d.textMode || 'line-by-line'),
+      bodyFont: d.bodyFont || 'auto',
+      transition: d.transition || 'fade-up',
+      textMode: d.textMode || 'line-by-line',
       textEffect: d.textEffect || 'clean',
-      framing: d.framing || (varyExtra ? altFramings[(index + seed) % altFramings.length] : 'ken-burns'),
-      cameraMotion: varyExtra ? altMotions[(index + seed + cycleRound) % altMotions.length] : (d.cameraMotion || 'auto'),
-      sceneTransition: varyExtra ? altSceneTx[(index + seed + cycleRound) % altSceneTx.length] : (d.sceneTransition || 'none'),
+      framing: d.framing || 'ken-burns',
+      cameraMotion: d.cameraMotion || 'auto',
+      sceneTransition: d.sceneTransition || 'none',
       bgEffect: d.bgEffect || 'vignette',
       colorGrade: d.colorGrade || 'natural',
-      palette: (varyExtra && !['card', 'paper', 'pastel', 'polaroid', 'aesthetic-play', 'scrapbook', 'arch', 'story-card'].includes(tpl.mode))
-        ? paletteCycle[(index + seed) % paletteCycle.length]
-        : 'auto',
-      position: d.position || 'center'
+      palette: 'auto',
+      position: d.position || 'center',
+      textScale: tpl.scale || 1
     };
   }
+
+  const CUSTOM_TPL_KEY = 'reels-factory-custom-templates-v1';
+  const templateById = Object.fromEntries(templates.map(x => [x.id, x]));
+
+  function applySavedCustomTemplates() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_TPL_KEY) || '[]');
+      if (!Array.isArray(saved)) return;
+      for (const item of saved) {
+        if (!item || !item.id) continue;
+        const idx = templates.findIndex(t => t.id === item.id);
+        if (idx >= 0) {
+          templates[idx] = { ...templates[idx], ...item, defaults: { ...(templates[idx].defaults || {}), ...(item.defaults || {}) }, customEdited: true };
+          templateById[item.id] = templates[idx];
+        } else {
+          const added = { ...item, customCreated: true };
+          templates.push(added);
+          templateById[item.id] = added;
+        }
+      }
+    } catch (_) {}
+  }
+
+  function saveTemplateOverride(updated) {
+    if (!updated || !updated.id) return null;
+    const idx = templates.findIndex(t => t.id === updated.id);
+    let stored;
+    if (idx >= 0) {
+      stored = {
+        ...templates[idx],
+        ...updated,
+        defaults: { ...(templates[idx].defaults || {}), ...(updated.defaults || {}) },
+        customEdited: true
+      };
+      templates[idx] = stored;
+    } else {
+      stored = { ...updated, customCreated: true };
+      templates.push(stored);
+    }
+    templateById[stored.id] = stored;
+    try {
+      const prev = JSON.parse(localStorage.getItem(CUSTOM_TPL_KEY) || '[]');
+      const list = Array.isArray(prev) ? prev.filter(x => x && x.id !== stored.id) : [];
+      list.push(stored);
+      localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify(list));
+    } catch (_) {}
+    return stored;
+  }
+
+  applySavedCustomTemplates();
 
   window.ReelPresets = Object.freeze({
     fonts,
@@ -597,8 +657,9 @@
     palettes,
     varietySequence,
     curatedConfigForIndex,
+    saveTemplateOverride,
     fontById: Object.fromEntries(fonts.map(x => [x.id, x])),
-    templateById: Object.fromEntries(templates.map(x => [x.id, x])),
+    templateById,
     transitionById: Object.fromEntries(transitions.map(x => [x.id, x])),
     textModeById: Object.fromEntries(textModes.map(x => [x.id, x])),
     textEffectById: Object.fromEntries(textEffects.map(x => [x.id, x])),

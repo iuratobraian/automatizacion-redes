@@ -943,7 +943,7 @@
               <button type="button" class="btn btn-outline btn-sm tc-subtab-btn" data-tctab="orders" onclick="setTcSubTab('orders')">🧾 Pedidos</button>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input id="tcProductSearch" type="search" placeholder="Buscar producto o SKU..." style="padding:7px 12px; border-radius:999px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.12); color:#fff; font-size:12px; width:200px;" />
+              <input id="tcProductSearch" type="search" autocomplete="off" placeholder="Buscar producto o SKU..." style="padding:7px 12px; border-radius:999px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.12); color:#fff; font-size:12px; width:200px;" />
               <button type="button" id="tcNewProductBtn" class="btn btn-primary btn-sm">+ Nuevo Producto</button>
             </div>
           </div>
@@ -2229,6 +2229,49 @@
       $('prevModeEditBtn')?.classList.toggle('active', mode === 'edit');
     };
 
+    const autoScrapedClients = new Set();
+    async function maybeAutoConnectClientIg(id) {
+      const c = (overviewData.clients || []).find(x => x.id === id);
+      if (!c || !c.igHandle || !bridgeOnline) return;
+      const botRunning = overviewData.bots?.[`${c.id}:connect_ig`]?.status === 'running';
+      if (!c.igConnected) {
+        if (botRunning) {
+          const dlg = $('botMonitorDialog');
+          if (dlg) dlg.classList.remove('hidden');
+          scheduleBotPoll();
+          return;
+        }
+        try {
+          showToast(`🤖 Conectando IG @${c.igHandle} automáticamente (Bot Observador)...`);
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/connect-bot`, { method: 'POST' }, true);
+          if (res?.success) {
+            const dlg = $('botMonitorDialog');
+            if (dlg) dlg.classList.remove('hidden');
+            scheduleBotPoll();
+          }
+        } catch (err) {
+          // Ignore 409 if browser is already open for this client
+          if (!String(err?.message || '').includes('abierta')) {
+            console.warn('[Auto IG Connect]', err.message);
+          }
+        }
+        return;
+      }
+      if ((!c.instagramSnapshot?.scrapedAt || !c.originalBio) && !autoScrapedClients.has(c.id)) {
+        autoScrapedClients.add(c.id);
+        try {
+          showToast(`🔍 Recolectando perfil y bio original de @${c.igHandle}...`);
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }, true);
+          if (res?.success) {
+            await pushBridgeToCloud();
+            await loadOverview(true);
+          }
+        } catch (err) {
+          console.warn('[Auto IG Scrape]', err.message);
+        }
+      }
+    }
+
     window.enterClientSpace = (id) => {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView();
       activeClientId = id;
@@ -2239,6 +2282,7 @@
       renderQuickClientSelect();
       renderClientWorkspace();
       window.scrollTo({ top: 0 });
+      maybeAutoConnectClientIg(id);
     };
 
     function showOverviewView() {
@@ -3969,7 +4013,7 @@
       if (!c) return;
       $('adminMockHandle').textContent = `@${c.igHandle}`;
       $('adminMockBiz').textContent = c.businessName;
-      $('adminMockNiche').textContent = c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
+      $('adminMockNiche').textContent = c.instagramSnapshot?.bio || c.currentBio || c.originalBio || c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
       if ($('adminMockAvatar')) {
         if (c.profilePicUrl) {
           $('adminMockAvatar').src = c.profilePicUrl;
@@ -4883,8 +4927,27 @@
         ${(a.growthRoadmap || []).length ? `<div><strong style="font-size:12px; color:#6ee7b7;">🚀 Plan de Acción:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.growthRoadmap.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
       ` : '<div style="color:var(--text-muted); font-size:12.5px;">Presioná "🔍 Evaluar Ahora" para escanear el perfil en vivo y generar la Bio recomendada y sugerencias de mejora.</div>';
 
+      const origBio = c.originalBio || '';
+      const liveBio = c.instagramSnapshot?.bio || c.currentBio || '';
+      const bioChanged = Boolean(origBio && liveBio && origBio.trim() !== liveBio.trim());
+      const bioComparisonHtml = (origBio || liveBio) ? `
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid ${bioChanged ? 'rgba(245,185,66,.45)' : 'var(--border-subtle)'};">
+          <div>
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+              <strong style="font-size:11.5px; color:#93c5fd;">📌 Bio Original de IG</strong>
+              ${bioChanged ? '<span class="badge badge-pending" style="font-size:10px;">⚠️ Modificada</span>' : (origBio && liveBio ? '<span class="badge badge-success" style="font-size:10px;">✅ Sin cambios</span>' : '')}
+            </div>
+            <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:8px; border-radius:8px; font-size:11.5px; margin:0; border:1px solid var(--border-subtle);">${escapeHtml(origBio || 'Aún no capturada')}</pre>
+          </div>
+          <div>
+            <strong style="font-size:11.5px; color:#6ee7b7; display:block; margin-bottom:4px;">🔍 Bio Actual en IG</strong>
+            <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:8px; border-radius:8px; font-size:11.5px; margin:0; border:1px solid var(--border-subtle);">${escapeHtml(liveBio || 'Ejecutá "Recolectar IG" para leerla')}</pre>
+          </div>
+        </div>` : '';
+
       $('advisorAuditResult').innerHTML = `
         <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(200px,1fr)); gap:8px;">${barsHtml}</div>
+        ${bioComparisonHtml}
         ${auditHtml}`;
     }
 
@@ -5574,10 +5637,17 @@
 
     async function loadAllTiendaCloudStores() {
       const c = currentClient();
-      const currentSlug = (c?.tiendacloudSlug || '').trim().toLowerCase();
+      const rawSlug = (c?.tiendacloudSlug || '').trim().toLowerCase();
       try {
         const res = await apiAdmin('/api/agency/admin/tiendacloud/stores');
         tcAllStores = Array.isArray(res.stores) ? res.stores : [];
+        const matchedByClient = !rawSlug && c?.id
+          ? tcAllStores.find(st => st.agencyClientId && st.agencyClientId === c.id)
+          : null;
+        const currentSlug = rawSlug || String(matchedByClient?.slug || '').trim().toLowerCase();
+        if (currentSlug && c && !c.tiendacloudSlug) {
+          c.tiendacloudSlug = currentSlug;
+        }
         const sel = $('tcStoreSelect');
         if (sel) {
           const hasCurrent = Boolean(currentSlug && tcAllStores.some(st => String(st.slug || '').toLowerCase() === currentSlug));
@@ -5593,8 +5663,8 @@
         }
       } catch (err) {
         if ($('tcStoreSelect')) {
-          $('tcStoreSelect').innerHTML = currentSlug
-            ? `<option value="${escapeHtml(currentSlug)}" selected>🟢 ${escapeHtml(c?.businessName || currentSlug)} (/${escapeHtml(currentSlug)}) · Vinculada</option>`
+          $('tcStoreSelect').innerHTML = rawSlug
+            ? `<option value="${escapeHtml(rawSlug)}" selected>🟢 ${escapeHtml(c?.businessName || rawSlug)} (/${escapeHtml(rawSlug)}) · Vinculada</option>`
             : `<option value="">Error al conectar con TiendaCloud: ${escapeHtml(err.message)}</option>`;
         }
       }
@@ -5605,7 +5675,7 @@
       if (!c) return;
       await loadAllTiendaCloudStores();
 
-      const slug = (c.tiendacloudSlug || '').trim();
+      const slug = (c.tiendacloudSlug || $('tcStoreSelect')?.value || '').trim();
       const ws = $('tcStoreWorkspace');
       const badge = $('tcBridgeStatusBadge');
       const liveBtn = $('tcOpenLiveStoreBtn');
@@ -5619,6 +5689,10 @@
         }
         tcActiveStoreDetail = null;
         return;
+      }
+
+      if ($('tcProductSearch') && $('tcProductSearch').value && document.activeElement !== $('tcProductSearch')) {
+        $('tcProductSearch').value = '';
       }
 
       try {
@@ -5666,10 +5740,17 @@
         renderTcStockTable(tcStockFilter);
         renderTcOrdersList();
       } catch (err) {
-        if (ws) ws.classList.add('hidden');
+        if (ws) ws.classList.remove('hidden');
         if (badge) {
           badge.textContent = `⚠️ ${err.message}`;
           badge.className = 'badge badge-pending';
+        }
+        if ($('tcProductsList')) {
+          $('tcProductsList').innerHTML = `
+            <div style="grid-column:1/-1; padding:18px; border-radius:12px; background:rgba(244,63,94,.08); border:1px solid rgba(244,63,94,.28); text-align:center;">
+              <div style="color:#fda4af; font-size:13px; margin-bottom:10px;">No se pudieron cargar los productos de <b>/${escapeHtml(slug)}</b>: ${escapeHtml(err.message)}</div>
+              <button type="button" class="btn btn-outline btn-sm" onclick="refreshTiendaCloudForActiveClient()">🔄 Reintentar</button>
+            </div>`;
         }
       }
     };

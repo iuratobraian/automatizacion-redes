@@ -106,12 +106,18 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
 
     const isLoggedIn = (await page.locator('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]').count().catch(() => 0)) > 0;
     const title = await page.title().catch(() => '');
+    const uiNoiseRe = /^(seguir|follow|siguiendo|following|mensaje|message|enviar mensaje|publicaciones|posts|seguidores|followers|seguidos|following|editar perfil|edit profile|ver archivo|view archive|compartir perfil|share profile|panel para profesionales|professional dashboard|herramientas publicitarias|ad tools|ver estadísticas|view insights|estadísticas|insights|más|more|ver traducción|see translation|opciones|options|contacto|contact|llamar|call|correo|email|cómo llegar|directions|tienda|shop|ver tienda|view shop)$/i;
+    const statLineRe = /^\d[\d.,\s]*(mil|mill\.?|m|k|thousand|million)?\s*(publicaciones|posts|seguidores|followers|seguidos|following)?$/i;
     const headerLines = headerText.split('\n').map(x => x.trim()).filter(Boolean);
-    const profileName = headerLines.find(x => x.toLowerCase() !== username.toLowerCase() && !/^(seguir|follow|mensaje|message|publicaciones|posts|seguidores|followers|seguidos|following|editar perfil|edit profile)$/i.test(x) && !/^\d/.test(x)) || null;
-    const bio = headerLines
-      .filter(l => l !== username && l !== profileName && !/^\d[\d.,\s]*(mil|m|k)?\s*(publicaciones|posts|seguidores|followers|seguidos|following)$/i.test(l) && !/^(seguir|follow|siguiendo|following|mensaje|message|editar perfil|edit profile|ver archivo|view archive)$/i.test(l))
-      .slice(0, 6)
-      .join(' · ') || null;
+    const profileName = headerLines.find(x => x.toLowerCase() !== username.toLowerCase() && !uiNoiseRe.test(x) && !/^\d/.test(x)) || null;
+    const bioLines = headerLines.filter(l => {
+      if (l.toLowerCase() === username.toLowerCase()) return false;
+      if (profileName && l === profileName) return false;
+      if (uiNoiseRe.test(l) || statLineRe.test(l)) return false;
+      if (/^(seguido por|followed by|y \d+ más|and \d+ more)/i.test(l)) return false;
+      return true;
+    });
+    const bio = bioLines.slice(0, 8).join('\n') || null;
     return {
       handle: username,
       profileName,

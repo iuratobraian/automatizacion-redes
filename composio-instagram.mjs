@@ -73,7 +73,7 @@ export async function createInstagramAuthLink({ apiKey, userId, callbackUrl, aut
   const composio = createComposioClient(apiKey);
   const uid = String(userId);
   try {
-    if (composio.create) {
+    if (!authConfigId && composio.create) {
       const session = await composio.create(uid, { toolkits: ['instagram'] });
       if (session?.authorize) {
         const req = await session.authorize('instagram', callbackUrl ? { callbackUrl } : undefined);
@@ -114,7 +114,7 @@ export async function fetchComposioInstagramAnalytics({ apiKey, userId, mediaLim
     userId: uid,
     arguments: {
       ig_user_id: 'me',
-      fields: 'id,user_id,username,name,account_type,profile_picture_url,followers_count,follows_count,media_count'
+      fields: 'id,user_id,username,name,biography,account_type,profile_picture_url,followers_count,follows_count,media_count'
     }
   });
   const profile = unwrapToolResponse(userInfoRaw) || {};
@@ -297,6 +297,7 @@ export async function fetchComposioInstagramAnalytics({ apiKey, userId, mediaLim
       id: profile.id || null,
       username: profile.username || null,
       name: profile.name || null,
+      biography: profile.biography || null,
       accountType: profile.account_type || null,
       profilePictureUrl: profile.profile_picture_url || null,
       followers,
