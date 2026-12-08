@@ -80,6 +80,256 @@
     throw lastErr || new Error('No se pudo conectar con el servidor local de la agencia (puerto 5680).');
   }
 
+  // Integración directa con Google Drive. La API key es pública por naturaleza
+  // en una app web; debe quedar restringida al dominio de la fábrica en Google Cloud.
+  const GOOGLE_DRIVE_CONFIG = Object.freeze({
+    clientId: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
+    projectNumber: '952566161541',
+    apiKey: 'AIzaSyDO-mYJYSTWui9ayxjrPeWQGHHu4jpVizY',
+    agencyEmail: 'iuratobraian@gmail.com',
+    maxVideoBytes: 500 * 1024 * 1024
+  });
+  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+  const DRIVE_FOLDER_STORAGE_KEY = 'reels-factory-drive-folder-v1';
+  let driveToken = '';
+  let driveTokenExpiresAt = 0;
+  let driveTokenClient = null;
+  let drivePickerReady = false;
+
+  function driveStatus(message, visible = true) {
+    const el = $('driveStatus');
+    if (!el) return;
+    el.hidden = !visible;
+    el.textContent = message;
+  }
+
+  function driveClientKey() {
+    const ctx = state?.clientContext;
+    return String(ctx?.id || ctx?.name || 'default').trim().toLowerCase().replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'default';
+  }
+
+  function requestDriveToken() {
+    return new Promise((resolve, reject) => {
+      if (!window.google?.accounts?.oauth2) {
+        reject(new Error('Google Identity Services todavía no terminó de cargar. Recargá la página e intentá nuevamente.'));
+        return;
+      }
+      if (driveToken && driveTokenExpiresAt > Date.now() + 60000) {
+        resolve(driveToken);
+        return;
+      }
+      driveTokenClient ??= window.google.accounts.oauth2.initTokenClient({
+        client_id: GOOGLE_DRIVE_CONFIG.clientId,
+        scope: DRIVE_SCOPE,
+        callback: response => {
+          if (response?.error) {
+            reject(new Error(response.error_description || 'Google no autorizó el acceso a Drive.'));
+            return;
+          }
+          driveToken = response.access_token;
+          driveTokenExpiresAt = Date.now() + (Number(response.expires_in) || 3600) * 1000;
+          resolve(driveToken);
+        }
+      });
+      driveTokenClient.requestAccessToken({ prompt: driveToken ? '' : 'consent' });
+    });
+  }
+
+  async function driveFetch(path, init = {}) {
+    const token = await requestDriveToken();
+    const headers = new Headers(init.headers || {});
+    headers.set('Authorization', `Bearer ${token}`);
+    const response = await fetch(`https://www.googleapis.com/drive/v3/${path}`, { ...init, headers });
+    if (response.status === 401) {
+      driveToken = '';
+      driveTokenExpiresAt = 0;
+    }
+    return response;
+  }
+
+  async function ensureDriveFolder() {
+    const storage = JSON.parse(localStorage.getItem(DRIVE_FOLDER_STORAGE_KEY) || '{}');
+    const cached = storage[driveClientKey()];
+    if (cached?.id) {
+      const check = await driveFetch(`files/${encodeURIComponent(cached.id)}?fields=id,name,trashed`);
+      if (check.ok) {
+        const data = await check.json();
+        if (!data.trashed) return data.id;
+      }
+    }
+
+    const clientName = state.clientContext?.name || state.clientContext?.id || 'Cliente';
+    const folderName = `Fábrica de Reels - ${clientName}`;
+    const create = await driveFetch('files?fields=id,name', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder' })
+    });
+    if (!create.ok) throw new Error(`No se pudo crear la carpeta en Drive (${create.status}).`);
+    const folder = await create.json();
+
+    // La carpeta se comparte con el equipo editor de la agencia.
+    const permission = await driveFetch(`files/${encodeURIComponent(folder.id)}/permissions?sendNotificationEmail=false`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: GOOGLE_DRIVE_CONFIG.agencyEmail })
+    });
+    if (!permission.ok && permission.status !== 409) {
+      driveStatus('Carpeta creada. No se pudo compartir automáticamente con la agencia; revisaremos ese permiso.', true);
+    }
+    storage[driveClientKey()] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
+    localStorage.setItem(DRIVE_FOLDER_STORAGE_KEY, JSON.stringify(storage));
+    return folder.id;
+  }
+
+  function uploadToDriveResumable(file, folderId, onProgress) {
+    return new Promise(async (resolve, reject) => {
+      try {
+        const token = await requestDriveToken();
+        const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json; charset=UTF-8',
+            'X-Upload-Content-Type': file.type || 'video/mp4',
+            'X-Upload-Content-Length': String(file.size)
+          },
+          body: JSON.stringify({ name: file.name, parents: [folderId] })
+        });
+        if (!init.ok) throw new Error(`Drive no pudo iniciar la subida (${init.status}).`);
+        const sessionUrl = init.headers.get('Location');
+        if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
+
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', sessionUrl);
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable && typeof onProgress === 'function') onProgress(event.loaded / event.total);
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try { resolve(JSON.parse(xhr.responseText)); } catch { resolve({ name: file.name }); }
+          } else reject(new Error(`Drive rechazó ${file.name} (${xhr.status}).`));
+        };
+        xhr.onerror = () => reject(new Error(`Se interrumpió la subida de ${file.name}.`));
+        xhr.onabort = () => reject(new Error(`Se canceló la subida de ${file.name}.`));
+        xhr.send(file);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  async function uploadLocalVideosToDrive(fileList) {
+    const files = [...fileList].filter(file => file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name));
+    if (!files.length) throw new Error('Seleccioná al menos un video.');
+    const tooLarge = files.find(file => file.size > GOOGLE_DRIVE_CONFIG.maxVideoBytes);
+    if (tooLarge) throw new Error(`${tooLarge.name} supera el límite de 500 MB.`);
+    await requestDriveToken();
+    const folderId = await ensureDriveFolder();
+    const uploaded = [];
+    for (let index = 0; index < files.length; index++) {
+      const file = files[index];
+      driveStatus(`Subiendo ${index + 1} de ${files.length}: ${file.name} (0%)`);
+      const item = await uploadToDriveResumable(file, folderId, part => {
+        driveStatus(`Subiendo ${index + 1} de ${files.length}: ${file.name} (${Math.round(part * 100)}%)`);
+      });
+      uploaded.push(item);
+    }
+    driveStatus(`${uploaded.length} video(s) guardado(s) en Google Drive y disponibles en la fábrica.`);
+    await handleVideoFiles(files);
+    return uploaded;
+  }
+
+  async function listDriveVideos(folderId) {
+    const videos = [];
+    let pageToken = '';
+    do {
+      const query = `'${folderId}' in parents and trashed = false`;
+      const params = new URLSearchParams({ q: query, fields: 'nextPageToken,files(id,name,mimeType,size)', pageSize: '1000' });
+      if (pageToken) params.set('pageToken', pageToken);
+      const response = await driveFetch(`files?${params}`);
+      if (!response.ok) throw new Error(`No se pudo leer la carpeta de Drive (${response.status}).`);
+      const data = await response.json();
+      for (const item of data.files || []) {
+        if (item.mimeType === 'application/vnd.google-apps.folder') videos.push(...await listDriveVideos(item.id));
+        else if (item.mimeType?.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(item.name || '')) videos.push(item);
+      }
+      pageToken = data.nextPageToken || '';
+    } while (pageToken);
+    return videos;
+  }
+
+  async function importDriveItems(items) {
+    const files = [];
+    for (let index = 0; index < items.length; index++) {
+      const item = items[index];
+      let videoItems = [];
+      if (item.mimeType === 'application/vnd.google-apps.folder') videoItems = await listDriveVideos(item.id);
+      else videoItems = [item];
+      for (const video of videoItems) {
+        const response = await driveFetch(`files/${encodeURIComponent(video.id)}?alt=media`);
+        if (!response.ok) throw new Error(`No se pudo descargar ${video.name || 'el video'} desde Drive (${response.status}).`);
+        const blob = await response.blob();
+        if (blob.size > GOOGLE_DRIVE_CONFIG.maxVideoBytes) throw new Error(`${video.name} supera el límite de 500 MB.`);
+        files.push(new File([blob], video.name || `video-${files.length + 1}.mp4`, { type: blob.type || video.mimeType || 'video/mp4' }));
+        driveStatus(`Descargando ${files.length} video(s) desde Drive...`);
+      }
+    }
+    if (!files.length) throw new Error('No se encontraron videos en la selección.');
+    await handleVideoFiles(files);
+    driveStatus(`${files.length} video(s) importado(s) desde Google Drive.`);
+    return files.length;
+  }
+
+  function openDrivePicker() {
+    return new Promise(async (resolve, reject) => {
+      try {
+        await requestDriveToken();
+        if (!window.gapi) throw new Error('Google Picker todavía no terminó de cargar.');
+        if (!drivePickerReady) {
+          await new Promise((ok, fail) => window.gapi.load('picker', { callback: ok, onerror: fail }));
+          drivePickerReady = true;
+        }
+        const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
+          .setIncludeFolders(true)
+          .setSelectFolderEnabled(true)
+          .setMimeTypes('video/*,application/vnd.google-apps.folder');
+        const picker = new google.picker.PickerBuilder()
+          .setAppId(GOOGLE_DRIVE_CONFIG.projectNumber)
+          .setDeveloperKey(GOOGLE_DRIVE_CONFIG.apiKey)
+          .setOAuthToken(driveToken)
+          .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
+          .addView(view)
+          .setCallback(async data => {
+            if (data.action === google.picker.Action.CANCEL) { resolve(0); return; }
+            if (data.action !== google.picker.Action.PICKED) return;
+            try {
+              const count = await importDriveItems(data.docs || []);
+              resolve(count);
+            } catch (error) {
+              reject(error);
+            }
+          })
+          .build();
+        picker.setVisible(true);
+      } catch (error) {
+        reject(error);
+      }
+    });
+  }
+
+  async function connectAndImportFromDrive() {
+    try {
+      driveStatus('Conectando con Google Drive...');
+      await openDrivePicker();
+    } catch (error) {
+      driveStatus(error.message || 'No se pudo conectar con Google Drive.');
+      toast(error.message || 'No se pudo conectar con Google Drive.');
+    }
+  }
+
+
   const state = {
     rows: [],
     current: 0,
@@ -3700,6 +3950,22 @@
       $('mediaFiles').onchange = e => {
         if (e.target.files.length) handleMediaFiles(e.target.files);
         e.target.value = '';
+      };
+    }
+
+    if ($('driveConnectBtn')) $('driveConnectBtn').onclick = connectAndImportFromDrive;
+    if ($('driveUploadBtn') && $('driveUploadFiles')) {
+      $('driveUploadBtn').onclick = async () => $('driveUploadFiles').click();
+      $('driveUploadFiles').onchange = async e => {
+        if (!e.target.files.length) return;
+        try {
+          await uploadLocalVideosToDrive(e.target.files);
+        } catch (error) {
+          driveStatus(error.message || 'No se pudieron subir los videos a Google Drive.');
+          toast(error.message || 'No se pudieron subir los videos a Google Drive.');
+        } finally {
+          e.target.value = '';
+        }
       };
     }
 
