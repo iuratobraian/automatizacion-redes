@@ -1107,6 +1107,11 @@
       if (gw?.success) gatewayConfig = gw.gateway;
       try {
         renderDashboard();
+        if (typeof syncClientPortalUrl === 'function') {
+          const initialTab = new URLSearchParams(location.search || '').get('tab') || '';
+          if (initialTab) setClientMobileTab(initialTab, { skipHistory: true });
+          syncClientPortalUrl(initialTab || ($('dashSection')?.dataset?.mobileTab || 'all'), true);
+        }
       } catch (err) {
         console.error('[CLIENT_DASH] Error al renderizar panel:', err);
         showToast('Panel cargado con aviso: ' + (err?.message || 'revisá tus datos'));
@@ -2194,14 +2199,48 @@
     let clSelectedDayStr = '';
     let activeClientCalPostId = '';
 
-    window.setClientMobileTab = (tab) => {
+    function getClientPortalSlug(c) {
+      const raw = (c?.igHandle || c?.businessName || c?.id || 'mi-cuenta');
+      return String(raw)
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^@+/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'mi-cuenta';
+    }
+
+    function syncClientPortalUrl(tab = 'all', replace = false) {
+      if (!clientData) return;
+      const slug = getClientPortalSlug(clientData);
+      const search = tab && tab !== 'all' ? `?tab=${encodeURIComponent(tab)}` : '';
+      const targetUrl = `/client/${encodeURIComponent(slug)}${search}`;
+      document.title = `${clientData.businessName || slug} — Karen Studio`;
+      const currentUrl = `${location.pathname}${location.search}`;
+      if (targetUrl !== currentUrl) {
+        try {
+          if (replace) history.replaceState({ tab }, '', targetUrl);
+          else history.pushState({ tab }, '', targetUrl);
+        } catch {}
+      }
+    }
+
+    window.setClientMobileTab = (tab, opts = {}) => {
+      const normalizedTab = tab || 'all';
       const dash = $('dashSection');
-      if (dash) dash.dataset.mobileTab = tab || 'all';
+      if (dash) dash.dataset.mobileTab = normalizedTab;
       document.querySelectorAll('#clientMobileSectionBar [data-cmtab]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.cmtab === (tab || 'all'));
+        btn.classList.toggle('active', btn.dataset.cmtab === normalizedTab);
       });
+      if (!opts.skipHistory) syncClientPortalUrl(normalizedTab, false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+
+    window.addEventListener('popstate', () => {
+      if (!clientData) return;
+      const tab = new URLSearchParams(location.search || '').get('tab') || 'all';
+      setClientMobileTab(tab, { skipHistory: true });
+    });
 
     window.openClientCalendarDayModal = (dayStr) => {
       const dlg = $('clientCalendarDayDialog');

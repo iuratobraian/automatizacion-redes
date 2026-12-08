@@ -1789,6 +1789,139 @@
     let adminMockTab = 'all';
     let wasAnyBotRunning = false;
     let botAutoCloseTimer = null;
+    let initialRouteRestored = false;
+    let isRestoringRoute = false;
+
+    function slugifySegment(raw) {
+      return String(raw || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/^@+/, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+    }
+
+    function getClientUrlSlug(c) {
+      if (!c) return '';
+      const base = slugifySegment(c.igHandle) || slugifySegment(c.businessName) || slugifySegment(c.id) || 'cliente';
+      const clients = overviewData.clients || [];
+      const dupes = clients.filter(x => (slugifySegment(x.igHandle) || slugifySegment(x.businessName) || slugifySegment(x.id) || 'cliente') === base);
+      if (dupes.length > 1 && c.id) {
+        return `${base}-${String(c.id).slice(-4).toLowerCase()}`;
+      }
+      return base;
+    }
+
+    function findClientByUrlSegment(seg) {
+      if (!seg) return null;
+      let decoded = seg;
+      try { decoded = decodeURIComponent(seg); } catch {}
+      const clean = decoded.trim().toLowerCase();
+      const slugClean = slugifySegment(decoded);
+      const clients = overviewData.clients || [];
+      return clients.find(c =>
+        String(c.id || '').toLowerCase() === clean ||
+        getClientUrlSlug(c) === clean ||
+        getClientUrlSlug(c) === slugClean ||
+        slugifySegment(c.igHandle) === slugClean ||
+        slugifySegment(c.businessName) === slugClean
+      ) || null;
+    }
+
+    function parseAdminRouteFromLocation() {
+      const pathname = (location.pathname || '/admin').replace(/\/+$/, '') || '/admin';
+      const params = new URLSearchParams(location.search || '');
+      const tab = (params.get('tab') || '').trim();
+      const queryClient = (params.get('client') || params.get('cliente') || '').trim();
+
+      let m = pathname.match(/^\/admin\/cliente\/([^/]+)\/fabrica-de-reels$/i);
+      if (m) return { view: 'fabrica', clientSeg: m[1], tab };
+
+      m = pathname.match(/^\/admin\/cliente\/([^/]+)$/i);
+      if (m) return { view: 'client', clientSeg: m[1], tab };
+
+      if (/^\/admin\/fabrica-de-reels$/i.test(pathname)) {
+        return { view: 'fabrica', clientSeg: queryClient, tab: '' };
+      }
+
+      if (queryClient) {
+        return { view: 'client', clientSeg: queryClient, tab };
+      }
+      return { view: 'overview', clientSeg: '', tab: '' };
+    }
+
+    function syncAdminUrl({ view = 'overview', client = null, tab = '', replace = false } = {}) {
+      const slug = client ? getClientUrlSlug(client) : '';
+      let targetPath = '/admin';
+      let targetSearch = '';
+      let title = 'Karen Studio — Panel Administrador';
+
+      if (view === 'fabrica') {
+        targetPath = slug ? `/admin/cliente/${encodeURIComponent(slug)}/fabrica-de-reels` : '/admin/fabrica-de-reels';
+        title = client ? `Fábrica de Reels · ${client.businessName} — Karen Studio` : 'Fábrica de Reels — Karen Studio';
+      } else if (view === 'client' && client) {
+        targetPath = `/admin/cliente/${encodeURIComponent(slug)}`;
+        if (tab && tab !== 'all') targetSearch = `?tab=${encodeURIComponent(tab)}`;
+        title = `${client.businessName}${client.igHandle ? ` (@${client.igHandle})` : ''} — Karen Studio Admin`;
+      }
+
+      document.title = title;
+      if (isRestoringRoute && !replace) return;
+
+      const targetUrl = `${targetPath}${targetSearch}`;
+      const currentUrl = `${location.pathname}${location.search}`;
+      if (targetUrl !== currentUrl) {
+        try {
+          if (replace) history.replaceState({ view, clientId: client?.id || '', tab }, '', targetUrl);
+          else history.pushState({ view, clientId: client?.id || '', tab }, '', targetUrl);
+        } catch {}
+      }
+    }
+
+    function restoreAdminRouteFromUrl(isPopState = false) {
+      const route = parseAdminRouteFromLocation();
+      isRestoringRoute = true;
+      try {
+        if (route.clientSeg) {
+          const client = findClientByUrlSegment(route.clientSeg);
+          if (client) {
+            enterClientSpace(client.id, { skipHistory: true, tab: route.tab || '' });
+            if (route.view === 'fabrica') {
+              openFabricaReelsView(false, { skipHistory: true });
+              syncAdminUrl({ view: 'fabrica', client, replace: !isPopState });
+            } else {
+              syncAdminUrl({ view: 'client', client, tab: route.tab || ($('workspaceView')?.dataset?.mobileTab || 'all'), replace: !isPopState });
+            }
+            return;
+          }
+          // Cliente no encontrado en la URL -> volver limpiamente al panel general
+          showOverviewView({ skipHistory: true });
+          syncAdminUrl({ view: 'overview', replace: true });
+          return;
+        }
+
+        if (route.view === 'fabrica') {
+          showOverviewView({ skipHistory: true });
+          openFabricaReelsView(false, { skipHistory: true });
+          syncAdminUrl({ view: 'fabrica', client: null, replace: !isPopState });
+          return;
+        }
+
+        if (isPopState || activeClientId || !$('fabricaReelsView')?.classList.contains('hidden')) {
+          showOverviewView({ skipHistory: true });
+        }
+        syncAdminUrl({ view: 'overview', replace: !isPopState });
+      } finally {
+        isRestoringRoute = false;
+      }
+    }
+
+    window.addEventListener('popstate', () => {
+      if ((overviewData.clients || []).length > 0) {
+        restoreAdminRouteFromUrl(true);
+      }
+    });
 
     function getAdminToken() { return localStorage.getItem('karen_admin_token') || ''; }
 
@@ -2164,7 +2297,12 @@
 
       renderQuickClientSelect();
       renderWalletAndPortfolio();
-      if (activeClientId) renderClientWorkspace();
+      if (!initialRouteRestored && (overviewData.clients || []).length > 0) {
+        initialRouteRestored = true;
+        restoreAdminRouteFromUrl(false);
+      } else if (activeClientId) {
+        renderClientWorkspace();
+      }
       renderBotsTerminal();
       scheduleBotPoll();
     }
@@ -2334,17 +2472,21 @@
       }).join('') : '<div class="glass-card" style="grid-column:1/-1; text-align:center; padding:24px; color:var(--text-muted); font-size:13px;">No hay cuentas en este filtro.</div>';
     }
 
-    window.setAdminMobileTab = (tab) => {
+    window.setAdminMobileTab = (tab, opts = {}) => {
+      const normalizedTab = tab || 'all';
       const ws = $('workspaceView');
-      if (ws) ws.dataset.mobileTab = tab || 'all';
+      if (ws) ws.dataset.mobileTab = normalizedTab;
       document.querySelectorAll('#adminMobileSectionBar [data-amtab-sec]').forEach(btn => {
-        btn.classList.toggle('active', btn.dataset.amtabSec === (tab || 'all'));
+        btn.classList.toggle('active', btn.dataset.amtabSec === normalizedTab);
       });
-      if (tab === 'dms') {
+      if (normalizedTab === 'dms') {
         if ($('dmInboxDetails')) $('dmInboxDetails').open = true;
         if ($('dmQueueDetails')) $('dmQueueDetails').open = true;
       }
-      if (tab === 'comments' && $('commentsInboxDetails')) $('commentsInboxDetails').open = true;
+      if (normalizedTab === 'comments' && $('commentsInboxDetails')) $('commentsInboxDetails').open = true;
+      if (!opts.skipHistory && activeClientId && $('fabricaReelsView')?.classList.contains('hidden')) {
+        syncAdminUrl({ view: 'client', client: currentClient(), tab: normalizedTab, replace: true });
+      }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
@@ -2406,26 +2548,33 @@
       }
     }
 
-    window.enterClientSpace = (id) => {
-      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView();
+    window.enterClientSpace = (id, opts = {}) => {
+      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
       activeClientId = id;
       $('overviewView').classList.add('hidden');
       $('workspaceView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.remove('hidden');
-      setAdminMobileTab(window.innerWidth <= 960 ? 'material' : 'all');
+      const targetTab = opts.tab || (window.innerWidth <= 960 ? 'material' : 'all');
+      setAdminMobileTab(targetTab, { skipHistory: true });
       renderQuickClientSelect();
       renderClientWorkspace();
+      if (!opts.skipHistory) {
+        syncAdminUrl({ view: 'client', client: currentClient(), tab: targetTab, replace: Boolean(opts.replace) });
+      }
       window.scrollTo({ top: 0 });
       maybeAutoConnectClientIg(id);
     };
 
-    function showOverviewView() {
-      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView();
+    function showOverviewView(opts = {}) {
+      if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
       activeClientId = '';
       $('workspaceView').classList.add('hidden');
       $('overviewView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.add('hidden');
       renderQuickClientSelect();
+      if (!opts.skipHistory) {
+        syncAdminUrl({ view: 'overview', replace: Boolean(opts.replace) });
+      }
       window.scrollTo({ top: 0 });
     }
 
@@ -3736,7 +3885,7 @@
       }
     }
 
-    function openFabricaReelsView(autoLoadVideos = false) {
+    function openFabricaReelsView(autoLoadVideos = false, opts = {}) {
       $('adminMainShell')?.classList.add('hidden');
       document.querySelector('.site-footer')?.classList.add('hidden');
       $('fabricaReelsView')?.classList.remove('hidden');
@@ -3749,10 +3898,13 @@
       window.scrollTo({ top: 0 });
       setReelsFactoryMode(reelsFactoryMode);
       refreshReelsProfileState();
+      if (!opts.skipHistory) {
+        syncAdminUrl({ view: 'fabrica', client: currentClient(), replace: Boolean(opts.replace) });
+      }
       if (autoLoadVideos) setTimeout(() => { loadClientVideosIntoFactory(); }, 250);
     }
 
-    function closeFabricaReelsView() {
+    function closeFabricaReelsView(opts = {}) {
       const view = $('fabricaReelsView');
       if (!view || view.classList.contains('hidden')) return;
       view.classList.add('hidden');
@@ -3763,6 +3915,14 @@
       if ($('openFabricaReelsBtn')) {
         $('openFabricaReelsBtn').className = 'btn btn-outline btn-sm desktop-only';
         $('openFabricaReelsBtn').textContent = '🎬 Fábrica Reels';
+      }
+      if (!opts.skipHistory) {
+        const c = currentClient();
+        if (c) {
+          syncAdminUrl({ view: 'client', client: c, tab: $('workspaceView')?.dataset?.mobileTab || 'all', replace: Boolean(opts.replace) });
+        } else {
+          syncAdminUrl({ view: 'overview', replace: Boolean(opts.replace) });
+        }
       }
     }
     window.closeFabricaReelsView = closeFabricaReelsView;

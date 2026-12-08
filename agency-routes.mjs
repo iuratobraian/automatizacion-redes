@@ -425,7 +425,13 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   app.get('/client', (req, res) => {
     res.sendFile(path.join(agencyPublicDir, 'client.html'));
   });
+  app.get('/client/*', (req, res) => {
+    res.sendFile(path.join(agencyPublicDir, 'client.html'));
+  });
   app.get('/admin', (req, res) => {
+    res.sendFile(path.join(agencyPublicDir, 'admin.html'));
+  });
+  app.get('/admin/*', (req, res) => {
     res.sendFile(path.join(agencyPublicDir, 'admin.html'));
   });
   app.get('/soporte', (req, res) => {
@@ -4248,25 +4254,88 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     try {
       const { stdout } = await execFileAsync('ffmpeg', ['-hide_banner', '-encoders'], { timeout: 10_000 });
       if (/\blibx264\b/.test(stdout)) {
-        cachedVideoEncoderArgs = ['-c:v', 'libx264', '-preset', 'fast', '-crf', '22'];
+        cachedVideoEncoderArgs = ['-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-profile:v', 'high', '-level', '4.2'];
       } else if (/\blibopenh264\b/.test(stdout)) {
-        cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-b:v', '4200k'];
+        cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-profile:v', 'high', '-coder', 'cabac', '-rc_mode', 'quality', '-b:v', '22000k', '-maxrate', '30000k', '-qmin', '1', '-qmax', '12', '-allow_skip_frames', '0'];
       } else {
-        cachedVideoEncoderArgs = ['-c:v', 'mpeg4', '-q:v', '4'];
+        cachedVideoEncoderArgs = ['-c:v', 'mpeg4', '-q:v', '1'];
       }
     } catch {
-      cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-b:v', '4200k'];
+      cachedVideoEncoderArgs = ['-c:v', 'libopenh264', '-profile:v', 'high', '-coder', 'cabac', '-rc_mode', 'quality', '-b:v', '22000k', '-maxrate', '30000k', '-qmin', '1', '-qmax', '12', '-allow_skip_frames', '0'];
     }
     return cachedVideoEncoderArgs;
   }
 
+  async function probeFactoryVideoStreams(filePath) {
+    try {
+      const { stdout } = await execFileAsync('ffprobe', [
+        '-v', 'error',
+        '-show_entries', 'stream=codec_type,codec_name,pix_fmt,width,height',
+        '-of', 'json',
+        filePath
+      ], { timeout: 15_000 });
+      const parsed = JSON.parse(stdout || '{}');
+      const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+      return {
+        video: streams.find(s => s.codec_type === 'video') || null,
+        audio: streams.find(s => s.codec_type === 'audio') || null
+      };
+    } catch {
+      return { video: null, audio: null };
+    }
+  }
+
   async function transcodeToPortraitMp4(inputPath, outputMp4Path, overlayOpts = null) {
+    // Si overlayOpts es null (producción ya renderizada desde Fábrica de Reels):
+    // preservar 100% de calidad original, sin filtros de color ni recorte de FPS.
+    if (!overlayOpts) {
+      const probe = await probeFactoryVideoStreams(inputPath);
+      const v = probe.video;
+      const a = probe.audio;
+      const isEvenDims = v && Number(v.width) > 0 && Number(v.height) > 0 && (Number(v.width) % 2 === 0) && (Number(v.height) % 2 === 0);
+      const audioArgs = a
+        ? (a.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000'])
+        : ['-an'];
+
+      if (v && v.codec_name === 'h264' && (!v.pix_fmt || v.pix_fmt === 'yuv420p') && isEvenDims) {
+        try {
+          await execFileAsync('ffmpeg', [
+            '-y',
+            '-i', inputPath,
+            '-c:v', 'copy',
+            ...audioArgs,
+            '-movflags', '+faststart',
+            outputMp4Path
+          ], { timeout: 120_000 });
+          if (fs.existsSync(outputMp4Path) && fs.statSync(outputMp4Path).size > 0) {
+            return;
+          }
+        } catch (remuxErr) {
+          console.warn('[REELS-FACTORY] Remux H.264 sin pérdida falló, recodificando en máxima calidad:', remuxErr.message);
+        }
+      }
+
+      const vCodecArgs = await detectPortraitVideoEncoderArgs();
+      const vfArgs = isEvenDims ? [] : ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos'];
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-i', inputPath,
+        ...vfArgs,
+        ...vCodecArgs,
+        '-pix_fmt', 'yuv420p',
+        ...audioArgs,
+        '-movflags', '+faststart',
+        outputMp4Path
+      ], { timeout: 180_000 });
+      return;
+    }
+
     const fontBold = '/usr/share/fonts/google-noto/NotoSans-Bold.ttf';
     const fontReg = '/usr/share/fonts/google-noto/NotoSans-Regular.ttf';
     const useFont = fs.existsSync(fontBold) ? fontBold : (fs.existsSync(fontReg) ? fontReg : '');
 
     const vfParts = [
-      'scale=1080:1920:force_original_aspect_ratio=increase',
+      'scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos',
       'crop=1080:1920',
       'setsar=1',
       'eq=brightness=-0.06:contrast=1.08'
@@ -4301,12 +4370,13 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       '-pix_fmt', 'yuv420p',
       '-r', '30',
       '-c:a', 'aac',
-      '-b:a', '128k',
+      '-b:a', '256k',
+      '-ar', '48000',
       '-movflags', '+faststart',
       ...(overlayOpts?.duration ? ['-t', String(Math.max(5, Math.min(20, Number(overlayOpts.duration))))] : []),
       outputMp4Path
     ];
-    await execFileAsync('ffmpeg', args, { timeout: 120_000 });
+    await execFileAsync('ffmpeg', args, { timeout: 180_000 });
   }
 
   async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '' }) {

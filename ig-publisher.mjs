@@ -83,17 +83,72 @@ function parseArgs() {
   globalThis.resolvedImagePathsList = resolvedList;
 }
 
+async function probeVideoStreams(filePath) {
+  try {
+    const { stdout } = await execFileAsync('ffprobe', [
+      '-v', 'error',
+      '-show_entries', 'stream=codec_type,codec_name,pix_fmt,width,height',
+      '-of', 'json',
+      filePath
+    ], { timeout: 15000 });
+    const parsed = JSON.parse(stdout || '{}');
+    const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+    const video = streams.find(s => s.codec_type === 'video') || null;
+    const audio = streams.find(s => s.codec_type === 'audio') || null;
+    return { video, audio };
+  } catch {
+    return { video: null, audio: null };
+  }
+}
+
 async function ensureMp4ForVideo(filePath, tmpDir) {
   const ext = path.extname(filePath).toLowerCase();
   if (!['.webm', '.mkv', '.avi', '.ogv', '.m4v'].includes(ext)) {
     return filePath;
   }
   const mp4Path = path.join(tmpDir, `reel_${Date.now()}_${Math.random().toString(36).slice(2, 6)}.mp4`);
-  console.log(`🎬 Convirtiendo ${path.basename(filePath)} (${ext}) -> MP4 compatible con Instagram...`);
+  const probe = await probeVideoStreams(filePath);
+  const v = probe.video;
+  const a = probe.audio;
+  const isEvenDims = v && Number(v.width) > 0 && Number(v.height) > 0 && (Number(v.width) % 2 === 0) && (Number(v.height) % 2 === 0);
+  const canRemuxH264 = v && v.codec_name === 'h264' && (!v.pix_fmt || v.pix_fmt === 'yuv420p') && isEvenDims;
+
+  if (canRemuxH264) {
+    console.log(`🎬 Remuxing ${path.basename(filePath)} (${ext} H.264) -> MP4 sin pérdida (100% calidad original)...`);
+    const audioArgs = a
+      ? (a.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000'])
+      : ['-an'];
+    try {
+      await execFileAsync('ffmpeg', [
+        '-y',
+        '-i', filePath,
+        '-c:v', 'copy',
+        ...audioArgs,
+        '-movflags', '+faststart',
+        mp4Path
+      ], { timeout: 120000 });
+      if (fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 0) {
+        const mb = (fs.statSync(mp4Path).size / (1024 * 1024)).toFixed(2);
+        console.log(`  ✅ Video remuxeado sin pérdida (100%): ${path.basename(mp4Path)} (${mb} MB)`);
+        return mp4Path;
+      }
+    } catch (remuxErr) {
+      console.warn(`  ⚠️ Remux H.264 falló, usando recodificación de máxima calidad: ${remuxErr?.message || remuxErr}`);
+    }
+  }
+
+  console.log(`🎬 Convirtiendo ${path.basename(filePath)} (${ext} ${v?.codec_name || 'video'}) -> MP4 alta calidad compatible con Instagram...`);
+  const needsEvenScale = !isEvenDims;
+  const vfArgs = needsEvenScale ? ['-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos'] : [];
+  const audioArgs = a
+    ? (a.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '256k', '-ar', '48000'])
+    : ['-an'];
+
   const encoderCandidates = [
-    ['-c:v', 'libx264', '-preset', 'fast', '-crf', '22'],
-    ['-c:v', 'libopenh264', '-b:v', '3500k'],
-    ['-c:v', 'mpeg4', '-q:v', '3']
+    ['-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-profile:v', 'high', '-level', '4.2'],
+    ['-c:v', 'libopenh264', '-profile:v', 'high', '-coder', 'cabac', '-rc_mode', 'quality', '-b:v', '22000k', '-maxrate', '30000k', '-qmin', '1', '-qmax', '12', '-allow_skip_frames', '0'],
+    ['-c:v', 'libopenh264', '-b:v', '20000k', '-maxrate', '28000k', '-allow_skip_frames', '0'],
+    ['-c:v', 'mpeg4', '-q:v', '1']
   ];
   let lastErr = null;
   for (const codecArgs of encoderCandidates) {
@@ -101,16 +156,16 @@ async function ensureMp4ForVideo(filePath, tmpDir) {
       await execFileAsync('ffmpeg', [
         '-y',
         '-i', filePath,
-        '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2',
+        ...vfArgs,
         ...codecArgs,
         '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac',
-        '-b:a', '128k',
+        ...audioArgs,
         '-movflags', '+faststart',
         mp4Path
-      ], { timeout: 120000 });
+      ], { timeout: 180000 });
       if (fs.existsSync(mp4Path) && fs.statSync(mp4Path).size > 0) {
-        console.log(`  ✅ Video convertido a MP4: ${path.basename(mp4Path)}`);
+        const mb = (fs.statSync(mp4Path).size / (1024 * 1024)).toFixed(2);
+        console.log(`  ✅ Video convertido a MP4 (${codecArgs[1]}): ${path.basename(mp4Path)} (${mb} MB)`);
         return mp4Path;
       }
     } catch (err) {

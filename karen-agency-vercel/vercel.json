@@ -7,7 +7,9 @@
     { "source": "/agency", "destination": "/index.html" },
     { "source": "/portal", "destination": "/index.html" },
     { "source": "/client", "destination": "/client.html" },
+    { "source": "/client/(.*)", "destination": "/client.html" },
     { "source": "/admin", "destination": "/admin.html" },
+    { "source": "/admin/(.*)", "destination": "/admin.html" },
     { "source": "/soporte", "destination": "/soporte.html" },
     { "source": "/", "destination": "/index.html" }
   ],

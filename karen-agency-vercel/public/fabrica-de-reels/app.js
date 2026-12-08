@@ -2228,11 +2228,30 @@
 
     const stream = new MediaStream(tracks);
     const candidates = hasAudioTrack
-      ? ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']
-      : ['video/webm;codecs=vp9', 'video/webm'];
+      ? [
+          'video/mp4;codecs=avc1.64002a,mp4a.40.2',
+          'video/mp4;codecs=avc1.4d402a,mp4a.40.2',
+          'video/mp4;codecs=avc1,mp4a.40.2',
+          'video/mp4;codecs=h264,aac',
+          'video/mp4',
+          'video/webm;codecs=h264,opus',
+          'video/webm;codecs=vp9,opus',
+          'video/webm;codecs=vp8,opus',
+          'video/webm'
+        ]
+      : [
+          'video/mp4;codecs=avc1.64002a',
+          'video/mp4;codecs=avc1.4d402a',
+          'video/mp4;codecs=avc1',
+          'video/mp4;codecs=h264',
+          'video/mp4',
+          'video/webm;codecs=h264',
+          'video/webm;codecs=vp9',
+          'video/webm'
+        ];
     const mime = candidates.find(m => MediaRecorder.isTypeSupported(m));
     if (!mime) {
-      throw Error('Este navegador no permite exportar WebM. Usa Chrome o Edge de escritorio.');
+      throw Error('Este navegador no permite exportar video. Usa Chrome o Edge de escritorio.');
     }
 
     const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
@@ -3521,7 +3540,8 @@
               thumbnailDataUrl = thumbCanvas.toDataURL('image/jpeg', 0.72);
             }
           } catch {}
-          const filename = `reel-${String(i + 1).padStart(3, '0')}.webm`;
+          const ext = String(blob.type || '').toLowerCase().includes('mp4') ? 'mp4' : 'webm';
+          const filename = `reel-${String(i + 1).padStart(3, '0')}.${ext}`;
           const idea = state.rows[i] || {};
           blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl });
           if (autoDownload) {
