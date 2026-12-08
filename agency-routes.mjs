@@ -40,6 +40,7 @@ import {
   getEffectivePricingConfig,
   getEffectiveServicesCatalog,
   computeClientEnabledPanels,
+  computeClientBotConfig,
   unlockPanelsForService
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
@@ -1757,7 +1758,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
 
-    const { enabledPanels, serviceConfigs } = req.body || {};
+    const { enabledPanels, serviceConfigs, botConfig } = req.body || {};
     if (enabledPanels && typeof enabledPanels === 'object') {
       client.enabledPanels = {
         ...(client.enabledPanels || {}),
@@ -1770,11 +1771,51 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
         ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {})
       };
     }
+    if (botConfig && typeof botConfig === 'object') {
+      const cur = computeClientBotConfig(client);
+      client.botConfig = {
+        autoPublisher: botConfig.autoPublisher !== undefined ? Boolean(botConfig.autoPublisher) : cur.autoPublisher,
+        dmRound: botConfig.dmRound !== undefined ? Boolean(botConfig.dmRound) : cur.dmRound,
+        commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound
+      };
+      client.dmAutoSchedule = client.botConfig.dmRound;
+    }
     if (serviceConfigs && typeof serviceConfigs === 'object') {
       client.serviceConfigs = { ...(client.serviceConfigs || {}), ...serviceConfigs };
     }
     saveAgencyDB(db);
-    res.json({ success: true, client: sanitizeClientForPublic(client), enabledPanels: computeClientEnabledPanels(client) });
+    res.json({
+      success: true,
+      client: sanitizeClientForPublic(client),
+      enabledPanels: computeClientEnabledPanels(client),
+      botConfig: computeClientBotConfig(client)
+    });
+  });
+
+  app.put('/api/agency/admin/clients/:id/bots', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+
+    const src = req.body?.botConfig && typeof req.body.botConfig === 'object' ? req.body.botConfig : (req.body || {});
+    const cur = computeClientBotConfig(client);
+    const next = {
+      autoPublisher: src.autoPublisher !== undefined ? Boolean(src.autoPublisher) : cur.autoPublisher,
+      dmRound: src.dmRound !== undefined ? Boolean(src.dmRound) : cur.dmRound,
+      commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound
+    };
+    client.botConfig = next;
+    client.dmAutoSchedule = next.dmRound;
+    if (src.commentsRound !== undefined) {
+      client.enabledPanels = { ...(client.enabledPanels || {}), comments: next.commentsRound };
+    }
+    saveAgencyDB(db);
+    res.json({
+      success: true,
+      client: sanitizeClientForPublic(client),
+      botConfig: computeClientBotConfig(client),
+      enabledPanels: computeClientEnabledPanels(client)
+    });
   });
 
   app.post('/api/agency/demo-access', (req, res) => {
@@ -3084,6 +3125,11 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
+    const bots = computeClientBotConfig(client);
+    if (!bots.dmRound) {
+      return res.status(403).json({ success: false, error: 'La Ronda de DM está deshabilitada para esta cuenta.' });
+    }
+
     const now = new Date().toISOString();
     const roundId = `rnd_${Date.now().toString(36)}`;
     let queuedCount = 0;
@@ -3595,8 +3641,12 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
     const ep = computeClientEnabledPanels(client);
-    if (!ep.comments) {
-      return res.status(403).json({ success: false, error: 'El servicio de Comentarios no está habilitado para este cliente.' });
+    const bots = computeClientBotConfig(client);
+    if (!ep.comments && !bots.commentsRound) {
+      return res.status(403).json({ success: false, error: 'La Ronda de Comentarios no está habilitada para este cliente.' });
+    }
+    if (!bots.commentsRound) {
+      return res.status(403).json({ success: false, error: 'La Ronda de Comentarios está deshabilitada para esta cuenta.' });
     }
 
     const now = new Date().toISOString();
@@ -4828,7 +4878,7 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         let changed = false;
         let launchSlot = 0;
         for (const client of db.clients || []) {
-          if (!client.igConnected || activeBrowsers.has(client.id)) continue;
+          if (!client.igConnected || activeBrowsers.has(client.id) || !computeClientBotConfig(client).autoPublisher) continue;
           for (const post of client.posts || []) {
             if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && !post.autoLaunchedAt) {
               const dueMs = new Date(post.scheduledAt).getTime();
@@ -4859,7 +4909,7 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
         let slot = 0;
         for (const client of db.clients || []) {
-          if (!client.igConnected || client.dmAutoSchedule === false || activeBrowsers.has(client.id)) continue;
+          if (!client.igConnected || !computeClientBotConfig(client).dmRound || activeBrowsers.has(client.id)) continue;
           const key = `${client.id}:dm_monitor`;
           const cur = activeProcesses.get(key);
           if (cur?.status === 'running') continue;

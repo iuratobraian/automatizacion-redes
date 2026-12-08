@@ -180,6 +180,21 @@ export const SERVICE_PANELS_MAP = {
   saas_agency: ['redes', 'dms', 'comments', 'automation']
 };
 
+export function computeClientBotConfig(client = {}) {
+  const bc = client.botConfig || {};
+  const explicit = client.enabledPanels || {};
+  const isPaid = client.billing?.paymentStatus === 'paid';
+  const plan = client.plan || {};
+  const commentsDefault = explicit.comments !== undefined
+    ? Boolean(explicit.comments)
+    : Boolean(isPaid && plan.communityManagement);
+  return {
+    autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
+    dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (client.dmAutoSchedule !== false),
+    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault
+  };
+}
+
 export function computeClientEnabledPanels(client = {}) {
   const explicit = client.enabledPanels || {};
   const isPaid = client.billing?.paymentStatus === 'paid';
@@ -591,6 +606,7 @@ function sanitizeClient(c) {
   if (!c) return null;
   const { passwordHash, ...safe } = c;
   safe.enabledPanels = computeClientEnabledPanels(c);
+  safe.botConfig = computeClientBotConfig(c);
   return safe;
 }
 const sanitizeClientForPublic = sanitizeClient;
@@ -2436,7 +2452,7 @@ app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
   const db = await readDB();
   const client = (db.clients || []).find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
-  const { enabledPanels, serviceConfigs } = req.body || {};
+  const { enabledPanels, serviceConfigs, botConfig } = req.body || {};
   if (enabledPanels && typeof enabledPanels === 'object') {
     client.enabledPanels = {
       ...(client.enabledPanels || {}),
@@ -2449,11 +2465,50 @@ app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
       ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {})
     };
   }
+  if (botConfig && typeof botConfig === 'object') {
+    const cur = computeClientBotConfig(client);
+    client.botConfig = {
+      autoPublisher: botConfig.autoPublisher !== undefined ? Boolean(botConfig.autoPublisher) : cur.autoPublisher,
+      dmRound: botConfig.dmRound !== undefined ? Boolean(botConfig.dmRound) : cur.dmRound,
+      commentsRound: botConfig.commentsRound !== undefined ? Boolean(botConfig.commentsRound) : cur.commentsRound
+    };
+    client.dmAutoSchedule = client.botConfig.dmRound;
+  }
   if (serviceConfigs && typeof serviceConfigs === 'object') {
     client.serviceConfigs = { ...(client.serviceConfigs || {}), ...serviceConfigs };
   }
   await saveDB(db);
-  res.json({ success: true, client: sanitizeClient(client), enabledPanels: computeClientEnabledPanels(client) });
+  res.json({
+    success: true,
+    client: sanitizeClient(client),
+    enabledPanels: computeClientEnabledPanels(client),
+    botConfig: computeClientBotConfig(client)
+  });
+});
+
+app.put('/api/agency/admin/clients/:id/bots', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+  const src = req.body?.botConfig && typeof req.body.botConfig === 'object' ? req.body.botConfig : (req.body || {});
+  const cur = computeClientBotConfig(client);
+  const next = {
+    autoPublisher: src.autoPublisher !== undefined ? Boolean(src.autoPublisher) : cur.autoPublisher,
+    dmRound: src.dmRound !== undefined ? Boolean(src.dmRound) : cur.dmRound,
+    commentsRound: src.commentsRound !== undefined ? Boolean(src.commentsRound) : cur.commentsRound
+  };
+  client.botConfig = next;
+  client.dmAutoSchedule = next.dmRound;
+  if (src.commentsRound !== undefined) {
+    client.enabledPanels = { ...(client.enabledPanels || {}), comments: next.commentsRound };
+  }
+  await saveDB(db);
+  res.json({
+    success: true,
+    client: sanitizeClient(client),
+    botConfig: computeClientBotConfig(client),
+    enabledPanels: computeClientEnabledPanels(client)
+  });
 });
 
 app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {

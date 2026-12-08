@@ -425,9 +425,9 @@
     const canvaCount = P.templates.filter(t => t.category === 'Canva Pro').length;
 
     $('filterAllTpl').textContent = `Todas (${P.templates.length})`;
-    $('filterCleanTpl').textContent = `✒ Letras Limpias (${cleanCount})`;
-    $('filterCanvaTpl').textContent = `✨ Canva Pro (${canvaCount})`;
-    $('filterFavTpl').textContent = `★ Mis favoritas (${state.favorites.length})`;
+    $('filterCleanTpl').textContent = `✒ Limpias (${cleanCount})`;
+    $('filterCanvaTpl').textContent = `✨ Canva (${canvaCount})`;
+    $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
 
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
     $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
@@ -821,6 +821,20 @@
     changed();
   }
 
+  function activateWorkspaceStep(cardId) {
+    const panels = [...document.querySelectorAll('.ws-panel')];
+    const navBtns = [...document.querySelectorAll('.ws-step-btn')];
+    if (!panels.length) return;
+    panels.forEach(p => {
+      const match = p.id === cardId;
+      p.classList.toggle('is-active', match);
+      if (match && p.tagName === 'DETAILS') p.open = true;
+    });
+    navBtns.forEach(b => {
+      b.classList.toggle('active', b.dataset.wsTarget === cardId);
+    });
+  }
+
   function addBlankReel() {
     const n = state.rows.length + 1;
     state.rows.push({
@@ -833,7 +847,7 @@
       cfg: {}
     });
     state.current = state.rows.length - 1;
-    $('scriptsCard').open = true;
+    activateWorkspaceStep('scriptsCard');
     refreshAll();
     changed();
     $('editHook').focus();
@@ -1352,7 +1366,7 @@
     state.current = state.rows.length - 1;
     state.selectedClipIdx = 0;
     $('to').value = String(state.rows.length);
-    $('timelineCard').open = true;
+    activateWorkspaceStep('timelineCard');
     refreshAll();
     loadVideo(state.current).then(() => drawCurrent(0));
     changed();
@@ -1396,7 +1410,7 @@
     state.current = state.rows.length - 1;
     state.selectedClipIdx = 0;
     $('to').value = String(state.rows.length);
-    $('timelineCard').open = true;
+    activateWorkspaceStep('timelineCard');
     refreshAll();
     loadVideo(state.current).then(() => drawCurrent(0));
     changed();
@@ -1421,7 +1435,7 @@
         clips.push({ type: 'image', mediaIndex: startIdx + offset, duration: 1.8 });
       });
       state.selectedClipIdx = clips.length - 1;
-      $('timelineCard').open = true;
+      activateWorkspaceStep('timelineCard');
       refreshAll();
       drawCurrent(0);
       changed();
@@ -1435,7 +1449,7 @@
       const missing = MIN_AUTO_IMAGES - state.images.length;
       toast(`Cargadas ${state.images.length} foto(s). Sube ${missing} más (mín. ${MIN_AUTO_IMAGES}) para crear el reel automático.`);
     } else {
-      toast(`${valid.length} foto(s) agregadas. Pulsa "🖼 Crear reel con fotos" para generar un reel.`);
+      toast(`${valid.length} foto(s) agregadas. Usa "Armar lote ▾ → Crear reel con fotos".`);
     }
     status(`Biblioteca: ${state.videos.length} video(s) y ${state.images.length} imagen(es).`);
   }
@@ -1485,7 +1499,7 @@
         });
       }
       state.selectedClipIdx = clips.length - 1;
-      $('timelineCard').open = true;
+      activateWorkspaceStep('timelineCard');
       updateVideoLibraryUI();
       refreshAll();
       await loadVideo(state.current);
@@ -1591,10 +1605,10 @@
     container.replaceChildren();
 
     if (!state.rows.length) {
-      hint.textContent = 'Sin reel activo';
+      hint.textContent = '0 clips';
       const empty = document.createElement('div');
       empty.className = 'clip-empty-msg';
-      empty.textContent = 'Sube videos o al menos 5 imágenes arriba para armar la línea de tiempo con transiciones y cortes.';
+      empty.textContent = 'Sube medios arriba o pulsa "+ Sumar clip" para armar la secuencia con transiciones y cortes.';
       container.append(empty);
       $('clipTrimmerPanel').hidden = true;
       $('imageClipPanel').hidden = true;
@@ -1606,10 +1620,10 @@
     const totalDur = effectiveReelDuration(state.current);
 
     if (!clips.length) {
-      hint.textContent = 'Fondo animado (sin clips)';
+      hint.textContent = 'Arte';
       const empty = document.createElement('div');
       empty.className = 'clip-empty-msg';
-      empty.textContent = 'Este reel usa arte animado. Pulsa "+ Agregar video" o "+ Agregar fotos" para sumar clips y recortarlos.';
+      empty.textContent = 'Fondo animado activo. Pulsa "+ Sumar clip" para añadir videos o fotos y recortarlos.';
       container.append(empty);
       $('clipTrimmerPanel').hidden = true;
       $('imageClipPanel').hidden = true;
@@ -1617,8 +1631,7 @@
     }
 
     state.selectedClipIdx = clamp(state.selectedClipIdx, 0, clips.length - 1);
-    const isMulti = clips.length > 1;
-    hint.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} · ${totalDur.toFixed(1)}s${isMulti ? ' · Transiciones + SFX' : ''}`;
+    hint.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} · ${totalDur.toFixed(1)}s`;
 
     clips.forEach((clip, idx) => {
       if (idx > 0) {
@@ -1894,7 +1907,7 @@
     video.pause();
     audio.pause();
     $('play').disabled = false;
-    $('play').textContent = '▶ Vista previa';
+    $('play').textContent = '▶ Reproducir';
   }
 
   async function startPreview() {
@@ -2034,6 +2047,35 @@
     drawCurrent(state.scrubT);
     changed();
     toast(`Plantilla: "${P.templateById[pick.style]?.label || pick.style}"`);
+  }
+
+  function shuffleSingleScript() {
+    if (!state.rows.length) {
+      toast('Carga primero un reel o sube un video arriba');
+      return;
+    }
+    if (!window.ReelsIdeaLibrary) {
+      toast('Biblioteca de guiones no disponible');
+      return;
+    }
+    const topic = $('ideaTopic')?.value || 'all';
+    const candidates = window.ReelsIdeaLibrary.pick(topic, 6);
+    const row = state.rows[state.current];
+    const picked = candidates.find(x => x.hook !== row.hook) || candidates[0];
+    if (!picked) {
+      toast('No se encontraron guiones disponibles para este tema');
+      return;
+    }
+    row.badge = picked.badge || (picked.topic ? picked.topic.split(' ')[0].toUpperCase() : row.badge);
+    row.hook = picked.hook || '';
+    row.reveal = picked.reveal || '';
+    row.description = picked.description || `${row.hook} — ${row.reveal}`;
+    row.hashtags = picked.hashtags || '';
+    syncControls();
+    renderList();
+    drawCurrent(state.scrubT);
+    changed();
+    toast(`Guion variado: "${row.badge || 'Banco local'}"`);
   }
 
   function remixEntireBatch() {
@@ -2600,7 +2642,7 @@
     track.addEventListener('pointercancel', onEnd);
   }
 
-  /* Tabs setup */
+  /* Tabs & Workspace Stage Navigation */
   function setupTabs() {
     const tabs = [...document.querySelectorAll('.tab-btn')];
     const panels = [...document.querySelectorAll('.tab-panel')];
@@ -2610,6 +2652,26 @@
         tabs.forEach(t => t.setAttribute('aria-selected', String(t === tab)));
         panels.forEach(p => { p.hidden = p.id !== targetId; });
       };
+    });
+
+    const wsBtns = [...document.querySelectorAll('.ws-step-btn')];
+    wsBtns.forEach(btn => {
+      btn.onclick = () => {
+        if (btn.dataset.wsTarget) activateWorkspaceStep(btn.dataset.wsTarget);
+      };
+    });
+
+    // Cerrar menús desplegables y popovers al hacer clic fuera o elegir una acción
+    document.addEventListener('click', e => {
+      document.querySelectorAll('details.menu-dropdown[open], details.quick-style-popover[open]').forEach(d => {
+        if (!d.contains(e.target)) d.open = false;
+      });
+    });
+    document.querySelectorAll('details.menu-dropdown .dropdown-panel button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const parent = btn.closest('details.menu-dropdown');
+        if (parent) parent.open = false;
+      });
     });
   }
 
@@ -2782,6 +2844,7 @@
     };
 
     $('shuffleOne').onclick = shuffleSingleReel;
+    $('shuffleScriptOne').onclick = shuffleSingleScript;
     $('remixBatchBtn').onclick = remixEntireBatch;
 
     $('applyAll').onclick = () => {
@@ -2842,6 +2905,12 @@
     };
 
     $('addReelBtn').onclick = addBlankReel;
+    if ($('toggleIdeasBtn')) {
+      $('toggleIdeasBtn').onclick = () => {
+        const box = $('ideaDetailsBox');
+        if (box) box.open = !box.open;
+      };
+    }
     $('reelSearch').oninput = () => {
       state.searchQuery = $('reelSearch').value;
       renderList();
@@ -2858,10 +2927,13 @@
     // CSV & Project JSON
     $('csvFile').onchange = async e => {
       const f = e.target.files[0];
+      const parentMenu = e.target.closest('details.menu-dropdown');
+      if (parentMenu) parentMenu.open = false;
       if (!f) return;
       try {
         loadRows(parseCSV(await f.text()));
         state.projectName = f.name.replace(/\.csv$/i, '');
+        activateWorkspaceStep('scriptsCard');
         status(`Se importaron ${state.rows.length} frases desde ${f.name}.`);
         toast(`${state.rows.length} reels importados`);
       } catch (err) {
@@ -2878,6 +2950,8 @@
 
     $('projectFile').onchange = async e => {
       const f = e.target.files[0];
+      const parentMenu = e.target.closest('details.menu-dropdown');
+      if (parentMenu) parentMenu.open = false;
       if (!f) return;
       try {
         const p = JSON.parse(await f.text());
@@ -2901,7 +2975,14 @@
       e.target.value = '';
     };
 
-    // Videos, Imágenes & Always-visible Dropzone
+    // Botón único unificado para subir videos y/o imágenes
+    if ($('mediaFiles')) {
+      $('mediaFiles').onchange = e => {
+        if (e.target.files.length) handleMediaFiles(e.target.files);
+        e.target.value = '';
+      };
+    }
+
     $('videoFiles').onchange = e => {
       if (e.target.files.length) handleVideoFiles(e.target.files);
       e.target.value = '';
@@ -2924,7 +3005,27 @@
       if (e.dataTransfer?.files?.length) handleMediaFiles(e.dataTransfer.files);
     });
 
-    // Botones de la línea de tiempo de clips (sin límite de videos o imágenes)
+    // Botón unificado para sumar clips (videos y/o fotos) a la línea de tiempo del reel actual
+    if ($('addMediaClipToReelBtn')) {
+      $('addMediaClipToReelBtn').onclick = () => {
+        if (!state.rows.length) addBlankReel();
+        const picker = document.createElement('input');
+        picker.type = 'file';
+        picker.accept = 'video/*,image/*';
+        picker.multiple = true;
+        picker.onchange = async ev => {
+          const all = [...(ev.target.files || [])];
+          if (!all.length) return;
+          const vids = all.filter(f => f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name));
+          const imgs = all.filter(f => f.type.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif)$/i.test(f.name));
+          if (vids.length) await handleVideoFiles(vids, { autoAddToCurrent: true });
+          if (imgs.length) await handleImageFiles(imgs, { autoAddToCurrent: true });
+        };
+        picker.click();
+      };
+    }
+
+    // Botones heredados preservados por compatibilidad
     $('addVideoClipToReelBtn').onclick = () => {
       if (!state.rows.length) addBlankReel();
       const picker = document.createElement('input');

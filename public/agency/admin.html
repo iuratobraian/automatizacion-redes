@@ -673,6 +673,22 @@
             </div>
           </div>
 
+          <!-- CONTROLES DE BOTS POR CUENTA -->
+          <div id="adminBotToggleBar" class="bot-toggle-bar">
+            <span style="font-size:11.5px; font-weight:700; color:var(--gold-light); letter-spacing:.03em;">🤖 Bots de esta Cuenta</span>
+            <div class="bot-toggle-pills">
+              <label id="botPillAutoPub" class="bot-toggle-pill is-on" title="Publica automáticamente los posts programados en el calendario">
+                <input type="checkbox" id="botToggleAutoPublisher" checked /> 🚀 Auto-Publicador
+              </label>
+              <label id="botPillDmRound" class="bot-toggle-pill is-on" title="Ejecuta rondas automáticas y manuales de DMs">
+                <input type="checkbox" id="botToggleDmRound" checked /> 💬 Ronda de DM
+              </label>
+              <label id="botPillCommentsRound" class="bot-toggle-pill" title="Ejecuta rondas y respuestas automáticas de comentarios">
+                <input type="checkbox" id="botToggleCommentsRound" /> 💭 Ronda de Comentarios
+              </label>
+            </div>
+          </div>
+
           <!-- BLOQUE EXPANDIBLE: ASESOR DE CRECIMIENTO & ESCANEO DE PERFIL -->
           <section id="advisorBlock" class="glass-card hidden" style="padding:18px 20px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
@@ -795,6 +811,10 @@
           <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
           <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
         </summary>
+        <div id="dmLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
+          <span>🔒 La <b>Ronda de DM</b> está deshabilitada para esta cuenta (modo cuenta personal / solo auto-publicador).</span>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('botToggleDmRound')?.click()">🤖 Habilitar Ronda DM</button>
+        </div>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
           <select id="dmFilterSelect" style="font-size:12px; padding:5px 10px; width:auto; flex:1 1 130px;">
             <option value="all">Todos</option>
@@ -847,6 +867,15 @@
         <div id="calendarGrid" class="cal-grid"></div>
         <div id="adminCalendarMobileAgenda" class="cal-mobile-agenda"></div>
       </article>
+
+      <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (ADMIN) -->
+      <dialog id="adminCalendarDayDialog" closedby="any" aria-labelledby="admCalDayModalTitle" class="premium-dialog" style="max-width:540px; width:94vw;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+          <h2 id="admCalDayModalTitle" class="font-serif" style="margin:0; font-size:1.15rem;">📅 Publicaciones del día</h2>
+          <button type="button" onclick="document.getElementById('adminCalendarDayDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="admCalDayModalList" style="display:flex; flex-direction:column; gap:8px; max-height:65vh; overflow-y:auto;"></div>
+      </dialog>
 
       <!-- 5. COLA DE ENVÍOS DM (RESPUESTAS LISTAS PARA ENVIAR) -->
       <details id="dmQueueDetails" class="sector-card" data-admin-sec="dms" style="padding:12px 16px;">
@@ -918,8 +947,6 @@
         </form>
 
         <div id="admStatsKpiGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(145px, 1fr)); gap:9px; margin-bottom:12px;"></div>
-        <div id="admStatsBreakdown" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:9px; margin-bottom:12px;"></div>
-        <div id="admStatsTopPosts" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:9px;"></div>
         <div id="admStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
       </article>
 
@@ -2570,6 +2597,7 @@
       }
 
       renderDmInbox(c);
+      if (typeof renderAdminBotToggles === 'function') renderAdminBotToggles(c);
       if (typeof renderCommentsInbox === 'function') renderCommentsInbox(c);
       renderCarouselByFormat(c);
 
@@ -3098,7 +3126,53 @@
 
     let calMonthOffset = 0;
     let adminSelectedDayStr = '';
+    window.openAdminCalendarDayModal = (dayStr) => {
+      const c = currentClient();
+      const dlg = $('adminCalendarDayDialog');
+      const listEl = $('admCalDayModalList');
+      const titleEl = $('admCalDayModalTitle');
+      if (!c || !dlg || !listEl) return;
+      const dayPosts = (c.posts || [])
+        .filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr)
+        .slice()
+        .sort((a, b) => String(a.scheduledAt || a.publishedAt || '').localeCompare(String(b.scheduledAt || b.publishedAt || '')));
+      if (titleEl) {
+        const [y, m, d] = dayStr.split('-');
+        titleEl.textContent = `📅 ${d}/${m}/${y} (${dayPosts.length} ${dayPosts.length === 1 ? 'publicación' : 'publicaciones'})`;
+      }
+      listEl.innerHTML = dayPosts.length ? dayPosts.map(p => {
+        const isPub = p.status === 'published';
+        const isCliMod = Boolean(p.rescheduledByClient);
+        const dtRaw = p.scheduledAt || p.publishedAt || '';
+        const timeLbl = dtRaw ? new Date(dtRaw).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
+        const badgeCls = isPub ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta');
+        const statusTxt = isPub ? 'Publicada' : (p.status === 'scheduled' ? 'Programada' : 'Pendiente');
+        return `
+          <div class="cal-day-modal-item" onclick="document.getElementById('adminCalendarDayDialog').close(); openPendingPreviewModal('${escapeHtml(p.id)}')">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="badge ${badgeCls}" style="font-size:10px; padding:2px 7px;">${isCliMod ? '⚠️ ' : ''}${escapeHtml((p.type || 'feed').toUpperCase())}</span>
+                <span style="font-size:11px; color:var(--text-muted);">🕒 ${escapeHtml(timeLbl)} · ${statusTxt}</span>
+              </div>
+              <strong style="display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
+            </div>
+            <span class="btn btn-outline btn-sm" style="flex-shrink:0;">✏️ Editar</span>
+          </div>`;
+      }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">Sin publicaciones en este día.</div>';
+      if (!dlg.open) dlg.showModal();
+    };
+    if ($('adminCalendarDayDialog')) {
+      $('adminCalendarDayDialog').addEventListener('click', (e) => {
+        if (e.target === $('adminCalendarDayDialog')) $('adminCalendarDayDialog').close();
+      });
+    }
     window.selectAdminCalendarDay = (dayStr) => {
+      const c = currentClient();
+      const hasPosts = (c?.posts || []).some(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
+      if (hasPosts && window.matchMedia('(min-width: 761px)').matches) {
+        openAdminCalendarDayModal(dayStr);
+        return;
+      }
       adminSelectedDayStr = (adminSelectedDayStr === dayStr) ? '' : dayStr;
       renderCalendarGrid();
     };
@@ -3186,7 +3260,9 @@
       for (let day = 1; day <= daysInMonth; day++) {
         const dayStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
         const dayPosts = (c.posts || []).filter(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
-        const chips = dayPosts.map(p => {
+        const visiblePosts = dayPosts.slice(0, 3);
+        const extraCount = dayPosts.length - visiblePosts.length;
+        const chips = visiblePosts.map(p => {
           const isPub = p.status === 'published';
           const isSched = p.status === 'scheduled';
           const isCliMod = Boolean(p.rescheduledByClient);
@@ -3196,7 +3272,7 @@
             ? `Modificada por el cliente (original: ${formatAuditShortDate(p.originalScheduledAt)})`
             : (p.caption || '');
           return `<div class="cal-chip ${chipCls}" draggable="true" ondragstart="event.dataTransfer.setData('text/plain','${p.id}')" onclick="event.stopPropagation(); openPendingPreviewModal('${p.id}')" title="${escapeHtml(tip)}">${isCliMod ? '⚠️ ' : (isPub ? '✓ ' : '')}${(p.type || 'feed').toUpperCase()} · ${escapeHtml(label)}</div>`;
-        }).join('');
+        }).join('') + (extraCount > 0 ? `<button type="button" class="cal-more-btn" onclick="event.stopPropagation(); openAdminCalendarDayModal('${dayStr}')">+${extraCount} más</button>` : '');
         const dots = dayPosts.slice(0, 4).map(p => {
           const dotCls = p.rescheduledByClient ? 'is-client-rescheduled' : (p.status === 'published' ? 'is-published' : (p.status === 'scheduled' ? 'is-scheduled' : ''));
           return `<span class="cal-mobile-dot ${dotCls}"></span>`;
@@ -4726,6 +4802,12 @@
     $('runDmRoundBtn').onclick = async () => {
       const c = currentClient();
       if (!c) return;
+      const bc = c.botConfig || {};
+      const dmEnabled = bc.dmRound !== undefined ? Boolean(bc.dmRound) : (c.dmAutoSchedule !== false);
+      if (!dmEnabled) {
+        showToast('🔒 La Ronda de DM está deshabilitada para esta cuenta.');
+        return;
+      }
       try {
         showToast('🔄 Iniciando Ronda DM y escaneo de bandeja...');
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/round`, { method: 'POST' }, true);
@@ -4804,11 +4886,11 @@
       const analytics = c.igAnalytics || null;
       const acc = analytics?.account || {};
       const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
+      const following = Number(acc.following ?? c.instagramSnapshot?.following ?? 0);
+      const postsTotal = Number(acc.mediaCount ?? c.metrics?.igPostsTotal ?? c.instagramSnapshot?.postsTotal ?? 0);
       const reach28d = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0);
       const engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
       const views28d = Number(acc.views28d ?? 0);
-      const savesTotal = Number(acc.totalSaves ?? 0);
-      const sharesTotal = Number(acc.totalShares ?? 0);
       const profileViews = Number(acc.profileViews28d ?? 0);
       const dmSales = Number(c.metrics?.dmSalesCount ?? 0);
       const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
@@ -4827,56 +4909,23 @@
         }
       }
 
-      kpiGrid.innerHTML = `
-        <div class="kpi-mini"><span>Seguidores</span><strong>${fmtNum(followers)}</strong></div>
-        <div class="kpi-mini"><span>Alcance 28d</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong></div>
-        <div class="kpi-mini"><span>Engagement</span><strong>${engRate ? `${engRate}%` : '—'}</strong></div>
-        <div class="kpi-mini"><span>Vistas 28d</span><strong>${views28d ? fmtNum(views28d) : '—'}</strong></div>
-        <div class="kpi-mini"><span>Guardados / Comp.</span><strong>${(savesTotal + sharesTotal) ? `${fmtNum(savesTotal)} / ${fmtNum(sharesTotal)}` : '—'}</strong></div>
-        <div class="kpi-mini"><span>Visitas Perfil / DMs</span><strong>${profileViews ? fmtNum(profileViews) : '—'} / ${fmtNum(dmSales)}</strong></div>
-      `;
-
-      const bdWrap = $('admStatsBreakdown');
-      const bd = analytics?.breakdown;
-      if (bdWrap) {
-        const hasBd = bd && ((bd.reel?.count || 0) + (bd.feed?.count || 0) + (bd.carousel?.count || 0)) > 0;
-        bdWrap.innerHTML = hasBd ? [
-          { label: '▶ Reels', data: bd.reel },
-          { label: '⊞ Feed', data: bd.feed },
-          { label: '🧩 Carruseles', data: bd.carousel }
-        ].map(it => `
-          <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); font-size:11.5px;">
-            <div style="display:flex; justify-content:space-between; margin-bottom:3px;"><strong>${it.label}</strong><span style="color:var(--text-muted);">${it.data?.count || 0}</span></div>
-            <div style="color:var(--text-muted);">Alcance prom: <b style="color:#fff;">${fmtNum(it.data?.avgReach || 0)}</b> · Likes: <b style="color:#fff;">${fmtNum(it.data?.avgLikes || 0)}</b></div>
-          </div>
-        `).join('') : '';
-      }
-
-      const topEl = $('admStatsTopPosts');
-      const posts = Array.isArray(analytics?.topPosts) ? analytics.topPosts : [];
-      if (topEl) {
-        topEl.innerHTML = posts.slice(0, 6).map(p => `
-          <article style="display:grid; grid-template-columns:56px 1fr; gap:9px; padding:9px; border-radius:11px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); align-items:start;">
-            <img src="${escapeHtml(p.thumbnailUrl || '/agency-assets/karen-ks-logo.png')}" alt="Post" style="width:56px; height:56px; border-radius:8px; object-fit:cover;" loading="lazy" />
-            <div style="min-width:0; font-size:11px;">
-              <div style="color:#fff; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.caption || 'Publicación IG')}</div>
-              <div style="color:var(--text-muted); margin-top:4px; display:flex; flex-wrap:wrap; gap:5px;">
-                ${p.reach !== null ? `<span>👁 ${fmtNum(p.reach)}</span>` : ''}
-                ${p.likes !== null ? `<span>❤️ ${fmtNum(p.likes)}</span>` : ''}
-                ${p.saved !== null ? `<span>🔖 ${fmtNum(p.saved)}</span>` : ''}
-                ${p.shares !== null ? `<span>↗️ ${fmtNum(p.shares)}</span>` : ''}
-              </div>
-              ${p.permalink ? `<a href="${escapeHtml(p.permalink)}" target="_blank" rel="noopener" style="color:var(--gold-light); text-decoration:none; display:inline-block; margin-top:4px;">Abrir →</a>` : ''}
-            </div>
-          </article>
-        `).join('');
-      }
+      const kpiCards = [
+        `<div class="kpi-mini"><span>Seguidores</span><strong>${fmtNum(followers)}</strong></div>`,
+        `<div class="kpi-mini"><span>Publicaciones / Seguidos</span><strong>${fmtNum(postsTotal)} / ${fmtNum(following)}</strong></div>`,
+        `<div class="kpi-mini"><span>Engagement</span><strong>${engRate ? `${engRate}%` : '—'}</strong></div>`,
+        `<div class="kpi-mini"><span>Ventas DM (CRM)</span><strong>${fmtNum(dmSales)}</strong></div>`
+      ];
+      if (reach28d > 0) kpiCards.push(`<div class="kpi-mini"><span>Alcance 28d</span><strong>${fmtNum(reach28d)}</strong></div>`);
+      if (views28d > 0) kpiCards.push(`<div class="kpi-mini"><span>Vistas 28d</span><strong>${fmtNum(views28d)}</strong></div>`);
+      if (profileViews > 0) kpiCards.push(`<div class="kpi-mini"><span>Visitas Perfil</span><strong>${fmtNum(profileViews)}</strong></div>`);
+      kpiGrid.innerHTML = kpiCards.join('');
 
       if ($('admStatsNotice')) {
         const warns = Array.isArray(analytics?.warnings) ? analytics.warnings.filter(Boolean) : [];
+        const ts = analytics?.updatedAt || c.instagramSnapshot?.scrapedAt;
         $('admStatsNotice').textContent = warns.length
           ? `ℹ️ ${warns[0]}`
-          : (!c.composioConnected ? 'Conectá la cuenta Business/Creator de este cliente con "🔗 Conectar IG (Composio)" para extraer alcance, guardados, compartidos y vistas.' : `Última sincronización: ${analytics?.updatedAt ? new Date(analytics.updatedAt).toLocaleString('es-AR') : 'reciente'}`);
+          : (ts ? `Última sincronización: ${new Date(ts).toLocaleString('es-AR')}` : 'Tocá "🔄 Sincronizar Insights" o "🔍 Recolectar IG" para traer los datos del bot.');
       }
     }
 
@@ -5268,13 +5317,83 @@
       };
     }
 
+    function getClientBotsState(c) {
+      const bc = c?.botConfig || {};
+      const ep = c?.enabledPanels || {};
+      return {
+        autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
+        dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (c?.dmAutoSchedule !== false),
+        commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : Boolean(ep.comments)
+      };
+    }
+
+    function renderAdminBotToggles(c) {
+      if (!c) return;
+      const bots = getClientBotsState(c);
+      const syncPill = (checkId, pillId, on) => {
+        const chk = $(checkId);
+        const pill = $(pillId);
+        if (chk) chk.checked = on;
+        if (pill) pill.classList.toggle('is-on', on);
+      };
+      syncPill('botToggleAutoPublisher', 'botPillAutoPub', bots.autoPublisher);
+      syncPill('botToggleDmRound', 'botPillDmRound', bots.dmRound);
+      syncPill('botToggleCommentsRound', 'botPillCommentsRound', bots.commentsRound);
+
+      if ($('dmLockedBanner')) $('dmLockedBanner').classList.toggle('hidden', bots.dmRound);
+      if ($('runDmRoundBtn')) {
+        $('runDmRoundBtn').disabled = !bots.dmRound;
+        $('runDmRoundBtn').title = bots.dmRound ? 'Ejecutar Ronda de DM' : 'Ronda de DM deshabilitada para esta cuenta';
+      }
+    }
+
+    async function saveAdminBotConfig(patch) {
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/bots`, {
+          method: 'PUT',
+          body: JSON.stringify(patch)
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo actualizar configuración de bots');
+        c.botConfig = res.botConfig;
+        c.dmAutoSchedule = res.botConfig.dmRound;
+        if (res.enabledPanels) c.enabledPanels = res.enabledPanels;
+        if (bridgeOnline) {
+          try {
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/bots`, {
+              method: 'PUT',
+              body: JSON.stringify(patch)
+            }, true);
+          } catch {}
+        }
+        renderAdminBotToggles(c);
+        renderCommentsInbox(c);
+        showToast('✅ Configuración de bots actualizada');
+      } catch (err) {
+        renderAdminBotToggles(c);
+        showToast(explainFetchError(err));
+      }
+    }
+
+    if ($('botToggleAutoPublisher')) {
+      $('botToggleAutoPublisher').onchange = (e) => saveAdminBotConfig({ autoPublisher: Boolean(e.target.checked) });
+    }
+    if ($('botToggleDmRound')) {
+      $('botToggleDmRound').onchange = (e) => saveAdminBotConfig({ dmRound: Boolean(e.target.checked) });
+    }
+    if ($('botToggleCommentsRound')) {
+      $('botToggleCommentsRound').onchange = (e) => saveAdminBotConfig({ commentsRound: Boolean(e.target.checked) });
+    }
+
     // ── COMENTARIOS DE PUBLICACIONES & BOT DE RESPUESTAS ─────────────────────
     let activeCommentDetailId = null;
 
     function renderCommentsInbox(c) {
       if (!c) return;
       const ep = c.enabledPanels || {};
-      const isEnabled = Boolean(ep.comments);
+      const bots = getClientBotsState(c);
+      const isEnabled = Boolean(ep.comments && bots.commentsRound);
       if ($('commentsServiceBadge')) {
         $('commentsServiceBadge').textContent = isEnabled ? '🟢 Servicio Activo' : '🔒 Desactivado';
         $('commentsServiceBadge').className = isEnabled ? 'badge badge-success' : 'badge badge-pending';

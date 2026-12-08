@@ -274,6 +274,21 @@ export const SERVICE_PANELS_MAP = {
   saas_agency: ['redes', 'dms', 'comments', 'automation']
 };
 
+export function computeClientBotConfig(client = {}) {
+  const bc = client.botConfig || {};
+  const explicit = client.enabledPanels || {};
+  const isPaid = client.billing?.paymentStatus === 'paid';
+  const plan = client.plan || {};
+  const commentsDefault = explicit.comments !== undefined
+    ? Boolean(explicit.comments)
+    : Boolean(isPaid && plan.communityManagement);
+  return {
+    autoPublisher: bc.autoPublisher !== undefined ? Boolean(bc.autoPublisher) : true,
+    dmRound: bc.dmRound !== undefined ? Boolean(bc.dmRound) : (client.dmAutoSchedule !== false),
+    commentsRound: bc.commentsRound !== undefined ? Boolean(bc.commentsRound) : commentsDefault
+  };
+}
+
 export function computeClientEnabledPanels(client = {}) {
   const explicit = client.enabledPanels || {};
   const isPaid = client.billing?.paymentStatus === 'paid';
@@ -907,6 +922,7 @@ export function sanitizeClientForPublic(client) {
   if (!client) return null;
   const { passwordHash, ...safe } = client;
   safe.enabledPanels = computeClientEnabledPanels(client);
+  safe.botConfig = computeClientBotConfig(client);
   return safe;
 }
 

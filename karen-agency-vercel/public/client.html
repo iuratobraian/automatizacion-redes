@@ -363,17 +363,12 @@
           </div>
 
           <div id="clStatsKpiGrid" class="ig-stats-kpi-grid"></div>
-          <div id="clStatsFormatBreakdown" class="ig-format-bars hidden"></div>
           <div id="clStatsTrendWrap" class="hidden">
             <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); margin-bottom:5px;">
               <span>Tendencia de seguidores recientes</span>
               <span id="clStatsTrendRange"></span>
             </div>
             <div id="clStatsTrendBars" class="ig-trend-bars"></div>
-          </div>
-          <div id="clStatsTopPostsWrap" class="hidden">
-            <h3 style="margin:0 0 8px; font-size:12.5px; color:var(--gold-light); text-transform:uppercase; letter-spacing:.05em;">Top Publicaciones &amp; Insights</h3>
-            <div id="clStatsTopPostsGrid" class="ig-top-posts-grid"></div>
           </div>
           <div id="clStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
         </section>
@@ -460,6 +455,15 @@
           <div id="clientCalendarGrid" class="cal-grid"></div>
           <div id="clientCalendarMobileAgenda" class="cal-mobile-agenda"></div>
         </section>
+
+        <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (CLIENTE) -->
+        <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(520px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+            <h2 id="clCalDayModalTitle" class="font-serif" style="margin:0; font-size:1.15rem;">📅 Publicaciones del día</h2>
+            <button type="button" onclick="document.getElementById('clientCalendarDayDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+          </div>
+          <div id="clCalDayModalList" style="display:flex; flex-direction:column; gap:8px; max-height:65vh; overflow-y:auto;"></div>
+        </dialog>
 
         <!-- MODAL DETALLE Y CAMBIO DE DÍA DE PUBLICACIÓN (CLIENTE) -->
         <dialog id="clientPostDetailDialog" closedby="any" aria-labelledby="clPostDetailTitle" style="width:min(480px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
@@ -2075,11 +2079,10 @@
       const reach28d = Number(acc.reach28d ?? c.metrics?.reachMonthly ?? 0);
       const engRate = Number(acc.engagementRate ?? c.metrics?.engagementRate ?? 0);
       const views28d = Number(acc.views28d ?? 0);
-      const savesTotal = Number(acc.totalSaves ?? 0);
-      const sharesTotal = Number(acc.totalShares ?? 0);
       const profileViews = Number(acc.profileViews28d ?? 0);
       const dmSales = Number(c.metrics?.dmSalesCount ?? 0);
       const postsTotal = Number(acc.mediaCount ?? c.metrics?.igPostsTotal ?? c.instagramSnapshot?.postsTotal ?? 0);
+      const following = Number(acc.following ?? c.instagramSnapshot?.following ?? 0);
 
       const badge = $('clStatsSourceBadge');
       if (badge) {
@@ -2100,40 +2103,20 @@
       }
 
       const fmtNum = (n) => Number(n || 0).toLocaleString('es-AR');
-      kpiGrid.innerHTML = `
-        <article class="ig-stat-card"><span>Seguidores</span><strong>${fmtNum(followers)}</strong><small>${postsTotal ? `${fmtNum(postsTotal)} publicaciones` : 'Cuenta activa'}</small></article>
-        <article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${reach28d ? fmtNum(reach28d) : '—'}</strong><small>${acc.avgReach ? `Prom. ${fmtNum(acc.avgReach)} / post` : 'Panel profesional IG'}</small></article>
-        <article class="ig-stat-card"><span>Engagement Rate</span><strong>${engRate ? `${engRate}%` : '—'}</strong><small>${acc.avgLikes ? `${fmtNum(acc.avgLikes)} likes · ${fmtNum(acc.avgComments)} com.` : 'Por publicación'}</small></article>
-        <article class="ig-stat-card"><span>Vistas / Reproducciones</span><strong>${views28d ? fmtNum(views28d) : '—'}</strong><small>${profileViews ? `${fmtNum(profileViews)} visitas al perfil` : 'Últimos 28 días'}</small></article>
-        <article class="ig-stat-card"><span>Guardados &amp; Compartidos</span><strong>${(savesTotal + sharesTotal) ? fmtNum(savesTotal + sharesTotal) : '—'}</strong><small>${(savesTotal || sharesTotal) ? `${fmtNum(savesTotal)} guard. · ${fmtNum(sharesTotal)} comp.` : 'Señal de algoritmo'}</small></article>
-        <article class="ig-stat-card"><span>Ventas por DM (CRM)</span><strong>${fmtNum(dmSales)}</strong><small>${(c.posts || []).filter(p => p.status === 'published').length} posts publicados</small></article>
-      `;
-
-      // Breakdown by format
-      const bdWrap = $('clStatsFormatBreakdown');
-      const bd = analytics?.breakdown;
-      if (bdWrap) {
-        const hasBd = bd && ((bd.reel?.count || 0) + (bd.feed?.count || 0) + (bd.carousel?.count || 0)) > 0;
-        bdWrap.classList.toggle('hidden', !hasBd);
-        if (hasBd) {
-          const items = [
-            { label: '▶ Reels', data: bd.reel },
-            { label: '⊞ Feed', data: bd.feed },
-            { label: '🧩 Carruseles', data: bd.carousel }
-          ];
-          bdWrap.innerHTML = items.map(it => `
-            <div class="ig-format-box">
-              <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:4px;">
-                <strong>${it.label}</strong>
-                <span style="color:var(--text-muted);">${it.data?.count || 0} piezas</span>
-              </div>
-              <div style="font-size:11.5px; color:var(--text-muted);">
-                Alcance prom: <b style="color:#fff;">${fmtNum(it.data?.avgReach || 0)}</b> · Likes: <b style="color:#fff;">${fmtNum(it.data?.avgLikes || 0)}</b>
-              </div>
-            </div>
-          `).join('');
-        }
+      const cards = [
+        `<article class="ig-stat-card"><span>Seguidores</span><strong>${fmtNum(followers)}</strong><small>${postsTotal ? `${fmtNum(postsTotal)} publicaciones` : 'Cuenta activa'}${following ? ` · ${fmtNum(following)} seg.` : ''}</small></article>`,
+        `<article class="ig-stat-card"><span>Engagement Rate</span><strong>${engRate ? `${engRate}%` : '—'}</strong><small>${(acc.avgLikes || acc.avgComments) ? `${fmtNum(acc.avgLikes || 0)} likes · ${fmtNum(acc.avgComments || 0)} com.` : 'Por publicación'}</small></article>`
+      ];
+      if (reach28d > 0) {
+        cards.push(`<article class="ig-stat-card"><span>Alcance (28 días)</span><strong>${fmtNum(reach28d)}</strong><small>Panel profesional IG</small></article>`);
       }
+      if (views28d > 0) {
+        cards.push(`<article class="ig-stat-card"><span>Vistas / Reproducciones</span><strong>${fmtNum(views28d)}</strong><small>${profileViews ? `${fmtNum(profileViews)} visitas al perfil` : 'Publicaciones recientes'}</small></article>`);
+      } else if (profileViews > 0) {
+        cards.push(`<article class="ig-stat-card"><span>Visitas al perfil</span><strong>${fmtNum(profileViews)}</strong><small>Últimos 28 días</small></article>`);
+      }
+      cards.push(`<article class="ig-stat-card"><span>Ventas por DM (CRM)</span><strong>${fmtNum(dmSales)}</strong><small>${(c.posts || []).filter(p => p.status === 'published').length} posts publicados</small></article>`);
+      kpiGrid.innerHTML = cards.join('');
 
       // Trend bars from statsHistory
       const trendWrap = $('clStatsTrendWrap');
@@ -2154,39 +2137,9 @@
         }
       }
 
-      // Top posts
-      const topWrap = $('clStatsTopPostsWrap');
-      const topGrid = $('clStatsTopPostsGrid');
-      const posts = Array.isArray(analytics?.topPosts) ? analytics.topPosts : [];
-      if (topWrap && topGrid) {
-        topWrap.classList.toggle('hidden', posts.length === 0);
-        if (posts.length) {
-          topGrid.innerHTML = posts.slice(0, 6).map(p => `
-            <article class="ig-stat-post-card">
-              <img src="${escapeHtml(p.thumbnailUrl || '/agency-assets/karen-ks-logo.png')}" alt="Publicación" loading="lazy" />
-              <div style="min-width:0;">
-                <div style="font-size:11.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:600;">
-                  ${escapeHtml(p.caption || (p.format === 'reel' ? 'Reel de Instagram' : 'Publicación IG'))}
-                </div>
-                <div class="ig-stat-post-metrics">
-                  ${p.reach !== null ? `<span>👁 ${fmtNum(p.reach)}</span>` : ''}
-                  ${p.likes !== null ? `<span>❤️ ${fmtNum(p.likes)}</span>` : ''}
-                  ${p.comments !== null ? `<span>💬 ${fmtNum(p.comments)}</span>` : ''}
-                  ${p.saved !== null ? `<span>🔖 ${fmtNum(p.saved)}</span>` : ''}
-                  ${p.shares !== null ? `<span>↗️ ${fmtNum(p.shares)}</span>` : ''}
-                </div>
-                ${p.permalink ? `<a href="${escapeHtml(p.permalink)}" target="_blank" rel="noopener" style="display:inline-block; margin-top:5px; font-size:11px; color:var(--gold-light); text-decoration:none;">Ver en IG →</a>` : ''}
-              </div>
-            </article>
-          `).join('');
-        }
-      }
-
       if ($('clStatsNotice')) {
         const warns = Array.isArray(analytics?.warnings) ? analytics.warnings.filter(Boolean) : [];
-        $('clStatsNotice').textContent = warns.length
-          ? `ℹ️ ${warns[0]}`
-          : (!analytics ? 'Tip: Pedile a tu equipo conectar tu cuenta Business/Creator vía Composio para ver alcance, guardados, compartidos y vistas reales.' : '');
+        $('clStatsNotice').textContent = warns.length ? `ℹ️ ${warns[0]}` : '';
       }
     }
 
@@ -2237,7 +2190,51 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
+    window.openClientCalendarDayModal = (dayStr) => {
+      const dlg = $('clientCalendarDayDialog');
+      const listEl = $('clCalDayModalList');
+      const titleEl = $('clCalDayModalTitle');
+      if (!dlg || !listEl || !clientData) return;
+      const dayPosts = (clientData.posts || [])
+        .filter(p => toLocalDateKey(p.scheduledAt || p.publishedAt) === dayStr)
+        .slice()
+        .sort((a, b) => String(a.scheduledAt || a.publishedAt || '').localeCompare(String(b.scheduledAt || b.publishedAt || '')));
+      if (titleEl) {
+        const [y, m, d] = dayStr.split('-');
+        titleEl.textContent = `📅 ${d}/${m}/${y} (${dayPosts.length} ${dayPosts.length === 1 ? 'publicación' : 'publicaciones'})`;
+      }
+      listEl.innerHTML = dayPosts.length ? dayPosts.map(p => {
+        const isPub = p.status === 'published';
+        const dtRaw = p.scheduledAt || p.publishedAt || '';
+        const timeLbl = dtRaw ? new Date(dtRaw).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
+        const badgeCls = isPub ? 'badge-published' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-pending');
+        const statusTxt = isPub ? 'Publicada' : (p.status === 'scheduled' ? 'Programada' : 'Pendiente');
+        return `
+          <div class="cal-day-modal-item" onclick="document.getElementById('clientCalendarDayDialog').close(); openClientPostDetail('${escapeHtml(p.id)}')">
+            <div style="min-width:0; flex:1;">
+              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
+                <span class="badge ${badgeCls}" style="font-size:10px; padding:2px 7px;">${escapeHtml((p.type || 'feed').toUpperCase())}</span>
+                <span style="font-size:11px; color:var(--text-muted);">🕒 ${escapeHtml(timeLbl)} · ${statusTxt}</span>
+              </div>
+              <strong style="display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
+            </div>
+            <span class="btn btn-outline btn-sm" style="flex-shrink:0;">Ver →</span>
+          </div>`;
+      }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">Sin publicaciones en este día.</div>';
+      if (!dlg.open) dlg.showModal();
+    };
+    if ($('clientCalendarDayDialog')) {
+      $('clientCalendarDayDialog').addEventListener('click', (e) => {
+        if (e.target === $('clientCalendarDayDialog')) $('clientCalendarDayDialog').close();
+      });
+    }
+
     window.selectClientCalendarDay = (dayStr) => {
+      const hasPosts = (clientData?.posts || []).some(p => toLocalDateKey(p.scheduledAt || p.publishedAt) === dayStr);
+      if (hasPosts && window.matchMedia('(min-width: 761px)').matches) {
+        openClientCalendarDayModal(dayStr);
+        return;
+      }
       clSelectedDayStr = (clSelectedDayStr === dayStr) ? '' : dayStr;
       renderClientCalendar();
     };
@@ -2281,14 +2278,16 @@
       for (let day = 1; day <= daysInMonth; day++) {
         const dayStr = `${monthPrefix}-${String(day).padStart(2, '0')}`;
         const dayPosts = (clientData.posts || []).filter(p => toLocalDateKey(p.scheduledAt || p.publishedAt) === dayStr);
-        const chips = dayPosts.map(p => {
+        const visiblePosts = dayPosts.slice(0, 3);
+        const extraCount = dayPosts.length - visiblePosts.length;
+        const chips = visiblePosts.map(p => {
           const isPub = p.status === 'published';
           const isSched = p.status === 'scheduled';
           const chipCls = isPub ? 'is-published' : (isSched ? 'is-scheduled' : '');
           const label = (p.title || p.caption || p.type || 'Post').replace(/\s+/g, ' ').slice(0, 20);
           const typeTag = (p.type || 'feed').toUpperCase();
           return `<div class="cal-chip ${chipCls}" draggable="${isPub ? 'false' : 'true'}" ondragstart="event.dataTransfer.setData('text/plain','${escapeHtml(p.id)}')" onclick="event.stopPropagation(); openClientPostDetail('${escapeHtml(p.id)}')" title="${escapeHtml(p.caption || p.title || '')}">${isPub ? '✓ ' : ''}${typeTag} · ${escapeHtml(label)}</div>`;
-        }).join('');
+        }).join('') + (extraCount > 0 ? `<button type="button" class="cal-more-btn" onclick="event.stopPropagation(); openClientCalendarDayModal('${dayStr}')">+${extraCount} más</button>` : '');
         const dots = dayPosts.slice(0, 4).map(p => {
           const cls = p.status === 'published' ? 'is-published' : (p.status === 'scheduled' ? 'is-scheduled' : '');
           return `<span class="cal-mobile-dot ${cls}"></span>`;

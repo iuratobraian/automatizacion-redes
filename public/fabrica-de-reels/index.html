@@ -14,35 +14,46 @@
   <header class="topbar">
     <div class="brand">
       <div class="brandmark">F</div>
-      <div class="brandname">Fábrica de Reels <small>ESTUDIO EDITORIAL PRO 9:16</small></div>
+      <div class="brandname">Fábrica de Reels <small>ESTUDIO 9:16</small></div>
     </div>
+
     <div class="top-right">
-      <div class="local-pill"><i class="dot" aria-hidden="true"></i> Procesamiento local</div>
-      <span class="mono">v3.0</span>
-      <button id="help" type="button" class="top-button">Integración</button>
+      <div class="local-pill" title="Tus videos, audios y guiones se procesan localmente"><i class="dot" aria-hidden="true"></i> Local</div>
+      <details class="menu-dropdown">
+        <summary class="top-button">Proyecto ▾</summary>
+        <div class="dropdown-panel" role="menu">
+          <label class="dropdown-item" role="menuitem">
+            📂 Abrir proyecto JSON
+            <input id="projectFile" type="file" accept=".json,application/json" hidden>
+          </label>
+          <button id="saveProject" type="button" class="dropdown-item" role="menuitem">💾 Guardar proyecto JSON</button>
+          <div class="dropdown-divider"></div>
+          <label class="dropdown-item" role="menuitem">
+            📥 Importar guiones CSV
+            <input id="csvFile" type="file" accept=".csv,text/csv" hidden>
+          </label>
+          <button id="exportCsvBtn" type="button" class="dropdown-item" role="menuitem">📤 Exportar guiones CSV</button>
+        </div>
+      </details>
+      <button id="help" type="button" class="top-button top-icon-btn" title="API e integración local">API</button>
     </div>
   </header>
 
   <main class="app">
-    <div class="heading">
-      <div>
-        <div class="eyebrow">CREACIÓN EN LOTE · PLANTILLAS DE AUTOR 9:16</div>
-        <h1>Tu estudio de reels</h1>
-        <p>Sube tus videos arriba, elige tus plantillas favoritas (★) y genera lotes con tipografías, movimientos y efectos estilo Canva Pro.</p>
-      </div>
-      <div class="heading-actions">
-        <button id="exportCsvBtn" type="button" class="top-button">Exportar CSV</button>
-        <button id="saveProject" type="button" class="top-button">Guardar proyecto JSON</button>
-      </div>
-    </div>
-
     <div class="layout">
+      <!-- COLUMNA IZQUIERDA: VISTA PREVIA EN VIVO + MARCA DE AGUA COMPACTA -->
       <aside class="preview-col" aria-label="Vista previa en vivo">
         <div class="preview-box">
           <div class="preview-head">
             <span>VISTA PREVIA</span>
-            <span class="live"><i aria-hidden="true"></i> <span id="phaseLabel">EN VIVO</span></span>
+            <div class="preview-head-right">
+              <label class="safe-chip" title="Muestra en pantalla dónde Instagram y TikTok colocan sus iconos para que no tapen tus textos. Nunca sale en el video descargado.">
+                <input id="safeZoneToggle" type="checkbox"> Guías IG
+              </label>
+              <span class="live"><i aria-hidden="true"></i> <span id="phaseLabel">EN VIVO</span></span>
+            </div>
           </div>
+
           <div class="canvas-wrap" id="canvasWrap">
             <canvas id="canvas" width="1080" height="1920" aria-label="Vista previa vertical del reel"></canvas>
             <div id="inlineTextBox" class="inline-text-box" hidden>
@@ -52,6 +63,7 @@
               </div>
             </div>
           </div>
+
           <div id="previewSelectionBar" class="selection-bar selection-bar-rich" hidden>
             <div class="sel-top-row">
               <span id="selectedElemLabel" class="sel-pill">Gancho</span>
@@ -73,64 +85,76 @@
               <select id="selTransition" aria-label="Transición de entrada" title="Cambiar transición"></select>
             </div>
           </div>
+
           <div class="scrubber-row">
             <input id="scrubber" type="range" min="0" max="1" step="0.01" value="0" aria-label="Línea de tiempo del reel">
             <span id="timeLabel" class="time-label">0.0s / 8.0s</span>
           </div>
+
           <div class="preview-nav">
-            <button id="prev" type="button" class="nav-btn" aria-label="Reel anterior">←</button>
+            <button id="prev" type="button" class="nav-btn" aria-label="Reel anterior" title="Reel anterior">←</button>
             <div class="nav-center">
               <span id="counter" class="counter">0 / 0</span>
-              <button id="play" type="button" class="play-btn">▶ Vista previa</button>
+              <button id="play" type="button" class="play-btn">▶ Reproducir</button>
             </div>
-            <button id="next" type="button" class="nav-btn" aria-label="Siguiente reel">→</button>
+            <button id="next" type="button" class="nav-btn" aria-label="Siguiente reel" title="Siguiente reel">→</button>
           </div>
+
           <div class="preview-tools">
-            <label class="chip-toggle" title="Muestra en pantalla dónde Instagram y TikTok colocan sus iconos (Me gusta, comentarios y descripción) para comprobar que no tapen tus textos. Nunca sale en el video descargado.">
-              <input id="safeZoneToggle" type="checkbox"> 📱 Ver botones IG/TikTok
-            </label>
-            <button id="shuffleOne" type="button" class="mini-btn">🎲 Variar este reel</button>
-          </div>
-          <div class="preview-quick-bar" aria-label="Atajos rápidos de fuente y transición">
-            <div class="quick-ctrl-row">
-              <span class="quick-lbl" id="quickFontTargetLbl">Fuente</span>
-              <button id="quickFontPrev" type="button" class="quick-step-btn" title="Fuente anterior">‹</button>
-              <select id="quickFont" aria-label="Cambiar fuente rápidamente"></select>
-              <button id="quickFontNext" type="button" class="quick-step-btn" title="Siguiente fuente">›</button>
+            <div class="segmented-group" role="group" aria-label="Variar reel actual">
+              <button id="shuffleOne" type="button" class="seg-btn" title="Cambiar diseño y plantilla de este reel">🎲 Estilo</button>
+              <button id="shuffleScriptOne" type="button" class="seg-btn" title="Cambiar el guion de este reel usando el banco local">📝 Guion</button>
             </div>
-            <div class="quick-ctrl-row">
-              <span class="quick-lbl" id="quickTxTargetLbl">Transición</span>
-              <button id="quickTxPrev" type="button" class="quick-step-btn" title="Transición anterior">‹</button>
-              <select id="quickTransition" aria-label="Cambiar transición rápidamente"></select>
-              <button id="quickTxNext" type="button" class="quick-step-btn" title="Siguiente transición">›</button>
-            </div>
-            <div class="preview-hint">💡 Toca cualquier texto, logo o fondo en el video para cambiar color, fuente, efecto y transición ahí mismo.</div>
+
+            <details class="quick-style-popover">
+              <summary class="mini-btn" title="Cambiar fuente o transición rápidamente">Aa · Animación ▾</summary>
+              <div class="preview-quick-bar" aria-label="Atajos rápidos de fuente y transición">
+                <div class="quick-ctrl-row">
+                  <span class="quick-lbl" id="quickFontTargetLbl">Fuente</span>
+                  <button id="quickFontPrev" type="button" class="quick-step-btn" title="Fuente anterior">‹</button>
+                  <select id="quickFont" aria-label="Cambiar fuente rápidamente"></select>
+                  <button id="quickFontNext" type="button" class="quick-step-btn" title="Siguiente fuente">›</button>
+                </div>
+                <div class="quick-ctrl-row">
+                  <span class="quick-lbl" id="quickTxTargetLbl">Transición</span>
+                  <button id="quickTxPrev" type="button" class="quick-step-btn" title="Transición anterior">‹</button>
+                  <select id="quickTransition" aria-label="Cambiar transición rápidamente"></select>
+                  <button id="quickTxNext" type="button" class="quick-step-btn" title="Siguiente transición">›</button>
+                </div>
+                <div class="preview-hint">Toca cualquier texto o logo en el lienzo para moverlo o editarlo.</div>
+              </div>
+            </details>
           </div>
         </div>
 
         <div id="previewSummary" class="summary-chips" aria-live="polite"></div>
 
-        <!-- Marca de agua + Logo de empresa del cliente (guardado localmente) -->
-        <div class="watermark-card">
-          <div class="wm-top">
+        <!-- Marca de agua + Logo de empresa (compacto y limpio) -->
+        <details class="watermark-card">
+          <summary class="wm-summary">
             <div class="avatar" id="profileAvatar">@</div>
-            <input id="handle" type="text" placeholder="Marca de agua: @tu_usuario" maxlength="50" aria-label="Usuario o marca de agua">
-          </div>
-          <div class="wm-size-row">
-            <label for="watermarkSize">
-              <span>Tamaño de @usuario</span>
-              <span id="watermarkSizeVal" class="range-val">14 px</span>
-            </label>
-            <input id="watermarkSize" type="range" min="8" max="36" step="1" value="14">
-          </div>
-          <div class="logo-wm-block">
-            <div class="logo-wm-head">
-              <img id="clientLogoThumb" class="logo-thumb" alt="Logo cliente" hidden>
-              <label class="mini-btn accent-mini logo-upload-lbl">
-                🖼 Subir logo cliente
+            <div class="wm-summary-text">
+              <strong>Marca y logo</strong>
+              <span class="wm-sub">Usuario @ y marca de agua</span>
+            </div>
+            <img id="clientLogoThumb" class="logo-thumb" alt="Logo cliente" hidden>
+            <span class="collapse-chevron" aria-hidden="true">▾</span>
+          </summary>
+          <div class="wm-body">
+            <div class="wm-top">
+              <input id="handle" type="text" placeholder="@tu_usuario" maxlength="50" aria-label="Usuario o marca de agua">
+              <label class="mini-btn accent-mini logo-upload-lbl" title="Subir logo PNG, SVG o WebP">
+                + Logo
                 <input id="logoFile" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" hidden>
               </label>
               <button id="clearLogoBtn" type="button" class="mini-btn" hidden>Quitar</button>
+            </div>
+            <div class="wm-size-row">
+              <label for="watermarkSize">
+                <span>Tamaño @usuario</span>
+                <span id="watermarkSizeVal" class="range-val">14 px</span>
+              </label>
+              <input id="watermarkSize" type="range" min="8" max="36" step="1" value="14">
             </div>
             <div id="logoControlsRow" class="logo-sliders" hidden>
               <label for="logoSize">
@@ -145,34 +169,45 @@
               <input id="logoOpacity" type="range" min="0.15" max="1" step="0.05" value="0.85">
             </div>
           </div>
-        </div>
+        </details>
       </aside>
 
+      <!-- ÁREA DE TRABAJO MINIMALISTA POR FLUJO -->
       <section class="workspace" aria-label="Panel de edición y exportación">
-        <!-- BARRA SIEMPRE VISIBLE PARA SUBIR VIDEOS E IMÁGENES -->
+
+        <!-- BARRA UNIFICADA DE MEDIOS (1 SOLO BOTÓN DE SUBIDA + MENÚ DE MONTAJE) -->
         <div id="videoDropZone" class="quick-video-card">
           <div class="quick-video-main">
             <div class="quick-video-info">
-              <strong>
-                🎬 Videos e Imágenes
+              <div class="media-status-line">
+                <strong>Medios</strong>
                 <span id="quickVideoStatus" class="pill-tag">Sin videos</span>
                 <span id="quickImageStatus" class="pill-tag">Sin fotos</span>
-              </strong>
-              <p>Arrastra videos (sin límite) o imágenes (mín. 5 fotos para crear un reel automatizado con transiciones y sonidos).</p>
+              </div>
+              <p>Arrastra o sube videos e imágenes juntos en un solo paso (mín. 5 fotos para reel automático).</p>
             </div>
+
             <div class="quick-video-actions">
-              <label class="upload-cta-btn">
-                + Subir videos
-                <input id="videoFiles" type="file" accept="video/*" multiple>
+              <!-- Botón único unificado para subir videos y/o fotos -->
+              <label class="upload-cta-btn" title="Selecciona videos, fotos o ambos a la vez">
+                ↑ Subir medios
+                <input id="mediaFiles" type="file" accept="video/*,image/*" multiple>
               </label>
-              <label class="upload-cta-btn img-cta-btn">
-                + Subir fotos (mín. 5)
-                <input id="imageFiles" type="file" accept="image/*" multiple>
-              </label>
-              <button id="createImageReelBtn" type="button" class="secondary-btn accent" title="Crea un reel automatizado con tus imágenes (requiere al menos 5 imágenes)">🖼 Crear reel con fotos</button>
-              <button id="createMultiVideoReelBtn" type="button" class="secondary-btn" title="Une todos tus videos subidos en un solo reel con transiciones y sonidos">🎞 Unir en 1 reel</button>
-              <button id="autoAssignVideos" type="button" class="secondary-btn">Distribuir 1×reel</button>
-              <button id="clearVideos" type="button" class="secondary-btn">Vaciar</button>
+              <!-- Inputs ocultos preservados por compatibilidad -->
+              <input id="videoFiles" type="file" accept="video/*" multiple hidden>
+              <input id="imageFiles" type="file" accept="image/*" multiple hidden>
+
+              <!-- Acciones de montaje agrupadas limpiamente -->
+              <details class="menu-dropdown">
+                <summary class="secondary-btn">Armar lote ▾</summary>
+                <div class="dropdown-panel" role="menu">
+                  <button id="autoAssignVideos" type="button" class="dropdown-item" role="menuitem">⚡ Distribuir 1 video por reel</button>
+                  <button id="createMultiVideoReelBtn" type="button" class="dropdown-item" role="menuitem">🎞 Unir videos en 1 solo reel</button>
+                  <button id="createImageReelBtn" type="button" class="dropdown-item" role="menuitem">🖼 Crear reel con fotos (mín. 5)</button>
+                  <div class="dropdown-divider"></div>
+                  <button id="clearVideos" type="button" class="dropdown-item danger-item" role="menuitem">🗑 Vaciar biblioteca de medios</button>
+                </div>
+              </details>
             </div>
           </div>
           <div id="imageRequirementBanner" class="req-banner" hidden></div>
@@ -180,100 +215,41 @@
           <div id="quickImageChips" class="video-chips-row" hidden></div>
         </div>
 
-        <!-- EDITOR DE CLIPS ESTILO CAPCUT SIMPLE (MULTI-VIDEO / MULTI-IMAGEN + TRANSICIONES + SFX + CORTE) -->
-        <details id="timelineCard" class="card collapsible-card" open>
-          <summary class="card-head">
-            <span class="step">✂</span>
-            <h2>Línea de tiempo, cortes y transiciones entre clips</h2>
-            <span id="timelineSummaryHint" class="hint">1 clip · Modo simple</span>
-            <span class="collapse-chevron" aria-hidden="true">▾</span>
-          </summary>
-          <div class="card-body">
-            <div class="timeline-topbar">
-              <div class="timeline-tx-controls">
-                <div class="field inline-field">
-                  <label for="clipTransition">Transición entre clips</label>
-                  <select id="clipTransition"></select>
-                </div>
-                <div class="field inline-field">
-                  <label for="clipSfx">Sonido en cortes (SFX)</label>
-                  <div class="sfx-row">
-                    <select id="clipSfx"></select>
-                    <button id="testClipSfx" type="button" class="mini-btn" title="Escuchar sonido de transición">🔊</button>
-                  </div>
-                </div>
-                <div class="field inline-field">
-                  <label for="textSfx">Sonido al aparecer texto/cartel</label>
-                  <div class="sfx-row">
-                    <select id="textSfx"></select>
-                    <button id="testTextSfx" type="button" class="mini-btn" title="Escuchar sonido de texto">🔊</button>
-                  </div>
-                </div>
-                <div class="field inline-field sfx-vol-field">
-                  <label for="sfxVolume">Vol. SFX <span id="sfxVolVal" class="range-val">75%</span></label>
-                  <input id="sfxVolume" type="range" min="0" max="1" step="0.05" value="0.75">
-                </div>
-              </div>
-              <div class="timeline-add-actions">
-                <button id="addVideoClipToReelBtn" type="button" class="mini-btn accent-mini">+ Agregar video</button>
-                <button id="addImagesToReelBtn" type="button" class="mini-btn">+ Agregar fotos</button>
-                <button id="clearReelClipsBtn" type="button" class="mini-btn" title="Volver al fondo simple">Restablecer clips</button>
-              </div>
-            </div>
+        <!-- NAVEGACIÓN DE ESPACIO DE TRABAJO EN 4 ETAPAS FLUIDAS (CERO SCROLL INFINITO) -->
+        <nav class="workspace-nav" aria-label="Etapas del estudio">
+          <button type="button" class="ws-step-btn active" data-ws-target="scriptsCard">
+            <span class="ws-num">1</span> Guiones <span id="phraseCount" class="ws-badge">Sin reels</span>
+          </button>
+          <button type="button" class="ws-step-btn" data-ws-target="designCard">
+            <span class="ws-num">2</span> Diseño
+          </button>
+          <button type="button" class="ws-step-btn" data-ws-target="timelineCard">
+            <span class="ws-num">3</span> Clips y Audio <span id="timelineSummaryHint" class="ws-badge">1 clip</span>
+          </button>
+          <button type="button" class="ws-step-btn" data-ws-target="exportCard">
+            <span class="ws-num">4</span> Exportar
+          </button>
+        </nav>
 
-            <div id="clipTimeline" class="clip-timeline" aria-label="Secuencia de clips del reel actual"></div>
-
-            <!-- RECORTADOR / DIVISOR SIMPLE ESTILO CAPCUT PARA VIDEO -->
-            <div id="clipTrimmerPanel" class="trimmer-panel" hidden>
-              <div class="trimmer-head">
-                <strong id="trimClipTitle">✂ Recortar video</strong>
-                <div class="trimmer-times">
-                  <span>Inicio: <b id="trimStartVal">0.0s</b></span>
-                  <span>Fin: <b id="trimEndVal">0.0s</b></span>
-                  <span>Duración: <b id="trimDurVal" class="range-val">0.0s</b></span>
-                </div>
-                <div class="trimmer-actions">
-                  <button id="splitClipBtn" type="button" class="mini-btn accent-mini" title="Divide este video en dos clips en la posición del cabezal">✂ Dividir aquí</button>
-                  <button id="resetTrimBtn" type="button" class="mini-btn">↺ Completo</button>
-                </div>
-              </div>
-              <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic en la barra para mover el cabezal de corte">
-                <div id="trimSelectedBar" class="trim-selected-bar"></div>
-                <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>
-                <div id="trimHandleEnd" class="trim-handle right" role="slider" aria-label="Fin del recorte" tabindex="0"></div>
-                <div id="trimPlayhead" class="trim-playhead" title="Posición de corte"></div>
-              </div>
-              <div class="trimmer-hint">Arrastra los extremos para acortar el video o haz clic sobre la línea y pulsa <b>✂ Dividir aquí</b> para cortarlo en 2 partes.</div>
-            </div>
-
-            <!-- DURACIÓN PARA CLIP DE IMAGEN -->
-            <div id="imageClipPanel" class="trimmer-panel" hidden>
-              <div class="trimmer-head">
-                <strong id="imageClipTitle">🖼 Ajustar imagen</strong>
-                <div class="trimmer-actions">
-                  <label class="inline-range-lbl">
-                    Duración: <b id="imageClipDurVal" class="range-val">1.8s</b>
-                    <input id="imageClipDuration" type="range" min="0.6" max="6" step="0.1" value="1.8">
-                  </label>
-                  <button id="applyImgDurAllBtn" type="button" class="mini-btn">Aplicar a todas las fotos</button>
-                </div>
-              </div>
-            </div>
-          </div>
-        </details>
-
-        <!-- PASO 01 COLAPSABLE: GUIONES Y LISTA DE REELS -->
-        <details id="scriptsCard" class="card collapsible-card" open>
+        <!-- ETAPA 1: GUIONES Y LISTA DE REELS -->
+        <details id="scriptsCard" class="card collapsible-card ws-panel is-active" open>
           <summary class="card-head">
             <span class="step">01</span>
             <h2>Guiones y lista de reels</h2>
-            <span id="phraseCount" class="hint">Sin reels</span>
-            <span class="collapse-chevron" aria-hidden="true">▾</span>
+            <span class="hint">Edita textos o genera ideas en lote</span>
           </summary>
           <div class="card-body">
-            <details class="idea-details">
+            <div class="script-toolbar">
+              <div class="segmented-group">
+                <button id="addReelBtn" type="button" class="seg-btn accent-seg">+ Nuevo reel</button>
+                <button id="toggleIdeasBtn" type="button" class="seg-btn">✨ Ideas e IA</button>
+              </div>
+              <input id="reelSearch" type="search" class="search-input" placeholder="Buscar reel…" aria-label="Buscar reels">
+            </div>
+
+            <details id="ideaDetailsBox" class="idea-details">
               <summary>
-                <span>Generador de ideas y guiones (IA + Banco offline)</span>
+                <span>Generador de guiones (Banco local + Gemini IA)</span>
                 <span id="ideaTotal" class="idea-total">1.200 ideas · 10 temas</span>
               </summary>
               <div class="idea-inner">
@@ -295,54 +271,48 @@
                 </div>
                 <div class="idea-actions">
                   <button id="useLibrary" type="button" class="bank-action">Cargar del banco local</button>
-                  <button id="generateAI" type="button" class="ai-action">Generar con Gemini 2.5 Flash</button>
-                  <button id="downloadBank" type="button">Descargar biblioteca CSV</button>
+                  <button id="generateAI" type="button" class="ai-action">✨ Generar con Gemini</button>
+                  <button id="downloadBank" type="button">Descargar CSV banco</button>
                 </div>
-                <div id="ideaStatus" class="idea-status" role="status" aria-live="polite">El banco local funciona sin conexión. Gemini requiere servidor local con clave configurada.</div>
+                <div id="ideaStatus" class="idea-status" role="status" aria-live="polite">Banco local listo sin conexión.</div>
               </div>
             </details>
 
-            <div class="script-toolbar">
-              <button id="addReelBtn" type="button" class="secondary-btn accent">+ Nuevo reel</button>
-              <label class="file-label">Importar CSV<input id="csvFile" type="file" accept=".csv,text/csv"></label>
-              <input id="reelSearch" type="search" class="search-input" placeholder="Buscar por gancho o texto…" aria-label="Buscar reels">
-            </div>
-
             <div id="importBox" class="empty-import">
               <div>
-                <b>Todavía no hay reels cargados</b>
-                <p>Sube tus videos con el botón verde de arriba, carga ideas del banco o prueba con ejemplos.</p>
+                <b>Todavía no hay reels en la lista</b>
+                <p>Sube tus archivos arriba con <b>↑ Subir medios</b>, abre <b>✨ Ideas e IA</b> o carga ejemplos.</p>
               </div>
-              <button id="quickDemoBtn" type="button" class="secondary-btn">Cargar 6 de ejemplo</button>
+              <button id="quickDemoBtn" type="button" class="secondary-btn accent">Cargar 6 ejemplos</button>
             </div>
 
-            <div id="listWrap" hidden>
+            <div id="listWrap" class="scripts-split" hidden>
               <div id="reelList" class="reel-list" role="listbox" aria-label="Lista de reels"></div>
 
               <div id="reelEditor" class="reel-editor">
                 <div class="editor-head">
                   <strong id="editorTitle">Editando Reel #01</strong>
-                  <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption + hashtags</button>
+                  <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption</button>
                 </div>
                 <div class="field-grid">
                   <div class="field">
-                    <label for="editBadge">Etiqueta superior / Cabecera</label>
-                    <input id="editBadge" type="text" maxlength="28" placeholder="Ej.: EDICIÓN 01, ESTRATEGIA, NOTA">
+                    <label for="editHook">Gancho principal <span id="hookChars" class="range-val">0</span></label>
+                    <textarea id="editHook" rows="2" placeholder="Frase inicial que atrapa en 2 segundos…"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="editReveal">Revelación / Desarrollo <span id="revealChars" class="range-val">0</span></label>
+                    <textarea id="editReveal" rows="2" placeholder="Idea principal, aprendizaje o cierre…"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="editBadge">Etiqueta superior</label>
+                    <input id="editBadge" type="text" maxlength="28" placeholder="Ej.: EDICIÓN 01, ESTRATEGIA">
                   </div>
                   <div class="field">
                     <label for="editHashtags">Hashtags</label>
                     <input id="editHashtags" type="text" maxlength="180" placeholder="#reels #contenido #ideas">
                   </div>
-                  <div class="field">
-                    <label for="editHook">Gancho (titular principal) <span id="hookChars" class="range-val">0</span></label>
-                    <textarea id="editHook" rows="2" placeholder="Frase inicial que atrapa la atención…"></textarea>
-                  </div>
-                  <div class="field">
-                    <label for="editReveal">Revelación (desarrollo) <span id="revealChars" class="range-val">0</span></label>
-                    <textarea id="editReveal" rows="2" placeholder="Idea principal, aprendizaje o cierre…"></textarea>
-                  </div>
                   <div class="field full">
-                    <label for="editDescription">Descripción / Caption para publicar</label>
+                    <label for="editDescription">Descripción / Caption para redes</label>
                     <input id="editDescription" type="text" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts">
                   </div>
                 </div>
@@ -351,52 +321,50 @@
           </div>
         </details>
 
-        <!-- PASO 02 COLAPSABLE: DISEÑO PREMIUM, FAVORITAS, LETRAS Y EFECTOS -->
-        <details id="designCard" class="card collapsible-card" open>
+        <!-- ETAPA 2: DISEÑO, PLANTILLAS, TIPOGRAFÍAS Y EFECTOS -->
+        <details id="designCard" class="card collapsible-card ws-panel" open>
           <summary class="card-head">
             <span class="step">02</span>
-            <h2>Plantillas premium, favoritas, letras y efectos</h2>
+            <h2>Diseño, plantillas y tipografía</h2>
             <span id="designScopeHint" class="hint">Variedad automática activa</span>
-            <span class="collapse-chevron" aria-hidden="true">▾</span>
           </summary>
           <div class="card-body">
             <div class="variety-bar">
-              <div style="display:flex;gap:16px;flex-wrap:wrap;align-items:center">
+              <div class="variety-checks">
                 <label class="checkline">
                   <input id="rotate" type="checkbox" checked>
                   Variedad automática
                 </label>
-                <label class="checkline" title="Al crear reels o variar el lote, solo se usarán las plantillas que hayas marcado con estrella ★">
+                <label class="checkline" title="Al crear reels o variar el lote, solo se usarán tus plantillas ★">
                   <input id="onlyFavorites" type="checkbox">
-                  ★ Usar solo mis favoritas
+                  ★ Solo favoritas
                 </label>
               </div>
-              <div class="variety-actions">
-                <button id="remixBatchBtn" type="button" class="mini-btn">✨ Re-mezclar lote</button>
-                <button id="applyAll" type="button" class="mini-btn">Igualar todos a este</button>
-                <button id="resetOne" type="button" class="mini-btn">Restablecer reel</button>
+              <div class="segmented-group">
+                <button id="remixBatchBtn" type="button" class="seg-btn" title="Mezclar estilos de todo el lote">✨ Re-mezclar</button>
+                <button id="applyAll" type="button" class="seg-btn" title="Aplicar el diseño de este reel a todos">Igualar lote</button>
+                <button id="resetOne" type="button" class="seg-btn" title="Restablecer ajustes de este reel">↺ Reset</button>
               </div>
             </div>
 
             <div class="tabs" role="tablist" aria-label="Categorías de diseño">
-              <button id="tabBtnStyle" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelStyle">Plantillas y Favoritas ★</button>
-              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografías y Letras (53)</button>
-              <button id="tabBtnEffects" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelEffects">Movimientos y Efectos</button>
-              <button id="tabBtnMedia" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelMedia">Video individual y Audio</button>
+              <button id="tabBtnStyle" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelStyle">Plantillas ★</button>
+              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografía (53)</button>
+              <button id="tabBtnEffects" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelEffects">Cámara y Efectos</button>
             </div>
 
             <!-- TAB 1: PLANTILLAS Y FAVORITAS -->
             <section id="panelStyle" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnStyle">
               <div class="tpl-filter-bar">
                 <div class="tpl-filter-group">
-                  <button id="filterAllTpl" type="button" class="filter-pill active">Todas (44)</button>
-                  <button id="filterCleanTpl" type="button" class="filter-pill">✒ Letras Limpias (4)</button>
-                  <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro (12)</button>
-                  <button id="filterFavTpl" type="button" class="filter-pill">★ Mis favoritas (0)</button>
+                  <button id="filterAllTpl" type="button" class="filter-pill active">Todas</button>
+                  <button id="filterCleanTpl" type="button" class="filter-pill">✒ Limpias</button>
+                  <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro</button>
+                  <button id="filterFavTpl" type="button" class="filter-pill">★ Favoritas</button>
                 </div>
-                <div class="tpl-filter-group">
-                  <button id="seedFavsBtn" type="button" class="mini-btn">★ Sugerir 6 de lujo</button>
-                  <button id="clearFavsBtn" type="button" class="mini-btn">Limpiar ★</button>
+                <div class="segmented-group">
+                  <button id="seedFavsBtn" type="button" class="seg-btn" title="Marcar 6 plantillas recomendadas">★ Top 6</button>
+                  <button id="clearFavsBtn" type="button" class="seg-btn" title="Desmarcar favoritas">Limpiar</button>
                 </div>
               </div>
 
@@ -414,61 +382,61 @@
               </div>
 
               <details id="tplEditorPanel" class="tpl-editor-box">
-                <summary>🎨 Editar colores, tamaño y guardar esta plantilla</summary>
+                <summary>🎨 Personalizar colores y guardar plantilla</summary>
                 <div class="tpl-editor-grid">
                   <div class="field">
-                    <label for="tplEditName">Nombre de plantilla</label>
+                    <label for="tplEditName">Nombre</label>
                     <input id="tplEditName" type="text" maxlength="40" placeholder="Ej.: Mi Vogue Dorado">
                   </div>
                   <div class="field">
-                    <label for="tplEditScale">Tamaño de fuente base <span id="tplEditScaleVal" class="range-val">1.00×</span></label>
+                    <label for="tplEditScale">Escala base <span id="tplEditScaleVal" class="range-val">1.00×</span></label>
                     <input id="tplEditScale" type="range" min="0.7" max="1.45" step="0.05" value="1">
                   </div>
                   <div class="field color-field">
-                    <label for="tplEditFg">Color Gancho</label>
+                    <label for="tplEditFg">Gancho</label>
                     <input id="tplEditFg" type="color" value="#ffffff">
                   </div>
                   <div class="field color-field">
-                    <label for="tplEditSec">Color Revelación</label>
+                    <label for="tplEditSec">Revelación</label>
                     <input id="tplEditSec" type="color" value="#dcdcdc">
                   </div>
                   <div class="field color-field">
-                    <label for="tplEditAccent">Color Acento / Cartel</label>
+                    <label for="tplEditAccent">Acento</label>
                     <input id="tplEditAccent" type="color" value="#d8b26e">
                   </div>
                   <div class="field color-field">
-                    <label for="tplEditBg">Color Fondo</label>
+                    <label for="tplEditBg">Fondo</label>
                     <input id="tplEditBg" type="color" value="#141820">
                   </div>
                 </div>
                 <div class="tpl-editor-actions">
-                  <button id="saveTplBtn" type="button" class="mini-btn accent-mini">💾 Guardar cambios en esta plantilla</button>
-                  <button id="saveNewTplBtn" type="button" class="mini-btn">＋ Guardar como plantilla nueva</button>
+                  <button id="saveTplBtn" type="button" class="mini-btn accent-mini">💾 Actualizar plantilla</button>
+                  <button id="saveNewTplBtn" type="button" class="mini-btn">＋ Guardar como nueva</button>
                 </div>
               </details>
             </section>
 
-            <!-- TAB 2: TIPOGRAFÍAS ELEGANTES Y LETRAS -->
+            <!-- TAB 2: TIPOGRAFÍAS Y LETRAS -->
             <section id="panelText" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnText" hidden>
               <div class="field-grid">
                 <div class="field">
-                  <label for="font">Fuente del Gancho (53 tipos de letra)</label>
+                  <label for="font">Fuente del Gancho</label>
                   <select id="font"></select>
                 </div>
                 <div class="field">
-                  <label for="bodyFont">Fuente de Revelación (Pareja)</label>
+                  <label for="bodyFont">Fuente de Revelación</label>
                   <select id="bodyFont"></select>
                 </div>
                 <div class="field">
-                  <label for="textMode">Forma de mostrar las letras (10)</label>
+                  <label for="textMode">Disposición de texto</label>
                   <select id="textMode"></select>
                 </div>
                 <div class="field">
-                  <label for="textEffect">Acabado / Efecto de letra (12)</label>
+                  <label for="textEffect">Efecto de letra</label>
                   <select id="textEffect"></select>
                 </div>
                 <div class="field">
-                  <label for="transition">Transición de entrada de letras (35)</label>
+                  <label for="transition">Animación de entrada</label>
                   <select id="transition"></select>
                 </div>
                 <div class="field">
@@ -480,13 +448,13 @@
                   </select>
                 </div>
                 <div class="field">
-                  <label for="textScale">Escala de letra <span id="textScaleVal" class="range-val">1.00×</span></label>
+                  <label for="textScale">Tamaño de letra <span id="textScaleVal" class="range-val">1.00×</span></label>
                   <input id="textScale" type="range" min="0.75" max="1.3" step="0.05" value="1">
                 </div>
                 <div class="field" style="align-content:end">
                   <label class="checkline">
                     <input id="uppercaseHook" type="checkbox">
-                    Forzar gancho en MAYÚSCULAS
+                    Gancho en MAYÚSCULAS
                   </label>
                 </div>
               </div>
@@ -496,31 +464,31 @@
             <section id="panelEffects" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnEffects" hidden>
               <div class="field-grid">
                 <div class="field">
-                  <label for="framing">Encuadre del video (10)</label>
+                  <label for="framing">Encuadre del video</label>
                   <select id="framing"></select>
                 </div>
                 <div class="field">
-                  <label for="cameraMotion">Movimiento de cámara (11)</label>
+                  <label for="cameraMotion">Movimiento de cámara</label>
                   <select id="cameraMotion"></select>
                 </div>
                 <div class="field">
-                  <label for="sceneTransition">Transición de escena (10)</label>
+                  <label for="sceneTransition">Transición de escena</label>
                   <select id="sceneTransition"></select>
                 </div>
                 <div class="field">
-                  <label for="colorGrade">Gradación de color</label>
+                  <label for="colorGrade">Color / Filtro</label>
                   <select id="colorGrade"></select>
                 </div>
                 <div class="field">
-                  <label for="bgEffect">Atmósfera / Efectos (13)</label>
+                  <label for="bgEffect">Atmósfera</label>
                   <select id="bgEffect"></select>
                 </div>
                 <div class="field">
-                  <label for="duration">Duración del reel <span id="durationVal" class="range-val">8 s</span></label>
+                  <label for="duration">Duración base <span id="durationVal" class="range-val">8 s</span></label>
                   <input id="duration" type="range" min="5" max="15" step="1" value="8">
                 </div>
                 <div class="field">
-                  <label for="speed">Velocidad del video <span id="speedVal" class="range-val">0.75×</span></label>
+                  <label for="speed">Velocidad de video <span id="speedVal" class="range-val">0.75×</span></label>
                   <input id="speed" type="range" min="0.25" max="1.25" step="0.05" value="0.75">
                 </div>
                 <div class="field">
@@ -534,109 +502,188 @@
                 <div class="field" style="align-content:end">
                   <label class="checkline">
                     <input id="progressBar" type="checkbox" checked>
-                    Barra de progreso fina
+                    Barra de progreso inferior
                   </label>
                 </div>
               </div>
             </section>
-
-            <!-- TAB 4: VIDEO POR REEL, AUDIO Y PROYECTO -->
-            <section id="panelMedia" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnMedia" hidden>
-              <div class="field-grid">
-                <div class="field">
-                  <label for="videoSelect">Video asignado a este reel</label>
-                  <select id="videoSelect">
-                    <option value="auto">Automático (rotar)</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label>Abrir proyecto guardado</label>
-                  <label class="file-label" style="width:100%">Abrir proyecto JSON<input id="projectFile" type="file" accept=".json,application/json"></label>
-                </div>
-                <div class="field">
-                  <label>Música / audio de fondo opcional <span id="audioName" class="range-val">Sin audio</span></label>
-                  <div style="display:flex;gap:8px">
-                    <label class="file-label" style="flex:1">Elegir MP3/WAV<input id="audioFile" type="file" accept="audio/*"></label>
-                    <button id="clearAudio" type="button" class="secondary-btn">Quitar</button>
-                  </div>
-                </div>
-                <div class="field">
-                  <label for="audioVolume">Volumen de música <span id="audioVolVal" class="range-val">60%</span></label>
-                  <input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.6">
-                </div>
-              </div>
-              <div id="videoLibraryList" class="media-list"></div>
-            </section>
           </div>
         </details>
 
-        <!-- PASO 03: EXPORTAR -->
-        <article class="card">
-          <div class="card-head">
+        <!-- ETAPA 3: LÍNEA DE TIEMPO, CORTES, SONIDOS Y MÚSICA -->
+        <details id="timelineCard" class="card collapsible-card ws-panel" open>
+          <summary class="card-head">
             <span class="step">03</span>
-            <h2>Exportar lote</h2>
-            <span class="hint">WebM en navegador · MP4 Pro con HyperFrames</span>
+            <h2>Línea de tiempo, cortes y audio</h2>
+            <span class="hint">Secuencia multi-clip, transiciones, SFX y música</span>
+          </summary>
+          <div class="card-body">
+            <div class="timeline-topbar">
+              <div class="timeline-tx-controls">
+                <div class="field inline-field">
+                  <label for="clipTransition">Transición en cortes</label>
+                  <select id="clipTransition"></select>
+                </div>
+                <div class="field inline-field">
+                  <label for="clipSfx">SFX de corte</label>
+                  <div class="sfx-row">
+                    <select id="clipSfx"></select>
+                    <button id="testClipSfx" type="button" class="mini-btn" title="Probar sonido">🔊</button>
+                  </div>
+                </div>
+                <div class="field inline-field">
+                  <label for="textSfx">SFX de texto</label>
+                  <div class="sfx-row">
+                    <select id="textSfx"></select>
+                    <button id="testTextSfx" type="button" class="mini-btn" title="Probar sonido">🔊</button>
+                  </div>
+                </div>
+                <div class="field inline-field sfx-vol-field">
+                  <label for="sfxVolume">Vol. SFX <span id="sfxVolVal" class="range-val">75%</span></label>
+                  <input id="sfxVolume" type="range" min="0" max="1" step="0.05" value="0.75">
+                </div>
+              </div>
+
+              <div class="segmented-group">
+                <button id="addMediaClipToReelBtn" type="button" class="seg-btn accent-seg" title="Agregar videos o fotos a la secuencia de este reel">+ Sumar clip</button>
+                <button id="clearReelClipsBtn" type="button" class="seg-btn" title="Volver al fondo simple">↺ Simple</button>
+              </div>
+              <!-- Botones ocultos preservados por compatibilidad -->
+              <button id="addVideoClipToReelBtn" type="button" hidden></button>
+              <button id="addImagesToReelBtn" type="button" hidden></button>
+            </div>
+
+            <div id="clipTimeline" class="clip-timeline" aria-label="Secuencia de clips del reel actual"></div>
+
+            <!-- RECORTADOR / DIVISOR DE VIDEO -->
+            <div id="clipTrimmerPanel" class="trimmer-panel" hidden>
+              <div class="trimmer-head">
+                <strong id="trimClipTitle">✂ Recortar video</strong>
+                <div class="trimmer-times">
+                  <span>Inicio <b id="trimStartVal">0.0s</b></span>
+                  <span>Fin <b id="trimEndVal">0.0s</b></span>
+                  <span>Duración <b id="trimDurVal" class="range-val">0.0s</b></span>
+                </div>
+                <div class="segmented-group">
+                  <button id="splitClipBtn" type="button" class="seg-btn accent-seg" title="Divide este video en dos clips en la posición del cabezal">✂ Dividir</button>
+                  <button id="resetTrimBtn" type="button" class="seg-btn">↺ Completo</button>
+                </div>
+              </div>
+              <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic para situar el corte">
+                <div id="trimSelectedBar" class="trim-selected-bar"></div>
+                <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>
+                <div id="trimHandleEnd" class="trim-handle right" role="slider" aria-label="Fin del recorte" tabindex="0"></div>
+                <div id="trimPlayhead" class="trim-playhead" title="Posición de corte"></div>
+              </div>
+            </div>
+
+            <!-- DURACIÓN PARA CLIP DE IMAGEN -->
+            <div id="imageClipPanel" class="trimmer-panel" hidden>
+              <div class="trimmer-head">
+                <strong id="imageClipTitle">🖼 Ajustar foto</strong>
+                <div class="trimmer-actions">
+                  <label class="inline-range-lbl">
+                    Duración <b id="imageClipDurVal" class="range-val">1.8s</b>
+                    <input id="imageClipDuration" type="range" min="0.6" max="6" step="0.1" value="1.8">
+                  </label>
+                  <button id="applyImgDurAllBtn" type="button" class="mini-btn">Aplicar a todas</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- MÚSICA DE FONDO Y VIDEO ASIGNADO (INTEGRADO EN AUDIO & CLIPS) -->
+            <div class="audio-bar">
+              <div class="field">
+                <label for="videoSelect">Fondo base de este reel</label>
+                <select id="videoSelect">
+                  <option value="auto">Automático (rotar)</option>
+                </select>
+              </div>
+              <div class="field">
+                <label>Música de fondo <span id="audioName" class="range-val">Sin audio</span></label>
+                <div class="audio-picker-row">
+                  <label class="secondary-btn" style="flex:1">
+                    🎵 Subir MP3 / WAV
+                    <input id="audioFile" type="file" accept="audio/*" hidden>
+                  </label>
+                  <button id="clearAudio" type="button" class="secondary-btn" title="Quitar música">✕</button>
+                </div>
+              </div>
+              <div class="field">
+                <label for="audioVolume">Volumen música <span id="audioVolVal" class="range-val">60%</span></label>
+                <input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.6">
+              </div>
+            </div>
+            <div id="videoLibraryList" class="media-list" hidden></div>
+          </div>
+        </details>
+
+        <!-- ETAPA 4: EXPORTACIÓN LIMPIA -->
+        <article id="exportCard" class="card ws-panel">
+          <div class="card-head">
+            <span class="step">04</span>
+            <h2>Exportar reels</h2>
+            <span class="hint">Grabación local en navegador o MP4 HyperFrames</span>
           </div>
           <div class="card-body">
             <div class="export-body">
               <div class="range-pair">
                 <div class="field">
-                  <label for="from">Desde reel</label>
+                  <label for="from">Desde</label>
                   <input id="from" type="number" min="1" value="1">
                 </div>
                 <div class="field">
-                  <label for="to">Hasta reel</label>
+                  <label for="to">Hasta</label>
                   <input id="to" type="number" min="1" value="1">
                 </div>
-                <div class="field" style="min-width:190px">
-                  <label for="exportQuality">Calidad de salida</label>
+                <div class="field" style="min-width:200px;flex:2">
+                  <label for="exportQuality">Resolución y fluidez</label>
                   <select id="exportQuality">
                     <option value="1080x1920@30">1080×1920 · 30 fps (Full HD)</option>
-                    <option value="720x1280@30">720×1280 · 30 fps (Más rápido)</option>
-                    <option value="1080x1920@60">1080×1920 · 60 fps (Fluido)</option>
+                    <option value="720x1280@30">720×1280 · 30 fps (Rápido)</option>
+                    <option value="1080x1920@60">1080×1920 · 60 fps (Ultra fluido)</option>
                   </select>
                 </div>
               </div>
               <div class="export-actions">
-                <button id="export" type="button" class="primary-btn">● Grabar WebM</button>
+                <button id="export" type="button" class="primary-btn">● Exportar WebM</button>
                 <button id="stop" type="button" class="stop-btn" disabled>Detener</button>
               </div>
             </div>
 
-            <div class="hf-panel" id="hfPanel">
-              <div class="hf-head">
+            <progress id="progress" class="export-progress" max="100" value="0" aria-label="Progreso de exportación"></progress>
+            <div id="status" class="status" role="status" aria-live="polite">Sube medios arriba o carga guiones para empezar.</div>
+
+            <details class="hf-panel" id="hfPanel">
+              <summary class="hf-summary">
                 <div class="hf-title">
-                  <strong>⚡ Motor HyperFrames MP4 (Sin imágenes ni videos)</strong>
+                  <strong>⚡ Motor HyperFrames MP4 (Motion Graphics puro)</strong>
                   <span id="hfStatusPill" class="pill-tag">Comprobando…</span>
                 </div>
-                <p class="hf-desc">Genera reels 100% de motion graphics (HTML + Canvas + SVG + tipografía cinética) y renderiza MP4 H.264 exacto frame a frame.</p>
-              </div>
-              <div class="hf-controls">
-                <div class="field" style="flex:1;min-width:220px">
-                  <label for="hfTheme">Estilo Motion HyperFrames</label>
-                  <select id="hfTheme">
-                    <option value="auto">Automático (según plantilla activa)</option>
-                    <option value="aurora-editorial">Aurora Editorial Lujo (Mesh + Glass)</option>
-                    <option value="kinetic-bold">Tipografía Cinética Impacto (Póster)</option>
-                    <option value="fintech-hud">Trading &amp; Fintech HUD (Gráfico SVG animado)</option>
-                    <option value="swiss-minimal">Suizo Minimal Editorial (Grilla + Reglas)</option>
-                    <option value="neon-cyber">Cyber Motion 3D (Horizonte + Neón)</option>
-                    <option value="social-card">Tarjeta Viral Flotante (Glass + Aura)</option>
-                  </select>
+                <span class="collapse-chevron" aria-hidden="true">▾</span>
+              </summary>
+              <div class="hf-inner">
+                <p class="hf-desc">Renderiza MP4 H.264 cuadro a cuadro con gráficos vectoriales y tipografía cinética (sin requerir videos de fondo).</p>
+                <div class="hf-controls">
+                  <div class="field" style="flex:1;min-width:220px">
+                    <label for="hfTheme">Estilo Motion</label>
+                    <select id="hfTheme">
+                      <option value="auto">Automático (según plantilla)</option>
+                      <option value="aurora-editorial">Aurora Editorial Lujo</option>
+                      <option value="kinetic-bold">Tipografía Cinética Impacto</option>
+                      <option value="fintech-hud">Trading &amp; Fintech HUD</option>
+                      <option value="swiss-minimal">Suizo Minimal Editorial</option>
+                      <option value="neon-cyber">Cyber Motion 3D</option>
+                      <option value="social-card">Tarjeta Viral Flotante</option>
+                    </select>
+                  </div>
+                  <div class="hf-actions">
+                    <button id="hfPreviewBtn" type="button" class="secondary-btn">👁 Vista HTML</button>
+                    <button id="hfExportBtn" type="button" class="hf-primary-btn">🎬 Renderizar MP4</button>
+                  </div>
                 </div>
-                <div class="hf-actions">
-                  <button id="hfPreviewBtn" type="button" class="secondary-btn" title="Abre la composición animada de HyperFrames del reel actual en una pestaña nueva">👁 Previsualizar HTML</button>
-                  <button id="hfExportBtn" type="button" class="hf-primary-btn" title="Renderiza el rango seleccionado a MP4 H.264 con HyperFrames">🎬 Renderizar MP4</button>
-                </div>
               </div>
-            </div>
-
-            <progress id="progress" class="export-progress" max="100" value="0" aria-label="Progreso de exportación"></progress>
-            <div id="status" class="status" role="status" aria-live="polite">Sube tus videos arriba o carga frases para empezar.</div>
-            <div class="privacy">
-              <span>◉</span>
-              <span><strong>Privado por diseño.</strong> Tus videos, audios y guiones se procesan localmente. Puedes grabar WebM en el navegador o renderizar <strong>MP4 H.264</strong> con HyperFrames en tu servidor local (<code>node server.mjs</code>).</span>
-            </div>
+            </details>
           </div>
         </article>
       </section>
@@ -645,43 +692,41 @@
 
   <dialog id="helpDialog" class="modal" aria-labelledby="helpTitle">
     <div class="modal-head">
-      <h3 id="helpTitle">Conecta esta fábrica a tu automatización</h3>
+      <h3 id="helpTitle">Integración local (API)</h3>
       <button id="closeHelp" type="button" class="icon-btn" aria-label="Cerrar">×</button>
     </div>
-    <p>La app expone una interfaz local en <code>window.ReelsFactory</code>. Una página de automatización puede pasar las frases como objetos y escuchar cambios sin peticiones de red.</p>
+    <p>La aplicación expone <code>window.ReelsFactory</code> para automatización local sin subir tus videos a servidores externos:</p>
     <ul>
-      <li><code>loadRows(rows)</code> importa una lista de frases (aplicando variedad o tus plantillas ★ favoritas).</li>
-      <li><code>getProject()</code> devuelve frases, favoritas y ajustes en JSON.</li>
-      <li><code>setGlobalConfig(config)</code> aplica una plantilla base.</li>
-      <li>Evento <code>reels:project-change</code> avisa cuando cambian frases o ajustes.</li>
-      <li>Evento <code>reels:exported</code> entrega el manifiesto y los blobs WebM grabados.</li>
+      <li><code>loadRows(rows)</code> importa guiones aplicando variedad o favoritas ★.</li>
+      <li><code>getProject()</code> devuelve guiones y configuración en JSON.</li>
+      <li><code>setGlobalConfig(config)</code> define estilos globales.</li>
+      <li>Eventos <code>reels:project-change</code> y <code>reels:exported</code>.</li>
     </ul>
-    <p>Los videos y audios locales no se serializan en el JSON; cada navegador debe seleccionarlos desde su dispositivo.</p>
     <div style="display:flex;justify-content:flex-end;margin-top:14px">
-      <button id="closeHelp2" type="button" class="secondary-btn">Entendido</button>
+      <button id="closeHelp2" type="button" class="secondary-btn">Cerrar</button>
     </div>
   </dialog>
 
   <dialog id="topicPromptDialog" class="modal" aria-labelledby="topicPromptTitle">
     <div class="modal-head">
-      <h3 id="topicPromptTitle">🎯 ¿De qué tema es este video?</h3>
+      <h3 id="topicPromptTitle">🎯 ¿De qué tema son tus videos?</h3>
       <button id="closeTopicPrompt" type="button" class="icon-btn" aria-label="Cerrar">×</button>
     </div>
-    <p id="topicPromptDesc">Elige el tema para generar ganchos, preguntas e ideas con llamados a la acción acordes al contenido (o un saludo automático según la hora actual).</p>
+    <p id="topicPromptDesc">Elige el tema para generar ganchos e ideas acordes al contenido.</p>
     <div class="field-grid" style="margin-top:10px">
       <div class="field full">
         <label for="topicPromptSelect">Tema principal</label>
         <select id="topicPromptSelect"></select>
       </div>
       <div class="field full">
-        <label for="topicPromptCustom">Detalle opcional (rubro, producto o enfoque del cliente)</label>
-        <input id="topicPromptCustom" type="text" maxlength="160" placeholder="Ej.: estética facial, hamburguesería, trading intradía, coaching...">
+        <label for="topicPromptCustom">Enfoque opcional (rubro o cliente)</label>
+        <input id="topicPromptCustom" type="text" maxlength="160" placeholder="Ej.: estética, gastronomía, trading, fitness...">
       </div>
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
-      <button id="topicPromptSkip" type="button" class="secondary-btn">Cancelar</button>
-      <button id="topicPromptLocalBtn" type="button" class="secondary-btn accent">Usar banco interactivo</button>
-      <button id="topicPromptAiBtn" type="button" class="primary-btn">✨ Generar con Gemini IA</button>
+      <button id="topicPromptSkip" type="button" class="secondary-btn">Omitir</button>
+      <button id="topicPromptLocalBtn" type="button" class="secondary-btn accent">Banco local</button>
+      <button id="topicPromptAiBtn" type="button" class="primary-btn">✨ Generar con IA</button>
     </div>
   </dialog>
 
