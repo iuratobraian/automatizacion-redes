@@ -3,6 +3,12 @@ import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import {
+  resolveComposioApiKey,
+  getClientInstagramConnection,
+  createInstagramAuthLink,
+  fetchComposioInstagramAnalytics
+} from './composio-instagram.mjs';
 
 const app = express();
 app.use(cors());
@@ -2057,6 +2063,205 @@ app.put('/api/agency/admin/clients/:id/monthly-stats', async (req, res) => {
   }
   await saveDB(db);
   res.json({ success: true, entry, monthlyStats: client.monthlyStats, client: sanitizeClient(client) });
+});
+
+async function collectCloudClientStats(clientId, { preferComposio = true } = {}) {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === clientId);
+  if (!client) throw new Error('Cliente no encontrado');
+
+  const apiKey = resolveComposioApiKey(db.settings);
+  const composioUserId = client.composioUserId || client.id;
+  const today = new Date().toISOString().slice(0, 10);
+
+  let composioData = null;
+  let composioError = null;
+  if (preferComposio && apiKey) {
+    try {
+      const conn = await getClientInstagramConnection({ apiKey, userId: composioUserId });
+      if (conn.connected) {
+        composioData = await fetchComposioInstagramAnalytics({ apiKey, userId: composioUserId, mediaLimit: 12 });
+      } else {
+        composioError = 'Cuenta de Instagram no conectada en Composio todavía.';
+      }
+    } catch (e) {
+      composioError = e.message;
+    }
+  } else if (!apiKey) {
+    composioError = 'Falta configurar COMPOSIO_API_KEY en Dirección → API Keys.';
+  }
+
+  client.metrics = client.metrics || {};
+  if (composioData) {
+    client.composioConnected = true;
+    client.composioConnectionId = composioData.connectionId || client.composioConnectionId;
+    const acc = composioData.account || {};
+    if (Number.isFinite(acc.followers) && acc.followers > 0) {
+      if (!(client.metrics.followersStart > 0)) client.metrics.followersStart = acc.followers;
+      client.metrics.followers = acc.followers;
+    }
+    if (Number.isFinite(acc.mediaCount)) client.metrics.igPostsTotal = acc.mediaCount;
+    if (Number.isFinite(acc.reach28d)) client.metrics.reachMonthly = acc.reach28d;
+    if (Number.isFinite(acc.engagementRate)) client.metrics.engagementRate = acc.engagementRate;
+    if (acc.profilePictureUrl && !client.profilePicUrl) client.profilePicUrl = acc.profilePictureUrl;
+    if (acc.username && !client.igHandle) client.igHandle = acc.username;
+    client.igConnected = true;
+    if (client.status === 'pending_setup') client.status = 'active';
+    client.igAnalytics = {
+      ...composioData,
+      dmSalesCount: client.metrics.dmSalesCount || 0,
+      postsPublishedInternal: (client.posts || []).filter(p => p.status === 'published').length
+    };
+  }
+
+  const entry = {
+    date: today,
+    followers: client.metrics.followers || client.instagramSnapshot?.followers || 0,
+    postsPublished: (client.posts || []).filter(p => p.status === 'published').length,
+    dmSalesCount: client.metrics.dmSalesCount || 0,
+    reachMonthly: client.metrics.reachMonthly || 0,
+    engagementRate: client.metrics.engagementRate || 0,
+    source: composioData ? 'Composio IG API + CRM' : (client.instagramSnapshot ? 'IG Live Scraper Bot' : 'Gestor Interno'),
+    collectedAt: new Date().toISOString()
+  };
+
+  client.statsHistory = Array.isArray(client.statsHistory) ? client.statsHistory : [];
+  const idx = client.statsHistory.findIndex(s => s.date === today);
+  if (idx >= 0) client.statsHistory[idx] = entry;
+  else client.statsHistory.unshift(entry);
+  client.statsHistory = client.statsHistory.slice(0, 30);
+  upsertClientMonthlyStats(client, {
+    followersEnd: entry.followers,
+    postsPublished: entry.postsPublished,
+    dmSalesCount: entry.dmSalesCount,
+    reachMonthly: entry.reachMonthly,
+    engagementRate: entry.engagementRate
+  });
+
+  await saveDB(db);
+  return {
+    entry,
+    statsHistory: client.statsHistory,
+    monthlyStats: client.monthlyStats,
+    snapshot: client.instagramSnapshot || null,
+    igAnalytics: client.igAnalytics || null,
+    composioError,
+    client: sanitizeClient(client)
+  };
+}
+
+app.get('/api/agency/admin/composio/status', async (req, res) => {
+  const db = await readDB();
+  const apiKey = resolveComposioApiKey(db.settings);
+  const masked = apiKey ? `${apiKey.slice(0, 6)}…${apiKey.slice(-4)}` : '';
+  res.json({
+    success: true,
+    configured: Boolean(apiKey),
+    apiKeyMasked: masked,
+    authConfigId: db.settings?.composioAuthConfigId || '',
+    googleClientId: GOOGLE_CLIENT_ID(db)
+  });
+});
+
+app.put('/api/agency/admin/composio/config', async (req, res) => {
+  const db = await readDB();
+  db.settings = db.settings || {};
+  if (req.body?.composioApiKey !== undefined) {
+    const k = String(req.body.composioApiKey || '').trim();
+    if (k && !k.includes('…')) db.settings.composioApiKey = k;
+    else if (k === '') delete db.settings.composioApiKey;
+  }
+  if (req.body?.composioAuthConfigId !== undefined) {
+    db.settings.composioAuthConfigId = String(req.body.composioAuthConfigId || '').trim();
+  }
+  if (req.body?.googleClientId !== undefined) {
+    const g = String(req.body.googleClientId || '').trim();
+    if (g) db.settings.googleClientId = g;
+    else delete db.settings.googleClientId;
+  }
+  await saveDB(db);
+  const activeKey = resolveComposioApiKey(db.settings);
+  res.json({
+    success: true,
+    configured: Boolean(activeKey),
+    apiKeyMasked: activeKey ? `${activeKey.slice(0, 6)}…${activeKey.slice(-4)}` : '',
+    authConfigId: db.settings?.composioAuthConfigId || '',
+    googleClientId: GOOGLE_CLIENT_ID(db)
+  });
+});
+
+app.get('/api/agency/admin/clients/:id/composio/status', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const apiKey = resolveComposioApiKey(db.settings);
+    if (!apiKey) return res.json({ success: true, configured: false, connected: false, status: 'NO_API_KEY' });
+    const status = await getClientInstagramConnection({ apiKey, userId: client.composioUserId || client.id });
+    if (client.composioConnected !== status.connected) {
+      client.composioConnected = status.connected;
+      if (status.connectionId) client.composioConnectionId = status.connectionId;
+      await saveDB(db);
+    }
+    res.json({ success: true, configured: true, ...status });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/composio/connect', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const apiKey = resolveComposioApiKey(db.settings);
+    if (!apiKey) return res.status(400).json({ success: false, error: 'Configurá primero COMPOSIO_API_KEY en API Keys.' });
+    const userId = client.composioUserId || client.id;
+    const origin = `${req.protocol}://${req.get('host')}`;
+    const callbackUrl = String(req.body?.callbackUrl || `${origin}/admin`);
+    const auth = await createInstagramAuthLink({
+      apiKey,
+      userId,
+      callbackUrl,
+      authConfigId: db.settings?.composioAuthConfigId || undefined
+    });
+    client.composioUserId = userId;
+    await saveDB(db);
+    res.json({ success: true, ...auth });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/composio/sync', async (req, res) => {
+  try {
+    const result = await collectCloudClientStats(req.params.id, { preferComposio: true });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err.message === 'Cliente no encontrado' ? 404 : 500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/stats/collect', async (req, res) => {
+  try {
+    const result = await collectCloudClientStats(req.params.id, { preferComposio: true });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(err.message === 'Cliente no encontrado' ? 404 : 500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/client/stats/refresh', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Sesión inválida. Volvé a iniciar sesión.' });
+    const result = await collectCloudClientStats(client.id, { preferComposio: true });
+    res.json({ success: true, ...result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
 });
 
 app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {

@@ -100,6 +100,9 @@ export function buildHyperframesHtml(input = {}) {
   const badge = String(input.badge || `EDICIÓN ${String((Number(input.reelIndex) || 0) + 1).padStart(2, '0')}`).trim();
   const handle = String(input.handle || '').trim();
   const watermarkSize = Math.max(10, Math.min(48, Math.round((Number(input.watermarkSize) || 14) * (width / 540))));
+  const logoDataUrl = typeof input.logoDataUrl === 'string' && input.logoDataUrl.startsWith('data:image/') ? input.logoDataUrl : '';
+  const logoWidthPx = Math.max(48, Math.min(460, Math.round((Number(input.logoSize) || 74) * (width / 540))));
+  const logoOpacity = Math.max(0.15, Math.min(1, Number(input.logoOpacity ?? 0.85)));
   const progressBar = input.progressBar !== false;
   const reelNum = String((Number(input.reelIndex) || 0) + 1).padStart(2, '0');
 
@@ -404,6 +407,19 @@ export function buildHyperframesHtml(input = {}) {
       transform-origin: left center;
       transform: scaleX(0);
     }
+
+    .client-logo {
+      position: absolute;
+      top: calc(74px * var(--s));
+      right: calc(78px * var(--s));
+      width: ${logoWidthPx}px;
+      max-height: calc(220px * var(--s));
+      object-fit: contain;
+      opacity: ${logoOpacity};
+      filter: drop-shadow(0 8px 20px rgba(0,0,0,0.35));
+      z-index: 7;
+      pointer-events: none;
+    }
   </style>
 </head>
 <body>
@@ -411,6 +427,7 @@ export function buildHyperframesHtml(input = {}) {
     <canvas id="bgCanvas" width="${width}" height="${height}"></canvas>
     <div class="grain"></div>
     <div id="frameBorder" class="frame-border"></div>
+    ${logoDataUrl ? `<img class="client-logo" src="${logoDataUrl}" alt="Logo" />` : ''}
 
     ${theme === 'fintech-hud' ? `
     <svg class="hud-chart" viewBox="0 0 960 260" preserveAspectRatio="none">

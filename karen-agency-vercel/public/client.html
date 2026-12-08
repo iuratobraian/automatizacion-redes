@@ -297,72 +297,65 @@
     <div class="panel-grid">
       <div style="display:flex; flex-direction:column; gap:18px; min-width:0;">
 
-        <!-- 1. OBJETIVOS & PROGRESO (SIMPLIFICADO) -->
-        <section class="glass-card reveal-section is-visible" data-client-sec="objectives" data-panel-key="redes" style="padding:16px 18px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <h2 class="font-serif" style="margin:0; font-size:1.18rem;">Tus Objetivos</h2>
-            <select id="clientStatsMonthSelect" aria-label="Mes de estadísticas" style="width:auto; min-width:135px; padding:5px 10px; font-size:12px;"></select>
-          </div>
-
-          <div id="monthlyGrowthPanel" style="padding:12px 14px; border-radius:14px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); margin-bottom:12px;">
+        <!-- 1. PROGRESO UNIFICADO DE OBJETIVOS (IGUAL QUE ADMIN, SIN STATS DE SEGUIDORES) -->
+        <article class="glass-card reveal-section is-visible" id="clientUnifiedObjectivesCard" data-client-sec="objectives" data-panel-key="redes" style="padding:12px 16px;">
+          <div onclick="document.getElementById('clientObjectivesDetailBody').classList.toggle('hidden')" style="cursor:pointer;" title="Clic para ver o agregar objetivos">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <span style="font-size:12.5px; font-weight:700; color:var(--text-main);">Seguidores</span>
-                <span id="mgFollowersGainBadge" class="growth-pill" style="font-size:11px;">+0</span>
+              <strong style="font-size:13px;">🎯 Objetivos</strong>
+              <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
+                <span id="clientUnifiedObjectivesPctText" class="tabular" style="color:#6ee7b7; font-weight:700;">0%</span>
+                <span class="mobile-hide-compact">Ver detalle ▾</span>
               </div>
-              <span id="mgFollowersTargetText" class="tabular" style="font-size:11.5px; color:var(--text-muted);">0 / 0 meta</span>
             </div>
-            <div class="growth-bar-track is-followers" style="height:7px;">
-              <div id="mgFollowersBarFill" class="growth-bar-fill is-followers" style="width:0%;"></div>
+            <div class="growth-bar-track" style="height:9px;">
+              <div id="clientUnifiedObjectivesFill" class="growth-bar-fill" style="width:0%; transition:width .7s ease;"></div>
             </div>
-            <div id="mgMonthKpis" class="monthly-kpis-mini" style="margin-top:8px;"></div>
           </div>
 
-          <div id="objectivesList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
+          <div id="clientObjectivesDetailBody" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+            <div id="objectivesList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
 
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" id="toggleObjectiveFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="newObjectiveForm">+ Nuevo objetivo</button>
-            <button type="button" id="toggleChangeReqFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="changeRequestForm">✏️ Pedir cambio</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="toggleObjectiveFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="newObjectiveForm">+ Nuevo objetivo</button>
+              <button type="button" id="toggleChangeReqFormBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="changeRequestForm">✏️ Pedir cambio</button>
+            </div>
+
+            <div id="disclosureFormsWrap" class="disclosure-forms hidden" style="margin-top:10px;">
+              <form id="newObjectiveForm" class="disclosure-form-card hidden">
+                <strong style="font-size:12.5px;">Nuevo objetivo</strong>
+                <input id="objTitle" required placeholder="Ej: Conseguir 40 consultas por semana" />
+                <div style="display:flex; gap:8px;">
+                  <input id="objTarget" type="number" min="1" required value="40" style="width:90px;" />
+                  <input id="objUnit" required value="consultas" placeholder="unidad" />
+                </div>
+                <div style="display:flex; gap:8px;">
+                  <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Guardar</button>
+                  <button type="button" id="cancelObjectiveFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
+                </div>
+              </form>
+
+              <form id="changeRequestForm" class="disclosure-form-card hidden">
+                <strong style="font-size:12.5px;">Pedir cambio o nueva pieza</strong>
+                <input id="reqTopic" required placeholder="Ej: Armar promo fin de semana" />
+                <select id="reqFormat">
+                  <option value="feed">Post Feed</option>
+                  <option value="reel">Reel</option>
+                  <option value="story">Historia</option>
+                  <option value="cambio">Ajuste general</option>
+                </select>
+                <div style="display:flex; gap:8px;">
+                  <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Enviar</button>
+                  <button type="button" id="cancelChangeReqFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
+                </div>
+              </form>
+            </div>
           </div>
-
-          <div id="disclosureFormsWrap" class="disclosure-forms hidden" style="margin-top:10px;">
-            <form id="newObjectiveForm" class="disclosure-form-card hidden">
-              <strong style="font-size:12.5px;">Nuevo objetivo</strong>
-              <input id="objTitle" required placeholder="Ej: Conseguir 40 consultas por semana" />
-              <div style="display:flex; gap:8px;">
-                <input id="objTarget" type="number" min="1" required value="40" style="width:90px;" />
-                <input id="objUnit" required value="consultas" placeholder="unidad" />
-              </div>
-              <div style="display:flex; gap:8px;">
-                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Guardar</button>
-                <button type="button" id="cancelObjectiveFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
-              </div>
-            </form>
-
-            <form id="changeRequestForm" class="disclosure-form-card hidden">
-              <strong style="font-size:12.5px;">Pedir cambio o nueva pieza</strong>
-              <input id="reqTopic" required placeholder="Ej: Armar promo fin de semana" />
-              <select id="reqFormat">
-                <option value="feed">Post Feed</option>
-                <option value="reel">Reel</option>
-                <option value="story">Historia</option>
-                <option value="cambio">Ajuste general</option>
-              </select>
-              <div style="display:flex; gap:8px;">
-                <button type="submit" class="btn btn-gold btn-sm" style="flex:1;">Enviar</button>
-                <button type="button" id="cancelChangeReqFormBtn" class="btn btn-outline btn-sm">Cerrar</button>
-              </div>
-            </form>
-          </div>
-        </section>
+        </article>
 
         <!-- 1B. PANEL DE ESTADÍSTICAS DE LA CUENTA (COMPOSIO IG API + SCRAPER + CRM) -->
         <section id="clientAccountStatsSection" class="glass-card reveal-section is-visible" data-client-sec="stats" data-panel-key="redes" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-              <h2 class="font-serif" style="margin:0; font-size:1.22rem;">📊 Estadísticas de la Cuenta</h2>
-              <span id="clStatsSourceBadge" class="badge badge-feed" style="font-size:10.5px;">Sin sincronizar</span>
-            </div>
+            <h2 class="font-serif" style="margin:0; font-size:1.22rem;">📊 Estadísticas de la Cuenta</h2>
             <div style="display:flex; align-items:center; gap:8px;">
               <span id="clStatsUpdatedAt" style="font-size:11px; color:var(--text-muted);"></span>
               <button type="button" id="refreshClientStatsBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
@@ -388,10 +381,7 @@
         <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
         <section class="glass-card reveal-section is-visible" data-client-sec="gallery" data-panel-key="redes" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-            <div style="display:flex; align-items:center; gap:10px;">
-              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
-              <span id="galleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
-            </div>
+            <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
           </div>
 
@@ -1388,6 +1378,11 @@
       // Objectives
       if ($('objectivesList')) {
         const objs = Array.isArray(c.objectives) ? c.objectives : [];
+        const avgPct = objs.length
+          ? Math.round(objs.reduce((sum, o) => sum + Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target)) * 100)), 0) / objs.length)
+          : 0;
+        if ($('clientUnifiedObjectivesPctText')) $('clientUnifiedObjectivesPctText').textContent = `${avgPct}%`;
+        if ($('clientUnifiedObjectivesFill')) $('clientUnifiedObjectivesFill').style.width = `${avgPct}%`;
         $('objectivesList').innerHTML = objs.length ? objs.map(o => {
           const pct = Math.min(100, Math.round(((o.current || 0) / Math.max(1, o.target)) * 100));
           return `
@@ -2201,15 +2196,24 @@
         btn.disabled = true;
         btn.textContent = '⏳ Sincronizando...';
         try {
-          const res = await fetch('/api/agency/client/stats/refresh', {
+          const resp = await fetch('/api/agency/client/stats/refresh', {
             method: 'POST',
             headers: { Authorization: `Bearer ${getToken()}` }
-          }).then(r => r.json());
-          if (!res.success) throw new Error(res.error || 'No se pudieron actualizar las estadísticas');
+          });
+          const rawText = await resp.text();
+          let res;
+          try {
+            res = JSON.parse(rawText);
+          } catch {
+            throw new Error(`El servidor respondió con un formato inesperado (HTTP ${resp.status}).`);
+          }
+          if (!resp.ok || !res?.success) throw new Error(res?.error || 'No se pudieron actualizar las estadísticas');
           if (res.client) clientData = res.client;
           renderClientAccountStats();
           renderMockup();
-          showToast('✅ Estadísticas actualizadas');
+          showToast(res.composioError && !res.igAnalytics?.source?.includes('Composio')
+            ? `ℹ️ ${res.composioError}`
+            : '✅ Estadísticas actualizadas');
         } catch (err) {
           showToast(err.message || 'Error actualizando estadísticas');
         } finally {

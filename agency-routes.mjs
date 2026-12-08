@@ -200,13 +200,137 @@ export function mountAgencyRoutes(app, orchestrator) {
       return { width: m ? Number(m[1]) : 1080, height: m ? Number(m[2]) : 1920, fps: m ? Number(m[3]) : 30 };
     };
 
+    const readEnvKeyFromFile = (file, key) => {
+      if (!fs.existsSync(file)) return '';
+      try {
+        const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find(row => row.trim().startsWith(`${key}=`));
+        if (!line) return '';
+        return line.slice(line.indexOf('=') + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
+      } catch { return ''; }
+    };
+
+    const getReelsGeminiKey = () => {
+      for (const key of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_AI_API_KEY']) {
+        if (process.env[key]) return process.env[key].trim();
+      }
+      const candidates = [
+        '/home/biurato/Documentos/tradeshare/trade-share/aurora-os/.env.aurora',
+        '/home/biurato/Documentos/tradeshare/trade-share/.env.local',
+        '/home/biurato/Documentos/tradeshare/trade-share/.env',
+        path.resolve(__dirname, '..', 'aurora-os', '.env.aurora'),
+        path.resolve(__dirname, '..', '.env.local'),
+        path.resolve(__dirname, '..', '.env'),
+        path.join(__dirname, '.env.local'),
+        path.join(__dirname, '.env')
+      ];
+      for (const file of candidates) {
+        for (const key of ['GEMINI_API_KEY', 'GOOGLE_API_KEY', 'GOOGLE_AI_API_KEY']) {
+          const val = readEnvKeyFromFile(file, key);
+          if (val) return val;
+        }
+      }
+      return '';
+    };
+
+    const REELS_THEMES_MAP = {
+      marketing: 'Marketing digital y ventas',
+      trading: 'Trading y gestión de riesgo',
+      dinero: 'Dinero personal y finanzas diarias',
+      ia: 'IA y automatización de negocios',
+      emprendimiento: 'Emprendimiento y clientes',
+      productividad: 'Productividad y hábitos de alto impacto',
+      creadores: 'Creación de contenido y crecimiento en redes',
+      finanzas: 'Educación financiera práctica',
+      psicologia: 'Psicología, mentalidad y hábitos',
+      tendencias: 'Tendencias virales 2026',
+      estetica: 'Estética, belleza y cuidado personal',
+      gastronomia: 'Gastronomía, restaurantes y locales',
+      fitness: 'Salud, entrenamiento y fitness',
+      inmobiliaria: 'Inmobiliaria y bienes raíces',
+      'saludo-hora': 'Saludo interactivo según la hora del día',
+      'buenos-dias': 'Buenos días motivador e interactivo',
+      'buenas-tardes': 'Buenas tardes cercano e interactivo',
+      'buenas-noches': 'Buenas noches reflexivo e interactivo'
+    };
+
     app.get('/api/hyperframes/status', (req, res) => {
       res.json({
         success: true,
+        geminiReady: Boolean(getReelsGeminiKey()),
         hyperframesReady: Boolean(getHfBin()),
         ffmpegStaticReady: Boolean(getHfFfmpeg()),
         hyperframesThemes: HYPERFRAMES_THEMES
       });
+    });
+
+    app.post('/api/generate-ideas', async (req, res) => {
+      const apiKey = getReelsGeminiKey();
+      if (!apiKey) {
+        return res.status(503).json({
+          error: 'No encontré GEMINI_API_KEY en el entorno ni en /home/biurato/Documentos/tradeshare/trade-share/.'
+        });
+      }
+      const input = req.body || {};
+      const topicId = String(input.topic || 'marketing');
+      const hour = new Date().getHours();
+      const greetingSlot = hour >= 5 && hour < 13 ? 'Buenos días (mañana)' : hour >= 13 && hour < 20 ? 'Buenas tardes (tarde)' : 'Buenas noches (noche)';
+      const customTopic = String(input.customTopic || '').trim().slice(0, 120);
+      const topic = customTopic
+        || (topicId === 'all'
+          ? 'Marketing, trading, dinero, IA, negocios, productividad, creadores, finanzas, hábitos y rubros comerciales'
+          : topicId === 'saludo-hora'
+            ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
+            : (REELS_THEMES_MAP[topicId] || topicId));
+      const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
+      const brief = String(input.brief || '').trim().slice(0, 260);
+      const prompt = `Actúa como estratega viral y copywriter de Reels/TikTok en español latino, con tono humano, directo y orientado a generar COMENTARIOS, REACCIONES y MENSAJES DIRECTOS (leads).
+Crea exactamente ${count} guiones originales de reels sobre: ${topic}.${brief ? ` Enfoque o cliente: ${brief}.` : ''}${topicId === 'saludo-hora' || topicId.startsWith('buen') ? ` Franja horaria actual: ${greetingSlot}. Empieza con un saludo natural acorde a esa franja horaria.` : ''}
+Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
+Requisitos obligatorios:
+1. "gancho": titular corto, potente y directo (6 a 13 palabras) que ataque un dolor real, un error frecuente o haga una pregunta imposible de ignorar.
+2. "revelacion": respuesta concreta de alto valor + una pregunta o llamado a la acción que pida comentar una palabra clave o reaccionar (ej: "Comenta 'AYUDA' o reacciona con 🔥 y te escribimos para ayudarte").
+3. "descripcion": caption listo para publicar que invite a interactuar y responder.
+4. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
+No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
+      try {
+        const model = 'gemini-2.5-flash';
+        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: { temperature: 0.85, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+          }),
+          signal: AbortSignal.timeout(60_000)
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) {
+          const detail = payload?.error?.message || `Gemini respondió ${response.status}.`;
+          return res.status(response.status === 429 ? 429 : 502).json({ error: detail });
+        }
+        const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
+        const clean = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+        let parsed;
+        try { parsed = JSON.parse(clean); }
+        catch {
+          const start = clean.indexOf('['), end = clean.lastIndexOf(']');
+          if (start >= 0 && end > start) parsed = JSON.parse(clean.slice(start, end + 1));
+          else throw new Error('Gemini no devolvió una lista JSON válida.');
+        }
+        const list = Array.isArray(parsed) ? parsed : parsed.ideas;
+        if (!Array.isArray(list)) throw new Error('Gemini devolvió un formato inesperado.');
+        const ideas = list.slice(0, count).map(item => ({
+          hook: String(item.gancho || item.hook || '').trim(),
+          reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
+          description: String(item.descripcion || item.descripción || item.description || '').trim(),
+          hashtags: String(item.hashtags || '').trim(),
+          topic
+        })).filter(item => item.hook && item.reveal);
+        if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
+        return res.json({ success: true, model, provider: 'Agencia Local / Gemini API', ideas });
+      } catch (err) {
+        return res.status(502).json({ error: err.name === 'TimeoutError' ? 'Gemini tardó demasiado en responder.' : err.message || 'Falló Gemini.' });
+      }
     });
 
     app.post('/api/hyperframes/preview', (req, res) => {

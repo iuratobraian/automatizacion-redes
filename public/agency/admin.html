@@ -590,10 +590,7 @@
           <!-- 1. PROGRESO UNIFICADO DE OBJETIVOS & CAMBIOS (CLICK PARA ABRIR DETALLE) -->
           <article class="glass-card" id="unifiedObjectivesCard" onclick="document.getElementById('objectivesDetailDialog').showModal()" style="padding:12px 16px; cursor:pointer;" title="Clic para ver el detalle de todos los objetivos y solicitudes">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <strong style="font-size:13px;">🎯 Objetivos<span class="mobile-hide-compact"> &amp; Seguidores</span></strong>
-                <span id="unifiedObjectivesPctBadge" class="badge badge-success" style="font-size:10.5px;">0%</span>
-              </div>
+              <strong style="font-size:13px;">🎯 Objetivos<span class="mobile-hide-compact"> &amp; Seguidores</span></strong>
               <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
                 <span>👥 <strong id="kFollowers" class="tabular" style="color:#fff;">0</strong></span>
                 <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
@@ -609,11 +606,7 @@
           <!-- 2. MATERIAL DEL CLIENTE (IGUAL QUE TU GALERÍA & MATERIAL DEL CLIENTE) -->
           <section class="glass-card material-card-mobile" data-admin-sec="material" style="padding:18px 20px; flex:1; display:flex; flex-direction:column; min-height:460px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                <strong style="font-size:14px;">♻️ Material<span class="mobile-hide-compact"> del Cliente</span></strong>
-                <span id="adminGalleryCountBadge" class="badge badge-feed" style="font-size:10.5px;">0 archivos</span>
-                <span id="selectedUploadsCount" class="badge badge-outline mobile-hide-compact" style="font-size:10.5px;">0 selecc.</span>
-              </div>
+              <strong style="font-size:14px;">♻️ Material<span class="mobile-hide-compact"> del Cliente</span></strong>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm">📤 Subir</button>
@@ -701,10 +694,7 @@
       <!-- 3. BANDEJA DE MENSAJES RECIBIDOS ANCHO COMPLETO (COLAPSABLE Y MINIMALISTA) -->
       <details id="dmInboxDetails" class="sector-card" data-admin-sec="dms" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
-            <span id="dmInboxCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
-          </div>
+          <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
           <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
         </summary>
         <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-top:10px;">
@@ -725,7 +715,6 @@
         <div class="sector-head">
           <h2>📦 Pendientes<span class="mobile-hide-compact"> &amp; Programación</span></h2>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
-            <span id="postsCounterBadge" class="badge badge-pending">0 pend.</span>
             <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm mobile-hide-compact">📅 Calendario</button>
             <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta</button>
           </div>
@@ -765,7 +754,6 @@
       <details id="dmQueueDetails" class="sector-card" data-admin-sec="dms" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; list-style:none;">
           <strong style="font-size:13.5px;">⏳ Cola de Envíos DM</strong>
-          <span id="dmQueueCountBadge" class="badge badge-pending">0 en cola</span>
         </summary>
         <div id="dmQueueList" class="scroll-box" style="max-height:260px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
       </details>
@@ -773,11 +761,7 @@
       <!-- 5B. COMENTARIOS DE PUBLICACIONES & BOT DE RESPUESTAS -->
       <details id="commentsInboxDetails" class="sector-card" data-admin-sec="comments" style="padding:12px 16px;">
         <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; list-style:none;">
-          <div style="display:flex; align-items:center; gap:8px;">
-            <strong style="font-size:13.5px;">💭 Comentarios<span class="mobile-hide-compact"> &amp; Bot de Respuestas</span></strong>
-            <span id="commentsCountBadge" class="badge badge-outline" style="font-size:10.5px;">0</span>
-            <span id="commentsServiceBadge" class="badge badge-pending" style="font-size:10px;">🔒 Desactivado</span>
-          </div>
+          <strong style="font-size:13.5px;">💭 Comentarios<span class="mobile-hide-compact"> &amp; Bot de Respuestas</span></strong>
           <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Gestionar ▾</span>
         </summary>
         <div id="commentsLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
@@ -806,7 +790,7 @@
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
             <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#6ee7b7; font-weight:700;">Analítica Oficial · Composio + Scraper + CRM</span>
-            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">📊 Estadísticas de la Cuenta <span id="admStatsSourceBadge" class="badge badge-feed" style="font-size:10px; vertical-align:middle; margin-left:6px;">Sin sincronizar</span></h2>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">📊 Estadísticas de la Cuenta</h2>
           </div>
           <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
             <button type="button" id="adminComposioConnectBtn" class="btn btn-gold btn-sm">🔗 Conectar IG (Composio)</button>
@@ -849,7 +833,6 @@
             <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">⚠️ Recomendaciones y Alertas al Cliente</h2>
             <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Enviá recomendaciones por fallas detectadas (iluminación, fotos, links, stock, etc.). El cliente lo verá destacado apenas entra a su panel.</p>
           </div>
-          <span id="adminRecCountBadge" class="badge badge-gold">0 enviadas</span>
         </div>
 
         <form id="adminSendRecForm" style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; margin-bottom:14px;">
@@ -876,7 +859,6 @@
             <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🛒 Tienda<span class="mobile-hide-compact"> Online, Productos &amp; Stock</span></h2>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-            <span id="tcBridgeStatusBadge" class="badge badge-pending">Sin tienda vinculada</span>
             <a id="tcOpenLiveStoreBtn" href="https://tiendacloud-portal.vercel.app" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm hidden">🌐 Ver Tienda</a>
             <button type="button" id="tcRefreshStoreBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
           </div>
@@ -2454,7 +2436,7 @@
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_approval' || p.status === 'pending_publish' || p.status === 'scheduled');
       const approvalCount = pending.filter(p => p.status === 'pending_approval').length;
-      $('postsCounterBadge').textContent = approvalCount > 0 ? `${pending.length} pend. (${approvalCount} p/ aprobar)` : `${pending.length} pend.`;
+      if ($('postsCounterBadge')) $('postsCounterBadge').textContent = approvalCount > 0 ? `${pending.length} pend. (${approvalCount} p/ aprobar)` : `${pending.length} pend.`;
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => {
         const schedLabel = p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
@@ -4031,7 +4013,7 @@
 
     function syncUploadSelectionUI() {
       const count = selectedUploadIds.size;
-      $('selectedUploadsCount').textContent = `${count} selecc.`;
+      if ($('selectedUploadsCount')) $('selectedUploadsCount').textContent = `${count} selecc.`;
       $('analyzeSelectedBtn').disabled = count === 0;
       $('useSelectedInComposerBtn').disabled = count === 0;
       $('analyzeSelectedBtn').classList.toggle('hidden', count === 0);

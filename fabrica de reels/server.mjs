@@ -13,9 +13,24 @@ const HOST = '127.0.0.1';
 const PORT = Number(process.env.REELS_PORT || 4173);
 const MODEL = 'gemini-2.5-flash';
 const THEMES = {
-  marketing: 'Marketing', trading: 'Trading', dinero: 'Dinero personal', ia: 'IA y automatización',
-  emprendimiento: 'Emprendimiento', productividad: 'Productividad', creadores: 'Creación de contenido',
-  finanzas: 'Educación financiera', psicologia: 'Psicología y hábitos', tendencias: 'Tendencias virales 2026'
+  marketing: 'Marketing digital y ventas',
+  trading: 'Trading y gestión de riesgo',
+  dinero: 'Dinero personal y finanzas diarias',
+  ia: 'IA y automatización de negocios',
+  emprendimiento: 'Emprendimiento y clientes',
+  productividad: 'Productividad y hábitos de alto impacto',
+  creadores: 'Creación de contenido y crecimiento en redes',
+  finanzas: 'Educación financiera práctica',
+  psicologia: 'Psicología, mentalidad y hábitos',
+  tendencias: 'Tendencias virales 2026',
+  estetica: 'Estética, belleza y cuidado personal',
+  gastronomia: 'Gastronomía, restaurantes y locales',
+  fitness: 'Salud, entrenamiento y fitness',
+  inmobiliaria: 'Inmobiliaria y bienes raíces',
+  'saludo-hora': 'Saludo interactivo según la hora del día',
+  'buenos-dias': 'Buenos días motivador e interactivo',
+  'buenas-tardes': 'Buenas tardes cercano e interactivo',
+  'buenas-noches': 'Buenas noches reflexivo e interactivo'
 };
 
 function envFileValue(file, key) {
@@ -33,9 +48,14 @@ function getGeminiKey() {
   }
   const projectRoot = path.resolve(ROOT, '../..');
   const candidates = [
-    path.join(projectRoot, '.env.local'),
-    path.join(path.resolve(ROOT, '..'), '.env.local'),
+    '/home/biurato/Documentos/tradeshare/trade-share/aurora-os/.env.aurora',
+    '/home/biurato/Documentos/tradeshare/trade-share/.env.local',
+    '/home/biurato/Documentos/tradeshare/trade-share/.env',
     path.join(projectRoot, 'aurora-os', '.env.aurora'),
+    path.join(projectRoot, '.env.local'),
+    path.join(projectRoot, '.env'),
+    path.join(path.resolve(ROOT, '..'), '.env.local'),
+    path.join(path.resolve(ROOT, '..'), '.env'),
     path.join(path.resolve(projectRoot, '..'), 'aurora-os', '.env.aurora')
   ];
   for (const file of candidates) {
@@ -45,6 +65,12 @@ function getGeminiKey() {
     }
   }
   return '';
+}
+
+function getCurrentTimeSlotLabel(hour = new Date().getHours()) {
+  if (hour >= 5 && hour < 13) return 'Buenos días (mañana)';
+  if (hour >= 13 && hour < 20) return 'Buenas tardes (tarde)';
+  return 'Buenas noches (noche)';
 }
 
 function send(res, status, value) {
@@ -74,19 +100,31 @@ function parseModelJson(text) {
 
 async function generateIdeas(req, res) {
   const apiKey = getGeminiKey();
-  if (!apiKey) return send(res, 503, { error: 'No encontré GEMINI_API_KEY en el entorno local ni en la configuración de Aurora.' });
+  if (!apiKey) return send(res, 503, { error: 'No encontré GEMINI_API_KEY en el entorno local ni en /home/biurato/Documentos/tradeshare/trade-share/.' });
   let input;
   try { input = await readJson(req); }
   catch (err) { return send(res, err.status || 400, { error: err.message }); }
 
   const topicId = String(input.topic || 'marketing');
-  const topic = topicId === 'all' ? 'Marketing, dinero, trading, IA, negocios, productividad, creadores, finanzas, hábitos y tendencias culturales 2026' : THEMES[topicId];
-  if (!topic) return send(res, 400, { error: 'El tema elegido no está en la lista disponible.' });
+  const greetingSlot = getCurrentTimeSlotLabel();
+  const customTopic = String(input.customTopic || '').trim().slice(0, 120);
+  const topic = customTopic
+    || (topicId === 'all'
+      ? 'Marketing, trading, dinero, IA, negocios, productividad, creadores, finanzas, hábitos y rubros comerciales'
+      : topicId === 'saludo-hora'
+        ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
+        : (THEMES[topicId] || topicId));
   const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
-  const brief = String(input.brief || '').trim().slice(0, 240);
-  const prompt = `Actúa como estratega editorial de videos cortos en español latino, con tono directo, útil y humano. Crea exactamente ${count} ideas originales de reels sobre: ${topic}.${brief ? ` Enfoque pedido: ${brief}.` : ''}
+  const brief = String(input.brief || '').trim().slice(0, 260);
+  const prompt = `Actúa como estratega viral y copywriter de Reels/TikTok en español latino, con tono humano, directo y orientado a generar COMENTARIOS, REACCIONES y MENSAJES DIRECTOS (leads).
+Crea exactamente ${count} guiones originales de reels sobre: ${topic}.${brief ? ` Enfoque o cliente: ${brief}.` : ''}${topicId === 'saludo-hora' || topicId.startsWith('buen') ? ` Franja horaria actual: ${greetingSlot}. Empieza con un saludo natural acorde a esa franja horaria.` : ''}
 Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
-Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación con un aprendizaje o desarrollo concreto; descripción lista para acompañar el reel; 3 a 5 hashtags pertinentes separados por espacios. No repitas ideas ni uses afirmaciones inventadas como hechos. En temas de dinero o trading, mantén el contenido educativo general, no prometas ganancias ni des instrucciones de inversión personal. No presentes una tendencia como viral ahora si no tienes datos actuales que lo prueben.`;
+Requisitos obligatorios:
+1. "gancho": titular corto, potente y directo (6 a 13 palabras) que ataque un dolor real, un error frecuente o haga una pregunta imposible de ignorar.
+2. "revelacion": respuesta concreta de alto valor + una pregunta o llamado a la acción que pida comentar una palabra clave o reaccionar (ej: "Comenta 'AYUDA' o reacciona con 🔥 y te escribimos para ayudarte").
+3. "descripcion": caption listo para publicar que invite a interactuar y responder.
+4. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
+No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
