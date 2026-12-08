@@ -740,6 +740,7 @@
                 <button type="button" id="adminGPhotosMediaBtn" class="btn btn-outline btn-sm" title="Importar álbum compartido de Google Photos">📸 Google Photos</button>
                 <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 <span class="mobile-hide-compact">Producir </span>Reels</button>
                 <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm hidden" disabled>👁️ Analizar<span class="mobile-hide-compact"> &amp; Copy</span></button>
+                <button type="button" id="createCarouselFromSelectedBtn" class="btn btn-outline btn-sm hidden" disabled>🧩 Crear Carrusel</button>
                 <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm hidden" disabled>📥 Composer</button>
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
               </div>
@@ -751,6 +752,7 @@
                 <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
                 <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
                 <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="photo_bank">📸 Banco Fotos</button>
               </div>
               <div class="gallery-pill-group" id="adminGalleryFilterTabs">
                 <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
@@ -763,7 +765,10 @@
                 <button type="button" id="exitAdminGalleryFolderBtn" class="btn btn-outline btn-sm">← Volver</button>
                 <strong id="adminGalleryFolderTitle" style="color:var(--gold-light);">📁 Carpeta Carrusel</strong>
               </div>
-              <span id="adminGalleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
+              <div style="display:flex; align-items:center; gap:8px;">
+                <span id="adminGalleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
+                <button type="button" id="sendAdminFolderToComposerBtn" class="btn btn-gold btn-sm">🚀 Enviar a Publicar</button>
+              </div>
             </div>
             <div id="reusableCarouselBox" class="gallery-grid-pro" style="flex:1; min-height:380px; max-height:580px; overflow-y:auto; align-content:start;"></div>
           </section>
@@ -1783,6 +1788,7 @@
         <input id="adminGPhotosUrlInput" placeholder="https://photos.app.goo.gl/..." style="width:100%;" />
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
           <select id="adminGPhotosFormat" style="min-width:170px;">
+            <option value="photo_bank" selected>📸 Banco de Fotos (separado, sin auto-programar)</option>
             <option value="feed">⊞ Guardar en Feed</option>
             <option value="story">◎ Guardar en Historias</option>
             <option value="logo_business">🏢 Guardar en Logo / Negocio</option>
@@ -2976,7 +2982,7 @@
     function renderAdminThumbCard(u) {
       const isSelected = selectedUploadIds.has(u.id);
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
-      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
+      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
@@ -3004,7 +3010,7 @@
         if (!validIds.has(id)) selectedUploadIds.delete(id);
       }
       let uploads = activeCarouselFormat === 'all'
-        ? allUploads
+        ? allUploads.filter(u => (u.targetFormat || 'feed') !== 'photo_bank')
         : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
       if (activeAdminGalleryStatusFilter === 'pending') {
         uploads = uploads.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
@@ -4442,6 +4448,10 @@
       if ($('selectedUploadsCount')) $('selectedUploadsCount').textContent = `${count} selecc.`;
       $('analyzeSelectedBtn').disabled = count === 0;
       $('useSelectedInComposerBtn').disabled = count === 0;
+      if ($('createCarouselFromSelectedBtn')) {
+        $('createCarouselFromSelectedBtn').disabled = count < 2;
+        $('createCarouselFromSelectedBtn').classList.toggle('hidden', count < 2);
+      }
       $('analyzeSelectedBtn').classList.toggle('hidden', count === 0);
       $('useSelectedInComposerBtn').classList.toggle('hidden', count === 0);
       $('clearSelectedUploadsBtn').classList.toggle('hidden', count === 0);
@@ -4457,6 +4467,56 @@
       selectedUploadIds.clear();
       renderCarouselByFormat(currentClient());
     };
+
+    if ($('createCarouselFromSelectedBtn')) {
+      $('createCarouselFromSelectedBtn').onclick = async () => {
+        const c = currentClient();
+        if (!c || selectedUploadIds.size < 2) return showToast('Seleccioná al menos 2 fotos para armar un carrusel.');
+        const defaultName = `Carrusel ${selectedUploadIds.size} fotos`;
+        const groupName = prompt('Nombre para esta carpeta / carrusel:', defaultName);
+        if (groupName === null) return;
+        const btn = $('createCarouselFromSelectedBtn');
+        btn.disabled = true;
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/group`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              uploadIds: [...selectedUploadIds],
+              groupName: groupName.trim() || defaultName
+            })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo crear el carrusel.');
+          selectedUploadIds.clear();
+          showToast(`🧩 Carrusel "${res.groupName}" creado (${res.count} fotos). Abrilo cuando quieras enviarlo a publicar.`);
+          await loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+
+    if ($('sendAdminFolderToComposerBtn')) {
+      $('sendAdminFolderToComposerBtn').onclick = () => {
+        const c = currentClient();
+        if (!c || !activeAdminGalleryFolderId) return;
+        const items = (c.uploads || []).filter(u => u.groupId === activeAdminGalleryFolderId);
+        if (!items.length) return;
+        selectedUploadId = items[0].id;
+        composerMediaUrls = items.map(i => i.url).filter(Boolean);
+        $('postMediaUrl').value = items[0].url;
+        renderComposerMediaUrls();
+        $('postType').value = 'feed';
+        $('postType').dispatchEvent(new Event('change'));
+        if (!$('postTitle').value.trim()) {
+          $('postTitle').value = (items[0].groupName || items[0].notes || '').slice(0, 60);
+        }
+        openComposerModal();
+        showToast(`🚀 Carrusel "${items[0].groupName || 'Carrusel'}" (${items.length} fotos) listo en el Composer para programar`);
+      };
+    }
 
     if ($('syncDriveNowBtn')) {
       $('syncDriveNowBtn').onclick = async () => {
@@ -4513,6 +4573,9 @@
       renderComposerMediaUrls();
       if (['feed', 'reel', 'story'].includes(items[0].targetFormat)) {
         $('postType').value = items[0].targetFormat;
+        $('postType').dispatchEvent(new Event('change'));
+      } else if (items[0].targetFormat === 'photo_bank') {
+        $('postType').value = 'feed';
         $('postType').dispatchEvent(new Event('change'));
       }
       if (!$('postTitle').value.trim() && items[0].notes) {

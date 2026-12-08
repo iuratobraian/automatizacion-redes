@@ -3265,7 +3265,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   }
 
   const nowIso = new Date().toISOString();
-  const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : 'feed';
+  const validFormat = ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat) ? targetFormat : 'photo_bank';
   const mode = processingMode === 'as_is' ? 'as_is' : 'edit';
   client.uploads = Array.isArray(client.uploads) ? client.uploads : [];
 
@@ -3294,7 +3294,7 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
       notes: String(notes || 'Importado desde álbum de Google Photos').slice(0, 500),
       status: 'pending',
       usageCount: 0,
-      reusable: true,
+      reusable: validFormat !== 'photo_bank',
       usedInPostIds: [],
       uploadedAt: nowIso
     };
@@ -3412,6 +3412,34 @@ app.post('/api/agency/admin/clients/:id/import-google-photos', async (req, res) 
       processingMode: req.body?.processingMode
     });
     res.json({ success: true, imported, count: imported.length, totalFound, client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/uploads/group', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const ids = Array.isArray(req.body?.uploadIds) ? req.body.uploadIds.filter(Boolean) : [];
+    if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 fotos para crear un carrusel.' });
+
+    const matched = (client.uploads || []).filter(u => ids.includes(u.id));
+    if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
+
+    const gid = generateId('grp');
+    const cleanName = String(req.body?.groupName || `Carrusel ${matched.length} fotos`).trim().slice(0, 80) || `Carrusel ${matched.length} fotos`;
+    for (const u of matched) {
+      u.groupId = gid;
+      u.groupName = cleanName;
+      if (req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(req.body.targetFormat)) {
+        u.targetFormat = req.body.targetFormat;
+      }
+    }
+    await saveDB(db);
+    res.json({ success: true, groupId: gid, groupName: cleanName, count: matched.length, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
