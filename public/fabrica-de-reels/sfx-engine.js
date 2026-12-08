@@ -9,13 +9,42 @@
     { id: 'auto', label: 'Automático (según transición)' },
     { id: 'whoosh', label: 'Whoosh cinematográfico' },
     { id: 'swoosh', label: 'Swoosh rápido (Whip)' },
+    { id: 'whip-crack', label: 'Latigazo rápido (Whip Crack)' },
+    { id: 'bass-drop', label: 'Bass Drop profundo (Impacto)' },
+    { id: 'cinematic-boom', label: 'Boom cinematográfico' },
+    { id: 'riser', label: 'Impacto / Riser ascendente' },
     { id: 'pop', label: 'Pop suave moderno' },
+    { id: 'bubble-pop', label: 'Burbuja Pop (Texto/Cartel)' },
+    { id: 'ui-click', label: 'Click UI nítido (Botón/Sticker)' },
+    { id: 'typewriter-tick', label: 'Tecla mecánica / Typewriter' },
+    { id: 'card-flip', label: 'Volteo de tarjeta / Cartel' },
+    { id: 'stamp-thud', label: 'Golpe Sello / Póster' },
+    { id: 'sparkle', label: 'Chispa mágica (Glamour)' },
+    { id: 'chime', label: 'Destello editorial' },
+    { id: 'bell-soft', label: 'Campana suave (Notificación)' },
+    { id: 'marimba-hit', label: 'Nota Marimba moderna' },
     { id: 'shutter', label: 'Flash / Disparo cámara' },
     { id: 'glitch', label: 'Glitch digital RGB' },
-    { id: 'riser', label: 'Impacto / Golpe suave' },
+    { id: 'laser-sweep', label: 'Barrido Laser / Tech' },
+    { id: 'tape-rewind', label: 'Rebobinado Tape / Retro' },
+    { id: 'vinyl-cut', label: 'Corte vinilo / Scratch' },
+    { id: 'none', label: 'Sin sonido' }
+  ];
+
+  const textPresets = [
+    { id: 'none', label: 'Sin sonido al aparecer texto' },
+    { id: 'pop', label: 'Pop suave moderno' },
+    { id: 'bubble-pop', label: 'Burbuja Pop (Viral)' },
+    { id: 'ui-click', label: 'Click UI limpio' },
+    { id: 'typewriter-tick', label: 'Tecla mecánica (Typewriter)' },
+    { id: 'card-flip', label: 'Aparición de cartel (Card Flip)' },
+    { id: 'stamp-thud', label: 'Golpe Sello / Impacto' },
+    { id: 'sparkle', label: 'Chispa mágica (Beauty/Lujo)' },
     { id: 'chime', label: 'Destello editorial' },
-    { id: 'vinyl-cut', label: 'Corte vinilo / Tape' },
-    { id: 'none', label: 'Sin sonido de corte' }
+    { id: 'bell-soft', label: 'Campana suave (Atención)' },
+    { id: 'marimba-hit', label: 'Marimba dinámica' },
+    { id: 'swoosh', label: 'Swoosh entrada rápida' },
+    { id: 'bass-drop', label: 'Bass Drop titular' }
   ];
 
   const transitionToSfx = {
@@ -258,6 +287,214 @@
         break;
       }
 
+      case 'whip-crack': {
+        const dur = 0.22;
+        const src = ac.createBufferSource();
+        src.buffer = createNoiseBuffer(ac, dur);
+        const filter = ac.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.Q.setValueAtTime(3.2, now);
+        filter.frequency.setValueAtTime(600, now);
+        filter.frequency.exponentialRampToValueAtTime(4800, now + dur * 0.45);
+        filter.frequency.exponentialRampToValueAtTime(900, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.95, now + dur * 0.35);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(filter); filter.connect(g); g.connect(master);
+        src.start(now); src.stop(now + dur + 0.02);
+        break;
+      }
+
+      case 'bass-drop': {
+        const dur = 0.55;
+        const osc = ac.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(36, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.9, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.03);
+        break;
+      }
+
+      case 'cinematic-boom': {
+        const dur = 0.72;
+        const osc = ac.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(28, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.85, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.03);
+        const src = ac.createBufferSource();
+        src.buffer = createNoiseBuffer(ac, 0.35);
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(420, now);
+        const ng = ac.createGain();
+        ng.gain.setValueAtTime(0.5, now);
+        ng.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+        src.connect(lp); lp.connect(ng); ng.connect(master);
+        src.start(now); src.stop(now + 0.37);
+        break;
+      }
+
+      case 'bubble-pop': {
+        const dur = 0.14;
+        const osc = ac.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(980, now + dur * 0.65);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.65, now + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.02);
+        break;
+      }
+
+      case 'ui-click': {
+        const dur = 0.06;
+        const osc = ac.createOscillator();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(1500, now);
+        osc.frequency.exponentialRampToValueAtTime(620, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.55, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.01);
+        break;
+      }
+
+      case 'typewriter-tick': {
+        const dur = 0.045;
+        const src = ac.createBufferSource();
+        src.buffer = createNoiseBuffer(ac, dur);
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(2800, now); bp.Q.setValueAtTime(3, now);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.7, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp); bp.connect(g); g.connect(master);
+        src.start(now); src.stop(now + dur + 0.01);
+        break;
+      }
+
+      case 'card-flip': {
+        const dur = 0.16;
+        const src = ac.createBufferSource();
+        src.buffer = createNoiseBuffer(ac, dur);
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(1400, now);
+        bp.frequency.exponentialRampToValueAtTime(2600, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.55, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        src.connect(bp); bp.connect(g); g.connect(master);
+        src.start(now); src.stop(now + dur + 0.02);
+        break;
+      }
+
+      case 'stamp-thud': {
+        const dur = 0.18;
+        const osc = ac.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(52, now + dur);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.85, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.02);
+        break;
+      }
+
+      case 'sparkle': {
+        [1318, 1760, 2093, 2637].forEach((freq, idx) => {
+          const t0 = now + idx * 0.035;
+          const osc = ac.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.24, t0 + 0.012);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.28);
+          osc.connect(g); g.connect(master);
+          osc.start(t0); osc.stop(t0 + 0.3);
+        });
+        break;
+      }
+
+      case 'bell-soft': {
+        [880, 1320].forEach((freq, idx) => {
+          const osc = ac.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.001, now);
+          g.gain.linearRampToValueAtTime(idx === 0 ? 0.36 : 0.14, now + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+          osc.connect(g); g.connect(master);
+          osc.start(now); osc.stop(now + 0.58);
+        });
+        break;
+      }
+
+      case 'marimba-hit': {
+        [523.25, 783.99].forEach((freq, idx) => {
+          const t0 = now + idx * 0.055;
+          const osc = ac.createOscillator();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.001, t0);
+          g.gain.linearRampToValueAtTime(0.42, t0 + 0.008);
+          g.gain.exponentialRampToValueAtTime(0.001, t0 + 0.22);
+          osc.connect(g); g.connect(master);
+          osc.start(t0); osc.stop(t0 + 0.24);
+        });
+        break;
+      }
+
+      case 'laser-sweep': {
+        const dur = 0.22;
+        const osc = ac.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(1800, now);
+        osc.frequency.exponentialRampToValueAtTime(180, now + dur);
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass'; lp.frequency.setValueAtTime(2400, now);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.28, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(lp); lp.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.02);
+        break;
+      }
+
+      case 'tape-rewind': {
+        const dur = 0.26;
+        const osc = ac.createOscillator();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(240, now);
+        osc.frequency.exponentialRampToValueAtTime(1450, now + dur);
+        const bp = ac.createBiquadFilter();
+        bp.type = 'bandpass'; bp.frequency.setValueAtTime(1200, now);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.35, now);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        osc.connect(bp); bp.connect(g); g.connect(master);
+        osc.start(now); osc.stop(now + dur + 0.02);
+        break;
+      }
+
       default:
         break;
     }
@@ -276,6 +513,7 @@
 
   window.ReelSFX = Object.freeze({
     presets,
+    textPresets,
     presetById: Object.fromEntries(presets.map(p => [p.id, p])),
     resolveSfxId,
     playOnContext,

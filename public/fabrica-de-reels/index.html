@@ -52,14 +52,25 @@
               </div>
             </div>
           </div>
-          <div id="previewSelectionBar" class="selection-bar" hidden>
-            <span id="selectedElemLabel" class="sel-pill">Gancho</span>
-            <div class="sel-actions">
-              <button id="selScaleDown" type="button" class="mini-btn" title="Reducir tamaño">A−</button>
-              <button id="selScaleUp" type="button" class="mini-btn" title="Aumentar tamaño">A+</button>
-              <button id="selCenter" type="button" class="mini-btn" title="Centrar elemento">⌖</button>
-              <button id="selReset" type="button" class="mini-btn" title="Restablecer posición y tamaño">↺</button>
-              <button id="selClose" type="button" class="mini-btn" title="Deseleccionar">✕</button>
+          <div id="previewSelectionBar" class="selection-bar selection-bar-rich" hidden>
+            <div class="sel-top-row">
+              <span id="selectedElemLabel" class="sel-pill">Gancho</span>
+              <div class="sel-actions">
+                <label class="sel-color-wrap" title="Color de este elemento">
+                  <input id="selColor" type="color" value="#ffffff" aria-label="Color del elemento seleccionado">
+                </label>
+                <button id="selScaleDown" type="button" class="mini-btn" title="Reducir tamaño">A−</button>
+                <button id="selScaleUp" type="button" class="mini-btn" title="Aumentar tamaño">A+</button>
+                <button id="selEditText" type="button" class="mini-btn" title="Editar texto">✎</button>
+                <button id="selCenter" type="button" class="mini-btn" title="Centrar elemento">⌖</button>
+                <button id="selReset" type="button" class="mini-btn" title="Restablecer posición, color y tamaño">↺</button>
+                <button id="selClose" type="button" class="mini-btn" title="Deseleccionar">✕</button>
+              </div>
+            </div>
+            <div class="sel-quick-row">
+              <select id="selFont" aria-label="Fuente del elemento" title="Cambiar fuente"></select>
+              <select id="selEffect" aria-label="Efecto de letra" title="Cambiar efecto de letra"></select>
+              <select id="selTransition" aria-label="Transición de entrada" title="Cambiar transición"></select>
             </div>
           </div>
           <div class="scrubber-row">
@@ -93,13 +104,13 @@
               <select id="quickTransition" aria-label="Cambiar transición rápidamente"></select>
               <button id="quickTxNext" type="button" class="quick-step-btn" title="Siguiente transición">›</button>
             </div>
-            <div class="preview-hint">💡 Arrastra textos, marca de agua o fondo directo en el video. Doble clic para editar texto.</div>
+            <div class="preview-hint">💡 Toca cualquier texto, logo o fondo en el video para cambiar color, fuente, efecto y transición ahí mismo.</div>
           </div>
         </div>
 
         <div id="previewSummary" class="summary-chips" aria-live="polite"></div>
 
-        <!-- Marca de agua siempre visible y con tamaño ajustable -->
+        <!-- Marca de agua + Logo de empresa del cliente (guardado localmente) -->
         <div class="watermark-card">
           <div class="wm-top">
             <div class="avatar" id="profileAvatar">@</div>
@@ -107,10 +118,32 @@
           </div>
           <div class="wm-size-row">
             <label for="watermarkSize">
-              <span>Tamaño de marca de agua</span>
+              <span>Tamaño de @usuario</span>
               <span id="watermarkSizeVal" class="range-val">14 px</span>
             </label>
             <input id="watermarkSize" type="range" min="8" max="36" step="1" value="14">
+          </div>
+          <div class="logo-wm-block">
+            <div class="logo-wm-head">
+              <img id="clientLogoThumb" class="logo-thumb" alt="Logo cliente" hidden>
+              <label class="mini-btn accent-mini logo-upload-lbl">
+                🖼 Subir logo cliente
+                <input id="logoFile" type="file" accept="image/png,image/webp,image/svg+xml,image/jpeg" hidden>
+              </label>
+              <button id="clearLogoBtn" type="button" class="mini-btn" hidden>Quitar</button>
+            </div>
+            <div id="logoControlsRow" class="logo-sliders" hidden>
+              <label for="logoSize">
+                <span>Tamaño logo</span>
+                <span id="logoSizeVal" class="range-val">74 px</span>
+              </label>
+              <input id="logoSize" type="range" min="32" max="180" step="2" value="74">
+              <label for="logoOpacity">
+                <span>Opacidad logo</span>
+                <span id="logoOpacityVal" class="range-val">85%</span>
+              </label>
+              <input id="logoOpacity" type="range" min="0.15" max="1" step="0.05" value="0.85">
+            </div>
           </div>
         </div>
       </aside>
@@ -163,10 +196,17 @@
                   <select id="clipTransition"></select>
                 </div>
                 <div class="field inline-field">
-                  <label for="clipSfx">Sonido para romper cortes (SFX)</label>
+                  <label for="clipSfx">Sonido en cortes (SFX)</label>
                   <div class="sfx-row">
                     <select id="clipSfx"></select>
                     <button id="testClipSfx" type="button" class="mini-btn" title="Escuchar sonido de transición">🔊</button>
+                  </div>
+                </div>
+                <div class="field inline-field">
+                  <label for="textSfx">Sonido al aparecer texto/cartel</label>
+                  <div class="sfx-row">
+                    <select id="textSfx"></select>
+                    <button id="testTextSfx" type="button" class="mini-btn" title="Escuchar sonido de texto">🔊</button>
                   </div>
                 </div>
                 <div class="field inline-field sfx-vol-field">
@@ -372,6 +412,40 @@
                   <select id="palette"></select>
                 </div>
               </div>
+
+              <details id="tplEditorPanel" class="tpl-editor-box">
+                <summary>🎨 Editar colores, tamaño y guardar esta plantilla</summary>
+                <div class="tpl-editor-grid">
+                  <div class="field">
+                    <label for="tplEditName">Nombre de plantilla</label>
+                    <input id="tplEditName" type="text" maxlength="40" placeholder="Ej.: Mi Vogue Dorado">
+                  </div>
+                  <div class="field">
+                    <label for="tplEditScale">Tamaño de fuente base <span id="tplEditScaleVal" class="range-val">1.00×</span></label>
+                    <input id="tplEditScale" type="range" min="0.7" max="1.45" step="0.05" value="1">
+                  </div>
+                  <div class="field color-field">
+                    <label for="tplEditFg">Color Gancho</label>
+                    <input id="tplEditFg" type="color" value="#ffffff">
+                  </div>
+                  <div class="field color-field">
+                    <label for="tplEditSec">Color Revelación</label>
+                    <input id="tplEditSec" type="color" value="#dcdcdc">
+                  </div>
+                  <div class="field color-field">
+                    <label for="tplEditAccent">Color Acento / Cartel</label>
+                    <input id="tplEditAccent" type="color" value="#d8b26e">
+                  </div>
+                  <div class="field color-field">
+                    <label for="tplEditBg">Color Fondo</label>
+                    <input id="tplEditBg" type="color" value="#141820">
+                  </div>
+                </div>
+                <div class="tpl-editor-actions">
+                  <button id="saveTplBtn" type="button" class="mini-btn accent-mini">💾 Guardar cambios en esta plantilla</button>
+                  <button id="saveNewTplBtn" type="button" class="mini-btn">＋ Guardar como plantilla nueva</button>
+                </div>
+              </details>
             </section>
 
             <!-- TAB 2: TIPOGRAFÍAS ELEGANTES Y LETRAS -->
@@ -501,7 +575,7 @@
           <div class="card-head">
             <span class="step">03</span>
             <h2>Exportar lote</h2>
-            <span class="hint">Grabación local en WebM</span>
+            <span class="hint">WebM en navegador · MP4 Pro con HyperFrames</span>
           </div>
           <div class="card-body">
             <div class="export-body">
@@ -524,15 +598,44 @@
                 </div>
               </div>
               <div class="export-actions">
-                <button id="export" type="button" class="primary-btn">● Grabar y descargar</button>
+                <button id="export" type="button" class="primary-btn">● Grabar WebM</button>
                 <button id="stop" type="button" class="stop-btn" disabled>Detener</button>
               </div>
             </div>
+
+            <div class="hf-panel" id="hfPanel">
+              <div class="hf-head">
+                <div class="hf-title">
+                  <strong>⚡ Motor HyperFrames MP4 (Sin imágenes ni videos)</strong>
+                  <span id="hfStatusPill" class="pill-tag">Comprobando…</span>
+                </div>
+                <p class="hf-desc">Genera reels 100% de motion graphics (HTML + Canvas + SVG + tipografía cinética) y renderiza MP4 H.264 exacto frame a frame.</p>
+              </div>
+              <div class="hf-controls">
+                <div class="field" style="flex:1;min-width:220px">
+                  <label for="hfTheme">Estilo Motion HyperFrames</label>
+                  <select id="hfTheme">
+                    <option value="auto">Automático (según plantilla activa)</option>
+                    <option value="aurora-editorial">Aurora Editorial Lujo (Mesh + Glass)</option>
+                    <option value="kinetic-bold">Tipografía Cinética Impacto (Póster)</option>
+                    <option value="fintech-hud">Trading &amp; Fintech HUD (Gráfico SVG animado)</option>
+                    <option value="swiss-minimal">Suizo Minimal Editorial (Grilla + Reglas)</option>
+                    <option value="neon-cyber">Cyber Motion 3D (Horizonte + Neón)</option>
+                    <option value="social-card">Tarjeta Viral Flotante (Glass + Aura)</option>
+                  </select>
+                </div>
+                <div class="hf-actions">
+                  <button id="hfPreviewBtn" type="button" class="secondary-btn" title="Abre la composición animada de HyperFrames del reel actual en una pestaña nueva">👁 Previsualizar HTML</button>
+                  <button id="hfExportBtn" type="button" class="hf-primary-btn" title="Renderiza el rango seleccionado a MP4 H.264 con HyperFrames">🎬 Renderizar MP4</button>
+                </div>
+              </div>
+            </div>
+
             <progress id="progress" class="export-progress" max="100" value="0" aria-label="Progreso de exportación"></progress>
             <div id="status" class="status" role="status" aria-live="polite">Sube tus videos arriba o carga frases para empezar.</div>
             <div class="privacy">
               <span>◉</span>
-              <span><strong>Privado por diseño.</strong> Tus videos, audios y guiones se procesan localmente en esta pestaña. Al exportar se descarga un archivo WebM por reel y <code>reels-manifest.json</code>.</span>
+              <span><strong>Privado por diseño.</strong> Tus videos, audios y guiones se procesan localmente. Puedes grabar WebM en el navegador o renderizar <strong>MP4 H.264</strong> con HyperFrames en tu servidor local (<code>node server.mjs</code>).</span>
             </div>
           </div>
         </article>
@@ -556,6 +659,29 @@
     <p>Los videos y audios locales no se serializan en el JSON; cada navegador debe seleccionarlos desde su dispositivo.</p>
     <div style="display:flex;justify-content:flex-end;margin-top:14px">
       <button id="closeHelp2" type="button" class="secondary-btn">Entendido</button>
+    </div>
+  </dialog>
+
+  <dialog id="topicPromptDialog" class="modal" aria-labelledby="topicPromptTitle">
+    <div class="modal-head">
+      <h3 id="topicPromptTitle">🎯 ¿De qué tema es este video?</h3>
+      <button id="closeTopicPrompt" type="button" class="icon-btn" aria-label="Cerrar">×</button>
+    </div>
+    <p id="topicPromptDesc">Elige el tema para generar ganchos, preguntas e ideas con llamados a la acción acordes al contenido (o un saludo automático según la hora actual).</p>
+    <div class="field-grid" style="margin-top:10px">
+      <div class="field full">
+        <label for="topicPromptSelect">Tema principal</label>
+        <select id="topicPromptSelect"></select>
+      </div>
+      <div class="field full">
+        <label for="topicPromptCustom">Detalle opcional (rubro, producto o enfoque del cliente)</label>
+        <input id="topicPromptCustom" type="text" maxlength="160" placeholder="Ej.: estética facial, hamburguesería, trading intradía, coaching...">
+      </div>
+    </div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
+      <button id="topicPromptSkip" type="button" class="secondary-btn">Cancelar</button>
+      <button id="topicPromptLocalBtn" type="button" class="secondary-btn accent">Usar banco interactivo</button>
+      <button id="topicPromptAiBtn" type="button" class="primary-btn">✨ Generar con Gemini IA</button>
     </div>
   </dialog>
 

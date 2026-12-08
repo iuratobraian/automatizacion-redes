@@ -2306,10 +2306,13 @@
     if (preset.mode === 'polaroid') { hookColor = '#1b1d22'; revealColor = '#4e5563'; }
 
     const ov = o.layoutOverrides || {};
+    if (ov.hook?.color) hookColor = ov.hook.color;
+    if (ov.reveal?.color) revealColor = ov.reveal.color;
     const hookOv = { dx: Number(ov.hook?.dx) || 0, dy: Number(ov.hook?.dy) || 0, scale: clamp(Number(ov.hook?.scale) || 1, 0.45, 2.4) };
     const revealOv = { dx: Number(ov.reveal?.dx) || 0, dy: Number(ov.reveal?.dy) || 0, scale: clamp(Number(ov.reveal?.scale) || 1, 0.45, 2.4) };
     const badgeOv = { dx: Number(ov.badge?.dx) || 0, dy: Number(ov.badge?.dy) || 0, scale: clamp(Number(ov.badge?.scale) || 1, 0.5, 2.2) };
     const wmOv = { dx: Number(ov.watermark?.dx) || 0, dy: Number(ov.watermark?.dy) || 0, scale: clamp(Number(ov.watermark?.scale) || 1, 0.5, 2.5) };
+    const logoOv = { dx: Number(ov.logo?.dx) || 0, dy: Number(ov.logo?.dy) || 0, scale: clamp(Number(ov.logo?.scale) || 1, 0.4, 3.0) };
     const hitBoxes = { media: { x: 0, y: 0, w: W, h: H } };
 
     // Etiqueta superior estándar si la arquitectura no la integró ya
@@ -2322,7 +2325,7 @@
       const bh = 22 * badgeOv.scale;
       const bx = (align === 'center' ? W / 2 - bw / 2 : marginX) + badgeOv.dx;
       const by = (topY - 40) + badgeOv.dy;
-      ctx.fillStyle = colors.accent;
+      ctx.fillStyle = ov.badge?.color || colors.accent;
       ctx.beginPath();
       ctx.roundRect(bx, by, bw, bh, bh / 2);
       ctx.fill();
@@ -2644,11 +2647,28 @@
 
       ctx.textAlign = 'center';
       ctx.textBaseline = 'alphabetic';
-      ctx.fillStyle = colors.isLightSurface ? '#1f242c' : 'rgba(255,255,255,0.92)';
+      ctx.fillStyle = ov.watermark?.color || (colors.isLightSurface ? '#1f242c' : 'rgba(255,255,255,0.92)');
       ctx.fillText(o.handle, wx, wy + wmSize * 0.12);
       ctx.restore();
 
       hitBoxes.watermark = { x: boxX - 6, y: boxY - 6, w: boxW + 12, h: boxH + 12 };
+    }
+
+    // Logo de empresa del cliente como marca de agua (arrastrable, redimensionable y con opacidad)
+    if (o.clientLogoImg && o.clientLogoImg.complete && o.clientLogoImg.naturalWidth > 0) {
+      const baseW = clamp((Number(o.logoSize) || 74) * logoOv.scale, 26, 260);
+      const ratio = o.clientLogoImg.naturalHeight / Math.max(1, o.clientLogoImg.naturalWidth);
+      const drawW = baseW;
+      const drawH = clamp(baseW * ratio, 18, 220);
+      const lx = (W - drawW - 26) + logoOv.dx;
+      const ly = 34 + logoOv.dy;
+      ctx.save();
+      ctx.globalAlpha = clamp(Number(o.logoOpacity ?? 0.85), 0.15, 1);
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 10;
+      ctx.drawImage(o.clientLogoImg, lx, ly, drawW, drawH);
+      ctx.restore();
+      hitBoxes.logo = { x: lx - 6, y: ly - 6, w: drawW + 12, h: drawH + 12 };
     }
 
     if (renderOpts.outHitBoxes && typeof renderOpts.outHitBoxes === 'object') {
@@ -2677,6 +2697,7 @@
       reveal: 'Revelación',
       badge: 'Etiqueta',
       watermark: 'Marca de agua',
+      logo: 'Logo cliente',
       media: 'Fondo (Video/Foto)'
     };
 

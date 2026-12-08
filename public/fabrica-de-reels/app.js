@@ -33,6 +33,7 @@
     sceneTransition: 'none',
     clipTransition: 'crossfade',
     clipSfx: 'auto',
+    textSfx: 'pop',
     sfxVolume: 0.75,
     bgEffect: 'vignette',
     colorGrade: 'warm-cine',
@@ -48,6 +49,36 @@
   };
 
   const FLAGSHIP_FAVORITES = ['beauty-script', 'script-serif-clean', 'collage-moda', 'verano-pop', 'aesthetic-play', 'editorial'];
+  const AGENCY_LOCAL_ORIGIN = 'http://127.0.0.1:5680';
+  const CLIENT_LOGOS_KEY = 'reels-factory-client-logos-v1';
+
+  async function localApiFetch(pathname, init = {}) {
+    const isFile = window.location.protocol === 'file:';
+    const isLocalHost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+    const urls = isFile
+      ? [`${AGENCY_LOCAL_ORIGIN}${pathname}`]
+      : isLocalHost
+        ? [pathname, `${AGENCY_LOCAL_ORIGIN}${pathname}`]
+        : [pathname, `${AGENCY_LOCAL_ORIGIN}${pathname}`];
+
+    let lastRes = null;
+    let lastErr = null;
+    for (let idx = 0; idx < urls.length; idx++) {
+      const target = urls[idx];
+      try {
+        const res = await fetch(target, init);
+        if (res.ok) return { res, baseUrl: target.startsWith('http') ? AGENCY_LOCAL_ORIGIN : '' };
+        const cloneText = await res.clone().text().catch(() => '');
+        const shouldFallback = idx === 0 && urls.length > 1 && (res.status === 404 || res.status === 503 || /vercel|no configurada/i.test(cloneText));
+        if (!shouldFallback) return { res, baseUrl: target.startsWith('http') ? AGENCY_LOCAL_ORIGIN : '' };
+        lastRes = res;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (lastRes) return { res: lastRes, baseUrl: '' };
+    throw lastErr || new Error('No se pudo conectar con el servidor local de la agencia (puerto 5680).');
+  }
 
   const state = {
     rows: [],
@@ -55,6 +86,11 @@
     base: { ...baseDefaults },
     handle: '',
     watermarkSize: 14,
+    clientLogoDataUrl: '',
+    clientLogoImg: null,
+    logoSize: 74,
+    logoOpacity: 0.85,
+    clientContext: null,
     rotate: true,
     onlyFavorites: false,
     favorites: [],
@@ -84,7 +120,8 @@
     trimPlayheadSec: 0,
     activeTimelineClipIdx: -1,
     activeVideoUrl: '',
-    lastSfxClipIdx: -1
+    lastSfxClipIdx: -1,
+    lastTextSfxPhase: ''
   };
 
   let toastTimer = 0;
@@ -146,6 +183,9 @@
     }
     out.handle = state.handle;
     out.watermarkSize = state.watermarkSize;
+    out.clientLogoImg = state.clientLogoImg;
+    out.logoSize = state.logoSize;
+    out.logoOpacity = state.logoOpacity;
     out.layoutOverrides = state.rows[i]?.cfg?.layoutOverrides || null;
     const clips = state.rows[i]?.clips;
     if (Array.isArray(clips) && clips.length > 0) {
@@ -301,10 +341,17 @@
     fillSelect('sceneTransition', P.sceneTransitions, state.base.sceneTransition);
     fillSelect('clipTransition', P.clipTransitions, state.base.clipTransition);
     fillSelect('clipSfx', P.transitionSounds, state.base.clipSfx);
+    if ($('textSfx') && SFX?.textPresets) fillSelect('textSfx', SFX.textPresets, state.base.textSfx);
     fillSelect('colorGrade', P.colorGrades, state.base.colorGrade);
     fillSelect('bgEffect', P.bgEffects, state.base.bgEffect);
     fillSelect('quickFont', P.fonts, state.base.font);
     fillSelect('quickTransition', P.transitions, state.base.transition);
+    if ($('selFont')) fillSelect('selFont', P.fonts, state.base.font);
+    if ($('selEffect')) fillSelect('selEffect', P.textEffects, state.base.textEffect);
+    if ($('selTransition')) fillSelect('selTransition', P.transitions, state.base.transition);
+    if ($('topicPromptSelect') && window.ReelsIdeaLibrary?.themes) {
+      fillSelect('topicPromptSelect', window.ReelsIdeaLibrary.themes, 'saludo-hora');
+    }
   }
 
   function persistFavorites() {
@@ -534,13 +581,39 @@
         reveal: 'Revelación',
         badge: 'Etiqueta',
         watermark: 'Marca de agua',
+        logo: 'Logo cliente',
         media: 'Fondo'
       };
       $('selectedElemLabel').textContent = names[state.selectedElement] || state.selectedElement;
+      const ov = state.rows[state.current]?.cfg?.layoutOverrides?.[state.selectedElement] || {};
+      const tpl = P.templateById[value(i, 'style')] || P.templates[0];
+      const fallbackColor = state.selectedElement === 'reveal' ? (tpl?.secondary || '#dcdcdc')
+        : state.selectedElement === 'badge' ? (tpl?.accent || '#d8b26e')
+        : (tpl?.fg || '#ffffff');
+      if ($('selColor')) $('selColor').value = /^#[0-9a-f]{6}$/i.test(ov.color || '') ? ov.color : (/^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : '#ffffff');
+      if ($('selFont')) fillSelect('selFont', isRev ? P.bodyFonts : P.fonts, curFont);
+      if ($('selEffect')) fillSelect('selEffect', P.textEffects, value(i, 'textEffect'));
+      if ($('selTransition')) fillSelect('selTransition', P.transitions, value(i, 'transition'));
+      if ($('selEditText')) $('selEditText').hidden = !['hook', 'reveal', 'badge'].includes(state.selectedElement);
       selBar.hidden = false;
     } else {
       selBar.hidden = true;
     }
+  }
+
+  function syncTemplateEditor() {
+    const i = state.rows.length ? state.current : 0;
+    const styleId = state.rows.length ? value(i, 'style') : state.base.style;
+    const tpl = P.templateById[styleId] || P.templates[0];
+    if (!tpl || !$('tplEditName')) return;
+    $('tplEditName').value = tpl.label || '';
+    const scaleVal = Number(state.rows.length ? value(i, 'textScale') : (tpl.scale || 1)) || 1;
+    $('tplEditScale').value = String(scaleVal);
+    if ($('tplEditScaleVal')) $('tplEditScaleVal').textContent = `${scaleVal.toFixed(2)}×`;
+    if (/^#[0-9a-f]{6}$/i.test(tpl.fg || '')) $('tplEditFg').value = tpl.fg;
+    if (/^#[0-9a-f]{6}$/i.test(tpl.secondary || '')) $('tplEditSec').value = tpl.secondary;
+    if (/^#[0-9a-f]{6}$/i.test(tpl.accent || '')) $('tplEditAccent').value = tpl.accent;
+    if (/^#[0-9a-f]{6}$/i.test(tpl.tint?.[0] || '')) $('tplEditBg').value = tpl.tint[0];
   }
 
   function syncEditorFields() {
@@ -571,6 +644,7 @@
       sceneTransition: 'sceneTransition',
       clipTransition: 'clipTransition',
       clipSfx: 'clipSfx',
+      textSfx: 'textSfx',
       sfxVolume: 'sfxVolume',
       colorGrade: 'colorGrade',
       bgEffect: 'bgEffect',
@@ -583,6 +657,7 @@
       video: 'videoSelect'
     };
     for (const [key, domId] of Object.entries(fieldMap)) {
+      if (!$(domId)) continue;
       const val = state.rows.length ? value(i, key) : state.base[key];
       $(domId).value = String(val);
     }
@@ -590,6 +665,7 @@
     $('progressBar').checked = Boolean(state.rows.length ? value(i, 'progressBar') : state.base.progressBar);
     $('rotate').checked = state.rotate;
     $('onlyFavorites').checked = state.onlyFavorites;
+    syncTemplateEditor();
 
     if (state.onlyFavorites && state.favorites.length) {
       $('designScopeHint').textContent = `Usando solo ${state.favorites.length} favorita(s) ★`;
@@ -1420,14 +1496,46 @@
     }
 
     if (!state.rows.length) {
-      const ideas = window.ReelsIdeaLibrary
-        ? window.ReelsIdeaLibrary.pick('all', files.length)
-        : files.map((f, idx) => ({
-            hook: `Video ${idx + 1}: idea principal aquí`,
-            reveal: `Edita este texto para ${f.name}`,
-            description: '',
-            hashtags: '#reels'
-          }));
+      let chosenTopic = state.clientContext
+        ? (state.clientContext.topic || window.ReelsIdeaLibrary?.resolveTopicForClient?.(state.clientContext) || 'marketing')
+        : null;
+      let ideas = null;
+
+      if (!chosenTopic && typeof state._promptTopicChoice === 'function') {
+        const choice = await state._promptTopicChoice(files.length);
+        if (choice) {
+          chosenTopic = choice.topic || 'marketing';
+          if (choice.useAI) {
+            try {
+              const { res } = await localApiFetch('/api/generate-ideas', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  topic: chosenTopic,
+                  customTopic: choice.customTopic || '',
+                  count: Math.min(25, Math.max(1, files.length)),
+                  brief: choice.customTopic || state.clientContext?.name || ''
+                })
+              });
+              const data = await res.json().catch(() => ({}));
+              if (res.ok && Array.isArray(data.ideas) && data.ideas.length) {
+                ideas = data.ideas;
+              }
+            } catch (_) {}
+          }
+        }
+      }
+
+      if (!ideas) {
+        ideas = window.ReelsIdeaLibrary
+          ? window.ReelsIdeaLibrary.pick(chosenTopic || 'all', files.length)
+          : files.map((f, idx) => ({
+              hook: `Video ${idx + 1}: idea principal aquí`,
+              reveal: `Edita este texto para ${f.name}`,
+              description: '',
+              hashtags: '#reels'
+            }));
+      }
 
       state.rotate = true;
       state.varietySeed++;
@@ -1744,6 +1852,22 @@
 
     const mediaState = state.rows.length ? buildMediaStateFor(state.current, t, renderOpts) : video;
     const hitBoxes = {};
+
+    // Sonido dinámico al aparecer gancho o revelación/cartel
+    if ((state.playing || renderOpts.exporting) && SFX && o.textSfx && o.textSfx !== 'none' && row) {
+      const dur = Math.max(3, Number(o.duration) || 8);
+      const revealStart = Math.max(0.85, dur * 0.34);
+      const phase = t < 0.04 ? '' : t < revealStart ? 'hook' : 'reveal';
+      if (phase && phase !== state.lastTextSfxPhase) {
+        state.lastTextSfxPhase = phase;
+        const vol = clamp(Number(o.sfxVolume ?? 0.75), 0, 1);
+        if (renderOpts.exporting && audioGraph?.ac && audioGraph?.sfxExportGain) {
+          SFX.playOnContext(audioGraph.ac, audioGraph.sfxExportGain, o.textSfx, o.transition, vol * 0.85);
+        } else if (state.playing) {
+          SFX.preview(o.textSfx, o.transition, vol * 0.85);
+        }
+      }
+    }
 
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
@@ -2160,7 +2284,7 @@
 
   function hitTestElement(pt) {
     const hb = state.lastHitBoxes || {};
-    const order = ['badge', 'watermark', 'hook', 'reveal'];
+    const order = ['logo', 'badge', 'watermark', 'hook', 'reveal'];
     for (const key of order) {
       const b = hb[key];
       if (b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -2319,7 +2443,42 @@
       if (e.key === 'Escape') closeInlineTextEditor();
     });
 
-    // Controles de la barra de selección
+    // Controles de la barra de selección directa en vista previa
+    if ($('selColor')) {
+      $('selColor').oninput = () => {
+        if (!state.selectedElement) return;
+        const ov = getOrInitOverride(state.selectedElement);
+        ov.color = $('selColor').value;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('selFont')) {
+      $('selFont').onchange = () => {
+        const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
+        applySettingChange(key, $('selFont').value);
+        syncControls();
+      };
+    }
+    if ($('selEffect')) {
+      $('selEffect').onchange = () => {
+        applySettingChange('textEffect', $('selEffect').value);
+        syncControls();
+      };
+    }
+    if ($('selTransition')) {
+      $('selTransition').onchange = () => {
+        applySettingChange('transition', $('selTransition').value);
+        syncControls();
+      };
+    }
+    if ($('selEditText')) {
+      $('selEditText').onclick = () => {
+        if (['hook', 'reveal', 'badge'].includes(state.selectedElement)) {
+          openInlineTextEditor(state.selectedElement);
+        }
+      };
+    }
     $('selScaleUp').onclick = () => {
       if (!state.selectedElement) return;
       const ov = getOrInitOverride(state.selectedElement);
@@ -2473,6 +2632,7 @@
       ['sceneTransition', 'sceneTransition'],
       ['clipTransition', 'clipTransition'],
       ['clipSfx', 'clipSfx'],
+      ['textSfx', 'textSfx'],
       ['sfxVolume', 'sfxVolume'],
       ['colorGrade', 'colorGrade'],
       ['bgEffect', 'bgEffect'],
@@ -2938,9 +3098,193 @@
     $('next').onclick = () => go(state.current + 1);
     $('play').onclick = startPreview;
 
+    if ($('testTextSfx')) {
+      $('testTextSfx').onclick = () => {
+        if (!SFX) return;
+        SFX.preview($('textSfx').value, $('transition').value, Number($('sfxVolume').value));
+      };
+    }
+
+    // Logo de empresa del cliente (subir, guardar por cliente/handle y usar como marca de agua)
+    function loadSavedLogoMap() {
+      try { return JSON.parse(localStorage.getItem(CLIENT_LOGOS_KEY) || '{}') || {}; }
+      catch { return {}; }
+    }
+    function logoStorageKey() {
+      return (state.clientContext?.id || state.handle || 'default').trim().toLowerCase() || 'default';
+    }
+    function applyClientLogoDataUrl(dataUrl, { persistLogo = false } = {}) {
+      state.clientLogoDataUrl = dataUrl || '';
+      const thumb = $('clientLogoThumb');
+      const clearBtn = $('clearLogoBtn');
+      const sliders = $('logoControlsRow');
+      if (!dataUrl) {
+        state.clientLogoImg = null;
+        if (thumb) { thumb.hidden = true; thumb.removeAttribute('src'); }
+        if (clearBtn) clearBtn.hidden = true;
+        if (sliders) sliders.hidden = true;
+        if (persistLogo) {
+          const map = loadSavedLogoMap();
+          delete map[logoStorageKey()];
+          try { localStorage.setItem(CLIENT_LOGOS_KEY, JSON.stringify(map)); } catch (_) {}
+        }
+        drawCurrent(state.scrubT);
+        return;
+      }
+      const img = new Image();
+      img.onload = () => {
+        state.clientLogoImg = img;
+        if (thumb) { thumb.src = dataUrl; thumb.hidden = false; }
+        if (clearBtn) clearBtn.hidden = false;
+        if (sliders) sliders.hidden = false;
+        drawCurrent(state.scrubT);
+      };
+      img.src = dataUrl;
+      if (persistLogo) {
+        const map = loadSavedLogoMap();
+        map[logoStorageKey()] = dataUrl;
+        map.default = dataUrl;
+        try { localStorage.setItem(CLIENT_LOGOS_KEY, JSON.stringify(map)); } catch (_) {}
+      }
+    }
+    function restoreSavedLogo() {
+      const map = loadSavedLogoMap();
+      const found = map[logoStorageKey()] || map.default || '';
+      if (found) applyClientLogoDataUrl(found, { persistLogo: false });
+    }
+    if ($('logoFile')) {
+      $('logoFile').onchange = () => {
+        const file = $('logoFile').files?.[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const rawUrl = String(reader.result || '');
+          const img = new Image();
+          img.onload = () => {
+            const maxW = 420;
+            const scale = Math.min(1, maxW / Math.max(1, img.naturalWidth));
+            const c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(img.naturalWidth * scale));
+            c.height = Math.max(1, Math.round(img.naturalHeight * scale));
+            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+            const optimized = c.toDataURL('image/png');
+            applyClientLogoDataUrl(optimized, { persistLogo: true });
+            toast('Logo del cliente guardado como marca de agua');
+          };
+          img.src = rawUrl;
+        };
+        reader.readAsDataURL(file);
+        $('logoFile').value = '';
+      };
+    }
+    if ($('clearLogoBtn')) {
+      $('clearLogoBtn').onclick = () => {
+        applyClientLogoDataUrl('', { persistLogo: true });
+        toast('Logo eliminado');
+      };
+    }
+    if ($('logoSize')) {
+      $('logoSize').oninput = () => {
+        state.logoSize = clamp(Number($('logoSize').value) || 74, 32, 180);
+        if ($('logoSizeVal')) $('logoSizeVal').textContent = `${state.logoSize} px`;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('logoOpacity')) {
+      $('logoOpacity').oninput = () => {
+        state.logoOpacity = clamp(Number($('logoOpacity').value) || 0.85, 0.15, 1);
+        if ($('logoOpacityVal')) $('logoOpacityVal').textContent = `${Math.round(state.logoOpacity * 100)}%`;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    restoreSavedLogo();
+
+    // Editor completo y guardado permanente de plantillas
+    function saveCurrentTemplate(asNew = false) {
+      const i = state.rows.length ? state.current : 0;
+      const curStyle = state.rows.length ? value(i, 'style') : state.base.style;
+      const baseTpl = P.templateById[curStyle] || P.templates[0];
+      const name = ($('tplEditName')?.value || '').trim() || (asNew ? `${baseTpl.label} Custom` : baseTpl.label);
+      const id = asNew ? `custom-${Date.now().toString(36)}` : baseTpl.id;
+      const scaleVal = clamp(Number($('tplEditScale')?.value) || 1, 0.7, 1.45);
+      const fg = $('tplEditFg')?.value || baseTpl.fg;
+      const secondary = $('tplEditSec')?.value || baseTpl.secondary;
+      const accent = $('tplEditAccent')?.value || baseTpl.accent;
+      const bg = $('tplEditBg')?.value || baseTpl.tint?.[0] || '#141820';
+
+      const updated = P.saveTemplateOverride({
+        ...baseTpl,
+        id,
+        label: name,
+        fg,
+        secondary,
+        accent,
+        tint: [bg, baseTpl.tint?.[1] || '#0b0e14'],
+        scale: scaleVal,
+        defaults: {
+          ...(baseTpl.defaults || {}),
+          font: state.rows.length ? value(i, 'font') : state.base.font,
+          bodyFont: state.rows.length ? value(i, 'bodyFont') : state.base.bodyFont,
+          textMode: state.rows.length ? value(i, 'textMode') : state.base.textMode,
+          textEffect: state.rows.length ? value(i, 'textEffect') : state.base.textEffect,
+          transition: state.rows.length ? value(i, 'transition') : state.base.transition,
+          position: state.rows.length ? value(i, 'position') : state.base.position
+        }
+      });
+      if (updated) {
+        fillSelect('style', P.templates, updated.id);
+        applySettingChange('style', updated.id);
+        applySettingChange('textScale', scaleVal);
+        applySettingChange('palette', 'auto');
+        renderTemplateGrid();
+        syncControls();
+        drawCurrent(state.scrubT);
+        toast(asNew ? `Plantilla nueva "${updated.label}" guardada` : `Plantilla "${updated.label}" actualizada y guardada`);
+      }
+    }
+    if ($('tplEditScale')) {
+      $('tplEditScale').oninput = () => {
+        const v = Number($('tplEditScale').value) || 1;
+        if ($('tplEditScaleVal')) $('tplEditScaleVal').textContent = `${v.toFixed(2)}×`;
+        applySettingChange('textScale', v);
+      };
+    }
+    if ($('saveTplBtn')) $('saveTplBtn').onclick = () => saveCurrentTemplate(false);
+    if ($('saveNewTplBtn')) $('saveNewTplBtn').onclick = () => saveCurrentTemplate(true);
+
+    // Diálogo manual "¿De qué tema es este video?"
+    state._promptTopicChoice = count => new Promise(resolve => {
+      const dlg = $('topicPromptDialog');
+      if (!dlg || typeof dlg.showModal !== 'function') return resolve(null);
+      if ($('topicPromptDesc')) {
+        const slot = window.ReelsIdeaLibrary?.getTimeGreetingSlot?.();
+        $('topicPromptDesc').textContent = `Subiste ${count} video(s). Elige el tema para generar ganchos, preguntas y llamados a la acción acordes (hora actual: ${slot?.label || 'Saludo'}).`;
+      }
+      const cleanup = result => {
+        dlg.close();
+        resolve(result);
+      };
+      $('closeTopicPrompt').onclick = () => cleanup(null);
+      $('topicPromptSkip').onclick = () => cleanup(null);
+      $('topicPromptLocalBtn').onclick = () => cleanup({
+        topic: $('topicPromptSelect').value,
+        customTopic: $('topicPromptCustom').value.trim(),
+        useAI: false
+      });
+      $('topicPromptAiBtn').onclick = () => cleanup({
+        topic: $('topicPromptSelect').value,
+        customTopic: $('topicPromptCustom').value.trim(),
+        useAI: true
+      });
+      dlg.showModal();
+    });
+
     $('handle').oninput = () => {
       state.handle = $('handle').value;
       $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
+      restoreSavedLogo();
       drawCurrent(state.scrubT);
       changed();
     };
@@ -2974,7 +3318,7 @@
       if (!ideas.length) throw Error('No llegaron ideas para agregar.');
       const formatted = ideas.map((x, idx) => ({
         ...x,
-        badge: x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(state.rows.length + idx + 1).padStart(2, '0')}`
+        badge: x.badge || (x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(state.rows.length + idx + 1).padStart(2, '0')}`)
       }));
       loadRows([...state.rows, ...formatted]);
       state.projectName = 'ideas-' + new Date().toISOString().slice(0, 10);
@@ -2986,41 +3330,45 @@
     $('useLibrary').onclick = () => {
       try {
         const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, Number(ideaCount.value));
-        addIdeasToProject(ideas, 'la biblioteca local');
+        addIdeasToProject(ideas, 'la biblioteca interactiva local');
       } catch (err) {
         ideaStatus.textContent = err.message;
       }
     };
 
     $('downloadBank').onclick = () => {
-      download(new Blob([window.ReelsIdeaLibrary.csv()], { type: 'text/csv;charset=utf-8' }), 'biblioteca-ideas-1200.csv');
+      download(new Blob([window.ReelsIdeaLibrary.csv()], { type: 'text/csv;charset=utf-8' }), 'biblioteca-ideas-interactivas.csv');
     };
 
     $('generateAI').onclick = async () => {
       const count = clamp(Number(ideaCount.value) || 12, 1, 25);
       $('generateAI').disabled = true;
-      ideaStatus.textContent = `Gemini está creando hasta ${count} ideas…`;
+      ideaStatus.textContent = `Gemini está creando hasta ${count} guiones interactivos…`;
       try {
-        const res = await fetch('/api/generate-ideas', {
+        const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ topic: ideaTopic.value, count, brief: $('ideaBrief').value.trim() })
+          body: JSON.stringify({
+            topic: ideaTopic.value,
+            count,
+            brief: $('ideaBrief').value.trim() || state.clientContext?.name || ''
+          })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-        addIdeasToProject(data.ideas || [], `Gemini 2.5 Flash (${data.model || 'Aurora'})`);
+        addIdeasToProject(data.ideas || [], `Gemini 2.5 Flash (${data.provider || 'Agencia Local'})`);
       } catch (err) {
-        ideaStatus.textContent = `No se pudo conectar con el generador: ${err.message}. Para IA, ejecuta node server.mjs.`;
+        ideaStatus.textContent = `No se pudo conectar con Gemini: ${err.message}. Inicia el servidor local de la agencia (./start-agency-bridge.sh).`;
       } finally {
         $('generateAI').disabled = false;
       }
     };
 
-    fetch('/api/status').then(r => r.ok ? r.json() : null).then(info => {
+    localApiFetch('/api/hyperframes/status', { cache: 'no-store' }).then(({ res }) => res.ok ? res.json() : null).then(info => {
       if (!info) return;
       ideaStatus.textContent = info.geminiReady
-        ? 'Aurora detectó la clave; Gemini 2.5 Flash está listo para generar ideas.'
-        : 'Servidor local activo; falta GEMINI_API_KEY en Aurora. El banco local de 1.200 ideas sigue disponible.';
+        ? 'Servidor local de la agencia conectado: Gemini 2.5 Flash y HyperFrames MP4 están listos.'
+        : 'Servidor local activo; falta GEMINI_API_KEY en tradeshare. El banco interactivo local sigue disponible.';
     }).catch(() => {});
 
     // Export batch
@@ -3133,6 +3481,203 @@
       }
     };
 
+    /* HyperFrames MP4 Pro Integration (Pure Motion Graphics — No Images/Videos Needed) */
+    function buildHyperframesPayload(i) {
+      const row = state.rows[i] || { hook: 'Tu idea principal aparece aquí', reveal: '', badge: '' };
+      const opts = options(i);
+      const tpl = P.templateById[opts.style] || P.templates[0];
+      const pal = opts.palette && opts.palette !== 'auto'
+        ? (P.palettes.find(p => p.id === opts.palette) || tpl)
+        : tpl;
+      const headFontObj = P.fonts.find(f => f.id === opts.font);
+      const bodyFontId = opts.bodyFont && opts.bodyFont !== 'auto' ? opts.bodyFont : (tpl?.defaults?.bodyFont || 'plus-jakarta');
+      const bodyFontObj = P.fonts.find(f => f.id === bodyFontId);
+      const theme = $('hfTheme')?.value || 'auto';
+      const quality = $('exportQuality')?.value || '1080x1920@30';
+
+      return {
+        reelIndex: i,
+        hook: row.hook || '',
+        reveal: row.reveal || '',
+        badge: row.badge || `EDICIÓN ${String(i + 1).padStart(2, '0')}`,
+        handle: state.handle || '',
+        watermarkSize: state.watermarkSize || 14,
+        logoDataUrl: state.clientLogoDataUrl || '',
+        logoSize: state.logoSize || 74,
+        logoOpacity: state.logoOpacity ?? 0.85,
+        duration: Number(opts.duration) || 8,
+        style: opts.style || 'editorial',
+        theme,
+        quality,
+        textScale: Number(opts.textScale) || 1,
+        uppercaseHook: Boolean(opts.uppercaseHook || tpl?.upper),
+        progressBar: opts.progressBar !== false,
+        fontStack: headFontObj?.stack || '',
+        bodyFontStack: bodyFontObj?.stack || '',
+        palette: {
+          fg: pal?.fg,
+          secondary: pal?.secondary,
+          accent: pal?.accent,
+          tint: pal?.tint,
+          lightCard: Boolean(pal?.lightCard)
+        }
+      };
+    }
+
+    async function checkHyperframesStatus() {
+      const pill = $('hfStatusPill');
+      if (!pill) return false;
+      try {
+        const { res } = await localApiFetch('/api/hyperframes/status', { cache: 'no-store' });
+        const data = await res.json();
+        if (data?.hyperframesReady) {
+          pill.textContent = data.geminiReady ? 'Agencia Local: Gemini + MP4 listo' : 'HyperFrames MP4 listo';
+          pill.className = 'pill-tag hf-ready';
+          return true;
+        }
+        pill.textContent = 'HyperFrames no instalado';
+        pill.className = 'pill-tag hf-offline';
+        return false;
+      } catch {
+        pill.textContent = 'Inicia ./start-agency-bridge.sh';
+        pill.className = 'pill-tag hf-offline';
+        return false;
+      }
+    }
+
+    async function previewHyperframesCurrent() {
+      if (!state.rows.length) {
+        toast('Carga primero al menos 1 guion o reel');
+        return;
+      }
+      const btn = $('hfPreviewBtn');
+      if (btn) btn.disabled = true;
+      try {
+        status('Generando vista previa HTML de HyperFrames…');
+        const payload = buildHyperframesPayload(state.current);
+        const { res, baseUrl } = await localApiFetch('/api/hyperframes/preview', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.previewUrl) {
+          throw new Error(data.error || 'No se pudo generar la vista previa. Inicia el servidor local de la agencia.');
+        }
+        window.open(`${baseUrl}${data.previewUrl}`, '_blank', 'noopener');
+        status(`Vista previa HyperFrames abierta (${data.theme}). Haz clic en el video para pausar/reanudar.`);
+        toast('Vista previa HyperFrames abierta');
+      } catch (err) {
+        status('Error en vista previa HyperFrames: ' + err.message);
+        toast(err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
+    async function exportHyperframesRange({ from, to, autoDownload = true } = {}) {
+      if (!state.rows.length) {
+        throw new Error('Primero carga al menos un guion o reel para renderizar.');
+      }
+      if (state.exporting) {
+        throw new Error('Ya hay una exportación en curso.');
+      }
+      if (state.playing) cancelPlay();
+
+      const startIdx = Math.min(from, to);
+      const endIdx = Math.max(from, to);
+      const total = endIdx - startIdx + 1;
+
+      state.exporting = true;
+      state.stop = false;
+      $('export').disabled = true;
+      if ($('hfExportBtn')) $('hfExportBtn').disabled = true;
+      $('stop').disabled = false;
+      $('progress').value = 0;
+
+      const rendered = [];
+      try {
+        for (let i = startIdx; i <= endIdx && !state.stop; i++) {
+          state.current = i;
+          setCounter();
+          renderList();
+          syncControls();
+
+          const payload = buildHyperframesPayload(i);
+          payload.filename = `reel-${String(i + 1).padStart(3, '0')}`;
+          status(`HyperFrames renderizando MP4 ${i - startIdx + 1}/${total} (Reel #${i + 1} · ${payload.theme})…`);
+
+          const { res, baseUrl } = await localApiFetch('/api/hyperframes/render', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(payload)
+          });
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok || !data.downloadUrl) {
+            throw new Error(data.error || 'Falló el renderizado con HyperFrames. Inicia el servidor local de la agencia.');
+          }
+
+          rendered.push({ ...data, index: i, idea: state.rows[i] || {} });
+
+          if (autoDownload) {
+            const a = document.createElement('a');
+            a.href = `${baseUrl}${data.downloadUrl}`;
+            a.download = data.filename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+
+          const pct = Math.round(((i - startIdx + 1) / total) * 100);
+          $('progress').value = pct;
+        }
+
+        const manifest = {
+          ...project(),
+          engine: 'hyperframes',
+          exports: rendered.map(x => ({
+            filename: x.filename,
+            index: x.index + 1,
+            mime: 'video/mp4',
+            size: x.size,
+            theme: x.theme,
+            durationMs: x.durationMs
+          }))
+        };
+        if (autoDownload && rendered.length) {
+          download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-hyperframes-manifest.json');
+        }
+        emit('reels:exported', { project: manifest, files: rendered, engine: 'hyperframes' });
+        status(`¡Listo! ${rendered.length} video(s) MP4 renderizados con HyperFrames.`);
+        return rendered;
+      } finally {
+        state.exporting = false;
+        $('export').disabled = false;
+        if ($('hfExportBtn')) $('hfExportBtn').disabled = false;
+        $('stop').disabled = true;
+        state.stop = false;
+      }
+    }
+
+    if ($('hfPreviewBtn')) $('hfPreviewBtn').onclick = previewHyperframesCurrent;
+    if ($('hfExportBtn')) {
+      $('hfExportBtn').onclick = async () => {
+        try {
+          const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
+          const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
+          const files = await exportHyperframesRange({ from, to, autoDownload: true });
+          toast(`¡${files.length} MP4 renderizado(s) con HyperFrames!`);
+        } catch (err) {
+          status('Error HyperFrames: ' + err.message);
+          toast(err.message);
+        }
+      };
+    }
+    state._exportHyperframesRange = exportHyperframesRange;
+    state._applyClientLogoDataUrl = applyClientLogoDataUrl;
+    state._restoreSavedLogo = restoreSavedLogo;
+    checkHyperframesStatus();
+
     // Native Help Dialog
     const dialog = $('helpDialog');
     $('help').onclick = () => dialog.showModal();
@@ -3151,6 +3696,30 @@
   restoreLocal();
   initSelects();
   bindEvents();
+  // Detectar contexto automático de cliente desde URL (?client=...&topic=...&handle=...)
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const qClient = qs.get('client') || qs.get('name');
+    const qTopic = qs.get('topic') || qs.get('niche') || qs.get('rubro');
+    const qHandle = qs.get('handle');
+    if (qClient || qTopic || qHandle) {
+      state.clientContext = {
+        id: qs.get('clientId') || qHandle || qClient || 'client',
+        name: qClient || '',
+        handle: qHandle || '',
+        topic: qTopic || window.ReelsIdeaLibrary?.resolveTopicForClient?.({ name: qClient, handle: qHandle, niche: qTopic }) || 'marketing'
+      };
+      if (qHandle) {
+        state.handle = qHandle.startsWith('@') ? qHandle : `@${qHandle}`;
+        if ($('handle')) $('handle').value = state.handle;
+      }
+      if ($('ideaTopic') && [...$('ideaTopic').options].some(o => o.value === state.clientContext.topic)) {
+        $('ideaTopic').value = state.clientContext.topic;
+      }
+      if (typeof state._restoreSavedLogo === 'function') state._restoreSavedLogo();
+    }
+  } catch (_) {}
+
   updateVideoLibraryUI();
   refreshAll();
   if (state.rows.length) {
@@ -3165,12 +3734,35 @@
   window.ReelsFactory = Object.freeze({
     loadRows,
     getProject: project,
+    setClientContext(meta = null) {
+      if (!meta) {
+        state.clientContext = null;
+        return;
+      }
+      const resolvedTopic = meta.topic || window.ReelsIdeaLibrary?.resolveTopicForClient?.(meta) || 'marketing';
+      state.clientContext = { ...meta, topic: resolvedTopic };
+      if (meta.handle) {
+        state.handle = String(meta.handle).startsWith('@') ? String(meta.handle) : `@${meta.handle}`;
+        if ($('handle')) $('handle').value = state.handle;
+        if ($('profileAvatar')) $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
+      }
+      if ($('ideaTopic') && [...$('ideaTopic').options].some(o => o.value === resolvedTopic)) {
+        $('ideaTopic').value = resolvedTopic;
+      }
+      if (meta.logoDataUrl && typeof state._applyClientLogoDataUrl === 'function') {
+        state._applyClientLogoDataUrl(meta.logoDataUrl, { persistLogo: true });
+      } else if (typeof state._restoreSavedLogo === 'function') {
+        state._restoreSavedLogo();
+      }
+      drawCurrent(state.scrubT);
+    },
     setHandle(nextHandle) {
       state.handle = String(nextHandle || '').trim();
       if ($('handle')) $('handle').value = state.handle;
       if ($('profileAvatar')) {
         $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
       }
+      if (typeof state._restoreSavedLogo === 'function') state._restoreSavedLogo();
       drawCurrent(state.scrubT);
       changed();
     },
@@ -3200,6 +3792,12 @@
       if (typeof state._exportRange !== 'function') throw new Error('Editor aún inicializando.');
       const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
       return state._exportRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
+    },
+    async exportHyperframesBatch({ autoDownload = true, maxCount = 0 } = {}) {
+      if (!state.rows.length) throw new Error('No hay reels en la lista para renderizar.');
+      if (typeof state._exportHyperframesRange !== 'function') throw new Error('Editor aún inicializando.');
+      const total = maxCount > 0 ? Math.min(state.rows.length, maxCount) : state.rows.length;
+      return state._exportHyperframesRange({ from: 0, to: total - 1, autoDownload: Boolean(autoDownload) });
     },
     setGlobalConfig(config) {
       state.base = { ...state.base, ...config };
