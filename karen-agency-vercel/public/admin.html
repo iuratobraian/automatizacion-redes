@@ -272,11 +272,16 @@
 
     /* ── Fábrica de Reels Full-Viewport Workspace & Blur Loader ── */
     .fabrica-reels-workspace {
+      position: fixed;
+      top: 64px;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 45;
       display: flex;
       flex-direction: column;
       width: 100%;
-      height: calc(100dvh - 64px);
-      min-height: 540px;
+      min-height: 480px;
       background: #05060a;
     }
     .fabrica-reels-frame-wrap {
@@ -2116,7 +2121,9 @@
     async function loadOverview(skipSync = false) {
       if (!getAdminToken()) return showAuthGate();
       $('adminAuthSection').classList.add('hidden');
-      $('adminMainShell').classList.remove('hidden');
+      if ($('fabricaReelsView')?.classList.contains('hidden')) {
+        $('adminMainShell').classList.remove('hidden');
+      }
       $('adminTopControls').classList.remove('hidden');
 
       await checkBridge();
@@ -3733,6 +3740,7 @@
       $('adminMainShell')?.classList.add('hidden');
       document.querySelector('.site-footer')?.classList.add('hidden');
       $('fabricaReelsView')?.classList.remove('hidden');
+      document.body.style.overflow = 'hidden';
       document.querySelector('.topbar')?.classList.remove('is-hidden');
       if ($('openFabricaReelsBtn')) {
         $('openFabricaReelsBtn').className = 'btn btn-primary btn-sm desktop-only';
@@ -3748,6 +3756,7 @@
       const view = $('fabricaReelsView');
       if (!view || view.classList.contains('hidden')) return;
       view.classList.add('hidden');
+      document.body.style.overflow = '';
       const isAuthed = $('adminAuthSection')?.classList.contains('hidden');
       if (isAuthed) $('adminMainShell')?.classList.remove('hidden');
       document.querySelector('.site-footer')?.classList.remove('hidden');
