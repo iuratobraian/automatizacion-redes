@@ -1,0 +1,1207 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Karen Studio — Promo Cinema Stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #040712;
+    --bg-card: rgba(11, 18, 40, 0.72);
+    --gold: #f5b942;
+    --gold-light: #fde68a;
+    --magenta: #e11d89;
+    --magenta-glow: #ff4db2;
+    --emerald: #10b981;
+    --cyan: #38bdf8;
+    --text: #f8fafc;
+    --text-soft: #cbd5e1;
+    --text-muted: #94a3b8;
+    --sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --serif: 'Playfair Display', Georgia, serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  /* Ambient Tech-Minimalist Background */
+  .bg-grid {
+    position: absolute; inset: -10%;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.028) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.028) 1px, transparent 1px);
+    background-size: 64px 64px;
+    mask-image: radial-gradient(ellipse 75% 75% at 50% 50%, black 20%, transparent 85%);
+    will-change: transform, opacity;
+  }
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+  .orb-magenta {
+    width: 68vw; height: 68vw;
+    background: radial-gradient(circle, rgba(225,29,137,0.24) 0%, rgba(225,29,137,0.10) 32%, rgba(225,29,137,0.02) 58%, transparent 72%);
+    top: -22vw; left: -16vw;
+  }
+  .orb-gold {
+    width: 64vw; height: 64vw;
+    background: radial-gradient(circle, rgba(245,185,66,0.20) 0%, rgba(245,185,66,0.08) 32%, rgba(245,185,66,0.015) 58%, transparent 72%);
+    bottom: -22vw; right: -16vw;
+  }
+  .orb-blue {
+    width: 54vw; height: 54vw;
+    background: radial-gradient(circle, rgba(56,189,248,0.12) 0%, rgba(56,189,248,0.04) 36%, transparent 70%);
+    top: 30%; left: 26%;
+  }
+
+  /* Scene Containers */
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity, filter;
+  }
+
+  /* Pill Badges */
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 22px;
+    border-radius: 999px;
+    background: rgba(245,185,66,0.10);
+    border: 1px solid rgba(245,185,66,0.34);
+    color: var(--gold-light);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    
+  }
+  .eyebrow-dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--gold);
+    box-shadow: 0 0 12px var(--gold);
+  }
+
+  /* Scene 1: Hook */
+  .hook-wrap {
+    text-align: center;
+    max-width: 1320px;
+    padding: 0 64px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+  .hook-title {
+    font-family: var(--serif);
+    font-size: 86px;
+    line-height: 1.06;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .hook-title .accent {
+    background: linear-gradient(120deg, var(--gold-light) 0%, var(--gold) 45%, var(--magenta-glow) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hook-sub {
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--text-soft);
+    letter-spacing: 0.04em;
+  }
+  .line-mask { overflow: hidden; display: inline-block; }
+  .line-inner { display: inline-block; will-change: transform, opacity; }
+
+  /* Scene 2: Services Showcase */
+  .srv-layout {
+    width: 100%;
+    max-width: 1580px;
+    padding: 0 84px;
+    display: grid;
+    grid-template-columns: 1.05fr 1fr;
+    gap: 64px;
+    align-items: center;
+  }
+  .srv-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    align-items: flex-start;
+  }
+  .srv-counter {
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.2em;
+    color: var(--gold-light);
+    padding: 8px 18px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.12);
+  }
+  .srv-title {
+    font-family: var(--serif);
+    font-size: 72px;
+    line-height: 1.06;
+    font-weight: 700;
+    color: #fff;
+  }
+  .srv-desc {
+    font-size: 25px;
+    line-height: 1.5;
+    color: var(--text-soft);
+  }
+  .srv-tags {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-top: 4px;
+  }
+  .srv-tag {
+    padding: 12px 20px;
+    border-radius: 14px;
+    background: rgba(255,255,255,0.055);
+    border: 1px solid rgba(255,255,255,0.12);
+    font-size: 19px;
+    font-weight: 600;
+    color: #f1f5f9;
+    
+  }
+  .srv-media-frame {
+    position: relative;
+    border-radius: 30px;
+    overflow: hidden;
+    aspect-ratio: 16 / 10.8;
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 36px 90px rgba(0,0,0,0.75), 0 0 60px rgba(225,29,137,0.14);
+    background: #0b1228;
+  }
+  .srv-media-frame img {
+    width: 100%; height: 100%;
+    object-fit: cover;
+    display: block;
+    will-change: transform;
+  }
+  .srv-media-frame::after {
+    content: '';
+    position: absolute; inset: 0;
+    background: linear-gradient(180deg, transparent 55%, rgba(4,7,18,0.65) 100%);
+  }
+  .srv-progress-bar {
+    position: absolute;
+    bottom: 52px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 14px;
+    width: 480px;
+  }
+  .srv-prog-seg {
+    flex: 1;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.14);
+    overflow: hidden;
+  }
+  .srv-prog-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--gold), var(--magenta-glow));
+    border-radius: 99px;
+  }
+
+  /* Scene 3: Bridge to Client Panel */
+  .bridge-wrap {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+    padding: 40px 64px;
+  }
+  .bridge-title {
+    font-family: var(--serif);
+    font-size: 64px;
+    line-height: 1.08;
+    text-align: center;
+    max-width: 1200px;
+  }
+  .bridge-title span {
+    background: linear-gradient(120deg, var(--gold-light), var(--gold));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Client Panel Showcase Device Frame */
+  .device-stage {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 64px;
+    perspective: 1800px;
+  }
+  .panel-header-bar {
+    position: absolute;
+    top: 38px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(9, 15, 36, 0.86);
+    border: 1px solid rgba(245,185,66,0.34);
+    box-shadow: 0 18px 45px rgba(0,0,0,0.55);
+    
+    white-space: nowrap;
+  }
+  .panel-header-bar .dot-live {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 12px var(--emerald);
+  }
+  .panel-header-bar .ph-label {
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--gold-light);
+  }
+  .panel-header-bar .ph-sep {
+    width: 1px; height: 16px;
+    background: rgba(255,255,255,0.2);
+  }
+  .panel-header-bar .ph-sub {
+    font-size: 17px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .browser-shell {
+    position: relative;
+    width: 1420px;
+    height: 820px;
+    border-radius: 26px;
+    background: #070b1a;
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow:
+      0 45px 120px rgba(0,0,0,0.85),
+      0 0 0 1px rgba(245,185,66,0.12),
+      0 0 80px rgba(225,29,137,0.12);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    margin-top: 44px;
+    will-change: transform, opacity;
+  }
+  .browser-chrome {
+    height: 44px;
+    background: rgba(15, 23, 48, 0.96);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    padding: 0 18px;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .chrome-dot { width: 12px; height: 12px; border-radius: 50%; }
+  .chrome-url {
+    margin-left: 16px;
+    padding: 5px 16px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+    color: var(--text-muted);
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .browser-viewport {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+    background: #040712;
+  }
+  .screen-img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    transform-origin: center center;
+    will-change: transform, opacity;
+  }
+
+  /* Floating Callout Pills over Client Panel */
+  .callout-pill {
+    position: absolute;
+    z-index: 25;
+    padding: 16px 26px;
+    border-radius: 18px;
+    background: rgba(9, 15, 36, 0.92);
+    border: 1px solid rgba(245,185,66,0.42);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.7), 0 0 30px rgba(245,185,66,0.16);
+    
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    will-change: transform, opacity;
+  }
+  .callout-icon {
+    width: 42px; height: 42px;
+    border-radius: 12px;
+    background: linear-gradient(135deg, rgba(245,185,66,0.22), rgba(225,29,137,0.22));
+    border: 1px solid rgba(245,185,66,0.35);
+    display: grid;
+    place-items: center;
+    font-size: 20px;
+  }
+  .callout-text strong {
+    display: block;
+    font-size: 20px;
+    font-weight: 700;
+    color: #fff;
+  }
+  .callout-text span {
+    display: block;
+    font-size: 14.5px;
+    color: var(--gold-light);
+    font-weight: 500;
+    margin-top: 2px;
+  }
+
+  /* Animated Precision Cursor + Click Ripple */
+  .cursor-wrap {
+    position: absolute;
+    z-index: 40;
+    pointer-events: none;
+    left: 0; top: 0;
+    will-change: transform, opacity;
+  }
+  .cursor-ripple {
+    position: absolute;
+    left: 2px; top: 2px;
+    width: 48px; height: 48px;
+    margin-left: -24px; margin-top: -24px;
+    border-radius: 50%;
+    border: 2.5px solid var(--gold-light);
+    box-shadow: 0 0 22px rgba(245,185,66,0.8);
+    opacity: 0;
+    transform: scale(0.2);
+  }
+
+  /* Scene 7: CTA "Contactanos" */
+  .cta-wrap {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 32px;
+    padding: 0 64px;
+  }
+  .cta-title {
+    font-family: var(--serif);
+    font-size: 82px;
+    line-height: 1.06;
+    font-weight: 700;
+    max-width: 1180px;
+  }
+  .cta-sub {
+    font-size: 25px;
+    color: var(--text-soft);
+    max-width: 820px;
+  }
+  .cta-btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    padding: 26px 64px;
+    border-radius: 999px;
+    background: linear-gradient(125deg, #f5b942 0%, #f59e0b 45%, #e11d89 100%);
+    color: #040712;
+    font-size: 32px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    box-shadow: 0 24px 70px rgba(245,185,66,0.36), 0 0 40px rgba(225,29,137,0.3);
+    will-change: transform;
+  }
+  .cta-btn-sweep {
+    position: absolute;
+    top: -20%; left: -40%;
+    width: 38%; height: 140%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.65), transparent);
+    transform: skewX(-22deg);
+  }
+  .cta-click-aura {
+    position: absolute;
+    inset: -12px;
+    border-radius: 999px;
+    border: 2px solid var(--gold-light);
+    opacity: 0;
+    transform: scale(0.95);
+    pointer-events: none;
+  }
+
+  /* Scene 8: Delicate Loading Logo Outro */
+  .outro-wrap {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 34px;
+  }
+  .logo-loader-box {
+    position: relative;
+    width: 310px;
+    height: 310px;
+    display: grid;
+    place-items: center;
+  }
+  .logo-ambient-glow {
+    position: absolute;
+    inset: -40px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(245,185,66,0.22) 0%, rgba(225,29,137,0.12) 45%, transparent 72%);
+    
+    opacity: 0;
+  }
+  .logo-completion-ring {
+    position: absolute;
+    inset: 8px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(253,230,138,0.8);
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  .logo-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+  }
+  .logo-core {
+    position: relative;
+    width: 196px;
+    height: 196px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 35% 30%, rgba(24,32,62,0.9), rgba(4,7,18,0.98));
+    border: 1px solid rgba(245,185,66,0.18);
+    box-shadow: inset 0 0 36px rgba(245,185,66,0.08), 0 20px 60px rgba(0,0,0,0.8);
+    overflow: hidden;
+  }
+  .logo-core img {
+    width: 138px;
+    height: 138px;
+    object-fit: contain;
+    filter: drop-shadow(0 6px 24px rgba(245,185,66,0.25));
+  }
+  .outro-brand {
+    font-family: var(--serif);
+    font-size: 38px;
+    letter-spacing: 0.24em;
+    text-transform: uppercase;
+    color: var(--gold-light);
+    font-weight: 600;
+  }
+  .outro-loading-dots {
+    font-size: 14px;
+    letter-spacing: 0.34em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 600;
+    margin-top: -18px;
+  }
+
+  /* Transition Light Flash Overlay */
+  #flashOverlay {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at 50% 50%, rgba(253,230,138,0.22), rgba(225,29,137,0.08) 50%, transparent 80%);
+    opacity: 0;
+    pointer-events: none;
+    z-index: 60;
+    mix-blend-mode: screen;
+  }
+
+  /* Fade to Black Curtain */
+  #blackCurtain {
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 70;
+  }
+
+  /* ================= VERTICAL 9:16 ADAPTATIONS (1080x1920) ================= */
+  body.format-9x16 .hook-wrap { max-width: 960px; padding: 0 56px; gap: 36px; }
+  body.format-9x16 .eyebrow { font-size: 20px; padding: 14px 28px; }
+  body.format-9x16 .hook-title { font-size: 92px; line-height: 1.08; }
+  body.format-9x16 .hook-sub { font-size: 30px; line-height: 1.45; }
+
+  body.format-9x16 .srv-layout {
+    grid-template-columns: 1fr;
+    max-width: 980px;
+    padding: 0 56px;
+    gap: 44px;
+    text-align: center;
+  }
+  body.format-9x16 .srv-copy { align-items: center; gap: 22px; }
+  body.format-9x16 .srv-counter { font-size: 20px; }
+  body.format-9x16 .srv-title { font-size: 74px; }
+  body.format-9x16 .srv-desc { font-size: 29px; }
+  body.format-9x16 .srv-tags { justify-content: center; }
+  body.format-9x16 .srv-tag { font-size: 22px; padding: 14px 24px; }
+  body.format-9x16 .srv-media-frame { width: 100%; aspect-ratio: 16 / 11; border-radius: 34px; }
+  body.format-9x16 .srv-progress-bar { width: 640px; bottom: 90px; }
+
+  body.format-9x16 .bridge-title { font-size: 74px; max-width: 940px; }
+
+  body.format-9x16 .device-stage { padding: 48px 40px; }
+  body.format-9x16 .panel-header-bar { top: 88px; padding: 14px 28px; }
+  body.format-9x16 .panel-header-bar .ph-label { font-size: 18px; }
+  body.format-9x16 .panel-header-bar .ph-sub { font-size: 19px; }
+  body.format-9x16 .browser-shell {
+    width: 820px;
+    height: 1420px;
+    border-radius: 54px;
+    margin-top: 72px;
+    border-width: 2px;
+  }
+  body.format-9x16 .browser-chrome { height: 54px; padding: 0 26px; }
+  body.format-9x16 .chrome-url { font-size: 16px; }
+
+  body.format-9x16 .callout-pill { padding: 20px 28px; border-radius: 22px; }
+  body.format-9x16 .callout-text strong { font-size: 24px; }
+  body.format-9x16 .callout-text span { font-size: 17px; }
+
+  body.format-9x16 .cta-title { font-size: 86px; max-width: 940px; }
+  body.format-9x16 .cta-sub { font-size: 30px; }
+  body.format-9x16 .cta-btn { font-size: 38px; padding: 30px 76px; }
+
+  body.format-9x16 .logo-loader-box { width: 380px; height: 380px; }
+  body.format-9x16 .logo-core { width: 244px; height: 244px; }
+  body.format-9x16 .logo-core img { width: 172px; height: 172px; }
+  body.format-9x16 .outro-brand { font-size: 46px; }
+  body.format-9x16 .outro-loading-dots { font-size: 17px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <!-- Ambient Background -->
+  <div id="bgGrid" class="bg-grid"></div>
+  <div id="orbM" class="orb orb-magenta"></div>
+  <div id="orbG" class="orb orb-gold"></div>
+  <div id="orbB" class="orb orb-blue"></div>
+
+  <!-- SCENE 1: HOOK (0.0s - 4.0s) -->
+  <section id="sc1" class="scene">
+    <div class="hook-wrap">
+      <div id="s1Badge" class="eyebrow"><span class="eyebrow-dot"></span> KAREN STUDIO · AGENCIA DIGITAL</div>
+      <h1 class="hook-title">
+        <span class="line-mask"><span id="s1L1" class="line-inner">Tu marca merece un</span></span><br/>
+        <span class="line-mask"><span id="s1L2" class="line-inner"><span class="accent">ecosistema que trabaje 24/7</span></span></span>
+      </h1>
+      <p id="s1Sub" class="hook-sub">Marketing · Tiendas Online · Publicidad · Automatización con IA</p>
+    </div>
+  </section>
+
+  <!-- SCENE 2: SERVICES (4.0s - 12.0s) -->
+  <section id="sc2" class="scene">
+    <div id="srvCard" class="srv-layout">
+      <div class="srv-copy">
+        <span id="srvCounter" class="srv-counter">01 / 04 · SERVICIOS</span>
+        <h2 id="srvTitle" class="srv-title">Redes Sociales &amp; Contenido</h2>
+        <p id="srvDesc" class="srv-desc">Estrategia, Reels, calendario editorial y gestión de comunidad para crecer todos los meses.</p>
+        <div id="srvTags" class="srv-tags"></div>
+      </div>
+      <div class="srv-media-frame">
+        <img id="srvImg" src="" alt="" />
+      </div>
+    </div>
+    <div class="srv-progress-bar">
+      <div class="srv-prog-seg"><div id="sp0" class="srv-prog-fill"></div></div>
+      <div class="srv-prog-seg"><div id="sp1" class="srv-prog-fill"></div></div>
+      <div class="srv-prog-seg"><div id="sp2" class="srv-prog-fill"></div></div>
+      <div class="srv-prog-seg"><div id="sp3" class="srv-prog-fill"></div></div>
+    </div>
+  </section>
+
+  <!-- SCENE 3: BRIDGE TO CLIENT PANEL (12.0s - 15.0s) -->
+  <section id="sc3" class="scene">
+    <div class="bridge-wrap">
+      <div id="s3Badge" class="eyebrow"><span class="eyebrow-dot"></span> TRANSPARENCIA TOTAL EN TIEMPO REAL</div>
+      <h2 id="s3Title" class="bridge-title">Todo controlado desde tu propio <span>Panel de Cliente</span></h2>
+    </div>
+  </section>
+
+  <!-- SCENES 4, 5, 6: LIVE CLIENT PANEL SHOWCASE (15.0s - 31.0s) -->
+  <section id="scPanel" class="scene">
+    <div class="device-stage">
+      <div id="panelHeaderBar" class="panel-header-bar">
+        <span class="dot-live"></span>
+        <span class="ph-label">PANEL DE CLIENTE</span>
+        <span class="ph-sep"></span>
+        <span id="panelHeaderSub" class="ph-sub">Crecimiento &amp; Objetivos en vivo</span>
+      </div>
+
+      <div id="browserShell" class="browser-shell">
+        <div class="browser-chrome">
+          <span class="chrome-dot" style="background:#fb7185;"></span>
+          <span class="chrome-dot" style="background:#f5b942;"></span>
+          <span class="chrome-dot" style="background:#10b981;"></span>
+          <span class="chrome-url">🔒 karenstudio.agency/panel-cliente · Aura Botanicals</span>
+        </div>
+        <div class="browser-viewport">
+          <img id="imgOverview" class="screen-img" src="" alt="" />
+          <img id="imgCalendar" class="screen-img" src="" alt="" style="opacity:0;" />
+          <img id="imgDms" class="screen-img" src="" alt="" style="opacity:0;" />
+          <img id="imgEco" class="screen-img" src="" alt="" style="opacity:0;" />
+        </div>
+      </div>
+
+      <!-- Floating Callout Pill -->
+      <div id="calloutPill" class="callout-pill" style="opacity:0;">
+        <div id="calloutIcon" class="callout-icon">📈</div>
+        <div class="callout-text">
+          <strong id="calloutTitle">Métricas en tiempo real</strong>
+          <span id="calloutSub">+840 seguidores · 84% de la meta mensual</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 7: CTA "CONTACTANOS" (31.0s - 34.5s) -->
+  <section id="sc7" class="scene">
+    <div class="cta-wrap">
+      <div id="ctaBadge" class="eyebrow"><span class="eyebrow-dot"></span> KAREN STUDIO</div>
+      <h2 id="ctaTitle" class="cta-title">¿Listo para escalar tu marca?</h2>
+      <p id="ctaSub" class="cta-sub">Diseñamos tu estrategia, tu tienda y tu sistema automatizado a medida.</p>
+      <div style="position:relative;">
+        <div id="ctaAura" class="cta-click-aura"></div>
+        <div id="ctaBtn" class="cta-btn">
+          <div id="ctaSweep" class="cta-btn-sweep"></div>
+          <span>Contactanos</span>
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 8: DELICATE LOADING LOGO OUTRO (34.5s - 40.0s) -->
+  <section id="sc8" class="scene">
+    <div class="outro-wrap">
+      <div class="logo-loader-box">
+        <div id="logoGlow" class="logo-ambient-glow"></div>
+        <div id="logoCompRing" class="logo-completion-ring"></div>
+        <svg class="logo-svg" viewBox="0 0 300 300">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde68a"/>
+              <stop offset="50%" stop-color="#f5b942"/>
+              <stop offset="100%" stop-color="#ff4db2"/>
+            </linearGradient>
+            <filter id="ringGlowFilter" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="3.5" result="blur"/>
+              <feMerge>
+                <feMergeNode in="blur"/>
+                <feMergeNode in="SourceGraphic"/>
+              </feMerge>
+            </filter>
+          </defs>
+          <!-- Subtle base track -->
+          <circle cx="150" cy="150" r="134" fill="none" stroke="rgba(255,255,255,0.07)" stroke-width="2"/>
+          <!-- Delicate animated loading arc -->
+          <circle id="loadArc" cx="150" cy="150" r="134" fill="none" stroke="url(#ringGrad)" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="842" stroke-dashoffset="842" filter="url(#ringGlowFilter)"/>
+          <!-- Luminous spark dot on leading edge -->
+          <circle id="loadSpark" cx="284" cy="150" r="4.5" fill="#fde68a" filter="url(#ringGlowFilter)" opacity="0"/>
+        </svg>
+        <div id="logoCore" class="logo-core">
+          <img id="logoImg" src="" alt="Karen Studio" />
+        </div>
+      </div>
+      <div id="outroBrand" class="outro-brand">KAREN STUDIO</div>
+      <div id="outroStatus" class="outro-loading-dots">CARGANDO TU PRÓXIMO NIVEL</div>
+    </div>
+  </section>
+
+  <!-- Global Precision Cursor -->
+  <div id="cursorWrap" class="cursor-wrap" style="opacity:0;">
+    <div id="cursorRipple" class="cursor-ripple"></div>
+    <svg width="36" height="36" viewBox="0 0 28 28" fill="none" style="filter:drop-shadow(0 6px 14px rgba(0,0,0,0.65));">
+      <path d="M4.5 3.5L11.8 23.5L15.1 15.6L23 12.3L4.5 3.5Z" fill="#ffffff" stroke="#040712" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div id="flashOverlay"></div>
+  <div id="blackCurtain"></div>
+</div>
+
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeOutQuart = t => 1 - Math.pow(1 - clamp(t), 4);
+  const easeInOutCubic = t => {
+    t = clamp(t);
+    return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  };
+  const norm = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
+
+  const SERVICES = [
+    {
+      num: '01 / 04 · REDES & CONTENIDO',
+      title: 'Redes Sociales & Contenido',
+      desc: 'Estrategia editorial, producción de Reels, diseño de piezas y atención de tu comunidad.',
+      tags: ['Calendario Editorial', 'Reels & Stories', 'DMs & Comentarios'],
+      img: '/assets/hero-3d.jpg'
+    },
+    {
+      num: '02 / 04 · E-COMMERCE 24/7',
+      title: 'Tiendas Online 24/7',
+      desc: 'Diseñamos y administramos tu Tienda Online en TiendaCloud para vender mientras dormís.',
+      tags: ['TiendaCloud a Medida', 'Catálogo & Stock', 'SEO & Promos'],
+      img: '/assets/srv-tiendacloud.jpg'
+    },
+    {
+      num: '03 / 04 · TRÁFICO INTELIGENTE',
+      title: 'Landing Pages & Ads',
+      desc: 'Páginas web de alta conversión conectadas a campañas segmentadas en Meta y Google Ads.',
+      tags: ['Landing High-Conversion', 'Meta Ads', 'Google Ads'],
+      img: '/assets/srv-meta-google-ads.jpg'
+    },
+    {
+      num: '04 / 04 · INGENIERÍA & IA',
+      title: 'Automatización & Bots IA',
+      desc: 'Sistemas a medida corriendo 24/7 en nuestros servidores en la nube, sin instalar nada.',
+      tags: ['Bots IA 24/7', 'Drive al Feed', 'Sistemas a Medida'],
+      img: '/assets/srv-custom-automation.jpg'
+    }
+  ];
+
+  let FORMAT = '16x9';
+  let lastSrvIdx = -1;
+
+  window.initStage = function(format) {
+    FORMAT = format;
+    document.body.classList.toggle('format-9x16', format === '9x16');
+    const mode = format === '9x16' ? 'mobile' : 'desktop';
+    document.getElementById('imgOverview').src = `/captures/client_${mode}_overview.png`;
+    document.getElementById('imgCalendar').src = `/captures/client_${mode}_calendar.png`;
+    document.getElementById('imgDms').src = `/captures/client_${mode}_dms.png`;
+    document.getElementById('imgEco').src = `/captures/client_${mode}_ecosystem.png`;
+    document.getElementById('logoImg').src = `/assets/karen-ks-logo.png`;
+  };
+
+  function setServiceCard(idx) {
+    if (idx === lastSrvIdx) return;
+    lastSrvIdx = idx;
+    const s = SERVICES[idx];
+    document.getElementById('srvCounter').textContent = s.num;
+    document.getElementById('srvTitle').textContent = s.title;
+    document.getElementById('srvDesc').textContent = s.desc;
+    document.getElementById('srvImg').src = s.img;
+    document.getElementById('srvTags').innerHTML = s.tags.map(t => `<span class="srv-tag">✦ ${t}</span>`).join('');
+  }
+
+  function setCursor(visible, xPct, yPct, clickT = -1) {
+    const el = document.getElementById('cursorWrap');
+    const rip = document.getElementById('cursorRipple');
+    if (!visible) {
+      el.style.opacity = '0';
+      return;
+    }
+    const W = window.innerWidth;
+    const H = window.innerHeight;
+    const pressScale = (clickT >= 0 && clickT < 0.22) ? (1 - 0.16 * Math.sin((clickT / 0.22) * Math.PI)) : 1;
+    el.style.opacity = '1';
+    el.style.transform = `translate(${xPct * W}px, ${yPct * H}px) scale(${pressScale})`;
+    if (clickT >= 0 && clickT < 0.55) {
+      const p = easeOutCubic(clickT / 0.55);
+      rip.style.opacity = String((1 - p) * 0.9);
+      rip.style.transform = `scale(${0.25 + p * 1.9})`;
+    } else {
+      rip.style.opacity = '0';
+    }
+  }
+
+  function setCallout(opacity, icon, title, sub, posX, posY, yOffset = 0) {
+    const el = document.getElementById('calloutPill');
+    el.style.opacity = String(opacity);
+    if (opacity <= 0.01) return;
+    document.getElementById('calloutIcon').textContent = icon;
+    document.getElementById('calloutTitle').textContent = title;
+    document.getElementById('calloutSub').textContent = sub;
+    el.style.left = posX;
+    el.style.top = posY;
+    el.style.transform = `translateY(${yOffset}px)`;
+  }
+
+  window.renderAt = function(t) {
+    const isVert = FORMAT === '9x16';
+    // Musical beat pulse @ 120 BPM (0.5s)
+    const beatPulse = Math.pow(1 - ((t % 0.5) / 0.5), 2.5);
+    const orbBoost = (t >= 4.0 && t <= 31.0) ? beatPulse * 0.08 : 0;
+
+    // Living background motion
+    document.getElementById('bgGrid').style.transform = `translate3d(${Math.sin(t * 0.25) * 18}px, ${-t * 14 % 64}px, 0)`;
+    document.getElementById('bgGrid').style.opacity = t > 34.4 ? String(Math.max(0.08, 1 - norm(t, 34.4, 35.4))) : '1';
+    document.getElementById('orbM').style.transform = `translate3d(${Math.sin(t * 0.4) * 40}px, ${Math.cos(t * 0.3) * 30}px, 0) scale(${1 + orbBoost})`;
+    document.getElementById('orbG').style.transform = `translate3d(${Math.cos(t * 0.35) * 45}px, ${Math.sin(t * 0.28) * 35}px, 0) scale(${1 + orbBoost})`;
+    document.getElementById('orbM').style.opacity = t > 34.5 ? String(Math.max(0.25, 1 - norm(t, 34.5, 36.0) * 0.7)) : '1';
+    document.getElementById('orbG').style.opacity = t > 34.5 ? String(Math.max(0.35, 1 - norm(t, 34.5, 36.0) * 0.6)) : '1';
+
+    // Subtle cut light-flashes synced to major scene cuts
+    const cuts = [4.0, 6.0, 8.0, 10.0, 12.0, 15.0, 21.0, 26.0, 31.0, 34.5];
+    let flash = 0;
+    for (const c of cuts) {
+      const dt = Math.abs(t - c);
+      if (dt < 0.22) flash = Math.max(flash, (1 - dt / 0.22) * 0.55);
+    }
+    document.getElementById('flashOverlay').style.opacity = String(flash);
+
+    // Hide all scenes by default
+    ['sc1', 'sc2', 'sc3', 'scPanel', 'sc7', 'sc8'].forEach(id => {
+      document.getElementById(id).style.opacity = '0';
+    });
+    setCursor(false, 0, 0);
+    setCallout(0, '', '', '', '0', '0');
+
+    // ================= SCENE 1: HOOK (0.0s - 4.0s) =================
+    if (t < 4.15) {
+      const sc1 = document.getElementById('sc1');
+      const exitP = easeInOutCubic(norm(t, 3.55, 4.05));
+      sc1.style.opacity = String(1 - exitP);
+      sc1.style.transform = `scale(${1 + exitP * 0.12})`;
+
+      const bP = easeOutQuart(norm(t, 0.15, 0.95));
+      document.getElementById('s1Badge').style.opacity = String(bP);
+      document.getElementById('s1Badge').style.transform = `translateY(${(1 - bP) * 24}px)`;
+
+      const l1P = easeOutQuart(norm(t, 0.35, 1.15));
+      document.getElementById('s1L1').style.transform = `translateY(${(1 - l1P) * 115}%)`;
+
+      const l2P = easeOutQuart(norm(t, 0.62, 1.45));
+      document.getElementById('s1L2').style.transform = `translateY(${(1 - l2P) * 115}%)`;
+
+      const subP = easeOutCubic(norm(t, 1.15, 1.9));
+      document.getElementById('s1Sub').style.opacity = String(subP);
+      document.getElementById('s1Sub').style.transform = `translateY(${(1 - subP) * 20}px)`;
+    }
+
+    // ================= SCENE 2: 4 SERVICES (4.0s - 12.0s) =================
+    if (t >= 3.9 && t < 12.15) {
+      const sc2 = document.getElementById('sc2');
+      const inG = easeOutCubic(norm(t, 3.9, 4.25));
+      const outG = easeInOutCubic(norm(t, 11.65, 12.08));
+      sc2.style.opacity = String(inG * (1 - outG));
+
+      const rel = clamp(t - 4.0, 0, 7.999);
+      const idx = Math.min(3, Math.floor(rel / 2.0));
+      const localT = rel - idx * 2.0; // 0..2.0s per service
+      setServiceCard(idx);
+
+      const enter = easeOutQuart(norm(localT, 0.0, 0.42));
+      const leave = easeInOutCubic(norm(localT, 1.72, 2.0));
+      const card = document.getElementById('srvCard');
+      card.style.opacity = String(enter * (1 - leave));
+      card.style.transform = `translateY(${(1 - enter) * 44 - leave * 28}px) scale(${0.96 + enter * 0.04 - leave * 0.02})`;
+
+      // Subtle Ken Burns zoom on the service image
+      document.getElementById('srvImg').style.transform = `scale(${1.0 + (localT / 2.0) * 0.09})`;
+
+      // Update 4-segment progress bar
+      for (let i = 0; i < 4; i++) {
+        const w = i < idx ? 100 : (i === idx ? (localT / 2.0) * 100 : 0);
+        document.getElementById(`sp${i}`).style.width = `${w}%`;
+      }
+    }
+
+    // ================= SCENE 3: BRIDGE TO CLIENT PANEL (12.0s - 15.0s) =================
+    if (t >= 11.9 && t < 15.1) {
+      const sc3 = document.getElementById('sc3');
+      const enter = easeOutQuart(norm(t, 11.95, 12.65));
+      const exit = easeInOutCubic(norm(t, 14.45, 15.0));
+      sc3.style.opacity = String(enter * (1 - exit));
+      sc3.style.transform = `translateY(${(1 - enter) * 36 - exit * 40}px) scale(${0.95 + enter * 0.05})`;
+    }
+
+    // ================= SCENES 4, 5, 6: CLIENT PANEL (15.0s - 31.0s) =================
+    if (t >= 14.7 && t < 31.15) {
+      const scP = document.getElementById('scPanel');
+      const enter = easeOutQuart(norm(t, 14.75, 15.55));
+      const exit = easeInOutCubic(norm(t, 30.55, 31.1));
+      scP.style.opacity = String(enter * (1 - exit));
+
+      const shell = document.getElementById('browserShell');
+      const liftY = (1 - enter) * 120 + exit * -70;
+      const tiltX = (1 - enter) * 16 - exit * 8;
+      const baseScale = 0.92 + enter * 0.08 - exit * 0.05;
+      shell.style.transform = `translateY(${liftY}px) rotateX(${tiltX}deg) scale(${baseScale})`;
+
+      const imgOv = document.getElementById('imgOverview');
+      const imgCa = document.getElementById('imgCalendar');
+      const imgDm = document.getElementById('imgDms');
+      const imgEc = document.getElementById('imgEco');
+      const hdrSub = document.getElementById('panelHeaderSub');
+
+      imgOv.style.opacity = '0';
+      imgCa.style.opacity = '0';
+      imgDm.style.opacity = '0';
+      imgEc.style.opacity = '0';
+
+      // --- SCENE 4: OVERVIEW & METRICS (15.0s - 21.0s) ---
+      if (t < 21.15) {
+        const fadeOut4 = easeInOutCubic(norm(t, 20.65, 21.1));
+        imgOv.style.opacity = String(1 - fadeOut4);
+        hdrSub.textContent = 'Crecimiento & Objetivos en vivo';
+
+        // Dynamic camera pan & zoom onto Growth + Objectives
+        const z1 = easeInOutCubic(norm(t, 15.8, 17.2));
+        const z2 = easeInOutCubic(norm(t, 18.2, 19.6));
+        const scale = 1.0 + z1 * 0.16 - z2 * 0.04;
+        const tx = isVert ? 0 : lerp(0, 6.5, z1) - z2 * 9.5;
+        const ty = isVert ? lerp(0, -6, z1) : lerp(0, -3.5, z1);
+        imgOv.style.transform = `scale(${scale}) translate(${tx}%, ${ty}%)`;
+
+        // Precision cursor moving & clicking @ 16.40s and 18.80s
+        if (t >= 15.6 && t < 20.7) {
+          const m1 = easeInOutCubic(norm(t, 15.6, 16.35));
+          const m2 = easeInOutCubic(norm(t, 17.8, 18.75));
+          const cx = isVert
+            ? lerp(0.75, 0.42, m1) + lerp(0, 0.16, m2)
+            : lerp(0.66, 0.34, m1) + lerp(0, 0.38, m2);
+          const cy = isVert
+            ? lerp(0.76, 0.43, m1) + lerp(0, 0.14, m2)
+            : lerp(0.72, 0.44, m1) + lerp(0, 0.04, m2);
+          const clickT = t >= 18.80 ? (t - 18.80) : (t >= 16.40 ? (t - 16.40) : -1);
+          setCursor(true, cx, cy, clickT);
+        }
+
+        // Callout pill pops after 16.6s
+        const cIn = easeOutQuart(norm(t, 16.55, 17.05));
+        const cOut = easeInOutCubic(norm(t, 20.4, 20.85));
+        setCallout(
+          cIn * (1 - cOut),
+          '📈',
+          t < 18.9 ? 'Crecimiento mensual en vivo' : 'Vista previa de tu feed',
+          t < 18.9 ? '+840 seguidores · 84% de la meta' : 'Aprobá tu estética antes de publicar',
+          isVert ? '12%' : '62%',
+          isVert ? '81%' : '76%',
+          (1 - cIn) * 24
+        );
+      }
+
+      // --- SCENE 5: EDITORIAL CALENDAR (21.0s - 26.0s) ---
+      if (t >= 20.65 && t < 26.15) {
+        const fadeIn5 = easeInOutCubic(norm(t, 20.65, 21.15));
+        const fadeOut5 = easeInOutCubic(norm(t, 25.65, 26.1));
+        imgCa.style.opacity = String(fadeIn5 * (1 - fadeOut5));
+        if (t >= 20.9) hdrSub.textContent = 'Calendario Editorial Interactivo';
+
+        const pan5 = easeInOutCubic(norm(t, 21.2, 25.4));
+        const scale5 = 1.02 + pan5 * 0.11;
+        imgCa.style.transform = `scale(${scale5}) translate(${isVert ? 0 : lerp(2, -2, pan5)}%, ${lerp(0, -4, pan5)}%)`;
+
+        if (t >= 21.6 && t < 25.6) {
+          const mv = easeInOutCubic(norm(t, 21.6, 22.65));
+          const cx = isVert ? lerp(0.78, 0.48, mv) : lerp(0.72, 0.39, mv);
+          const cy = isVert ? lerp(0.74, 0.48, mv) : lerp(0.72, 0.49, mv);
+          setCursor(true, cx, cy, t >= 22.70 ? (t - 22.70) : -1);
+        }
+
+        const cIn = easeOutQuart(norm(t, 22.85, 23.35));
+        const cOut = easeInOutCubic(norm(t, 25.35, 25.8));
+        setCallout(
+          cIn * (1 - cOut),
+          '📅',
+          'Calendario Editorial 100% tuyo',
+          'Reels, Carruseles e Historias programados',
+          isVert ? '10%' : '59%',
+          isVert ? '81%' : '76%',
+          (1 - cIn) * 24
+        );
+      }
+
+      // --- SCENE 6: AI DMS (26.0s - 28.6s) + ECOSYSTEM MODULES (28.6s - 31.0s) ---
+      if (t >= 25.65 && t < 31.15) {
+        const fadeIn6 = easeInOutCubic(norm(t, 25.65, 26.15));
+        const swapEco = easeInOutCubic(norm(t, 28.45, 28.95));
+        imgDm.style.opacity = String(fadeIn6 * (1 - swapEco));
+        imgEc.style.opacity = String(swapEco);
+
+        if (t >= 25.9 && t < 28.6) hdrSub.textContent = 'Bandeja DM Inteligente con IA';
+        if (t >= 28.6) hdrSub.textContent = 'Tienda Online · Ads · Bots 24/7';
+
+        const panDm = easeInOutCubic(norm(t, 26.0, 28.6));
+        imgDm.style.transform = `scale(${1.04 + panDm * 0.08})`;
+
+        const panEc = easeInOutCubic(norm(t, 28.6, 30.9));
+        imgEc.style.transform = `scale(${1.02 + panEc * 0.09}) translateY(${-panEc * 4}%)`;
+
+        if (t >= 26.8 && t < 28.55) {
+          const mv = easeInOutCubic(norm(t, 26.8, 27.85));
+          const cx = isVert ? lerp(0.28, 0.72, mv) : lerp(0.35, 0.74, mv);
+          const cy = isVert ? lerp(0.72, 0.50, mv) : lerp(0.72, 0.52, mv);
+          setCursor(true, cx, cy, t >= 27.90 ? (t - 27.90) : -1);
+        }
+
+        const cIn = easeOutQuart(norm(t, 26.5, 27.0));
+        const cOut = easeInOutCubic(norm(t, 30.35, 30.85));
+        setCallout(
+          cIn * (1 - cOut),
+          t < 28.6 ? '💬' : '⚡',
+          t < 28.6 ? 'Respuestas IA en tus DMs' : 'Todo tu ecosistema conectado',
+          t < 28.6 ? 'Respondé consultas en 1 clic sin perder ventas' : 'TiendaCloud, Landing, Ads y Bots 24/7',
+          isVert ? '10%' : '58%',
+          isVert ? '81%' : '76%',
+          (1 - cIn) * 24
+        );
+      }
+    }
+
+    // ================= SCENE 7: CTA "CONTACTANOS" (31.0s - 34.5s) =================
+    if (t >= 30.85 && t < 34.65) {
+      const sc7 = document.getElementById('sc7');
+      const enter = easeOutQuart(norm(t, 30.9, 31.6));
+      const exit = easeInOutCubic(norm(t, 34.15, 34.6));
+      sc7.style.opacity = String(enter * (1 - exit));
+      sc7.style.transform = `scale(${0.94 + enter * 0.06 - exit * 0.04})`;
+
+      // Shimmer sweep across "Contactanos" button
+      const sweepP = norm(t, 31.7, 32.7);
+      document.getElementById('ctaSweep').style.left = `${lerp(-45, 130, easeInOutCubic(sweepP))}%`;
+
+      // Cursor glides in & taps "Contactanos" @ 33.05s
+      if (t >= 32.15 && t < 34.2) {
+        const mv = easeInOutCubic(norm(t, 32.15, 33.0));
+        const cx = lerp(0.68, 0.52, mv);
+        const cy = lerp(0.78, isVert ? 0.61 : 0.65, mv);
+        const clickT = t >= 33.05 ? (t - 33.05) : -1;
+        setCursor(true, cx, cy, clickT);
+      }
+
+      // Button gentle press & golden aura expansion on click @ 33.05s
+      const btn = document.getElementById('ctaBtn');
+      const aura = document.getElementById('ctaAura');
+      if (t >= 33.05 && t < 33.9) {
+        const dt = t - 33.05;
+        const press = dt < 0.18 ? (1 - 0.05 * Math.sin((dt / 0.18) * Math.PI)) : 1;
+        btn.style.transform = `scale(${press})`;
+        const ap = easeOutCubic(dt / 0.75);
+        aura.style.opacity = String((1 - ap) * 0.85);
+        aura.style.transform = `scale(${1 + ap * 0.28})`;
+      } else {
+        btn.style.transform = 'scale(1)';
+        aura.style.opacity = '0';
+      }
+    }
+
+    // ================= SCENE 8: DELICATE LOADING LOGO OUTRO (34.5s - 40.0s) =================
+    if (t >= 34.35) {
+      const sc8 = document.getElementById('sc8');
+      const enter = easeOutCubic(norm(t, 34.4, 35.2));
+      sc8.style.opacity = String(enter);
+
+      // Delicate ring trace 0% -> 100% from 34.60s to 38.25s
+      const loadP = easeInOutCubic(norm(t, 34.60, 38.25));
+      const circumference = 2 * Math.PI * 134; // ~841.95
+      const arc = document.getElementById('loadArc');
+      arc.setAttribute('stroke-dasharray', String(circumference.toFixed(1)));
+      arc.setAttribute('stroke-dashoffset', String((circumference * (1 - loadP)).toFixed(1)));
+
+      // Luminous spark orbiting the leading tip of the loading ring
+      const spark = document.getElementById('loadSpark');
+      const angle = loadP * Math.PI * 2;
+      const sx = 150 + 134 * Math.cos(angle);
+      const sy = 150 + 134 * Math.sin(angle);
+      spark.setAttribute('cx', sx.toFixed(2));
+      spark.setAttribute('cy', sy.toFixed(2));
+      const sparkFade = loadP > 0.02 && loadP < 0.995 ? Math.sin(Math.min(1, loadP * 10) * Math.PI * 0.5) : Math.max(0, 1 - norm(t, 38.25, 38.7));
+      spark.setAttribute('opacity', String(sparkFade));
+
+      // Logo core gentle scale & breathing
+      const coreScale = 0.88 + 0.12 * easeOutQuart(norm(t, 34.45, 35.6)) + (t >= 38.25 ? 0.025 * Math.sin(Math.min(1, (t - 38.25) / 0.6) * Math.PI) : 0);
+      document.getElementById('logoCore').style.transform = `scale(${coreScale})`;
+
+      // Soft ambient glow growing with progress
+      document.getElementById('logoGlow').style.opacity = String(0.25 + loadP * 0.75);
+
+      // Delicate completion halo expanding at 38.25s
+      const compRing = document.getElementById('logoCompRing');
+      if (t >= 38.25) {
+        const cp = easeOutCubic(norm(t, 38.25, 39.35));
+        compRing.style.opacity = String((1 - cp) * 0.85);
+        compRing.style.transform = `scale(${0.96 + cp * 0.34})`;
+      } else {
+        compRing.style.opacity = '0';
+      }
+
+      // Brand name + delicate loading subtitle
+      const brandP = easeOutCubic(norm(t, 35.1, 36.1));
+      document.getElementById('outroBrand').style.opacity = String(brandP);
+      document.getElementById('outroBrand').style.transform = `translateY(${(1 - brandP) * 14}px)`;
+
+      const dotsCount = Math.max(0, Math.floor((Math.max(0, t - 34.6) * 2.4) % 4));
+      const statusEl = document.getElementById('outroStatus');
+      if (t < 38.25) {
+        statusEl.textContent = 'CARGANDO' + '.'.repeat(dotsCount);
+        statusEl.style.opacity = String(brandP * 0.78);
+      } else {
+        statusEl.textContent = 'LISTO PARA CRECER';
+        statusEl.style.opacity = String(0.95);
+        statusEl.style.color = '#fde68a';
+      }
+    }
+
+    // Smooth fade to black on final 0.55s
+    document.getElementById('blackCurtain').style.opacity = String(easeInOutCubic(norm(t, 39.42, 40.0)));
+  };
+</script>
+</body>
+</html>

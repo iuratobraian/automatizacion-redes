@@ -17,101 +17,154 @@
     .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 10px; }
     .sector-head h2 { margin: 0; font-size: 1.05rem; }
     .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
-    .overview-hero {
-      position: relative;
+    /* ── Paneo General Minimalista ── */
+    .ov-shell { display: flex; flex-direction: column; gap: 16px; }
+    .ov-header { display: flex; justify-content: space-between; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .ov-title-wrap { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+    .ov-title-wrap h1 { margin: 0; font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; }
+    .ov-title-sub { font-size: 12.5px; color: var(--text-muted); }
+    .ov-tools-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .ov-kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      background: rgba(11, 18, 40, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 16px;
       overflow: hidden;
-      padding: 24px 26px;
-      border-radius: 24px;
-      border: 1px solid rgba(245, 185, 66, 0.24);
-      background:
-        radial-gradient(620px circle at 92% 0%, rgba(225, 29, 137, 0.16), transparent 60%),
-        radial-gradient(520px circle at 8% 100%, rgba(245, 185, 66, 0.12), transparent 60%),
-        rgba(11, 18, 40, 0.86);
-      backdrop-filter: blur(18px);
+      backdrop-filter: blur(14px);
+    }
+    .ov-kpi-cell {
+      padding: 13px 16px;
+      border-right: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+    .ov-kpi-cell:last-child { border-right: none; }
+    .ov-kpi-label { font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+    .ov-kpi-val { font-size: 1.35rem; font-weight: 700; letter-spacing: -0.02em; color: var(--text-main); line-height: 1.2; }
+    .ov-kpi-meta { font-size: 11px; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    @media (max-width: 820px) {
+      .ov-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .ov-kpi-cell:nth-child(2) { border-right: none; }
+      .ov-kpi-cell:nth-child(1), .ov-kpi-cell:nth-child(2) { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+    }
+
+    .ov-alert-banner {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      flex-wrap: wrap;
-      gap: 20px;
-      box-shadow: 0 22px 55px rgba(0, 0, 0, 0.45);
-    }
-    .overview-pulse-grid {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(110px, 1fr));
       gap: 10px;
-      flex: 1;
-      max-width: 560px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: 12px;
+      background: rgba(245, 185, 66, 0.09);
+      border: 1px solid rgba(245, 185, 66, 0.32);
+      font-size: 12.5px;
+      color: var(--gold-light);
     }
-    @media (max-width: 900px) { .overview-pulse-grid { grid-template-columns: repeat(2, 1fr); max-width: 100%; width: 100%; } }
-    .pulse-pill {
-      padding: 11px 14px;
-      border-radius: 16px;
-      background: rgba(255, 255, 255, 0.035);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      backdrop-filter: blur(8px);
+
+    .ov-filter-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
     }
-    .pulse-pill span { display: block; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; color: var(--text-muted); }
-    .pulse-pill strong { display: block; font-size: 1.35rem; margin-top: 3px; font-weight: 800; color: var(--text-main); }
-    .wallet-banner.wallet-luxury {
-      position: relative;
-      overflow: hidden;
-      background:
-        radial-gradient(500px circle at 0% 0%, rgba(16, 185, 129, 0.14), transparent 55%),
-        radial-gradient(480px circle at 100% 100%, rgba(245, 185, 66, 0.10), transparent 55%),
-        rgba(10, 16, 36, 0.90);
-      border: 1px solid rgba(16, 185, 129, 0.28);
-      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.4);
+    .ov-filter-pills {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
     }
-    .wallet-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; margin-top: 14px; }
-    @media (max-width: 900px) { .wallet-grid { grid-template-columns: repeat(2, 1fr); } }
-    .wallet-stat {
-      padding: 14px 16px;
-      border-radius: 16px;
-      background: rgba(4, 7, 18, 0.55);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-      transition: border-color .2s, transform .2s;
+    .ov-pill {
+      appearance: none;
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 999px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background .18s, color .18s, border-color .18s;
     }
-    .wallet-stat:hover { border-color: rgba(245, 185, 66, 0.25); transform: translateY(-1px); }
-    .wallet-stat span { display: block; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .07em; }
-    .wallet-stat strong { display: block; font-size: 1.55rem; margin-top: 5px; letter-spacing: -0.02em; }
-    .wallet-progress-wrap { margin-top: 14px; display: flex; flex-direction: column; gap: 6px; }
-    .wallet-progress-track { height: 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); overflow: hidden; }
-    .wallet-progress-fill { height: 100%; border-radius: 999px; background: linear-gradient(90deg, #10b981, #f5b942); transition: width .7s cubic-bezier(.22, 1, .36, 1); }
-    .payment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09); font-size: 11.5px; color: var(--text-soft); }
-    .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 16px; }
+    .ov-pill:hover { color: var(--text-main); border-color: rgba(255, 255, 255, 0.2); }
+    .ov-pill.active {
+      background: rgba(245, 185, 66, 0.14);
+      color: var(--gold-light);
+      border-color: rgba(245, 185, 66, 0.42);
+    }
+    .ov-pill-count {
+      font-size: 10.5px;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-soft);
+    }
+    .ov-pill.active .ov-pill-count { background: rgba(245, 185, 66, 0.22); color: #fff; }
+
+    .ov-search-wrap { flex: 1 1 220px; max-width: 300px; min-width: 190px; }
+    @media (max-width: 640px) { .ov-search-wrap { max-width: 100%; width: 100%; } }
+    .ov-search-input {
+      width: 100%;
+      padding: 7px 13px;
+      font-size: 12.5px;
+      border-radius: 10px;
+      background: rgba(11, 18, 40, 0.75);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      color: var(--text-main);
+    }
+
+    .client-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); gap: 12px; }
     .client-overview-card {
       position: relative;
-      overflow: hidden;
-      padding: 18px 18px 16px;
-      border-radius: 20px;
+      padding: 14px 16px;
+      border-radius: 14px;
       border: 1px solid rgba(255, 255, 255, 0.08);
-      background: linear-gradient(165deg, rgba(16, 24, 52, 0.72), rgba(8, 12, 26, 0.92));
+      background: rgba(11, 18, 40, 0.72);
       display: flex;
       flex-direction: column;
-      gap: 13px;
-      transition: border-color .22s ease, transform .22s ease, box-shadow .22s ease;
+      gap: 11px;
+      cursor: pointer;
+      transition: border-color .18s ease, background .18s ease, transform .18s ease;
     }
-    .client-overview-card::before {
-      content: '';
-      position: absolute;
-      inset: 0 0 auto 0;
-      height: 2px;
-      background: linear-gradient(90deg, rgba(245, 185, 66, 0.55), rgba(225, 29, 137, 0.55));
-      opacity: .75;
-    }
-    .client-overview-card:hover {
+    .client-overview-card:hover,
+    .client-overview-card:focus-visible {
       border-color: rgba(245, 185, 66, 0.38);
-      transform: translateY(-3px);
-      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+      background: rgba(15, 24, 52, 0.88);
+      transform: translateY(-1px);
+      outline: none;
     }
     .client-avatar-ring {
-      width: 44px; height: 44px; border-radius: 50%; padding: 2px; flex-shrink: 0;
-      background: linear-gradient(135deg, rgba(255,255,255,.22), rgba(255,255,255,.06));
+      width: 38px; height: 38px; border-radius: 50%; padding: 2px; flex-shrink: 0;
+      background: rgba(255, 255, 255, 0.14);
       display: grid; place-items: center;
     }
     .client-avatar-ring.is-connected {
-      background: conic-gradient(from 200deg, #f5b942, #e11d89, #7c3aed, #f5b942);
+      background: linear-gradient(135deg, #10b981, #f5b942);
     }
+    .client-stat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(4, 7, 18, 0.48);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .client-stat-item { display: inline-flex; align-items: center; gap: 5px; }
+    .client-stat-item strong { color: var(--text-main); font-size: 12.5px; }
+    .payment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09); font-size: 11.5px; color: var(--text-soft); }
     .kpis-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
     @media (max-width: 900px) { .kpis-row { grid-template-columns: repeat(2, 1fr); } }
     .kpi-mini { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); }
@@ -119,8 +172,6 @@
     .kpi-mini strong { display: block; font-size: 1.35rem; margin-top: 3px; }
     .upload-work-card { display: flex; gap: 12px; padding: 11px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.025); align-items: flex-start; }
     .upload-work-card img, .upload-work-card video { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: #000; }
-    .notes-music-grid { display: grid; grid-template-columns: 1.1fr 0.9fr; gap: 18px; }
-    @media (max-width: 940px) { .notes-music-grid { grid-template-columns: 1fr; } }
     .clean-carousel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
     .clean-carousel-thumb { position: relative; border-radius: 10px; overflow: hidden; cursor: pointer; background: #090b10; transition: transform .15s, box-shadow .15s; }
     .clean-carousel-thumb:hover { transform: translateY(-2px); }
@@ -197,8 +248,8 @@
       .dm-inbox-row > div[style*="min-width:120px"],
       .dm-inbox-row > div[style*="min-width:125px"] { min-width: 92px !important; max-width: 115px; overflow: hidden; text-overflow: ellipsis; }
       .cal-legend { font-size: 10px !important; gap: 8px !important; }
-      .overview-hero { padding: 16px; border-radius: 18px; }
-      .wallet-banner.wallet-luxury { padding: 16px; border-radius: 18px; }
+      .ov-kpi-cell { padding: 11px 12px; }
+      .ov-kpi-val { font-size: 1.15rem; }
       .material-card-mobile { min-height: 0 !important; }
       #reusableCarouselBox { min-height: 160px !important; max-height: 440px !important; }
       .composer-split[data-mobile-mode="edit"] .composer-preview-col { display: none !important; }
@@ -219,28 +270,6 @@
       height: calc(100dvh - 64px);
       min-height: 540px;
       background: #05060a;
-    }
-    .fabrica-reels-bar {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      padding: 10px 18px;
-      background: rgba(8, 12, 24, 0.95);
-      border-bottom: 1px solid rgba(245, 185, 66, 0.22);
-      flex-shrink: 0;
-    }
-    .fabrica-reels-actions {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-      padding: 8px 18px;
-      background: rgba(11, 16, 32, 0.92);
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
-      flex-shrink: 0;
     }
     .fabrica-reels-frame-wrap {
       position: relative;
@@ -423,110 +452,179 @@
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
-         VISTA 1: PANEO GENERAL (PULSO EJECUTIVO + BILLETERA + NOTAS + MÚSICA + CARTERA)
+         VISTA 1: PANEO GENERAL MINIMALISTA (KPIs CLAVE + CLIENTES ARRIBA)
          ═══════════════════════════════════════════════════════════════════════ -->
-    <section id="overviewView" style="display:flex; flex-direction:column; gap:20px;">
-      <!-- HERO EJECUTIVO DE AGENCIA -->
-      <div class="overview-hero">
-        <div style="min-width:240px;">
-          <span class="badge badge-gold">✦ DIRECCIÓN DE AGENCIA</span>
-          <h1 class="font-serif" style="margin:8px 0 4px; font-size:1.75rem; letter-spacing:-0.015em;">Paneo General</h1>
-          <p id="overviewPulseSubtitle" style="margin:0; font-size:12.5px; color:var(--text-muted);">Estado operativo en tiempo real de tus cuentas y automatizaciones.</p>
+    <section id="overviewView" class="ov-shell">
+      <!-- ENCABEZADO COMPACTO Y ACCIONES RÁPIDAS -->
+      <div class="ov-header">
+        <div class="ov-title-wrap">
+          <h1 class="font-serif">Paneo General</h1>
+          <span id="overviewPulseSubtitle" class="ov-title-sub">Cartera activa y estado operativo</span>
         </div>
-        <div class="overview-pulse-grid">
-          <div class="pulse-pill">
-            <span>Cuentas</span>
-            <strong id="ovActiveClients" class="tabular">0</strong>
-          </div>
-          <div class="pulse-pill">
-            <span>IG Activas</span>
-            <strong id="ovConnectedIg" class="tabular" style="color:#6ee7b7;">0</strong>
-          </div>
-          <div class="pulse-pill">
-            <span>DMs x Resp.</span>
-            <strong id="ovUnreadDms" class="tabular" style="color:#fde68a;">0</strong>
-          </div>
-          <div class="pulse-pill">
-            <span>Pendientes</span>
-            <strong id="ovPendingWork" class="tabular" style="color:#f9a8d4;">0</strong>
-          </div>
+        <div class="ov-tools-bar">
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('walletSalesDialog')?.showModal()">
+            💼 Cobros <span id="ovPendingPayBadge" class="badge badge-gold hidden" style="padding:1px 6px; font-size:10px;">0</span>
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('quickNotesDialog')?.showModal()">
+            📝 Notas
+          </button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('portalMusicDialog')?.showModal()">
+            🎵 Música
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('newClientDialog')?.showModal()">
+            + Cliente
+          </button>
         </div>
       </div>
 
-      <!-- BILLETERA DE INGRESOS -->
-      <div class="wallet-banner wallet-luxury">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div>
-            <span class="badge badge-success">💼 BILLETERA DE AGENCIA</span>
-            <h2 class="font-serif" style="margin:6px 0 0; font-size:1.45rem;">Ingresos, Cobros &amp; Vencimientos</h2>
-          </div>
-          <div style="font-size:12px; color:var(--text-soft); padding:5px 12px; border-radius:999px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);" id="walletNextDueLine"></div>
-        </div>
-        <div class="wallet-grid">
-          <div class="wallet-stat"><span>Recaudado del mes</span><strong id="wCollected" class="tabular" style="color:#6ee7b7;">US$ 0</strong></div>
-          <div class="wallet-stat"><span>Pendiente a cobrar</span><strong id="wPending" class="tabular" style="color:#fde68a;">US$ 0</strong></div>
-          <div class="wallet-stat"><span>MRR Proyectado</span><strong id="wMrr" class="tabular" style="color:#f8fafc;">US$ 0</strong></div>
-          <div class="wallet-stat"><span>Cuentas vencidas</span><strong id="wOverdue" class="tabular" style="color:#fda4af;">0</strong></div>
-        </div>
-        <div class="wallet-progress-wrap">
-          <div style="display:flex; justify-content:space-between; font-size:11px; color:var(--text-muted);">
-            <span>Progreso de cobranza mensual</span>
-            <strong id="walletProgressLabel" class="tabular" style="color:var(--text-soft);">0%</strong>
-          </div>
-          <div class="wallet-progress-track">
-            <div id="walletProgressFill" class="wallet-progress-fill" style="width:0%;"></div>
-          </div>
-        </div>
-        <div id="walletRecentPayments" style="margin-top:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap; font-size:12px; color:var(--text-soft);"></div>
+      <!-- BANNER CONDICIONAL: SOLO APARECE SI HAY PAGOS PENDIENTES DE CONFIRMAR -->
+      <div id="ovPendingPayAlert" class="ov-alert-banner hidden">
+        <span>🧾 Tenés <strong id="ovPendingPayAlertCount">0</strong> comprobante(s) pendiente(s) de autorización.</span>
+        <button type="button" class="btn btn-gold btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="switchAdminSalesTab('pending'); document.getElementById('walletSalesDialog')?.showModal();">Revisar ahora →</button>
       </div>
 
-      <!-- NOTAS RÁPIDAS + MÚSICA DE FONDO YOUTUBE -->
-      <div class="notes-music-grid">
-        <div class="glass-card" style="padding:20px 22px; display:flex; flex-direction:column; gap:12px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <span style="font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Bitácora Interna</span>
-              <h3 style="margin:2px 0 0; font-size:14.5px; font-weight:700;">📝 Notas Rápidas de Operaciones</h3>
-            </div>
-            <button type="button" id="saveNotesBtn" class="btn btn-outline btn-sm">Guardar Nota</button>
-          </div>
-          <textarea id="adminNotesInput" rows="3" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+      <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
+      <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
+        <div class="ov-kpi-cell">
+          <span class="ov-kpi-label">Cuentas Activas</span>
+          <strong class="ov-kpi-val tabular"><span id="ovActiveClients">0</span></strong>
+          <span class="ov-kpi-meta"><span id="ovConnectedIg" class="tabular" style="color:#6ee7b7; font-weight:600;">0</span> con IG conectada</span>
         </div>
-
-        <form id="musicConfigForm" class="glass-card gold-accent" style="padding:20px 22px; display:flex; flex-direction:column; gap:11px;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-            <div>
-              <span style="font-size:10px; text-transform:uppercase; letter-spacing:.09em; color:var(--magenta-glow); font-weight:700;">Ambiente del Portal</span>
-              <h3 style="margin:2px 0 0; font-size:14.5px; font-weight:700;">🎵 Música de Fondo (YouTube)</h3>
-            </div>
-            <label style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer; padding:4px 10px; border-radius:999px; background:rgba(255,255,255,.05); border:1px solid rgba(255,255,255,.1);">
-              <input type="checkbox" id="musicEnabled" checked /> Activa
-            </label>
-          </div>
-          <input type="url" id="musicUrlInput" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="https://www.youtube.com/watch?v=..." required />
-          <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 125px auto; gap:8px; align-items:center;">
-            <input type="text" id="musicTitleInput" style="background:rgba(4,7,18,.55); border-color:rgba(255,255,255,.09);" placeholder="Nombre visible (ej: Lounge Studio)" />
-            <div style="display:flex; align-items:center; gap:6px; font-size:11.5px;">
-              <span style="color:var(--text-muted);">Vol</span>
-              <input type="range" id="musicVolInput" class="luxury-range" min="5" max="100" value="35" />
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm">Guardar</button>
-          </div>
-        </form>
+        <div class="ov-kpi-cell">
+          <span class="ov-kpi-label">Trabajo Pendiente</span>
+          <strong class="ov-kpi-val tabular"><span id="ovPendingWork">0</span></strong>
+          <span class="ov-kpi-meta"><span id="ovUnreadDms" class="tabular" style="color:#fde68a; font-weight:600;">0</span> DMs sin responder</span>
+        </div>
+        <div class="ov-kpi-cell">
+          <span class="ov-kpi-label">Cobrado este Mes</span>
+          <strong id="wCollected" class="ov-kpi-val tabular" style="color:#6ee7b7;">US$ 0</strong>
+          <span class="ov-kpi-meta">MRR <strong id="wMrr" class="tabular" style="color:var(--text-soft); font-weight:600;">US$ 0</strong> · <span id="walletProgressLabel" class="tabular">0%</span></span>
+        </div>
+        <div class="ov-kpi-cell">
+          <span class="ov-kpi-label">Por Cobrar</span>
+          <strong id="wPending" class="ov-kpi-val tabular" style="color:#fde68a;">US$ 0</strong>
+          <span class="ov-kpi-meta"><span id="wOverdue" class="tabular" style="color:#fda4af; font-weight:600;">0</span> vencidas · <span id="walletNextDueShort">Al día</span></span>
+        </div>
       </div>
 
-      <!-- CARTERA DE CLIENTES -->
-      <div>
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
-          <div>
-            <span style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Cartera Activa</span>
-            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.45rem;">Cuentas en Gestión</h2>
+      <!-- FILTROS Y BUSCADOR + GRILLA DE CLIENTES INMEDIATAMENTE VISIBLE -->
+      <div style="display:flex; flex-direction:column; gap:12px;">
+        <div class="ov-filter-bar">
+          <div class="ov-filter-pills" id="ovClientFilterPills" role="tablist" aria-label="Filtrar cuentas">
+            <button type="button" class="ov-pill active" data-ov-filter="all" onclick="setOverviewClientFilter('all')">
+              Todas <span id="ovCountAll" class="ov-pill-count tabular">0</span>
+            </button>
+            <button type="button" class="ov-pill" data-ov-filter="attention" onclick="setOverviewClientFilter('attention')">
+              Con pendientes <span id="ovCountAttention" class="ov-pill-count tabular">0</span>
+            </button>
+            <button type="button" class="ov-pill" data-ov-filter="billing" onclick="setOverviewClientFilter('billing')">
+              Cobro pendiente <span id="ovCountBilling" class="ov-pill-count tabular">0</span>
+            </button>
+            <button type="button" class="ov-pill" data-ov-filter="disconnected" onclick="setOverviewClientFilter('disconnected')">
+              Sin IG <span id="ovCountDisconnected" class="ov-pill-count tabular">0</span>
+            </button>
           </div>
-          <input id="clientSearch" type="search" placeholder="Filtrar marca o @usuario..." style="width:min(100%, 270px); flex:1 1 210px; padding:9px 14px; border-radius:999px; background:rgba(11,18,40,.75); border:1px solid rgba(255,255,255,.12);" />
+          <search class="ov-search-wrap">
+            <input id="clientSearch" class="ov-search-input" type="search" placeholder="Buscar marca, @usuario o rubro..." aria-label="Buscar cliente" />
+          </search>
         </div>
+
         <div id="portfolioCardsGrid" class="client-grid-cards"></div>
       </div>
     </section>
+
+    <!-- MODAL BILLETERA, COBROS Y COMPROBANTES -->
+    <dialog id="walletSalesDialog" closedby="any" class="premium-dialog" style="max-width:660px; width:94vw;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:14px;">
+        <div>
+          <h2 class="font-serif" style="margin:0; font-size:1.3rem;">💼 Cobros, Ingresos &amp; Vencimientos</h2>
+          <div id="walletNextDueLine" style="font-size:12px; color:var(--text-muted); margin-top:3px;"></div>
+        </div>
+        <button type="button" onclick="document.getElementById('walletSalesDialog').close()" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <div style="margin-bottom:14px;">
+        <div style="display:flex; justify-content:space-between; font-size:11.5px; color:var(--text-muted); margin-bottom:5px;">
+          <span>Progreso de cobranza mensual</span>
+          <strong id="walletModalPct" class="tabular" style="color:var(--text-main);">0%</strong>
+        </div>
+        <div class="growth-bar-track" style="height:7px;">
+          <div id="walletProgressFill" class="growth-bar-fill" style="width:0%; background:linear-gradient(90deg, #10b981, #f5b942);"></div>
+        </div>
+      </div>
+      <div id="walletRecentPayments" style="margin-bottom:14px; display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:11.5px; color:var(--text-soft);"></div>
+      <div style="display:flex; gap:8px; margin-bottom:12px; border-bottom:1px solid var(--border-subtle); padding-bottom:10px;">
+        <button type="button" id="salesTabPendingBtn" class="btn btn-gold btn-sm" onclick="switchAdminSalesTab('pending')">
+          Por confirmar (<span id="pendingPaymentsCount">0</span>)
+        </button>
+        <button type="button" id="salesTabCompletedBtn" class="btn btn-outline btn-sm" onclick="switchAdminSalesTab('completed')">
+          Ventas confirmadas (<span id="completedSalesCount">0</span>)
+        </button>
+      </div>
+      <div id="pendingPaymentsList" style="display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto;"></div>
+      <div id="completedSalesList" class="hidden" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;"></div>
+    </dialog>
+
+    <!-- LIGHTBOX DE COMPROBANTE DE PAGO -->
+    <dialog id="receiptLightboxDialog" closedby="any" class="premium-dialog" style="max-width:560px; width:94vw;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+        <strong id="receiptLightboxTitle" style="font-size:13.5px;">Comprobante de Pago</strong>
+        <button type="button" onclick="document.getElementById('receiptLightboxDialog').close()" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <div style="display:grid; place-items:center; background:#040712; border-radius:12px; overflow:hidden; max-height:75dvh;">
+        <img id="receiptLightboxImg" src="" alt="Comprobante de pago" style="max-width:100%; max-height:72dvh; object-fit:contain;" />
+      </div>
+    </dialog>
+
+    <!-- MODAL BITÁCORA / NOTAS RÁPIDAS -->
+    <dialog id="quickNotesDialog" closedby="any" class="premium-dialog" style="max-width:520px; width:94vw;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📝 Bitácora Interna</h2>
+          <span style="font-size:12px; color:var(--text-muted);">Recordatorios operativos, entregas urgentes o seguimiento.</span>
+        </div>
+        <button type="button" onclick="document.getElementById('quickNotesDialog').close()" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <textarea id="adminNotesInput" rows="6" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12); margin-bottom:12px;" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+      <div style="display:flex; justify-content:flex-end; gap:8px;">
+        <button type="button" onclick="document.getElementById('quickNotesDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
+        <button type="button" id="saveNotesBtn" class="btn btn-primary btn-sm">Guardar Nota</button>
+      </div>
+    </dialog>
+
+    <!-- MODAL MÚSICA DE FONDO DEL PORTAL -->
+    <dialog id="portalMusicDialog" closedby="any" class="premium-dialog" style="max-width:480px; width:94vw;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 class="font-serif" style="margin:0; font-size:1.25rem;">🎵 Música del Portal</h2>
+          <span style="font-size:12px; color:var(--text-muted);">Audio ambiente de YouTube en el portal público y clientes.</span>
+        </div>
+        <button type="button" onclick="document.getElementById('portalMusicDialog').close()" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <form id="musicConfigForm" style="display:flex; flex-direction:column; gap:12px;">
+        <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; cursor:pointer; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09);">
+          <span>Reproducción activa en el portal</span>
+          <input type="checkbox" id="musicEnabled" checked />
+        </label>
+        <div>
+          <label for="musicUrlInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Enlace de YouTube</label>
+          <input type="url" id="musicUrlInput" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12);" placeholder="https://www.youtube.com/watch?v=..." required />
+        </div>
+        <div style="display:grid; grid-template-columns:1fr 130px; gap:10px; align-items:end;">
+          <div>
+            <label for="musicTitleInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Nombre visible</label>
+            <input type="text" id="musicTitleInput" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12);" placeholder="Ej: Lounge Studio" />
+          </div>
+          <div style="display:flex; align-items:center; gap:6px; font-size:11.5px; padding-bottom:8px;">
+            <span style="color:var(--text-muted);">Vol</span>
+            <input type="range" id="musicVolInput" class="luxury-range" min="5" max="100" value="35" />
+          </div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:4px;">
+          <button type="button" onclick="document.getElementById('portalMusicDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
+          <button type="submit" class="btn btn-primary btn-sm">Guardar Música</button>
+        </div>
+      </form>
+    </dialog>
 
     <!-- ═══════════════════════════════════════════════════════════════════════
          VISTA 2: ESPACIO DEL CLIENTE (TODO EN UNA MISMA PANTALLA)
@@ -974,58 +1072,6 @@
 
   <!-- VISTA FULLSCREEN FÁBRICA DE REELS (SOLO BARRA SUPERIOR + APP) -->
   <section id="fabricaReelsView" class="fabrica-reels-workspace hidden" aria-label="Fábrica de Reels">
-    <div class="fabrica-reels-bar">
-      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-        <button type="button" id="closeFabricaReelsBtn" class="btn btn-outline btn-sm">← Volver</button>
-        <strong style="font-size:14px; color:var(--gold-light);">🎬 Fábrica de Reels — Studio &amp; Bot</strong>
-        <span id="reelsFactoryClientBadge" class="badge badge-gold" style="font-size:11px;">Sin perfil</span>
-        <span id="reelsProfileFolderPath" class="badge badge-outline" style="font-size:10.5px;">media/profiles/...</span>
-      </div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-        <button type="button" id="reelsVersionLocalBtn" class="btn btn-primary btn-sm">🎬 Fábrica Propia</button>
-        <button type="button" id="reelsVersionExternalBtn" class="btn btn-outline btn-sm">🌐 Fábrica Externa</button>
-        <button type="button" id="toggleProducedReelsPanelBtn" class="btn btn-outline btn-sm">📁 Reels del Perfil</button>
-        <button type="button" id="reloadFabricaReelsBtn" class="btn btn-outline btn-sm" title="Recargar Fábrica de Reels">↻ Recargar</button>
-        <a id="reelsOpenExternalTabLink" href="/fabrica-de-reels/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Abrir Aparte</a>
-      </div>
-    </div>
-
-    <div class="fabrica-reels-actions">
-      <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
-        <input type="file" id="reelsFactoryUploadInput" accept="video/*" multiple class="hidden" />
-        <button type="button" id="uploadVideosToFactoryBtn" class="btn btn-outline btn-sm" title="Subir videos desde tu dispositivo al perfil del cliente">📤 Subir Videos</button>
-        <button type="button" id="loadClientVideosToFactoryBtn" class="btn btn-outline btn-sm">📥 Cargar Videos del Cliente</button>
-        <button type="button" id="exportFactoryToServerBtn" class="btn btn-outline btn-sm">💾 Exportar → Carpeta</button>
-        <button type="button" id="autoProduceReelsBtn" class="btn btn-gold btn-sm">🤖 Bot: Producir Reels</button>
-      </div>
-      <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; font-size:11.5px; color:var(--text-muted);">
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsDownloadLocalCheck" /> Bajar a mi PC
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsAutoScheduleCheck" checked /> Programar
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsPendingApprovalCheck" checked /> Esperando aprobación
-        </label>
-        <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;">
-          <input type="checkbox" id="reelsAutoPublishCheck" /> Auto-publicar Bot
-        </label>
-      </div>
-      <div id="reelsFactoryStatus" style="font-size:11.5px; color:var(--text-muted); width:100%;">Elegí un perfil y cargá sus videos en la Fábrica Integrada, o ejecutá el Bot Automático.</div>
-    </div>
-
-    <div id="producedReelsDrawer" class="hidden" style="padding:10px 18px; background:rgba(6,9,18,.96); border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
-        <strong style="font-size:12.5px; color:var(--gold-light);">📁 Reels producidos en la carpeta del perfil</strong>
-        <div style="display:flex; gap:6px; align-items:center;">
-          <button type="button" id="cleanupPublishedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" title="Eliminar videos ya publicados para ahorrar espacio y dejar solo la captura + link">🧹 Limpiar Publicados</button>
-          <button type="button" id="refreshProducedReelsBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↻ Actualizar</button>
-        </div>
-      </div>
-      <div id="profileProducedReelsList" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px; font-size:12px; color:var(--text-muted);">Sin reels generados todavía para este perfil.</div>
-    </div>
-
     <div class="fabrica-reels-frame-wrap">
       <div id="fabricaReelsLoader" class="fabrica-reels-loader" role="status" aria-live="polite">
         <img src="/agency-assets/karen-ks-logo.png" alt="Karen Studio" class="fabrica-loader-logo" />
@@ -2113,6 +2159,7 @@
             body: payload
           }).catch(() => {});
         }
+        $('portalMusicDialog')?.close();
         showToast('🎵 Música de YouTube actualizada en el Portal');
       } catch (err) { showToast(err.message); }
     };
@@ -2122,6 +2169,15 @@
       $('quickClientSelect').innerHTML = `<option value="">📊 Paneo General (${clients.length} cuentas)</option>` +
         clients.map(c => `<option value="${c.id}" ${c.id === activeClientId ? 'selected' : ''}>${c.businessName} (@${c.igHandle})</option>`).join('');
     }
+
+    let overviewClientFilter = 'all';
+    window.setOverviewClientFilter = (filter) => {
+      overviewClientFilter = filter || 'all';
+      document.querySelectorAll('#ovClientFilterPills [data-ov-filter]').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.ovFilter === overviewClientFilter);
+      });
+      renderWalletAndPortfolio();
+    };
 
     function renderWalletAndPortfolio() {
       const w = overviewData.walletSummary || {};
@@ -2136,68 +2192,117 @@
       const totalExpected = Math.max(collected + pending, mrr, 1);
       const collPct = Math.min(100, Math.round((collected / totalExpected) * 100));
       if ($('walletProgressLabel')) $('walletProgressLabel').textContent = `${collPct}%`;
+      if ($('walletModalPct')) $('walletModalPct').textContent = `${collPct}%`;
       if ($('walletProgressFill')) $('walletProgressFill').style.width = `${collPct}%`;
 
       const nextDue = (w.upcomingDueDates || [])[0];
-      $('walletNextDueLine').textContent = nextDue ? `Próximo vencimiento: ${nextDue.businessName} (${nextDue.dueDate})` : 'Sin vencimientos próximos';
+      if ($('walletNextDueLine')) {
+        $('walletNextDueLine').textContent = nextDue ? `Próximo vencimiento: ${nextDue.businessName} (${nextDue.dueDate})` : 'Sin vencimientos próximos';
+      }
+      if ($('walletNextDueShort')) {
+        $('walletNextDueShort').textContent = nextDue ? `Próx: ${nextDue.dueDate}` : 'Sin vencimientos';
+      }
       const rec = w.recentPayments || [];
-      $('walletRecentPayments').innerHTML = rec.length
-        ? '<span style="color:var(--text-muted); font-weight:600;">Últimos ingresos:</span> ' + rec.slice(0, 4).map(p => `<span class="payment-chip">💚 <b>${p.businessName}</b> US$${p.amountUSD} · ${(p.method || 'PAGO').toUpperCase()}</span>`).join('')
-        : '<span style="color:var(--text-muted);">Sin movimientos registrados recientemente.</span>';
+      if ($('walletRecentPayments')) {
+        $('walletRecentPayments').innerHTML = rec.length
+          ? '<span style="color:var(--text-muted); font-weight:600;">Últimos ingresos:</span> ' + rec.slice(0, 4).map(p => `<span class="payment-chip">💚 <b>${escapeHtml(p.businessName)}</b> US$${p.amountUSD} · ${escapeHtml((p.method || 'PAGO').toUpperCase())}</span>`).join('')
+          : '<span style="color:var(--text-muted);">Sin movimientos registrados recientemente.</span>';
+      }
+
+      const pendingVerifCount = Array.isArray(w.pendingPayments) ? w.pendingPayments.length : 0;
+      if ($('ovPendingPayBadge')) {
+        $('ovPendingPayBadge').textContent = String(pendingVerifCount);
+        $('ovPendingPayBadge').classList.toggle('hidden', pendingVerifCount === 0);
+      }
+      if ($('ovPendingPayAlert')) {
+        $('ovPendingPayAlert').classList.toggle('hidden', pendingVerifCount === 0);
+      }
+      if ($('ovPendingPayAlertCount')) {
+        $('ovPendingPayAlertCount').textContent = String(pendingVerifCount);
+      }
 
       renderSalesAndPendingPayments(w);
 
       const allClients = overviewData.clients || [];
-      const connectedCount = allClients.filter(c => c.igConnected).length;
-      const totalUnreadDms = allClients.reduce((acc, c) => acc + (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length, 0);
-      const totalPendingWork = allClients.reduce((acc, c) => {
-        const u = (c.uploads || []).filter(x => (x.usageCount || 0) === 0 && x.status !== 'used').length;
-        const p = (c.posts || []).filter(x => x.status === 'pending_publish' || x.status === 'scheduled').length;
-        return acc + u + p;
-      }, 0);
+      const enriched = allClients.map(c => {
+        const unreadDms = (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length;
+        const pendingUploads = (c.uploads || []).filter(u => (u.usageCount || 0) === 0 && u.status !== 'used').length;
+        const pendingPosts = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled').length;
+        const pendingTotal = pendingUploads + pendingPosts;
+        const b = c.billing || {};
+        const isPaid = b.paymentStatus === 'paid';
+        const isOverdue = b.paymentStatus === 'overdue';
+        const needsAttention = unreadDms > 0 || pendingTotal > 0;
+        const urgencyScore = (isOverdue ? 1000 : 0) + (unreadDms * 20) + (pendingTotal * 5) + (!isPaid ? 15 : 0) + (!c.igConnected ? 4 : 0);
+        return { c, unreadDms, pendingUploads, pendingPosts, pendingTotal, b, isPaid, isOverdue, needsAttention, urgencyScore };
+      });
+
+      const connectedCount = enriched.filter(x => x.c.igConnected).length;
+      const totalUnreadDms = enriched.reduce((acc, x) => acc + x.unreadDms, 0);
+      const totalPendingWork = enriched.reduce((acc, x) => acc + x.pendingTotal, 0);
+
       if ($('ovActiveClients')) $('ovActiveClients').textContent = allClients.length;
       if ($('ovConnectedIg')) $('ovConnectedIg').textContent = connectedCount;
       if ($('ovUnreadDms')) $('ovUnreadDms').textContent = totalUnreadDms;
       if ($('ovPendingWork')) $('ovPendingWork').textContent = totalPendingWork;
 
-      const q = $('clientSearch').value.toLowerCase().trim();
-      const clients = allClients.filter(c => !q || c.businessName.toLowerCase().includes(q) || (c.igHandle || '').toLowerCase().includes(q));
-      $('portfolioCardsGrid').innerHTML = clients.length ? clients.map(c => {
-        const unreadDms = (c.dms || []).filter(d => d.direction === 'received' && d.status !== 'replied' && d.status !== 'auto_replied').length;
-        const pendingUploads = (c.uploads || []).filter(u => (u.usageCount || 0) === 0 && u.status !== 'used').length;
-        const pendingPosts = (c.posts || []).filter(p => p.status === 'pending_publish' || p.status === 'scheduled').length;
-        const b = c.billing || {};
+      if ($('ovCountAll')) $('ovCountAll').textContent = enriched.length;
+      if ($('ovCountAttention')) $('ovCountAttention').textContent = enriched.filter(x => x.needsAttention).length;
+      if ($('ovCountBilling')) $('ovCountBilling').textContent = enriched.filter(x => !x.isPaid).length;
+      if ($('ovCountDisconnected')) $('ovCountDisconnected').textContent = enriched.filter(x => !x.c.igConnected).length;
+
+      const q = ($('clientSearch')?.value || '').toLowerCase().trim();
+      const filtered = enriched
+        .filter(x => {
+          if (overviewClientFilter === 'attention' && !x.needsAttention) return false;
+          if (overviewClientFilter === 'billing' && x.isPaid) return false;
+          if (overviewClientFilter === 'disconnected' && x.c.igConnected) return false;
+          if (!q) return true;
+          return (x.c.businessName || '').toLowerCase().includes(q)
+            || (x.c.igHandle || '').toLowerCase().includes(q)
+            || (x.c.niche || '').toLowerCase().includes(q);
+        })
+        .sort((a, b) => b.urgencyScore - a.urgencyScore || String(a.c.businessName || '').localeCompare(String(b.c.businessName || '')));
+
+      $('portfolioCardsGrid').innerHTML = filtered.length ? filtered.map(({ c, unreadDms, pendingTotal, b, isPaid, isOverdue }) => {
         const avatarInner = c.profilePicUrl
-          ? `<img src="${c.profilePicUrl}" alt="" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
-          : `<div style="width:100%; height:100%; border-radius:50%; background:#090f24; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:15px;">${(c.businessName || 'C')[0].toUpperCase()}</div>`;
+          ? `<img src="${escapeHtml(c.profilePicUrl)}" alt="" loading="lazy" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
+          : `<div style="width:100%; height:100%; border-radius:50%; background:#090f24; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:14px;">${escapeHtml((c.businessName || 'C')[0].toUpperCase())}</div>`;
         const avatarHtml = `<div class="client-avatar-ring ${c.igConnected ? 'is-connected' : ''}">${avatarInner}</div>`;
-        const isPaid = b.paymentStatus === 'paid';
+        const amountLabel = `US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}`;
+        const billingBadge = isPaid
+          ? `<span class="badge badge-success" style="font-size:10.5px; padding:2px 8px;">Al día</span>`
+          : `<span class="badge ${isOverdue ? 'badge-danger' : 'badge-pending'}" style="font-size:10.5px; padding:2px 8px;">${isOverdue ? 'Vencido · ' : ''}${amountLabel}</span>`;
+        const igDot = c.igConnected
+          ? `<span title="Instagram conectada" style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#10b981; flex-shrink:0;"></span>`
+          : `<span title="Instagram sin conectar" style="display:inline-block; width:7px; height:7px; border-radius:50%; background:#f59e0b; flex-shrink:0;"></span>`;
+        const safeId = escapeHtml(c.id);
         return `
-          <article class="client-overview-card">
+          <article class="client-overview-card" tabindex="0" role="button" aria-label="Abrir cuenta ${escapeHtml(c.businessName)}" onclick="enterClientSpace('${safeId}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();enterClientSpace('${safeId}');}">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:10px;">
-              <div style="display:flex; align-items:center; gap:11px; min-width:0;">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
                 ${avatarHtml}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px;">
-                    <strong style="font-size:1.05rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${c.businessName}</strong>
-                    <span title="${c.igConnected ? 'IG Conectada' : 'Sin sesión IG'}" style="font-size:9.5px; padding:2px 6px; border-radius:999px; background:${c.igConnected ? 'rgba(16,185,129,.14)' : 'rgba(251,191,36,.12)'}; color:${c.igConnected ? '#6ee7b7' : '#fcd34d'}; font-weight:700;">${c.igConnected ? 'IG Activa' : 'En prep.'}</span>
+                    <strong style="font-size:0.98rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-main);">${escapeHtml(c.businessName)}</strong>
+                    ${igDot}
                   </div>
-                  <div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${c.igHandle} · ${c.niche || 'General'}</div>
+                  <div style="font-size:11.5px; color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@${escapeHtml(c.igHandle || 'cuenta')}${c.niche ? ` · ${escapeHtml(c.niche)}` : ''}</div>
                 </div>
               </div>
-              <span class="badge ${isPaid ? 'badge-success' : 'badge-pending'}" style="white-space:nowrap;">${isPaid ? '✓ Al día' : `US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}`}</span>
+              ${billingBadge}
             </div>
-            <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; font-size:11.5px; text-align:center;">
-              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px;">${(c.metrics?.followers || 0).toLocaleString('es-AR')}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Seguidores</div></div>
-              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px; color:${unreadDms > 0 ? '#fde68a' : 'inherit'};">${unreadDms}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">DMs x resp.</div></div>
-              <div style="padding:9px 6px; border-radius:12px; background:rgba(4,7,18,.5); border:1px solid rgba(255,255,255,.06);"><b class="tabular" style="font-size:13.5px; color:${(pendingUploads + pendingPosts) > 0 ? '#f9a8d4' : 'inherit'};">${pendingUploads + pendingPosts}</b><div style="color:var(--text-muted); font-size:10px; margin-top:2px;">Pendientes</div></div>
+            <div class="client-stat-row">
+              <span class="client-stat-item" title="Seguidores">👥 <strong class="tabular">${(c.metrics?.followers || 0).toLocaleString('es-AR')}</strong></span>
+              <span class="client-stat-item" title="Mensajes directos sin responder">💬 <strong class="tabular" style="color:${unreadDms > 0 ? '#fde68a' : 'var(--text-soft)'};">${unreadDms}</strong> DMs</span>
+              <span class="client-stat-item" title="Piezas o posts pendientes">📦 <strong class="tabular" style="color:${pendingTotal > 0 ? '#f9a8d4' : 'var(--text-soft)'};">${pendingTotal}</strong> pend.</span>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11.5px; color:var(--text-muted); padding-top:8px; border-top:1px solid rgba(255,255,255,.06);">
-              <span>Vence: <b style="color:var(--text-soft);">${b.dueDate || '—'}</b></span>
-              <button type="button" class="btn btn-primary btn-sm" onclick="enterClientSpace('${c.id}')">Abrir Espacio →</button>
+            <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
+              <span>${b.dueDate ? `Vence ${escapeHtml(b.dueDate)}` : (c.igConnected ? 'IG Activa' : 'Sin sesión IG')}</span>
+              <span style="color:var(--gold-light); font-weight:600;">Abrir →</span>
             </div>
           </article>`;
-      }).join('') : '<div class="glass-card" style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted);">No hay cuentas que coincidan con tu búsqueda.</div>';
+      }).join('') : '<div class="glass-card" style="grid-column:1/-1; text-align:center; padding:24px; color:var(--text-muted); font-size:13px;">No hay cuentas en este filtro.</div>';
     }
 
     window.setAdminMobileTab = (tab) => {
@@ -3558,7 +3663,10 @@
       document.querySelector('.site-footer')?.classList.add('hidden');
       $('fabricaReelsView')?.classList.remove('hidden');
       document.querySelector('.topbar')?.classList.remove('is-hidden');
-      if ($('openFabricaReelsBtn')) $('openFabricaReelsBtn').className = 'btn btn-primary btn-sm desktop-only';
+      if ($('openFabricaReelsBtn')) {
+        $('openFabricaReelsBtn').className = 'btn btn-primary btn-sm desktop-only';
+        $('openFabricaReelsBtn').textContent = '← Volver';
+      }
       window.scrollTo({ top: 0 });
       setReelsFactoryMode(reelsFactoryMode);
       refreshReelsProfileState();
@@ -3572,12 +3680,21 @@
       const isAuthed = $('adminAuthSection')?.classList.contains('hidden');
       if (isAuthed) $('adminMainShell')?.classList.remove('hidden');
       document.querySelector('.site-footer')?.classList.remove('hidden');
-      if ($('openFabricaReelsBtn')) $('openFabricaReelsBtn').className = 'btn btn-outline btn-sm desktop-only';
+      if ($('openFabricaReelsBtn')) {
+        $('openFabricaReelsBtn').className = 'btn btn-outline btn-sm desktop-only';
+        $('openFabricaReelsBtn').textContent = '🎬 Fábrica Reels';
+      }
     }
     window.closeFabricaReelsView = closeFabricaReelsView;
 
     if ($('openFabricaReelsBtn') && $('fabricaReelsView')) {
-      $('openFabricaReelsBtn').onclick = () => openFabricaReelsView(false);
+      $('openFabricaReelsBtn').onclick = () => {
+        if ($('fabricaReelsView').classList.contains('hidden')) {
+          openFabricaReelsView(false);
+        } else {
+          closeFabricaReelsView();
+        }
+      };
     }
     if ($('clientQuickReelsBtn')) {
       $('clientQuickReelsBtn').onclick = () => openFabricaReelsView(true);
@@ -4432,6 +4549,7 @@
     $('saveNotesBtn').onclick = async () => {
       try {
         await apiAdmin('/api/agency/admin/notes', { method: 'PUT', body: JSON.stringify({ notes: $('adminNotesInput').value }) });
+        $('quickNotesDialog')?.close();
         showToast('Notas guardadas');
       } catch (err) { showToast(explainFetchError(err)); }
     };
