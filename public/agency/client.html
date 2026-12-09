@@ -1334,6 +1334,14 @@
       }
     }
 
+    async function readClientAuthResponse(response) {
+      const text = await response.text();
+      try { return JSON.parse(text); } catch (_) {
+        if (text.trim().startsWith('<')) throw new Error(`El servidor devolvió HTML en lugar de JSON (${response.status}). Revisá la configuración de la API.`);
+        throw new Error(`Respuesta inválida del servidor (${response.status}).`);
+      }
+    }
+
     $('clientLoginForm').onsubmit = async (e) => {
       e.preventDefault();
       $('cLoginErr').classList.add('hidden');
@@ -1341,7 +1349,7 @@
         const res = await fetch('/api/agency/auth/login', {
           method: 'POST', headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: $('cEmail').value, password: $('cPass').value })
-        }).then(r => r.json());
+        }).then(readClientAuthResponse);
         if (!res.success || !res.token) throw new Error(res.error || 'No se pudo iniciar sesión');
         if (window.KarenAuth) window.KarenAuth.saveSession('client', res.token, { email: $('cEmail').value });
         else localStorage.setItem('karen_client_token', res.token);

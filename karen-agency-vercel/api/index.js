@@ -12,7 +12,7 @@ import {
 
 const app = express();
 const adminLoginAttempts = new Map();
-const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || '')
+const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
 app.use(cors({
   origin(origin, callback) {
@@ -20,6 +20,12 @@ app.use(cors({
     return callback(new Error('Origin not allowed by agency CORS policy'));
   }
 }));
+app.use((err, req, res, next) => {
+  if (err?.message === 'Origin not allowed by agency CORS policy') {
+    return res.status(403).json({ success: false, error: 'Origen no autorizado para esta agencia.' });
+  }
+  next(err);
+});
 app.use((req, res, next) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'same-origin');
@@ -868,22 +874,27 @@ app.post('/api/agency/quotes', async (req, res) => {
 });
 
 app.post('/api/agency/auth/login', async (req, res) => {
-  const { email, password } = req.body || {};
-  const db = await readDB();
-  const cleanEmail = String(email || '').trim().toLowerCase();
-  const client = db.clients.find(c => c.email === cleanEmail);
-  if (!client || !verifyPassword(password, client.passwordHash)) {
-    return res.status(401).json({ success: false, error: 'Credenciales inválidas / Credenciais inválidas' });
+  try {
+    const { email, password } = req.body || {};
+    const db = await readDB();
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const client = db.clients.find(c => c.email === cleanEmail);
+    if (!client || !verifyPassword(password, client.passwordHash)) {
+      return res.status(401).json({ success: false, error: 'Credenciales inválidas / Credenciais inválidas' });
+    }
+    if (!String(client.passwordHash || '').startsWith('scrypt$')) {
+      client.passwordHash = hashPassword(password);
+      await saveDB(db);
+    }
+    if (!client.token) {
+      client.token = `tok_${crypto.randomBytes(16).toString('hex')}`;
+      await saveDB(db);
+    }
+    res.json({ success: true, client: sanitizeClient(client), token: client.token });
+  } catch (err) {
+    console.error('[AUTH] Error en login por email:', err);
+    res.status(503).json({ success: false, error: 'No se pudo completar el inicio de sesión. Intentá nuevamente en unos segundos.' });
   }
-  if (!String(client.passwordHash || '').startsWith('scrypt$')) {
-    client.passwordHash = hashPassword(password);
-    await saveDB(db);
-  }
-  if (!client.token) {
-    client.token = `tok_${crypto.randomBytes(16).toString('hex')}`;
-    await saveDB(db);
-  }
-  res.json({ success: true, client: sanitizeClient(client), token: client.token });
 });
 
 app.get('/api/agency/client/me', async (req, res) => {
@@ -1269,8 +1280,13 @@ app.post('/api/agency/demo-access', async (req, res) => {
 });
 
 app.get('/api/agency/auth/google-config', async (req, res) => {
-  const db = await readDB();
-  res.json({ success: true, clientId: GOOGLE_CLIENT_ID(db) });
+  try {
+    const db = await readDB();
+    res.json({ success: true, clientId: GOOGLE_CLIENT_ID(db) });
+  } catch (err) {
+    console.error('[AUTH] Error cargando configuración de Google:', err);
+    res.status(503).json({ success: false, error: 'La configuración de Google no está disponible temporalmente.' });
+  }
 });
 
 app.post('/api/agency/auth/google', async (req, res) => {

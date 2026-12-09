@@ -609,6 +609,16 @@
   let gsiScriptPromise = null;
   let cachedGoogleClientId = null;
 
+  async function readJsonResponse(response, label = 'servidor') {
+    const text = await response.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (_) {
+      if (text.trim().startsWith('<')) throw new Error(`${label} devolvió HTML en lugar de JSON (${response.status}).`);
+      throw new Error(`Respuesta inválida de ${label} (${response.status}).`);
+    }
+    return data;
+  }
+
   function loadGsiScript() {
     if (window.google?.accounts?.id) return Promise.resolve(true);
     if (gsiScriptPromise) return gsiScriptPromise;
@@ -633,7 +643,7 @@
   async function fetchGoogleClientId() {
     if (cachedGoogleClientId) return cachedGoogleClientId;
     try {
-      const res = await fetch('/api/agency/auth/google-config', { cache: 'no-store' }).then(r => r.json());
+      const res = await readJsonResponse(await fetch('/api/agency/auth/google-config', { cache: 'no-store' }), 'la configuración de Google');
       if (res?.clientId) {
         cachedGoogleClientId = res.clientId;
         return cachedGoogleClientId;
@@ -713,11 +723,12 @@
             return;
           }
           try {
-            const res = await fetch('/api/agency/auth/google', {
+            const response = await fetch('/api/agency/auth/google', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({ credential, mode })
-            }).then(r => r.json());
+            });
+            const res = await readJsonResponse(response, 'el login de Google');
             if (!res?.success || !res.token) {
               throw new Error(res?.error || 'No se pudo iniciar sesión con Google.');
             }
