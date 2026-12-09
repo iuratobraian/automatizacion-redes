@@ -1077,6 +1077,11 @@ app.post('/api/agency/client/drive/connect', async (req, res) => {
 app.get('/api/agency/client/drive/callback', async (req, res) => {
   const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
   const fallback = `${forwardedProto}://${req.get('host')}/client`;
+  const popupResult = (status, message = '') => {
+    const origin = new URL(fallback).origin;
+    const payload = JSON.stringify({ type: 'karen-drive-oauth', status, message }).replace(/</g, '\\u003c');
+    res.status(status === 'error' ? 400 : 200).send(`<!doctype html><html lang="es"><head><meta charset="utf-8"><title>Google Drive</title></head><body style="font-family:Arial,sans-serif;background:#0b1220;color:#f8fafc;display:grid;place-items:center;min-height:100vh;text-align:center;padding:24px"><main><h2>${status === 'connected' ? '✅ Google Drive conectado' : 'No se pudo conectar Google Drive'}</h2><p>${String(message || '').replace(/[&<>"']/g, char => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[char]))}</p><p>Podés cerrar esta ventana.</p></main><script>const result=${payload};if(window.opener){window.opener.postMessage(result,${JSON.stringify(origin)});window.close();}</script></body></html>`);
+  };
   try {
     const { clientToken } = readDriveOAuthState(req.query.state);
     const db = await readDB();
@@ -1088,10 +1093,9 @@ app.get('/api/agency/client/drive/callback', async (req, res) => {
     if (!client.driveRefreshToken) throw new Error('Google no devolvió la autorización permanente de Drive. Revocá el acceso anterior de Karen Studio en tu cuenta Google y volvé a conectarlo.');
     client.driveConnectedAt = new Date().toISOString();
     await saveDB(db);
-    res.redirect(`${fallback}?drive=connected&oauth_popup=1`);
+    popupResult('connected', 'La conexión quedó guardada para todos tus dispositivos.');
   } catch (error) {
-    const message = encodeURIComponent(error?.message || 'No se pudo conectar Google Drive.');
-    res.redirect(`${fallback}?drive=error&message=${message}&oauth_popup=1`);
+    popupResult('error', error?.message || 'No se pudo conectar Google Drive.');
   }
 });
 
