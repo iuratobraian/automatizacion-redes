@@ -1558,7 +1558,7 @@
   </dialog>
 
   <!-- MODAL CONFIGURACIÓN GLOBAL DEL SITIO -->
-  <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:560px; width:94vw;">
+  <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:860px; width:96vw;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
       <div>
         <h2 class="font-serif" style="margin:0; font-size:1.35rem;">⚙️ Configuración Global del Sitio</h2>
@@ -1586,6 +1586,23 @@
       <div>
         <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:5px;">⏱️ Diferencia entre publicaciones automáticas de Bots (minutos)</label>
         <input type="number" id="globalBotStaggerInput" min="0" max="60" value="5" />
+      </div>
+      <div style="border-top:1px solid rgba(255,255,255,.1); padding-top:14px;">
+        <h3 class="font-serif" style="margin:0 0 4px; color:var(--gold-light);">🖼️ Landing, textos y servicios</h3>
+        <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 10px;">Editá la imagen principal, los textos estratégicos y los valores que aparecen en la landing. Los cambios se guardan en el servidor y se reflejan para todos.</p>
+        <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.55fr); gap:8px; align-items:end;">
+          <label style="font-size:11.5px; color:var(--text-muted);">URL de la foto principal<input id="landingHeroImageUrl" type="url" placeholder="https://... o /agency-assets/karen-portrait.jpg" style="width:100%; margin-top:4px;" /></label>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer; text-align:center;">📤 Subir nueva foto<input id="landingHeroImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden /></label>
+        </div>
+        <div id="landingHeroImageStatus" style="font-size:11px; color:var(--text-muted); min-height:18px; margin-top:5px;"></div>
+        <div id="landingCopyFields" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px;"></div>
+        <div style="margin-top:14px;">
+          <strong style="font-size:12px; color:var(--gold-light);">💰 Catálogo de servicios</strong>
+          <div id="landingServicesFields" style="display:grid; gap:8px; margin-top:7px;"></div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+          <button type="button" id="saveLandingContentBtn" class="btn btn-primary">💾 Guardar Landing y Servicios</button>
+        </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:4px;">
         <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
@@ -2237,11 +2254,68 @@
       if (persistLocal) localStorage.setItem('karen_font_preset', preset);
     }
 
+    const LANDING_COPY_FIELDS = [
+      ['heroBadge', 'Hero · etiqueta'], ['heroTitle', 'Hero · título'], ['heroDescription', 'Hero · descripción'],
+      ['heroPrimaryCta', 'Hero · botón principal'], ['heroSecondaryCta', 'Hero · botón secundario'],
+      ['heroCaptionTitle', 'Hero · título de foto'], ['heroCaptionText', 'Hero · texto de foto'], ['heroMetric', 'Hero · métrica'],
+      ['teamEyebrow', 'Sección 02 · etiqueta'], ['teamTitle', 'Sección 02 · título'], ['teamDescription', 'Sección 02 · descripción'],
+      ['comparisonEyebrow', 'Sección 03 · etiqueta'], ['comparisonTitle', 'Sección 03 · título'], ['comparisonDescription', 'Sección 03 · descripción'],
+      ['workspaceEyebrow', 'Sección 04 · etiqueta'], ['workspaceTitle', 'Sección 04 · título'], ['workspaceDescription', 'Sección 04 · descripción'],
+      ['solutionsEyebrow', 'Sección 05 · etiqueta'], ['solutionsTitle', 'Sección 05 · título'], ['solutionsLead', 'Sección 05 · texto principal'], ['solutionsDetail', 'Sección 05 · detalle'],
+      ['webEyebrow', 'Sección 06 · etiqueta'], ['webTitle', 'Sección 06 · título'], ['webLead', 'Sección 06 · texto principal'], ['webDetail', 'Sección 06 · detalle'],
+      ['systemsEyebrow', 'Sección 07 · etiqueta'], ['systemsTitle', 'Sección 07 · título'], ['systemsLead', 'Sección 07 · texto principal'], ['systemsDetail', 'Sección 07 · detalle'],
+      ['plansEyebrow', 'Sección 08 · etiqueta'], ['plansTitle', 'Sección 08 · título'], ['plansLead', 'Sección 08 · texto principal'], ['plansDetail', 'Sección 08 · detalle'],
+      ['quoteTitle', 'Cotizador · título'], ['quoteDescription', 'Cotizador · descripción'],
+      ['testimonialsEyebrow', 'Testimonios · etiqueta'], ['testimonialsTitle', 'Testimonios · título'], ['footerDescription', 'Footer · descripción']
+    ];
+
+    function populateLandingEditor(settings = overviewData.settings || {}) {
+      const content = settings.landingContent || {};
+      if ($('landingHeroImageUrl')) $('landingHeroImageUrl').value = content.heroPortraitUrl || '/agency-assets/karen-portrait.jpg';
+      const copyBox = $('landingCopyFields');
+      if (copyBox) {
+        copyBox.innerHTML = LANDING_COPY_FIELDS.map(([key, label]) => {
+          const value = String(content[key] || '');
+          const multiline = /Description|Lead|Detail|Title/.test(key) && value.length > 90;
+          return `<label style="font-size:11px; color:var(--text-muted);">${escapeHtml(label)}${multiline
+            ? `<textarea data-landing-copy="${key}" rows="2" style="width:100%; margin-top:3px; resize:vertical;">${escapeHtml(value)}</textarea>`
+            : `<input data-landing-copy="${key}" value="${escapeHtml(value)}" style="width:100%; margin-top:3px;" />`}</label>`;
+        }).join('');
+      }
+      const servicesBox = $('landingServicesFields');
+      const services = Array.isArray(overviewData.servicesCatalog) ? overviewData.servicesCatalog : [];
+      if (servicesBox) {
+        servicesBox.innerHTML = services.map(s => `<div data-landing-service="${escapeHtml(s.id)}" style="padding:9px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:rgba(255,255,255,.025);">
+          <div style="display:grid; grid-template-columns:minmax(0,1fr) 100px; gap:6px;">
+            <input data-service-field="title" value="${escapeHtml(s.title || '')}" aria-label="Título ${escapeHtml(s.id)}" />
+            <input data-service-field="priceUSD" type="number" min="0" step="1" value="${Number(s.priceUSD) || 0}" aria-label="Precio ${escapeHtml(s.id)}" />
+          </div>
+          <textarea data-service-field="description" rows="2" style="width:100%; margin-top:6px;" aria-label="Descripción ${escapeHtml(s.id)}">${escapeHtml(s.description || '')}</textarea>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;"><input data-service-field="badge" value="${escapeHtml(s.badge || '')}" placeholder="Etiqueta" /><input data-service-field="deliveryDays" value="${escapeHtml(s.deliveryDays || '')}" placeholder="Entrega" /></div>
+        </div>`).join('') || '<span style="font-size:11px; color:var(--text-muted);">No hay servicios cargados.</span>';
+      }
+    }
+
+    function collectLandingEditorPayload() {
+      const landingContent = {};
+      document.querySelectorAll('[data-landing-copy]').forEach(el => { landingContent[el.dataset.landingCopy] = el.value; });
+      landingContent.heroPortraitUrl = $('landingHeroImageUrl')?.value.trim() || '/agency-assets/karen-portrait.jpg';
+      const serviceOverrides = {};
+      document.querySelectorAll('[data-landing-service]').forEach(row => {
+        const item = {};
+        row.querySelectorAll('[data-service-field]').forEach(el => { item[el.dataset.serviceField] = el.value; });
+        item.priceUSD = Number(item.priceUSD) || 0;
+        serviceOverrides[row.dataset.landingService] = item;
+      });
+      return { landingContent, serviceOverrides };
+    }
+
     function openGlobalConfigModal() {
       const s = overviewData.settings || {};
       const activePreset = s.fontPreset || localStorage.getItem('karen_font_preset') || 'classic';
       if ($('globalFontPresetSelect')) $('globalFontPresetSelect').value = activePreset;
       if ($('globalBotStaggerInput')) $('globalBotStaggerInput').value = s.botStaggerMinutes ?? 5;
+      populateLandingEditor(s);
       applyFontPreset(activePreset, false);
       $('globalConfigDialog')?.showModal();
     }
@@ -2267,6 +2341,51 @@
           if ($('botStaggerInput')) $('botStaggerInput').value = overviewData.settings.botStaggerMinutes ?? botStaggerMinutes;
           $('globalConfigDialog')?.close();
           showToast(`✅ Tipografía global "${fontPreset}" guardada para todo el sitio`);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+    if ($('landingHeroImageFile')) {
+      $('landingHeroImageFile').onchange = async () => {
+        const file = $('landingHeroImageFile').files?.[0];
+        if (!file) return;
+        const status = $('landingHeroImageStatus');
+        if (status) status.textContent = 'Subiendo imagen…';
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const res = await apiAdmin('/api/agency/admin/site-config/image', {
+            method: 'POST',
+            body: JSON.stringify({ dataUrl, filename: file.name })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo subir');
+          $('landingHeroImageUrl').value = res.url;
+          overviewData.settings = overviewData.settings || {};
+          overviewData.settings.landingContent = res.landingContent || overviewData.settings.landingContent;
+          if (status) status.textContent = '✅ Imagen subida. Guardá la landing para confirmar el resto de cambios.';
+          showToast('✅ Foto principal actualizada');
+        } catch (err) {
+          if (status) status.textContent = `⚠️ ${err.message}`;
+          showToast(explainFetchError(err));
+        } finally { $('landingHeroImageFile').value = ''; }
+      };
+    }
+    if ($('saveLandingContentBtn')) {
+      $('saveLandingContentBtn').onclick = async () => {
+        try {
+          const payload = collectLandingEditorPayload();
+          const res = await apiAdmin('/api/agency/admin/settings', {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo guardar la landing');
+          overviewData.settings = res.settings || { ...(overviewData.settings || {}), ...payload };
+          overviewData.servicesCatalog = res.servicesCatalog || overviewData.servicesCatalog;
+          populateLandingEditor(overviewData.settings);
+          showToast('✅ Landing, textos y valores de servicios guardados');
         } catch (err) { showToast(explainFetchError(err)); }
       };
     }

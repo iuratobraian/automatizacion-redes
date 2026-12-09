@@ -179,11 +179,15 @@ export function getEffectivePricingConfig(db = null) {
 
 export function getEffectiveServicesCatalog(db = null) {
   const priceOverrides = db?.settings?.servicePrices || {};
+  const serviceOverrides = db?.settings?.serviceOverrides || {};
   return VERCEL_ONE_TIME_SERVICES.map(s => {
     const customPrice = priceOverrides[s.id];
     return {
       ...s,
-      priceUSD: Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD
+      ...(serviceOverrides[s.id] && typeof serviceOverrides[s.id] === 'object' ? serviceOverrides[s.id] : {}),
+      priceUSD: Number.isFinite(Number(serviceOverrides[s.id]?.priceUSD)) && Number(serviceOverrides[s.id].priceUSD) >= 0
+        ? Number(serviceOverrides[s.id].priceUSD)
+        : (Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD)
     };
   });
 }
@@ -823,6 +827,54 @@ function isValidAdminToken(token) {
   try { return JSON.parse(Buffer.from(payload, 'base64url').toString()).exp > Date.now(); } catch { return false; }
 }
 
+const DEFAULT_LANDING_CONTENT = {
+  heroBadge: '01 · ESTRATEGIA Y DEDICACIÓN HUMANA',
+  heroTitle: 'Construimos el crecimiento de tu marca con un equipo real enfocado en tus objetivos',
+  heroDescription: 'Karen y su equipo cuidan tu Instagram como si fuera propio: estrategia, contenido y una atención cercana, con la tecnología justa para que todo fluya y vos te dediques a tu negocio.',
+  heroPrimaryCta: 'Ver transformación ↓',
+  heroSecondaryCta: 'Diseñar mi plan',
+  heroPortraitUrl: '/agency-assets/karen-portrait.jpg',
+  heroPortraitAlt: 'Karen · Directora Creativa',
+  heroCaptionTitle: 'Karen · Dirección Creativa',
+  heroCaptionText: 'Estrategia, estética y acompañamiento real para tu marca',
+  heroMetric: '+184% Alcance',
+  teamEyebrow: '02 · EQUIPO EN ESTUDIO & TU TIEMPO LIBRE',
+  teamTitle: 'Recuperá tus horas mientras nuestro equipo cuida tus redes en oficina',
+  teamDescription: 'Sabemos lo agotador que es dirigir un negocio y además pensar qué subir cada día. Por una inversión mensual mínima frente al valor de tu tiempo, delegás toda la producción, orden y seguimiento en un equipo creativo completo.',
+  comparisonEyebrow: '03 · ORDEN VISUAL & RESULTADOS',
+  comparisonTitle: 'La diferencia entre improvisar y tener un equipo dedicado',
+  comparisonDescription: 'Así se ve un perfil real dentro de Instagram cuando pasa de publicarse sin rumbo a tener dirección profesional.',
+  workspaceEyebrow: '04 · TU PANEL PRIVADO DE CLIENTE',
+  workspaceTitle: 'Todo tu contenido, objetivos y aprobaciones en un solo lugar',
+  workspaceDescription: 'Dejá de perseguir archivos por WhatsApp. Tu equipo trabaja con un panel claro, calendario visible y comunicación ordenada.',
+  solutionsEyebrow: '05 · ECOSISTEMA DIGITAL · TU TIENDA VENDIENDO 24/7',
+  solutionsTitle: 'Convertimos tu presencia digital en un sistema que trabaja por vos',
+  solutionsLead: 'Muchos negocios pierden ventas todos los días porque cada consulta requiere pasar precios, talles y alias a mano. Por eso diseñamos tu tienda online personalizada o administramos tu web actual para que cada persona que llega desde tus redes compre en tres toques.',
+  solutionsDetail: 'Ejemplo real: marcas de cosmética e indumentaria que acompañamos pasaron de responder mensajes manuales a recibir órdenes pagas mientras nuestro equipo mantiene al día productos, precios, banners y SEO técnico.',
+  webEyebrow: '06 · PRESENCIA WEB & PUBLICIDAD INTELIGENTE',
+  webTitle: 'Tu marca primera cuando alguien busca tu servicio en Google',
+  webLead: 'Cuando un potencial cliente te busca en Google o hace clic en un anuncio de Instagram, tenés cinco segundos para transmitir autoridad.',
+  webDetail: 'Creamos páginas web y landing pages a medida conectadas con campañas segmentadas en Meta Ads y Google Ads para que cada dólar invertido llegue a personas con intención real de compra.',
+  systemsEyebrow: '07 · INGENIERÍA & SISTEMAS AUTOMATIZADOS A MEDIDA',
+  systemsTitle: 'La tecnología se adapta a tu negocio, no al revés',
+  systemsLead: 'Diseñamos bots, integraciones y paneles que eliminan tareas repetitivas y hacen visible cada oportunidad de venta.',
+  systemsDetail: 'Desde atención automática hasta sincronización de stock y reportes, construimos el sistema que tu operación necesita.',
+  plansEyebrow: '08 · TU SISTEMA EN PILOTO AUTOMÁTICO · DESDE NUESTROS SERVIDORES',
+  plansTitle: 'Publicá, respondé y medí con automatización 24/7',
+  plansLead: 'Elegí el nivel de automatización que necesita tu marca y escalá sin sumar tareas manuales a tu día.',
+  plansDetail: 'Nuestros planes combinan bots, IA y un equipo que supervisa cada movimiento para que la tecnología trabaje con criterio.',
+  quoteTitle: 'Diseñemos juntos el plan para tu marca',
+  quoteDescription: 'Deslizá las barras según la intensidad que buscás y armemos una propuesta pensada exactamente para tu etapa actual.',
+  testimonialsEyebrow: '09 · VOCES QUE CRECEN CON NOSOTROS',
+  testimonialsTitle: 'No prometemos magia: construimos procesos que se sostienen',
+  footerDescription: 'Dirección creativa, contenido y sistemas digitales para marcas que quieren crecer con orden.'
+};
+
+function getEffectiveLandingContent(db = null) {
+  const overrides = db?.settings?.landingContent || {};
+  return { ...DEFAULT_LANDING_CONTENT, ...overrides };
+}
+
 // ── ROUTES ────────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   const persistentStorageConfigured = hasPersistentStorage();
@@ -844,6 +896,15 @@ app.get('/api/agency/pricing-config', async (req, res) => {
   res.json({
     success: true,
     config: getEffectivePricingConfig(db),
+    services: getEffectiveServicesCatalog(db)
+  });
+});
+
+app.get('/api/agency/site-config', async (req, res) => {
+  const db = await readDB();
+  res.json({
+    success: true,
+    landingContent: getEffectiveLandingContent(db),
     services: getEffectiveServicesCatalog(db)
   });
 });
@@ -2637,6 +2698,29 @@ app.put('/api/agency/admin/settings', async (req, res) => {
     }
   }
 
+  const nextLandingContent = { ...(cur.landingContent || {}) };
+  if (req.body?.landingContent && typeof req.body.landingContent === 'object') {
+    for (const [key, value] of Object.entries(req.body.landingContent)) {
+      if (!Object.prototype.hasOwnProperty.call(DEFAULT_LANDING_CONTENT, key)) continue;
+      if (typeof value !== 'string') continue;
+      nextLandingContent[key] = value.slice(0, 3000).trim();
+    }
+  }
+
+  const nextServiceOverrides = { ...(cur.serviceOverrides || {}) };
+  if (req.body?.serviceOverrides && typeof req.body.serviceOverrides === 'object') {
+    for (const service of VERCEL_ONE_TIME_SERVICES) {
+      const raw = req.body.serviceOverrides[service.id];
+      if (!raw || typeof raw !== 'object') continue;
+      const clean = {};
+      for (const key of ['title', 'description', 'badge', 'deliveryDays']) {
+        if (typeof raw[key] === 'string') clean[key] = raw[key].slice(0, 600).trim();
+      }
+      if (Number.isFinite(Number(raw.priceUSD)) && Number(raw.priceUSD) >= 0) clean.priceUSD = Number(raw.priceUSD);
+      nextServiceOverrides[service.id] = clean;
+    }
+  }
+
   db.settings = {
     ...cur,
     botStaggerMinutes: Number.isFinite(stagger) ? Math.max(0, Math.min(60, Math.round(stagger))) : (cur.botStaggerMinutes ?? 5),
@@ -2644,7 +2728,9 @@ app.put('/api/agency/admin/settings', async (req, res) => {
       ? req.body.fontPreset
       : (cur.fontPreset || 'classic'),
     pricingConfig: nextPricingConfig,
-    servicePrices: nextServicePrices
+    servicePrices: nextServicePrices,
+    landingContent: nextLandingContent,
+    serviceOverrides: nextServiceOverrides
   };
   await saveDB(db);
   res.json({
@@ -2653,6 +2739,26 @@ app.put('/api/agency/admin/settings', async (req, res) => {
     pricingConfig: getEffectivePricingConfig(db),
     servicesCatalog: getEffectiveServicesCatalog(db)
   });
+});
+
+app.post('/api/agency/admin/site-config/image', async (req, res) => {
+  const dataUrl = String(req.body?.dataUrl || '');
+  const filename = String(req.body?.filename || 'karen-portrait.jpg').slice(0, 120);
+  if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(dataUrl)) {
+    return res.status(400).json({ success: false, error: 'La imagen debe ser PNG, JPG o WebP.' });
+  }
+  const uploaded = await uploadBase64ToCloudinary(dataUrl, filename, 'image');
+  if (!uploaded?.url) {
+    return res.status(502).json({ success: false, error: uploaded?.error || 'No se pudo subir la imagen al almacenamiento.' });
+  }
+  const db = await readDB();
+  db.settings = db.settings || {};
+  db.settings.landingContent = {
+    ...(db.settings.landingContent || {}),
+    heroPortraitUrl: uploaded.url
+  };
+  await saveDB(db);
+  res.json({ success: true, url: uploaded.url, landingContent: getEffectiveLandingContent(db) });
 });
 
 app.post('/api/agency/admin/payments/authorize', async (req, res) => {
