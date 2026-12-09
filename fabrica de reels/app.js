@@ -246,6 +246,10 @@
         dest
       };
     }
+    // Los videos de la línea de tiempo también pueden traer voz o ambiente.
+    // Se conectan al mismo bus que el fondo para que su pista llegue al preview
+    // y al MediaStream de exportación.
+    for (const vEntry of state.videos) connectClipVideoAudio(vEntry);
     if (audioGraph.ac.state === 'suspended') {
       audioGraph.ac.resume().catch(() => {});
     }
@@ -256,8 +260,11 @@
     if (!audioGraph) return;
     audioGraph.exportGain.gain.value = state.audio ? state.audioVolume : 0;
     audioGraph.monitorGain.gain.value = (monitoring && state.audio) ? state.audioVolume : 0;
-    audioGraph.videoExportGain.gain.value = state.rows[state.current]?.clips?.length ? 0 : 1;
-    audioGraph.videoMonitorGain.gain.value = (monitoring && !state.rows[state.current]?.clips?.length) ? 1 : 0;
+    // Este bus sirve tanto al video base como a los videos de la línea de tiempo.
+    // El clip activo es el único que se reproduce, por lo que no hay que apagar
+    // el bus cuando el reel usa varios clips.
+    audioGraph.videoExportGain.gain.value = 1;
+    audioGraph.videoMonitorGain.gain.value = monitoring ? 1 : 0;
     audioGraph.sfxExportGain.gain.value = 1;
     audioGraph.sfxMonitorGain.gain.value = monitoring ? 1 : 0;
   }
@@ -1033,14 +1040,30 @@
     if (!vEntry) return null;
     if (!vEntry.el) {
       const el = document.createElement('video');
-      el.muted = true;
+      // No silenciar el elemento: su pista se enruta por Web Audio.
+      // `muted=true` aquí eliminaba también el audio del MediaElementSource.
+      el.muted = false;
       el.playsInline = true;
       el.preload = 'auto';
       el.crossOrigin = 'anonymous';
       el.src = vEntry.url;
       vEntry.el = el;
     }
+    connectClipVideoAudio(vEntry);
     return vEntry.el;
+  }
+
+  function connectClipVideoAudio(vEntry) {
+    if (!audioGraph || !vEntry?.el || vEntry.audioSource) return;
+    try {
+      vEntry.audioSource = audioGraph.ac.createMediaElementSource(vEntry.el);
+      vEntry.audioSource.connect(audioGraph.videoExportGain);
+      vEntry.audioSource.connect(audioGraph.videoMonitorGain);
+      vEntry.el.muted = false;
+    } catch (_) {
+      // Un elemento solo puede tener un MediaElementSource; si ya fue conectado
+      // por el navegador conservamos la reproducción visual sin romper el reel.
+    }
   }
 
   function pauseAllClipVideos(exceptEl = null) {
@@ -2601,9 +2624,10 @@
       || ((opts.textSfx || 'none') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0);
     const hasMusic = Boolean(state.audio && audio.src);
     const hasSourceVideoAudio = Boolean(video.src && !state.rows[i]?.clips?.length);
+    const hasClipVideoAudio = Boolean(state.rows[i]?.clips?.some(clip => clip.type === 'video'));
     let hasAudioTrack = false;
 
-    if (hasMusic || needsSfx || hasSourceVideoAudio) {
+    if (hasMusic || needsSfx || hasSourceVideoAudio || hasClipVideoAudio) {
       const ag = ensureAudioGraph(true);
       if (ag) {
         setAudioMonitor(false);
