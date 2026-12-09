@@ -1044,8 +1044,8 @@
   <dialog id="clientDriveConnectDialog" style="width:min(450px,calc(100vw - 32px)); border:1px solid rgba(245,185,66,.38); border-radius:20px; padding:26px; color:#f8fafc; background:linear-gradient(145deg,#111827,#0b1220); box-shadow:0 24px 80px rgba(0,0,0,.7);">
     <div style="font-size:30px; margin-bottom:8px;">☁️</div>
     <h2 style="margin:0 0 8px; font-size:21px;">Conectá tu Google Drive</h2>
-    <p style="margin:8px 0; color:#cbd5e1; line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde tu PC, incluso si pesan hasta 500 MB.</p>
-    <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:#bbf7d0; background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido y podés quitar el acceso desde Google cuando quieras.</p>
+    <p style="margin:8px 0; color:#cbd5e1; line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde cualquier PC, incluso si pesan hasta 500 MB.</p>
+    <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:#bbf7d0; background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido. Después de conectarlo una vez, no tendrás que repetirlo en otros dispositivos.</p>
     <div id="clientDriveConnectError" class="hidden" role="alert" style="margin-top:10px; padding:9px 11px; border-radius:10px; color:#fecdd3; background:rgba(225,29,72,.12); border:1px solid rgba(251,113,133,.3); font-size:12px; line-height:1.4;"></div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px;">
       <button id="clientDriveConnectBtn" type="button" class="btn btn-primary btn-sm">☁️ Conectar Google Drive</button>
@@ -1118,6 +1118,12 @@
         status.innerHTML = '✅ Google Drive conectado · <button type="button" id="clientDriveReconnectBtn">administrar</button>';
         $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
       }
+    }
+
+    function startServerDriveConnection() {
+      const token = getToken();
+      if (!token) throw new Error('Iniciá sesión antes de conectar Google Drive.');
+      window.location.href = '/api/agency/client/drive/connect';
     }
 
     function clientDriveAccessToken() {
@@ -1202,19 +1208,20 @@
     async function uploadClientFileToDrive(file) {
       if (!clientData?.driveFolderId) return null;
       if (file.size > 500 * 1024 * 1024) throw new Error(`${file.name} supera el límite de 500 MB.`);
-      const token = await clientDriveAccessToken();
-      const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+      const sessionResponse = await fetch('/api/agency/client/drive-upload-session', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'application/json; charset=UTF-8',
-          'X-Upload-Content-Type': file.type || 'application/octet-stream',
-          'X-Upload-Content-Length': String(file.size)
-        },
-        body: JSON.stringify({ name: file.name, parents: [clientData.driveFolderId] })
+        headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: file.name, mimeType: file.type || 'video/mp4', size: file.size })
       });
-      if (!init.ok) throw new Error(`Drive no pudo iniciar la subida de ${file.name}.`);
-      const sessionUrl = init.headers.get('Location');
+      const sessionText = await sessionResponse.text();
+      let sessionData = null;
+      try { sessionData = JSON.parse(sessionText); } catch (_) {}
+      if (!sessionResponse.ok || !sessionData?.success) {
+        const error = new Error(sessionData?.error || `Drive no pudo iniciar la subida de ${file.name}.`);
+        error.code = sessionData?.code || '';
+        throw error;
+      }
+      const sessionUrl = sessionData.sessionUrl;
       if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
       return await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
@@ -1239,7 +1246,7 @@
     function maybeRequestClientDrive() {
       const dialog = $('clientDriveConnectDialog');
       if (!dialog || dialog.open) return;
-      if (clientData?.driveFolderId) {
+      if (clientData?.driveConnected) {
         markClientDriveConnected();
         return;
       }
@@ -1250,16 +1257,9 @@
         if (cached?.id) {
           clientData.driveFolderId = cached.id;
           clientData.driveFolderName = cached.name || 'Fábrica de Reels';
-          fetch('/api/agency/client/drive-folder', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-            body: JSON.stringify({ folderId: cached.id, folderName: cached.name || 'Fábrica de Reels' })
-          }).catch(() => {});
-          markClientDriveConnected();
-          return;
         }
       } catch (_) {}
-      setTimeout(() => { if (!dialog.open && !clientData?.driveFolderId) dialog.showModal(); }, 850);
+      setTimeout(() => { if (!dialog.open && !clientData?.driveConnected) dialog.showModal(); }, 850);
     }
 
     function mountClientGoogleAuth() {
@@ -1318,6 +1318,9 @@
       $('authSection').classList.add('hidden');
       $('dashSection').classList.remove('hidden');
       $('logoutBtn').classList.remove('hidden');
+      const driveParams = new URLSearchParams(location.search || '');
+      if (driveParams.get('drive') === 'connected') showToast('✅ Google Drive conectado de forma segura para todos tus dispositivos.');
+      if (driveParams.get('drive') === 'error') showToast(`No se pudo conectar Drive: ${driveParams.get('message') || 'revisá la configuración.'}`);
       maybeRequestClientDrive();
       const gw = await fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
       if (gw?.success) gatewayConfig = gw.gateway;
@@ -1599,7 +1602,7 @@
       if ($('bizName')) $('bizName').textContent = c.businessName || '';
       if ($('igHandleDisplay')) $('igHandleDisplay').textContent = `@${c.igHandle || ''}`;
       if ($('welcomeLine')) $('welcomeLine').textContent = `Hola ${c.name || c.contactName || ''} · Equipo dedicado a tu crecimiento`;
-      if (c.driveFolderId) markClientDriveConnected();
+      if (c.driveConnected) markClientDriveConnected();
       safeRun(() => renderClientSocialLinks(c));
       safeRun(() => renderBillingAlert(c));
       safeRun(() => renderClientPendingPaymentBanner(c));
@@ -3799,14 +3802,10 @@
         const btn = $('clientDriveConnectBtn');
         const errorBox = $('clientDriveConnectError');
         btn.disabled = true;
-        btn.textContent = 'Conectando...';
+        btn.textContent = 'Abriendo Google...';
         errorBox?.classList.add('hidden');
         try {
-          const connected = await connectClientDrive();
-          $('clientDriveConnectDialog')?.close();
-          showToast(connected?.persistenceWarning
-            ? '✅ Drive conectado. La carpeta quedó guardada en este dispositivo; volveremos a sincronizarla con tu cuenta.'
-            : '✅ Google Drive conectado. Tu carpeta ya está preparada.');
+          startServerDriveConnection();
         } catch (err) {
           const message = err.message || 'No se pudo conectar Google Drive.';
           if (errorBox) {

@@ -193,19 +193,35 @@
   function uploadToDriveResumable(file, folderId, onProgress) {
     return new Promise(async (resolve, reject) => {
       try {
-        const token = await requestDriveToken();
-        const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json; charset=UTF-8',
-            'X-Upload-Content-Type': file.type || 'video/mp4',
-            'X-Upload-Content-Length': String(file.size)
-          },
-          body: JSON.stringify({ name: file.name, parents: [folderId] })
-        });
-        if (!init.ok) throw new Error(`Drive no pudo iniciar la subida (${init.status}).`);
-        const sessionUrl = init.headers.get('Location');
+        let sessionUrl = '';
+        const clientToken = localStorage.getItem('karen_client_token') || '';
+        if (clientToken) {
+          const serverResponse = await fetch('/api/agency/client/drive-upload-session', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${clientToken}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify({ name: file.name, mimeType: file.type || 'video/mp4', size: file.size, folderId })
+          });
+          const serverText = await serverResponse.text();
+          let serverData = null;
+          try { serverData = JSON.parse(serverText); } catch (_) {}
+          if (serverResponse.ok && serverData?.success) sessionUrl = serverData.sessionUrl || '';
+          else if (serverResponse.status !== 409) throw new Error(serverData?.error || `Drive no pudo iniciar la subida de ${file.name}.`);
+        }
+        if (!sessionUrl) {
+          const token = await requestDriveToken();
+          const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${token}`,
+              'Content-Type': 'application/json; charset=UTF-8',
+              'X-Upload-Content-Type': file.type || 'video/mp4',
+              'X-Upload-Content-Length': String(file.size)
+            },
+            body: JSON.stringify({ name: file.name, parents: [folderId] })
+          });
+          if (!init.ok) throw new Error(`Drive no pudo iniciar la subida (${init.status}).`);
+          sessionUrl = init.headers.get('Location') || '';
+        }
         if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
 
         const xhr = new XMLHttpRequest();

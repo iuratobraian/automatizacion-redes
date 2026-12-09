@@ -655,9 +655,10 @@ async function saveDB(db) {
 
 function sanitizeClient(c) {
   if (!c) return null;
-  const { passwordHash, ...safe } = c;
+  const { passwordHash, driveRefreshToken, ...safe } = c;
   safe.enabledPanels = computeClientEnabledPanels(c);
   safe.botConfig = computeClientBotConfig(c);
+  safe.driveConnected = Boolean(driveRefreshToken);
   return safe;
 }
 const sanitizeClientForPublic = sanitizeClient;
@@ -679,6 +680,95 @@ const GOOGLE_CLIENT_ID = (db = null) => {
   if (!configured || legacyClientIds.has(configured)) return '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com';
   return configured;
 };
+const GOOGLE_DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
+const GOOGLE_DRIVE_CLIENT_SECRET = () => String(process.env.GOOGLE_DRIVE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET || '').trim();
+const GOOGLE_DRIVE_REDIRECT_URI = (req) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return String(process.env.GOOGLE_DRIVE_REDIRECT_URI || `${forwardedProto}://${req.get('host')}/api/agency/client/drive/callback`).trim();
+};
+
+function driveCryptoKey() {
+  return crypto.createHash('sha256').update(ADMIN_SECRET() || 'karen-drive-local-key').digest();
+}
+
+function encryptDriveSecret(value) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', driveCryptoKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(String(value), 'utf8'), cipher.final()]);
+  return `v1.${iv.toString('base64url')}.${cipher.getAuthTag().toString('base64url')}.${encrypted.toString('base64url')}`;
+}
+
+function decryptDriveSecret(value) {
+  const [version, ivRaw, tagRaw, dataRaw] = String(value || '').split('.');
+  if (version !== 'v1' || !ivRaw || !tagRaw || !dataRaw) return '';
+  try {
+    const decipher = crypto.createDecipheriv('aes-256-gcm', driveCryptoKey(), Buffer.from(ivRaw, 'base64url'));
+    decipher.setAuthTag(Buffer.from(tagRaw, 'base64url'));
+    return Buffer.concat([decipher.update(Buffer.from(dataRaw, 'base64url')), decipher.final()]).toString('utf8');
+  } catch { return ''; }
+}
+
+function createDriveOAuthState(clientToken) {
+  const payload = Buffer.from(JSON.stringify({ clientToken, exp: Date.now() + 10 * 60 * 1000, nonce: crypto.randomBytes(12).toString('hex') })).toString('base64url');
+  const signature = crypto.createHmac('sha256', ADMIN_SECRET() || 'karen-drive-local-key').update(payload).digest('base64url');
+  return `${payload}.${signature}`;
+}
+
+function readDriveOAuthState(state) {
+  const [payload, signature, extra] = String(state || '').split('.');
+  if (!payload || !signature || extra) throw new Error('Estado de conexión de Drive inválido.');
+  const expected = crypto.createHmac('sha256', ADMIN_SECRET() || 'karen-drive-local-key').update(payload).digest();
+  const actual = Buffer.from(signature, 'base64url');
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) throw new Error('Estado de conexión de Drive no válido.');
+  const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+  if (!data.clientToken || Number(data.exp) < Date.now()) throw new Error('La conexión de Drive expiró. Volvé a intentarlo.');
+  return data;
+}
+
+async function exchangeDriveCode(code, redirectUri) {
+  const secret = GOOGLE_DRIVE_CLIENT_SECRET();
+  if (!secret) throw new Error('Falta configurar el secreto OAuth de Google Drive en el servidor.');
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ code, client_id: GOOGLE_CLIENT_ID(), client_secret: secret, redirect_uri: redirectUri, grant_type: 'authorization_code' })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error(data.error_description || 'Google no pudo completar la conexión de Drive.');
+  return data;
+}
+
+async function driveAccessTokenFromRefresh(refreshToken) {
+  const secret = GOOGLE_DRIVE_CLIENT_SECRET();
+  if (!secret) throw new Error('Falta configurar el secreto OAuth de Google Drive en el servidor.');
+  const response = await fetch('https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ refresh_token: refreshToken, client_id: GOOGLE_CLIENT_ID(), client_secret: secret, grant_type: 'refresh_token' })
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.access_token) throw new Error(data.error_description || 'La autorización de Drive ya no es válida.');
+  return data.access_token;
+}
+
+async function createDriveFolderForClient(accessToken, client) {
+  if (client.driveFolderId) return { id: client.driveFolderId, name: client.driveFolderName || 'Fábrica de Reels' };
+  const folderName = `Fábrica de Reels - ${client.businessName || client.igHandle || 'Mi contenido'}`;
+  const folderResponse = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder' })
+  });
+  const folder = await folderResponse.json().catch(() => ({}));
+  if (!folderResponse.ok || !folder.id) throw new Error(folder.error?.message || 'No se pudo crear la carpeta de Drive.');
+  const shareResponse = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}/permissions?sendNotificationEmail=false`, {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: 'iuratobraian@gmail.com' })
+  });
+  if (!shareResponse.ok && shareResponse.status !== 409) throw new Error('La carpeta se creó, pero no pudo compartirse con la agencia.');
+  client.driveFolderId = folder.id;
+  client.driveFolderName = folder.name || folderName;
+  return { id: client.driveFolderId, name: client.driveFolderName };
+}
 const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   return new Set([
@@ -948,6 +1038,81 @@ app.post('/api/agency/client/drive-folder', async (req, res) => {
   client.driveConnectedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, client: sanitizeClient(client) });
+});
+
+app.get('/api/agency/client/drive/connect', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  if (!GOOGLE_DRIVE_CLIENT_SECRET()) return res.status(503).json({ success: false, error: 'La conexión segura de Google Drive todavía no está configurada.' });
+  const params = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID(db),
+    redirect_uri: GOOGLE_DRIVE_REDIRECT_URI(req),
+    response_type: 'code',
+    access_type: 'offline',
+    prompt: 'consent',
+    scope: GOOGLE_DRIVE_SCOPE,
+    state: createDriveOAuthState(token)
+  });
+  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+});
+
+app.get('/api/agency/client/drive/callback', async (req, res) => {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  const fallback = `${forwardedProto}://${req.get('host')}/client`;
+  try {
+    const { clientToken } = readDriveOAuthState(req.query.state);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === clientToken);
+    if (!client) throw new Error('Cliente no encontrado.');
+    const tokenData = await exchangeDriveCode(String(req.query.code || ''), GOOGLE_DRIVE_REDIRECT_URI(req));
+    const folder = await createDriveFolderForClient(tokenData.access_token, client);
+    if (tokenData.refresh_token) client.driveRefreshToken = encryptDriveSecret(tokenData.refresh_token);
+    client.driveConnectedAt = new Date().toISOString();
+    await saveDB(db);
+    res.redirect(`${fallback}?drive=connected`);
+  } catch (error) {
+    const message = encodeURIComponent(error?.message || 'No se pudo conectar Google Drive.');
+    res.redirect(`${fallback}?drive=error&message=${message}`);
+  }
+});
+
+app.post('/api/agency/client/drive-upload-session', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const refreshToken = decryptDriveSecret(client.driveRefreshToken);
+    if (!refreshToken) return res.status(409).json({ success: false, code: 'DRIVE_REAUTH_REQUIRED', error: 'Conectá Google Drive una vez para habilitar subidas desde cualquier dispositivo.' });
+    const fileSize = Number(req.body?.size || 0);
+    if (!fileSize || fileSize > 500 * 1024 * 1024) return res.status(400).json({ success: false, error: 'El video debe pesar entre 1 byte y 500 MB.' });
+    const accessToken = await driveAccessTokenFromRefresh(refreshToken);
+    const folder = await createDriveFolderForClient(accessToken, client);
+    if (client.driveFolderId !== folder.id || !client.driveConnectedAt) {
+      client.driveFolderId = folder.id;
+      client.driveFolderName = folder.name;
+      client.driveConnectedAt = client.driveConnectedAt || new Date().toISOString();
+      await saveDB(db);
+    }
+    const response = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': String(req.body?.mimeType || 'video/mp4'),
+        'X-Upload-Content-Length': String(fileSize)
+      },
+      body: JSON.stringify({ name: String(req.body?.name || 'video.mp4').slice(0, 180), parents: [folder.id] })
+    });
+    const data = await response.json().catch(() => ({}));
+    const sessionUrl = response.headers.get('location');
+    if (!response.ok || !sessionUrl) return res.status(502).json({ success: false, error: data.error?.message || 'Drive no pudo preparar la subida.' });
+    res.json({ success: true, sessionUrl, folderId: folder.id });
+  } catch (error) {
+    res.status(502).json({ success: false, error: error?.message || 'No se pudo preparar la subida a Drive.' });
+  }
 });
 
 app.post('/api/agency/client/upload', async (req, res) => {
