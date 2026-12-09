@@ -101,6 +101,9 @@
     images: [],
     audio: null,
     audioVolume: 0.6,
+    audioOffset: 0,
+    audioOut: 0,
+    audioFade: false,
     playing: false,
     exporting: false,
     stop: false,
@@ -212,17 +215,32 @@
       sfxMonitorGain.connect(ac.destination);
 
       let mediaSource = null;
+      let videoSource = null;
       try {
         mediaSource = ac.createMediaElementSource(audio);
         mediaSource.connect(musicExportGain);
         mediaSource.connect(musicMonitorGain);
       } catch (_) {}
+      const videoExportGain = ac.createGain();
+      const videoMonitorGain = ac.createGain();
+      videoExportGain.connect(dest);
+      videoMonitorGain.connect(ac.destination);
+      try {
+        videoSource = ac.createMediaElementSource(video);
+        videoSource.connect(videoExportGain);
+        videoSource.connect(videoMonitorGain);
+        // Audio de origen gestionado por Web Audio para monitorizarlo y exportarlo.
+        video.muted = false;
+      } catch (_) {}
 
       audioGraph = {
         ac,
         mediaSource,
+        videoSource,
         exportGain: musicExportGain,
         monitorGain: musicMonitorGain,
+        videoExportGain,
+        videoMonitorGain,
         sfxExportGain,
         sfxMonitorGain,
         dest
@@ -238,6 +256,8 @@
     if (!audioGraph) return;
     audioGraph.exportGain.gain.value = state.audio ? state.audioVolume : 0;
     audioGraph.monitorGain.gain.value = (monitoring && state.audio) ? state.audioVolume : 0;
+    audioGraph.videoExportGain.gain.value = state.rows[state.current]?.clips?.length ? 0 : 1;
+    audioGraph.videoMonitorGain.gain.value = (monitoring && !state.rows[state.current]?.clips?.length) ? 1 : 0;
     audioGraph.sfxExportGain.gain.value = 1;
     audioGraph.sfxMonitorGain.gain.value = monitoring ? 1 : 0;
   }
@@ -1939,9 +1959,9 @@
         icon: '🎵',
         label: 'Música',
         text: state.audio.name || 'Pista de audio',
-        meta: `Vol. ${Math.round(state.audioVolume * 100)}% · Todo el reel`,
-        start: 0,
-        dur: totalDur,
+        meta: `Vol. ${Math.round(state.audioVolume * 100)}% · ${state.audioOffset.toFixed(1)}s → ${state.audioOut ? state.audioOut.toFixed(1) : totalDur.toFixed(1)}s`,
+        start: state.audioOffset,
+        dur: Math.max(0.2, (state.audioOut || totalDur) - state.audioOffset),
         cls: 'layer-audio'
       });
     }
@@ -2236,6 +2256,26 @@
       snapY: state.snapY,
       outHitBoxes: hitBoxes
     });
+    const sticker = row?.cfg?.sticker;
+    if (sticker?.emoji && t >= sticker.start && t < sticker.start + sticker.duration) {
+      const progress = clamp((t - sticker.start) / 0.18, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = progress;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${Math.round(canvas.height * 0.095)}px system-ui, sans-serif`;
+      ctx.shadowColor = 'rgba(0,0,0,.5)';
+      ctx.shadowBlur = canvas.height * 0.012;
+      ctx.fillText(sticker.emoji, canvas.width * 0.5, canvas.height * 0.28);
+      ctx.restore();
+    }
+    if (audioGraph && state.audio) {
+      const endAt = state.audioOut > state.audioOffset ? state.audioOut : Infinity;
+      let gain = (t >= state.audioOffset && t < endAt) ? state.audioVolume : 0;
+      if (state.audioFade && Number.isFinite(endAt) && t > endAt - 0.8) gain *= clamp((endAt - t) / 0.8, 0, 1);
+      audioGraph.exportGain.gain.value = gain;
+      audioGraph.monitorGain.gain.value = state.playing ? gain : 0;
+    }
 
     if (!renderOpts.exporting) {
       state.lastHitBoxes = hitBoxes;
@@ -2274,7 +2314,7 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
 
-    if (hasMultiClips(state.current)) {
+    if (video.src || hasMultiClips(state.current)) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
     }
@@ -2286,7 +2326,7 @@
     if (state.audio && audio.src) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
-      try { audio.currentTime = startOffset % (audio.duration || 30); } catch (_) {}
+      try { audio.currentTime = (state.audioOffset + startOffset) % (audio.duration || 30); } catch (_) {}
       audio.play().catch(() => {});
     }
 
@@ -2560,14 +2600,19 @@
     const needsSfx = (hasMultiClips(i) && (opts.clipSfx || 'auto') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0)
       || ((opts.textSfx || 'none') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0);
     const hasMusic = Boolean(state.audio && audio.src);
+    const hasSourceVideoAudio = Boolean(video.src && !state.rows[i]?.clips?.length);
     let hasAudioTrack = false;
 
-    if (hasMusic || needsSfx) {
+    if (hasMusic || needsSfx || hasSourceVideoAudio) {
       const ag = ensureAudioGraph(true);
       if (ag) {
         setAudioMonitor(false);
+        if (hasSourceVideoAudio) {
+          try { video.currentTime = 0; } catch (_) {}
+          video.play().catch(() => {});
+        }
         if (hasMusic) {
-          try { audio.currentTime = 0; } catch (_) {}
+          try { audio.currentTime = state.audioOffset || 0; } catch (_) {}
           audio.play().catch(() => {});
         }
         ag.dest.stream.getAudioTracks().forEach(tr => tracks.push(tr));
@@ -2640,6 +2685,7 @@
     video.pause();
     pauseAllClipVideos();
     if (hasMusic) audio.pause();
+    video.pause();
     canvasStream.getTracks().forEach(t => t.stop());
 
     return new Blob(chunks, { type: mime });
@@ -3912,6 +3958,21 @@
       state.audioVolume = Number($('audioVolume').value);
       updateLabels();
       if (audioGraph) setAudioMonitor(state.playing);
+    };
+    $('audioOffset').onchange = () => { state.audioOffset = Math.max(0, Number($('audioOffset').value) || 0); renderLayersTimeline(); changed(); };
+    $('audioOut').onchange = () => { state.audioOut = Math.max(0, Number($('audioOut').value) || 0); renderLayersTimeline(); changed(); };
+    $('audioFade').onchange = () => { state.audioFade = $('audioFade').checked; changed(); };
+    $('addStickerBtn').onclick = () => {
+      const row = state.rows[state.current];
+      if (!row) { toast('Crea o selecciona un reel primero'); return; }
+      row.cfg ||= {};
+      row.cfg.sticker = { emoji: $('stickerEmoji').value.trim() || '✨', start: Math.max(0, Number($('stickerStart').value) || 0), duration: Math.max(0.2, Number($('stickerDuration').value) || 2) };
+      renderClipTimeline(); drawCurrent(state.scrubT); changed(); toast('Sticker aplicado con duración editable');
+    };
+    $('clearStickerBtn').onclick = () => {
+      const row = state.rows[state.current];
+      if (row?.cfg) delete row.cfg.sticker;
+      drawCurrent(state.scrubT); changed(); toast('Sticker quitado del reel');
     };
 
     // Navigation & Watermark

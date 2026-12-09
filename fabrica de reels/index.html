@@ -767,6 +767,21 @@
                 <input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.6">
               </div>
             </div>
+            <div class="audio-edit-strip" aria-label="Edición de pista de música">
+              <strong>🎚 Pista musical</strong>
+              <label>Entrada (s) <input id="audioOffset" type="number" min="0" step="0.1" value="0"></label>
+              <label>Salida (s) <input id="audioOut" type="number" min="0" step="0.1" placeholder="Final del reel"></label>
+              <label class="audio-fade-control"><input id="audioFade" type="checkbox"> Fundido de salida</label>
+              <span class="hint">Ajusta el tramo y la entrada/salida de la música en la pista.</span>
+            </div>
+            <div class="audio-edit-strip emoji-edit-strip" aria-label="Sticker emoji temporizado">
+              <strong>😀 Sticker en pantalla</strong>
+              <label>Emoji <input id="stickerEmoji" type="text" maxlength="8" value="✨" aria-label="Emoji para el video"></label>
+              <label>Inicio (s) <input id="stickerStart" type="number" min="0" step="0.1" value="0"></label>
+              <label>Duración (s) <input id="stickerDuration" type="number" min="0.2" step="0.1" value="2"></label>
+              <button id="addStickerBtn" type="button" class="secondary-btn">＋ Aplicar al reel</button>
+              <button id="clearStickerBtn" type="button" class="secondary-btn">Quitar</button>
+            </div>
             <div id="videoLibraryList" class="media-list" hidden></div>
           </div>
         </details>
@@ -912,7 +927,7 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <video id="bgVideo" muted playsinline loop preload="auto" style="display:none"></video>
+  <video id="bgVideo" playsinline loop preload="auto" style="display:none"></video>
   <video id="bgVideoPrev" muted playsinline preload="auto" style="display:none"></video>
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
 
