@@ -329,6 +329,28 @@
     }
   }
 
+  async function connectDriveOnly() {
+    try {
+      driveStatus('Conectando Google Drive y preparando tu carpeta...');
+      await requestDriveToken();
+      await ensureDriveFolder();
+      driveStatus('Google Drive conectado. Tus videos se guardarán en la carpeta de la fábrica.');
+      toast('✅ Google Drive conectado');
+    } catch (error) {
+      driveStatus(error.message || 'No se pudo conectar con Google Drive.');
+      toast(error.message || 'No se pudo conectar con Google Drive.');
+      throw error;
+    }
+  }
+
+  function openDriveConnectionPrompt() {
+    const dialog = $('driveConnectDialog');
+    if (!dialog || dialog.open || driveToken) return;
+    window.setTimeout(() => {
+      if (!dialog.open && !driveToken) dialog.showModal();
+    }, 650);
+  }
+
 
   const state = {
     rows: [],
@@ -3954,6 +3976,18 @@
     }
 
     if ($('driveConnectBtn')) $('driveConnectBtn').onclick = connectAndImportFromDrive;
+    if ($('driveStartConnectBtn')) {
+      $('driveStartConnectBtn').onclick = async () => {
+        const dialog = $('driveConnectDialog');
+        try {
+          dialog?.close();
+          await connectDriveOnly();
+        } catch (_) {}
+      };
+    }
+    if ($('driveSkipConnectBtn')) {
+      $('driveSkipConnectBtn').onclick = () => $('driveConnectDialog')?.close();
+    }
     if ($('driveUploadBtn') && $('driveUploadFiles')) {
       $('driveUploadBtn').onclick = async () => $('driveUploadFiles').click();
       $('driveUploadFiles').onchange = async e => {
@@ -5092,6 +5126,7 @@
     }
   } catch (_) {}
 
+  openDriveConnectionPrompt();
   updateVideoLibraryUI();
   refreshAll();
   if (state.rows.length) {

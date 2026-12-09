@@ -920,6 +920,20 @@ app.put('/api/agency/client/account', async (req, res) => {
   res.json({ success: true, client: sanitizeClient(client) });
 });
 
+app.post('/api/agency/client/drive-folder', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const folderId = String(req.body?.folderId || '').trim();
+  if (!folderId) return res.status(400).json({ success: false, error: 'Carpeta de Drive requerida.' });
+  client.driveFolderId = folderId.slice(0, 160);
+  client.driveFolderName = String(req.body?.folderName || 'Fábrica de Reels').slice(0, 160);
+  client.driveConnectedAt = new Date().toISOString();
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClient(client) });
+});
+
 app.post('/api/agency/client/upload', async (req, res) => {
   const token = getClientTokenFromReq(req);
   const db = await readDB();
