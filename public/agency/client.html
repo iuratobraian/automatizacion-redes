@@ -1054,6 +1054,7 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="/agency-assets/portal-shared.js"></script>
   <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -1071,7 +1072,28 @@
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 4000);
     }
-    function getToken() { return localStorage.getItem('karen_client_token') || ''; }
+    const clientPageParams = new URLSearchParams(location.search || '');
+    const adminPreviewClientId = clientPageParams.get('client') || clientPageParams.get('cliente') || '';
+    const adminPreviewRequested = clientPageParams.get('admin') === '1' && Boolean(adminPreviewClientId);
+    function getToken() {
+      if (adminPreviewRequested) return sessionStorage.getItem('karen_admin_preview_client_token') || '';
+      return localStorage.getItem('karen_client_token') || '';
+    }
+
+    async function loadAdminPreviewSession() {
+      if (!adminPreviewRequested || !localStorage.getItem('karen_admin_token')) return false;
+      const response = await fetch(`/api/agency/admin/clients/${encodeURIComponent(adminPreviewClientId)}/portal-session`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('karen_admin_token')}` },
+        cache: 'no-store'
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (_) { throw new Error('El acceso administrador devolvió una respuesta inválida.'); }
+      if (!response.ok || !data?.success || !data.token) throw new Error(data?.error || 'No se pudo abrir el panel del cliente.');
+      sessionStorage.setItem('karen_admin_preview_client_token', data.token);
+      clientData = data.client;
+      return true;
+    }
 
     const CLIENT_DRIVE_CONFIG = Object.freeze({
       clientId: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
@@ -1260,6 +1282,16 @@
     }
 
     async function loadMe() {
+      if (await loadAdminPreviewSession()) {
+        $('authSection').classList.add('hidden');
+        $('dashSection').classList.remove('hidden');
+        $('logoutBtn').classList.remove('hidden');
+        $('logoutBtn').textContent = 'Volver al admin';
+        $('logoutBtn').onclick = () => { sessionStorage.removeItem('karen_admin_preview_client_token'); location.href = '/admin'; };
+        maybeRequestClientDrive();
+        renderDashboard();
+        return;
+      }
       const token = getToken();
       if (!token || token === 'undefined' || token === 'null') {
         localStorage.removeItem('karen_client_token');
@@ -3785,6 +3817,5 @@
 
     loadMe();
   </script>
-  <script src="/agency-assets/portal-shared.js"></script>
 </body>
 </html>

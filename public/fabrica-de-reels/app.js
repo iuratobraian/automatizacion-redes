@@ -353,7 +353,8 @@
 
   function openDriveConnectionPrompt() {
     const dialog = $('driveConnectDialog');
-    if (!dialog || dialog.open || driveToken || localStorage.getItem(driveConnectionMarkerKey())) return;
+    const legacyDefaultConnection = driveClientKey() === 'default' && localStorage.getItem(DRIVE_CONNECTION_MARKER);
+    if (!dialog || dialog.open || driveToken || localStorage.getItem(driveConnectionMarkerKey()) || legacyDefaultConnection) return;
     window.setTimeout(() => {
       if (!dialog.open && !driveToken) dialog.showModal();
     }, 650);

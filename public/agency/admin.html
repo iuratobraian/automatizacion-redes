@@ -367,7 +367,7 @@
         <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm desktop-only">⚙️ Configuración</button>
         <a href="/soporte?tab=admin" id="adminSupportTopBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;" title="Centro de Soporte y Reclamos">🛟 Soporte <span id="adminSupportBadge" class="badge badge-danger hidden" style="margin-left:4px; padding:1px 6px; font-size:10px;">0</span></a>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;">🔔 <span id="unreadBadge">0</span></button>
-        <a href="/client" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
+        <a href="/client?admin=1" id="adminClientPortalLink" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
         <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm desktop-only">Salir</button>
         <button type="button" id="adminDrawerOpenBtn" class="btn btn-outline btn-sm mobile-only-flex" aria-label="Abrir menú admin" aria-expanded="false" aria-controls="adminMobileDrawer" style="flex-shrink:0;">☰</button>
       </div>
@@ -412,7 +412,7 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
 
         <span class="ks-drawer-group-label">Portales</span>
-        <a href="/client" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
+        <a href="/client?admin=1" id="adminClientPortalLinkMobile" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
         <a href="/agency" class="ks-drawer-link" data-drawer-close><span>🌐 Ir al Portal Público</span><span>↗</span></a>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:#fda4af; border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
       </nav>
@@ -2603,11 +2603,18 @@
       }
       window.scrollTo({ top: 0 });
       maybeAutoConnectClientIg(id);
+      const portalUrl = `/client?admin=1&client=${encodeURIComponent(id)}`;
+      $('adminClientPortalLink')?.setAttribute('href', portalUrl);
+      $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
     };
 
     function showOverviewView(opts = {}) {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
       activeClientId = '';
+      const fallbackClientId = overviewData.clients?.[0]?.id || '';
+      const portalUrl = fallbackClientId ? `/client?admin=1&client=${encodeURIComponent(fallbackClientId)}` : '/client?admin=1';
+      $('adminClientPortalLink')?.setAttribute('href', portalUrl);
+      $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
       $('workspaceView').classList.add('hidden');
       $('overviewView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.add('hidden');

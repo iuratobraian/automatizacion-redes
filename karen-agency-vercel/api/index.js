@@ -666,7 +666,7 @@ const ADMIN_PASS = () => String(process.env.ADMIN_PASSWORD || '');
 const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
 const GOOGLE_CLIENT_ID = (db = null) => {
   const settingsId = db?.settings?.googleClientId;
-  return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com').trim();
+  return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com').trim();
 };
 const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
@@ -1524,6 +1524,17 @@ app.use('/api/agency/admin', (req, res, next) => {
 app.use('/api/agency/sync', (req, res, next) => {
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
   next();
+});
+
+app.get('/api/agency/admin/clients/:id/portal-session', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  if (!client.token) {
+    client.token = `tok_${crypto.randomBytes(18).toString('hex')}`;
+    await saveDB(db);
+  }
+  res.json({ success: true, token: client.token, client: sanitizeClient(client), preview: true });
 });
 
 app.get('/api/agency/admin/support/unread-count', async (req, res) => {
