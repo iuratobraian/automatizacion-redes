@@ -80,255 +80,6 @@
     throw lastErr || new Error('No se pudo conectar con el servidor local de la agencia (puerto 5680).');
   }
 
-  // Integración directa con Google Drive. La API key es pública por naturaleza
-  // en una app web; debe quedar restringida al dominio de la fábrica en Google Cloud.
-  const GOOGLE_DRIVE_CONFIG = Object.freeze({
-    clientId: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
-    projectNumber: '952566161541',
-    apiKey: 'AIzaSyDO-mYJYSTWui9ayxjrPeWQGHHu4jpVizY',
-    agencyEmail: 'iuratobraian@gmail.com',
-    maxVideoBytes: 500 * 1024 * 1024
-  });
-  const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
-  const DRIVE_FOLDER_STORAGE_KEY = 'reels-factory-drive-folder-v1';
-  let driveToken = '';
-  let driveTokenExpiresAt = 0;
-  let driveTokenClient = null;
-  let drivePickerReady = false;
-
-  function driveStatus(message, visible = true) {
-    const el = $('driveStatus');
-    if (!el) return;
-    el.hidden = !visible;
-    el.textContent = message;
-  }
-
-  function driveClientKey() {
-    const ctx = state?.clientContext;
-    return String(ctx?.id || ctx?.name || 'default').trim().toLowerCase().replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'default';
-  }
-
-  function requestDriveToken() {
-    return new Promise((resolve, reject) => {
-      if (!window.google?.accounts?.oauth2) {
-        reject(new Error('Google Identity Services todavía no terminó de cargar. Recargá la página e intentá nuevamente.'));
-        return;
-      }
-      if (driveToken && driveTokenExpiresAt > Date.now() + 60000) {
-        resolve(driveToken);
-        return;
-      }
-      driveTokenClient ??= window.google.accounts.oauth2.initTokenClient({
-        client_id: GOOGLE_DRIVE_CONFIG.clientId,
-        scope: DRIVE_SCOPE,
-        callback: response => {
-          if (response?.error) {
-            reject(new Error(response.error_description || 'Google no autorizó el acceso a Drive.'));
-            return;
-          }
-          driveToken = response.access_token;
-          driveTokenExpiresAt = Date.now() + (Number(response.expires_in) || 3600) * 1000;
-          resolve(driveToken);
-        }
-      });
-      driveTokenClient.requestAccessToken({ prompt: driveToken ? '' : 'consent' });
-    });
-  }
-
-  async function driveFetch(path, init = {}) {
-    const token = await requestDriveToken();
-    const headers = new Headers(init.headers || {});
-    headers.set('Authorization', `Bearer ${token}`);
-    const response = await fetch(`https://www.googleapis.com/drive/v3/${path}`, { ...init, headers });
-    if (response.status === 401) {
-      driveToken = '';
-      driveTokenExpiresAt = 0;
-    }
-    return response;
-  }
-
-  async function ensureDriveFolder() {
-    const storage = JSON.parse(localStorage.getItem(DRIVE_FOLDER_STORAGE_KEY) || '{}');
-    const cached = storage[driveClientKey()];
-    if (cached?.id) {
-      const check = await driveFetch(`files/${encodeURIComponent(cached.id)}?fields=id,name,trashed`);
-      if (check.ok) {
-        const data = await check.json();
-        if (!data.trashed) return data.id;
-      }
-    }
-
-    const clientName = state.clientContext?.name || state.clientContext?.id || 'Cliente';
-    const folderName = `Fábrica de Reels - ${clientName}`;
-    const create = await driveFetch('files?fields=id,name', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder' })
-    });
-    if (!create.ok) throw new Error(`No se pudo crear la carpeta en Drive (${create.status}).`);
-    const folder = await create.json();
-
-    // La carpeta se comparte con el equipo editor de la agencia.
-    const permission = await driveFetch(`files/${encodeURIComponent(folder.id)}/permissions?sendNotificationEmail=false`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: GOOGLE_DRIVE_CONFIG.agencyEmail })
-    });
-    if (!permission.ok && permission.status !== 409) {
-      driveStatus('Carpeta creada. No se pudo compartir automáticamente con la agencia; revisaremos ese permiso.', true);
-    }
-    storage[driveClientKey()] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
-    localStorage.setItem(DRIVE_FOLDER_STORAGE_KEY, JSON.stringify(storage));
-    return folder.id;
-  }
-
-  function uploadToDriveResumable(file, folderId, onProgress) {
-    return new Promise(async (resolve, reject) => {
-      try {
-        const token = await requestDriveToken();
-        const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'application/json; charset=UTF-8',
-            'X-Upload-Content-Type': file.type || 'video/mp4',
-            'X-Upload-Content-Length': String(file.size)
-          },
-          body: JSON.stringify({ name: file.name, parents: [folderId] })
-        });
-        if (!init.ok) throw new Error(`Drive no pudo iniciar la subida (${init.status}).`);
-        const sessionUrl = init.headers.get('Location');
-        if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
-
-        const xhr = new XMLHttpRequest();
-        xhr.open('PUT', sessionUrl);
-        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
-        xhr.upload.onprogress = event => {
-          if (event.lengthComputable && typeof onProgress === 'function') onProgress(event.loaded / event.total);
-        };
-        xhr.onload = () => {
-          if (xhr.status >= 200 && xhr.status < 300) {
-            try { resolve(JSON.parse(xhr.responseText)); } catch { resolve({ name: file.name }); }
-          } else reject(new Error(`Drive rechazó ${file.name} (${xhr.status}).`));
-        };
-        xhr.onerror = () => reject(new Error(`Se interrumpió la subida de ${file.name}.`));
-        xhr.onabort = () => reject(new Error(`Se canceló la subida de ${file.name}.`));
-        xhr.send(file);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  }
-
-  async function uploadLocalVideosToDrive(fileList) {
-    const files = [...fileList].filter(file => file.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(file.name));
-    if (!files.length) throw new Error('Seleccioná al menos un video.');
-    const tooLarge = files.find(file => file.size > GOOGLE_DRIVE_CONFIG.maxVideoBytes);
-    if (tooLarge) throw new Error(`${tooLarge.name} supera el límite de 500 MB.`);
-    await requestDriveToken();
-    const folderId = await ensureDriveFolder();
-    const uploaded = [];
-    for (let index = 0; index < files.length; index++) {
-      const file = files[index];
-      driveStatus(`Subiendo ${index + 1} de ${files.length}: ${file.name} (0%)`);
-      const item = await uploadToDriveResumable(file, folderId, part => {
-        driveStatus(`Subiendo ${index + 1} de ${files.length}: ${file.name} (${Math.round(part * 100)}%)`);
-      });
-      uploaded.push(item);
-    }
-    driveStatus(`${uploaded.length} video(s) guardado(s) en Google Drive y disponibles en la fábrica.`);
-    await handleVideoFiles(files);
-    return uploaded;
-  }
-
-  async function listDriveVideos(folderId) {
-    const videos = [];
-    let pageToken = '';
-    do {
-      const query = `'${folderId}' in parents and trashed = false`;
-      const params = new URLSearchParams({ q: query, fields: 'nextPageToken,files(id,name,mimeType,size)', pageSize: '1000' });
-      if (pageToken) params.set('pageToken', pageToken);
-      const response = await driveFetch(`files?${params}`);
-      if (!response.ok) throw new Error(`No se pudo leer la carpeta de Drive (${response.status}).`);
-      const data = await response.json();
-      for (const item of data.files || []) {
-        if (item.mimeType === 'application/vnd.google-apps.folder') videos.push(...await listDriveVideos(item.id));
-        else if (item.mimeType?.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(item.name || '')) videos.push(item);
-      }
-      pageToken = data.nextPageToken || '';
-    } while (pageToken);
-    return videos;
-  }
-
-  async function importDriveItems(items) {
-    const files = [];
-    for (let index = 0; index < items.length; index++) {
-      const item = items[index];
-      let videoItems = [];
-      if (item.mimeType === 'application/vnd.google-apps.folder') videoItems = await listDriveVideos(item.id);
-      else videoItems = [item];
-      for (const video of videoItems) {
-        const response = await driveFetch(`files/${encodeURIComponent(video.id)}?alt=media`);
-        if (!response.ok) throw new Error(`No se pudo descargar ${video.name || 'el video'} desde Drive (${response.status}).`);
-        const blob = await response.blob();
-        if (blob.size > GOOGLE_DRIVE_CONFIG.maxVideoBytes) throw new Error(`${video.name} supera el límite de 500 MB.`);
-        files.push(new File([blob], video.name || `video-${files.length + 1}.mp4`, { type: blob.type || video.mimeType || 'video/mp4' }));
-        driveStatus(`Descargando ${files.length} video(s) desde Drive...`);
-      }
-    }
-    if (!files.length) throw new Error('No se encontraron videos en la selección.');
-    await handleVideoFiles(files);
-    driveStatus(`${files.length} video(s) importado(s) desde Google Drive.`);
-    return files.length;
-  }
-
-  function openDrivePicker() {
-    return new Promise(async (resolve, reject) => {
-      try {
-        await requestDriveToken();
-        if (!window.gapi) throw new Error('Google Picker todavía no terminó de cargar.');
-        if (!drivePickerReady) {
-          await new Promise((ok, fail) => window.gapi.load('picker', { callback: ok, onerror: fail }));
-          drivePickerReady = true;
-        }
-        const view = new google.picker.DocsView(google.picker.ViewId.DOCS)
-          .setIncludeFolders(true)
-          .setSelectFolderEnabled(true)
-          .setMimeTypes('video/*,application/vnd.google-apps.folder');
-        const picker = new google.picker.PickerBuilder()
-          .setAppId(GOOGLE_DRIVE_CONFIG.projectNumber)
-          .setDeveloperKey(GOOGLE_DRIVE_CONFIG.apiKey)
-          .setOAuthToken(driveToken)
-          .enableFeature(google.picker.Feature.MULTISELECT_ENABLED)
-          .addView(view)
-          .setCallback(async data => {
-            if (data.action === google.picker.Action.CANCEL) { resolve(0); return; }
-            if (data.action !== google.picker.Action.PICKED) return;
-            try {
-              const count = await importDriveItems(data.docs || []);
-              resolve(count);
-            } catch (error) {
-              reject(error);
-            }
-          })
-          .build();
-        picker.setVisible(true);
-      } catch (error) {
-        reject(error);
-      }
-    });
-  }
-
-  async function connectAndImportFromDrive() {
-    try {
-      driveStatus('Conectando con Google Drive...');
-      await openDrivePicker();
-    } catch (error) {
-      driveStatus(error.message || 'No se pudo conectar con Google Drive.');
-      toast(error.message || 'No se pudo conectar con Google Drive.');
-    }
-  }
-
   const state = {
     rows: [],
     current: 0,
@@ -350,6 +101,9 @@
     images: [],
     audio: null,
     audioVolume: 0.6,
+    audioOffset: 0,
+    audioOut: 0,
+    audioFade: false,
     playing: false,
     exporting: false,
     stop: false,
@@ -461,17 +215,32 @@
       sfxMonitorGain.connect(ac.destination);
 
       let mediaSource = null;
+      let videoSource = null;
       try {
         mediaSource = ac.createMediaElementSource(audio);
         mediaSource.connect(musicExportGain);
         mediaSource.connect(musicMonitorGain);
       } catch (_) {}
+      const videoExportGain = ac.createGain();
+      const videoMonitorGain = ac.createGain();
+      videoExportGain.connect(dest);
+      videoMonitorGain.connect(ac.destination);
+      try {
+        videoSource = ac.createMediaElementSource(video);
+        videoSource.connect(videoExportGain);
+        videoSource.connect(videoMonitorGain);
+        // Audio de origen gestionado por Web Audio para monitorizarlo y exportarlo.
+        video.muted = false;
+      } catch (_) {}
 
       audioGraph = {
         ac,
         mediaSource,
+        videoSource,
         exportGain: musicExportGain,
         monitorGain: musicMonitorGain,
+        videoExportGain,
+        videoMonitorGain,
         sfxExportGain,
         sfxMonitorGain,
         dest
@@ -487,6 +256,8 @@
     if (!audioGraph) return;
     audioGraph.exportGain.gain.value = state.audio ? state.audioVolume : 0;
     audioGraph.monitorGain.gain.value = (monitoring && state.audio) ? state.audioVolume : 0;
+    audioGraph.videoExportGain.gain.value = state.rows[state.current]?.clips?.length ? 0 : 1;
+    audioGraph.videoMonitorGain.gain.value = (monitoring && !state.rows[state.current]?.clips?.length) ? 1 : 0;
     audioGraph.sfxExportGain.gain.value = 1;
     audioGraph.sfxMonitorGain.gain.value = monitoring ? 1 : 0;
   }
@@ -504,24 +275,30 @@
 
   /* CSV Parser & Exporter */
   function parseCSV(text) {
+    const cleanText = String(text || '').replace(/^\uFEFF/, '');
+    const firstLine = cleanText.split(/\r?\n/)[0] || '';
+    const semiCount = (firstLine.match(/;/g) || []).length;
+    const commaCount = (firstLine.match(/,/g) || []).length;
+    const delim = semiCount > commaCount ? ';' : ',';
+
     const lines = [];
     let row = [];
     let field = '';
     let quoted = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
+    for (let i = 0; i < cleanText.length; i++) {
+      const c = cleanText[i];
       if (quoted) {
         if (c === '"') {
-          if (text[i + 1] === '"') { field += '"'; i++; }
+          if (cleanText[i + 1] === '"') { field += '"'; i++; }
           else quoted = false;
         } else field += c;
       } else if (c === '"') {
         quoted = true;
-      } else if (c === ',') {
+      } else if (c === delim) {
         row.push(field);
         field = '';
       } else if (c === '\n' || c === '\r') {
-        if (c === '\r' && text[i + 1] === '\n') i++;
+        if (c === '\r' && cleanText[i + 1] === '\n') i++;
         row.push(field);
         if (row.some(x => x.trim())) lines.push(row);
         row = [];
@@ -534,28 +311,40 @@
     if (row.some(x => x.trim())) lines.push(row);
     if (!lines.length) return [];
 
-    const headers = lines.shift().map(x => x.replace(/^\uFEFF/, '').trim().toLowerCase());
-    const find = (...keys) => keys.map(k => headers.indexOf(k)).find(i => i >= 0) ?? -1;
+    const rawFirst = lines[0].map(x => x.trim().toLowerCase());
+    const find = (...keys) => keys.map(k => rawFirst.indexOf(k)).find(i => i >= 0) ?? -1;
     const ix = {
-      hook: find('gancho', 'hook', 'titulo', 'title'),
-      reveal: find('revelacion', 'revelación', 'revelation', 'texto', 'text'),
+      hook: find('gancho', 'hook', 'titulo', 'título', 'title', 'frase', 'idea', 'pregunta'),
+      reveal: find('revelacion', 'revelación', 'revelation', 'desarrollo', 'cuerpo', 'texto', 'text', 'respuesta', 'body'),
       description: find('descripcion', 'descripción', 'description', 'caption'),
       hashtags: find('hashtags', 'hash_tags', 'tags'),
-      badge: find('etiqueta', 'badge', 'tag', 'tema', 'topic'),
+      badge: find('etiqueta', 'badge', 'tag', 'tema', 'topic', 'categoria', 'categoría'),
       number: find('numero', 'número', 'number', 'id')
     };
-    if (ix.hook < 0 || ix.reveal < 0) {
-      throw Error('El CSV debe incluir las columnas gancho y revelacion.');
+
+    if (ix.hook >= 0) {
+      lines.shift();
+      return lines.map((r, i) => ({
+        id: String((ix.number >= 0 ? r[ix.number] : '') || i + 1),
+        hook: (r[ix.hook] || '').trim(),
+        reveal: ix.reveal >= 0 ? (r[ix.reveal] || '').trim() : '',
+        description: ix.description >= 0 ? (r[ix.description] || '').trim() : '',
+        hashtags: ix.hashtags >= 0 ? (r[ix.hashtags] || '').trim() : '',
+        badge: ix.badge >= 0 ? (r[ix.badge] || '').trim() : '',
+        cfg: {}
+      })).filter(x => x.hook);
     }
+
+    // Fallback inteligente para CSV simples sin encabezados estándar (col 1 = gancho, col 2 = revelación)
     return lines.map((r, i) => ({
-      id: String(r[ix.number] || i + 1),
-      hook: r[ix.hook] || '',
-      reveal: r[ix.reveal] || '',
-      description: ix.description < 0 ? '' : r[ix.description] || '',
-      hashtags: ix.hashtags < 0 ? '' : r[ix.hashtags] || '',
-      badge: ix.badge < 0 ? '' : r[ix.badge] || '',
+      id: String(i + 1),
+      hook: (r[0] || '').trim(),
+      reveal: (r[1] || '').trim(),
+      description: (r[2] || '').trim(),
+      hashtags: (r[3] || '').trim(),
+      badge: (r[4] || '').trim(),
       cfg: {}
-    })).filter(x => x.hook.trim());
+    })).filter(x => x.hook);
   }
 
   function exportCSV() {
@@ -1230,12 +1019,86 @@
       if (!sw || !sh) return;
       prevFrameCanvas.width = sw;
       prevFrameCanvas.height = sh;
+      prevFrameCtx.imageSmoothingEnabled = true;
+      prevFrameCtx.imageSmoothingQuality = 'high';
       prevFrameCtx.clearRect(0, 0, sw, sh);
       prevFrameCtx.drawImage(src, 0, 0, sw, sh);
       prevFrameReady = true;
     } catch (_) {
       prevFrameReady = false;
     }
+  }
+
+  function getClipVideoElement(vEntry) {
+    if (!vEntry) return null;
+    if (!vEntry.el) {
+      const el = document.createElement('video');
+      el.muted = true;
+      el.playsInline = true;
+      el.preload = 'auto';
+      el.crossOrigin = 'anonymous';
+      el.src = vEntry.url;
+      vEntry.el = el;
+    }
+    return vEntry.el;
+  }
+
+  function pauseAllClipVideos(exceptEl = null) {
+    for (const vEntry of state.videos) {
+      if (vEntry?.el && vEntry.el !== exceptEl && !vEntry.el.paused) {
+        try { vEntry.el.pause(); } catch (_) {}
+      }
+    }
+  }
+
+  function preloadClipVideo(vEntry, speed = 0.75, startTime = 0) {
+    const el = getClipVideoElement(vEntry);
+    if (!el) return Promise.resolve();
+    return new Promise(resolve => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        el.playbackRate = speed;
+        resolve();
+      };
+      const seekAndReady = () => {
+        el.playbackRate = speed;
+        if (Math.abs((el.currentTime || 0) - startTime) > 0.04) {
+          el.onseeked = finish;
+          try { el.currentTime = startTime; } catch (_) { finish(); }
+        } else {
+          finish();
+        }
+      };
+      if (el.readyState >= 2) {
+        seekAndReady();
+        setTimeout(finish, 1200);
+        return;
+      }
+      el.onloadeddata = seekAndReady;
+      el.onerror = finish;
+      if (!el.src) el.src = vEntry.url;
+      el.load();
+      setTimeout(finish, 3000);
+    });
+  }
+
+  async function preloadReelVideos(i) {
+    const clips = getClipsForRow(i);
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 0.75;
+    if (!clips.length) return;
+    const seen = new Map();
+    for (const c of clips) {
+      if (c.type === 'video' && state.videos[c.mediaIndex] && !seen.has(c.mediaIndex)) {
+        seen.set(c.mediaIndex, Number(c.trimStart) || 0);
+      }
+    }
+    const jobs = [];
+    for (const [mIdx, startT] of seen.entries()) {
+      jobs.push(preloadClipVideo(state.videos[mIdx], speed, startT));
+    }
+    await Promise.all(jobs);
   }
 
   function loadVideoUrl(url, speed = 0.75, startTime = 0) {
@@ -1263,7 +1126,7 @@
       state.activeVideoUrl = url;
       video.src = url;
       video.load();
-      setTimeout(done, 2000);
+      setTimeout(done, 2500);
     });
   }
 
@@ -1273,15 +1136,11 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
     prevFrameReady = false;
+    pauseAllClipVideos();
 
     if (clips.length > 0) {
-      const firstVid = clips.find(c => c.type === 'video' && state.videos[c.mediaIndex]);
-      if (firstVid) {
-        const v = state.videos[firstVid.mediaIndex];
-        return loadVideoUrl(v.url, speed, Number(firstVid.trimStart) || 0);
-      }
       video.pause();
-      return Promise.resolve();
+      return preloadReelVideos(i);
     }
 
     const item = videoFor(i);
@@ -1308,8 +1167,11 @@
       if (state.activeTimelineClipIdx >= 0 && prevClip) {
         if (prevClip.type === 'image' && state.images[prevClip.mediaIndex]?.img) {
           capturePrevFrameFromSource(state.images[prevClip.mediaIndex].img);
-        } else if (prevClip.type === 'video' && video.readyState >= 2) {
-          capturePrevFrameFromSource(video);
+        } else if (prevClip.type === 'video') {
+          const prevVidEl = state.videos[prevClip.mediaIndex]?.el || video;
+          if (prevVidEl && prevVidEl.readyState >= 2) {
+            capturePrevFrameFromSource(prevVidEl);
+          }
         }
       } else {
         prevFrameReady = false;
@@ -1329,35 +1191,33 @@
     if (clip.type === 'image') {
       currentSource = state.images[clip.mediaIndex]?.img || null;
       if (!video.paused) video.pause();
+      pauseAllClipVideos();
     } else if (clip.type === 'video') {
       const vEntry = state.videos[clip.mediaIndex];
       if (vEntry) {
+        const clipVid = getClipVideoElement(vEntry);
+        pauseAllClipVideos(clipVid);
         const trimStart = Number(clip.trimStart) || 0;
         const fullDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
         const trimEnd = Number(clip.trimEnd) > trimStart + 0.2 ? Math.min(Number(clip.trimEnd), fullDur) : fullDur;
         const targetTime = clamp(trimStart + clipLocalT * speed, trimStart, Math.max(trimStart, trimEnd - 0.03));
 
-        if (state.activeVideoUrl !== vEntry.url) {
-          state.activeVideoUrl = vEntry.url;
-          video.src = vEntry.url;
-          video.playbackRate = speed;
-          video.load();
-          video.onloadeddata = () => {
-            try { video.currentTime = targetTime; } catch (_) {}
-            if (state.playing || opts.exporting) video.play().catch(() => {});
+        clipVid.playbackRate = speed;
+        if (clipVid.readyState < 2) {
+          clipVid.onloadeddata = () => {
+            try { clipVid.currentTime = targetTime; } catch (_) {}
+            if (state.playing || opts.exporting) clipVid.play().catch(() => {});
           };
-        } else {
-          video.playbackRate = speed;
-          if (state.playing || opts.exporting) {
-            if (clipChanged || Math.abs((video.currentTime || 0) - targetTime) > 0.35) {
-              try { video.currentTime = targetTime; } catch (_) {}
-            }
-            if (video.paused) video.play().catch(() => {});
-          } else if (video.readyState >= 2 && Math.abs((video.currentTime || 0) - targetTime) > 0.08) {
-            try { video.currentTime = targetTime; } catch (_) {}
+          if (clipVid.networkState === 0) clipVid.load();
+        } else if (state.playing || opts.exporting) {
+          if (clipChanged || Math.abs((clipVid.currentTime || 0) - targetTime) > 0.28) {
+            try { clipVid.currentTime = targetTime; } catch (_) {}
           }
+          if (clipVid.paused) clipVid.play().catch(() => {});
+        } else if (Math.abs((clipVid.currentTime || 0) - targetTime) > 0.06) {
+          try { clipVid.currentTime = targetTime; } catch (_) {}
         }
-        currentSource = video;
+        currentSource = clipVid;
       }
     }
 
@@ -1861,6 +1721,7 @@
       container.append(empty);
       $('clipTrimmerPanel').hidden = true;
       $('imageClipPanel').hidden = true;
+      renderLayersTimeline();
       return;
     }
 
@@ -1869,13 +1730,14 @@
     const totalDur = effectiveReelDuration(state.current);
 
     if (!clips.length) {
-      hint.textContent = 'Arte';
+      hint.textContent = `Arte · ${totalDur.toFixed(1)}s`;
       const empty = document.createElement('div');
       empty.className = 'clip-empty-msg';
       empty.textContent = 'Fondo animado activo. Pulsa "+ Sumar clip" para añadir videos o fotos y recortarlos.';
       container.append(empty);
       $('clipTrimmerPanel').hidden = true;
       $('imageClipPanel').hidden = true;
+      renderLayersTimeline();
       return;
     }
 
@@ -1972,6 +1834,257 @@
     });
 
     renderClipTrimmer();
+    renderLayersTimeline();
+  }
+
+  /* Multi-Track Texts & Elements Timeline in Stage 3 (Clips & Audio) */
+  function getLayerTiming(i, layerKey) {
+    const totalDur = Math.max(3, effectiveReelDuration(i));
+    const row = state.rows[i];
+    const cfg = row?.cfg || {};
+    const defaultRevealStart = Math.max(0.85, totalDur * 0.34);
+
+    if (layerKey === 'hook') {
+      const start = Number.isFinite(Number(cfg.hookStart)) && cfg.hookStart !== '' && cfg.hookStart !== null && cfg.hookStart !== undefined
+        ? clamp(Number(cfg.hookStart), 0, Math.max(0.1, totalDur - 0.5))
+        : 0.08;
+      const dur = Number(cfg.hookDuration) > 0.2
+        ? clamp(Number(cfg.hookDuration), 0.3, totalDur - start)
+        : clamp(Math.max(0.8, defaultRevealStart - start + 0.2), 0.5, totalDur - start);
+      return { start, dur, end: Math.min(totalDur, start + dur), totalDur };
+    }
+    if (layerKey === 'reveal') {
+      const start = Number.isFinite(Number(cfg.revealStart)) && cfg.revealStart !== '' && cfg.revealStart !== null && cfg.revealStart !== undefined
+        ? clamp(Number(cfg.revealStart), 0.1, Math.max(0.2, totalDur - 0.4))
+        : defaultRevealStart;
+      const dur = Number(cfg.revealDuration) > 0.2
+        ? clamp(Number(cfg.revealDuration), 0.3, totalDur - start)
+        : Math.max(0.6, totalDur - start);
+      return { start, dur, end: Math.min(totalDur, start + dur), totalDur };
+    }
+    return { start: 0, dur: totalDur, end: totalDur, totalDur };
+  }
+
+  function renderLayersTimeline() {
+    const container = $('layersTimeline');
+    const hint = $('layersTlDurationHint');
+    const insp = $('layerInspectorPanel');
+    if (!container) return;
+    container.replaceChildren();
+
+    const row = state.rows[state.current];
+    if (!row) {
+      if (hint) hint.textContent = 'Sin reel activo';
+      if (insp) insp.hidden = true;
+      const empty = document.createElement('div');
+      empty.className = 'clip-empty-msg';
+      empty.textContent = 'Crea o selecciona un reel para editar sus textos, efectos, fuentes y tiempos desde aquí.';
+      container.append(empty);
+      return;
+    }
+
+    const totalDur = Math.max(3, effectiveReelDuration(state.current));
+    if (hint) hint.textContent = `0.0s — ${totalDur.toFixed(1)}s`;
+
+    const hookT = getLayerTiming(state.current, 'hook');
+    const revT = getLayerTiming(state.current, 'reveal');
+    const hookFontLbl = P.fontById?.[value(state.current, 'font')]?.label || value(state.current, 'font');
+    const revFontId = value(state.current, 'bodyFont');
+    const revFontLbl = P.bodyFontById?.[revFontId]?.label || P.fontById?.[revFontId]?.label || 'Auto';
+    const effectLbl = P.textEffectById?.[value(state.current, 'textEffect')]?.label || 'Limpio';
+    const txLbl = P.transitionById?.[value(state.current, 'transition')]?.label || 'Animación';
+
+    const tracks = [
+      {
+        key: 'hook',
+        icon: '🔥',
+        label: 'Gancho',
+        text: row.hook || '(Sin gancho)',
+        meta: `${hookFontLbl} · ${effectLbl} · ${txLbl}`,
+        start: hookT.start,
+        dur: hookT.dur,
+        cls: 'layer-hook'
+      },
+      {
+        key: 'reveal',
+        icon: '💬',
+        label: 'Revelación',
+        text: row.reveal || '(Sin revelación)',
+        meta: `${revFontLbl} · ${effectLbl} · ${txLbl}`,
+        start: revT.start,
+        dur: revT.dur,
+        cls: 'layer-reveal'
+      }
+    ];
+
+    if (row.badge && row.badge.trim()) {
+      tracks.push({
+        key: 'badge',
+        icon: '🏷',
+        label: 'Etiqueta',
+        text: row.badge,
+        meta: 'Todo el reel',
+        start: 0,
+        dur: totalDur,
+        cls: 'layer-badge'
+      });
+    }
+    if (state.handle && state.handle.trim()) {
+      tracks.push({
+        key: 'watermark',
+        icon: '@',
+        label: 'Marca',
+        text: state.handle,
+        meta: `${state.watermarkSize}px · Todo el reel`,
+        start: 0,
+        dur: totalDur,
+        cls: 'layer-wm'
+      });
+    }
+    if (state.clientLogoImg) {
+      tracks.push({
+        key: 'logo',
+        icon: '🖼',
+        label: 'Logo',
+        text: 'Logo de marca',
+        meta: `${state.clientLogoSize}px · ${Math.round(state.clientLogoOpacity * 100)}%`,
+        start: 0,
+        dur: totalDur,
+        cls: 'layer-logo'
+      });
+    }
+    if (state.audio) {
+      tracks.push({
+        key: 'audio',
+        icon: '🎵',
+        label: 'Música',
+        text: state.audio.name || 'Pista de audio',
+        meta: `Vol. ${Math.round(state.audioVolume * 100)}% · ${state.audioOffset.toFixed(1)}s → ${state.audioOut ? state.audioOut.toFixed(1) : totalDur.toFixed(1)}s`,
+        start: state.audioOffset,
+        dur: Math.max(0.2, (state.audioOut || totalDur) - state.audioOffset),
+        cls: 'layer-audio'
+      });
+    }
+
+    tracks.forEach(tr => {
+      const rowEl = document.createElement('div');
+      rowEl.className = 'layer-track-row';
+
+      const lbl = document.createElement('div');
+      lbl.className = 'layer-track-label';
+      lbl.textContent = `${tr.icon} ${tr.label}`;
+
+      const lane = document.createElement('div');
+      lane.className = 'layer-track-lane';
+
+      const bar = document.createElement('button');
+      bar.type = 'button';
+      bar.className = `layer-bar ${tr.cls}${state.selectedTimelineLayer === tr.key ? ' active' : ''}`;
+      const leftPct = clamp((tr.start / totalDur) * 100, 0, 92);
+      const widthPct = clamp((tr.dur / totalDur) * 100, 12, 100 - leftPct);
+      bar.style.left = `${leftPct}%`;
+      bar.style.width = `${widthPct}%`;
+      bar.title = `Clic para editar ${tr.label} (efectos, fuente, transición y tiempo)`;
+
+      const mainSpan = document.createElement('span');
+      mainSpan.className = 'layer-bar-text';
+      mainSpan.textContent = tr.text;
+
+      const timeSpan = document.createElement('span');
+      timeSpan.className = 'layer-bar-time';
+      timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
+
+      bar.append(mainSpan, timeSpan);
+      bar.onclick = () => {
+        state.selectedTimelineLayer = tr.key;
+        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key)) {
+          state.selectedElement = tr.key;
+          syncQuickPreviewControls();
+        }
+        renderLayersTimeline();
+        drawCurrent(clamp(tr.start + 0.15, 0, totalDur));
+      };
+
+      lane.append(bar);
+      rowEl.append(lbl, lane);
+      container.append(rowEl);
+    });
+
+    renderLayerInspector();
+  }
+
+  function renderLayerInspector() {
+    const panel = $('layerInspectorPanel');
+    if (!panel) return;
+    const key = state.selectedTimelineLayer;
+    const row = state.rows[state.current];
+    if (!key || !row) {
+      panel.hidden = true;
+      return;
+    }
+
+    const titles = {
+      hook: '🔥 Editando Gancho en línea de tiempo',
+      reveal: '💬 Editando Revelación en línea de tiempo',
+      badge: '🏷 Editando Etiqueta superior',
+      watermark: '@ Editando Marca de agua',
+      logo: '🖼 Editando Logo cliente',
+      audio: '🎵 Música de fondo'
+    };
+    $('layerInspTitle').textContent = titles[key] || `Editando ${key}`;
+
+    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key);
+    const isTimedText = ['hook', 'reveal'].includes(key);
+    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key);
+
+    $('layerInspTextWrap').hidden = !isText;
+    $('layerInspFontWrap').hidden = !['hook', 'reveal', 'badge', 'watermark'].includes(key);
+    $('layerInspEffectWrap').hidden = !['hook', 'reveal'].includes(key);
+    $('layerInspTxWrap').hidden = !['hook', 'reveal'].includes(key);
+    $('layerInspColorWrap').hidden = !['hook', 'reveal', 'badge', 'watermark'].includes(key);
+    $('layerInspScaleWrap').hidden = !isVisual;
+    $('layerInspStartWrap').hidden = !isTimedText;
+    $('layerInspDurWrap').hidden = !isTimedText;
+    $('layerInspResetTiming').hidden = !isTimedText;
+
+    if (isText) {
+      $('tlLayerText').value = key === 'watermark' ? (state.handle || '') : (row[key] || '');
+    }
+
+    if (['hook', 'reveal', 'badge', 'watermark'].includes(key)) {
+      const isRev = key === 'reveal';
+      fillSelect('tlLayerFont', isRev ? P.bodyFonts : P.fonts, value(state.current, isRev ? 'bodyFont' : 'font'));
+    }
+    if (['hook', 'reveal'].includes(key)) {
+      fillSelect('tlLayerEffect', P.textEffects, value(state.current, 'textEffect'));
+      fillSelect('tlLayerTransition', P.transitions, value(state.current, 'transition'));
+    }
+
+    if (isVisual) {
+      const ov = row.cfg?.layoutOverrides?.[key] || {};
+      const tpl = P.templateById[value(state.current, 'style')] || P.templates[0];
+      const fallbackColor = key === 'reveal' ? (tpl?.secondary || '#dcdcdc')
+        : key === 'badge' ? (tpl?.accent || '#d8b26e')
+        : (tpl?.fg || '#ffffff');
+      const col = /^#[0-9a-f]{6}$/i.test(ov.color || '') ? ov.color : (/^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : '#ffffff');
+      $('tlLayerColor').value = col;
+      const sc = Number(ov.scale) || 1;
+      $('tlLayerScale').value = String(sc);
+      $('tlLayerScaleVal').textContent = `${sc.toFixed(2)}×`;
+    }
+
+    if (isTimedText) {
+      const timing = getLayerTiming(state.current, key);
+      $('tlLayerStart').max = String(Math.max(0.5, Number((timing.totalDur - 0.4).toFixed(1))));
+      $('tlLayerStart').value = String(Number(timing.start.toFixed(1)));
+      $('tlLayerStartVal').textContent = `${timing.start.toFixed(1)}s`;
+
+      $('tlLayerDuration').max = String(Math.max(1, Number(timing.totalDur.toFixed(1))));
+      $('tlLayerDuration').value = String(Number(timing.dur.toFixed(1)));
+      $('tlLayerDurVal').textContent = `${timing.dur.toFixed(1)}s`;
+    }
+
+    panel.hidden = false;
   }
 
   function renderClipTrimmer() {
@@ -2143,6 +2256,26 @@
       snapY: state.snapY,
       outHitBoxes: hitBoxes
     });
+    const sticker = row?.cfg?.sticker;
+    if (sticker?.emoji && t >= sticker.start && t < sticker.start + sticker.duration) {
+      const progress = clamp((t - sticker.start) / 0.18, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = progress;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `${Math.round(canvas.height * 0.095)}px system-ui, sans-serif`;
+      ctx.shadowColor = 'rgba(0,0,0,.5)';
+      ctx.shadowBlur = canvas.height * 0.012;
+      ctx.fillText(sticker.emoji, canvas.width * 0.5, canvas.height * 0.28);
+      ctx.restore();
+    }
+    if (audioGraph && state.audio) {
+      const endAt = state.audioOut > state.audioOffset ? state.audioOut : Infinity;
+      let gain = (t >= state.audioOffset && t < endAt) ? state.audioVolume : 0;
+      if (state.audioFade && Number.isFinite(endAt) && t > endAt - 0.8) gain *= clamp((endAt - t) / 0.8, 0, 1);
+      audioGraph.exportGain.gain.value = gain;
+      audioGraph.monitorGain.gain.value = state.playing ? gain : 0;
+    }
 
     if (!renderOpts.exporting) {
       state.lastHitBoxes = hitBoxes;
@@ -2154,6 +2287,7 @@
     state.playing = false;
     cancelAnimationFrame(state.raf);
     video.pause();
+    pauseAllClipVideos();
     audio.pause();
     $('play').disabled = false;
     $('play').textContent = '▶ Reproducir';
@@ -2180,7 +2314,7 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
 
-    if (hasMultiClips(state.current)) {
+    if (video.src || hasMultiClips(state.current)) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
     }
@@ -2192,7 +2326,7 @@
     if (state.audio && audio.src) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
-      try { audio.currentTime = startOffset % (audio.duration || 30); } catch (_) {}
+      try { audio.currentTime = (state.audioOffset + startOffset) % (audio.duration || 30); } catch (_) {}
       audio.play().catch(() => {});
     }
 
@@ -2441,33 +2575,44 @@
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
   }
 
-  /* Export WebM Recording (with Multi-Clip Transitions & Procedural SFX) */
+  /* Export WebM Recording (with Multi-Clip Transitions, 100% Quality & Procedural SFX) */
   async function recordOne(i, qualitySpec) {
     const [wStr, rest] = qualitySpec.split('x');
     const [hStr, fpsStr] = rest.split('@');
     const pxW = Number(wStr) || 1080;
     const pxH = Number(hStr) || 1920;
     const fps = Number(fpsStr) || 30;
-    const bps = pxW >= 1080 ? (fps >= 60 ? 9_500_000 : 7_000_000) : 4_200_000;
+    const bps = pxW >= 1080 ? (fps >= 60 ? 32_000_000 : 24_000_000) : 12_000_000;
 
     canvas.width = pxW;
     canvas.height = pxH;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
 
     await loadVideo(i);
+    // Dibujar fotograma inicial antes de iniciar captura para un keyframe nítido al 100%
+    drawCurrent(0, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
+
     const canvasStream = canvas.captureStream(fps);
     const tracks = [...canvasStream.getVideoTracks()];
 
     const opts = options(i);
-    const needsSfx = hasMultiClips(i) && (opts.clipSfx || 'auto') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0;
+    const needsSfx = (hasMultiClips(i) && (opts.clipSfx || 'auto') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0)
+      || ((opts.textSfx || 'none') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0);
     const hasMusic = Boolean(state.audio && audio.src);
+    const hasSourceVideoAudio = Boolean(video.src && !state.rows[i]?.clips?.length);
     let hasAudioTrack = false;
 
-    if (hasMusic || needsSfx) {
+    if (hasMusic || needsSfx || hasSourceVideoAudio) {
       const ag = ensureAudioGraph(true);
       if (ag) {
         setAudioMonitor(false);
+        if (hasSourceVideoAudio) {
+          try { video.currentTime = 0; } catch (_) {}
+          video.play().catch(() => {});
+        }
         if (hasMusic) {
-          try { audio.currentTime = 0; } catch (_) {}
+          try { audio.currentTime = state.audioOffset || 0; } catch (_) {}
           audio.play().catch(() => {});
         }
         ag.dest.stream.getAudioTracks().forEach(tr => tracks.push(tr));
@@ -2503,7 +2648,9 @@
       throw Error('Este navegador no permite exportar video. Usa Chrome o Edge de escritorio.');
     }
 
-    const recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: bps });
+    const recOpts = { mimeType: mime, videoBitsPerSecond: bps };
+    if (hasAudioTrack) recOpts.audioBitsPerSecond = 256_000;
+    const recorder = new MediaRecorder(stream, recOpts);
     const chunks = [];
     recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
     const done = new Promise(resolve => recorder.onstop = resolve);
@@ -2511,12 +2658,13 @@
     const duration = effectiveReelDuration(i);
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
+    state.lastTextSfxPhase = '';
     if (!state.rows[i]?.clips?.length && video.src) {
       try { video.currentTime = 0; } catch (_) {}
       video.play().catch(() => {});
     }
 
-    recorder.start();
+    recorder.start(250);
     const start = performance.now();
     await new Promise(resolve => {
       const tick = now => {
@@ -2535,7 +2683,9 @@
     recorder.stop();
     await done;
     video.pause();
+    pauseAllClipVideos();
     if (hasMusic) audio.pause();
+    video.pause();
     canvasStream.getTracks().forEach(t => t.stop());
 
     return new Blob(chunks, { type: mime });
@@ -2612,6 +2762,7 @@
     let startBox = null;
 
     canvas.addEventListener('pointerdown', e => {
+      if (e.button === 2) return;
       if (!state.rows.length || state.exporting) return;
       if (state.playing) cancelPlay();
       closeInlineTextEditor();
@@ -2826,6 +2977,345 @@
       syncQuickPreviewControls();
       drawCurrent(state.scrubT);
     };
+
+    /* ============================================================
+     * MENÚ CONTEXTUAL (CLIC DERECHO EN EDITOR DE VISTA PREVIA)
+     * ============================================================ */
+    const ctxMenu = $('previewContextMenu');
+    const ctxAnchor = $('previewCtxAnchor');
+
+    function syncPreviewContextMenu() {
+      if (!ctxMenu) return;
+      const i = state.rows.length ? state.current : 0;
+      const el = state.selectedElement || 'hook';
+      const isRev = el === 'reveal';
+      const names = {
+        hook: '🔥 Gancho',
+        reveal: '💬 Revelación',
+        badge: '🏷 Etiqueta',
+        watermark: '@ Marca de agua',
+        logo: '🖼 Logo cliente',
+        media: '🎬 Fondo / Video'
+      };
+      if ($('ctxTargetLabel')) $('ctxTargetLabel').textContent = names[el] || '✨ Vista previa';
+      if ($('ctxEditText')) $('ctxEditText').hidden = !['hook', 'reveal', 'badge'].includes(el);
+      if ($('ctxFontLabel')) $('ctxFontLabel').textContent = isRev ? 'Fuente (Revelación)' : 'Fuente (Gancho)';
+
+      fillSelect('ctxStyle', P.templates, state.rows.length ? value(i, 'style') : state.base.style);
+      fillSelect('ctxPalette', P.palettes, state.rows.length ? value(i, 'palette') : state.base.palette);
+      fillSelect('ctxFont', isRev ? P.bodyFonts : P.fonts, state.rows.length ? value(i, isRev ? 'bodyFont' : 'font') : state.base[isRev ? 'bodyFont' : 'font']);
+      fillSelect('ctxTextEffect', P.textEffects, state.rows.length ? value(i, 'textEffect') : state.base.textEffect);
+      fillSelect('ctxTransition', P.transitions, state.rows.length ? value(i, 'transition') : state.base.transition);
+      fillSelect('ctxSceneTransition', P.sceneTransitions, state.rows.length ? value(i, 'sceneTransition') : state.base.sceneTransition);
+      fillSelect('ctxClipTransition', P.clipTransitions, state.rows.length ? value(i, 'clipTransition') : state.base.clipTransition);
+      fillSelect('ctxTextSfx', P.sfxPresets, state.rows.length ? value(i, 'textSfx') : state.base.textSfx);
+      fillSelect('ctxClipSfx', P.sfxPresets, state.rows.length ? value(i, 'clipSfx') : state.base.clipSfx);
+
+      const ov = state.rows[i]?.cfg?.layoutOverrides?.[el] || {};
+      const tpl = P.templateById[state.rows.length ? value(i, 'style') : state.base.style] || P.templates[0];
+      const fallbackColor = el === 'reveal' ? (tpl?.secondary || '#dcdcdc')
+        : el === 'badge' ? (tpl?.accent || '#d8b26e')
+        : (tpl?.fg || '#ffffff');
+      if ($('ctxColor')) {
+        $('ctxColor').value = /^#[0-9a-f]{6}$/i.test(ov.color || '') ? ov.color : (/^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : '#ffffff');
+      }
+    }
+
+    function openPreviewContextMenu(clientX, clientY) {
+      if (!ctxMenu) return;
+      if (!state.rows.length) {
+        toast('Crea o carga un reel primero para editarlo');
+        return;
+      }
+      syncPreviewContextMenu();
+
+      const menuW = 300;
+      const menuH = 420;
+      const x = clamp(clientX, 12, Math.max(12, window.innerWidth - menuW - 12));
+      const y = clamp(clientY, 12, Math.max(12, window.innerHeight - menuH - 12));
+
+      if (ctxAnchor) {
+        ctxAnchor.style.left = `${x}px`;
+        ctxAnchor.style.top = `${y}px`;
+      }
+      ctxMenu.style.left = `${x}px`;
+      ctxMenu.style.top = `${y}px`;
+
+      if (typeof ctxMenu.showPopover === 'function') {
+        try {
+          if (ctxMenu.matches(':popover-open')) ctxMenu.hidePopover();
+          ctxMenu.showPopover();
+        } catch (_) {
+          ctxMenu.classList.add('is-open-fallback');
+        }
+      } else {
+        ctxMenu.classList.add('is-open-fallback');
+      }
+    }
+
+    function closePreviewContextMenu() {
+      if (!ctxMenu) return;
+      if (typeof ctxMenu.hidePopover === 'function') {
+        try {
+          if (ctxMenu.matches(':popover-open')) ctxMenu.hidePopover();
+        } catch (_) {}
+      }
+      ctxMenu.classList.remove('is-open-fallback');
+    }
+
+    canvas.addEventListener('contextmenu', e => {
+      e.preventDefault();
+      if (!state.rows.length || state.exporting) return;
+      if (state.playing) cancelPlay();
+      const pt = canvasLogicalPoint(e);
+      const hit = hitTestElement(pt);
+      state.selectedElement = hit;
+      syncQuickPreviewControls();
+      drawCurrent(state.scrubT);
+      openPreviewContextMenu(e.clientX, e.clientY);
+    });
+
+    if ($('previewCtxTrigger')) {
+      $('previewCtxTrigger').onclick = e => {
+        const rect = e.currentTarget.getBoundingClientRect();
+        if (!state.selectedElement) state.selectedElement = 'hook';
+        openPreviewContextMenu(rect.left, rect.bottom + 8);
+      };
+    }
+
+    if ($('ctxClose')) $('ctxClose').onclick = closePreviewContextMenu;
+    if ($('ctxEditText')) {
+      $('ctxEditText').onclick = () => {
+        const el = state.selectedElement || 'hook';
+        closePreviewContextMenu();
+        if (['hook', 'reveal', 'badge'].includes(el)) openInlineTextEditor(el);
+      };
+    }
+    if ($('ctxShuffleStyle')) {
+      $('ctxShuffleStyle').onclick = () => {
+        shuffleSingleStyle();
+        syncPreviewContextMenu();
+      };
+    }
+    if ($('ctxCenter')) {
+      $('ctxCenter').onclick = () => {
+        const el = state.selectedElement || 'hook';
+        const ov = getOrInitOverride(el);
+        if (ov) { ov.dx = 0; drawCurrent(state.scrubT); changed(); }
+      };
+    }
+    if ($('ctxResetElem')) {
+      $('ctxResetElem').onclick = () => {
+        const el = state.selectedElement || 'hook';
+        const row = state.rows[state.current];
+        if (row?.cfg?.layoutOverrides) delete row.cfg.layoutOverrides[el];
+        drawCurrent(state.scrubT);
+        syncPreviewContextMenu();
+        changed();
+        toast('Elemento restablecido');
+      };
+    }
+    if ($('ctxColor')) {
+      $('ctxColor').oninput = () => {
+        const el = state.selectedElement || 'hook';
+        const ov = getOrInitOverride(el);
+        if (ov) {
+          ov.color = $('ctxColor').value;
+          syncQuickPreviewControls();
+          renderLayerInspector();
+          drawCurrent(state.scrubT);
+          changed();
+        }
+      };
+    }
+    if ($('ctxScaleUp')) {
+      $('ctxScaleUp').onclick = () => {
+        const el = state.selectedElement || 'hook';
+        const ov = getOrInitOverride(el);
+        if (ov) {
+          ov.scale = Number(clamp((ov.scale || 1) + 0.1, 0.5, 2.3).toFixed(2));
+          renderLayerInspector();
+          drawCurrent(state.scrubT);
+          changed();
+        }
+      };
+    }
+    if ($('ctxScaleDown')) {
+      $('ctxScaleDown').onclick = () => {
+        const el = state.selectedElement || 'hook';
+        const ov = getOrInitOverride(el);
+        if (ov) {
+          ov.scale = Number(clamp((ov.scale || 1) - 0.1, 0.5, 2.3).toFixed(2));
+          renderLayerInspector();
+          drawCurrent(state.scrubT);
+          changed();
+        }
+      };
+    }
+
+    const bindCtxSelect = (domId, cfgKey, extraFn) => {
+      if (!$(domId)) return;
+      $(domId).onchange = () => {
+        applySettingChange(cfgKey, $(domId).value);
+        syncControls();
+        renderLayersTimeline();
+        if (extraFn) extraFn($(domId).value);
+      };
+    };
+    bindCtxSelect('ctxStyle', 'style', () => { renderTemplateGrid(); syncPreviewContextMenu(); });
+    bindCtxSelect('ctxPalette', 'palette');
+    bindCtxSelect('ctxTextEffect', 'textEffect');
+    bindCtxSelect('ctxTransition', 'transition');
+    bindCtxSelect('ctxSceneTransition', 'sceneTransition');
+    bindCtxSelect('ctxClipTransition', 'clipTransition');
+    bindCtxSelect('ctxTextSfx', 'textSfx', val => {
+      if (SFX && val && val !== 'none') SFX.preview(val, value(state.current, 'transition'), Number(value(state.current, 'sfxVolume') ?? 0.75));
+    });
+    bindCtxSelect('ctxClipSfx', 'clipSfx', val => {
+      if (SFX && val && val !== 'none') SFX.preview(val, value(state.current, 'clipTransition'), Number(value(state.current, 'sfxVolume') ?? 0.75));
+    });
+    if ($('ctxFont')) {
+      $('ctxFont').onchange = () => {
+        const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
+        applySettingChange(key, $('ctxFont').value);
+        syncControls();
+        renderLayersTimeline();
+      };
+    }
+    if ($('ctxTestTextSfx')) {
+      $('ctxTestTextSfx').onclick = () => {
+        if (SFX) SFX.preview($('ctxTextSfx').value, value(state.current, 'transition'), Number(value(state.current, 'sfxVolume') ?? 0.75));
+      };
+    }
+    if ($('ctxTestClipSfx')) {
+      $('ctxTestClipSfx').onclick = () => {
+        if (SFX) SFX.preview($('ctxClipSfx').value, value(state.current, 'clipTransition'), Number(value(state.current, 'sfxVolume') ?? 0.75));
+      };
+    }
+
+    /* ============================================================
+     * INSPECTOR EN LÍNEA DE TIEMPO (ETAPA 3: CLIPS Y AUDIO)
+     * ============================================================ */
+    if ($('layerInspClose')) {
+      $('layerInspClose').onclick = () => {
+        state.selectedTimelineLayer = null;
+        renderLayersTimeline();
+      };
+    }
+    if ($('tlLayerText')) {
+      $('tlLayerText').oninput = () => {
+        const key = state.selectedTimelineLayer;
+        const row = state.rows[state.current];
+        if (!key || !row) return;
+        if (key === 'watermark') {
+          state.handle = $('tlLayerText').value;
+          $('handle').value = state.handle;
+          $('profileAvatar').textContent = (state.handle.replace(/^@/, '')[0] || '@').toUpperCase();
+        } else if (['hook', 'reveal', 'badge'].includes(key)) {
+          row[key] = $('tlLayerText').value;
+          syncEditorFields();
+          renderList();
+        }
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('tlLayerFont')) {
+      $('tlLayerFont').onchange = () => {
+        const key = state.selectedTimelineLayer === 'reveal' ? 'bodyFont' : 'font';
+        applySettingChange(key, $('tlLayerFont').value);
+        syncControls();
+        renderLayersTimeline();
+      };
+    }
+    if ($('tlLayerEffect')) {
+      $('tlLayerEffect').onchange = () => {
+        applySettingChange('textEffect', $('tlLayerEffect').value);
+        syncControls();
+        renderLayersTimeline();
+      };
+    }
+    if ($('tlLayerTransition')) {
+      $('tlLayerTransition').onchange = () => {
+        applySettingChange('transition', $('tlLayerTransition').value);
+        syncControls();
+        renderLayersTimeline();
+      };
+    }
+    if ($('tlLayerColor')) {
+      $('tlLayerColor').oninput = () => {
+        const key = state.selectedTimelineLayer;
+        if (!key) return;
+        const ov = getOrInitOverride(key);
+        if (ov) {
+          ov.color = $('tlLayerColor').value;
+          syncQuickPreviewControls();
+          drawCurrent(state.scrubT);
+          changed();
+        }
+      };
+    }
+    if ($('tlLayerScale')) {
+      $('tlLayerScale').oninput = () => {
+        const key = state.selectedTimelineLayer;
+        if (!key) return;
+        const ov = getOrInitOverride(key);
+        const sc = Number($('tlLayerScale').value) || 1;
+        if (ov) {
+          ov.scale = sc;
+          if ($('tlLayerScaleVal')) $('tlLayerScaleVal').textContent = `${sc.toFixed(2)}×`;
+          drawCurrent(state.scrubT);
+          changed();
+        }
+      };
+    }
+    if ($('tlLayerStart')) {
+      $('tlLayerStart').oninput = () => {
+        const key = state.selectedTimelineLayer;
+        const row = state.rows[state.current];
+        if (!row || !['hook', 'reveal'].includes(key)) return;
+        const val = Number($('tlLayerStart').value) || 0;
+        row.cfg ??= {};
+        row.cfg[key === 'hook' ? 'hookStart' : 'revealStart'] = val;
+        if ($('tlLayerStartVal')) $('tlLayerStartVal').textContent = `${val.toFixed(1)}s`;
+        renderLayersTimeline();
+        drawCurrent(val + 0.15);
+        changed();
+      };
+    }
+    if ($('tlLayerDuration')) {
+      $('tlLayerDuration').oninput = () => {
+        const key = state.selectedTimelineLayer;
+        const row = state.rows[state.current];
+        if (!row || !['hook', 'reveal'].includes(key)) return;
+        const val = Math.max(0.5, Number($('tlLayerDuration').value) || 2);
+        row.cfg ??= {};
+        row.cfg[key === 'hook' ? 'hookDuration' : 'revealDuration'] = val;
+        if ($('tlLayerDurVal')) $('tlLayerDurVal').textContent = `${val.toFixed(1)}s`;
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('layerInspResetTiming')) {
+      $('layerInspResetTiming').onclick = () => {
+        const key = state.selectedTimelineLayer;
+        const row = state.rows[state.current];
+        if (!row || !row.cfg) return;
+        if (key === 'hook') {
+          delete row.cfg.hookStart;
+          delete row.cfg.hookDuration;
+        } else if (key === 'reveal') {
+          delete row.cfg.revealStart;
+          delete row.cfg.revealDuration;
+        }
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+        toast('Tiempos automáticos restablecidos');
+      };
+    }
   }
 
   function setupTrimmerInteraction() {
@@ -3199,13 +3689,21 @@
       if (parentMenu) parentMenu.open = false;
       if (!f) return;
       try {
-        loadRows(parseCSV(await f.text()));
-        state.projectName = f.name.replace(/\.csv$/i, '');
+        const rows = parseCSV(await f.text());
+        if (!rows.length) throw Error('El CSV no contiene guiones válidos.');
+        const listName = f.name.replace(/\.csv$/i, '');
+        if (window.ReelsIdeaLibrary?.addCustomList) {
+          window.ReelsIdeaLibrary.addCustomList({ label: listName, items: rows });
+          if (typeof state._refreshIdeaTopicsUI === 'function') state._refreshIdeaTopicsUI();
+        }
+        loadRows(rows);
+        state.projectName = listName;
         activateWorkspaceStep('scriptsCard');
-        status(`Se importaron ${state.rows.length} frases desde ${f.name}.`);
-        toast(`${state.rows.length} reels importados`);
+        status(`Se importaron ${state.rows.length} guiones desde ${f.name} y se guardaron en la base de datos.`);
+        toast(`✅ ${state.rows.length} guiones importados y guardados en BD`);
       } catch (err) {
         status(err.message || 'No se pudo leer el CSV.');
+        toast(err.message || 'No se pudo leer el CSV');
       }
       e.target.value = '';
     };
@@ -3248,22 +3746,6 @@
       $('mediaFiles').onchange = e => {
         if (e.target.files.length) handleMediaFiles(e.target.files);
         e.target.value = '';
-      };
-    }
-
-    if ($('driveConnectBtn')) $('driveConnectBtn').onclick = connectAndImportFromDrive;
-    if ($('driveUploadBtn') && $('driveUploadFiles')) {
-      $('driveUploadBtn').onclick = async () => $('driveUploadFiles').click();
-      $('driveUploadFiles').onchange = async e => {
-        if (!e.target.files.length) return;
-        try {
-          await uploadLocalVideosToDrive(e.target.files);
-        } catch (error) {
-          driveStatus(error.message || 'No se pudieron subir los videos a Google Drive.');
-          toast(error.message || 'No se pudieron subir los videos a Google Drive.');
-        } finally {
-          e.target.value = '';
-        }
       };
     }
 
@@ -3477,6 +3959,21 @@
       updateLabels();
       if (audioGraph) setAudioMonitor(state.playing);
     };
+    $('audioOffset').onchange = () => { state.audioOffset = Math.max(0, Number($('audioOffset').value) || 0); renderLayersTimeline(); changed(); };
+    $('audioOut').onchange = () => { state.audioOut = Math.max(0, Number($('audioOut').value) || 0); renderLayersTimeline(); changed(); };
+    $('audioFade').onchange = () => { state.audioFade = $('audioFade').checked; changed(); };
+    $('addStickerBtn').onclick = () => {
+      const row = state.rows[state.current];
+      if (!row) { toast('Crea o selecciona un reel primero'); return; }
+      row.cfg ||= {};
+      row.cfg.sticker = { emoji: $('stickerEmoji').value.trim() || '✨', start: Math.max(0, Number($('stickerStart').value) || 0), duration: Math.max(0.2, Number($('stickerDuration').value) || 2) };
+      renderClipTimeline(); drawCurrent(state.scrubT); changed(); toast('Sticker aplicado con duración editable');
+    };
+    $('clearStickerBtn').onclick = () => {
+      const row = state.rows[state.current];
+      if (row?.cfg) delete row.cfg.sticker;
+      drawCurrent(state.scrubT); changed(); toast('Sticker quitado del reel');
+    };
 
     // Navigation & Watermark
     $('prev').onclick = () => go(state.current - 1);
@@ -3681,41 +4178,123 @@
       changed();
     };
 
-    // Idea Library & Gemini
+    // Idea Library, Base de Datos CSV Local, Lista Completa de Guiones & Gemini
     const ideaTopic = $('ideaTopic');
     const ideaCount = $('ideaCount');
     const ideaStatus = $('ideaStatus');
 
-    for (const theme of window.ReelsIdeaLibrary.themes) {
-      ideaTopic.append(new Option(`${theme.label} · ${theme.count} ideas`, theme.id));
-    }
     const updateIdeaLimit = () => {
       const theme = window.ReelsIdeaLibrary.themes.find(t => t.id === ideaTopic.value);
       const max = theme ? theme.count : window.ReelsIdeaLibrary.total;
-      ideaCount.max = String(max);
+      ideaCount.max = String(Math.max(1, max));
       if (Number(ideaCount.value) > max) ideaCount.value = String(max);
       $('ideaTotal').textContent = `${window.ReelsIdeaLibrary.total.toLocaleString('es-AR')} ideas · ${window.ReelsIdeaLibrary.themes.length} temas`;
     };
-    ideaTopic.onchange = updateIdeaLimit;
-    updateIdeaLimit();
 
-    const addIdeasToProject = (ideas, source) => {
-      if (!ideas.length) throw Error('No llegaron ideas para agregar.');
-      const formatted = ideas.map((x, idx) => ({
+    const renderCustomCsvListsBar = () => {
+      const bar = $('customCsvListsBar');
+      if (!bar || !window.ReelsIdeaLibrary?.getCustomLists) return;
+      const lists = window.ReelsIdeaLibrary.getCustomLists();
+      bar.replaceChildren();
+      if (!lists.length) {
+        bar.hidden = true;
+        return;
+      }
+      bar.hidden = false;
+      const title = document.createElement('span');
+      title.className = 'custom-csv-title';
+      title.textContent = 'Listados CSV en BD:';
+      bar.append(title);
+
+      lists.forEach(list => {
+        const chip = document.createElement('span');
+        chip.className = 'custom-csv-chip';
+
+        const useBtn = document.createElement('button');
+        useBtn.type = 'button';
+        useBtn.className = 'custom-csv-use';
+        useBtn.textContent = `📂 ${list.label} (${list.count})`;
+        useBtn.title = 'Seleccionar este listado CSV para generar o explorar';
+        useBtn.onclick = () => {
+          ideaTopic.value = list.id;
+          updateIdeaLimit();
+          openScriptsBrowser(list.id);
+        };
+
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'custom-csv-del';
+        delBtn.textContent = '×';
+        delBtn.title = `Eliminar listado "${list.label}" de la base de datos`;
+        delBtn.onclick = () => {
+          window.ReelsIdeaLibrary.removeCustomList(list.id);
+          refreshIdeaTopicsUI();
+          if ($('scriptsBrowserDialog')?.open) renderScriptsBrowser();
+          toast(`Listado "${list.label}" eliminado de la BD`);
+        };
+
+        chip.append(useBtn, delBtn);
+        bar.append(chip);
+      });
+    };
+
+    const refreshIdeaTopicsUI = (selectId = null) => {
+      const prevIdeaVal = selectId || ideaTopic.value || 'all';
+      ideaTopic.replaceChildren(new Option(`Todos los temas · ${window.ReelsIdeaLibrary.total.toLocaleString('es-AR')} ideas`, 'all'));
+      for (const theme of window.ReelsIdeaLibrary.themes) {
+        ideaTopic.append(new Option(`${theme.label} · ${theme.count} ideas`, theme.id));
+      }
+      if ([...ideaTopic.options].some(o => o.value === prevIdeaVal)) ideaTopic.value = prevIdeaVal;
+
+      const sbTopic = $('sbTopicFilter');
+      if (sbTopic) {
+        const prevSbVal = selectId || sbTopic.value || 'all';
+        sbTopic.replaceChildren(new Option(`Todos los temas (${window.ReelsIdeaLibrary.total.toLocaleString('es-AR')})`, 'all'));
+        for (const theme of window.ReelsIdeaLibrary.themes) {
+          sbTopic.append(new Option(`${theme.label} (${theme.count})`, theme.id));
+        }
+        if ([...sbTopic.options].some(o => o.value === prevSbVal)) sbTopic.value = prevSbVal;
+      }
+
+      if ($('topicPromptSelect')) {
+        const prevTp = $('topicPromptSelect').value;
+        $('topicPromptSelect').replaceChildren();
+        for (const theme of window.ReelsIdeaLibrary.themes) {
+          $('topicPromptSelect').append(new Option(`${theme.label} · ${theme.count} ideas`, theme.id));
+        }
+        if ([...$('topicPromptSelect').options].some(o => o.value === prevTp)) $('topicPromptSelect').value = prevTp;
+      }
+
+      updateIdeaLimit();
+      renderCustomCsvListsBar();
+    };
+    state._refreshIdeaTopicsUI = refreshIdeaTopicsUI;
+
+    ideaTopic.onchange = updateIdeaLimit;
+    refreshIdeaTopicsUI('all');
+
+    // Resetear siempre la lista a la cantidad exacta solicitada (sin acumular reels infinitos)
+    const setIdeasBatchInProject = (ideas, source, requestedCount) => {
+      if (!ideas.length) throw Error('No llegaron ideas para cargar.');
+      const exactList = requestedCount > 0 ? ideas.slice(0, requestedCount) : ideas;
+      const formatted = exactList.map((x, idx) => ({
         ...x,
-        badge: x.badge || (x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(state.rows.length + idx + 1).padStart(2, '0')}`)
+        id: x.id || `reel-${idx + 1}`,
+        badge: x.badge || (x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(idx + 1).padStart(2, '0')}`),
+        cfg: {}
       }));
-      loadRows([...state.rows, ...formatted]);
-      state.projectName = 'ideas-' + new Date().toISOString().slice(0, 10);
-      ideaStatus.textContent = `Se agregaron ${ideas.length} ideas de ${source}.`;
-      status(`Listas ${ideas.length} frases nuevas con diseños variados.`);
-      toast(`${ideas.length} ideas agregadas`);
+      loadRows(formatted);
+      state.projectName = 'lote-' + new Date().toISOString().slice(0, 10);
+      ideaStatus.textContent = `Lista reseteada con exactamente ${formatted.length} reel(s) de ${source}.`;
+      status(`Lote nuevo listo: ${formatted.length} reel(s) (lista anterior reseteada).`);
+      toast(`✅ Lote reseteado: ${formatted.length} reel(s) creados`);
     };
 
     $('useLibrary').onclick = () => {
       try {
-        const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, Number(ideaCount.value));
-        addIdeasToProject(ideas, 'la biblioteca interactiva local');
+        const requested = Math.max(1, Number(ideaCount.value) || 6);
+        const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, requested);
+        setIdeasBatchInProject(ideas, 'la base de datos local', requested);
       } catch (err) {
         ideaStatus.textContent = err.message;
       }
@@ -3726,9 +4305,9 @@
     };
 
     $('generateAI').onclick = async () => {
-      const count = clamp(Number(ideaCount.value) || 12, 1, 25);
+      const count = clamp(Number(ideaCount.value) || 6, 1, 25);
       $('generateAI').disabled = true;
-      ideaStatus.textContent = `Gemini está creando hasta ${count} guiones interactivos…`;
+      ideaStatus.textContent = `Gemini está creando exactamente ${count} guion(es)…`;
       try {
         const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
@@ -3741,13 +4320,214 @@
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-        addIdeasToProject(data.ideas || [], `Gemini 2.5 Flash (${data.provider || 'Agencia Local'})`);
+        setIdeasBatchInProject(data.ideas || [], `Gemini 2.5 Flash (${data.provider || 'Agencia Local'})`, count);
       } catch (err) {
         ideaStatus.textContent = `No se pudo conectar con Gemini: ${err.message}. Inicia el servidor local de la agencia (./start-agency-bridge.sh).`;
       } finally {
         $('generateAI').disabled = false;
       }
     };
+
+    // Cargar archivo CSV desde local e incorporarlo a nuestra base de datos persistente
+    async function handleImportCsvToDb(file) {
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = parseCSV(text);
+        if (!parsed.length) throw new Error('El CSV está vacío o no tiene guiones válidos.');
+        const label = file.name.replace(/\.csv$/i, '').trim() || 'Listado CSV';
+        const added = window.ReelsIdeaLibrary.addCustomList({ label, items: parsed });
+        refreshIdeaTopicsUI(added.id);
+        ideaStatus.textContent = `✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones).`;
+        status(`Listado CSV "${added.label}" guardado en BD (${added.items.length} guiones).`);
+        toast(`✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones)`);
+        openScriptsBrowser(added.id);
+      } catch (err) {
+        ideaStatus.textContent = err.message || 'Error al leer el archivo CSV.';
+        toast(err.message || 'No se pudo importar el CSV');
+      }
+    }
+
+    if ($('csvDbFile')) {
+      $('csvDbFile').onchange = async e => {
+        const f = e.target.files?.[0];
+        if (f) await handleImportCsvToDb(f);
+        e.target.value = '';
+      };
+    }
+    if ($('sbCsvDbFile')) {
+      $('sbCsvDbFile').onchange = async e => {
+        const f = e.target.files?.[0];
+        if (f) await handleImportCsvToDb(f);
+        e.target.value = '';
+      };
+    }
+
+    // Aplicar un guion al reel actual SIN modificar la edición en curso (conserva clips, diseño, fuentes, tiempos, etc.)
+    function applyScriptWithoutTouchingEdit(script) {
+      if (!script) return;
+      if (!state.rows.length) {
+        addBlankReel();
+      }
+      const r = state.rows[state.current];
+      r.hook = script.hook || '';
+      r.reveal = script.reveal || '';
+      r.description = script.description || '';
+      r.hashtags = script.hashtags || '';
+      if (script.badge) r.badge = script.badge;
+
+      syncEditorFields();
+      renderList();
+      renderLayersTimeline();
+      drawCurrent(state.scrubT);
+      changed();
+      toast(`✓ Guion aplicado al Reel #${String(state.current + 1).padStart(2, '0')} sin tocar tu edición`);
+    }
+
+    // Modal: Lista completa de guiones
+    let sbPageSize = 60;
+    let sbFiltered = [];
+
+    function renderScriptsBrowser() {
+      const listEl = $('sbList');
+      const countEl = $('sbCountLabel');
+      const moreBtn = $('sbLoadMoreBtn');
+      if (!listEl) return;
+
+      const topicId = $('sbTopicFilter')?.value || 'all';
+      const q = ($('sbSearchInput')?.value || '').trim().toLowerCase();
+      const allScripts = window.ReelsIdeaLibrary.all();
+
+      sbFiltered = allScripts.filter(item => {
+        if (topicId !== 'all') {
+          const target = topicId === 'saludo-hora' ? window.ReelsIdeaLibrary.getTimeGreetingSlot().id : topicId;
+          if (item.topicId !== target && !String(item.id || '').startsWith(`${target}-`)) return false;
+        }
+        if (q) {
+          const hay = `${item.hook || ''} ${item.reveal || ''} ${item.badge || ''} ${item.hashtags || ''} ${item.topic || ''}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+
+      if (countEl) {
+        countEl.textContent = `${sbFiltered.length.toLocaleString('es-AR')} guion${sbFiltered.length === 1 ? '' : 'es'} disponibles`;
+      }
+
+      const slice = sbFiltered.slice(0, sbPageSize);
+      listEl.replaceChildren();
+
+      if (!slice.length) {
+        const empty = document.createElement('div');
+        empty.className = 'clip-empty-msg';
+        empty.textContent = 'No se encontraron guiones con ese filtro. Prueba otra búsqueda o carga un CSV a la BD.';
+        listEl.append(empty);
+        if (moreBtn) moreBtn.hidden = true;
+        return;
+      }
+
+      const frag = document.createDocumentFragment();
+      slice.forEach((script, idx) => {
+        const card = document.createElement('div');
+        card.className = 'sb-item';
+        card.setAttribute('role', 'listitem');
+
+        const body = document.createElement('div');
+        body.className = 'sb-item-body';
+
+        const top = document.createElement('div');
+        top.className = 'sb-item-top';
+        const tag = document.createElement('span');
+        tag.className = 'sb-item-tag';
+        tag.textContent = script.topic || script.badge || `Guion #${idx + 1}`;
+        top.append(tag);
+
+        const hookEl = document.createElement('div');
+        hookEl.className = 'sb-item-hook';
+        hookEl.textContent = script.hook;
+
+        const revEl = document.createElement('div');
+        revEl.className = 'sb-item-reveal';
+        revEl.textContent = script.reveal || '';
+
+        body.append(top, hookEl, revEl);
+
+        const actions = document.createElement('div');
+        actions.className = 'sb-item-actions';
+
+        const applyBtn = document.createElement('button');
+        applyBtn.type = 'button';
+        applyBtn.className = 'mini-btn accent-mini';
+        applyBtn.textContent = '✓ Aplicar sin tocar edición';
+        applyBtn.title = 'Reemplaza solo los textos del reel actual conservando clips, fuentes, efectos y tiempos';
+        applyBtn.onclick = () => {
+          applyScriptWithoutTouchingEdit(script);
+          $('scriptsBrowserDialog')?.close();
+        };
+
+        const addBtn = document.createElement('button');
+        addBtn.type = 'button';
+        addBtn.className = 'mini-btn';
+        addBtn.textContent = '+ Nuevo reel';
+        addBtn.title = 'Agregar este guion como un reel adicional';
+        addBtn.onclick = () => {
+          state.rows.push({
+            id: script.id || `reel-${Date.now().toString(36)}`,
+            badge: script.badge || (script.topic ? script.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(state.rows.length + 1).padStart(2, '0')}`),
+            hook: script.hook,
+            reveal: script.reveal || '',
+            description: script.description || '',
+            hashtags: script.hashtags || '',
+            cfg: {}
+          });
+          state.current = state.rows.length - 1;
+          $('to').value = String(state.rows.length);
+          refreshAll();
+          loadVideo(state.current).then(() => drawCurrent(0));
+          changed();
+          toast('Guion agregado como nuevo reel');
+        };
+
+        actions.append(applyBtn, addBtn);
+        card.append(body, actions);
+        frag.append(card);
+      });
+
+      listEl.append(frag);
+      if (moreBtn) {
+        const remaining = sbFiltered.length - slice.length;
+        moreBtn.hidden = remaining <= 0;
+        if (remaining > 0) moreBtn.textContent = `Cargar más (${remaining} restantes)`;
+      }
+    }
+
+    function openScriptsBrowser(preselectTopic = null) {
+      const dlg = $('scriptsBrowserDialog');
+      if (!dlg) return;
+      sbPageSize = 60;
+      refreshIdeaTopicsUI(preselectTopic);
+      if ($('sbSearchInput')) $('sbSearchInput').value = '';
+      renderScriptsBrowser();
+      if (typeof dlg.showModal === 'function') {
+        if (!dlg.open) dlg.showModal();
+      } else {
+        dlg.setAttribute('open', '');
+      }
+    }
+
+    if ($('openScriptsBrowserBtn')) $('openScriptsBrowserBtn').onclick = () => openScriptsBrowser();
+    if ($('openScriptsBrowserBtn2')) $('openScriptsBrowserBtn2').onclick = () => openScriptsBrowser(ideaTopic.value);
+    if ($('closeScriptsBrowser')) $('closeScriptsBrowser').onclick = () => $('scriptsBrowserDialog')?.close();
+    if ($('closeScriptsBrowser2')) $('closeScriptsBrowser2').onclick = () => $('scriptsBrowserDialog')?.close();
+    if ($('sbTopicFilter')) {
+      $('sbTopicFilter').onchange = () => { sbPageSize = 60; renderScriptsBrowser(); };
+    }
+    if ($('sbSearchInput')) {
+      $('sbSearchInput').oninput = () => { sbPageSize = 60; renderScriptsBrowser(); };
+    }
+    if ($('sbLoadMoreBtn')) {
+      $('sbLoadMoreBtn').onclick = () => { sbPageSize += 80; renderScriptsBrowser(); };
+    }
 
     localApiFetch('/api/hyperframes/status', { cache: 'no-store' }).then(({ res }) => res.ok ? res.json() : null).then(info => {
       if (!info) return;
@@ -3842,7 +4622,8 @@
           download(new Blob([JSON.stringify(manifest, null, 2)], { type: 'application/json' }), 'reels-manifest.json');
         }
         emit('reels:exported', { project: manifest, files: blobs });
-        status(`Exportados ${blobs.length} video(s) WebM.`);
+        const fmtLabel = blobs.every(x => String(x.blob?.type || '').toLowerCase().includes('mp4')) ? 'MP4 (100% calidad)' : 'video';
+        status(`Exportados ${blobs.length} ${fmtLabel}.`);
         return blobs;
       } finally {
         state.exporting = false;
