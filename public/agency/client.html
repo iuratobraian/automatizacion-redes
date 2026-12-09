@@ -1139,6 +1139,11 @@
     window.addEventListener('message', event => {
       if (event.origin !== location.origin || event.data?.type !== 'karen-drive-oauth') return;
       if (event.data.status === 'connected') {
+        if (clientData) clientData.driveConnected = true;
+        markClientDriveConnected();
+        $('clientDriveConnectDialog')?.close();
+        const button = $('clientDriveConnectBtn');
+        if (button) { button.disabled = false; button.textContent = '☁️ Conectar Google Drive'; }
         showToast('✅ Google Drive conectado para todos tus dispositivos.');
         loadMe();
       } else if (event.data.status === 'error') {
