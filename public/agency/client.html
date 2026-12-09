@@ -1115,6 +1115,13 @@
       }).then(r => r.json());
       if (!saved.success) throw new Error(saved.error || 'No se pudo guardar la conexión de Drive.');
       clientData = saved.client || { ...clientData, driveFolderId: folder.id, driveFolderName: folder.name };
+      try {
+        const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
+        const folders = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+        folders[key || 'default'] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
+        localStorage.setItem('reels-factory-drive-folder-v1', JSON.stringify(folders));
+        localStorage.setItem('reels-factory-drive-connected-v1', '1');
+      } catch (_) {}
       return folder;
     }
 
@@ -1158,6 +1165,21 @@
     function maybeRequestClientDrive() {
       const dialog = $('clientDriveConnectDialog');
       if (!dialog || dialog.open || clientData?.driveFolderId) return;
+      try {
+        const raw = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+        const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
+        const cached = raw[key] || raw.default;
+        if (cached?.id) {
+          clientData.driveFolderId = cached.id;
+          clientData.driveFolderName = cached.name || 'Fábrica de Reels';
+          fetch('/api/agency/client/drive-folder', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({ folderId: cached.id, folderName: cached.name || 'Fábrica de Reels' })
+          }).catch(() => {});
+          return;
+        }
+      } catch (_) {}
       setTimeout(() => { if (!dialog.open && !clientData?.driveFolderId) dialog.showModal(); }, 850);
     }
 

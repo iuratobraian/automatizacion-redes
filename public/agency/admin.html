@@ -1326,6 +1326,14 @@
       </label>
       <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
     </form>
+    <form id="clientPasswordForm" style="display:flex; flex-direction:column; gap:8px; margin-top:14px; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
+      <strong style="font-size:12.5px; color:var(--gold-light);">🔐 Acceso del cliente</strong>
+      <span style="font-size:11.5px; color:var(--text-muted);">Las contraseñas nunca se muestran. Podés establecer una nueva para cuentas que no usan Google.</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="clientNewPassword" type="password" minlength="12" placeholder="Nueva contraseña (mín. 12 caracteres)" autocomplete="new-password" style="flex:1; min-width:230px;" />
+        <button type="submit" class="btn btn-outline btn-sm">Cambiar contraseña</button>
+      </div>
+    </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
     <form id="browserProfileForm" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
       <strong style="font-size:13px;">🌐 Perfil de Navegador asignado para los Bots</strong>
@@ -1806,6 +1814,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/agency-assets/portal-shared.js"></script>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
     const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'http://localhost:5680';
@@ -3906,6 +3915,58 @@
       throw new Error('El editor de Fábrica de Reels tardó demasiado en cargar. Probá recargar.');
     }
 
+    let adminDriveToken = '';
+    let adminDriveTokenClient = null;
+    function requestAdminDriveToken() {
+      return new Promise((resolve, reject) => {
+        if (!window.google?.accounts?.oauth2) return reject(new Error('Google Drive todavía no terminó de cargar.'));
+        adminDriveTokenClient ??= google.accounts.oauth2.initTokenClient({
+          client_id: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
+          scope: 'https://www.googleapis.com/auth/drive.file',
+          callback: response => {
+            if (response?.error) return reject(new Error(response.error_description || 'No se autorizó el acceso de la agencia a Drive.'));
+            adminDriveToken = response.access_token;
+            resolve(adminDriveToken);
+          }
+        });
+        adminDriveTokenClient.requestAccessToken({ prompt: adminDriveToken ? '' : 'consent' });
+      });
+    }
+
+    async function uploadAdminVideoToDrive(file, client, onProgress = null) {
+      if (!client?.driveFolderId) throw new Error('Este cliente todavía no conectó Google Drive desde su panel.');
+      if (file.size > 500 * 1024 * 1024) throw new Error(`${file.name} supera el límite de 500 MB.`);
+      const token = await requestAdminDriveToken();
+      const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': file.type || 'video/mp4',
+          'X-Upload-Content-Length': String(file.size)
+        },
+        body: JSON.stringify({ name: file.name, parents: [client.driveFolderId] })
+      });
+      if (!init.ok) throw new Error(`Drive no pudo iniciar la copia de ${file.name}.`);
+      const sessionUrl = init.headers.get('Location');
+      if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
+      return await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', sessionUrl);
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try { resolve(JSON.parse(xhr.responseText)); } catch { resolve({ name: file.name }); }
+          } else reject(new Error(`Drive rechazó ${file.name} (${xhr.status}).`));
+        };
+        xhr.onerror = () => reject(new Error(`Se interrumpió la copia de ${file.name} a Drive.`));
+        xhr.send(file);
+      });
+    }
+
     async function uploadVideosForReelsClient(files) {
       const c = currentClient();
       if (!c) return showToast('Seleccioná primero un cliente.');
@@ -3928,6 +3989,7 @@
               $('reelsFactoryStatus').textContent = `📤 Subiendo ${idx + 1}/${videoFiles.length}: ${file.name} (${sizeMb} MB) · ${pct}%`;
             }
           };
+          await uploadAdminVideoToDrive(file, c, pct => updateProgress(pct));
           if (!bridgeOnline) {
             const url = await uploadVideoDirectToCloudinary(file, file.name, updateProgress);
             const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
@@ -5625,6 +5687,26 @@
       loadBrowserProfilesIntoSettings(c);
       $('settingsDialog').showModal();
     };
+
+    if ($('clientPasswordForm')) {
+      $('clientPasswordForm').onsubmit = async e => {
+        e.preventDefault();
+        const c = currentClient();
+        const password = $('clientNewPassword')?.value || '';
+        if (!c) return showToast('Seleccioná primero un cliente.');
+        if (password.length < 12) return showToast('La contraseña debe tener al menos 12 caracteres.');
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/password`, {
+            method: 'PUT',
+            body: JSON.stringify({ password })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo cambiar la contraseña.');
+          $('clientNewPassword').value = '';
+          if (res.client) Object.assign(c, res.client);
+          showToast('✅ Contraseña actualizada. Entregala al cliente por un canal seguro.');
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
 
     if ($('clientPanelsForm')) {
       $('clientPanelsForm').onsubmit = async (e) => {

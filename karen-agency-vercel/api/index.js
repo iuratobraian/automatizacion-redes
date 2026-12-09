@@ -3136,6 +3136,19 @@ app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
   res.json({ success: true, client: sanitizeClientForPublic(client) });
 });
 
+app.put('/api/agency/admin/clients/:id/password', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const password = String(req.body?.password || '');
+  if (password.length < 12) return res.status(400).json({ success: false, error: 'La nueva contraseña debe tener al menos 12 caracteres.' });
+  client.passwordHash = hashPassword(password);
+  client.passwordChangedAt = new Date().toISOString();
+  client.passwordChangedBy = 'admin';
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
 app.put('/api/agency/admin/clients/:id/billing', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);

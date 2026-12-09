@@ -91,6 +91,7 @@
   });
   const DRIVE_SCOPE = 'https://www.googleapis.com/auth/drive.file';
   const DRIVE_FOLDER_STORAGE_KEY = 'reels-factory-drive-folder-v1';
+  const DRIVE_CONNECTION_MARKER = 'reels-factory-drive-connected-v1';
   let driveToken = '';
   let driveTokenExpiresAt = 0;
   let driveTokenClient = null;
@@ -105,7 +106,7 @@
 
   function driveClientKey() {
     const ctx = state?.clientContext;
-    return String(ctx?.id || ctx?.name || 'default').trim().toLowerCase().replace(/[^a-z0-9_-]+/gi, '-').slice(0, 80) || 'default';
+    return String(ctx?.id || ctx?.name || 'default').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'default';
   }
 
   function requestDriveToken() {
@@ -128,6 +129,7 @@
           }
           driveToken = response.access_token;
           driveTokenExpiresAt = Date.now() + (Number(response.expires_in) || 3600) * 1000;
+          localStorage.setItem(DRIVE_CONNECTION_MARKER, JSON.stringify({ connectedAt: Date.now(), account: response.scope || '' }));
           resolve(driveToken);
         }
       });
@@ -345,7 +347,7 @@
 
   function openDriveConnectionPrompt() {
     const dialog = $('driveConnectDialog');
-    if (!dialog || dialog.open || driveToken) return;
+    if (!dialog || dialog.open || driveToken || localStorage.getItem(DRIVE_CONNECTION_MARKER)) return;
     window.setTimeout(() => {
       if (!dialog.open && !driveToken) dialog.showModal();
     }, 650);
