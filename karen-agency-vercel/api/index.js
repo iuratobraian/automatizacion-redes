@@ -1085,12 +1085,13 @@ app.get('/api/agency/client/drive/callback', async (req, res) => {
     const tokenData = await exchangeDriveCode(String(req.query.code || ''), GOOGLE_DRIVE_REDIRECT_URI(req));
     const folder = await createDriveFolderForClient(tokenData.access_token, client);
     if (tokenData.refresh_token) client.driveRefreshToken = encryptDriveSecret(tokenData.refresh_token);
+    if (!client.driveRefreshToken) throw new Error('Google no devolvió la autorización permanente de Drive. Revocá el acceso anterior de Karen Studio en tu cuenta Google y volvé a conectarlo.');
     client.driveConnectedAt = new Date().toISOString();
     await saveDB(db);
-    res.redirect(`${fallback}?drive=connected`);
+    res.redirect(`${fallback}?drive=connected&oauth_popup=1`);
   } catch (error) {
     const message = encodeURIComponent(error?.message || 'No se pudo conectar Google Drive.');
-    res.redirect(`${fallback}?drive=error&message=${message}`);
+    res.redirect(`${fallback}?drive=error&message=${message}&oauth_popup=1`);
   }
 });
 
