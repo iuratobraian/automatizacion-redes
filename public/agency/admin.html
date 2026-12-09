@@ -3917,6 +3917,7 @@
 
     let adminDriveToken = '';
     let adminDriveTokenClient = null;
+    const ADMIN_DRIVE_CONNECTION_MARKER = 'reels-factory-admin-drive-connected-v1';
     function requestAdminDriveToken() {
       return new Promise((resolve, reject) => {
         if (!window.google?.accounts?.oauth2) return reject(new Error('Google Drive todavía no terminó de cargar.'));
@@ -3926,10 +3927,12 @@
           callback: response => {
             if (response?.error) return reject(new Error(response.error_description || 'No se autorizó el acceso de la agencia a Drive.'));
             adminDriveToken = response.access_token;
+            try { localStorage.setItem(ADMIN_DRIVE_CONNECTION_MARKER, '1'); } catch (_) {}
             resolve(adminDriveToken);
           }
         });
-        adminDriveTokenClient.requestAccessToken({ prompt: adminDriveToken ? '' : 'consent' });
+        const alreadyConnected = adminDriveToken || localStorage.getItem(ADMIN_DRIVE_CONNECTION_MARKER);
+        adminDriveTokenClient.requestAccessToken({ prompt: alreadyConnected ? '' : 'consent' });
       });
     }
 

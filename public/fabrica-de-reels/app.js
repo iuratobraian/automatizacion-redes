@@ -109,6 +109,10 @@
     return String(ctx?.id || ctx?.name || 'default').trim().toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/gi, '-').replace(/^-+|-+$/g, '').slice(0, 80) || 'default';
   }
 
+  function driveConnectionMarkerKey() {
+    return `${DRIVE_CONNECTION_MARKER}:${driveClientKey()}`;
+  }
+
   function requestDriveToken() {
     return new Promise((resolve, reject) => {
       if (!window.google?.accounts?.oauth2) {
@@ -129,11 +133,13 @@
           }
           driveToken = response.access_token;
           driveTokenExpiresAt = Date.now() + (Number(response.expires_in) || 3600) * 1000;
+          localStorage.setItem(driveConnectionMarkerKey(), JSON.stringify({ connectedAt: Date.now(), account: response.scope || '' }));
           localStorage.setItem(DRIVE_CONNECTION_MARKER, JSON.stringify({ connectedAt: Date.now(), account: response.scope || '' }));
           resolve(driveToken);
         }
       });
-      driveTokenClient.requestAccessToken({ prompt: driveToken ? '' : 'consent' });
+      const alreadyConnected = driveToken || localStorage.getItem(driveConnectionMarkerKey()) || (driveClientKey() === 'default' && localStorage.getItem(DRIVE_CONNECTION_MARKER));
+      driveTokenClient.requestAccessToken({ prompt: alreadyConnected ? '' : 'consent' });
     });
   }
 
@@ -347,7 +353,7 @@
 
   function openDriveConnectionPrompt() {
     const dialog = $('driveConnectDialog');
-    if (!dialog || dialog.open || driveToken || localStorage.getItem(DRIVE_CONNECTION_MARKER)) return;
+    if (!dialog || dialog.open || driveToken || localStorage.getItem(driveConnectionMarkerKey())) return;
     window.setTimeout(() => {
       if (!dialog.open && !driveToken) dialog.showModal();
     }, 650);

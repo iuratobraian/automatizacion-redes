@@ -60,6 +60,9 @@
     .stat-tile strong { display:block; font-size:1.65rem; margin-top:4px; color:var(--gold-light); }
     .client-top-minimal { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px 20px; padding:6px 2px 16px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,.07); }
     .client-top-minimal .status-inline { font-size:11.5px; font-weight:500; letter-spacing:.02em; }
+    .client-drive-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 9px; border-radius:999px; border:1px solid rgba(52,211,153,.28); background:rgba(52,211,153,.08); color:#a7f3d0; font-size:11px; }
+    .client-drive-status.is-pending { border-color:rgba(245,185,66,.35); background:rgba(245,185,66,.08); color:#fde68a; }
+    .client-drive-status button { border:0; padding:0; background:transparent; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; }
     .cursive-greeting {
       display:inline-block;
       font-family:'Dancing Script', 'Playfair Display', cursive;
@@ -260,6 +263,7 @@
           <div id="clientSocialLinksBar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
           <button type="button" id="toggleClientLinksBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 10px; height:32px;">🔗 Redes &amp; Tienda</button>
         </div>
+        <div id="clientDriveStatus" class="client-drive-status is-pending">☁️ Drive pendiente · <button type="button" id="clientDriveReconnectBtn">conectar ahora</button></div>
       </div>
     </div>
     <form id="clientSocialLinksForm" class="glass-card hidden" style="margin-bottom:14px; padding:12px 16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:center;">
@@ -1075,6 +1079,24 @@
     let clientDriveToken = '';
     let clientDriveTokenClient = null;
 
+    function clientDriveStorageKey() {
+      const raw = String(clientData?.igHandle || clientData?.id || 'default').trim().toLowerCase();
+      return raw.replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'default';
+    }
+
+    function markClientDriveConnected() {
+      try {
+        localStorage.setItem(`reels-factory-drive-connected:${clientDriveStorageKey()}`, '1');
+        localStorage.setItem('reels-factory-drive-connected-v1', '1');
+      } catch (_) {}
+      const status = $('clientDriveStatus');
+      if (status) {
+        status.classList.remove('is-pending');
+        status.innerHTML = '✅ Google Drive conectado · <button type="button" id="clientDriveReconnectBtn">administrar</button>';
+        $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
+      }
+    }
+
     function clientDriveAccessToken() {
       return new Promise((resolve, reject) => {
         if (!window.google?.accounts?.oauth2) return reject(new Error('Google Drive todavía no terminó de cargar. Recargá el panel e intentá nuevamente.'));
@@ -1087,7 +1109,8 @@
             resolve(clientDriveToken);
           }
         });
-        clientDriveTokenClient.requestAccessToken({ prompt: clientDriveToken ? '' : 'consent' });
+        const alreadyConnected = clientDriveToken || clientData?.driveFolderId || localStorage.getItem(`reels-factory-drive-connected:${clientDriveStorageKey()}`);
+        clientDriveTokenClient.requestAccessToken({ prompt: alreadyConnected ? '' : 'consent' });
       });
     }
 
@@ -1122,6 +1145,7 @@
         localStorage.setItem('reels-factory-drive-folder-v1', JSON.stringify(folders));
         localStorage.setItem('reels-factory-drive-connected-v1', '1');
       } catch (_) {}
+      markClientDriveConnected();
       return folder;
     }
 
@@ -1164,7 +1188,11 @@
 
     function maybeRequestClientDrive() {
       const dialog = $('clientDriveConnectDialog');
-      if (!dialog || dialog.open || clientData?.driveFolderId) return;
+      if (!dialog || dialog.open) return;
+      if (clientData?.driveFolderId) {
+        markClientDriveConnected();
+        return;
+      }
       try {
         const raw = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
         const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
@@ -1177,6 +1205,7 @@
             headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
             body: JSON.stringify({ folderId: cached.id, folderName: cached.name || 'Fábrica de Reels' })
           }).catch(() => {});
+          markClientDriveConnected();
           return;
         }
       } catch (_) {}
@@ -1502,6 +1531,7 @@
       if ($('bizName')) $('bizName').textContent = c.businessName || '';
       if ($('igHandleDisplay')) $('igHandleDisplay').textContent = `@${c.igHandle || ''}`;
       if ($('welcomeLine')) $('welcomeLine').textContent = `Hola ${c.name || c.contactName || ''} · Equipo dedicado a tu crecimiento`;
+      if (c.driveFolderId) markClientDriveConnected();
       safeRun(() => renderClientSocialLinks(c));
       safeRun(() => renderBillingAlert(c));
       safeRun(() => renderClientPendingPaymentBanner(c));
@@ -3714,6 +3744,7 @@
       };
     }
     if ($('clientDriveSkipBtn')) $('clientDriveSkipBtn').onclick = () => $('clientDriveConnectDialog')?.close();
+    if ($('clientDriveReconnectBtn')) $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
 
     loadMe();
   </script>
