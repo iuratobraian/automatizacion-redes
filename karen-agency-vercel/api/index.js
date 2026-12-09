@@ -666,7 +666,12 @@ const ADMIN_PASS = () => String(process.env.ADMIN_PASSWORD || '');
 const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
 const GOOGLE_CLIENT_ID = (db = null) => {
   const settingsId = db?.settings?.googleClientId;
-  return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com').trim();
+  const configured = String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+  const legacyClientIds = new Set([
+    '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com'
+  ]);
+  if (!configured || legacyClientIds.has(configured)) return '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com';
+  return configured;
 };
 const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
