@@ -12,6 +12,8 @@
     { "source": "/admin", "destination": "/agency/admin.html" },
     { "source": "/admin/(.*)", "destination": "/agency/admin.html" },
     { "source": "/soporte", "destination": "/agency/soporte.html" },
+    { "source": "/politica-de-privacidad", "destination": "/privacy.html" },
+    { "source": "/terminos-y-condiciones", "destination": "/terms.html" },
     { "source": "/", "destination": "/agency/index.html" }
   ]
 }
