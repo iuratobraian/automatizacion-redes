@@ -1040,12 +1040,7 @@ app.post('/api/agency/client/drive-folder', async (req, res) => {
   res.json({ success: true, client: sanitizeClient(client) });
 });
 
-app.get('/api/agency/client/drive/connect', async (req, res) => {
-  const token = getClientTokenFromReq(req);
-  const db = await readDB();
-  const client = db.clients.find(c => c.token === token);
-  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  if (!GOOGLE_DRIVE_CLIENT_SECRET()) return res.status(503).json({ success: false, error: 'La conexión segura de Google Drive todavía no está configurada.' });
+function buildDriveAuthorizationUrl(req, db, clientToken) {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID(db),
     redirect_uri: GOOGLE_DRIVE_REDIRECT_URI(req),
@@ -1053,9 +1048,30 @@ app.get('/api/agency/client/drive/connect', async (req, res) => {
     access_type: 'offline',
     prompt: 'consent',
     scope: GOOGLE_DRIVE_SCOPE,
-    state: createDriveOAuthState(token)
+    state: createDriveOAuthState(clientToken)
   });
-  res.redirect(`https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`);
+  return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+}
+
+async function getDriveConnectionClient(req) {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  return { token, db, client };
+}
+
+app.get('/api/agency/client/drive/connect', async (req, res) => {
+  const { token, db, client } = await getDriveConnectionClient(req);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  if (!GOOGLE_DRIVE_CLIENT_SECRET()) return res.status(503).json({ success: false, error: 'La conexión segura de Google Drive todavía no está configurada.' });
+  res.redirect(buildDriveAuthorizationUrl(req, db, token));
+});
+
+app.post('/api/agency/client/drive/connect', async (req, res) => {
+  const { token, db, client } = await getDriveConnectionClient(req);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  if (!GOOGLE_DRIVE_CLIENT_SECRET()) return res.status(503).json({ success: false, error: 'La conexión segura de Google Drive todavía no está configurada.' });
+  res.json({ success: true, url: buildDriveAuthorizationUrl(req, db, token) });
 });
 
 app.get('/api/agency/client/drive/callback', async (req, res) => {

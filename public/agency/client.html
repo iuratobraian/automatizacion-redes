@@ -1120,10 +1120,19 @@
       }
     }
 
-    function startServerDriveConnection() {
+    async function startServerDriveConnection() {
       const token = getToken();
       if (!token) throw new Error('Iniciá sesión antes de conectar Google Drive.');
-      window.location.href = '/api/agency/client/drive/connect';
+      const response = await fetch('/api/agency/client/drive/connect', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (_) {}
+      if (!response.ok || !data?.success || !data.url) throw new Error(data?.error || 'No se pudo iniciar la conexión con Google Drive.');
+      window.location.href = data.url;
+    }
     }
 
     function clientDriveAccessToken() {
@@ -3805,7 +3814,7 @@
         btn.textContent = 'Abriendo Google...';
         errorBox?.classList.add('hidden');
         try {
-          startServerDriveConnection();
+          await startServerDriveConnection();
         } catch (err) {
           const message = err.message || 'No se pudo conectar Google Drive.';
           if (errorBox) {
