@@ -1142,13 +1142,30 @@
         body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: CLIENT_DRIVE_CONFIG.agencyEmail })
       });
       if (!shareResp.ok && shareResp.status !== 409) throw new Error('La carpeta se creó, pero no pudo compartirse con el equipo de la agencia.');
-      const saved = await fetch('/api/agency/client/drive-folder', {
+      const saveResponse = await fetch('/api/agency/client/drive-folder', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
         body: JSON.stringify({ folderId: folder.id, folderName: folder.name })
-      }).then(r => r.json());
-      if (!saved.success) throw new Error(saved.error || 'No se pudo guardar la conexión de Drive.');
-      clientData = saved.client || { ...clientData, driveFolderId: folder.id, driveFolderName: folder.name };
+      });
+      const saveText = await saveResponse.text();
+      let saved = null;
+      try { saved = JSON.parse(saveText); } catch (_) {}
+      const localClient = { ...clientData, driveFolderId: folder.id, driveFolderName: folder.name };
+      if (!saveResponse.ok || !saved?.success) {
+        const serverMessage = saved?.error || (saveText.trim().startsWith('<')
+          ? 'El servidor devolvió una página HTML en lugar de confirmar la conexión.'
+          : `El servidor no pudo confirmar la conexión (${saveResponse.status}).`);
+        clientData = localClient;
+        try {
+          const key = clientDriveStorageKey();
+          const folders = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+          folders[key] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
+          localStorage.setItem('reels-factory-drive-folder-v1', JSON.stringify(folders));
+        } catch (_) {}
+        markClientDriveConnected();
+        return { ...folder, persistenceWarning: serverMessage };
+      }
+      clientData = saved.client || localClient;
       try {
         const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
         const folders = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
@@ -3745,9 +3762,11 @@
         btn.textContent = 'Conectando...';
         errorBox?.classList.add('hidden');
         try {
-          await connectClientDrive();
+          const connected = await connectClientDrive();
           $('clientDriveConnectDialog')?.close();
-          showToast('✅ Google Drive conectado. Tu carpeta ya está preparada.');
+          showToast(connected?.persistenceWarning
+            ? '✅ Drive conectado. La carpeta quedó guardada en este dispositivo; volveremos a sincronizarla con tu cuenta.'
+            : '✅ Google Drive conectado. Tu carpeta ya está preparada.');
         } catch (err) {
           const message = err.message || 'No se pudo conectar Google Drive.';
           if (errorBox) {
