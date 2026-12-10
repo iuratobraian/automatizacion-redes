@@ -105,7 +105,8 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
  */
 async function inlineVoxAudio(data, voxPort) {
   const out = { ...data, provider: data.provider || 'gemini' };
-  if (out.audioBase64 || (out.audio && !/^(https?:|\/)/.test(String(out.audio)))) return out;
+  const looksLikeUrl = v => /^(https?:|data:|\/[A-Za-z0-9_-]+\/)/.test(String(v || '')) && !/^\/\//.test(String(v || ''));
+  if (out.audioBase64 || (out.audio && !looksLikeUrl(out.audio))) return out; // ya es audio (base64 de MP3 puede empezar con "//")
   const raw = out.audioUrl || out.mp3Url || out.wavUrl || out.mp4Url || out.audio || '';
   if (!raw || /^data:/.test(raw)) return out;
   let url = raw;

@@ -71,7 +71,8 @@ import {
   resolveComposioApiKey,
   getClientInstagramConnection,
   createInstagramAuthLink,
-  fetchComposioInstagramAnalytics
+  fetchComposioInstagramAnalytics,
+  publishInstagramViaApi
 } from './composio-instagram.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -3301,6 +3302,87 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
   }
 
+  /* ── Publicar por la API oficial (Composio) en vez del navegador robot ──
+   * client.igPublishMode: 'auto' (por defecto: API si la cuenta está conectada), 'api' o 'browser'. */
+  function shouldPublishViaApi(client, postType = '') {
+    const mode = client.igPublishMode || 'auto';
+    if (mode === 'browser') return false;
+    const apiKey = resolveComposioApiKey(readAgencyDB().settings);
+    // "Mi Chrome" no puede subir historias (Instagram en computadora no deja): esas van por API si está conectada
+    if (mode === 'chrome') return Boolean(postType === 'story' && apiKey && client.composioConnected);
+    return Boolean(apiKey && (mode === 'api' || client.composioConnected));
+  }
+
+  // La API necesita un link público: lo que está solo en la PC se sube antes a Cloudinary
+  async function ensurePublicMediaUrl(url) {
+    const raw = String(url || '').trim();
+    if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/.test(raw)) return raw;
+    const local = resolveLocalMediaFile(raw);
+    if (!local || !fs.existsSync(local)) throw new Error(`No encuentro el archivo para subir: ${raw.slice(0, 80)}`);
+    const name = path.basename(local);
+    const isVideo = /\.(mp4|mov|m4v|webm)$/i.test(name);
+    const size = fs.statSync(local).size;
+    if (size > (isVideo ? 100 : 10) * 1024 * 1024) throw new Error(`"${name}" pesa ${Math.round(size / 1048576)} MB: el límite gratis de Cloudinary es ${isVideo ? 100 : 10} MB.`);
+    const fd = new FormData();
+    fd.append('file', new Blob([fs.readFileSync(local)]), name);
+    fd.append('upload_preset', process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads');
+    fd.append('folder', 'karen-studio/publicar');
+    const r = await fetch(`https://api.cloudinary.com/v1_1/${process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral'}/${isVideo ? 'video' : 'image'}/upload`, { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!d?.secure_url) throw new Error(`Cloudinary no aceptó "${name}": ${d?.error?.message || r.status}`);
+    return d.secure_url;
+  }
+
+  function publishPostViaApi(client, post, postType) {
+    const key = `${client.id}:ig_publish_${postType}`;
+    post.publishState = 'running';
+    post.publishVia = 'api';
+    post.publishAttemptCount = (Number(post.publishAttemptCount) || 0) + 1;
+    post.lastPublishAttemptAt = new Date().toISOString();
+    const procInfo = { pid: null, status: 'running', startedAt: post.lastPublishAttemptAt, logs: [`🔗 Publicando ${postType.toUpperCase()} "${post.title || ''}" para @${client.igHandle} por la API oficial (sin navegador)...`] };
+    activeProcesses.set(key, procInfo);
+    const log = txt => appendLog(key, txt);
+    (async () => {
+      const apiKey = resolveComposioApiKey(readAgencyDB().settings);
+      const sources = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? post.mediaUrls : [post.mediaUrl];
+      const mediaUrls = [];
+      for (const u of sources) mediaUrls.push(await ensurePublicMediaUrl(u));
+      const caption = [post.caption, post.cta].filter(Boolean).join('\n\n');
+      return publishInstagramViaApi({ apiKey, userId: client.composioUserId || client.id, type: postType, mediaUrls, caption, onLog: log });
+    })().then(({ permalink }) => {
+      procInfo.status = 'completed';
+      const freshDb = readAgencyDB();
+      const p = freshDb.clients.find(c => c.id === client.id)?.posts?.find(x => x.id === post.id);
+      if (p) {
+        Object.assign(p, { status: 'published', publishState: 'published', publishVia: 'api', lastPublishError: '', publishedAt: p.publishedAt || new Date().toISOString() });
+        if (permalink) p.igPostUrl = permalink;
+        saveAgencyDB(freshDb);
+      }
+      log(`✅ Proceso terminado: publicado por la API oficial`);
+    }).catch(err => {
+      procInfo.status = 'error';
+      log(`❌ ${err.message}`);
+      const freshDb = readAgencyDB();
+      const p = freshDb.clients.find(c => c.id === client.id)?.posts?.find(x => x.id === post.id);
+      if (!p) return;
+      const attempts = Number(p.publishAttemptCount) || 1;
+      // Errores de permiso/cuenta no se arreglan reintentando
+      const permanent = /no está conectada|profesional|permission|permiso|not supported|link público|pesa|no encuentro/i.test(err.message);
+      Object.assign(p, {
+        publishState: 'error', publishVia: 'api',
+        lastPublishError: `API oficial: ${err.message}`,
+        nextPublishRetryAt: permanent || attempts >= 3 ? null : new Date(Date.now() + 10 * 60_000).toISOString()
+      });
+      saveAgencyDB(freshDb);
+      if (!permanent && attempts < 3) {
+        publisherQueue?.enqueue('publish_post', { clientId: client.id, postId: post.id }, {
+          idempotencyKey: `publish:${client.id}:${post.id}:${attempts}`, maxAttempts: 1, runAfter: p.nextPublishRetryAt
+        });
+      }
+    });
+    return { pid: null, botType: `ig_publish_${postType}`, via: 'api' };
+  }
+
   function spawnPublisherBotForPost(client, post) {
     const absScript = path.join(__dirname, 'ig-publisher.mjs');
     if (!fs.existsSync(absScript)) return null;
@@ -3308,6 +3390,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const key = `${client.id}:ig_publish_${postType}`;
     const existing = activeProcesses.get(key);
     if (existing?.status === 'running') return null;
+    // Cuenta conectada por la API oficial: se publica por ahí (sin navegador robot, sin riesgo de bloqueo)
+    if (shouldPublishViaApi(client, postType)) return publishPostViaApi(client, post, postType);
     // Si el bot de TikTok está usando el perfil, la cola reintenta más tarde
     if (String(activeBrowsers.get(client.id)?.status || '').startsWith('tiktok_')) return null;
     post.publishState = 'running';
@@ -3328,6 +3412,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       `--session-file=${cfg.sessionFile}`,
       ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      // "Mi Chrome": publica en tu Chrome real (extensión Playwriter) en vez del navegador robot
+      ...(client.igPublishMode === 'chrome' ? ['--use-chrome=1'] : []),
       `--caption=${post.caption || ''}`,
       `--media=${post.mediaUrl || ''}`,
       ...(post.aiGenerated ? ['--ai-label=1'] : []),
@@ -4237,6 +4323,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     } catch (err) {
       res.status(err.message === 'Cliente no encontrado' ? 404 : 500).json({ success: false, error: err.message });
     }
+  });
+
+  // Cómo publica en Instagram: 'auto' (API si está conectada), 'api' (siempre API) o 'browser' (bot de navegador)
+  app.put('/api/agency/admin/clients/:id/ig-publish-mode', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const mode = ['auto', 'api', 'browser', 'chrome'].includes(req.body?.mode) ? req.body.mode : 'auto';
+    client.igPublishMode = mode;
+    client.igPublishModeUpdatedAt = new Date().toISOString();
+    saveAgencyDB(db);
+    res.json({ success: true, mode, viaApi: shouldPublishViaApi(client, 'reel') });
   });
 
   // ── ESTADÍSTICAS DIARIAS (BOT SCRAPER + CRM) ────────────────────────────

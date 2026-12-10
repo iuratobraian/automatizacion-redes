@@ -878,6 +878,7 @@
                 <div class="menu-grid">
                   <section class="menu-group">
                     <h5 class="menu-group-title">📸 Instagram <span id="menuIgState" class="menu-state">—</span></h5>
+                    <button type="button" id="igApiBtn" class="menu-item"><span class="mi-ico">🔗</span><span class="mi-txt"><b>Publicar por API oficial</b><small>Sin navegador ni bloqueos · elegir cómo publica</small></span></button>
                     <button type="button" id="connectIgBotBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🤖</span><span class="mi-txt"><b>Conectar Instagram</b><small>Abre el bot observador e inicia sesión</small></span></button>
                     <button type="button" id="launchBrowserBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🌐</span><span class="mi-txt"><b>Abrir perfil de Instagram</b><small>Ventana del cliente en tu PC</small></span></button>
                     <button type="button" id="verifyBrowserBtn" class="menu-item" data-needs-bridge><span class="mi-ico">✅</span><span class="mi-txt"><b>Verificar sesión</b><small>Comprueba qué cuenta está logueada</small></span></button>
@@ -2297,6 +2298,12 @@
         token: cloudC.token || localC.token,
         passwordHash: cloudC.passwordHash || localC.passwordHash,
         igConnected: Boolean(cloudC.igConnected || localC.igConnected),
+        composioConnected: Boolean(cloudC.composioConnected || localC.composioConnected),
+        composioUserId: cloudC.composioUserId || localC.composioUserId,
+        // Cómo publica en Instagram: gana el último cambio
+        igPublishMode: (Date.parse(localC.igPublishModeUpdatedAt || 0) || 0) >= (Date.parse(cloudC.igPublishModeUpdatedAt || 0) || 0)
+          ? (localC.igPublishMode || cloudC.igPublishMode) : (cloudC.igPublishMode || localC.igPublishMode),
+        igPublishModeUpdatedAt: [localC.igPublishModeUpdatedAt, cloudC.igPublishModeUpdatedAt].filter(Boolean).sort().pop(),
         instagramSnapshot: localSnapAt >= cloudSnapAt ? (localC.instagramSnapshot || cloudC.instagramSnapshot) : (cloudC.instagramSnapshot || localC.instagramSnapshot),
         metrics: {
           ...(cloudC.metrics || {}),
@@ -6464,6 +6471,86 @@
       showToast(`💻 ${what} necesita el puente local encendido en tu PC.`);
       return false;
     }
+
+    // ── Instagram por la API oficial (Composio): conexión y forma de publicar ──
+    const IG_MODES = [
+      ['auto', 'Automático (recomendado)', 'API oficial si la cuenta está conectada; si no, el navegador robot.'],
+      ['api', 'Solo API oficial', 'Nunca abre navegador. Si la API falla, queda en error para revisar.'],
+      ['chrome', 'Mi Chrome (Playwriter)', 'Usa tu Chrome real con la extensión. Confirma la cuenta antes de publicar. Las historias van por API.'],
+      ['browser', 'Navegador robot', 'El bot anterior, con perfil aparte. Es el que más bloqueos genera.']
+    ];
+    async function openIgApiDialog() {
+      const c = currentClient();
+      if (!c) return showToast('Elegí un cliente primero.');
+      let dlg = $('igApiDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'igApiDialog';
+        dlg.className = 'ig-api-dlg';
+        document.body.appendChild(dlg);
+      }
+      const mode = c.igPublishMode || 'auto';
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-api-box">
+          <header><b>🔗 Instagram por la API oficial</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
+          <p class="ig-api-help">Con la API oficial (vía Composio) se publica sin abrir ningún navegador: es lo que usan Later o Metricool, e Instagram no lo bloquea. Pide cuenta <b>profesional</b> (empresa o creador). Hasta 100 publicaciones por día por cuenta.</p>
+          <div id="igApiStatus" class="ig-api-status">Revisando conexión…</div>
+          <div id="igApiKeyRow" class="ig-api-row" hidden>
+            <input id="igApiKeyInput" placeholder="Pegá tu COMPOSIO_API_KEY (de app.composio.dev → Settings)" autocomplete="off" />
+            <button type="button" id="igApiKeySave" class="btn btn-outline btn-sm">Guardar clave</button>
+          </div>
+          <div class="ig-api-row">
+            <button type="button" id="igApiConnect" class="btn btn-primary btn-sm">Conectar @${escapeHtml(c.igHandle || '')} por API</button>
+            <button type="button" id="igApiCheck" class="btn btn-outline btn-sm">Ya autoricé · verificar</button>
+          </div>
+          <label class="ig-api-label">Cómo publica esta cuenta</label>
+          <div class="ig-api-modes">${IG_MODES.map(([v, l, d]) => `<label class="ig-api-mode"><input type="radio" name="igMode" value="${v}" ${v === mode ? 'checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div>
+          <footer><button type="button" id="igApiSaveMode" class="btn btn-gold btn-sm">Guardar</button></footer>
+        </form>`;
+      const setStatus = (html, ok) => { const el = $('igApiStatus'); el.innerHTML = html; el.classList.toggle('is-ok', ok === true); el.classList.toggle('is-bad', ok === false); };
+      const refresh = async () => {
+        try {
+          const st = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/status`);
+          $('igApiKeyRow').hidden = st.configured !== false;
+          if (st.configured === false) return setStatus('⚠️ Falta la clave de Composio (la cuenta de conexiones). Pegala abajo una sola vez.', false);
+          c.composioConnected = Boolean(st.connected);
+          setStatus(st.connected ? '✅ Cuenta conectada por la API oficial. Las publicaciones salen por ahí.' : `○ Todavía no conectada (${escapeHtml(st.status || 'sin conexión')}). Tocá "Conectar" y autorizá con la cuenta de Instagram del cliente.`, Boolean(st.connected));
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('igApiKeySave').onclick = async () => {
+        const k = $('igApiKeyInput').value.trim();
+        if (!k) return;
+        try {
+          await apiAdmin('/api/agency/admin/composio/config', { method: 'PUT', body: JSON.stringify({ composioApiKey: k }) });
+          if (bridgeOnline) await apiAdmin('/api/agency/admin/composio/config', { method: 'PUT', body: JSON.stringify({ composioApiKey: k }) }, true).catch(() => {});
+          showToast('Clave de Composio guardada');
+          refresh();
+        } catch (err) { showToast(err.message); }
+      };
+      $('igApiConnect').onclick = async () => {
+        try {
+          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/connect`, { method: 'POST', body: JSON.stringify({ callbackUrl: `${location.origin}/admin` }) });
+          if (!r.redirectUrl) return showToast('Composio no devolvió el enlace de autorización.');
+          window.open(r.redirectUrl, '_blank', 'noopener');
+          setStatus('🔐 Se abrió la autorización en otra pestaña. Entrá con la cuenta de Instagram del cliente, aceptá y volvé acá a "Ya autoricé · verificar".');
+        } catch (err) { showToast(err.message); }
+      };
+      $('igApiCheck').onclick = refresh;
+      $('igApiSaveMode').onclick = async () => {
+        const m = dlg.querySelector('input[name="igMode"]:checked')?.value || 'auto';
+        try {
+          await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-publish-mode`, { method: 'PUT', body: JSON.stringify({ mode: m }) });
+          if (bridgeOnline && location.origin !== bridge()) await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-publish-mode`, { method: 'PUT', body: JSON.stringify({ mode: m }) }, true).catch(() => {});
+          c.igPublishMode = m;
+          c.igPublishModeUpdatedAt = new Date().toISOString();
+          showToast(`Listo: @${c.igHandle} publica con "${IG_MODES.find(x => x[0] === m)[1]}"`);
+          dlg.close();
+        } catch (err) { showToast(err.message); }
+      };
+      dlg.showModal();
+      refresh();
+    }
+    if ($('igApiBtn')) $('igApiBtn').onclick = () => { $('actionsMenuPanel')?.classList.add('hidden'); openIgApiDialog(); };
 
     $('launchTikTokBtn').onclick = () => runMenuAction($('launchTikTokBtn'), async () => {
       const c = currentClient();

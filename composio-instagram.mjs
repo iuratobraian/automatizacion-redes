@@ -326,3 +326,205 @@ export async function fetchComposioInstagramAnalytics({ apiKey, userId, mediaLim
     topPosts
   };
 }
+
+/* ─────────────────────────────────────────────────────────────────────────────
+ * PUBLICAR POR LA API OFICIAL (vía Composio) — sin navegador, sin bot que simule a una persona.
+ * Es lo que usan Later, Metricool o los conectores de Claude: Instagram no lo bloquea porque
+ * el dueño de la cuenta dio permiso (OAuth) y la publicación pasa por el sistema de Meta.
+ *
+ * Pasos de Instagram: 1) crear "contenedor" con el link público del archivo, 2) esperar a que
+ * Instagram procese el video, 3) publicar el contenedor. Carrusel = un contenedor por pieza + uno general.
+ * Límite de Meta: 100 publicaciones por API cada 24 h por cuenta (el carrusel cuenta como una).
+ * Requisitos: cuenta profesional (empresa o creador) conectada en Composio y archivos con link
+ * público (https). Las historias por API salen sin stickers (pregunta, música, texto encima).
+ * ───────────────────────────────────────────────────────────────────────────── */
+
+// Nombres posibles de cada herramienta (Composio renombra algunas con el tiempo)
+const TOOL_CANDIDATES = {
+  container: ['INSTAGRAM_POST_IG_USER_MEDIA', 'INSTAGRAM_CREATE_MEDIA_CONTAINER'],
+  carousel: ['INSTAGRAM_CREATE_CAROUSEL_CONTAINER', 'INSTAGRAM_POST_IG_USER_MEDIA'],
+  publish: ['INSTAGRAM_POST_IG_USER_MEDIA_PUBLISH', 'INSTAGRAM_CREATE_POST'],
+  status: ['INSTAGRAM_GET_POST_STATUS'],
+  media: ['INSTAGRAM_GET_IG_MEDIA'],
+  limit: ['INSTAGRAM_GET_IG_USER_CONTENT_PUBLISHING_LIMIT']
+};
+// Si la herramienta llama distinto a un dato, se traduce con estos alias
+const PARAM_ALIASES = {
+  ig_user_id: ['ig_user_id', 'instagram_user_id', 'user_id', 'ig_id'],
+  creation_id: ['creation_id', 'container_id', 'ig_container_id', 'media_container_id'],
+  children: ['children', 'children_ids', 'child_container_ids', 'media_ids'],
+  ig_media_id: ['ig_media_id', 'media_id', 'id'],
+  ig_container_id: ['ig_container_id', 'container_id', 'creation_id', 'id']
+};
+
+const schemaCache = new Map();
+let pollMs = 1; // multiplicador de esperas (las pruebas lo bajan a 0)
+const sleepMs = ms => new Promise(r => setTimeout(r, ms * pollMs));
+
+async function toolParams(composio, slug) {
+  if (schemaCache.has(slug)) return schemaCache.get(slug);
+  let props = null;
+  try {
+    const raw = await composio.tools.getRawComposioToolBySlug(slug);
+    const p = raw?.inputParameters?.properties || raw?.input_parameters?.properties;
+    if (p && typeof p === 'object') props = new Set(Object.keys(p));
+  } catch { /* sin esquema: se manda todo tal cual */ }
+  schemaCache.set(slug, props);
+  return props;
+}
+
+// Adapta los datos a lo que la herramienta acepta (y descarta lo que no conoce)
+function fitArgs(args, props) {
+  if (!props) return args;
+  const out = {};
+  for (const [k, v] of Object.entries(args)) {
+    if (v === undefined || v === null || v === '') continue;
+    if (props.has(k)) { out[k] = v; continue; }
+    const alias = (PARAM_ALIASES[k] || []).find(a => props.has(a));
+    if (alias) out[alias] = v;
+  }
+  return out;
+}
+
+async function execTool(composio, userId, kind, args) {
+  let lastErr = null;
+  for (const slug of TOOL_CANDIDATES[kind]) {
+    const props = await toolParams(composio, slug);
+    const fitted = fitArgs(args, props);
+    for (const skipVersion of [false, true]) {
+      try {
+        const res = await composio.tools.execute(slug, {
+          userId: String(userId), arguments: fitted, ...(skipVersion ? { dangerouslySkipVersionCheck: true } : {})
+        });
+        return unwrapToolResponse(res);
+      } catch (err) {
+        lastErr = err;
+        const msg = String(err?.message || '');
+        if (!skipVersion && /version/i.test(msg)) continue; // reintenta sin chequeo de versión
+        if (/not found|no such tool|unknown tool|invalid tool|tool .* does not exist/i.test(msg)) break; // probar otro nombre
+        throw err;
+      }
+    }
+  }
+  throw lastErr || new Error(`Composio no tiene la herramienta para "${kind}".`);
+}
+
+const pickId = d => d?.id || d?.container_id || d?.creation_id || d?.data?.id || d?.media_id || null;
+const isVideoUrl = u => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(u) || /\/video\/upload\//.test(u);
+
+async function waitContainerReady(composio, userId, containerId, onLog) {
+  // Videos: Instagram los procesa unos segundos o minutos antes de poder publicarlos
+  for (let i = 0; i < 40; i++) {
+    let code = '';
+    try {
+      const st = await execTool(composio, userId, 'status', { ig_container_id: containerId, creation_id: containerId, fields: 'status_code,status' });
+      code = String(st?.status_code || st?.status || '').toUpperCase();
+    } catch { return; } // sin herramienta de estado: el paso de publicar ya espera solo
+    if (code === 'FINISHED' || code === 'PUBLISHED') return;
+    if (code === 'ERROR' || code === 'EXPIRED') throw new Error(`Instagram no pudo procesar el archivo (${code}). Revisá formato: video MP4 H.264, 3 a 90 s, vertical 9:16.`);
+    if (i % 4 === 0) onLog?.(`⏳ Instagram está procesando el video… (${code || 'en curso'})`);
+    await sleepMs(10_000);
+  }
+  throw new Error('Instagram tardó demasiado en procesar el video (más de 6 minutos).');
+}
+
+async function publishContainer(composio, userId, igUserId, containerId, onLog) {
+  for (let i = 0; i < 12; i++) {
+    try {
+      return await execTool(composio, userId, 'publish', { ig_user_id: igUserId, creation_id: containerId });
+    } catch (err) {
+      const msg = String(err?.message || '');
+      if (/not ready|in_progress|9007|2207027|media id is not available/i.test(msg) && i < 11) {
+        onLog?.('⏳ Todavía procesando, reintento en 15 s…');
+        await sleepMs(15_000);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw new Error('No se pudo publicar: el contenedor nunca quedó listo.');
+}
+
+/** ¿Cuántas publicaciones por API le quedan hoy a la cuenta? (null si no se pudo saber) */
+export async function getApiPublishingQuota({ apiKey, userId, igUserId = 'me' }) {
+  try {
+    const composio = createComposioClient(apiKey);
+    const d = await execTool(composio, userId, 'limit', { ig_user_id: igUserId, fields: 'quota_usage,config' });
+    const row = Array.isArray(d?.data) ? d.data[0] : d;
+    return { used: Number(row?.quota_usage ?? NaN), total: Number(row?.config?.quota_total ?? 100) };
+  } catch { return null; }
+}
+
+/**
+ * Publica por la API oficial.
+ * @param {{ apiKey, userId, type: 'reel'|'feed'|'story', mediaUrls: string[], caption?: string, onLog?: Function }} opts
+ * @returns {Promise<{ mediaId: string, permalink: string }>}
+ */
+export async function publishInstagramViaApi({ apiKey, userId, type = 'feed', mediaUrls = [], caption = '', onLog, _composio = null, _pollMs = null }) {
+  const urls = (mediaUrls || []).filter(Boolean);
+  if (!urls.length) throw new Error('No hay archivo para publicar.');
+  const bad = urls.find(u => !/^https:\/\//i.test(u) || /localhost|127\.0\.0\.1/.test(u));
+  if (bad) throw new Error(`La API de Instagram necesita un link público (https) y recibió: ${bad.slice(0, 80)}`);
+  const composio = _composio || createComposioClient(apiKey);
+  if (_pollMs != null) pollMs = _pollMs;
+  const accs = await composio.connectedAccounts.list({ userIds: [String(userId)], toolkitSlugs: ['instagram'] });
+  const items = Array.isArray(accs?.items) ? accs.items : Array.isArray(accs) ? accs : [];
+  if (!items.some(a => String(a?.status || '').toUpperCase() === 'ACTIVE')) {
+    throw new Error('La cuenta no está conectada por la API (Composio). Conectala desde Acciones → Instagram → Publicar por API oficial.');
+  }
+
+  let igUserId = 'me';
+  try {
+    const info = unwrapToolResponse(await composio.tools.execute('INSTAGRAM_GET_USER_INFO', { userId: String(userId), arguments: { ig_user_id: 'me', fields: 'id,username,account_type' } }));
+    igUserId = info?.id || info?.user_id || 'me';
+    onLog?.(`🔗 API oficial · @${info?.username || '?'} (${info?.account_type || 'profesional'})`);
+  } catch { /* se sigue con "me" */ }
+
+  const cap = String(caption || '').slice(0, 2200);
+  let containerId;
+  if (type !== 'story' && urls.length > 1) {
+    onLog?.(`🧩 Carrusel de ${Math.min(urls.length, 10)} piezas: creando contenedores…`);
+    const children = [];
+    for (const u of urls.slice(0, 10)) {
+      const video = isVideoUrl(u);
+      const child = await execTool(composio, userId, 'container', {
+        ig_user_id: igUserId, is_carousel_item: true,
+        ...(video ? { video_url: u, media_type: 'VIDEO' } : { image_url: u })
+      });
+      const cid = pickId(child);
+      if (!cid) throw new Error('Instagram no devolvió el contenedor de una pieza del carrusel.');
+      if (video) await waitContainerReady(composio, userId, cid, onLog);
+      children.push(cid);
+    }
+    const car = await execTool(composio, userId, 'carousel', { ig_user_id: igUserId, children, caption: cap, media_type: 'CAROUSEL' });
+    containerId = pickId(car);
+  } else {
+    const u = urls[0];
+    const video = isVideoUrl(u);
+    const media_type = type === 'story' ? 'STORIES' : (video ? 'REELS' : undefined);
+    onLog?.(`📦 Creando contenedor (${type === 'story' ? 'historia' : video ? 'reel' : 'foto'})…`);
+    const c = await execTool(composio, userId, 'container', {
+      ig_user_id: igUserId,
+      ...(video ? { video_url: u } : { image_url: u }),
+      ...(media_type ? { media_type } : {}),
+      ...(type !== 'story' ? { caption: cap } : {}),
+      ...(media_type === 'REELS' ? { share_to_feed: true } : {})
+    });
+    containerId = pickId(c);
+    if (containerId && video) await waitContainerReady(composio, userId, containerId, onLog);
+  }
+  if (!containerId) throw new Error('Instagram no devolvió el contenedor.');
+
+  onLog?.('🚀 Publicando…');
+  const pub = await publishContainer(composio, userId, igUserId, containerId, onLog);
+  const mediaId = pickId(pub) || String(pub?.media_id || '');
+  let permalink = String(pub?.permalink || '');
+  if (mediaId && !permalink) {
+    try {
+      const m = await execTool(composio, userId, 'media', { ig_media_id: mediaId, fields: 'permalink' });
+      permalink = String(m?.permalink || '');
+    } catch { /* el link es opcional */ }
+  }
+  onLog?.(`✅ Publicado por la API oficial${permalink ? `: ${permalink}` : ''}`);
+  return { mediaId, permalink };
+}

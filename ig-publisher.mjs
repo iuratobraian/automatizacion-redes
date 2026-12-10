@@ -236,7 +236,8 @@ async function runPublisher() {
   }
 
   selectedAccount = args.account || config.selectedAccount || process.env.IG_ACCOUNT || 'braiurato';
-  activeProfileDir = args['profile-dir'] || '';
+  useMyChrome = args['use-chrome'] === '1' || args['use-chrome'] === true;
+  activeProfileDir = useMyChrome ? '' : (args['profile-dir'] || '');
   activeProfileName = args['profile-name'] || '';
   activeExecutablePath = args['executable-path'] || '';
   const cliSessionFile = args['session-file'] || '';
@@ -246,7 +247,9 @@ async function runPublisher() {
   const fallbackSessionPath = path.join(ROOT, '.agent', 'instagram_auth.json');
   activeSessionPath = fs.existsSync(sessionPath) ? sessionPath : (fs.existsSync(fallbackSessionPath) ? fallbackSessionPath : '');
 
-  if (!activeProfileDir && !activeSessionPath) {
+  if (useMyChrome) {
+    console.log(`🧭 Modo "Mi Chrome": se usa tu Chrome real con la extensión Playwriter (no el navegador robot).`);
+  } else if (!activeProfileDir && !activeSessionPath) {
     console.error(`❌ No hay sesión ni perfil guardado para @${selectedAccount}. Abrí 🌐 Perfil IG e iniciá sesión primero.`);
     process.exit(1);
   }
@@ -264,6 +267,29 @@ async function runPublisher() {
 }
 
 let isPlaywriterUsed = false;
+let useMyChrome = false;
+
+// En "Mi Chrome" puede estar abierta OTRA cuenta: antes de publicar se confirma que sea la del cliente
+async function verifyChromeAccount(page) {
+  await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
+  await page.waitForTimeout(5000);
+  const detected = await page.evaluate(() => {
+    const links = [...document.querySelectorAll('a[href]')];
+    const profile = links.find(a => /perfil|profile/i.test(a.textContent || '') && /^\/[A-Za-z0-9._]{1,30}\/?$/.test(a.getAttribute('href') || ''));
+    if (profile) return profile.getAttribute('href').replace(/\//g, '');
+    const img = [...document.querySelectorAll('img[alt]')].map(i => i.alt).find(a => /perfil de|profile picture/i.test(a));
+    const m = img && (img.match(/perfil de\s+@?([A-Za-z0-9._]{1,30})/i) || img.match(/^@?([A-Za-z0-9._]{1,30})'s profile picture/i));
+    return m ? m[1] : null;
+  }).catch(() => null);
+  const want = String(selectedAccount || '').replace(/^@/, '').toLowerCase();
+  if (!detected) {
+    throw new Error(`No pude confirmar qué cuenta de Instagram está abierta en tu Chrome. Entrá a instagram.com con @${want} y volvé a intentar.`);
+  }
+  if (detected.toLowerCase() !== want) {
+    throw new Error(`Tu Chrome está con @${detected}, no con @${want}. No publico para no subirlo en la cuenta equivocada: cambiá de cuenta en Chrome y reintentá.`);
+  }
+  console.log(`👤 Cuenta confirmada en tu Chrome: @${detected}`);
+}
 
 async function createMobileBrowser(sessionPath, headless) {
   let browser;
@@ -271,6 +297,9 @@ async function createMobileBrowser(sessionPath, headless) {
   let page;
 
   isPlaywriterUsed = false;
+  if (useMyChrome) {
+    throw new Error('Las historias no se pueden publicar en el modo "Mi Chrome" (Instagram en computadora no sube historias). Conectá la cuenta por la API oficial para las historias.');
+  }
   console.log('📱 Levantando Chromium local dedicado en modo MOBILE (iPhone 14 Pro Max)...');
 
   if (activeProfileDir) {
@@ -344,7 +373,12 @@ async function createDesktopBrowser(sessionPath, headless) {
     console.log('✅ ¡Conectado a Playwriter en modo DESKTOP!');
     context = browser.contexts()[0];
     page = await context.newPage();
+    if (useMyChrome) await verifyChromeAccount(page);
   } catch (e) {
+    if (useMyChrome) {
+      throw new Error(/Tu Chrome está con|No pude confirmar/.test(e.message) ? e.message
+        : `No me pude conectar a tu Chrome (${e.message}). Prendé Playwriter: en la terminal "npx -y playwriter@latest session new" y tocá el ícono de la extensión en una pestaña.`);
+    }
     console.warn(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium con sesión de respaldo...`);
     browser = await localChromium.launch({
       headless: headless === true,

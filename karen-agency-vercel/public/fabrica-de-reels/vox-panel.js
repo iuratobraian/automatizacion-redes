@@ -83,8 +83,10 @@
       throw err;
     }
     let blob;
-    const b64 = data.audioBase64 || data.audio || '';
-    if (b64 && !/^https?:|^data:|^\//.test(b64)) {
+    // Ojo: un MP3 en base64 empieza con "//" (no es un link). Solo es link si empieza con http, data: o "/carpeta".
+    const looksLikeUrl = v => /^(https?:|data:|\/[A-Za-z0-9_-]+\/)/.test(String(v || '')) && !/^\/\//.test(String(v || ''));
+    const b64 = data.audioBase64 || (data.audio && !looksLikeUrl(data.audio) ? data.audio : '');
+    if (b64) {
       const bin = atob(b64);
       const bytes = new Uint8Array(bin.length);
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);

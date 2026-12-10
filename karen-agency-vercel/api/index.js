@@ -3155,6 +3155,17 @@ app.put('/api/agency/admin/clients/:id/notes', async (req, res) => {
   res.json({ success: true, adminNotes: client.adminNotes, client: sanitizeClientForPublic(client) });
 });
 
+// Cómo publica en Instagram (lo usa el puente de la PC): 'auto' | 'api' | 'browser'
+app.put('/api/agency/admin/clients/:id/ig-publish-mode', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.igPublishMode = ['auto', 'api', 'browser', 'chrome'].includes(req.body?.mode) ? req.body.mode : 'auto';
+  client.igPublishModeUpdatedAt = new Date().toISOString();
+  await saveDB(db);
+  res.json({ success: true, mode: client.igPublishMode });
+});
+
 app.put('/api/agency/admin/clients/:id/social-links', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
