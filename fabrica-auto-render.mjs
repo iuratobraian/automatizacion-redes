@@ -1,0 +1,164 @@
+#!/usr/bin/env node
+/**
+ * fabrica-auto-render.mjs — Fábrica de Reels sin pantalla.
+ * ─────────────────────────────────────────────────────────────
+ * Lo lanza el puente (cola de creación) con --job=<archivo.json>. Abre la Fábrica de Reels
+ * en un Chrome oculto, carga los videos del cliente, deja que elija plantilla/guion/música
+ * para cada uno, graba los reels (y historias) y los guarda en el perfil del cliente
+ * llamando al propio puente (reels-factory/save-production).
+ *
+ * Salida por consola (el puente la lee):
+ *   SAVED:{"ok":true,"postId":"...","uploadId":"...","format":"reel","filename":"..."}
+ * Código de salida: 0 = guardó al menos uno · 1 = error.
+ *
+ * Variables: FACTORY_TOKEN (token admin interno), FACTORY_HEADED=1 (ver la ventana),
+ *            FACTORY_CHROME_PATH (Chrome a usar), FACTORY_TIMEOUT_MS (por defecto 30 min).
+ */
+import { chromium } from 'playwright';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const arg = name => (process.argv.find(a => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
+
+const jobPath = arg('job');
+if (!jobPath || !fs.existsSync(jobPath)) {
+  console.error('Falta --job=<archivo.json>');
+  process.exit(1);
+}
+const job = JSON.parse(fs.readFileSync(jobPath, 'utf8'));
+const token = process.env.FACTORY_TOKEN || '';
+const profileDir = arg('profile-dir') || path.join(__dirname, '.agent', 'factory-browser-profile');
+const headed = process.env.FACTORY_HEADED === '1';
+const TIMEOUT_MS = Number(process.env.FACTORY_TIMEOUT_MS) || 30 * 60_000;
+
+const absUrl = u => (/^https?:\/\//i.test(u) ? u : `${job.baseUrl}${String(u).startsWith('/') ? '' : '/'}${u}`);
+
+async function launch() {
+  fs.mkdirSync(profileDir, { recursive: true });
+  const base = {
+    headless: !headed,
+    viewport: { width: 1280, height: 900 },
+    args: [
+      '--autoplay-policy=no-user-gesture-required',
+      '--no-sandbox',
+      '--disable-dev-shm-usage',
+      // Grabar en tiempo real necesita que el navegador no "duerma" la pestaña oculta
+      '--disable-background-timer-throttling',
+      '--disable-renderer-backgrounding',
+      '--disable-backgrounding-occluded-windows'
+    ]
+  };
+  const exe = arg('executable-path') || process.env.FACTORY_CHROME_PATH;
+  if (exe && fs.existsSync(exe)) return chromium.launchPersistentContext(profileDir, { ...base, executablePath: exe });
+  try {
+    return await chromium.launchPersistentContext(profileDir, { ...base, channel: 'chrome' });
+  } catch (e) {
+    console.log(`⚠️ No encontré Google Chrome (${String(e.message).split('\n')[0]}). Uso el Chromium de Playwright: puede no leer videos H.264.`);
+    return chromium.launchPersistentContext(profileDir, base);
+  }
+}
+
+function withTimeout(promise, ms, label) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(`${label}: se agotó el tiempo (${Math.round(ms / 60000)} min).`)), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
+}
+
+let context;
+let exitCode = 1;
+try {
+  console.log(`🏭 Fábrica automática para ${job.businessName}: ${job.videos.length} video(s), salida "${job.kind}".`);
+  context = await launch();
+  // La Fábrica (misma dirección que el puente) usa estos datos para sincronizar su biblioteca y guardar
+  await context.addInitScript(t => {
+    try {
+      localStorage.setItem('karen_admin_token', t);
+      localStorage.setItem('karen_admin_bridge_token', t);
+    } catch {}
+  }, token);
+
+  const page = context.pages()[0] || await context.newPage();
+  page.on('console', m => { if (m.type() === 'error') console.log(`[página] ${m.text().slice(0, 220)}`); });
+  page.on('pageerror', e => console.log(`[página] error: ${String(e.message).slice(0, 220)}`));
+
+  const qs = new URLSearchParams({ client: job.businessName || '', clientId: job.clientId || '', handle: job.handle || '', topic: job.topic || '' });
+  await page.goto(`${job.baseUrl}/fabrica-de-reels/?${qs}`, { waitUntil: 'domcontentloaded', timeout: 60_000 });
+  await page.waitForFunction(
+    () => window.ReelsFactory && window.ReelStudio && typeof window.ReelsFactory.exportBatch === 'function',
+    null,
+    { timeout: 60_000 }
+  );
+  // Deja que la biblioteca guardada (plantillas editadas, bloqueadas, guiones) se descargue del servidor
+  await page.waitForTimeout(3500);
+
+  const cfg = {
+    kind: job.kind,
+    token,
+    saveUrl: job.saveUrl,
+    autoPublish: Boolean(job.autoPublish),
+    slots: job.slots || [],
+    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url) }))
+  };
+
+  console.log('🎬 Cargando videos en la Fábrica y eligiendo plantillas...');
+  const saved = await withTimeout(page.evaluate(async c => {
+    const api = window.ReelsFactory;
+    const st = window.ReelStudio.state;
+    st.outKind = c.kind;          // reel | story | both
+    st.factoryMode = true;
+    st.autoExport = false;        // exportamos nosotros, una sola vez
+    await api.loadVideosFromUrls(c.videos.map(v => ({ url: v.url, name: v.name })), { replace: true });
+    if (!api.getRows().length) throw new Error('La Fábrica no armó ningún reel con esos videos.');
+
+    const exported = await api.exportBatch({ autoDownload: false });
+    const out = [];
+    for (const it of exported || []) {
+      if (!it?.blob) continue;
+      const videoIdx = Number(it.idea?.cfg?.video);
+      const src = c.videos[Number.isFinite(videoIdx) ? videoIdx : it.index] || c.videos[0];
+      const rowIdx = Number.isFinite(videoIdx) ? videoIdx : it.index;
+      // Las historias salen unas horas después del reel de la misma pieza
+      const baseSlot = c.slots[rowIdx] ? new Date(c.slots[rowIdx]).getTime() : 0;
+      const slotIso = baseSlot ? new Date(baseSlot + (it.format === 'story' ? 4 * 3600_000 : 0)).toISOString() : '';
+      const idea = it.idea || {};
+      const headers = {
+        Authorization: `Bearer ${c.token}`,
+        'Content-Type': it.blob.type || 'video/webm',
+        'X-Filename': encodeURIComponent(it.filename || `reel_${Date.now()}.webm`),
+        'X-Hook': encodeURIComponent(idea.hook || ''),
+        'X-Reveal': encodeURIComponent(idea.reveal || ''),
+        'X-Caption': encodeURIComponent(idea.description || ''),
+        'X-Hashtags': encodeURIComponent(idea.hashtags || ''),
+        'X-Auto-Publish': c.autoPublish ? '1' : '0',
+        'X-Publish-Now': '0',
+        'X-Format': it.format === 'story' ? 'story' : 'reel',
+        'X-Source-Upload-Id': src.id
+      };
+      if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
+      try {
+        const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
+        const j = await r.json().catch(() => ({}));
+        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
+      } catch (e) {
+        out.push({ ok: false, uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
+      }
+    }
+    return out;
+  }, cfg), TIMEOUT_MS, 'Render de la Fábrica');
+
+  let okCount = 0;
+  for (const s of saved) {
+    console.log(`SAVED:${JSON.stringify(s)}`);
+    if (s.ok) okCount++;
+  }
+  console.log(okCount ? `✅ ${okCount} pieza(s) guardada(s) en el perfil del cliente.` : '❌ No se pudo guardar ninguna pieza.');
+  exitCode = okCount ? 0 : 1;
+} catch (err) {
+  console.error(`❌ ${err.message}`);
+  exitCode = 1;
+} finally {
+  await context?.close().catch(() => {});
+}
+process.exit(exitCode);

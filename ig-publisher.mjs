@@ -452,6 +452,62 @@ async function shareAlreadyDone(page) {
   }).catch(() => false);
 }
 
+/**
+ * Espera a que Instagram TERMINE de publicar. Un Reel puede tardar minutos en "Compartiendo...":
+ * si se navega a otra página antes, la publicación se cancela.
+ * Devuelve 'shared' | 'closed_after_sharing' | 'closed' | 'error' | 'idle' | 'timeout'.
+ */
+async function waitForIgShareComplete(page, { timeoutMs = 6 * 60_000, idleLimitMs = 30_000 } = {}) {
+  const started = Date.now();
+  let sawSharing = false;
+  let idleSince = 0;
+  let lastLog = 0;
+  while (Date.now() - started < timeoutMs) {
+    const state = await page.evaluate(() => {
+      const dialog = [...document.querySelectorAll('div[role="dialog"]')].find(d => d.offsetParent !== null || d.getClientRects().length);
+      if (!dialog) return 'closed';
+      const txt = (dialog.innerText || '').toLowerCase().replace(/\s+/g, ' ');
+      if (/se compartió|se ha compartido|ha sido compartid|tu reel (se )?(ha )?compartid|has been shared|was shared|reel shared|post shared/.test(txt)) return 'shared';
+      if (/no se pudo|couldn.t be shared|something went wrong|algo salió mal|error al compartir|inténtalo de nuevo|try again/.test(txt)) return 'error';
+      if (/compartiendo|sharing|procesando|processing|subiendo|uploading/.test(txt)) return 'sharing';
+      return 'idle';
+    }).catch(() => 'unknown');
+
+    if (state === 'shared' || state === 'error') return state;
+    if (state === 'closed') return sawSharing ? 'closed_after_sharing' : 'closed';
+    if (state === 'sharing') { sawSharing = true; idleSince = 0; }
+    else if (state === 'idle') {
+      idleSince = idleSince || Date.now();
+      if (!sawSharing && Date.now() - idleSince > idleLimitMs) return 'idle'; // el clic en Compartir no hizo nada
+    }
+    if (Date.now() - lastLog > 20_000) {
+      lastLog = Date.now();
+      console.log(`  ⏳ Instagram sigue ${state === 'sharing' ? 'compartiendo' : 'procesando'} (${Math.round((Date.now() - started) / 1000)}s)...`);
+    }
+    await page.waitForTimeout(2000);
+  }
+  return 'timeout';
+}
+
+/** Cierra el aviso final ("Listo" / X) SIN teclas a ciegas: Enter o Escape en mal momento cancelan la publicación. */
+async function closeIgSuccessDialog(page) {
+  try {
+    const btn = page.locator('div[role="dialog"] button:has-text("Listo"), div[role="dialog"] button:has-text("Done"), div[role="dialog"] button:has-text("Cerrar"), div[role="dialog"] [aria-label="Cerrar"], div[role="dialog"] [aria-label="Close"]').first();
+    if (await btn.count() > 0 && await btn.isVisible()) {
+      await btn.click({ timeout: 3000 });
+      console.log('  ✅ Aviso final cerrado.');
+      await page.waitForTimeout(1200);
+    }
+  } catch {}
+}
+
+/** Como shareAlreadyDone, pero si Instagram dice "Compartiendo..." espera a que termine en vez de dar el post por publicado. */
+async function shareConfirmed(page) {
+  if (!(await shareAlreadyDone(page))) return false;
+  const outcome = await waitForIgShareComplete(page);
+  return outcome === 'shared' || outcome === 'closed_after_sharing' || outcome === 'closed';
+}
+
 async function clickShareButton(page, expectedTabs = 15) {
   console.log('🚀 Publicando — buscando botón "Compartir"...');
   
@@ -501,7 +557,7 @@ async function clickShareButton(page, expectedTabs = 15) {
     // ESTRATEGIA 1: Teclado nativo — Tab hasta que el foco esté en "Compartir" y Enter
     if (!clicked) {
       try {
-        if (await shareAlreadyDone(page)) return true;
+        if (await shareConfirmed(page)) return true;
         const tabs = await focusShareByTabs(page, expectedTabs);
         if (tabs > 0) {
           await page.keyboard.press('Enter');
@@ -589,24 +645,22 @@ async function clickShareButton(page, expectedTabs = 15) {
       continue;
     }
 
-    // Verificar que el post se publicó
-    let published = false;
-    try {
-      await page.waitForSelector('div:has-text("Tu publicación ha sido compartida"), div:has-text("compartió"), div:has-text("shared"), div:has-text("Your post has been shared")', { timeout: 20000 });
-      console.log('✅ Post de Instagram publicado exitosamente');
-      published = true;
-    } catch (e) {
-      try {
-        // Verificar si el dialog se cerró (indica publicación exitosa)
-        await page.waitForFunction(() => {
-          return !document.querySelector('div[role="dialog"]');
-        }, { timeout: 15000 });
-        console.log('✅ Post publicado (modal cerrado)');
-        published = true;
-      } catch (err) {}
+    // Esperar a que Instagram TERMINE de publicar (no navegar antes: cancelaría el Reel)
+    console.log('  ⏳ Esperando a que Instagram termine de publicar...');
+    const outcome = await waitForIgShareComplete(page);
+    if (outcome === 'shared' || outcome === 'closed_after_sharing') {
+      console.log('✅ Instagram confirmó la publicación.');
+      return true;
     }
-    
-    if (published) return true;
+    if (outcome === 'closed') {
+      console.log('✅ Publicación enviada (el diálogo se cerró).');
+      return true;
+    }
+    if (outcome === 'timeout') {
+      console.log('❌ Instagram no terminó de publicar en 6 minutos.');
+      return false;
+    }
+    const published = false;
     
     // Si llegamos aquí, el click se hizo pero no se confirmó la publicación
     console.log(`  ⚠️ Click realizado pero no se confirmó la publicación. Reintentando...`);
@@ -737,7 +791,7 @@ async function navigateIGPostWizard(page, caption, { expectedTabs = 15 } = {}) {
   }
 
   // Ahora sí, verificar y respaldar con clickShareButton
-  if (await shareAlreadyDone(page)) return true;
+  if (await shareConfirmed(page)) return true;
   return await clickShareButton(page, expectedTabs);
 }
 
@@ -788,6 +842,188 @@ async function clickCreateOrPostButton(page) {
   return false;
 }
 
+// ═══════════════════════════════════════════════════════════════
+// 📂 Abrir el diálogo de subida de Instagram (Crear → Publicación/Reel → archivo)
+// Instagram cambia seguido este menú. Esta función prueba varias vías, evita el
+// enlace "Reels" de la barra lateral (que navega a otra página) y deja un
+// diagnóstico en el log si no logra abrir el diálogo.
+// ═══════════════════════════════════════════════════════════════
+const IG_SELECT_FILE_BUTTONS = [
+  'div[role="dialog"] button:has-text("Seleccionar de la computadora")',
+  'div[role="dialog"] button:has-text("Seleccionar desde la computadora")',
+  'div[role="dialog"] button:has-text("Select from computer")',
+  'div[role="dialog"] button:has-text("Select from device")',
+  'div[role="dialog"] div[role="button"]:has-text("Seleccionar")',
+  'div[role="dialog"] button:has-text("Seleccionar")',
+  'div[role="dialog"] button:has-text("Select")'
+];
+
+async function igDialogDiagnostics(page, tag) {
+  const info = await page.evaluate(() => {
+    const vis = el => !!(el.offsetParent || el.getClientRects().length);
+    const dialogs = [...document.querySelectorAll('div[role="dialog"]')].filter(vis).map(d => (d.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 200));
+    const items = [...document.querySelectorAll('[role="menuitem"], [role="menu"] a, [role="menu"] [role="button"], div[role="dialog"] button, div[role="dialog"] [role="button"]')]
+      .filter(vis).map(e => (e.innerText || e.getAttribute('aria-label') || '').trim().replace(/\s+/g, ' ').slice(0, 50)).filter(Boolean).slice(0, 25);
+    return { url: location.pathname, dialogs, items, fileInputs: document.querySelectorAll('input[type="file"]').length };
+  }).catch(() => null);
+  console.log(`  🔎 [diagnóstico ${tag}] ${JSON.stringify(info)}`);
+}
+
+/** 'input' si ya hay un <input type=file>, 'button' si hay botón "Seleccionar de la computadora", '' si no. */
+async function igUploadReady(page) {
+  if (await page.locator('input[type="file"]').count() > 0) return 'input';
+  for (const sel of IG_SELECT_FILE_BUTTONS) {
+    try {
+      const b = page.locator(sel).first();
+      if (await b.count() > 0 && await b.isVisible()) return 'button';
+    } catch {}
+  }
+  return '';
+}
+
+/**
+ * Hace clic en una opción del menú Crear ("Publicación", "Reel"...) sin tocar los enlaces de
+ * navegación de la barra lateral. Prueba, en orden: clic real de Playwright por rol, por texto,
+ * clic de mouse en las coordenadas del elemento y, al final, clic por JavaScript.
+ * Devuelve la etiqueta elegida o ''.
+ */
+async function clickIgCreateMenuOption(page, labels) {
+  const safeLabel = l => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const isNavLink = async loc => loc.evaluate(el => {
+    const a = el.closest('a[href]');
+    const href = a?.getAttribute('href') || '';
+    return /^\/(reels?)?\/?$|^\/reels?\/|^\/explore|^\/direct/.test(href);
+  }).catch(() => false);
+
+  for (const label of labels) {
+    const re = new RegExp(`^\\s*${safeLabel(label)}\\s*$`, 'i');
+    const reStart = new RegExp(`^\\s*${safeLabel(label)}`, 'i');
+
+    // 1) Por rol accesible (el nombre puede incluir el texto del icono)
+    for (const role of ['menuitem', 'link', 'button']) {
+      try {
+        const loc = page.getByRole(role, { name: reStart });
+        const n = Math.min(await loc.count(), 4);
+        for (let i = 0; i < n; i++) {
+          const item = loc.nth(i);
+          if (!(await item.isVisible()) || (await isNavLink(item))) continue;
+          await item.click({ timeout: 3000 });
+          return label;
+        }
+      } catch {}
+    }
+
+    // 2) Por texto exacto: se sube hasta el ancestro clicable
+    try {
+      const txt = page.getByText(re);
+      const n = Math.min(await txt.count(), 4);
+      for (let i = 0; i < n; i++) {
+        const item = txt.nth(i);
+        if (!(await item.isVisible()) || (await isNavLink(item))) continue;
+        const clickable = item.locator('xpath=ancestor-or-self::*[self::a or self::button or @role="button" or @role="menuitem"][1]');
+        const target = (await clickable.count()) > 0 ? clickable.first() : item;
+        try {
+          await target.click({ timeout: 3000 });
+          return label;
+        } catch {
+          // 3) Clic de mouse real en el centro del elemento (salta overlays que interceptan el clic)
+          const box = await target.boundingBox();
+          if (box) {
+            await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            return label;
+          }
+        }
+      }
+    } catch {}
+  }
+
+  // 4) Último recurso: clic por JavaScript
+  return page.evaluate((wanted) => {
+    const vis = el => !!(el.offsetParent || el.getClientRects().length);
+    const norm = s => (s || '').trim().toLowerCase();
+    const isNav = el => /^\/(reels?)?\/?$|^\/reels?\/|^\/explore|^\/direct/.test(el.closest('a[href]')?.getAttribute('href') || '');
+    const cands = [...document.querySelectorAll('[role="menuitem"], [role="menu"] *, div[role="dialog"] [role="button"], a, div[role="button"], span')].filter(vis);
+    for (const w of wanted) {
+      const el = cands.find(e => !isNav(e) && (norm(e.innerText || e.textContent) === w || norm(e.getAttribute('aria-label')) === w));
+      if (el) { (el.closest('[role="menuitem"], button, div[role="button"], a') || el).click(); return w; }
+    }
+    return '';
+  }, labels.map(l => l.toLowerCase()));
+}
+
+/**
+ * Deja listo el diálogo de subida. Devuelve 'input' | 'button' | '' (no se pudo).
+ * reel=true prioriza la opción "Reel" si el menú la ofrece; si no, usa "Publicación".
+ */
+async function openIgUploadDialog(page, context, { reel = false, createAlreadyClicked = false } = {}) {
+  const labels = reel
+    ? ['reel', 'publicación', 'post', 'crear publicación', 'create post']
+    : ['publicación', 'post', 'crear publicación', 'create post'];
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    let mode = await igUploadReady(page);
+    if (mode) return mode;
+
+    if (attempt > 1) {
+      // Si el menú quedó abierto, volver a hacer clic en Crear lo CIERRA: se resetea todo antes de reintentar.
+      await page.keyboard.press('Escape').catch(() => {});
+      await page.waitForTimeout(800);
+      if (!/instagram\.com\/?(\?.*)?$/i.test(page.url())) {
+        console.log('  ↩️ La página cambió de lugar; volviendo al inicio de Instagram...');
+        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 30000 }).catch(() => {});
+        await page.waitForTimeout(3500);
+      }
+      await dismissAllPopups(page, context).catch(() => {});
+    }
+
+    // En el primer intento el llamador ya hizo clic en Crear: otro clic cerraría el menú.
+    const skipCreate = createAlreadyClicked && attempt === 1;
+    if (!skipCreate) {
+      const created = await clickCreateOrPostButton(page);
+      if (!created) {
+        await igDialogDiagnostics(page, `sin-boton-crear-${attempt}`);
+        continue;
+      }
+      await page.waitForTimeout(2200);
+      mode = await igUploadReady(page);
+      if (mode) return mode;
+    }
+
+    const picked = await clickIgCreateMenuOption(page, labels);
+    if (picked) console.log(`  ✅ Opción "${picked}" elegida en el menú Crear (intento ${attempt}).`);
+    else await igDialogDiagnostics(page, `menu-sin-opcion-${attempt}`);
+    await page.waitForTimeout(3000);
+    mode = await igUploadReady(page);
+    if (mode) return mode;
+    console.log(`  ⚠️ El diálogo de subida no apareció (intento ${attempt}/4).`);
+  }
+  await igDialogDiagnostics(page, 'final');
+  return '';
+}
+
+/** Sube archivo(s) al diálogo abierto, con <input> directo o con el selector de archivos del botón. */
+async function sendFilesToIgDialog(page, files) {
+  const list = Array.isArray(files) ? files : [files];
+  if (await page.locator('input[type="file"]').count() > 0) {
+    await page.locator('input[type="file"]').last().setInputFiles(list);
+    return true;
+  }
+  for (const sel of IG_SELECT_FILE_BUTTONS) {
+    try {
+      const b = page.locator(sel).first();
+      if (await b.count() > 0 && await b.isVisible()) {
+        const [chooser] = await Promise.all([
+          page.waitForEvent('filechooser', { timeout: 10000 }),
+          b.click({ force: true })
+        ]);
+        await chooser.setFiles(list);
+        return true;
+      }
+    } catch {}
+  }
+  return false;
+}
+
 async function publishFeed(sessionPath, headless) {
   console.log('🖥️ Feed: Iniciando (Escritorio)...');
   const { browser, context, page } = await createDesktopBrowser(sessionPath, headless);
@@ -819,84 +1055,10 @@ async function publishFeed(sessionPath, headless) {
 
     // PASO 2: Clic en "Publicación" — usar JS directo porque el overlay de IG bloquea clicks
     console.log('📋 Buscando opción "Publicación"...');
-    let modalOpened = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      // A veces "Crear" abre directamente el modal de subida sin submenú
-      if (await page.locator('input[type="file"]').count() > 0) {
-        modalOpened = true;
-        break;
-      }
-
-      // Intentar click via Playwright locators en "Publicación" / "Post"
-      let clicked = false;
-      for (const postSel of [
-        '[role="menuitem"]:has-text("Publicación")',
-        '[role="menuitem"]:has-text("Post")',
-        'a:has-text("Publicación")',
-        'div[role="button"]:has-text("Publicación")',
-        'span:text-is("Publicación")',
-        'span:text-is("Post")'
-      ]) {
-        try {
-          const opt = page.locator(postSel).first();
-          if (await opt.count() > 0 && await opt.isVisible()) {
-            await opt.click({ force: true, timeout: 2500 });
-            clicked = true;
-            break;
-          }
-        } catch {}
-      }
-
-      // Fallback JS evaluate
-      if (!clicked) {
-        clicked = await page.evaluate(() => {
-          const allEls = [...document.querySelectorAll('span, div[role="button"], a, [role="menuitem"]')];
-          for (const el of allEls) {
-            const text = (el.textContent || '').trim();
-            if (text === 'Publicación' || text === 'Post') {
-              const clickTarget = el.closest('a, div[role="button"], button, [role="menuitem"]') || el;
-              clickTarget.click();
-              return true;
-            }
-          }
-          return false;
-        });
-      }
-      if (clicked) console.log(`  ✅ "Publicación" clickeado (intento ${attempt + 1}).`);
-      await page.waitForTimeout(3000);
-
-      if (await page.locator('input[type="file"]').count() > 0) {
-        modalOpened = true;
-        break;
-      }
-
-      const hasDialog = await page.locator('[role="dialog"]').count();
-      if (hasDialog > 0) {
-        console.log(`  ✅ Dialog detectado, buscando input file dentro...`);
-        const fileCount = await page.locator('[role="dialog"] input[type="file"]').count();
-        if (fileCount > 0) {
-          modalOpened = true;
-          break;
-        }
-      }
-
-      console.log(`  ⚠️ Modal no detectado. Reintentando Crear + Publicación (${attempt + 2}/3)...`);
-      for (const sel of [
-        'svg[aria-label="Nueva publicación"]', 'svg[aria-label="New post"]',
-        'svg[aria-label="Crear"]', 'svg[aria-label="Create"]',
-        'a:has-text("Crear")', 'span:text-is("Crear")'
-      ]) {
-        try {
-          const el = page.locator(sel).first();
-          if (await el.count() > 0 && await el.isVisible()) { await el.click({ force: true }); break; }
-        } catch {}
-      }
-      await page.waitForTimeout(2500);
-    }
+    const feedUploadMode = await openIgUploadDialog(page, context, { reel: false, createAlreadyClicked: true });
     await debugScreenshot(page, 'feed_02b_modal');
-
-    if (!modalOpened) {
-      throw new Error('No se pudo abrir el modal de subida después de 3 intentos.');
+    if (!feedUploadMode) {
+      throw new Error('No se pudo abrir el modal de subida después de 4 intentos. Revisá el log ("diagnóstico").');
     }
 
     // PASO 3: Subir imagen o carrusel
@@ -904,7 +1066,9 @@ async function publishFeed(sessionPath, headless) {
       ? globalThis.resolvedImagePathsList 
       : [resolvedImagePath];
     console.log(`📥 Subiendo ${filesToUpload.length} imagen(es) para el post: ${filesToUpload.map(f => path.basename(f)).join(', ')}`);
-    await page.locator('input[type="file"]').last().setInputFiles(filesToUpload);
+    if (!(await sendFilesToIgDialog(page, filesToUpload))) {
+      throw new Error('El diálogo de Instagram se abrió, pero no se pudieron adjuntar los archivos.');
+    }
     console.log('  ✅ Archivos cargados exitosamente.');
     await page.waitForTimeout(5000);
     await debugScreenshot(page, 'feed_03_image');
@@ -941,16 +1105,9 @@ async function publishFeed(sessionPath, headless) {
     }
 
     // Esperar a que IG procese (puede tardar en video o carrusel)
-    console.log('⏳ Esperando procesamiento final (15s)...');
-    await page.waitForTimeout(15000);
-    // Saltar el popup final con botón "Listo": 1 Tab + Enter
-    try {
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(350);
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(1000);
-      console.log('  ✅ Popup "Listo" cerrado (1 Tab + Enter).');
-    } catch {}
+    // clickShareButton ya esperó la confirmación de Instagram; recién ahora se puede salir de la página.
+    await page.waitForTimeout(3000);
+    await closeIgSuccessDialog(page);
     await debugScreenshot(page, 'feed_07_done');
 
     // Guardar storageState final
@@ -1076,81 +1233,16 @@ async function publishReel(sessionPath, headless) {
 
     await page.waitForTimeout(2500);
 
-    let modalOpened = false;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      if (await page.locator('input[type="file"]').count() > 0) {
-        modalOpened = true;
-        break;
-      }
-
-      // Priorizar opción explícita "Reel" / "Reels" ANTES que "Publicación" / "Post"
-      let clickedOption = '';
-      for (const reelSel of [
-        '[role="menuitem"]:has-text("Reel")',
-        'a:has-text("Reel")',
-        'div[role="button"]:has-text("Reel")',
-        'span:text-is("Reel")',
-        'span:text-is("Reels")'
-      ]) {
-        try {
-          const opt = page.locator(reelSel).first();
-          if (await opt.count() > 0 && await opt.isVisible()) {
-            await opt.click({ force: true, timeout: 2500 });
-            clickedOption = 'Reel';
-            break;
-          }
-        } catch {}
-      }
-
-      if (!clickedOption) {
-        clickedOption = await page.evaluate(() => {
-          const allEls = [...document.querySelectorAll('span, div[role="button"], a, [role="menuitem"]')];
-          const reelEl = allEls.find(el => {
-            const t = (el.textContent || '').trim();
-            return t === 'Reel' || t === 'Reels';
-          });
-          if (reelEl) {
-            const clickTarget = reelEl.closest('a, div[role="button"], button, [role="menuitem"]') || reelEl;
-            clickTarget.click();
-            return 'Reel';
-          }
-          // En cuentas sin opción separada "Reel", "Publicación" abre el modal unificado que convierte videos a Reel
-          const postEl = allEls.find(el => {
-            const t = (el.textContent || '').trim();
-            return t === 'Publicación' || t === 'Post';
-          });
-          if (postEl) {
-            const clickTarget = postEl.closest('a, div[role="button"], button, [role="menuitem"]') || postEl;
-            clickTarget.click();
-            return 'Publicación';
-          }
-          return '';
-        });
-      }
-
-      if (clickedOption) {
-        console.log(`  ✅ Opción "${clickedOption}" clickeada para Reel (intento ${attempt + 1}).`);
-      }
-      await page.waitForTimeout(3000);
-
-      if (await page.locator('input[type="file"]').count() > 0) {
-        modalOpened = true;
-        break;
-      }
-
-      console.log(`  ⚠️ Modal de Reel no detectado. Reintentando Crear (${attempt + 2}/3)...`);
-      await clickCreateOrPostButton(page);
-      await page.waitForTimeout(2500);
-    }
-
+    const uploadMode = await openIgUploadDialog(page, context, { reel: true, createAlreadyClicked: true });
     await debugScreenshot(page, 'reel_02_modal');
-    if (!modalOpened) {
-      throw new Error('No se abrió el modal de subida de archivo para Reel.');
+    if (!uploadMode) {
+      throw new Error('No se abrió el modal de subida de archivo para Reel. Revisá el log ("diagnóstico") y la captura debug_reel_02_modal.png.');
     }
 
-    const fileInput = page.locator('input[type="file"]').last();
     console.log(`📥 Subiendo video de Reel: ${resolvedImagePath}`);
-    await fileInput.setInputFiles(resolvedImagePath);
+    if (!(await sendFilesToIgDialog(page, resolvedImagePath))) {
+      throw new Error('El diálogo de Instagram se abrió, pero no se pudo adjuntar el video.');
+    }
     await page.waitForTimeout(6000);
     await debugScreenshot(page, 'reel_03_uploaded');
 
@@ -1208,14 +1300,9 @@ async function publishReel(sessionPath, headless) {
       throw new Error('Fallo al compartir el Reel.');
     }
 
-    console.log('⏳ Esperando procesamiento del Reel (15s)...');
-    await page.waitForTimeout(15000);
-    try {
-      await page.keyboard.press('Tab');
-      await page.waitForTimeout(350);
-      await page.keyboard.press('Enter');
-      await page.waitForTimeout(1000);
-    } catch {}
+    // clickShareButton ya esperó la confirmación de Instagram; recién ahora se puede salir de la página.
+    await page.waitForTimeout(3000);
+    await closeIgSuccessDialog(page);
     await debugScreenshot(page, 'reel_04_done');
 
     try {

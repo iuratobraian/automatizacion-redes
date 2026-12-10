@@ -545,6 +545,33 @@
         </details>
       </section>
 
+      <!-- COLA DE CREACIÓN AUTOMÁTICA: cada video nuevo se convierte en reel con la Fábrica, en la PC -->
+      <section id="contentQueueCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(16,185,129,.32);">
+        <details id="contentQueueDetails">
+          <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong class="font-serif" style="font-size:1.05rem;">🏭 Cola de creación automática</strong>
+            <span id="cqSummary" style="font-size:11.5px; color:var(--text-muted);">Cada video nuevo se convierte en reel solo</span>
+          </summary>
+          <div id="cqBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta cola crea los videos en tu PC: encendé el puente local.</div>
+          <div id="cqBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
+            <div class="ap-controls">
+              <label class="ap-field ap-small"><span>Cola</span><select id="cqEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
+              <label class="ap-field"><span>Qué crea</span><select id="cqKind"><option value="reel">Solo reel</option><option value="both">Reel + historia</option></select></label>
+              <label class="ap-field"><span>Al terminar</span><select id="cqAutoPublish"><option value="0">Esperar aprobación</option><option value="1">Programar y publicar solo</option></select></label>
+              <label class="ap-field ap-small"><span>Videos por tanda</span><input id="cqMax" type="number" min="1" max="8" value="4" /></label>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" id="cqSaveBtn" class="btn btn-primary btn-sm">💾 Guardar</button>
+              <button type="button" id="cqRunBtn" class="btn btn-gold btn-sm">▶ Procesar ahora los videos sin usar del cliente abierto</button>
+              <span id="cqStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+            </div>
+            <pre id="cqLog" class="hidden" style="margin:0; padding:8px 10px; max-height:140px; overflow:auto; font-size:11px; background:rgba(0,0,0,.28); border-radius:8px; white-space:pre-wrap;"></pre>
+            <div id="cqList" style="display:flex; flex-direction:column; gap:4px;"></div>
+            <div style="font-size:11px; color:var(--text-muted);">Con la cola encendida, cada video que suba un cliente (o vos) se carga en la Fábrica de Reels de esta PC, elige plantilla, guion y música distintos y se guarda y programa. Mientras trabaja no se abre ninguna ventana.</div>
+          </div>
+        </details>
+      </section>
+
       <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
       <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
         <div class="ov-kpi-cell">
@@ -5707,6 +5734,62 @@
           </div>
         </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
     }
+    // ── 🏭 Cola de creación automática (corre en el puente local) ──
+    const cqState = { timer: null };
+    const CQ_LABEL = { pending: '⏳ En cola', running: '🎬 Creando', done: '✅ Listo', failed: '❌ Falló', fallback: '⚡ Método rápido', cancelled: '🚫 Cancelado' };
+    async function loadContentQueue() {
+      const off = !bridgeOnline;
+      $('cqBridgeOff')?.classList.toggle('hidden', !off);
+      $('cqBody')?.classList.toggle('hidden', off);
+      if (off) return;
+      try {
+        const res = await apiAdmin('/api/agency/admin/content-queue', {}, true);
+        const s = res.settings || {};
+        if (!$('cqBody').contains(document.activeElement)) { // no pisar lo que la persona está tocando
+          $('cqEnabled').value = s.enabled ? '1' : '0';
+          $('cqKind').value = s.kind === 'both' ? 'both' : 'reel';
+          $('cqAutoPublish').value = s.autoPublish ? '1' : '0';
+          $('cqMax').value = s.maxPerJob || 4;
+        }
+        const waiting = (res.items || []).filter(i => i.status === 'pending').length;
+        $('cqSummary').textContent = res.running ? `🎬 Creando para ${res.running.clientName || 'un cliente'}…` : (s.enabled ? `${waiting} en cola` : 'Apagada');
+        const log = $('cqLog');
+        log.textContent = (res.logs || []).join('\n');
+        log.classList.toggle('hidden', !res.running);
+        $('cqList').innerHTML = (res.items || []).slice(0, 15).map(i => `
+          <div style="display:flex; gap:8px; align-items:center; font-size:12px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.06);">
+            <span style="min-width:112px;">${CQ_LABEL[i.status] || escapeHtml(i.status)}</span>
+            <span style="flex:1;">${escapeHtml(i.clientName || '')} · ${i.kind === 'both' ? 'reel + historia' : i.kind === 'story' ? 'historia' : 'reel'}${i.error ? ` <em style="color:#fca5a5;">— ${escapeHtml(String(i.error).slice(0, 90))}</em>` : ''}</span>
+            ${i.status === 'pending' ? `<button type="button" class="btn btn-outline btn-sm" data-cq-cancel="${escapeHtml(i.id)}">Quitar</button>` : ''}
+          </div>`).join('') || '<div style="font-size:12px; color:var(--text-muted);">Todavía no hay videos en la cola.</div>';
+        clearTimeout(cqState.timer);
+        if ($('contentQueueDetails')?.open && (res.running || waiting)) cqState.timer = setTimeout(loadContentQueue, 6000);
+      } catch (err) { $('cqStatus').textContent = explainFetchError(err); }
+    }
+    $('contentQueueDetails')?.addEventListener('toggle', e => { if (e.target.open) loadContentQueue(); else clearTimeout(cqState.timer); });
+    $('cqSaveBtn')?.addEventListener('click', async () => {
+      try {
+        await apiAdmin('/api/agency/admin/content-queue/settings', { method: 'PUT', body: JSON.stringify({
+          enabled: $('cqEnabled').value === '1', kind: $('cqKind').value, autoPublish: $('cqAutoPublish').value === '1', maxPerJob: Number($('cqMax').value) || 4
+        }) }, true);
+        showToast('🏭 Cola guardada');
+        loadContentQueue();
+      } catch (err) { showToast(explainFetchError(err)); }
+    });
+    $('cqRunBtn')?.addEventListener('click', async () => {
+      const c = currentClient();
+      if (!c) { showToast('Abrí primero un cliente para procesar sus videos.'); return; }
+      try {
+        const res = await apiAdmin('/api/agency/admin/content-queue/run', { method: 'POST', body: JSON.stringify({ clientId: c.id }) }, true);
+        showToast(res.added ? `🏭 ${res.added} video(s) a la cola${res.busy ? ' (ya hay una tanda en curso)' : ''}` : (res.busy ? 'Ya hay una tanda en curso.' : 'No había videos sin usar para este cliente.'));
+        loadContentQueue();
+      } catch (err) { showToast(explainFetchError(err)); }
+    });
+    $('cqList')?.addEventListener('click', async e => {
+      const btn = e.target.closest('[data-cq-cancel]');
+      if (!btn) return;
+      try { await apiAdmin(`/api/agency/admin/content-queue/${encodeURIComponent(btn.dataset.cqCancel)}`, { method: 'DELETE' }, true); loadContentQueue(); } catch (err) { showToast(explainFetchError(err)); }
+    });
     $('agencyProspectsDetails')?.addEventListener('toggle', e => { if (e.target.open) loadAgencyProspects(); });
     document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => { b.onclick = () => { apState.filter = b.dataset.st; renderAgencyProspects(); }; });
     $('apAccountSelect').onchange = async () => {

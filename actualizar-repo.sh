@@ -23,6 +23,7 @@ bash preparar-deploy-vercel.sh
 echo "2/$TOTAL · Revisando el código..."
 for f in agency-bridge-server.mjs agency-routes.mjs agency-manager.mjs bot-activity-log.mjs \
          reel-scripts.mjs reel-style-presets.mjs ig-publisher.mjs load-env.mjs \
+         content-queue.mjs fabrica-auto-render.mjs tiktok-publisher.mjs agency-prospect-hunter.mjs \
          karen-agency-vercel/api/index.js karen-agency-vercel/api/shared/agency-insights.mjs; do
   if [[ -f "$f" ]]; then node --check "$f"; fi
 done

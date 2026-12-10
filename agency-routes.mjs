@@ -52,6 +52,7 @@ import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts } from './reel-scripts.mjs';
+import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
@@ -77,6 +78,9 @@ const __dirname = path.dirname(__filename);
 const activeProcesses = new Map(); // key: `${clientId}:${botType}` -> { pid, status, startedAt, logs: [] }
 const activeBrowsers = new Map();  // key: clientId -> { status, startedAt }
 const activeScrapes = new Set();
+// Cola de creación automática (videos nuevos → Fábrica de Reels en esta PC)
+const contentQueue = createContentQueue(path.join(DATA_DIR, 'content-queue.json'));
+let contentJobRunning = null; // { ids, clientId, startedAt } mientras la Fábrica oculta trabaja
 const adminSessions = new Map(); // token -> expiresAt
 const adminLoginAttempts = new Map(); // client IP -> { count, resetAt }
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
@@ -1069,7 +1073,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
       if (autoReelTriggered && autoDraftPost) {
         setImmediate(() => {
-          triggerAutoReelFromUploadedVideo({
+          enqueueOrAutoReel({
             clientId: client.id,
             uploadId: uploadItem.id,
             postId: autoDraftPost.id
@@ -2978,7 +2982,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     saveAgencyDB(db);
     if (autoReelTriggered && autoDraftPost) {
       setImmediate(() => {
-        triggerAutoReelFromUploadedVideo({
+        enqueueOrAutoReel({
           clientId: client.id,
           uploadId: uploadItem.id,
           postId: autoDraftPost.id
@@ -5222,7 +5226,7 @@ export function mountAgencyRoutes(app, orchestrator) {
    */
   function nextReelPublishSlots(client, count) {
     const taken = new Set((client.posts || [])
-      .filter(p => p.type === 'reel' && p.scheduledAt && ['scheduled', 'pending_publish'].includes(p.status))
+      .filter(p => p.type === 'reel' && p.scheduledAt && ['scheduled', 'pending_publish', 'pending_approval'].includes(p.status))
       .map(p => new Date(p.scheduledAt).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })));
     const slots = [];
     const hours = [[12, 30], [19, 30], [13, 15], [20, 15]]; // hora Argentina
@@ -5361,6 +5365,264 @@ export function mountAgencyRoutes(app, orchestrator) {
       producedReels: client.producedReels || [],
       diskReels
     });
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 🏭 Cola de creación automática
+  // Video nuevo → cola → Fábrica de Reels (Chrome oculto en esta PC) → reel/historia guardado y programado.
+  // Si la Fábrica falla dos veces, se usa el método rápido con ffmpeg (triggerAutoReelFromUploadedVideo).
+  // ═══════════════════════════════════════════════════════════════
+  function contentQueueSettings(db) {
+    return { ...DEFAULT_QUEUE_SETTINGS, ...(db.settings?.contentQueue || {}) };
+  }
+
+  function queueKindFor(upload, cfg) {
+    return upload.targetFormat === 'story' ? 'story' : (cfg.kind === 'both' ? 'both' : 'reel');
+  }
+
+  /** Punto de entrada al subir un video: a la cola, o al método rápido si la cola está apagada. */
+  async function enqueueOrAutoReel({ clientId, uploadId, postId }) {
+    const db = readAgencyDB();
+    const cfg = contentQueueSettings(db);
+    const client = (db.clients || []).find(c => c.id === clientId);
+    const up = (client?.uploads || []).find(u => u.id === uploadId);
+    const runnerOk = fs.existsSync(path.join(__dirname, 'fabrica-auto-render.mjs'));
+    if (!cfg.enabled || !runnerOk || !client || !up) {
+      return triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId });
+    }
+    const item = contentQueue.enqueue({ clientId, uploadId, postId, kind: queueKindFor(up, cfg) });
+    if (item) console.log(`[COLA] ${client.businessName}: "${up.filename}" quedó en la cola de creación.`);
+  }
+
+  /** Videos que llegaron por otro camino (por ejemplo subidos en la nube y sincronizados) también entran a la cola. */
+  function scanUploadsForQueue() {
+    const db = readAgencyDB();
+    const cfg = contentQueueSettings(db);
+    if (!cfg.enabled) return 0;
+    if (!db.settings?.contentQueue?.enabledSince) {
+      // Solo se procesan videos nuevos desde que se activó la cola (no el historial viejo)
+      db.settings = db.settings || {};
+      db.settings.contentQueue = { ...(db.settings.contentQueue || {}), enabledSince: new Date().toISOString() };
+      saveAgencyDB(db);
+    }
+    const since = new Date(db.settings.contentQueue.enabledSince).getTime();
+    let added = 0;
+    for (const client of db.clients || []) {
+      for (const up of client.uploads || []) {
+        if (up.type !== 'video' || up.status !== 'pending' || up.targetFormat === 'logo_business') continue;
+        const t = new Date(up.uploadedAt || 0).getTime();
+        if (!Number.isFinite(t) || t < since || contentQueue.has(up.id)) continue;
+        if (contentQueue.enqueue({ clientId: client.id, uploadId: up.id, kind: queueKindFor(up, cfg) })) added++;
+      }
+    }
+    return added;
+  }
+
+  async function runContentQueueTick({ force = false } = {}) {
+    if (contentJobRunning) return;
+    const cfg = contentQueueSettings(readAgencyDB());
+    if (!cfg.enabled && !force) return;
+    if (cfg.enabled) scanUploadsForQueue();
+    if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
+    const pending = contentQueue.pending();
+    if (!pending.length) return;
+    startContentJob(pending, cfg);
+  }
+
+  function startContentJob(pending, cfg) {
+    const runner = path.join(__dirname, 'fabrica-auto-render.mjs');
+    const db = readAgencyDB();
+    const first = pending[0];
+    const client = (db.clients || []).find(c => c.id === first.clientId);
+    if (!client) {
+      contentQueue.finish([first.id], { status: 'failed', error: 'El cliente ya no existe.' });
+      return;
+    }
+    const maxPer = Math.max(1, Math.min(8, Number(cfg.maxPerJob) || 4));
+    const group = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind).slice(0, maxPer);
+    const videos = [];
+    const items = [];
+    for (const it of group) {
+      const up = (client.uploads || []).find(u => u.id === it.uploadId);
+      if (!up || up.status === 'used') {
+        contentQueue.finish([it.id], { status: 'failed', error: up ? 'Ese video ya se usó.' : 'El video ya no existe.' });
+        continue;
+      }
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4` });
+      items.push(it);
+    }
+    if (!videos.length) return;
+
+    const baseUrl = `http://127.0.0.1:${process.env.AGENCY_PORT || 5680}`;
+    const jobFile = path.join(DATA_DIR, `content-job-${Date.now().toString(36)}.json`);
+    fs.writeFileSync(jobFile, JSON.stringify({
+      clientId: client.id,
+      businessName: client.businessName,
+      handle: client.igHandle ? `@${client.igHandle}` : client.businessName,
+      topic: resolveReelTopic(client),
+      kind: first.kind,
+      videos,
+      slots: nextReelPublishSlots(client, videos.length),
+      autoPublish: Boolean(cfg.autoPublish),
+      baseUrl,
+      saveUrl: `${baseUrl}/api/agency/admin/clients/${client.id}/reels-factory/save-production`
+    }));
+
+    const ids = items.map(i => i.id);
+    contentQueue.claim(ids);
+    contentJobRunning = { ids, clientId: client.id, startedAt: Date.now() };
+    const key = `${client.id}:content_factory`;
+    const browserCfg = resolveClientBrowserConfig(client);
+    const args = [
+      runner,
+      `--job=${jobFile}`,
+      `--profile-dir=${path.join(DATA_DIR, 'factory-browser-profile')}`,
+      ...(browserCfg.executablePath ? [`--executable-path=${browserCfg.executablePath}`] : [])
+    ];
+    const child = spawn('node', args, { cwd: __dirname, env: { ...process.env, FACTORY_TOKEN: issueAdminToken() } });
+    const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`🏭 Cola de creación: ${videos.length} video(s) de ${client.businessName}...`] };
+    activeProcesses.set(key, procInfo);
+
+    const saved = [];
+    let lastError = '';
+    let buffer = '';
+    const onText = (chunk, isErr) => {
+      buffer += chunk.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop() || '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line) continue;
+        const m = line.match(/^SAVED:(\{.*\})$/);
+        if (m) {
+          try { saved.push(JSON.parse(m[1])); } catch {}
+          continue;
+        }
+        if (/^❌|error/i.test(line)) lastError = line.slice(0, 240);
+        appendLog(key, isErr ? `ERR: ${line}` : line);
+      }
+    };
+    child.stdout.on('data', d => onText(d, false));
+    child.stderr.on('data', d => onText(d, true));
+
+    let finished = false;
+    const finish = code => {
+      if (finished) return;
+      finished = true;
+      contentJobRunning = null;
+      try { fs.unlinkSync(jobFile); } catch {}
+      procInfo.status = code === 0 ? 'completed' : 'error';
+      try {
+        finishContentJob({ code, items, clientId: client.id, saved, lastError: lastError || `La Fábrica terminó con código ${code}.`, cfg });
+      } catch (e) {
+        console.warn('[COLA]', e.message);
+      }
+    };
+    child.on('error', e => { lastError = e.message; finish(1); });
+    child.on('close', code => finish(code));
+    // Tope de seguridad por si la Fábrica se cuelga
+    setTimeout(() => { if (!finished) { lastError = 'La Fábrica tardó demasiado y se cortó.'; try { child.kill(); } catch {} } }, 35 * 60_000).unref();
+  }
+
+  function finishContentJob({ code, items, clientId, saved, lastError, cfg }) {
+    const okSaved = saved.filter(s => s.ok);
+    const doneUploads = new Set(okSaved.map(s => s.uploadId));
+    const doneItems = items.filter(i => doneUploads.has(i.uploadId));
+    const failedItems = items.filter(i => !doneUploads.has(i.uploadId));
+
+    if (okSaved.length) {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(c => c.id === clientId);
+      if (client) {
+        client.posts = Array.isArray(client.posts) ? client.posts : [];
+        for (const s of okSaved) {
+          const post = client.posts.find(p => p.id === s.postId);
+          if (!post) continue;
+          post.createdByAgent = 'Cola de contenido · Fábrica de Reels';
+          if (!cfg.autoPublish) {
+            // Queda esperando que la agencia (o el cliente) apruebe; al aprobar, sale en su horario
+            post.status = 'pending_approval';
+            post.autoPublish = true;
+          }
+        }
+        // El borrador "crudo" que se crea al subir el video ya no hace falta
+        client.posts = client.posts.filter(p => !(doneUploads.has(p.sourceUploadId) && !p.producedReelId && p.status === 'pending_approval'));
+        addAdminNotification(db, {
+          clientId: client.id,
+          clientName: client.businessName,
+          type: 'reel_auto_produced',
+          message: `🏭 La cola creó ${okSaved.length} pieza(s) con la Fábrica para ${client.businessName}: ${cfg.autoPublish ? 'quedaron programadas' : 'esperan tu aprobación'}.`
+        });
+        saveAgencyDB(db);
+      }
+      contentQueue.finish(doneItems.map(i => i.id), { status: 'done', results: okSaved.map(s => ({ postId: s.postId, format: s.format })) });
+    }
+
+    for (const it of failedItems) {
+      const attempts = contentQueue.list().find(x => x.id === it.id)?.attempts || 1;
+      if (attempts >= 2) {
+        contentQueue.finish([it.id], { status: 'fallback', error: lastError });
+        console.warn(`[COLA] La Fábrica falló dos veces con ${it.uploadId}; se usa el método rápido (ffmpeg).`);
+        triggerAutoReelFromUploadedVideo({ clientId, uploadId: it.uploadId, postId: it.postId }).catch(() => {});
+      } else {
+        contentQueue.retryLater([it.id], { error: lastError, delayMs: 5 * 60_000 });
+      }
+    }
+  }
+
+  app.get('/api/agency/admin/content-queue', (req, res) => {
+    const db = readAgencyDB();
+    const names = new Map((db.clients || []).map(c => [c.id, c.businessName]));
+    const items = contentQueue.list().slice(-60).reverse().map(i => ({ ...i, clientName: names.get(i.clientId) || i.clientId }));
+    const logs = contentJobRunning ? (activeProcesses.get(`${contentJobRunning.clientId}:content_factory`)?.logs || []).slice(-12) : [];
+    res.json({
+      success: true,
+      settings: contentQueueSettings(db),
+      running: contentJobRunning ? { ...contentJobRunning, clientName: names.get(contentJobRunning.clientId) || '' } : null,
+      items,
+      logs
+    });
+  });
+
+  app.put('/api/agency/admin/content-queue/settings', (req, res) => {
+    const body = req.body || {};
+    const db = readAgencyDB();
+    const current = contentQueueSettings(db);
+    const next = {
+      ...(db.settings?.contentQueue || {}),
+      enabled: body.enabled === undefined ? current.enabled : Boolean(body.enabled),
+      kind: body.kind === 'both' ? 'both' : (body.kind === 'reel' ? 'reel' : current.kind),
+      autoPublish: body.autoPublish === undefined ? current.autoPublish : Boolean(body.autoPublish),
+      maxPerJob: Math.max(1, Math.min(8, Math.trunc(Number(body.maxPerJob ?? current.maxPerJob) || 4)))
+    };
+    db.settings = db.settings || {};
+    // Al activar la cola solo cuentan los videos subidos desde ese momento
+    if (next.enabled && !current.enabled) next.enabledSince = new Date().toISOString();
+    db.settings.contentQueue = next;
+    saveAgencyDB(db);
+    res.json({ success: true, settings: contentQueueSettings(db) });
+  });
+
+  /** "Procesar ahora": mete en la cola los videos sin usar de un cliente (aunque sean anteriores) y arranca. */
+  app.post('/api/agency/admin/content-queue/run', (req, res) => {
+    const db = readAgencyDB();
+    const cfg = contentQueueSettings(db);
+    const clientId = String(req.body?.clientId || '');
+    let added = 0;
+    if (clientId) {
+      const client = (db.clients || []).find(c => c.id === clientId);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      for (const up of client.uploads || []) {
+        if (up.type !== 'video' || up.status === 'used' || up.targetFormat === 'logo_business') continue;
+        if (contentQueue.enqueue({ clientId, uploadId: up.id, kind: queueKindFor(up, cfg) })) added++;
+      }
+    }
+    setImmediate(() => runContentQueueTick({ force: true }).catch(e => console.warn('[COLA]', e.message)));
+    res.json({ success: true, added, busy: Boolean(contentJobRunning) });
+  });
+
+  app.delete('/api/agency/admin/content-queue/:id', (req, res) => {
+    res.json({ success: contentQueue.cancel(req.params.id) });
   });
 
   async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId }) {
@@ -5931,5 +6193,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     setTimeout(runAllDriveSyncPass, 45_000).unref();
     setInterval(runAllDriveSyncPass, 10 * 60_000).unref();
+
+    // 6. Cola de creación automática: cada 30 s revisa videos nuevos y, si no hay otro bot trabajando, corre la Fábrica oculta
+    const recovered = contentQueue.recoverRunning();
+    if (recovered) console.log(`[COLA] ${recovered} tanda(s) quedaron a medias al reiniciar; vuelven a la cola.`);
+    setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
+    setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
   }
 }
