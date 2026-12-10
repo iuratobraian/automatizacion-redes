@@ -2261,14 +2261,8 @@
       } catch {}
     }
 
-    async function apiAdmin(path, opts = {}, forceBridge = false) {
-      if (forceBridge) {
-        if (!bridgeOnline) await checkBridge();
-        if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
-      }
-      const useBridge = Boolean(forceBridge || bridgeOnline);
-      const base = useBridge ? bridge() : '';
-      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken(useBridge)}` };
+    async function fetchAdminEndpoint(base, path, opts = {}, token = '') {
+      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${token}` };
       if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
       const resp = await fetch(`${base}${path}`, { ...opts, headers });
       const rawText = await resp.text();
@@ -2281,7 +2275,28 @@
         }
         throw new Error(`Respuesta inválida del servidor (${resp.status})`);
       }
+      return { resp, data };
+    }
+
+    async function apiAdmin(path, opts = {}, forceBridge = false) {
+      if (forceBridge) {
+        if (!bridgeOnline) await checkBridge();
+        if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
+      }
+      const useBridge = Boolean(forceBridge || bridgeOnline);
+      const isRemoteBridge = useBridge && location.origin !== bridge();
+      const base = useBridge ? bridge() : '';
+      const { resp, data } = await fetchAdminEndpoint(base, path, opts, getAdminToken(useBridge));
       if (resp.status === 401) {
+        if (isRemoteBridge) {
+          localStorage.removeItem('karen_admin_bridge_token');
+          if (!forceBridge) {
+            const cloud = await fetchAdminEndpoint('', path, opts, getAdminToken(false));
+            if (cloud.resp.status !== 401) return cloud.data;
+          } else {
+            throw new Error('Sesión expirada en el puente local. Iniciá sesión en el puente local.');
+          }
+        }
         localStorage.removeItem('karen_admin_token');
         localStorage.removeItem('karen_admin_bridge_token');
         showAuthGate();
@@ -2306,17 +2321,20 @@
                 }).then(r => r.json());
                 if (brRes?.success && brRes.token) {
                   localStorage.setItem('karen_admin_bridge_token', brRes.token);
-                } else if (brRes?.error) {
-                  showToast(`⚠️ Puente local: ${brRes.error}`);
+                } else {
+                  localStorage.removeItem('karen_admin_bridge_token');
+                  if (brRes?.error) showToast(`⚠️ Puente local: ${brRes.error}`);
                 }
-              } catch {}
+              } catch {
+                localStorage.removeItem('karen_admin_bridge_token');
+              }
             }
             $('adminAuthErr')?.classList.add('hidden');
             $('adminAuthSection').classList.add('hidden');
             $('adminMainShell').classList.remove('hidden');
             $('adminTopControls').classList.remove('hidden');
             showToast('✅ Sesión de Dirección iniciada con Google');
-            loadOverview();
+            await loadOverview();
           },
           onError: (msg) => {
             if ($('adminAuthErr')) {
