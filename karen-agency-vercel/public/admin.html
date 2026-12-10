@@ -557,8 +557,14 @@
             <div class="ap-controls">
               <label class="ap-field ap-small"><span>Cola</span><select id="cqEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
               <label class="ap-field"><span>Qué crea</span><select id="cqKind"><option value="reel">Solo reel</option><option value="both">Reel + historia</option></select></label>
-              <label class="ap-field"><span>Al terminar</span><select id="cqAutoPublish"><option value="0">Esperar aprobación</option><option value="1">Programar y publicar solo</option></select></label>
+              <label class="ap-field"><span>Al terminar</span><select id="cqAutoPublish"><option value="0">Esperar mi aprobación</option><option value="1">Gemini aprueba si el puntaje es alto</option></select></label>
               <label class="ap-field ap-small"><span>Videos por tanda</span><input id="cqMax" type="number" min="1" max="8" value="4" /></label>
+            </div>
+            <div class="ap-controls">
+              <label class="ap-field"><span>Gemini mira cada video</span><select id="cqGeminiVideo"><option value="1">Sí (guion sobre lo que se ve)</option><option value="0">No</option></select></label>
+              <label class="ap-field"><span>Revisión de calidad</span><select id="cqQualityGate"><option value="1">Sí, Gemini puntúa cada pieza</option><option value="0">No</option></select></label>
+              <label class="ap-field ap-small"><span>Rehacer si baja de</span><input id="cqMinScore" type="number" min="0" max="100" value="60" /></label>
+              <label class="ap-field ap-small"><span>Aprobar desde</span><input id="cqAutoScore" type="number" min="50" max="100" value="80" /></label>
             </div>
             <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
               <button type="button" id="cqSaveBtn" class="btn btn-primary btn-sm">💾 Guardar</button>
@@ -567,7 +573,21 @@
             </div>
             <pre id="cqLog" class="hidden" style="margin:0; padding:8px 10px; max-height:140px; overflow:auto; font-size:11px; background:rgba(0,0,0,.28); border-radius:8px; white-space:pre-wrap;"></pre>
             <div id="cqList" style="display:flex; flex-direction:column; gap:4px;"></div>
-            <div style="font-size:11px; color:var(--text-muted);">Con la cola encendida, cada video que suba un cliente (o vos) se carga en la Fábrica de Reels de esta PC, elige plantilla, guion y música distintos y se guarda y programa. Mientras trabaja no se abre ninguna ventana.</div>
+            <div style="font-size:11px; color:var(--text-muted);">Con la cola encendida, cada video que suba un cliente (o vos) pasa por Gemini, que lo mira y escribe un guion sobre lo que se ve. Después la Fábrica de Reels de esta PC lo arma con una plantilla y música distintas, Gemini revisa el resultado y lo aprueba, lo deja para tu revisión o lo rehace. Mientras trabaja no se abre ninguna ventana.</div>
+
+            <!-- Aprendizaje del cliente abierto -->
+            <div id="growthBox" style="margin-top:6px; padding:10px 12px; border:1px solid rgba(255,255,255,.08); border-radius:10px;">
+              <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">
+                <strong style="font-size:13px;">📈 Aprendizaje del cliente abierto</strong>
+                <span style="display:flex; gap:6px; flex-wrap:wrap;">
+                  <button type="button" id="grMetricsBtn" class="btn btn-outline btn-sm">Leer números ahora</button>
+                  <button type="button" id="grInsightsBtn" class="btn btn-outline btn-sm">🧠 Analizar con Gemini</button>
+                </span>
+              </div>
+              <div id="grStatus" style="font-size:11.5px; color:var(--text-muted); margin-top:6px;">Abrí un cliente para ver qué está funcionando en su cuenta.</div>
+              <div id="grInsights" style="font-size:12px; margin-top:6px;"></div>
+              <div id="grPosts" style="display:flex; flex-direction:column; gap:3px; margin-top:6px;"></div>
+            </div>
           </div>
         </details>
       </section>
@@ -5754,7 +5774,7 @@
     }
     // ── 🏭 Cola de creación automática (corre en el puente local) ──
     const cqState = { timer: null };
-    const CQ_LABEL = { pending: '⏳ En cola', running: '🎬 Creando', done: '✅ Listo', failed: '❌ Falló', fallback: '⚡ Método rápido', cancelled: '🚫 Cancelado' };
+    const CQ_LABEL = { pending: '⏳ En cola', running: '🎬 Creando', done: '✅ Listo', failed: '❌ Falló', fallback: '⚡ Método rápido', cancelled: '🚫 Cancelado', redo: '🔁 Se rehace' };
     async function loadContentQueue() {
       const off = !bridgeOnline;
       $('cqBridgeOff')?.classList.toggle('hidden', !off);
@@ -5768,9 +5788,13 @@
           $('cqKind').value = s.kind === 'both' ? 'both' : 'reel';
           $('cqAutoPublish').value = s.autoPublish ? '1' : '0';
           $('cqMax').value = s.maxPerJob || 4;
+          $('cqGeminiVideo').value = s.geminiVideo === false ? '0' : '1';
+          $('cqQualityGate').value = s.qualityGate === false ? '0' : '1';
+          $('cqMinScore').value = s.minScore ?? 60;
+          $('cqAutoScore').value = s.autoApproveScore ?? 80;
         }
         const waiting = (res.items || []).filter(i => i.status === 'pending').length;
-        $('cqSummary').textContent = res.running ? `🎬 Creando para ${res.running.clientName || 'un cliente'}…` : (s.enabled ? `${waiting} en cola` : 'Apagada');
+        $('cqSummary').textContent = res.running ? `🎬 ${res.running.phase || 'Creando'} · ${res.running.clientName || 'un cliente'}…` : (s.enabled ? `${waiting} en cola` : 'Apagada');
         const log = $('cqLog');
         log.textContent = (res.logs || []).join('\n');
         log.classList.toggle('hidden', !res.running);
@@ -5784,11 +5808,49 @@
         if ($('contentQueueDetails')?.open && (res.running || waiting)) cqState.timer = setTimeout(loadContentQueue, 6000);
       } catch (err) { $('cqStatus').textContent = explainFetchError(err); }
     }
-    $('contentQueueDetails')?.addEventListener('toggle', e => { if (e.target.open) loadContentQueue(); else clearTimeout(cqState.timer); });
+    function fmtNum(n) { return n === null || n === undefined ? '—' : Number(n).toLocaleString('es-AR'); }
+    async function loadGrowth() {
+      const c = currentClient();
+      if (!c || !bridgeOnline) { $('grStatus').textContent = c ? '💻 Encendé el puente local.' : 'Abrí un cliente para ver qué está funcionando en su cuenta.'; $('grInsights').innerHTML = ''; $('grPosts').innerHTML = ''; return; }
+      try {
+        const g = await apiAdmin(`/api/agency/admin/clients/${c.id}/growth`, {}, true);
+        const ins = g.insights;
+        $('grStatus').textContent = [
+          `@${c.igHandle || c.businessName}`,
+          g.measuring ? '📈 midiendo ahora…' : (g.pendingMeasure ? `${g.pendingMeasure} publicación(es) para medir` : 'métricas al día'),
+          g.geminiReady ? '' : '⚠️ falta GEMINI_API_KEY'
+        ].filter(Boolean).join(' · ');
+        $('grInsights').innerHTML = ins ? `
+          <div><b>Gemini (confianza ${escapeHtml(ins.confidence)}, ${ins.basedOnPosts} publicaciones):</b> ${escapeHtml(ins.summary)}</div>
+          ${ins.rules?.length ? `<ul style="margin:4px 0 0 16px; padding:0;">${ins.rules.map(r => `<li>${escapeHtml(r)}</li>`).join('')}</ul>` : ''}
+          <div style="color:var(--text-muted); margin-top:4px;">${ins.bestHours?.length ? `Mejores horarios: ${ins.bestHours.map(escapeHtml).join(', ')} · ` : ''}${ins.topTemplates?.length ? `Plantillas que rinden: ${ins.topTemplates.map(escapeHtml).join(', ')}` : ''}</div>`
+          : '<div style="color:var(--text-muted);">Todavía sin aprendizaje: hacen falta al menos 3 publicaciones medidas (se miden solas a partir de las 24 h).</div>';
+        $('grPosts').innerHTML = (g.posts || []).map(p => `
+          <div style="display:flex; gap:8px; font-size:11.5px; border-bottom:1px solid rgba(255,255,255,.05); padding:3px 0;">
+            <span style="flex:1;">${p.igPostUrl ? `<a href="${escapeHtml(p.igPostUrl)}" target="_blank" rel="noopener">${escapeHtml(p.title || p.id)}</a>` : escapeHtml(p.title || p.id)}</span>
+            <span title="Puntaje de calidad de Gemini">${p.quality ? `🧐 ${p.quality.score}` : ''}</span>
+            <span title="Reproducciones">▶ ${fmtNum(p.metrics?.views)}</span>
+            <span title="Me gusta">♥ ${fmtNum(p.metrics?.likes)}</span>
+            <span title="Comentarios">💬 ${fmtNum(p.metrics?.comments)}</span>
+          </div>`).join('');
+      } catch (err) { $('grStatus').textContent = explainFetchError(err); }
+    }
+    $('grMetricsBtn')?.addEventListener('click', async () => {
+      const c = currentClient(); if (!c) return showToast('Abrí primero un cliente.');
+      try { const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/growth/metrics`, { method: 'POST', body: '{}' }, true); showToast(r.message); setTimeout(loadGrowth, 1500); } catch (err) { showToast(explainFetchError(err)); }
+    });
+    $('grInsightsBtn')?.addEventListener('click', async () => {
+      const c = currentClient(); if (!c) return showToast('Abrí primero un cliente.');
+      $('grStatus').textContent = '🧠 Gemini está analizando las publicaciones…';
+      try { const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/growth/insights`, { method: 'POST', body: '{}' }, true); showToast(r.message); loadGrowth(); } catch (err) { showToast(explainFetchError(err)); loadGrowth(); }
+    });
+    $('contentQueueDetails')?.addEventListener('toggle', e => { if (e.target.open) { loadContentQueue(); loadGrowth(); } else clearTimeout(cqState.timer); });
     $('cqSaveBtn')?.addEventListener('click', async () => {
       try {
         await apiAdmin('/api/agency/admin/content-queue/settings', { method: 'PUT', body: JSON.stringify({
-          enabled: $('cqEnabled').value === '1', kind: $('cqKind').value, autoPublish: $('cqAutoPublish').value === '1', maxPerJob: Number($('cqMax').value) || 4
+          enabled: $('cqEnabled').value === '1', kind: $('cqKind').value, autoPublish: $('cqAutoPublish').value === '1', maxPerJob: Number($('cqMax').value) || 4,
+          geminiVideo: $('cqGeminiVideo').value === '1', qualityGate: $('cqQualityGate').value === '1',
+          minScore: Number($('cqMinScore').value) || 60, autoApproveScore: Number($('cqAutoScore').value) || 80
         }) }, true);
         showToast('🏭 Cola guardada');
         loadContentQueue();

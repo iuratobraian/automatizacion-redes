@@ -53,6 +53,8 @@ import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNa
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts } from './reel-scripts.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
+import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
+import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
@@ -5229,7 +5231,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       .filter(p => p.type === 'reel' && p.scheduledAt && ['scheduled', 'pending_publish', 'pending_approval'].includes(p.status))
       .map(p => new Date(p.scheduledAt).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })));
     const slots = [];
-    const hours = [[12, 30], [19, 30], [13, 15], [20, 15]]; // hora Argentina
+    // Hora Argentina. Si Gemini aprendió mejores horarios para esta cuenta (confianza media o alta), se usan esos.
+    const learnedHours = (client.growthInsights?.confidence && client.growthInsights.confidence !== 'baja' ? client.growthInsights.bestHours || [] : [])
+      .map(h => String(h).split(':').map(Number)).filter(([h, m]) => Number.isFinite(h) && Number.isFinite(m));
+    const hours = learnedHours.length ? learnedHours : [[12, 30], [19, 30], [13, 15], [20, 15]];
     for (let d = 1; slots.length < count && d < 60; d++) {
       const key = new Date(Date.now() + d * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
       if (taken.has(key)) continue;
@@ -5426,16 +5431,47 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (activeBrowsers.size > 0) return; // no competir con una publicación ni con un perfil abierto
     const pending = contentQueue.pending();
     if (!pending.length) return;
-    startContentJob(pending, cfg);
+    // Marca de "ocupado" antes de cualquier espera, para que el próximo ciclo no arranque otra tanda
+    contentJobRunning = { ids: [], clientId: pending[0].clientId, startedAt: Date.now(), phase: 'preparando' };
+    try {
+      await startContentJob(pending, cfg);
+    } catch (e) {
+      console.warn('[COLA] No se pudo arrancar la tanda:', e.message);
+      contentJobRunning = null;
+    }
   }
 
-  function startContentJob(pending, cfg) {
+  function geminiKey() {
+    return loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY') || '';
+  }
+
+  /** Copia local de un video (si está en la nube se descarga a un archivo temporal). */
+  async function localCopyOfMedia(url, dir) {
+    const local = resolveLocalMediaFile(url);
+    if (local && fs.existsSync(local)) return { file: local, temp: false };
+    if (!/^https?:\/\//i.test(url || '')) return null;
+    const resp = await fetch(url);
+    if (!resp.ok) return null;
+    const tmp = path.join(dir, `tmp_gem_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}.mp4`);
+    fs.writeFileSync(tmp, Buffer.from(await resp.arrayBuffer()));
+    return { file: tmp, temp: true };
+  }
+
+  async function probeDuration(file) {
+    try {
+      const { stdout } = await execFileAsync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', file], { timeout: 20_000 });
+      return Number(String(stdout).trim()) || 0;
+    } catch { return 0; }
+  }
+
+  async function startContentJob(pending, cfg) {
     const runner = path.join(__dirname, 'fabrica-auto-render.mjs');
     const db = readAgencyDB();
     const first = pending[0];
     const client = (db.clients || []).find(c => c.id === first.clientId);
     if (!client) {
       contentQueue.finish([first.id], { status: 'failed', error: 'El cliente ya no existe.' });
+      contentJobRunning = null;
       return;
     }
     const maxPer = Math.max(1, Math.min(8, Number(cfg.maxPerJob) || 4));
@@ -5448,10 +5484,58 @@ export function mountAgencyRoutes(app, orchestrator) {
         contentQueue.finish([it.id], { status: 'failed', error: up ? 'Ese video ya se usó.' : 'El video ya no existe.' });
         continue;
       }
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4` });
+      // En un reintento se reutiliza lo que Gemini ya vio (no se paga dos veces el mismo análisis)
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: up.geminiIdea || null });
       items.push(it);
     }
-    if (!videos.length) return;
+    if (!videos.length) { contentJobRunning = null; return; }
+
+    // 1) Gemini mira cada video y escribe un guion sobre lo que realmente se ve
+    const apiKey = cfg.geminiVideo === false ? '' : geminiKey();
+    if (apiKey) {
+      const dirs = getClientProfileMediaDirs(client);
+      contentJobRunning.phase = 'Gemini mirando los videos';
+      for (const v of videos) {
+        if (v.idea) continue;
+        let copy = null;
+        try {
+          copy = await localCopyOfMedia(v.url, dirs.uploadsDir);
+          if (!copy) continue;
+          const duration = await probeDuration(copy.file);
+          v.idea = await analyzeClientVideo({
+            apiKey, filePath: copy.file, client, notes: v.notes, insights: client.growthInsights || null,
+            format: first.kind === 'story' ? 'story' : 'reel', duration
+          });
+          console.log(`[COLA] Gemini vio "${v.name}": ${v.idea.description.slice(0, 90)}`);
+        } catch (e) {
+          console.warn(`[COLA] Gemini no pudo analizar "${v.name}" (se usa el guion de la Fábrica):`, e.message);
+        } finally {
+          if (copy?.temp) { try { fs.unlinkSync(copy.file); } catch {} }
+        }
+      }
+      // Se deja registro en el video subido (sirve para el panel y para no repetir el análisis)
+      const fresh = readAgencyDB();
+      const fc = (fresh.clients || []).find(c => c.id === client.id);
+      if (fc) {
+        for (const v of videos) {
+          const up = (fc.uploads || []).find(u => u.id === v.id);
+          if (up && v.idea) up.geminiIdea = v.idea;
+        }
+        saveAgencyDB(fresh);
+      }
+      // Un video que Gemini marcó como inutilizable (negro, borroso...) no se publica: queda avisado
+      const unusable = videos.filter(v => v.idea && v.idea.usable === false);
+      for (const v of unusable) {
+        const it = items.find(i => i.uploadId === v.id);
+        if (it) contentQueue.finish([it.id], { status: 'failed', error: `Gemini: el video no sirve para publicar (${v.idea.description.slice(0, 120)})` });
+      }
+      if (unusable.length) {
+        const keep = new Set(videos.filter(v => !(v.idea && v.idea.usable === false)).map(v => v.id));
+        videos.splice(0, videos.length, ...videos.filter(v => keep.has(v.id)));
+        items.splice(0, items.length, ...items.filter(i => keep.has(i.uploadId)));
+      }
+      if (!videos.length) { contentJobRunning = null; return; }
+    }
 
     const baseUrl = `http://127.0.0.1:${process.env.AGENCY_PORT || 5680}`;
     const jobFile = path.join(DATA_DIR, `content-job-${Date.now().toString(36)}.json`);
@@ -5464,13 +5548,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       videos,
       slots: nextReelPublishSlots(client, videos.length),
       autoPublish: Boolean(cfg.autoPublish),
+      // Aprendizaje: plantillas que mejor y peor rindieron en esta cuenta
+      preferTemplates: client.growthInsights?.topTemplates || [],
+      avoidTemplates: client.growthInsights?.avoidTemplates || [],
       baseUrl,
       saveUrl: `${baseUrl}/api/agency/admin/clients/${client.id}/reels-factory/save-production`
     }));
 
     const ids = items.map(i => i.id);
     contentQueue.claim(ids);
-    contentJobRunning = { ids, clientId: client.id, startedAt: Date.now() };
+    contentJobRunning = { ids, clientId: client.id, startedAt: Date.now(), phase: 'Fábrica renderizando' };
     const key = `${client.id}:content_factory`;
     const browserCfg = resolveClientBrowserConfig(client);
     const args = [
@@ -5509,14 +5596,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     const finish = code => {
       if (finished) return;
       finished = true;
-      contentJobRunning = null;
+      if (contentJobRunning) contentJobRunning.phase = 'Gemini revisando la calidad';
       try { fs.unlinkSync(jobFile); } catch {}
       procInfo.status = code === 0 ? 'completed' : 'error';
-      try {
-        finishContentJob({ code, items, clientId: client.id, saved, lastError: lastError || `La Fábrica terminó con código ${code}.`, cfg });
-      } catch (e) {
-        console.warn('[COLA]', e.message);
-      }
+      // La cola sigue "ocupada" mientras Gemini revisa lo que se creó
+      finishContentJob({ code, items, clientId: client.id, saved, lastError: lastError || `La Fábrica terminó con código ${code}.`, cfg, logKey: key })
+        .catch(e => console.warn('[COLA]', e.message))
+        .finally(() => { contentJobRunning = null; });
     };
     child.on('error', e => { lastError = e.message; finish(1); });
     child.on('close', code => finish(code));
@@ -5524,38 +5610,109 @@ export function mountAgencyRoutes(app, orchestrator) {
     setTimeout(() => { if (!finished) { lastError = 'La Fábrica tardó demasiado y se cortó.'; try { child.kill(); } catch {} } }, 35 * 60_000).unref();
   }
 
-  function finishContentJob({ code, items, clientId, saved, lastError, cfg }) {
+  async function finishContentJob({ code, items, clientId, saved, lastError, cfg, logKey }) {
     const okSaved = saved.filter(s => s.ok);
     const doneUploads = new Set(okSaved.map(s => s.uploadId));
     const doneItems = items.filter(i => doneUploads.has(i.uploadId));
     const failedItems = items.filter(i => !doneUploads.has(i.uploadId));
 
     if (okSaved.length) {
-      const db = readAgencyDB();
-      const client = (db.clients || []).find(c => c.id === clientId);
+      // 1) Todo queda primero "esperando aprobación" (si algo falla después, nada sale sin revisar)
+      let db = readAgencyDB();
+      let client = (db.clients || []).find(c => c.id === clientId);
       if (client) {
         client.posts = Array.isArray(client.posts) ? client.posts : [];
         for (const s of okSaved) {
           const post = client.posts.find(p => p.id === s.postId);
           if (!post) continue;
           post.createdByAgent = 'Cola de contenido · Fábrica de Reels';
-          if (!cfg.autoPublish) {
-            // Queda esperando que la agencia (o el cliente) apruebe; al aprobar, sale en su horario
-            post.status = 'pending_approval';
-            post.autoPublish = true;
-          }
+          post.status = 'pending_approval';
+          post.autoPublish = true;
+          if (s.templateId && !post.templateId) post.templateId = s.templateId;
         }
         // El borrador "crudo" que se crea al subir el video ya no hace falta
         client.posts = client.posts.filter(p => !(doneUploads.has(p.sourceUploadId) && !p.producedReelId && p.status === 'pending_approval'));
+        saveAgencyDB(db);
+      }
+
+      // 2) Gemini revisa cada pieza terminada y le pone puntaje
+      const apiKey = cfg.qualityGate === false ? '' : geminiKey();
+      const reviews = new Map(); // postId -> review
+      if (apiKey && client) {
+        for (const s of okSaved) {
+          const post = client.posts.find(p => p.id === s.postId);
+          if (!post?.localFilePath || !fs.existsSync(post.localFilePath)) continue;
+          try {
+            const rv = await reviewRenderedReel({
+              apiKey, filePath: post.localFilePath, client,
+              hook: post.title, reveal: '', caption: post.caption, format: post.type
+            });
+            reviews.set(post.id, rv);
+            if (logKey) appendLog(logKey, `🧐 Gemini: ${rv.score}/100 — ${rv.summary}`);
+          } catch (e) {
+            console.warn(`[COLA] Gemini no pudo revisar ${post.id}:`, e.message);
+          }
+        }
+      }
+
+      // 3) Decisión por video (si una pieza de ese video está mal, se rehace el video entero)
+      db = readAgencyDB();
+      client = (db.clients || []).find(c => c.id === clientId);
+      if (client) {
+        const gate = { minScore: Number(cfg.minScore) || 60, autoApprove: Boolean(cfg.autoPublish), autoApproveScore: Number(cfg.autoApproveScore) || 80 };
+        const counts = { approved: 0, held: 0, redone: 0 };
+        for (const uploadId of doneUploads) {
+          const pieces = okSaved.filter(s => s.uploadId === uploadId).map(s => client.posts.find(p => p.id === s.postId)).filter(Boolean);
+          const decisions = pieces.map(p => {
+            const rv = reviews.get(p.id);
+            if (rv) p.quality = rv;
+            // Sin revisión de Gemini se respeta la opción elegida en la cola
+            return rv ? qualityDecision(rv, gate) : (cfg.autoPublish ? 'approve' : 'hold');
+          });
+          const queueItem = items.find(i => i.uploadId === uploadId);
+          const regen = contentQueue.list().find(x => x.id === queueItem?.id)?.regen || 0;
+          let decision = decisions.includes('redo') ? 'redo' : decisions.every(d => d === 'approve') ? 'approve' : 'hold';
+          if (decision === 'redo' && regen >= 1) decision = 'hold'; // ya se rehízo una vez: lo decide una persona
+
+          if (decision === 'redo') {
+            for (const p of pieces) { p.status = 'discarded'; p.discardReason = 'Gemini: calidad baja, se rehace'; p.autoPublish = false; }
+            const up = (client.uploads || []).find(u => u.id === uploadId);
+            if (up) { up.status = 'pending'; delete up.geminiIdea; } // otro guion y otra plantilla
+            counts.redone++;
+          } else if (decision === 'approve') {
+            for (const p of pieces) { p.status = 'scheduled'; p.autoPublish = true; p.approvedBy = 'gemini'; }
+            counts.approved++;
+          } else {
+            for (const p of pieces) {
+              p.status = 'pending_approval';
+              if (p.quality && p.quality.score < gate.minScore) p.needsAttention = true;
+            }
+            counts.held++;
+          }
+          if (queueItem) {
+            if (decision === 'redo') {
+              contentQueue.finish([queueItem.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
+              contentQueue.enqueue({ clientId, uploadId, postId: queueItem.postId, kind: queueItem.kind, force: true, regen: regen + 1 });
+            } else {
+              contentQueue.finish([queueItem.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
+            }
+          }
+        }
+        const parts = [
+          counts.approved ? `${counts.approved} aprobada(s) por Gemini y programada(s)` : '',
+          counts.held ? `${counts.held} esperan tu aprobación` : '',
+          counts.redone ? `${counts.redone} se rehacen por calidad baja` : ''
+        ].filter(Boolean).join(' · ');
         addAdminNotification(db, {
           clientId: client.id,
           clientName: client.businessName,
           type: 'reel_auto_produced',
-          message: `🏭 La cola creó ${okSaved.length} pieza(s) con la Fábrica para ${client.businessName}: ${cfg.autoPublish ? 'quedaron programadas' : 'esperan tu aprobación'}.`
+          message: `🏭 Cola de contenido para ${client.businessName}: ${parts || 'piezas creadas'}.`
         });
         saveAgencyDB(db);
+      } else {
+        contentQueue.finish(doneItems.map(i => i.id), { status: 'done' });
       }
-      contentQueue.finish(doneItems.map(i => i.id), { status: 'done', results: okSaved.map(s => ({ postId: s.postId, format: s.format })) });
     }
 
     for (const it of failedItems) {
@@ -5593,7 +5750,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       enabled: body.enabled === undefined ? current.enabled : Boolean(body.enabled),
       kind: body.kind === 'both' ? 'both' : (body.kind === 'reel' ? 'reel' : current.kind),
       autoPublish: body.autoPublish === undefined ? current.autoPublish : Boolean(body.autoPublish),
-      maxPerJob: Math.max(1, Math.min(8, Math.trunc(Number(body.maxPerJob ?? current.maxPerJob) || 4)))
+      maxPerJob: Math.max(1, Math.min(8, Math.trunc(Number(body.maxPerJob ?? current.maxPerJob) || 4))),
+      geminiVideo: body.geminiVideo === undefined ? current.geminiVideo : Boolean(body.geminiVideo),
+      qualityGate: body.qualityGate === undefined ? current.qualityGate : Boolean(body.qualityGate),
+      minScore: Math.max(0, Math.min(100, Math.trunc(Number(body.minScore ?? current.minScore) || 60))),
+      autoApproveScore: Math.max(50, Math.min(100, Math.trunc(Number(body.autoApproveScore ?? current.autoApproveScore) || 80)))
     };
     db.settings = db.settings || {};
     // Al activar la cola solo cuentan los videos subidos desde ese momento
@@ -5623,6 +5784,182 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   app.delete('/api/agency/admin/content-queue/:id', (req, res) => {
     res.json({ success: contentQueue.cancel(req.params.id) });
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 📈 Medición de cada publicación + aprendizaje semanal con Gemini
+  // ═══════════════════════════════════════════════════════════════
+  const METRICS_MIN_AGE_MS = 24 * 3600_000;   // antes de 24 h los números no dicen mucho
+  const METRICS_MAX_AGE_MS = 21 * 86_400_000; // después de 3 semanas ya no cambian
+  const METRICS_REFRESH_MS = 48 * 3600_000;   // cada reel se vuelve a medir cada 2 días mientras tanto
+  let metricsJobRunning = null;
+
+  function postsNeedingMetrics(client, now = Date.now()) {
+    return (client.posts || []).filter(p => {
+      if (!p.publishedAt || !['reel', 'feed', 'carousel', 'post', 'image'].includes(p.type || 'reel')) return false;
+      const age = now - new Date(p.publishedAt).getTime();
+      if (!(age >= METRICS_MIN_AGE_MS && age <= METRICS_MAX_AGE_MS)) return false;
+      const last = p.metrics?.collectedAt ? new Date(p.metrics.collectedAt).getTime() : 0;
+      return now - last >= METRICS_REFRESH_MS;
+    });
+  }
+
+  /** Une los números leídos con las publicaciones: por enlace y, si no hay enlace, por hora de publicación. */
+  function applyMetricsToClient(client, rows, now = Date.now()) {
+    const byCode = new Map();
+    for (const r of rows) if (r.shortcode) byCode.set(r.shortcode, { ...(byCode.get(r.shortcode) || {}), ...Object.fromEntries(Object.entries(r).filter(([, v]) => v !== null && v !== undefined)) });
+    const all = [...byCode.values()];
+    const usedCodes = new Set();
+    let updated = 0;
+    for (const post of postsNeedingMetrics(client, now)) {
+      let row = byCode.get(shortcodeFromUrl(post.igPostUrl));
+      if (!row) {
+        const t = new Date(post.publishedAt).getTime();
+        const near = all.filter(r => r.takenAt && !usedCodes.has(r.shortcode) && Math.abs(new Date(r.takenAt).getTime() - t) <= 3 * 3600_000);
+        if (near.length === 1) row = near[0];
+      }
+      if (!row) continue;
+      usedCodes.add(row.shortcode);
+      if (!post.igPostUrl) post.igPostUrl = `https://www.instagram.com/reel/${row.shortcode}/`;
+      post.metrics = { views: row.views ?? null, likes: row.likes ?? null, comments: row.comments ?? null, collectedAt: new Date(now).toISOString() };
+      post.metricsHistory = [...(post.metricsHistory || []), { ...post.metrics }].slice(-6);
+      updated++;
+    }
+    return updated;
+  }
+
+  function runPostMetricsForClient(clientId, { onDone } = {}) {
+    if (metricsJobRunning || activeBrowsers.has(clientId)) return false;
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client?.igHandle) return false;
+    const need = postsNeedingMetrics(client);
+    const codes = need.map(p => shortcodeFromUrl(p.igPostUrl)).filter(Boolean);
+    const cfgB = resolveClientBrowserConfig(client);
+    const args = [
+      path.join(__dirname, 'ig-post-metrics.mjs'),
+      `--username=${client.igHandle}`,
+      `--profile-dir=${cfgB.profileDir}`,
+      `--session-file=${resolveClientSessionFile(client)}`,
+      ...(cfgB.profileName ? [`--profile-name=${cfgB.profileName}`] : []),
+      ...(cfgB.executablePath ? [`--executable-path=${cfgB.executablePath}`] : []),
+      ...(codes.length ? [`--shortcodes=${codes.join(',')}`] : [])
+    ];
+    const key = `${client.id}:post_metrics`;
+    activeBrowsers.set(client.id, { status: 'post_metrics', startedAt: new Date().toISOString() });
+    metricsJobRunning = { clientId: client.id, startedAt: Date.now() };
+    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    activeProcesses.set(key, { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`📈 Leyendo números de @${client.igHandle}...`] });
+    const rows = [];
+    let followers = null;
+    let buf = '';
+    child.stdout.on('data', d => {
+      buf += d.toString();
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const line of lines.map(l => l.trim()).filter(Boolean)) {
+        const m = line.match(/^METRICS:(\{.*\})$/);
+        if (m) { try { rows.push(JSON.parse(m[1])); } catch {} continue; }
+        const pf = line.match(/^PROFILE:(\{.*\})$/);
+        if (pf) { try { followers = JSON.parse(pf[1]).followers; } catch {} continue; }
+        appendLog(key, line);
+      }
+    });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      activeBrowsers.delete(client.id);
+      metricsJobRunning = null;
+      const proc = activeProcesses.get(key);
+      if (proc) proc.status = code === 0 ? 'completed' : 'error';
+      let updated = 0;
+      try {
+        const fresh = readAgencyDB();
+        const fc = (fresh.clients || []).find(c => c.id === client.id);
+        if (fc) {
+          updated = applyMetricsToClient(fc, rows);
+          if (Number.isFinite(followers)) fc.metrics = { ...(fc.metrics || {}), followers };
+          fc.lastPostMetricsAt = new Date().toISOString();
+          saveAgencyDB(fresh);
+        }
+        appendLog(key, `✅ ${updated} publicación(es) con números actualizados.`);
+      } catch (e) { console.warn('[METRICAS]', e.message); }
+      try { onDone?.(code, updated); } catch {}
+    });
+    return true;
+  }
+
+  async function refreshGrowthInsights(clientId) {
+    const apiKey = geminiKey();
+    if (!apiKey) throw new Error('Falta GEMINI_API_KEY en .env.local');
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) throw new Error('Cliente no encontrado');
+    const insights = await buildGrowthInsights({ apiKey, client });
+    if (!insights) return null;
+    const fresh = readAgencyDB();
+    const fc = (fresh.clients || []).find(c => c.id === clientId);
+    if (!fc) return null;
+    fc.growthInsights = insights;
+    addAdminNotification(fresh, {
+      clientId: fc.id,
+      clientName: fc.businessName,
+      type: 'growth_insights',
+      message: `📈 Aprendizaje semanal de ${fc.businessName} (confianza ${insights.confidence}): ${insights.summary.slice(0, 220)}`
+    });
+    saveAgencyDB(fresh);
+    return insights;
+  }
+
+  /** Ciclo automático: mide un cliente por vez y, una vez por semana, Gemini saca conclusiones. */
+  async function runGrowthTick() {
+    if (metricsJobRunning || contentJobRunning || activeBrowsers.size > 0) return;
+    const db = readAgencyDB();
+    const now = Date.now();
+    const clients = (db.clients || []).filter(c => c.igHandle && c.igConnected);
+    // a) Métricas: el cliente con publicaciones sin medir que hace más tiempo no se revisa
+    const toMeasure = clients
+      .filter(c => postsNeedingMetrics(c, now).length)
+      .sort((a, b) => String(a.lastPostMetricsAt || '').localeCompare(String(b.lastPostMetricsAt || '')))[0];
+    if (toMeasure) { runPostMetricsForClient(toMeasure.id); return; }
+    // b) Aprendizaje semanal
+    if (!geminiKey()) return;
+    const due = clients.find(c => {
+      const last = c.growthInsights?.updatedAt ? new Date(c.growthInsights.updatedAt).getTime() : 0;
+      const lastTry = c.growthInsightsTriedAt ? new Date(c.growthInsightsTriedAt).getTime() : 0;
+      return now - last >= 7 * 86_400_000 && now - lastTry >= 86_400_000 && (c.posts || []).filter(p => p.metrics).length >= 3;
+    });
+    if (!due) return;
+    const d2 = readAgencyDB();
+    const c2 = (d2.clients || []).find(c => c.id === due.id);
+    if (c2) { c2.growthInsightsTriedAt = new Date().toISOString(); saveAgencyDB(d2); }
+    await refreshGrowthInsights(due.id).catch(e => console.warn('[APRENDIZAJE]', e.message));
+  }
+
+  app.get('/api/agency/admin/clients/:id/growth', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const posts = (client.posts || [])
+      .filter(p => p.metrics || p.quality)
+      .sort((a, b) => String(b.publishedAt || b.scheduledAt || '').localeCompare(String(a.publishedAt || a.scheduledAt || '')))
+      .slice(0, 20)
+      .map(p => ({ id: p.id, title: p.title, type: p.type, status: p.status, publishedAt: p.publishedAt, igPostUrl: p.igPostUrl || '', templateId: p.templateId || '', pillar: p.pillar || '', metrics: p.metrics || null, quality: p.quality || null }));
+    const logs = activeProcesses.get(`${client.id}:post_metrics`)?.logs?.slice(-6) || [];
+    res.json({ success: true, insights: client.growthInsights || null, posts, measuring: metricsJobRunning?.clientId === client.id, pendingMeasure: postsNeedingMetrics(client).length, logs, geminiReady: Boolean(geminiKey()) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/growth/metrics', (req, res) => {
+    const started = runPostMetricsForClient(req.params.id);
+    res.json({ success: started, message: started ? '📈 Leyendo los números de las publicaciones…' : 'Ahora no se puede: hay otro bot usando el navegador de la cuenta o ya se está midiendo.' });
+  });
+
+  app.post('/api/agency/admin/clients/:id/growth/insights', async (req, res) => {
+    try {
+      const insights = await refreshGrowthInsights(req.params.id);
+      res.json({ success: true, insights, message: insights ? '🧠 Aprendizaje actualizado' : 'Todavía no hay al menos 3 publicaciones con números para sacar conclusiones.' });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId }) {
@@ -5778,6 +6115,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;
       // La Fábrica puede producir reels o historias (misma medida 9:16, la historia dura máx. 15 s)
       const outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
+      const templateId = decodeURIComponent(String(req.headers['x-template-id'] || '')).slice(0, 80);
+      const pillar = decodeURIComponent(String(req.headers['x-pillar'] || '')).slice(0, 40);
 
       const stamp = Date.now().toString(36);
       const baseStem = `${stamp}_${rawName.replace(/\.[^.]+$/, '')}`;
@@ -5853,6 +6192,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         publishedAt: publishNow ? nowIso : null,
         status: publishNow ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
         createdByAgent: 'Fábrica de Reels Studio',
+        ...(templateId ? { templateId } : {}),
+        ...(pillar ? { pillar } : {}),
         likes: 0,
         comments: 0
       };
@@ -6199,5 +6540,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (recovered) console.log(`[COLA] ${recovered} tanda(s) quedaron a medias al reiniciar; vuelven a la cola.`);
     setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
     setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
+
+    // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
+    setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();
+    setInterval(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 20 * 60_000).unref();
   }
 }

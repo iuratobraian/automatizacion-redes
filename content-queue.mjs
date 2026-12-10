@@ -14,11 +14,17 @@ import path from 'path';
 export const DEFAULT_QUEUE_SETTINGS = {
   enabled: true,        // procesar videos nuevos con la Fábrica
   kind: 'reel',         // 'reel' | 'both' (reel + historia). Un video marcado como "historia" siempre sale historia.
-  autoPublish: false,   // false: quedan "pendientes de aprobación"; true: quedan programados y salen solos
-  maxPerJob: 4          // videos por tanda (cada uno usa una plantilla distinta)
+  autoPublish: false,   // aprobación automática: true = Gemini aprueba lo que supere autoApproveScore
+  maxPerJob: 4,         // videos por tanda (cada uno usa una plantilla distinta)
+  geminiVideo: true,    // Gemini mira cada video antes de escribir el guion
+  qualityGate: true,    // Gemini revisa cada pieza terminada
+  minScore: 60,         // por debajo se rehace una vez (después queda para revisión humana)
+  autoApproveScore: 80  // desde este puntaje se aprueba solo (si autoPublish está activo)
 };
 
-const ACTIVE = new Set(['pending', 'running']);
+const ACTIVE_STATES = new Set(['pending', 'running']);
+
+const ACTIVE = ACTIVE_STATES;
 
 export function createContentQueue(filePath) {
   const read = () => {
@@ -57,10 +63,13 @@ export function createContentQueue(filePath) {
       return read().items.some(i => i.uploadId === uploadId && i.status !== 'cancelled');
     },
 
-    enqueue({ clientId, uploadId, postId = null, kind = 'reel' }) {
+    /** force: permite volver a encolar un video ya procesado (para rehacerlo); nunca duplica uno activo. */
+    enqueue({ clientId, uploadId, postId = null, kind = 'reel', force = false, regen = 0 }) {
       if (!clientId || !uploadId) return null;
       const state = read();
-      if (state.items.some(i => i.uploadId === uploadId && i.status !== 'cancelled')) return null;
+      const same = state.items.filter(i => i.uploadId === uploadId && i.status !== 'cancelled');
+      if (same.some(i => ACTIVE.has(i.status))) return null;
+      if (same.length && !force) return null;
       const item = {
         id: `cq_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         clientId,
@@ -69,6 +78,7 @@ export function createContentQueue(filePath) {
         kind: kind === 'story' || kind === 'both' ? kind : 'reel',
         status: 'pending',
         attempts: 0,
+        regen: Number(regen) || 0,
         createdAt: new Date().toISOString()
       };
       state.items.push(item);

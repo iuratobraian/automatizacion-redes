@@ -99,7 +99,9 @@ try {
     saveUrl: job.saveUrl,
     autoPublish: Boolean(job.autoPublish),
     slots: job.slots || [],
-    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url) }))
+    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null })),
+    preferTemplates: Array.isArray(job.preferTemplates) ? job.preferTemplates : [],
+    avoidTemplates: Array.isArray(job.avoidTemplates) ? job.avoidTemplates : []
   };
 
   console.log('🎬 Cargando videos en la Fábrica y eligiendo plantillas...');
@@ -109,8 +111,40 @@ try {
     st.outKind = c.kind;          // reel | story | both
     st.factoryMode = true;
     st.autoExport = false;        // exportamos nosotros, una sola vez
+    // Aprendizaje: las plantillas que mejor rindieron se usan más (60 % de las tandas); el resto explora
+    if (c.preferTemplates.length >= 2 && Math.random() < 0.6) {
+      st.favorites = c.preferTemplates.slice();
+      st.onlyFavorites = true;
+    } else {
+      st.onlyFavorites = false;
+    }
     await api.loadVideosFromUrls(c.videos.map(v => ({ url: v.url, name: v.name })), { replace: true });
     if (!api.getRows().length) throw new Error('La Fábrica no armó ningún reel con esos videos.');
+
+    // Guion escrito por Gemini mirando cada video: reemplaza el texto genérico y recorta el mejor tramo
+    const R = window.ReelStudio;
+    st.rows.forEach((row, i) => {
+      const vIdx = Number(row.cfg?.video ?? i);
+      const idea = c.videos[vIdx]?.idea;
+      if (!idea) return;
+      if (idea.hook) row.hook = idea.hook;
+      if (idea.reveal) row.reveal = idea.reveal;
+      if (idea.caption) row.description = idea.caption;
+      if (idea.hashtags) row.hashtags = idea.hashtags;
+      if (idea.trimEnd && typeof R.ensureRowClips === 'function') {
+        const clips = R.ensureRowClips(i);
+        if (Array.isArray(clips) && clips.length === 1 && clips[0].type === 'video') {
+          clips[0].trimStart = idea.trimStart || 0;
+          clips[0].trimEnd = idea.trimEnd;
+        }
+      }
+      // Si tocó una plantilla que rindió mal, se cambia por otra
+      const tpl = R.value ? R.value(i, 'style') : '';
+      if (tpl && c.avoidTemplates.includes(tpl) && c.preferTemplates.length) {
+        row.cfg = { ...(row.cfg || {}), style: c.preferTemplates[i % c.preferTemplates.length] };
+      }
+    });
+    const templateOf = i => { try { return R.value ? String(R.value(i, 'style') || '') : ''; } catch { return ''; } };
 
     const exported = await api.exportBatch({ autoDownload: false });
     const out = [];
@@ -134,13 +168,15 @@ try {
         'X-Auto-Publish': c.autoPublish ? '1' : '0',
         'X-Publish-Now': '0',
         'X-Format': it.format === 'story' ? 'story' : 'reel',
-        'X-Source-Upload-Id': src.id
+        'X-Source-Upload-Id': src.id,
+        'X-Template-Id': encodeURIComponent(templateOf(rowIdx)),
+        'X-Pillar': encodeURIComponent(src.idea?.pillar || '')
       };
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
       try {
         const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
         const j = await r.json().catch(() => ({}));
-        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
+        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', templateId: templateOf(rowIdx), uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
       } catch (e) {
         out.push({ ok: false, uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
       }
