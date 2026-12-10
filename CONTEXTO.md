@@ -35,6 +35,7 @@ Agencia de marketing en redes. Tres partes:
 ## Cómo publicar
 `bash actualizar-repo.sh "mensaje"` → copia la Fábrica, revisa sintaxis y pruebas, `git push` y `vercel --prod`. Después reiniciar el puente.
 Al terminar una sesión de trabajo: `bash actualizar-repo.sh --solo-git "mensaje"` (o doble clic en `Subir-Cambios.desktop`) hace solo commit y push. El repo es **público**: `voxstudio/` queda fuera.
+El proyecto de Vercel está conectado a GitHub pero construye desde la raíz (sin web → 404). Por eso `vercel.json` de la raíz desactiva los despliegues por push; **no borrarlo**. Se publica solo con `vercel --prod` desde `karen-agency-vercel/`.
 
 ## Editor de la Fábrica (módulos)
 `studio-audio.js` (música, voz, SRT, mezclador), `studio-items.js` (mensajes, textos y emojis movibles), `studio-library.js` (cambiar clip, plantillas libres); lógica con pruebas en `audio-timeline.js` y `subtitles.js`.
