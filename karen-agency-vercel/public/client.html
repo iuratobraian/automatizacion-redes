@@ -60,6 +60,9 @@
     .stat-tile strong { display:block; font-size:1.65rem; margin-top:4px; color:var(--gold-light); }
     .client-top-minimal { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px 20px; padding:6px 2px 16px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,.07); }
     .client-top-minimal .status-inline { font-size:11.5px; font-weight:500; letter-spacing:.02em; }
+    .client-drive-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 9px; border-radius:999px; border:1px solid rgba(52,211,153,.28); background:rgba(52,211,153,.08); color:#a7f3d0; font-size:11px; }
+    .client-drive-status.is-pending { border-color:rgba(245,185,66,.35); background:rgba(245,185,66,.08); color:#fde68a; }
+    .client-drive-status button { border:0; padding:0; background:transparent; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; }
     .cursive-greeting {
       display:inline-block;
       font-family:'Dancing Script', 'Playfair Display', cursive;
@@ -198,7 +201,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/agency" class="brand" aria-label="Karen Studio">
-        <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
+        <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
       </a>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
         <a href="/agency" class="btn btn-outline btn-sm">Inicio</a>
@@ -260,6 +263,7 @@
           <div id="clientSocialLinksBar" style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;"></div>
           <button type="button" id="toggleClientLinksBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 10px; height:32px;">🔗 Redes &amp; Tienda</button>
         </div>
+        <div id="clientDriveStatus" class="client-drive-status is-pending">☁️ Drive pendiente · <button type="button" id="clientDriveReconnectBtn">conectar ahora</button></div>
       </div>
     </div>
     <form id="clientSocialLinksForm" class="glass-card hidden" style="margin-bottom:14px; padding:12px 16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:center;">
@@ -476,6 +480,19 @@
           </div>
           <div id="clPostDetailMedia" style="border-radius:14px; overflow:hidden; background:#05070e; max-height:240px; display:grid; place-items:center; margin-bottom:12px;"></div>
           <p id="clPostDetailCaption" style="font-size:12.5px; color:var(--text-soft); margin:0 0 14px; line-height:1.5; max-height:100px; overflow-y:auto;"></p>
+          <!-- Aprobación del cliente: aprobar o pedir cambios antes de que salga -->
+          <div id="clPostApprovalBox" class="hidden" style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid rgba(255,255,255,.08);">
+            <strong style="font-size:12.5px;">¿Te gusta cómo quedó?</strong>
+            <div id="clPostApprovalState" style="font-size:12px; color:var(--text-muted);"></div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" id="clPostApproveBtn" class="btn btn-primary btn-sm">👍 Aprobar</button>
+              <button type="button" id="clPostChangesToggle" class="btn btn-outline btn-sm">✏️ Pedir un cambio</button>
+            </div>
+            <div id="clPostChangesWrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
+              <textarea id="clPostChangesText" rows="2" maxlength="500" placeholder="Ej.: cambiar la música, usar otra foto, corregir el precio…" style="width:100%; resize:vertical;"></textarea>
+              <button type="button" id="clPostChangesSend" class="btn btn-gold btn-sm" style="align-self:flex-start;">Enviar pedido</button>
+            </div>
+          </div>
           <form id="clientPostRescheduleForm" style="display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);">
             <label for="clPostNewDate" style="font-size:12px; color:var(--text-muted); font-weight:600;">📅 Cambiar día y horario de publicación:</label>
             <input type="datetime-local" id="clPostNewDate" required />
@@ -712,7 +729,7 @@
               <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
               <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">Acepta capturas de pantalla desde tu celular o PC</div>
               <div id="mpProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
-                <img id="mpProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+                <img loading="lazy" decoding="async" id="mpProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
                 <button type="button" id="mpProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
               </div>
             </div>
@@ -786,7 +803,7 @@
         <!-- 4. SERVICIOS DEDICADOS SEGÚN TU PERFIL (PUBLICIDAD + SLIDER 1 A 1) -->
         <section id="extrasSection" class="glass-card gold-accent reveal-section is-visible" data-client-sec="extras">
           <div id="upsellAdBanner" class="upsell-ad-banner">
-            <img id="upsellAdImg" class="upsell-ad-bg" src="/agency-assets/srv-tiendacloud.jpg" alt="" loading="lazy" />
+            <img id="upsellAdImg" class="upsell-ad-bg" src="/agency-assets/srv-tiendacloud.webp" alt="" loading="lazy" />
             <div class="upsell-ad-overlay" aria-hidden="true"></div>
             <div class="upsell-ad-content">
               <div class="upsell-ad-top">
@@ -847,7 +864,7 @@
             </div>
             <div class="ig-profile-row">
               <div class="ig-story-ring">
-                <img id="mockAvatar" src="/agency-assets/karen-ks-logo.png" alt="Avatar" style="padding:8px; object-fit:contain;" />
+                <img loading="lazy" decoding="async" id="mockAvatar" src="/agency-assets/karen-ks-logo.webp" alt="Avatar" style="padding:8px; object-fit:contain;" />
               </div>
               <div class="ig-counters">
                 <div><b id="mockPostsCount">0</b>Posts</div>
@@ -900,28 +917,28 @@
 
       <div class="photo-guide-grid">
         <article class="photo-guide-card">
-          <img src="/agency-assets/guide-angle-45deg.jpg" alt="Ejemplo plano 45 grados" loading="lazy" />
+          <img src="/agency-assets/guide-angle-45deg.webp" alt="Ejemplo plano 45 grados" loading="lazy" />
           <div class="pg-body">
             <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">1. Plano Frontal / 45°</strong>
             <p style="margin:0; font-size:12px; color:var(--text-soft);">Muestra volumen, profundidad y contexto real. Ideal para gastronomía, productos de mesa, espacios y atención en local.</p>
           </div>
         </article>
         <article class="photo-guide-card">
-          <img src="/agency-assets/guide-angle-flatlay.jpg" alt="Ejemplo plano cenital Flat Lay" loading="lazy" />
+          <img src="/agency-assets/guide-angle-flatlay.webp" alt="Ejemplo plano cenital Flat Lay" loading="lazy" />
           <div class="pg-body">
             <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">2. Plano Cenital (Desde arriba · 90°)</strong>
             <p style="margin:0; font-size:12px; color:var(--text-soft);">Perfecto para combos, kits, indumentaria doblada, accesorios o ingredientes ordenados sobre un fondo prolijo y neutro.</p>
           </div>
         </article>
         <article class="photo-guide-card">
-          <img src="/agency-assets/guide-angle-detail.jpg" alt="Ejemplo plano detalle macro" loading="lazy" />
+          <img src="/agency-assets/guide-angle-detail.webp" alt="Ejemplo plano detalle macro" loading="lazy" />
           <div class="pg-body">
             <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">3. Plano Detalle (Primer Plano / Macro)</strong>
             <p style="margin:0; font-size:12px; color:var(--text-soft);">Resalta texturas, costuras, terminaciones o ingredientes. Transmite calidad premium y confianza inmediata en lo que ofrecés.</p>
           </div>
         </article>
         <article class="photo-guide-card">
-          <img src="/agency-assets/guide-angle-lifestyle.jpg" alt="Ejemplo plano en uso lifestyle" loading="lazy" />
+          <img src="/agency-assets/guide-angle-lifestyle.webp" alt="Ejemplo plano en uso lifestyle" loading="lazy" />
           <div class="pg-body">
             <strong style="display:block; font-size:13px; color:var(--gold-light); margin-bottom:4px;">4. En Uso / Lifestyle (Personas Reales)</strong>
             <p style="margin:0; font-size:12px; color:var(--text-soft);">Mostrá a alguien usando tu producto o recibiendo tu servicio. Las publicaciones con personas reales generan mayor retención y consultas.</p>
@@ -939,7 +956,7 @@
     <div class="container">
       <div class="footer-grid">
         <div>
-          <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
+          <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
           <p style="color:var(--text-soft); font-size:13px; max-width:36ch; margin:0 0 8px;">
             Tu espacio dedicado en Karen Studio. Estrategia editorial, contenido y crecimiento orgánico para tu marca.
           </p>
@@ -970,7 +987,7 @@
   <!-- MODAL CHECKOUT ELEGANTE PARA SERVICIO EXTRA -->
   <dialog id="extraPayDialog" closedby="any" aria-labelledby="epTitle" class="extra-checkout-dialog">
     <div class="extra-hero">
-      <img id="epHeroImg" src="/agency-assets/srv-tiendacloud.jpg" alt="Servicio exclusivo" />
+      <img loading="lazy" decoding="async" id="epHeroImg" src="/agency-assets/srv-tiendacloud.webp" alt="Servicio exclusivo" />
       <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline btn-icon extra-close-float" aria-label="Cerrar ventana">✕</button>
       <div class="extra-hero-overlay">
         <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:6px;">
@@ -1019,7 +1036,7 @@
             <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">También podés escribir el N° de comprobante abajo</div>
             <div id="epProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
-              <img id="epProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+              <img loading="lazy" decoding="async" id="epProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
               <button type="button" id="epProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
             </div>
           </div>
@@ -1037,8 +1054,21 @@
     </div>
   </dialog>
 
+  <dialog id="clientDriveConnectDialog" style="width:min(450px,calc(100vw - 32px)); border:1px solid rgba(245,185,66,.38); border-radius:20px; padding:26px; color:#f8fafc; background:linear-gradient(145deg,#111827,#0b1220); box-shadow:0 24px 80px rgba(0,0,0,.7);">
+    <div style="font-size:30px; margin-bottom:8px;">☁️</div>
+    <h2 style="margin:0 0 8px; font-size:21px;">Conectá tu Google Drive</h2>
+    <p style="margin:8px 0; color:#cbd5e1; line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde cualquier PC, incluso si pesan hasta 500 MB.</p>
+    <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:#bbf7d0; background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido. Después de conectarlo una vez, no tendrás que repetirlo en otros dispositivos.</p>
+    <div id="clientDriveConnectError" class="hidden" role="alert" style="margin-top:10px; padding:9px 11px; border-radius:10px; color:#fecdd3; background:rgba(225,29,72,.12); border:1px solid rgba(251,113,133,.3); font-size:12px; line-height:1.4;"></div>
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px;">
+      <button id="clientDriveConnectBtn" type="button" class="btn btn-primary btn-sm">☁️ Conectar Google Drive</button>
+      <button id="clientDriveSkipBtn" type="button" class="btn btn-outline btn-sm">Ahora no</button>
+    </div>
+  </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
+  <script src="/agency-assets/portal-shared.js"></script>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
     let clientData = null;
@@ -1055,7 +1085,223 @@
       t.classList.add('show');
       setTimeout(() => t.classList.remove('show'), 4000);
     }
-    function getToken() { return localStorage.getItem('karen_client_token') || ''; }
+    const clientPageParams = new URLSearchParams(location.search || '');
+    const adminPreviewClientId = clientPageParams.get('client') || clientPageParams.get('cliente') || '';
+    const adminPreviewRequested = clientPageParams.get('admin') === '1' && Boolean(adminPreviewClientId);
+    function getToken() {
+      if (adminPreviewRequested) return sessionStorage.getItem('karen_admin_preview_client_token') || '';
+      return localStorage.getItem('karen_client_token') || '';
+    }
+
+    async function loadAdminPreviewSession() {
+      if (!adminPreviewRequested || !localStorage.getItem('karen_admin_token')) return false;
+      const response = await fetch(`/api/agency/admin/clients/${encodeURIComponent(adminPreviewClientId)}/portal-session`, {
+        headers: { Authorization: `Bearer ${localStorage.getItem('karen_admin_token')}` },
+        cache: 'no-store'
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (_) { throw new Error('El acceso administrador devolvió una respuesta inválida.'); }
+      if (!response.ok || !data?.success || !data.token) throw new Error(data?.error || 'No se pudo abrir el panel del cliente.');
+      sessionStorage.setItem('karen_admin_preview_client_token', data.token);
+      clientData = data.client;
+      return true;
+    }
+
+    const CLIENT_DRIVE_CONFIG = Object.freeze({
+      clientId: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
+      agencyEmail: 'iuratobraian@gmail.com'
+    });
+    let clientDriveToken = '';
+    let clientDriveTokenClient = null;
+
+    function clientDriveStorageKey() {
+      const raw = String(clientData?.igHandle || clientData?.id || 'default').trim().toLowerCase();
+      return raw.replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-').replace(/^-+|-+$/g, '') || 'default';
+    }
+
+    function markClientDriveConnected() {
+      try {
+        localStorage.setItem(`reels-factory-drive-connected:${clientDriveStorageKey()}`, '1');
+        localStorage.setItem('reels-factory-drive-connected-v1', '1');
+      } catch (_) {}
+      const status = $('clientDriveStatus');
+      if (status) {
+        status.classList.remove('is-pending');
+        status.innerHTML = '✅ Google Drive conectado · <button type="button" id="clientDriveReconnectBtn">administrar</button>';
+        $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
+      }
+    }
+
+    async function startServerDriveConnection() {
+      const token = getToken();
+      if (!token) throw new Error('Iniciá sesión antes de conectar Google Drive.');
+      const popup = window.open('about:blank', 'karenDriveOAuth', 'popup=yes,width=520,height=700');
+      const response = await fetch('/api/agency/client/drive/connect', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }
+      });
+      const text = await response.text();
+      let data = null;
+      try { data = JSON.parse(text); } catch (_) {}
+      if (!response.ok || !data?.success || !data.url) throw new Error(data?.error || 'No se pudo iniciar la conexión con Google Drive.');
+      if (popup && !popup.closed) popup.location.href = data.url;
+      else window.location.href = data.url;
+    }
+
+    window.addEventListener('message', event => {
+      if (event.origin !== location.origin || event.data?.type !== 'karen-drive-oauth') return;
+      if (event.data.status === 'connected') {
+        if (clientData) clientData.driveConnected = true;
+        markClientDriveConnected();
+        $('clientDriveConnectDialog')?.close();
+        const button = $('clientDriveConnectBtn');
+        if (button) { button.disabled = false; button.textContent = '☁️ Conectar Google Drive'; }
+        showToast('✅ Google Drive conectado para todos tus dispositivos.');
+        loadMe();
+      } else if (event.data.status === 'error') {
+        const message = event.data.message || 'No se pudo completar la conexión.';
+        const errorBox = $('clientDriveConnectError');
+        if (errorBox) { errorBox.textContent = message; errorBox.classList.remove('hidden'); }
+        showToast(`No se pudo conectar Drive: ${message}`);
+      }
+    });
+
+    function clientDriveAccessToken() {
+      return new Promise((resolve, reject) => {
+        if (!window.google?.accounts?.oauth2) return reject(new Error('Google Drive todavía no terminó de cargar. Recargá el panel e intentá nuevamente.'));
+        let retriedWithConsent = false;
+        const request = (prompt) => clientDriveTokenClient.requestAccessToken({ prompt });
+        clientDriveTokenClient ??= google.accounts.oauth2.initTokenClient({
+          client_id: CLIENT_DRIVE_CONFIG.clientId,
+          scope: 'https://www.googleapis.com/auth/drive.file',
+          callback: response => {
+            if (response?.error) {
+              if (!retriedWithConsent && response.error !== 'access_denied') {
+                retriedWithConsent = true;
+                request('consent');
+                return;
+              }
+              reject(new Error(response.error_description || 'Google no autorizó el acceso a Drive.'));
+              return;
+            }
+            clientDriveToken = response.access_token;
+            resolve(clientDriveToken);
+          }
+        });
+        const alreadyConnected = clientDriveToken || clientData?.driveFolderId || localStorage.getItem(`reels-factory-drive-connected:${clientDriveStorageKey()}`);
+        request(alreadyConnected ? '' : 'consent');
+      });
+    }
+
+    async function connectClientDrive() {
+      const token = await clientDriveAccessToken();
+      if (clientData?.driveFolderId) return { id: clientData.driveFolderId };
+      const folderName = `Fábrica de Reels - ${clientData?.businessName || clientData?.igHandle || 'Mi contenido'}`;
+      const folderResp = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: folderName, mimeType: 'application/vnd.google-apps.folder' })
+      });
+      if (!folderResp.ok) throw new Error(`No se pudo crear la carpeta de Drive (${folderResp.status}).`);
+      const folder = await folderResp.json();
+      const shareResp = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(folder.id)}/permissions?sendNotificationEmail=false`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'user', role: 'writer', emailAddress: CLIENT_DRIVE_CONFIG.agencyEmail })
+      });
+      if (!shareResp.ok && shareResp.status !== 409) throw new Error('La carpeta se creó, pero no pudo compartirse con el equipo de la agencia.');
+      const saveResponse = await fetch('/api/agency/client/drive-folder', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ folderId: folder.id, folderName: folder.name })
+      });
+      const saveText = await saveResponse.text();
+      let saved = null;
+      try { saved = JSON.parse(saveText); } catch (_) {}
+      const localClient = { ...clientData, driveFolderId: folder.id, driveFolderName: folder.name };
+      if (!saveResponse.ok || !saved?.success) {
+        const serverMessage = saved?.error || (saveText.trim().startsWith('<')
+          ? 'El servidor devolvió una página HTML en lugar de confirmar la conexión.'
+          : `El servidor no pudo confirmar la conexión (${saveResponse.status}).`);
+        clientData = localClient;
+        try {
+          const key = clientDriveStorageKey();
+          const folders = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+          folders[key] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
+          localStorage.setItem('reels-factory-drive-folder-v1', JSON.stringify(folders));
+        } catch (_) {}
+        markClientDriveConnected();
+        return { ...folder, persistenceWarning: serverMessage };
+      }
+      clientData = saved.client || localClient;
+      try {
+        const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
+        const folders = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+        folders[key || 'default'] = { id: folder.id, name: folder.name, updatedAt: Date.now() };
+        localStorage.setItem('reels-factory-drive-folder-v1', JSON.stringify(folders));
+        localStorage.setItem('reels-factory-drive-connected-v1', '1');
+      } catch (_) {}
+      markClientDriveConnected();
+      return folder;
+    }
+
+    async function uploadClientFileToDrive(file) {
+      if (!clientData?.driveFolderId) return null;
+      if (file.size > 500 * 1024 * 1024) throw new Error(`${file.name} supera el límite de 500 MB.`);
+      const sessionResponse = await fetch('/api/agency/client/drive-upload-session', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: file.name, mimeType: file.type || 'video/mp4', size: file.size })
+      });
+      const sessionText = await sessionResponse.text();
+      let sessionData = null;
+      try { sessionData = JSON.parse(sessionText); } catch (_) {}
+      if (!sessionResponse.ok || !sessionData?.success) {
+        const error = new Error(sessionData?.error || `Drive no pudo iniciar la subida de ${file.name}.`);
+        error.code = sessionData?.code || '';
+        throw error;
+      }
+      const sessionUrl = sessionData.sessionUrl;
+      if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
+      return await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', sessionUrl);
+        xhr.setRequestHeader('Content-Type', file.type || 'application/octet-stream');
+        xhr.upload.onprogress = ev => {
+          if (ev.lengthComputable) {
+            const pct = Math.round((ev.loaded / ev.total) * 100);
+            $('uploadProgressText').textContent = `Guardando ${file.name} en Google Drive (${pct}%)...`;
+          }
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try { resolve(JSON.parse(xhr.responseText)); } catch { resolve({ name: file.name }); }
+          } else reject(new Error(`Drive rechazó ${file.name} (${xhr.status}).`));
+        };
+        xhr.onerror = () => reject(new Error(`Se interrumpió la subida de ${file.name} a Drive.`));
+        xhr.send(file);
+      });
+    }
+
+    function maybeRequestClientDrive() {
+      const dialog = $('clientDriveConnectDialog');
+      if (!dialog || dialog.open) return;
+      if (clientData?.driveConnected) {
+        markClientDriveConnected();
+        return;
+      }
+      try {
+        const raw = JSON.parse(localStorage.getItem('reels-factory-drive-folder-v1') || '{}');
+        const key = String(clientData?.igHandle || clientData?.id || '').toLowerCase().replace(/^@+/, '').replace(/[^a-z0-9_-]+/g, '-');
+        const cached = raw[key] || raw.default;
+        if (cached?.id) {
+          clientData.driveFolderId = cached.id;
+          clientData.driveFolderName = cached.name || 'Fábrica de Reels';
+        }
+      } catch (_) {}
+      setTimeout(() => { if (!dialog.open && !clientData?.driveConnected) dialog.showModal(); }, 850);
+    }
 
     function mountClientGoogleAuth() {
       if (window.KarenAuth && $('clientGoogleAuthHost')) {
@@ -1077,6 +1323,16 @@
     }
 
     async function loadMe() {
+      if (await loadAdminPreviewSession()) {
+        $('authSection').classList.add('hidden');
+        $('dashSection').classList.remove('hidden');
+        $('logoutBtn').classList.remove('hidden');
+        $('logoutBtn').textContent = 'Volver al admin';
+        $('logoutBtn').onclick = () => { sessionStorage.removeItem('karen_admin_preview_client_token'); location.href = '/admin'; };
+        maybeRequestClientDrive();
+        renderDashboard();
+        return;
+      }
       const token = getToken();
       if (!token || token === 'undefined' || token === 'null') {
         localStorage.removeItem('karen_client_token');
@@ -1103,6 +1359,20 @@
       $('authSection').classList.add('hidden');
       $('dashSection').classList.remove('hidden');
       $('logoutBtn').classList.remove('hidden');
+      const driveParams = new URLSearchParams(location.search || '');
+      const isOAuthPopup = driveParams.get('oauth_popup') === '1' && Boolean(window.opener);
+      if (driveParams.get('drive') === 'connected') {
+        if (isOAuthPopup) { window.opener.postMessage({ type: 'karen-drive-oauth', status: 'connected' }, location.origin); window.close(); return; }
+        showToast('✅ Google Drive conectado de forma segura para todos tus dispositivos.');
+      }
+      if (driveParams.get('drive') === 'error') {
+        const message = driveParams.get('message') || 'revisá la configuración.';
+        if (isOAuthPopup) { window.opener.postMessage({ type: 'karen-drive-oauth', status: 'error', message }, location.origin); window.close(); return; }
+        const errorBox = $('clientDriveConnectError');
+        if (errorBox) { errorBox.textContent = message; errorBox.classList.remove('hidden'); }
+        showToast(`No se pudo conectar Drive: ${message}`);
+      }
+      maybeRequestClientDrive();
       const gw = await fetch('/api/agency/payment-gateway').then(r => r.json()).catch(() => null);
       if (gw?.success) gatewayConfig = gw.gateway;
       try {
@@ -1383,6 +1653,7 @@
       if ($('bizName')) $('bizName').textContent = c.businessName || '';
       if ($('igHandleDisplay')) $('igHandleDisplay').textContent = `@${c.igHandle || ''}`;
       if ($('welcomeLine')) $('welcomeLine').textContent = `Hola ${c.name || c.contactName || ''} · Equipo dedicado a tu crecimiento`;
+      if (c.driveConnected) markClientDriveConnected();
       safeRun(() => renderClientSocialLinks(c));
       safeRun(() => renderBillingAlert(c));
       safeRun(() => renderClientPendingPaymentBanner(c));
@@ -1823,7 +2094,7 @@
       if ($('lightboxMediaWrap')) {
         $('lightboxMediaWrap').innerHTML = u.type === 'video'
           ? `<video src="${u.url}" controls autoplay style="max-width:100%; max-height:70dvh; display:block;"></video>`
-          : `<img src="${u.url}" alt="${escapeHtml(u.notes || u.filename || 'Material')}" style="max-width:100%; max-height:70dvh; object-fit:contain; display:block;" />`;
+          : `<img loading="lazy" decoding="async" src="${u.url}" alt="${escapeHtml(u.notes || u.filename || 'Material')}" style="max-width:100%; max-height:70dvh; object-fit:contain; display:block;" />`;
       }
       if ($('lightboxPrevBtn')) $('lightboxPrevBtn').disabled = lightboxItems.length <= 1;
       if ($('lightboxNextBtn')) $('lightboxNextBtn').disabled = lightboxItems.length <= 1;
@@ -2040,7 +2311,7 @@
           $('mockAvatar').style.padding = '0';
           $('mockAvatar').style.objectFit = 'cover';
         } else {
-          $('mockAvatar').src = '/agency-assets/karen-ks-logo.png';
+          $('mockAvatar').src = '/agency-assets/karen-ks-logo.webp';
           $('mockAvatar').style.padding = '8px';
           $('mockAvatar').style.objectFit = 'contain';
         }
@@ -2078,7 +2349,7 @@
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
-          : `<img src="${p.mediaUrl || ''}" alt="${escapeHtml(p.title || '')}" />`;
+          : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="${escapeHtml(p.title || '')}" />`;
         if (href) {
           return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell ${p.status !== 'published' ? 'sched' : ''}" style="display:block;" title="${escapeHtml(title)}">${adBadge}${cellMedia}</a>`;
         }
@@ -2442,7 +2713,7 @@
         if (isVid) {
           const capImg = window.karenPostMediaHtml
             ? window.karenPostMediaHtml(post, { isVideo: true, style: 'max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;' })
-            : (thumbUrl ? `<img src="${escapeHtml(thumbUrl)}" alt="Captura del Reel" style="max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;" />` : `<div style="padding:24px; font-size:12px; color:var(--text-muted); text-align:center;">🎬 Reel (${isPub ? 'Publicado' : 'Programado'})</div>`);
+            : (thumbUrl ? `<img loading="lazy" decoding="async" src="${escapeHtml(thumbUrl)}" alt="Captura del Reel" style="max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;" />` : `<div style="padding:24px; font-size:12px; color:var(--text-muted); text-align:center;">🎬 Reel (${isPub ? 'Publicado' : 'Programado'})</div>`);
           $('clPostDetailMedia').innerHTML = `
             <div style="display:flex; flex-direction:column; align-items:center; gap:8px;">
               ${capImg}
@@ -2450,7 +2721,7 @@
             </div>`;
         } else {
           $('clPostDetailMedia').innerHTML = mediaUrl
-            ? `<img src="${escapeHtml(mediaUrl)}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`
+            ? `<img loading="lazy" decoding="async" src="${escapeHtml(mediaUrl)}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`
             : '<div style="padding:26px; font-size:12px; color:var(--text-muted);">Sin imagen previa adjunta</div>';
         }
       }
@@ -2460,7 +2731,49 @@
       }
       $('clPostPublishedNote')?.classList.toggle('hidden', !isPub);
       $('clPostSaveDateBtn')?.classList.toggle('hidden', isPub);
+      renderClientApproval(post);
       $('clientPostDetailDialog')?.showModal();
+    };
+
+    function renderClientApproval(post) {
+      const box = $('clPostApprovalBox');
+      if (!box) return;
+      const show = post && post.status !== 'published';
+      box.classList.toggle('hidden', !show);
+      if (!show) return;
+      $('clPostChangesWrap')?.classList.add('hidden');
+      if ($('clPostChangesText')) $('clPostChangesText').value = '';
+      const st = $('clPostApprovalState');
+      if (st) {
+        st.textContent = post.clientApproval === 'approved' ? '✅ Ya la aprobaste. Gracias.'
+          : post.clientApproval === 'changes' ? `✏️ Pediste: "${post.clientComment || ''}". El equipo lo está revisando.`
+          : 'Aprobala o contanos qué cambiarías antes de que se publique.';
+      }
+    }
+    async function sendClientFeedback(action, comment = '') {
+      if (!activeClientCalPostId) return;
+      try {
+        const resp = await fetch(`/api/agency/client/posts/${encodeURIComponent(activeClientCalPostId)}/feedback`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({ action, comment })
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok || !data.success) throw new Error(data.error || 'No se pudo enviar.');
+        const idx = (clientData?.posts || []).findIndex(p => p.id === activeClientCalPostId);
+        if (idx >= 0) clientData.posts[idx] = { ...clientData.posts[idx], ...data.post };
+        renderClientApproval(data.post);
+        showToast(action === 'approve' ? '¡Aprobada! Gracias 🙌' : 'Pedido enviado. Te avisamos cuando esté listo.');
+      } catch (err) {
+        showToast(err.message || 'No se pudo enviar.');
+      }
+    }
+    if ($('clPostApproveBtn')) $('clPostApproveBtn').onclick = () => sendClientFeedback('approve');
+    if ($('clPostChangesToggle')) $('clPostChangesToggle').onclick = () => $('clPostChangesWrap')?.classList.toggle('hidden');
+    if ($('clPostChangesSend')) $('clPostChangesSend').onclick = () => {
+      const text = ($('clPostChangesText')?.value || '').trim();
+      if (!text) return showToast('Contanos qué querés cambiar.');
+      sendClientFeedback('changes', text);
     };
 
     if ($('closeClPostDetailBtn')) $('closeClPostDetailBtn').onclick = () => $('clientPostDetailDialog')?.close();
@@ -2487,7 +2800,7 @@
     // ── SERVICIOS EXTRA CON IMÁGENES DEDICADAS & CHECKOUT ELEGANTE ──────────
     const SERVICE_VISUALS = {
       srv_tiendacloud: {
-        img: '/agency-assets/srv-tiendacloud.jpg',
+        img: '/agency-assets/srv-tiendacloud.webp',
         includes: [
           'Diseño exclusivo adaptado a la identidad visual de tu marca',
           'Catálogo inicial cargado, carrito de compras y checkout optimizado',
@@ -2496,7 +2809,7 @@
         ]
       },
       srv_landingpage: {
-        img: '/agency-assets/srv-landingpage.jpg',
+        img: '/agency-assets/srv-landingpage.webp',
         includes: [
           'Diseño editorial de alta conversión pensado para tu cliente ideal',
           'Botones directos a WhatsApp, agenda de turnos o formulario de leads',
@@ -2505,7 +2818,7 @@
         ]
       },
       srv_meta_google_ads: {
-        img: '/agency-assets/srv-meta-google-ads.jpg',
+        img: '/agency-assets/srv-meta-google-ads.webp',
         includes: [
           'Estructura profesional de campañas en Instagram, Facebook y Google',
           'Segmentación estratégica de audiencias con intención real de compra',
@@ -2514,7 +2827,7 @@
         ]
       },
       srv_store_management: {
-        img: '/agency-assets/srv-store-management.jpg',
+        img: '/agency-assets/srv-store-management.webp',
         includes: [
           'Carga y actualización continua de productos, precios y stock',
           'Diseño de banners promocionales y campañas de temporada',
@@ -2523,7 +2836,7 @@
         ]
       },
       srv_custom_automation: {
-        img: '/agency-assets/srv-custom-automation.jpg',
+        img: '/agency-assets/srv-custom-automation.webp',
         includes: [
           'Relevamiento 1 a 1 para diseñar el flujo exacto que tu negocio necesita',
           'Desarrollo de bot o automatización a medida (leads, stock, reportes o atención)',
@@ -2762,7 +3075,7 @@
 
       const adImg = $('upsellAdImg');
       if (adImg) {
-        adImg.src = (SERVICE_VISUALS[recId] || {}).img || '/agency-assets/srv-tiendacloud.jpg';
+        adImg.src = (SERVICE_VISUALS[recId] || {}).img || '/agency-assets/srv-tiendacloud.webp';
       }
 
       const sortedServices = [...oneTimeServices].sort((a, b) => (a.id === recId ? -1 : b.id === recId ? 1 : 0));
@@ -2776,7 +3089,7 @@
       $('clientUpsellGrid').innerHTML = sortedServices.map((s, idx) => {
         const rec = s.id === recId;
         const st = paidMap.get(s.id);
-        const vis = SERVICE_VISUALS[s.id] || { img: '/agency-assets/hero-3d.jpg' };
+        const vis = SERVICE_VISUALS[s.id] || { img: '/agency-assets/hero-3d.webp' };
         return `
           <article class="upsell-card-pro ${rec ? 'is-recommended' : ''}" role="group" aria-roledescription="slide" aria-label="${idx + 1} de ${sortedServices.length}" data-slide-title="${escapeHtml(s.title)}">
             <div class="upsell-card-media">
@@ -2848,7 +3161,7 @@
         return;
       }
       const vis = SERVICE_VISUALS[s.id] || {
-        img: '/agency-assets/hero-3d.jpg',
+        img: '/agency-assets/hero-3d.webp',
         includes: [
           'Desarrollo personalizado alineado a la estética de tu marca',
           'Acompañamiento directo de nuestro equipo especialista',
@@ -2958,6 +3271,11 @@
       $('uploadProgressWrap').classList.remove('hidden');
       $('uploadProgressBar').style.width = '10%';
       $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original...`;
+      let driveUpload = null;
+      if (clientData?.driveFolderId) {
+        driveUpload = await uploadClientFileToDrive(file);
+        $('uploadProgressText').textContent = `✅ Guardado en Google Drive · preparando la galería...`;
+      }
       try {
         return await new Promise((resolve, reject) => {
           const xhr = new XMLHttpRequest();
@@ -2984,6 +3302,20 @@
           xhr.send(file);
         });
       } catch (err) {
+        if (driveUpload) {
+          return {
+            id: `drive_${driveUpload.id || Date.now().toString(36)}`,
+            filename: file.name,
+            url: driveUpload.webViewLink || `https://drive.google.com/drive/folders/${clientData.driveFolderId}`,
+            provider: 'google-drive',
+            driveFileId: driveUpload.id || '',
+            driveFolderId: clientData.driveFolderId,
+            type: file.type.startsWith('video') ? 'video' : 'image',
+            targetFormat,
+            status: 'pending',
+            uploadedAt: new Date().toISOString()
+          };
+        }
         const base64Data = await new Promise((res, rej) => {
           const reader = new FileReader();
           reader.onload = () => res(reader.result);
@@ -3074,7 +3406,7 @@
           tile.className = 'up-preview-tile';
           tile.id = tileId;
           tile.innerHTML = `
-            ${isVid ? `<video src="${localUrl}" muted playsinline></video>` : `<img src="${localUrl}" alt="${escapeHtml(f.name)}" />`}
+            ${isVid ? `<video src="${localUrl}" muted playsinline></video>` : `<img loading="lazy" decoding="async" src="${localUrl}" alt="${escapeHtml(f.name)}" />`}
             <div class="up-preview-status">⏳ Subiendo...</div>`;
           previewGrid.prepend(tile);
         }
@@ -3558,8 +3890,32 @@
       } catch (err) { showToast(err.message); }
     };
 
+    if ($('clientDriveConnectBtn')) {
+      $('clientDriveConnectBtn').onclick = async () => {
+        const btn = $('clientDriveConnectBtn');
+        const errorBox = $('clientDriveConnectError');
+        btn.disabled = true;
+        btn.textContent = 'Abriendo Google...';
+        errorBox?.classList.add('hidden');
+        try {
+          await startServerDriveConnection();
+        } catch (err) {
+          const message = err.message || 'No se pudo conectar Google Drive.';
+          if (errorBox) {
+            errorBox.textContent = `No se pudo conectar: ${message} Volvé a intentarlo y aceptá el permiso de Google Drive.`;
+            errorBox.classList.remove('hidden');
+          }
+          showToast(message);
+        } finally {
+          btn.disabled = false;
+          btn.textContent = '☁️ Conectar Google Drive';
+        }
+      };
+    }
+    if ($('clientDriveSkipBtn')) $('clientDriveSkipBtn').onclick = () => $('clientDriveConnectDialog')?.close();
+    if ($('clientDriveReconnectBtn')) $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
+
     loadMe();
   </script>
-  <script src="/agency-assets/portal-shared.js"></script>
 </body>
 </html>

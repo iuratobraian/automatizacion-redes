@@ -168,6 +168,7 @@
                 <button id="selEditText" type="button" class="mini-btn" title="Editar texto">✎</button>
                 <button id="selCenter" type="button" class="mini-btn" title="Centrar elemento">⌖</button>
                 <button id="selReset" type="button" class="mini-btn" title="Restablecer posición, color y tamaño">↺</button>
+                <button id="selDelete" type="button" class="mini-btn" title="Quitar este elemento (tecla Supr)" hidden>🗑</button>
                 <button id="selClose" type="button" class="mini-btn" title="Deseleccionar">✕</button>
               </div>
             </div>
@@ -458,6 +459,25 @@
             </div>
 
             <!-- TAB 1: PLANTILLAS Y FAVORITAS -->
+            <details class="tpl-editor-box free-tpl-box">
+              <summary>🧩 Mis plantillas libres (con todos los accesorios)</summary>
+              <p class="hint">Armá un reel como quieras (textos, emojis, mensajes, sonidos, posiciones, colores, filtros, transiciones y volúmenes) y guardalo para reutilizarlo.</p>
+              <div class="free-tpl-actions">
+                <button id="freeTplBlank" type="button" class="mini-btn">➕ Reel en blanco</button>
+                <button type="button" class="mini-btn" data-accessory="tlAddHookBtn">+ Texto grande</button>
+                <button type="button" class="mini-btn" data-accessory="tlAddRevealBtn">+ Texto chico</button>
+                <button type="button" class="mini-btn" data-accessory="tlAddEmojiBtn">+ Emoji</button>
+                <button type="button" class="mini-btn" data-accessory="tlAddBeatBtn">+ Mensaje</button>
+                <button type="button" class="mini-btn" data-accessory="tlAddSfxBtn">+ Sonido</button>
+              </div>
+              <div class="free-tpl-actions">
+                <input id="freeTplName" type="text" maxlength="40" placeholder="Nombre de la plantilla" aria-label="Nombre de la plantilla libre">
+                <button id="freeTplSave" type="button" class="mini-btn accent-mini">💾 Guardar reel actual</button>
+                <button id="freeTplExport" type="button" class="mini-btn">⬇ Exportar</button>
+                <label class="mini-btn">⬆ Importar<input id="freeTplImport" type="file" accept=".json,application/json" hidden></label>
+              </div>
+              <div id="freeTplList" class="free-tpl-list"></div>
+            </details>
             <section id="panelStyle" class="tab-panel" role="tabpanel" aria-labelledby="tabBtnStyle">
               <div class="tpl-filter-bar">
                 <div class="tpl-filter-group">
@@ -673,6 +693,10 @@
                   <button id="resetTrimBtn" type="button" class="seg-btn">↺ Completo</button>
                 </div>
               </div>
+              <label class="inline-range-lbl clip-volume">
+                🔊 Volumen de este clip <b id="clipVolumeVal" class="range-val">100%</b>
+                <input id="clipVolume" type="range" min="0" max="2" step="0.05" value="1">
+              </label>
               <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic para situar el corte">
                 <div id="trimSelectedBar" class="trim-selected-bar"></div>
                 <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>
@@ -711,6 +735,9 @@
                   <button id="tlAddRevealBtn" type="button" class="mini-btn" title="Agregar otra revelación en el cabezal">+ Revelación</button>
                   <button id="tlAddEmojiBtn" type="button" class="mini-btn" title="Agregar emoji animado en el cabezal">+ Emoji</button>
                   <button id="tlAddSfxBtn" type="button" class="mini-btn" title="Agregar sonido SFX en el cabezal">+ SFX</button>
+                  <button id="tlAddBeatBtn" type="button" class="mini-btn" title="Agregar un mensaje dinámico en el cabezal">+ Mensaje</button>
+                  <button id="tlAutoBeatsBtn" type="button" class="mini-btn" title="Volver a los mensajes automáticos">↺ Mensajes</button>
+                  <button id="tlSplitAudioBtn" type="button" class="mini-btn" title="Cortar la música o la voz en el cabezal">✂ Audio</button>
                   <button id="tlSplitAtPlayheadBtn" type="button" class="mini-btn" title="Dividir el clip de video en la posición del cabezal">✂ Dividir</button>
                   <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
                 </div>
@@ -804,6 +831,10 @@
                     <label for="tlLayerStart">Inicio <span id="tlLayerStartVal" class="range-val">0.1s</span></label>
                     <input id="tlLayerStart" type="range" min="0" max="14" step="0.1" value="0.1">
                   </div>
+                  <div class="field" id="layerInspSrcWrap" hidden>
+                    <label for="tlLayerSrc">Suena desde (del audio) <span id="tlLayerSrcVal" class="range-val">0.0s</span></label>
+                    <input id="tlLayerSrc" type="range" min="0" max="60" step="0.5" value="0">
+                  </div>
                   <div class="field" id="layerInspDurWrap">
                     <label for="tlLayerDuration">Duración <span id="tlLayerDurVal" class="range-val">3.0s</span></label>
                     <input id="tlLayerDuration" type="range" min="0.5" max="15" step="0.1" value="3">
@@ -812,7 +843,7 @@
               </div>
             </div>
 
-            <!-- MÚSICA DE FONDO Y VIDEO ASIGNADO -->
+            <!-- AUDIO: MÚSICA, VOZ EN OFF, SUBTÍTULOS Y MEZCLADOR -->
             <div class="audio-bar">
               <div class="field">
                 <label for="videoSelect">Fondo base de este reel</label>
@@ -821,20 +852,48 @@
                 </select>
               </div>
               <div class="field">
-                <label>Música de fondo <span id="audioName" class="range-val">Sin audio</span></label>
+                <label>🎵 Música de fondo <span id="audioName" class="range-val">Sin música</span></label>
                 <div class="audio-picker-row">
                   <label class="secondary-btn" style="flex:1">
-                    🎵 Subir MP3 / WAV
+                    Subir música
                     <input id="audioFile" type="file" accept="audio/*" hidden>
                   </label>
                   <button id="clearAudio" type="button" class="secondary-btn" title="Quitar música">✕</button>
                 </div>
               </div>
               <div class="field">
-                <label for="audioVolume">Volumen música <span id="audioVolVal" class="range-val">60%</span></label>
-                <input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.6">
+                <label for="musicStart">La música empieza en <span id="musicStartVal" class="range-val">0:00</span></label>
+                <input id="musicStart" type="range" min="0" max="0" step="1" value="0" disabled>
+              </div>
+              <div class="field">
+                <label>🎙 Voz en off (este reel) <span id="voiceName" class="range-val">Sin voz</span></label>
+                <div class="audio-picker-row">
+                  <label class="secondary-btn" style="flex:1">
+                    Subir voz
+                    <input id="voiceFile" type="file" accept="audio/*" hidden>
+                  </label>
+                  <button id="clearVoice" type="button" class="secondary-btn" title="Quitar voz en off">✕</button>
+                </div>
+              </div>
+              <div class="field">
+                <label>💬 Subtítulos SRT <span id="srtName" class="range-val">Sin subtítulos</span></label>
+                <div class="audio-picker-row">
+                  <label class="secondary-btn" style="flex:1">
+                    Subir .srt
+                    <input id="srtFile" type="file" accept=".srt,.vtt" hidden>
+                  </label>
+                  <button id="downloadSrt" type="button" class="secondary-btn" title="Descargar SRT">⬇</button>
+                  <button id="clearSrt" type="button" class="secondary-btn" title="Quitar subtítulos">✕</button>
+                </div>
               </div>
             </div>
+            <fieldset class="mixer">
+              <legend>🎚 Mezclador de volumen</legend>
+              <label for="mixVideo">Videos <span id="mixVideoVal" class="range-val">100%</span><input id="mixVideo" type="range" min="0" max="2" step="0.05" value="1"></label>
+              <label for="audioVolume">Música <span id="audioVolumeVal" class="range-val">60%</span><input id="audioVolume" type="range" min="0" max="1.5" step="0.05" value="0.6"></label>
+              <label for="mixVoice">Voz en off <span id="mixVoiceVal" class="range-val">100%</span><input id="mixVoice" type="range" min="0" max="2" step="0.05" value="1"></label>
+              <label for="mixSfx">Efectos <span id="mixSfxVal" class="range-val">75%</span><input id="mixSfx" type="range" min="0" max="1" step="0.05" value="0.75"></label>
+            </fieldset>
             <div class="audio-bar" style="border-top:0;margin-top:0;padding-top:0">
               <div class="field" style="grid-column:1/-1">
                 <label for="musicLibrary">🎼 Música libre de derechos <span id="musicMood" class="range-val"></span></label>
@@ -1000,9 +1059,19 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <dialog id="replaceDialog" class="modal" aria-labelledby="replaceTitle">
+    <div class="modal-head">
+      <h3 id="replaceTitle">⇄ Cambiar el contenido del clip</h3>
+      <button id="replaceClose" type="button" class="icon-btn" aria-label="Cerrar">×</button>
+    </div>
+    <label class="secondary-btn accent">↑ Subir otro video o foto<input id="replaceUpload" type="file" accept="video/*,image/*" multiple hidden></label>
+    <div id="replaceGrid" class="replace-grid"></div>
+  </dialog>
+
   <video id="bgVideo" playsinline loop preload="auto" style="display:none"></video>
   <video id="bgVideoPrev" muted playsinline preload="auto" style="display:none"></video>
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
+  <audio id="voiceAudio" preload="auto" style="display:none"></audio>
 
   <script src="./ideas-library.js"></script>
   <script src="./render-presets.js"></script>
@@ -1010,7 +1079,12 @@
   <script src="./music-library.js"></script>
   <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>
+  <script src="./subtitles.js"></script>
+  <script src="./audio-timeline.js"></script>
   <script src="./app.js"></script>
+  <script src="./studio-items.js"></script>
+  <script src="./studio-audio.js"></script>
+  <script src="./studio-library.js"></script>
   <!-- Motion Studio (historias, feed y reels animados): botón "📱 Motion Studio · Historias" en la barra superior -->
   <script src="./motion-planner.js"></script>
   <script src="./post-designer.js"></script>

@@ -1458,7 +1458,7 @@
       // Disparar sonido de transición (SFX) en cortes reales durante reproducción o exportación
       if ((state.playing || opts.exporting) && clipIndex > 0 && clipIndex !== state.lastSfxClipIdx) {
         state.lastSfxClipIdx = clipIndex;
-        const sfxId = value(i, 'clipSfx') || 'auto';
+        const sfxId = clip.sfx || value(i, 'clipSfx') || 'auto';
         const sfxVol = Number(value(i, 'sfxVolume') ?? 0.75);
         triggerTransitionSfx(sfxId, transitionId, sfxVol, !opts.exporting);
       }
@@ -2021,17 +2021,21 @@
     state.selectedClipIdx = clamp(state.selectedClipIdx, 0, clips.length - 1);
     hint.textContent = `${clips.length} clip${clips.length === 1 ? '' : 's'} · ${totalDur.toFixed(1)}s`;
 
+    let dragSrcClipIdx = -1;
+
     clips.forEach((clip, idx) => {
       if (idx > 0) {
         const txBtn = document.createElement('button');
         txBtn.type = 'button';
-        txBtn.className = 'clip-tx-connector';
-        txBtn.textContent = '⚡';
+        const hasCustomCut = Boolean(clip.transition || clip.sfx);
+        txBtn.className = 'clip-tx-connector' + (hasCustomCut ? ' has-custom' : '');
+        txBtn.textContent = hasCustomCut ? '⚡★' : '⚡';
         const txLabel = P.clipTransitionById[clip.transition || value(state.current, 'clipTransition')]?.label || 'Transición';
-        txBtn.title = `Transición: ${txLabel} (clic para cambiar o probar sonido)`;
+        const sfxLabel = P.sfxPresetById?.[clip.sfx || value(state.current, 'clipSfx')]?.label || clip.sfx || 'Auto';
+        txBtn.title = `Corte #${idx}: ${txLabel} · SFX: ${sfxLabel} (clic para editar)`;
         txBtn.onclick = () => {
-          $('clipTransition').focus();
-          const sfxId = value(state.current, 'clipSfx') || 'auto';
+          openCutTxPopover(idx);
+          const sfxId = clip.sfx || value(state.current, 'clipSfx') || 'auto';
           const txId = clip.transition || value(state.current, 'clipTransition') || 'crossfade';
           if (SFX) SFX.preview(sfxId, txId, Number(value(state.current, 'sfxVolume') ?? 0.75));
         };
@@ -2040,6 +2044,42 @@
 
       const card = document.createElement('div');
       card.className = 'clip-card' + (idx === state.selectedClipIdx ? ' active' : '');
+      card.draggable = clips.length > 1;
+      card.ondragstart = e => {
+        dragSrcClipIdx = idx;
+        card.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(idx));
+        }
+      };
+      card.ondragover = e => {
+        if (dragSrcClipIdx < 0 || dragSrcClipIdx === idx) return;
+        e.preventDefault();
+        card.classList.add('drag-over');
+      };
+      card.ondragleave = () => card.classList.remove('drag-over');
+      card.ondrop = e => {
+        e.preventDefault();
+        card.classList.remove('drag-over');
+        const fromIdx = dragSrcClipIdx;
+        dragSrcClipIdx = -1;
+        if (fromIdx < 0 || fromIdx === idx || !state.rows[state.current]?.clips) return;
+        const arr = state.rows[state.current].clips;
+        const [moved] = arr.splice(fromIdx, 1);
+        arr.splice(idx, 0, moved);
+        state.selectedClipIdx = idx;
+        renderClipTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+        toast(`Clip movido a posición #${idx + 1}`);
+      };
+      card.ondragend = () => {
+        dragSrcClipIdx = -1;
+        card.classList.remove('is-dragging');
+        container.querySelectorAll('.clip-card.drag-over').forEach(el => el.classList.remove('drag-over'));
+      };
+
       card.onclick = () => {
         state.selectedClipIdx = idx;
         // Saltar el scrubber al inicio de este clip para verlo en vivo
@@ -2142,6 +2182,153 @@
     return { start: 0, dur: totalDur, end: totalDur, totalDur };
   }
 
+  function updateTimelinePlayhead(t, dur) {
+    const line = document.getElementById('tlPlayheadLine');
+    const tc = $('tlTimecode');
+    const playBtn = $('tlPlayBtn');
+    const total = Math.max(0.1, dur || effectiveReelDuration(state.current));
+    const clamped = clamp(Number(t) || 0, 0, total);
+    if (line) {
+      line.style.left = `${(clamped / total) * 100}%`;
+    }
+    if (tc) {
+      tc.textContent = `${clamped.toFixed(1)}s / ${total.toFixed(1)}s`;
+    }
+    if (playBtn) {
+      playBtn.textContent = state.playing ? '❚❚' : '▶';
+    }
+  }
+
+  function openCutTxPopover(clipIdx) {
+    const pop = $('cutTxPopover');
+    const row = state.rows[state.current];
+    if (!pop || !row || !Array.isArray(row.clips) || !row.clips[clipIdx]) return;
+    state.editingCutIdx = clipIdx;
+    const clip = row.clips[clipIdx];
+    const title = $('cutTxTitle');
+    if (title) title.textContent = `⚡ Corte #${clipIdx} (Clip ${clipIdx} → Clip ${clipIdx + 1})`;
+
+    const txSel = $('cutTxSelect');
+    const sfxSel = $('cutSfxSelect');
+    if (txSel) {
+      txSel.replaceChildren();
+      const globalOpt = document.createElement('option');
+      globalOpt.value = '';
+      const gTxLabel = P.clipTransitionById?.[value(state.current, 'clipTransition')]?.label || 'Global';
+      globalOpt.textContent = `Usar global (${gTxLabel})`;
+      txSel.append(globalOpt);
+      (P.clipTransitions || []).forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = item.label;
+        txSel.append(opt);
+      });
+      txSel.value = clip.transition || '';
+    }
+    if (sfxSel) {
+      sfxSel.replaceChildren();
+      const globalOpt = document.createElement('option');
+      globalOpt.value = '';
+      const gSfxLabel = P.sfxPresetById?.[value(state.current, 'clipSfx')]?.label || 'Global';
+      globalOpt.textContent = `Usar global (${gSfxLabel})`;
+      sfxSel.append(globalOpt);
+      (P.transitionSounds || P.sfxPresets || []).forEach(item => {
+        const opt = document.createElement('option');
+        opt.value = item.id;
+        opt.textContent = item.label;
+        sfxSel.append(opt);
+      });
+      sfxSel.value = clip.sfx || '';
+    }
+    pop.hidden = false;
+  }
+
+  function setupLayerBarInteraction(bar, lane, tr, totalDur) {
+    const row = state.rows[state.current];
+    if (!row || (tr.key !== 'hook' && tr.key !== 'reveal')) return;
+    row.cfg = row.cfg || {};
+
+    const startDrag = (mode, downEvent) => {
+      downEvent.preventDefault();
+      downEvent.stopPropagation();
+      if (state.playing) cancelPlay();
+
+      const laneRect = lane.getBoundingClientRect();
+      if (!laneRect.width) return;
+      const startX = downEvent.clientX;
+      const origStart = tr.start;
+      const origDur = tr.dur;
+      const origEnd = Math.min(totalDur, origStart + origDur);
+      let moved = false;
+
+      bar.classList.add('is-dragging');
+      const startKey = tr.key === 'hook' ? 'hookStart' : 'revealStart';
+      const durKey = tr.key === 'hook' ? 'hookDuration' : 'revealDuration';
+      const timeSpan = bar.querySelector('.layer-bar-time');
+
+      const onMove = moveEvent => {
+        const dx = moveEvent.clientX - startX;
+        if (Math.abs(dx) > 3) moved = true;
+        const deltaSec = (dx / laneRect.width) * totalDur;
+
+        let nextStart = origStart;
+        let nextDur = origDur;
+
+        if (mode === 'move') {
+          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - origDur));
+        } else if (mode === 'left') {
+          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, origEnd - 0.5));
+          nextDur = Math.max(0.5, Math.round((origEnd - nextStart) * 10) / 10);
+        } else if (mode === 'right') {
+          nextDur = clamp(Math.round((origDur + deltaSec) * 10) / 10, 0.5, Math.max(0.5, totalDur - origStart));
+        }
+
+        row.cfg[startKey] = nextStart;
+        row.cfg[durKey] = nextDur;
+
+        const leftPct = clamp((nextStart / totalDur) * 100, 0, 95);
+        const widthPct = clamp((nextDur / totalDur) * 100, 6, 100 - leftPct);
+        bar.style.left = `${leftPct}%`;
+        bar.style.width = `${widthPct}%`;
+        if (timeSpan) {
+          timeSpan.textContent = `${nextStart.toFixed(1)}s–${Math.min(totalDur, nextStart + nextDur).toFixed(1)}s`;
+        }
+        if (state.selectedTimelineLayer === tr.key) {
+          if ($('tlLayerStart')) $('tlLayerStart').value = String(nextStart);
+          if ($('tlLayerStartVal')) $('tlLayerStartVal').textContent = `${nextStart.toFixed(1)}s`;
+          if ($('tlLayerDuration')) $('tlLayerDuration').value = String(nextDur);
+          if ($('tlLayerDurVal')) $('tlLayerDurVal').textContent = `${nextDur.toFixed(1)}s`;
+        }
+        drawCurrent(clamp(nextStart + 0.15, 0, totalDur));
+      };
+
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        bar.classList.remove('is-dragging');
+        if (moved) {
+          state.selectedTimelineLayer = tr.key;
+          state.selectedElement = tr.key;
+          syncQuickPreviewControls();
+          renderLayersTimeline();
+          changed();
+        }
+      };
+
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    };
+
+    const hLeft = bar.querySelector('.layer-handle.left');
+    const hRight = bar.querySelector('.layer-handle.right');
+    if (hLeft) hLeft.addEventListener('pointerdown', e => startDrag('left', e));
+    if (hRight) hRight.addEventListener('pointerdown', e => startDrag('right', e));
+    bar.addEventListener('pointerdown', e => {
+      if (e.target.closest('.layer-handle')) return;
+      startDrag('move', e);
+    });
+  }
+
   function renderLayersTimeline() {
     const container = $('layersTimeline');
     const hint = $('layersTlDurationHint');
@@ -2157,40 +2344,124 @@
       empty.className = 'clip-empty-msg';
       empty.textContent = 'Crea o selecciona un reel para editar sus textos, efectos, fuentes y tiempos desde aquí.';
       container.append(empty);
+      updateTimelinePlayhead(0, 8);
       return;
     }
 
     const totalDur = Math.max(3, effectiveReelDuration(state.current));
     if (hint) hint.textContent = `0.0s — ${totalDur.toFixed(1)}s`;
 
+    // 1. Regla de tiempo interactiva (clic/arrastre para mover el cabezal)
+    const rulerRow = document.createElement('div');
+    rulerRow.className = 'tl-ruler-row';
+    const rulerLbl = document.createElement('div');
+    rulerLbl.className = 'tl-ruler-label';
+    rulerLbl.textContent = 'Tiempo';
+    const rulerLane = document.createElement('div');
+    rulerLane.className = 'tl-ruler-lane';
+    rulerLane.title = 'Clic o arrastra para mover el cabezal en la línea de tiempo';
+
+    const stepSec = totalDur <= 10 ? 1 : 2;
+    for (let s = 0; s <= Math.floor(totalDur); s += stepSec) {
+      const tick = document.createElement('div');
+      tick.className = 'tl-tick';
+      tick.style.left = `${(s / totalDur) * 100}%`;
+      tick.textContent = `${s}s`;
+      rulerLane.append(tick);
+    }
+
+    const scrubFromPointer = ev => {
+      const rect = rulerLane.getBoundingClientRect();
+      if (!rect.width) return;
+      const ratio = clamp((ev.clientX - rect.left) / rect.width, 0, 1);
+      const t = Math.round(ratio * totalDur * 20) / 20;
+      if (state.playing) cancelPlay();
+      drawCurrent(t);
+    };
+    rulerLane.addEventListener('pointerdown', e => {
+      e.preventDefault();
+      scrubFromPointer(e);
+      const onMove = mv => scrubFromPointer(mv);
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+    });
+
+    rulerRow.append(rulerLbl, rulerLane);
+    container.append(rulerRow);
+
+    const bodyWrap = document.createElement('div');
+    bodyWrap.className = 'tl-tracks-body';
+
     const hookT = getLayerTiming(state.current, 'hook');
     const revT = getLayerTiming(state.current, 'reveal');
-    const hookFontLbl = P.fontById?.[value(state.current, 'font')]?.label || value(state.current, 'font');
-    const revFontId = value(state.current, 'bodyFont');
-    const revFontLbl = P.bodyFontById?.[revFontId]?.label || P.fontById?.[revFontId]?.label || 'Auto';
-    const effectLbl = P.textEffectById?.[value(state.current, 'textEffect')]?.label || 'Limpio';
-    const txLbl = P.transitionById?.[value(state.current, 'transition')]?.label || 'Animación';
+    const clips = getClipsForRow(state.current);
+    const speed = Number(value(state.current, 'speed')) || 0.75;
 
+    // 2. Pista visual de Clips (si hay secuencia multi-clip)
+    const cutTimestamps = [];
+    if (clips.length > 0) {
+      const clipRowEl = document.createElement('div');
+      clipRowEl.className = 'layer-track-row';
+      const clipLbl = document.createElement('div');
+      clipLbl.className = 'layer-track-label';
+      clipLbl.textContent = '🎬 Clips';
+      const clipLane = document.createElement('div');
+      clipLane.className = 'layer-track-lane';
+
+      let acc = 0;
+      clips.forEach((clip, idx) => {
+        const eff = clipEffectiveDuration(clip, speed);
+        if (idx > 0) cutTimestamps.push({ idx, t: acc, clip });
+        const seg = document.createElement('button');
+        seg.type = 'button';
+        seg.className = `layer-bar layer-clip-seg${idx === state.selectedClipIdx ? ' active' : ''}`;
+        const leftPct = clamp((acc / totalDur) * 100, 0, 98);
+        const widthPct = clamp((eff / totalDur) * 100, 4, 100 - leftPct);
+        seg.style.left = `${leftPct}%`;
+        seg.style.width = `${widthPct}%`;
+        seg.title = `Clip #${idx + 1} (${eff.toFixed(1)}s) — Clic para ir al inicio`;
+        const segTxt = document.createElement('span');
+        segTxt.className = 'layer-bar-text';
+        segTxt.textContent = `#${idx + 1} · ${eff.toFixed(1)}s`;
+        seg.append(segTxt);
+        const segStart = acc;
+        seg.onclick = () => {
+          state.selectedClipIdx = idx;
+          renderClipTimeline();
+          drawCurrent(clamp(segStart + 0.05, 0, totalDur));
+        };
+        clipLane.append(seg);
+        acc += eff;
+      });
+      clipRowEl.append(clipLbl, clipLane);
+      bodyWrap.append(clipRowEl);
+    }
+
+    // 3. Pistas de Textos y Capas
     const tracks = [
       {
         key: 'hook',
         icon: '🔥',
         label: 'Gancho',
         text: row.hook || '(Sin gancho)',
-        meta: `${hookFontLbl} · ${effectLbl} · ${txLbl}`,
         start: hookT.start,
         dur: hookT.dur,
-        cls: 'layer-hook'
+        cls: 'layer-hook',
+        draggable: true
       },
       {
         key: 'reveal',
         icon: '💬',
         label: 'Revelación',
         text: row.reveal || '(Sin revelación)',
-        meta: `${revFontLbl} · ${effectLbl} · ${txLbl}`,
         start: revT.start,
         dur: revT.dur,
-        cls: 'layer-reveal'
+        cls: 'layer-reveal',
+        draggable: true
       }
     ];
 
@@ -2200,7 +2471,6 @@
         icon: '🏷',
         label: 'Etiqueta',
         text: row.badge,
-        meta: 'Todo el reel',
         start: 0,
         dur: totalDur,
         cls: 'layer-badge'
@@ -2212,7 +2482,6 @@
         icon: '@',
         label: 'Marca',
         text: state.handle,
-        meta: `${state.watermarkSize}px · Todo el reel`,
         start: 0,
         dur: totalDur,
         cls: 'layer-wm'
@@ -2224,22 +2493,9 @@
         icon: '🖼',
         label: 'Logo',
         text: 'Logo de marca',
-        meta: `${state.clientLogoSize}px · ${Math.round(state.clientLogoOpacity * 100)}%`,
         start: 0,
         dur: totalDur,
         cls: 'layer-logo'
-      });
-    }
-    if (state.audio) {
-      tracks.push({
-        key: 'audio',
-        icon: '🎵',
-        label: 'Música',
-        text: state.audio.name || 'Pista de audio',
-        meta: `Vol. ${Math.round(state.audioVolume * 100)}% · Todo el reel`,
-        start: 0,
-        dur: totalDur,
-        cls: 'layer-audio'
       });
     }
 
@@ -2254,14 +2510,28 @@
       const lane = document.createElement('div');
       lane.className = 'layer-track-lane';
 
-      const bar = document.createElement('button');
-      bar.type = 'button';
-      bar.className = `layer-bar ${tr.cls}${state.selectedTimelineLayer === tr.key ? ' active' : ''}`;
-      const leftPct = clamp((tr.start / totalDur) * 100, 0, 92);
-      const widthPct = clamp((tr.dur / totalDur) * 100, 12, 100 - leftPct);
+      const bar = document.createElement('div');
+      bar.role = 'button';
+      bar.tabIndex = 0;
+      bar.className = `layer-bar ${tr.cls}${tr.draggable ? ' is-draggable' : ''}${state.selectedTimelineLayer === tr.key ? ' active' : ''}`;
+      const leftPct = clamp((tr.start / totalDur) * 100, 0, 94);
+      const widthPct = clamp((tr.dur / totalDur) * 100, 8, 100 - leftPct);
       bar.style.left = `${leftPct}%`;
       bar.style.width = `${widthPct}%`;
-      bar.title = `Clic para editar ${tr.label} (efectos, fuente, transición y tiempo)`;
+      bar.title = tr.draggable
+        ? `Arrastra para mover o usa los bordes para recortar ${tr.label} · Clic para editar estilo`
+        : `Clic para editar ${tr.label}`;
+
+      if (tr.draggable) {
+        const hLeft = document.createElement('span');
+        hLeft.className = 'layer-handle left';
+        hLeft.title = 'Arrastra para ajustar inicio';
+        const hRight = document.createElement('span');
+        hRight.className = 'layer-handle right';
+        hRight.title = 'Arrastra para ajustar duración';
+        bar.append(hLeft);
+        bar.dataset.hasRight = '1';
+      }
 
       const mainSpan = document.createElement('span');
       mainSpan.className = 'layer-bar-text';
@@ -2272,6 +2542,14 @@
       timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
 
       bar.append(mainSpan, timeSpan);
+      if (tr.draggable) {
+        const hRight = document.createElement('span');
+        hRight.className = 'layer-handle right';
+        hRight.title = 'Arrastra para ajustar duración';
+        bar.append(hRight);
+        setupLayerBarInteraction(bar, lane, tr, totalDur);
+      }
+
       bar.onclick = () => {
         state.selectedTimelineLayer = tr.key;
         if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key)) {
@@ -2284,9 +2562,103 @@
 
       lane.append(bar);
       rowEl.append(lbl, lane);
-      container.append(rowEl);
+      bodyWrap.append(rowEl);
     });
 
+    // 4. Pista interactiva de SFX (cortes y entradas de texto)
+    const textSfxId = value(state.current, 'textSfx') || 'none';
+    const globalClipSfxId = value(state.current, 'clipSfx') || 'auto';
+    if (cutTimestamps.length > 0 || textSfxId !== 'none') {
+      const sfxRowEl = document.createElement('div');
+      sfxRowEl.className = 'layer-track-row';
+      const sfxLbl = document.createElement('div');
+      sfxLbl.className = 'layer-track-label';
+      sfxLbl.textContent = '⚡ SFX';
+      const sfxLane = document.createElement('div');
+      sfxLane.className = 'layer-sfx-lane';
+
+      if (textSfxId !== 'none') {
+        [{ t: hookT.start, lbl: '🔥' }, { t: revT.start, lbl: '💬' }].forEach(mk => {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.className = 'sfx-marker-pill is-text-sfx';
+          pill.style.left = `${clamp((mk.t / totalDur) * 100, 3, 97)}%`;
+          pill.textContent = `${mk.lbl} ${textSfxId}`;
+          pill.title = `SFX de texto (${textSfxId}) en ${mk.t.toFixed(1)}s — Clic para escuchar`;
+          pill.onclick = () => {
+            if (SFX) SFX.preview(textSfxId, value(state.current, 'transition'), Number(value(state.current, 'sfxVolume') ?? 0.75) * 0.85);
+            drawCurrent(clamp(mk.t, 0, totalDur));
+          };
+          sfxLane.append(pill);
+        });
+      }
+
+      cutTimestamps.forEach(cut => {
+        const sfxId = cut.clip.sfx || globalClipSfxId;
+        const txId = cut.clip.transition || value(state.current, 'clipTransition') || 'crossfade';
+        const pill = document.createElement('button');
+        pill.type = 'button';
+        pill.className = 'sfx-marker-pill';
+        pill.style.left = `${clamp((cut.t / totalDur) * 100, 4, 96)}%`;
+        pill.textContent = `⚡${cut.idx} ${sfxId === 'none' ? 'silencio' : sfxId}`;
+        pill.title = `Corte #${cut.idx} (${cut.t.toFixed(1)}s) · ${txId} / ${sfxId} — Clic para editar y probar`;
+        pill.onclick = () => {
+          openCutTxPopover(cut.idx);
+          if (SFX && sfxId !== 'none') SFX.preview(sfxId, txId, Number(value(state.current, 'sfxVolume') ?? 0.75));
+          drawCurrent(clamp(cut.t, 0, totalDur));
+        };
+        sfxLane.append(pill);
+      });
+
+      sfxRowEl.append(sfxLbl, sfxLane);
+      bodyWrap.append(sfxRowEl);
+    }
+
+    // 5. Pista de Música con onda visual
+    if (state.audio) {
+      const audRowEl = document.createElement('div');
+      audRowEl.className = 'layer-track-row';
+      const audLbl = document.createElement('div');
+      audLbl.className = 'layer-track-label';
+      audLbl.textContent = '🎵 Música';
+      const audLane = document.createElement('div');
+      audLane.className = 'layer-track-lane';
+      const audBar = document.createElement('button');
+      audBar.type = 'button';
+      audBar.className = `layer-bar layer-audio${state.selectedTimelineLayer === 'audio' ? ' active' : ''}`;
+      audBar.style.left = '0%';
+      audBar.style.width = '100%';
+      audBar.title = 'Clic para ajustar volumen de música';
+      const audText = document.createElement('span');
+      audText.className = 'layer-bar-text';
+      audText.textContent = state.audio.name || 'Pista de audio';
+      const audVol = document.createElement('span');
+      audVol.className = 'layer-bar-time';
+      audVol.textContent = `Vol ${Math.round(state.audioVolume * 100)}%`;
+      audBar.append(audText, audVol);
+      audBar.onclick = () => {
+        state.selectedTimelineLayer = 'audio';
+        renderLayersTimeline();
+      };
+      audLane.append(audBar);
+      audRowEl.append(audLbl, audLane);
+      bodyWrap.append(audRowEl);
+    }
+
+    // 6. Cabezal (Playhead) unificado sobre todas las pistas
+    const phOverlay = document.createElement('div');
+    phOverlay.className = 'tl-playhead-overlay';
+    const phLine = document.createElement('div');
+    phLine.id = 'tlPlayheadLine';
+    phLine.className = 'tl-playhead-line';
+    const phHead = document.createElement('div');
+    phHead.className = 'tl-playhead-head';
+    phLine.append(phHead);
+    phOverlay.append(phLine);
+    bodyWrap.append(phOverlay);
+
+    container.append(bodyWrap);
+    updateTimelinePlayhead(state.scrubT, totalDur);
     renderLayerInspector();
   }
 
@@ -2489,10 +2861,11 @@
     const clampedT = clamp(t, 0, dur);
     $('scrubber').value = String(clampedT / Math.max(0.1, dur));
     $('timeLabel').textContent = `${clampedT.toFixed(1)}s / ${dur.toFixed(1)}s`;
-    const revealStart = Math.max(0.85, dur * 0.34);
+    const revealStart = state.rows.length ? getLayerTiming(state.current, 'reveal').start : Math.max(0.85, dur * 0.34);
     $('phaseLabel').textContent = !state.rows.length
       ? 'EN VIVO'
       : clampedT < revealStart ? 'GANCHO' : 'REVELACIÓN';
+    updateTimelinePlayhead(clampedT, dur);
   }
 
   function drawCurrent(t = 0, renderOpts = {}) {
@@ -2505,11 +2878,11 @@
     const mediaState = state.rows.length ? buildMediaStateFor(state.current, t, renderOpts) : video;
     const hitBoxes = {};
 
-    // Sonido dinámico al aparecer gancho o revelación/cartel
+    // Sonido dinámico al aparecer gancho o revelación/cartel (respetando tiempos de la línea de tiempo)
     if ((state.playing || renderOpts.exporting) && SFX && o.textSfx && o.textSfx !== 'none' && row) {
-      const dur = Math.max(3, Number(o.duration) || 8);
-      const revealStart = Math.max(0.85, dur * 0.34);
-      const phase = t < 0.04 ? '' : t < revealStart ? 'hook' : 'reveal';
+      const hookStart = getLayerTiming(state.current, 'hook').start;
+      const revealStart = getLayerTiming(state.current, 'reveal').start;
+      const phase = t < Math.max(0.02, hookStart) ? '' : t < revealStart ? 'hook' : 'reveal';
       if (phase && phase !== state.lastTextSfxPhase) {
         state.lastTextSfxPhase = phase;
         const vol = clamp(Number(o.sfxVolume ?? 0.75), 0, 1);
@@ -2548,6 +2921,7 @@
     audio.pause();
     $('play').disabled = false;
     $('play').textContent = '▶ Reproducir';
+    if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '▶';
   }
 
   async function startPreview() {
@@ -2562,6 +2936,7 @@
     syncQuickPreviewControls();
     state.playing = true;
     $('play').textContent = '❚❚ Pausar';
+    if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '❚❚';
     await loadVideo(state.current);
     if (!state.playing) return;
 
@@ -3565,6 +3940,96 @@
         drawCurrent(state.scrubT);
         changed();
         toast('Tiempos automáticos restablecidos');
+      };
+    }
+
+    if ($('tlPlayBtn')) {
+      $('tlPlayBtn').onclick = () => startPreview();
+    }
+    if ($('tlResetTimingsBtn')) {
+      $('tlResetTimingsBtn').onclick = () => {
+        const row = state.rows[state.current];
+        if (!row) return;
+        row.cfg = row.cfg || {};
+        delete row.cfg.hookStart;
+        delete row.cfg.hookDuration;
+        delete row.cfg.revealStart;
+        delete row.cfg.revealDuration;
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+        toast('Tiempos automáticos restablecidos');
+      };
+    }
+    if ($('tlSplitAtPlayheadBtn')) {
+      $('tlSplitAtPlayheadBtn').onclick = () => {
+        const clips = getClipsForRow(state.current);
+        if (!clips.length) {
+          toast('Agrega un clip de video primero para poder dividirlo.');
+          return;
+        }
+        const speed = Number(value(state.current, 'speed')) || 0.75;
+        let acc = 0;
+        let targetIdx = -1;
+        let localOffset = 0;
+        for (let idx = 0; idx < clips.length; idx++) {
+          const eff = clipEffectiveDuration(clips[idx], speed);
+          if (state.scrubT >= acc && state.scrubT <= acc + eff) {
+            targetIdx = idx;
+            localOffset = state.scrubT - acc;
+            break;
+          }
+          acc += eff;
+        }
+        if (targetIdx < 0 || clips[targetIdx]?.type !== 'video') {
+          toast('Sitúa el cabezal sobre un clip de video para dividirlo.');
+          return;
+        }
+        const clip = clips[targetIdx];
+        state.selectedClipIdx = targetIdx;
+        state.trimPlayheadSec = (Number(clip.trimStart) || 0) + localOffset * speed;
+        splitSelectedClip();
+      };
+    }
+    if ($('cutTxClose')) {
+      $('cutTxClose').onclick = () => {
+        if ($('cutTxPopover')) $('cutTxPopover').hidden = true;
+      };
+    }
+    if ($('cutTxSelect')) {
+      $('cutTxSelect').onchange = () => {
+        const row = state.rows[state.current];
+        const idx = state.editingCutIdx;
+        if (!row?.clips?.[idx]) return;
+        if ($('cutTxSelect').value) row.clips[idx].transition = $('cutTxSelect').value;
+        else delete row.clips[idx].transition;
+        renderClipTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('cutSfxSelect')) {
+      $('cutSfxSelect').onchange = () => {
+        const row = state.rows[state.current];
+        const idx = state.editingCutIdx;
+        if (!row?.clips?.[idx]) return;
+        if ($('cutSfxSelect').value) row.clips[idx].sfx = $('cutSfxSelect').value;
+        else delete row.clips[idx].sfx;
+        const sfxId = row.clips[idx].sfx || value(state.current, 'clipSfx') || 'auto';
+        const txId = row.clips[idx].transition || value(state.current, 'clipTransition') || 'crossfade';
+        if (SFX && sfxId !== 'none') SFX.preview(sfxId, txId, Number(value(state.current, 'sfxVolume') ?? 0.75));
+        renderClipTimeline();
+        changed();
+      };
+    }
+    if ($('cutSfxTestBtn')) {
+      $('cutSfxTestBtn').onclick = () => {
+        const row = state.rows[state.current];
+        const idx = state.editingCutIdx;
+        const clip = row?.clips?.[idx];
+        const sfxId = clip?.sfx || value(state.current, 'clipSfx') || 'auto';
+        const txId = clip?.transition || value(state.current, 'clipTransition') || 'crossfade';
+        if (SFX && sfxId !== 'none') SFX.preview(sfxId, txId, Number(value(state.current, 'sfxVolume') ?? 0.75));
       };
     }
   }

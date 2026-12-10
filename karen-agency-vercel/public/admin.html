@@ -358,7 +358,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <a href="/agency" class="brand" aria-label="Karen Studio">
-        <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" />
+        <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
       </a>
       <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
         <select id="quickClientSelect" aria-label="Vista o Cliente" style="width:auto; min-width:195px; padding:6px 10px; font-size:12px;"></select>
@@ -367,7 +367,7 @@
         <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm desktop-only">⚙️ Configuración</button>
         <a href="/soporte?tab=admin" id="adminSupportTopBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;" title="Centro de Soporte y Reclamos">🛟 Soporte <span id="adminSupportBadge" class="badge badge-danger hidden" style="margin-left:4px; padding:1px 6px; font-size:10px;">0</span></a>
         <button type="button" id="notifsBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;">🔔 <span id="unreadBadge">0</span></button>
-        <a href="/client" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
+        <a href="/client?admin=1" id="adminClientPortalLink" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
         <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm desktop-only">Salir</button>
         <button type="button" id="adminDrawerOpenBtn" class="btn btn-outline btn-sm mobile-only-flex" aria-label="Abrir menú admin" aria-expanded="false" aria-controls="adminMobileDrawer" style="flex-shrink:0;">☰</button>
       </div>
@@ -380,7 +380,7 @@
       <nav class="ks-drawer-sheet">
         <div class="ks-drawer-head">
           <div style="display:flex; align-items:center; gap:10px;">
-            <img src="/agency-assets/karen-ks-logo.png" alt="KS" style="height:32px; width:auto;" />
+            <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:32px; width:auto;" />
             <div>
               <strong style="font-size:14px; display:block;">Centro de Mando</strong>
               <span style="font-size:10.5px; color:var(--gold-light);">Karen Studio Admin</span>
@@ -412,7 +412,7 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
 
         <span class="ks-drawer-group-label">Portales</span>
-        <a href="/client" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
+        <a href="/client?admin=1" id="adminClientPortalLinkMobile" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
         <a href="/agency" class="ks-drawer-link" data-drawer-close><span>🌐 Ir al Portal Público</span><span>↗</span></a>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:#fda4af; border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
       </nav>
@@ -495,6 +495,22 @@
         <span>🧾 Tenés <strong id="ovPendingPayAlertCount">0</strong> comprobante(s) pendiente(s) de autorización.</span>
         <button type="button" class="btn btn-gold btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="switchAdminSalesTab('pending'); document.getElementById('walletSalesDialog')?.showModal();">Revisar ahora →</button>
       </div>
+
+      <!-- BANDEJA "HOY": lo que hay que hacer, por cliente, y los interesados para contactar -->
+      <section id="todayInboxCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(245,185,66,.30);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <strong class="font-serif" style="font-size:1.05rem;">📥 Hoy</strong>
+          <div style="display:flex; gap:6px; align-items:center;">
+            <span id="todayInboxSummary" style="font-size:11.5px; color:var(--text-muted);">Cargando…</span>
+            <button type="button" id="todayInboxRefreshBtn" class="btn btn-outline btn-sm" style="padding:3px 9px;">🔄</button>
+          </div>
+        </div>
+        <div id="todayInboxList" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(260px, 1fr)); gap:8px; margin-top:10px;"></div>
+        <details id="todayLeadsBox" style="margin-top:10px;" class="hidden">
+          <summary style="cursor:pointer; font-size:12.5px; font-weight:700; color:var(--gold-light);">💬 Interesados para contactar (<span id="todayLeadsCount">0</span>)</summary>
+          <div id="todayLeadsList" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;"></div>
+        </details>
+      </section>
 
       <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
       <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
@@ -584,7 +600,7 @@
         <button type="button" onclick="document.getElementById('receiptLightboxDialog').close()" class="btn btn-outline btn-sm">✕</button>
       </div>
       <div style="display:grid; place-items:center; background:#040712; border-radius:12px; overflow:hidden; max-height:75dvh;">
-        <img id="receiptLightboxImg" src="" alt="Comprobante de pago" style="max-width:100%; max-height:72dvh; object-fit:contain;" />
+        <img loading="lazy" decoding="async" id="receiptLightboxImg" src="" alt="Comprobante de pago" style="max-width:100%; max-height:72dvh; object-fit:contain;" />
       </div>
     </dialog>
 
@@ -790,7 +806,7 @@
               </div>
               <div class="ig-profile-row">
                 <div class="ig-story-ring">
-                  <img id="adminMockAvatar" src="/agency-assets/karen-ks-logo.png" alt="Avatar" style="padding:8px; object-fit:contain;" />
+                  <img loading="lazy" decoding="async" id="adminMockAvatar" src="/agency-assets/karen-ks-logo.webp" alt="Avatar" style="padding:8px; object-fit:contain;" />
                 </div>
                 <div class="ig-counters">
                   <div><b id="adminMockPostsCount">0</b>Posts</div>
@@ -956,6 +972,22 @@
         <div id="admStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
       </article>
 
+      <!-- 5A-bis. HISTORIAL DE ACTIVIDAD DE BOTS (puente local) -->
+      <article id="adminBotActivitySection" class="glass-card" data-admin-sec="stats" style="padding:18px 20px; border-color:rgba(99,102,241,.32);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#a5b4fc; font-weight:700;">Qué hicieron los bots · últimos 7 días</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🧾 Actividad de Bots</h2>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" id="adminMonthlyReportBtn" class="btn btn-primary btn-sm" title="Resumen del mes para compartir con el cliente">📄 Reporte del mes</button>
+            <button type="button" id="adminBotActivityRefreshBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
+          </div>
+        </div>
+        <div id="adminBotActivitySummary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:10px;"></div>
+        <div id="adminBotActivityList" class="scroll-box" style="max-height:240px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
+      </article>
+
       <!-- 5B. RECOMENDACIONES & ALERTAS POR FALLAS PARA EL CLIENTE -->
       <article id="adminClientRecommendationsSection" class="glass-card" data-admin-sec="recommendations" style="padding:18px 20px; border-color:rgba(245,185,66,.32);">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
@@ -1107,7 +1139,7 @@
   <section id="fabricaReelsView" class="fabrica-reels-workspace hidden" aria-label="Fábrica de Reels">
     <div class="fabrica-reels-frame-wrap">
       <div id="fabricaReelsLoader" class="fabrica-reels-loader" role="status" aria-live="polite">
-        <img src="/agency-assets/karen-ks-logo.png" alt="Karen Studio" class="fabrica-loader-logo" />
+        <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" alt="Karen Studio" class="fabrica-loader-logo" />
         <div id="fabricaReelsLoaderText" class="fabrica-loader-text">Cargando Fábrica de Reels…</div>
       </div>
       <iframe id="fabricaReelsFrame" src="about:blank" title="Fábrica de Reels" allow="autoplay; clipboard-write"></iframe>
@@ -1118,7 +1150,7 @@
     <div class="container">
       <div class="footer-grid">
         <div>
-          <img src="/agency-assets/karen-ks-logo.png" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
+          <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" style="margin-bottom:10px;" />
           <p style="color:var(--text-soft); font-size:13px; max-width:36ch; margin:0 0 8px;">
             Centro de Mando Karen Studio. Gestión integral de cuentas, IA creativa y automatización segura.
           </p>
@@ -1288,7 +1320,7 @@
             </div>
             <div style="display:flex; align-items:center; justify-content:space-between; padding:6px 12px; border-bottom:1px solid #1e1e1e; font-size:12px;">
               <div style="display:flex; align-items:center; gap:7px; min-width:0;">
-                <img id="composerMockAvatar" src="/agency-assets/karen-ks-logo.png" alt="Avatar" style="width:24px; height:24px; border-radius:50%; object-fit:cover; border:1px solid #ec4899;" />
+                <img loading="lazy" decoding="async" id="composerMockAvatar" src="/agency-assets/karen-ks-logo.webp" alt="Avatar" style="width:24px; height:24px; border-radius:50%; object-fit:cover; border:1px solid #ec4899;" />
                 <strong id="composerMockHandle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@marca</strong>
               </div>
               <span id="composerMockTypeBadge" style="font-size:10px; color:#f9a8d4; font-weight:700;">⊞ FEED</span>
@@ -1325,6 +1357,14 @@
         <span>✨ Auto-agregar saludo, pregunta al público y música en Historias (si se dejan vacíos)</span>
       </label>
       <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
+    </form>
+    <form id="clientPasswordForm" style="display:flex; flex-direction:column; gap:8px; margin-top:14px; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
+      <strong style="font-size:12.5px; color:var(--gold-light);">🔐 Acceso del cliente</strong>
+      <span style="font-size:11.5px; color:var(--text-muted);">Las contraseñas nunca se muestran. Podés establecer una nueva para cuentas que no usan Google.</span>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input id="clientNewPassword" type="password" minlength="12" placeholder="Nueva contraseña (mín. 12 caracteres)" autocomplete="new-password" style="flex:1; min-width:230px;" />
+        <button type="submit" class="btn btn-outline btn-sm">Cambiar contraseña</button>
+      </div>
     </form>
     <hr style="border:0; border-top:1px solid var(--border-subtle); margin:12px 0;" />
     <form id="browserProfileForm" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;">
@@ -1480,7 +1520,7 @@
           </div>
           <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px; border-bottom:1px solid rgba(255,255,255,.08);">
             <div style="display:flex; align-items:center; gap:8px;">
-              <img id="prevAvatarImg" src="/agency-assets/karen-ks-logo.png" alt="" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1.5px solid #ec4899;" />
+              <img loading="lazy" decoding="async" id="prevAvatarImg" src="/agency-assets/karen-ks-logo.webp" alt="" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1.5px solid #ec4899;" />
               <div style="line-height:1.1;">
                 <strong id="prevIgHandle" style="font-size:11.5px; display:block;">@cuenta</strong>
                 <span id="prevFormatBadge" style="font-size:9.5px; color:#94a3b8;">FEED</span>
@@ -1489,7 +1529,7 @@
             <span style="font-size:14px; color:#cbd5e1;">•••</span>
           </div>
           <div style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
-            <img id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
+            <img loading="lazy" decoding="async" id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
             <button type="button" id="prevSlidePrevBtn" class="hidden" style="position:absolute; left:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">‹</button>
             <button type="button" id="prevSlideNextBtn" class="hidden" style="position:absolute; right:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">›</button>
             <span id="prevSlideCounter" class="hidden" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,.68); padding:2px 7px; border-radius:999px; font-size:10px;">1/1</span>
@@ -1591,7 +1631,7 @@
         <h3 class="font-serif" style="margin:0 0 4px; color:var(--gold-light);">🖼️ Landing, textos y servicios</h3>
         <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 10px;">Editá la imagen principal, los textos estratégicos y los valores que aparecen en la landing. Los cambios se guardan en el servidor y se reflejan para todos.</p>
         <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.55fr); gap:8px; align-items:end;">
-          <label style="font-size:11.5px; color:var(--text-muted);">URL de la foto principal<input id="landingHeroImageUrl" type="url" placeholder="https://... o /agency-assets/karen-portrait.jpg" style="width:100%; margin-top:4px;" /></label>
+          <label style="font-size:11.5px; color:var(--text-muted);">URL de la foto principal<input id="landingHeroImageUrl" type="url" placeholder="https://... o /agency-assets/karen-portrait.webp" style="width:100%; margin-top:4px;" /></label>
           <label class="btn btn-outline btn-sm" style="cursor:pointer; text-align:center;">📤 Subir nueva foto<input id="landingHeroImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden /></label>
         </div>
         <div id="landingHeroImageStatus" style="font-size:11px; color:var(--text-muted); min-height:18px; margin-top:5px;"></div>
@@ -1823,6 +1863,7 @@
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/agency-assets/portal-shared.js"></script>
+  <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
     const defaultBridge = location.hostname === 'localhost' || location.hostname === '127.0.0.1' ? location.origin : 'http://localhost:5680';
@@ -1971,7 +2012,12 @@
       }
     });
 
-    function getAdminToken() { return localStorage.getItem('karen_admin_token') || ''; }
+    function getAdminToken(forBridge = false) {
+      if (forBridge && location.origin !== bridge()) {
+        return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || '';
+      }
+      return localStorage.getItem('karen_admin_token') || '';
+    }
 
     function showToast(msg) {
       const t = $('toast');
@@ -2083,18 +2129,18 @@
       if (syncInFlight) return syncInFlight;
       syncInFlight = (async () => {
         try {
-          const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
+          const cloudAuthHeader = { Authorization: `Bearer ${getAdminToken(false)}` };
+          const bridgeAuthHeader = { Authorization: `Bearer ${getAdminToken(true)}` };
           const [cloudRes, localRes] = await Promise.all([
-            fetch('/api/agency/sync/export', { headers: authHeader }).then(r => r.json()).catch(() => null),
-            fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null)
+            fetch('/api/agency/sync/export', { headers: cloudAuthHeader }).then(r => r.json()).catch(() => null),
+            fetch(`${bridge()}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null)
           ]);
           if (!cloudRes?.success || !localRes?.success) return false;
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
           const payload = JSON.stringify({ db: merged });
-          const headers = { 'Content-Type': 'application/json', ...authHeader };
           await Promise.all([
-            fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers, body: payload }).catch(() => null),
-            fetch('/api/agency/sync/import', { method: 'POST', headers, body: payload }).catch(() => null)
+            fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bridgeAuthHeader }, body: payload }).catch(() => null),
+            fetch('/api/agency/sync/import', { method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuthHeader }, body: payload }).catch(() => null)
           ]);
           return true;
         } catch {
@@ -2109,12 +2155,13 @@
     async function pushBridgeToCloud() {
       if (!bridgeOnline || location.origin === bridge()) return;
       try {
-        const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
-        const localRes = await fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null);
+        const cloudAuthHeader = { Authorization: `Bearer ${getAdminToken(false)}` };
+        const bridgeAuthHeader = { Authorization: `Bearer ${getAdminToken(true)}` };
+        const localRes = await fetch(`${bridge()}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null);
         if (localRes?.success && localRes.db) {
           await fetch('/api/agency/sync/import', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...authHeader },
+            headers: { 'Content-Type': 'application/json', ...cloudAuthHeader },
             body: JSON.stringify({ db: localRes.db })
           }).catch(() => null);
         }
@@ -2122,13 +2169,14 @@
     }
 
     async function apiAdmin(path, opts = {}, forceBridge = false) {
-      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken()}` };
-      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
       if (forceBridge) {
         if (!bridgeOnline) await checkBridge();
         if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
       }
-      const base = forceBridge ? bridge() : (bridgeOnline ? bridge() : '');
+      const useBridge = Boolean(forceBridge || bridgeOnline);
+      const base = useBridge ? bridge() : '';
+      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken(useBridge)}` };
+      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
       const resp = await fetch(`${base}${path}`, { ...opts, headers });
       const rawText = await resp.text();
       let data = null;
@@ -2142,6 +2190,7 @@
       }
       if (resp.status === 401) {
         localStorage.removeItem('karen_admin_token');
+        localStorage.removeItem('karen_admin_bridge_token');
         showAuthGate();
         throw new Error('Sesión expirada');
       }
@@ -2152,7 +2201,23 @@
       if (window.KarenAuth && $('adminGoogleAuthHost')) {
         window.KarenAuth.mountGoogleButton('adminGoogleAuthHost', {
           mode: 'admin',
-          onSuccess: () => {
+          onSuccess: async (res, credential) => {
+            if (location.origin === bridge() && res?.token) {
+              localStorage.setItem('karen_admin_bridge_token', res.token);
+            } else if (credential && location.origin !== bridge() && (bridgeOnline || await checkBridge())) {
+              try {
+                const brRes = await fetch(`${bridge()}/api/agency/auth/google`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ credential, mode: 'admin' })
+                }).then(r => r.json());
+                if (brRes?.success && brRes.token) {
+                  localStorage.setItem('karen_admin_bridge_token', brRes.token);
+                } else if (brRes?.error) {
+                  showToast(`⚠️ Puente local: ${brRes.error}`);
+                }
+              } catch {}
+            }
             $('adminAuthErr')?.classList.add('hidden');
             $('adminAuthSection').classList.add('hidden');
             $('adminMainShell').classList.remove('hidden');
@@ -2185,9 +2250,30 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ password })
         }).then(r => r.json());
-        if (!res.success) throw new Error(res.error || 'Clave incorrecta');
+        if (!res.success) {
+          if (location.origin !== bridge() && (bridgeOnline || await checkBridge())) {
+            throw new Error(`${res.error || 'Clave incorrecta'} (en la nube). Si querés entrar solo al servidor local, abrí ${bridge()}/admin`);
+          }
+          throw new Error(res.error || 'Clave incorrecta');
+        }
         if (window.KarenAuth) window.KarenAuth.saveSession('admin', res.token, { role: 'admin' });
         else localStorage.setItem('karen_admin_token', res.token);
+        if (location.origin === bridge()) {
+          localStorage.setItem('karen_admin_bridge_token', res.token);
+        } else if (bridgeOnline || await checkBridge()) {
+          try {
+            const brRes = await fetch(`${bridge()}/api/agency/admin/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ password })
+            }).then(r => r.json());
+            if (brRes?.success && brRes.token) {
+              localStorage.setItem('karen_admin_bridge_token', brRes.token);
+            } else if (brRes?.error) {
+              showToast(`⚠️ Puente local: ${brRes.error}`);
+            }
+          } catch {}
+        }
         $('adminAuthSection').classList.add('hidden');
         $('adminMainShell').classList.remove('hidden');
         $('adminTopControls').classList.remove('hidden');
@@ -2203,6 +2289,7 @@
     $('adminLogoutBtn').onclick = () => {
       if (window.KarenAuth) window.KarenAuth.clearSession('admin');
       else localStorage.removeItem('karen_admin_token');
+      localStorage.removeItem('karen_admin_bridge_token');
       location.reload();
     };
     window.addEventListener('karen:session-sync', (ev) => {
@@ -2271,7 +2358,7 @@
 
     function populateLandingEditor(settings = overviewData.settings || {}) {
       const content = settings.landingContent || {};
-      if ($('landingHeroImageUrl')) $('landingHeroImageUrl').value = content.heroPortraitUrl || '/agency-assets/karen-portrait.jpg';
+      if ($('landingHeroImageUrl')) $('landingHeroImageUrl').value = content.heroPortraitUrl || '/agency-assets/karen-portrait.webp';
       const copyBox = $('landingCopyFields');
       if (copyBox) {
         copyBox.innerHTML = LANDING_COPY_FIELDS.map(([key, label]) => {
@@ -2299,7 +2386,7 @@
     function collectLandingEditorPayload() {
       const landingContent = {};
       document.querySelectorAll('[data-landing-copy]').forEach(el => { landingContent[el.dataset.landingCopy] = el.value; });
-      landingContent.heroPortraitUrl = $('landingHeroImageUrl')?.value.trim() || '/agency-assets/karen-portrait.jpg';
+      landingContent.heroPortraitUrl = $('landingHeroImageUrl')?.value.trim() || '/agency-assets/karen-portrait.webp';
       const serviceOverrides = {};
       document.querySelectorAll('[data-landing-service]').forEach(row => {
         const item = {};
@@ -2713,11 +2800,19 @@
       }
       window.scrollTo({ top: 0 });
       maybeAutoConnectClientIg(id);
+      loadClientBotActivity(id);
+      const portalUrl = `/client?admin=1&client=${encodeURIComponent(id)}`;
+      $('adminClientPortalLink')?.setAttribute('href', portalUrl);
+      $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
     };
 
     function showOverviewView(opts = {}) {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
       activeClientId = '';
+      const fallbackClientId = overviewData.clients?.[0]?.id || '';
+      const portalUrl = fallbackClientId ? `/client?admin=1&client=${encodeURIComponent(fallbackClientId)}` : '/client?admin=1';
+      $('adminClientPortalLink')?.setAttribute('href', portalUrl);
+      $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
       $('workspaceView').classList.add('hidden');
       $('overviewView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.add('hidden');
@@ -2768,7 +2863,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 14px; border-radius:14px; background:rgba(245,185,66,.07); border:1px solid rgba(245,185,66,.28);">
               <div style="display:flex; align-items:center; gap:12px; min-width:220px; flex:1;">
                 ${p.receiptImage
-                  ? `<img src="${p.receiptImage}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(255,255,255,.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
+                  ? `<img loading="lazy" decoding="async" src="${p.receiptImage}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(255,255,255,.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
                   : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
@@ -2922,7 +3017,7 @@
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
         const thumbHtml = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;' })
-          : `<img src="${p.mediaUrl || ''}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
+          : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
         return `
         <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.rescheduledByClient ? 'rgba(251,146,60,.65)' : p.isUrgent ? 'rgba(248,113,113,.55)' : isApproval ? 'rgba(236,72,153,.45)' : 'var(--border-subtle)'};">
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
@@ -2950,7 +3045,7 @@
         $('publishedPostsBox').innerHTML = published.length ? published.map(p => {
           const pubThumb = window.karenPostMediaHtml
             ? window.karenPostMediaHtml(p, { style: 'width:38px; height:38px; border-radius:8px; object-fit:cover; flex-shrink:0;' })
-            : `<img src="${p.mediaUrl || ''}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
+            : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
           return `
           <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
             ${pubThumb}
@@ -3081,7 +3176,7 @@
       if ($('adminLightboxMedia')) {
         $('adminLightboxMedia').innerHTML = type === 'video'
           ? `<video src="${url}" controls autoplay style="max-width:100%; max-height:72dvh; display:block;"></video>`
-          : `<img src="${url}" alt="${title || 'Material'}" style="max-width:100%; max-height:72dvh; object-fit:contain; display:block;" />`;
+          : `<img loading="lazy" decoding="async" src="${url}" alt="${title || 'Material'}" style="max-width:100%; max-height:72dvh; object-fit:contain; display:block;" />`;
       }
       $('adminLightboxDialog')?.showModal();
     };
@@ -4025,6 +4120,61 @@
       throw new Error('El editor de Fábrica de Reels tardó demasiado en cargar. Probá recargar.');
     }
 
+    let adminDriveToken = '';
+    let adminDriveTokenClient = null;
+    const ADMIN_DRIVE_CONNECTION_MARKER = 'reels-factory-admin-drive-connected-v1';
+    function requestAdminDriveToken() {
+      return new Promise((resolve, reject) => {
+        if (!window.google?.accounts?.oauth2) return reject(new Error('Google Drive todavía no terminó de cargar.'));
+        adminDriveTokenClient ??= google.accounts.oauth2.initTokenClient({
+          client_id: '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com',
+          scope: 'https://www.googleapis.com/auth/drive.file',
+          callback: response => {
+            if (response?.error) return reject(new Error(response.error_description || 'No se autorizó el acceso de la agencia a Drive.'));
+            adminDriveToken = response.access_token;
+            try { localStorage.setItem(ADMIN_DRIVE_CONNECTION_MARKER, '1'); } catch (_) {}
+            resolve(adminDriveToken);
+          }
+        });
+        const alreadyConnected = adminDriveToken || localStorage.getItem(ADMIN_DRIVE_CONNECTION_MARKER);
+        adminDriveTokenClient.requestAccessToken({ prompt: alreadyConnected ? '' : 'consent' });
+      });
+    }
+
+    async function uploadAdminVideoToDrive(file, client, onProgress = null) {
+      if (!client?.driveFolderId) throw new Error('Este cliente todavía no conectó Google Drive desde su panel.');
+      if (file.size > 500 * 1024 * 1024) throw new Error(`${file.name} supera el límite de 500 MB.`);
+      const token = await requestAdminDriveToken();
+      const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,name,mimeType,size,webViewLink', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json; charset=UTF-8',
+          'X-Upload-Content-Type': file.type || 'video/mp4',
+          'X-Upload-Content-Length': String(file.size)
+        },
+        body: JSON.stringify({ name: file.name, parents: [client.driveFolderId] })
+      });
+      if (!init.ok) throw new Error(`Drive no pudo iniciar la copia de ${file.name}.`);
+      const sessionUrl = init.headers.get('Location');
+      if (!sessionUrl) throw new Error('Drive no devolvió una sesión de subida.');
+      return await new Promise((resolve, reject) => {
+        const xhr = new XMLHttpRequest();
+        xhr.open('PUT', sessionUrl);
+        xhr.setRequestHeader('Content-Type', file.type || 'video/mp4');
+        xhr.upload.onprogress = event => {
+          if (event.lengthComputable && onProgress) onProgress(Math.round((event.loaded / event.total) * 100));
+        };
+        xhr.onload = () => {
+          if (xhr.status >= 200 && xhr.status < 300) {
+            try { resolve(JSON.parse(xhr.responseText)); } catch { resolve({ name: file.name }); }
+          } else reject(new Error(`Drive rechazó ${file.name} (${xhr.status}).`));
+        };
+        xhr.onerror = () => reject(new Error(`Se interrumpió la copia de ${file.name} a Drive.`));
+        xhr.send(file);
+      });
+    }
+
     async function uploadVideosForReelsClient(files) {
       const c = currentClient();
       if (!c) return showToast('Seleccioná primero un cliente.');
@@ -4047,6 +4197,7 @@
               $('reelsFactoryStatus').textContent = `📤 Subiendo ${idx + 1}/${videoFiles.length}: ${file.name} (${sizeMb} MB) · ${pct}%`;
             }
           };
+          await uploadAdminVideoToDrive(file, c, pct => updateProgress(pct));
           if (!bridgeOnline) {
             const url = await uploadVideoDirectToCloudinary(file, file.name, updateProgress);
             const resp = await apiAdmin(`/api/agency/admin/clients/${c.id}/upload`, {
@@ -4382,7 +4533,7 @@
       $('prevFormatBadge').textContent = (post.type || 'feed').toUpperCase();
       $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
-      $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.png';
+      $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
       prevSlides = rawSlides.map(u => {
         const isVid = post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u);
@@ -4596,7 +4747,7 @@
           $('adminMockAvatar').style.padding = '0';
           $('adminMockAvatar').style.objectFit = 'cover';
         } else {
-          $('adminMockAvatar').src = '/agency-assets/karen-ks-logo.png';
+          $('adminMockAvatar').src = '/agency-assets/karen-ks-logo.webp';
           $('adminMockAvatar').style.padding = '8px';
           $('adminMockAvatar').style.objectFit = 'contain';
         }
@@ -4614,7 +4765,7 @@
         const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
-          : `<img src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
+          : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
         if (href) {
           return `<a href="${href}" target="_blank" rel="noopener noreferrer" class="ig-cell" style="display:block;" title="${title}">${adBadge}${delBtn}${cellMedia}</a>`;
         }
@@ -4727,7 +4878,7 @@
       box.classList.toggle('hidden', composerMediaUrls.length === 0);
       box.innerHTML = composerMediaUrls.map((u, idx) => `
         <div style="position:relative; width:54px; height:54px; border-radius:8px; overflow:hidden; border:1px solid rgba(255,255,255,.2);">
-          <img src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;" />
+          <img loading="lazy" decoding="async" src="${u}" alt="" style="width:100%; height:100%; object-fit:cover;" />
           <button type="button" onclick="removeComposerMedia(${idx})" style="position:absolute; top:1px; right:1px; width:16px; height:16px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:#fda4af; font-size:10px; cursor:pointer; line-height:1;">×</button>
         </div>
       `).join('');
@@ -4796,7 +4947,7 @@
             const active = composerMediaUrls.includes(u.url);
             const media = u.type === 'video'
               ? `<video src="${u.url}" preload="metadata" style="width:100%; height:62px; object-fit:cover;"></video>`
-              : `<img src="${u.url}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
+              : `<img loading="lazy" decoding="async" src="${u.url}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
             return `<div onclick="togglePickerMediaUrl('${u.url}')" style="cursor:pointer; border-radius:8px; overflow:hidden; border:2px solid ${active ? '#ec4899' : 'transparent'};">${media}</div>`;
           }).join('') : '<div style="grid-column:1/-1; font-size:11.5px; color:var(--text-muted);">Sin material subido todavía.</div>';
         }
@@ -4905,7 +5056,7 @@
         const objUrl = URL.createObjectURL(file);
         tile.innerHTML = (isVideo
           ? `<video src="${objUrl}" muted playsinline></video>`
-          : `<img src="${objUrl}" alt="${escapeHtml(file.name)}" />`) +
+          : `<img loading="lazy" decoding="async" src="${objUrl}" alt="${escapeHtml(file.name)}" />`) +
           `<div class="up-preview-status">Subiendo...</div>`;
         grid?.appendChild(tile);
 
@@ -5373,6 +5524,131 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
+    // ── Bandeja "Hoy" ──
+    const TODAY_ICONS = { cambios: '✏️', errores: '⚠️', bots: '🤖', material: '📦', aprobar: '✅', huecos: '🗓️', pedidos: '📝', desconectados: '🔌', hoy: '🚀' };
+    async function loadTodayInbox() {
+      const list = $('todayInboxList');
+      if (!list) return;
+      let data = null;
+      try { data = await apiAdmin('/api/agency/admin/today'); } catch { data = null; }
+      if (!data || !data.success) {
+        $('todayInboxSummary').textContent = 'No disponible por ahora';
+        list.innerHTML = '';
+        return;
+      }
+      const clients = Array.isArray(data.clients) ? data.clients : [];
+      const t = data.totals || {};
+      const urgent = (t.cambios || 0) + (t.errores || 0) + (t.bots || 0);
+      $('todayInboxSummary').textContent = clients.length
+        ? `${clients.length} cuenta(s) con pendientes${urgent ? ` · ${urgent} urgente(s)` : ''}`
+        : 'Todo al día ✨';
+      list.innerHTML = clients.slice(0, 24).map(c => `
+        <div style="padding:9px 10px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.025);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
+            <strong style="font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.name)}</strong>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="enterClientSpace('${escapeHtml(c.clientId)}')">Abrir →</button>
+          </div>
+          ${c.items.slice(0, 4).map(it => `<div style="font-size:11.5px; color:${it.priority === 1 ? '#fca5a5' : 'var(--text-soft)'}; line-height:1.35; margin-top:2px;">${TODAY_ICONS[it.kind] || '•'} ${escapeHtml(it.label)}</div>`).join('')}
+          ${c.items.length > 4 ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">y ${c.items.length - 4} más…</div>` : ''}
+        </div>`).join('');
+      const leads = Array.isArray(data.leads) ? data.leads : [];
+      $('todayLeadsBox')?.classList.toggle('hidden', !leads.length);
+      if ($('todayLeadsCount')) $('todayLeadsCount').textContent = String(leads.length);
+      if ($('todayLeadsList')) $('todayLeadsList').innerHTML = leads.map(l => `
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:7px 9px; border-radius:9px; background:rgba(255,255,255,.03); font-size:12px;">
+          <div style="flex:1; min-width:180px;"><strong>${escapeHtml(l.name || l.email || l.whatsapp)}</strong> <span style="color:var(--text-muted);">· ${escapeHtml(l.stepLabel)} · hace ${l.ageDays} día(s)</span></div>
+          ${l.whatsappUrl ? `<a class="btn btn-primary btn-sm" style="padding:3px 9px;" href="${escapeHtml(l.whatsappUrl)}" target="_blank" rel="noopener" onclick="markLeadContacted('${escapeHtml(l.leadId)}', false)">WhatsApp</a>` : ''}
+          ${l.mailtoUrl ? `<a class="btn btn-outline btn-sm" style="padding:3px 9px;" href="${escapeHtml(l.mailtoUrl)}" onclick="markLeadContacted('${escapeHtml(l.leadId)}', false)">Email</a>` : ''}
+          <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px;" onclick="markLeadContacted('${escapeHtml(l.leadId)}', true)">Cerrar</button>
+        </div>`).join('');
+    }
+    window.markLeadContacted = async (leadId, close) => {
+      try {
+        await apiAdmin(`/api/agency/admin/leads/${encodeURIComponent(leadId)}/contacted`, { method: 'POST', body: JSON.stringify({ close: Boolean(close) }) });
+      } catch {}
+      setTimeout(loadTodayInbox, 600);
+    };
+    if ($('todayInboxRefreshBtn')) $('todayInboxRefreshBtn').onclick = () => loadTodayInbox();
+    setTimeout(loadTodayInbox, 1500);
+    setInterval(() => { if (!document.hidden && !activeClientId) loadTodayInbox(); }, 120_000);
+
+    // ── Reporte mensual (listo para imprimir o guardar como PDF) ──
+    window.openMonthlyReport = (report) => {
+      if (!report) return;
+      const typeLabel = { reel: 'Reels', feed: 'Publicaciones', story: 'Historias' };
+      const types = Object.entries(report.published?.byType || {}).map(([k, v]) => `<li>${typeLabel[k] || k}: <strong>${v}</strong></li>`).join('') || '<li>Sin publicaciones registradas este mes.</li>';
+      const rows = (report.published?.items || []).map(p => `<tr><td>${new Date(p.date).toLocaleDateString('es-AR')}</td><td>${escapeHtml(typeLabel[p.type] || p.type)}</td><td>${escapeHtml(p.title || '')}</td><td>${p.url ? `<a href="${escapeHtml(p.url)}">ver</a>` : ''}</td></tr>`).join('');
+      const f = report.followers;
+      const [y, m] = String(report.month).split('-');
+      const monthName = new Date(Number(y), Number(m) - 1, 1).toLocaleDateString('es-AR', { month: 'long', year: 'numeric' });
+      const html = `<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Reporte ${escapeHtml(report.client?.name || '')} · ${monthName}</title>
+        <style>body{font-family:Georgia,serif;color:#1f1a17;max-width:760px;margin:40px auto;padding:0 24px;line-height:1.5}h1{font-size:28px;margin:0}h2{font-size:17px;margin:26px 0 8px;border-bottom:1px solid #e5dccb;padding-bottom:4px}.muted{color:#7a6e62;font-size:13px}.kpis{display:flex;gap:12px;flex-wrap:wrap}.kpi{flex:1;min-width:140px;border:1px solid #e5dccb;border-radius:10px;padding:10px 12px}.kpi b{font-size:24px;display:block}table{width:100%;border-collapse:collapse;font-size:13px}td,th{border-bottom:1px solid #eee;padding:6px 4px;text-align:left}@media print{button{display:none}}</style></head><body>
+        <p class="muted">Karen Studio · Reporte mensual</p><h1>${escapeHtml(report.client?.name || '')}</h1><p class="muted">${monthName}${report.client?.handle ? ` · @${escapeHtml(report.client.handle)}` : ''}</p>
+        <div class="kpis"><div class="kpi"><b>${report.published?.total || 0}</b>publicaciones</div><div class="kpi"><b>${report.materialReceived || 0}</b>archivos recibidos</div><div class="kpi"><b>${report.scheduledAhead || 0}</b>programadas a futuro</div>${f ? `<div class="kpi"><b>${f.change >= 0 ? '+' : ''}${f.change}</b>seguidores (${f.start} → ${f.end})</div>` : ''}</div>
+        <h2>Lo que publicamos</h2><ul>${types}</ul>${rows ? `<table><tr><th>Fecha</th><th>Tipo</th><th>Título</th><th></th></tr>${rows}</table>` : ''}
+        <h2>Aprobaciones</h2><p>Aprobadas por vos: <strong>${report.approvals?.approved || 0}</strong> · Con pedido de cambios: <strong>${report.approvals?.changes || 0}</strong></p>
+        <p class="muted" style="margin-top:30px;">${escapeHtml(report.note || '')}${f ? ` Seguidores: ${escapeHtml(f.source)} del ${escapeHtml(f.from)} al ${escapeHtml(f.to)}.` : ''}</p>
+        <button onclick="window.print()" style="margin-top:16px;padding:8px 14px;">Imprimir o guardar como PDF</button></body></html>`;
+      const w = window.open('', '_blank');
+      if (!w) { alert('Permití las ventanas emergentes para ver el reporte.'); return; }
+      w.document.open(); w.document.write(html); w.document.close();
+    };
+    if ($('adminMonthlyReportBtn')) $('adminMonthlyReportBtn').onclick = async () => {
+      if (!activeClientId) return;
+      try {
+        const data = await apiAdmin(`/api/agency/admin/clients/${encodeURIComponent(activeClientId)}/report`);
+        if (data?.success) window.openMonthlyReport(data.report);
+        else alert(data?.error || 'No se pudo generar el reporte.');
+      } catch (err) { alert(err.message || 'No se pudo generar el reporte.'); }
+    };
+
+    // ── Historial de actividad de bots por cliente (lo registra el puente local) ──
+    async function loadClientBotActivity(clientId = activeClientId) {
+      const list = $('adminBotActivityList');
+      const sum = $('adminBotActivitySummary');
+      if (!list || !sum || !clientId) return;
+      let data = null;
+      try {
+        data = await apiAdmin(`/api/agency/admin/bot-activity?clientId=${encodeURIComponent(clientId)}&days=7&limit=60`);
+      } catch (err) {
+        data = null;
+      }
+      if (clientId !== activeClientId) return;
+      if (!data || !data.success) {
+        sum.innerHTML = '';
+        list.innerHTML = '<div style="color:var(--text-muted);">El historial se registra en el puente local. Encendé “Karen Studio — Puente Local &amp; Bots” para verlo.</div>';
+        return;
+      }
+      const runs = Array.isArray(data.runs) ? data.runs : [];
+      const ok = runs.filter(r => r.result === 'ok').length;
+      const err = runs.filter(r => r.result === 'error').length;
+      const stopped = runs.filter(r => r.result === 'stopped').length;
+      const lastErr = runs.find(r => r.result === 'error');
+      const tile = (label, value, color) => `<div style="padding:9px 10px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.025);"><div style="font-size:10.5px; color:var(--text-muted);">${label}</div><div style="font-size:1.15rem; font-weight:700; color:${color};">${value}</div></div>`;
+      sum.innerHTML = tile('Ejecuciones OK', ok, '#6ee7b7') + tile('Con error', err, err ? '#fca5a5' : 'var(--text-muted)') + tile('Detenidas', stopped, 'var(--text-muted)')
+        + (lastErr ? `<div style="grid-column:1/-1; font-size:11.5px; color:#fca5a5;">⚠️ Último error (${escapeHtml(lastErr.label)}): ${escapeHtml(lastErr.summary || 'sin detalle')}</div>` : '');
+      if (!runs.length) {
+        list.innerHTML = '<div style="color:var(--text-muted);">Todavía no hay ejecuciones registradas para esta cuenta.</div>';
+        return;
+      }
+      const icon = { ok: '✅', error: '❌', stopped: '⏹️' };
+      list.innerHTML = runs.map(r => {
+        const when = r.finishedAt ? new Date(r.finishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        const dur = Number.isFinite(r.durationSec) && r.durationSec !== null ? ` · ${r.durationSec < 90 ? r.durationSec + ' s' : Math.round(r.durationSec / 60) + ' min'}` : '';
+        return `<div title="${escapeHtml((r.logTail || []).join('\n'))}" style="display:flex; gap:8px; align-items:flex-start; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,.025);">
+          <span>${icon[r.result] || '•'}</span>
+          <div style="flex:1; min-width:0;">
+            <div><strong>${escapeHtml(r.label || r.bot)}</strong> <span style="color:var(--text-muted);">${escapeHtml(when)}${dur}</span></div>
+            <div style="color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(r.summary || '')}</div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    if ($('adminBotActivityRefreshBtn')) $('adminBotActivityRefreshBtn').onclick = () => loadClientBotActivity();
+    setInterval(() => {
+      if (activeClientId && !document.hidden && bridgeOnline) loadClientBotActivity();
+    }, 60_000);
+
     function renderAdminAccountStats() {
       const c = currentClient();
       const kpiGrid = $('admStatsKpiGrid');
@@ -5744,6 +6020,26 @@
       loadBrowserProfilesIntoSettings(c);
       $('settingsDialog').showModal();
     };
+
+    if ($('clientPasswordForm')) {
+      $('clientPasswordForm').onsubmit = async e => {
+        e.preventDefault();
+        const c = currentClient();
+        const password = $('clientNewPassword')?.value || '';
+        if (!c) return showToast('Seleccioná primero un cliente.');
+        if (password.length < 12) return showToast('La contraseña debe tener al menos 12 caracteres.');
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/password`, {
+            method: 'PUT',
+            body: JSON.stringify({ password })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo cambiar la contraseña.');
+          $('clientNewPassword').value = '';
+          if (res.client) Object.assign(c, res.client);
+          showToast('✅ Contraseña actualizada. Entregala al cliente por un canal seguro.');
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
 
     if ($('clientPanelsForm')) {
       $('clientPanelsForm').onsubmit = async (e) => {
@@ -6165,7 +6461,7 @@
       const storyMusic = ($('storyMusicInput')?.value || '').trim();
 
       if ($('composerMockHandle')) $('composerMockHandle').textContent = c?.igHandle ? `@${c.igHandle}` : '@marca';
-      if ($('composerMockAvatar')) $('composerMockAvatar').src = c?.profilePicUrl || '/agency-assets/karen-ks-logo.png';
+      if ($('composerMockAvatar')) $('composerMockAvatar').src = c?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const typeLabels = { feed: '⊞ FEED', reel: '▶ REEL', story: '◎ HISTORIA' };
       if ($('composerMockTypeBadge')) $('composerMockTypeBadge').textContent = typeLabels[type] || '⊞ FEED';
 
@@ -6176,7 +6472,7 @@
           const safeUrl = escapeHtml(url);
           const mediaHtml = isVid
             ? `<video src="${safeUrl}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
-            : `<img src="${safeUrl}" alt="Preview" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
+            : `<img loading="lazy" decoding="async" src="${safeUrl}" alt="Preview" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
           const overlayHtml = type === 'story' && (storyText || storyQuestion || storyMusic)
             ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.48), transparent);">
                 ${storyMusic ? `<div style="background:rgba(12,16,28,.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
@@ -6452,9 +6748,9 @@
       const slug = (c?.tiendacloudSlug || '').trim();
       if (!slug) return;
       const samples = [
-        { name: 'Producto Destacado #1', category: 'Destacados', price: 18500, stock: 25, description: 'Producto inicial cargado desde Karen Studio.', isFeatured: true, images: ['/agency-assets/srv-tiendacloud.jpg'] },
-        { name: 'Combo Promocional #2', category: 'Promociones', price: 24900, originalPrice: 29900, stock: 15, description: 'Oferta destacada en tienda online.', isOnSale: true, images: ['/agency-assets/guide-angle-45deg.jpg'] },
-        { name: 'Edición Premium #3', category: 'Novedades', price: 32000, stock: 10, description: 'Nuevo ingreso en catálogo.', isNovedad: true, images: ['/agency-assets/guide-angle-flatlay.jpg'] }
+        { name: 'Producto Destacado #1', category: 'Destacados', price: 18500, stock: 25, description: 'Producto inicial cargado desde Karen Studio.', isFeatured: true, images: ['/agency-assets/srv-tiendacloud.webp'] },
+        { name: 'Combo Promocional #2', category: 'Promociones', price: 24900, originalPrice: 29900, stock: 15, description: 'Oferta destacada en tienda online.', isOnSale: true, images: ['/agency-assets/guide-angle-45deg.webp'] },
+        { name: 'Edición Premium #3', category: 'Novedades', price: 32000, stock: 10, description: 'Nuevo ingreso en catálogo.', isNovedad: true, images: ['/agency-assets/guide-angle-flatlay.webp'] }
       ];
       try {
         showToast('📦 Cargando productos iniciales en TiendaCloud...');
@@ -6498,7 +6794,7 @@
       }
 
       container.innerHTML = products.map(p => {
-        const img = (Array.isArray(p.images) && p.images[0]) ? p.images[0] : '/agency-assets/srv-tiendacloud.jpg';
+        const img = (Array.isArray(p.images) && p.images[0]) ? p.images[0] : '/agency-assets/srv-tiendacloud.webp';
         const stockNum = Number(p.stock || 0);
         const stockColor = stockNum === 0 ? '#fda4af' : stockNum <= 5 ? '#fbbf24' : '#34d399';
         const badges = [
@@ -6512,7 +6808,7 @@
         return `
           <div style="padding:12px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; gap:10px; align-items:center;">
-              <img src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:#0f172a; flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.jpg'" />
+              <img loading="lazy" decoding="async" src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:#0f172a; flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.webp'" />
               <div style="min-width:0; flex:1;">
                 <div style="font-weight:700; font-size:13.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(p.category || 'General')} · SKU ${escapeHtml(p.sku || '—')}</div>

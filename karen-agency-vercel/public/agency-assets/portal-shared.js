@@ -733,7 +733,7 @@
               throw new Error(res?.error || 'No se pudo iniciar sesión con Google.');
             }
             saveAuthSession(mode, res.token, res.user || null);
-            if (typeof onSuccess === 'function') onSuccess(res);
+            if (typeof onSuccess === 'function') onSuccess(res, credential);
           } catch (err) {
             reportError(err?.message || 'Error iniciando sesión con Google.');
           }

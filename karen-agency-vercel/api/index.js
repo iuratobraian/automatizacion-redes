@@ -9,6 +9,7 @@ import {
   createInstagramAuthLink,
   fetchComposioInstagramAnalytics
 } from './composio-instagram.mjs';
+import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
 
 const app = express();
 const adminLoginAttempts = new Map();
@@ -777,6 +778,7 @@ const ADMIN_GOOGLE_EMAILS = () => {
   const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
   return new Set([
     'iuratobraian@gmail.com',
+    'karen8407407080@gmail.com',
     'braiurato@gmail.com',
     'karen@karenstudio.com',
     'admin@karenstudio.com',
@@ -833,7 +835,7 @@ const DEFAULT_LANDING_CONTENT = {
   heroDescription: 'Karen y su equipo cuidan tu Instagram como si fuera propio: estrategia, contenido y una atención cercana, con la tecnología justa para que todo fluya y vos te dediques a tu negocio.',
   heroPrimaryCta: 'Ver transformación ↓',
   heroSecondaryCta: 'Diseñar mi plan',
-  heroPortraitUrl: '/agency-assets/karen-portrait.jpg',
+  heroPortraitUrl: '/agency-assets/karen-portrait.webp',
   heroPortraitAlt: 'Karen · Directora Creativa',
   heroCaptionTitle: 'Karen · Dirección Creativa',
   heroCaptionText: 'Estrategia, estética y acompañamiento real para tu marca',
@@ -1523,7 +1525,7 @@ app.post('/api/agency/demo-access', async (req, res) => {
   const demoClient = (db.clients || []).find(c => c.id === 'cli_palermo_ba' || c.token === 'tok_palermo_demo') || (db.clients || [])[0];
   await saveDB(db);
   if (!demoClient) return res.status(404).json({ success: false, error: 'Demo no disponible.' });
-  res.json({ success: true, token: demoClient.token, client: demoClient });
+  res.json({ success: true, token: demoClient.token, client: sanitizeClient(demoClient) });
 });
 
 app.get('/api/agency/auth/google-config', async (req, res) => {
@@ -1792,6 +1794,47 @@ app.use('/api/agency/admin', (req, res, next) => {
 app.use('/api/agency/sync', (req, res, next) => {
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
   next();
+});
+
+// ── Bandeja "Hoy", seguimiento de interesados, aprobación del cliente y reporte mensual ──
+app.get('/api/agency/admin/today', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, ...buildTodayInbox(db) });
+});
+app.post('/api/agency/admin/leads/:id/contacted', async (req, res) => {
+  const db = await readDB();
+  const lead = recordLeadContact(db, req.params.id, { note: req.body?.note, close: Boolean(req.body?.close), converted: Boolean(req.body?.converted) });
+  if (!lead) return res.status(404).json({ success: false, error: 'Interesado no encontrado.' });
+  await saveDB(db);
+  res.json({ success: true, lead });
+});
+app.get('/api/agency/admin/clients/:id/report', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+});
+app.get('/api/agency/client/report', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.token === getClientTokenFromReq(req));
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+});
+app.post('/api/agency/client/posts/:postId/feedback', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.token === getClientTokenFromReq(req));
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  try {
+    const post = applyClientFeedback(client, req.params.postId, { action: req.body?.action, comment: req.body?.comment });
+    if (req.body?.action === 'changes') {
+      db.notifications = db.notifications || [];
+      db.notifications.unshift({ id: `noti_${Date.now().toString(36)}`, type: 'client_changes', title: `${client.businessName || client.igHandle} pidió cambios`, message: String(post.clientComment || '').slice(0, 200), createdAt: new Date().toISOString(), read: false });
+    }
+    await saveDB(db);
+    res.json({ success: true, post });
+  } catch (err) {
+    res.status(err.status || 500).json({ success: false, error: err.message });
+  }
 });
 
 app.get('/api/agency/admin/clients/:id/portal-session', async (req, res) => {

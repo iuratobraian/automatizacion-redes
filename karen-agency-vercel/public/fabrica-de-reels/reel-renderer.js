@@ -2847,10 +2847,13 @@
         const bText = (isHookKind && (preset.upper || o.uppercaseHook)) ? String(blk.text).toLocaleUpperCase() : String(blk.text);
         const bLines = wrapLines(ctx, bText, maxW - (isHookKind ? 8 : 18), bFont, bSize, isHookKind ? 800 : 500, isHookKind ? hookItalic : revealItalic);
         const bColor = blk.color || (isHookKind ? hookColor : revealColor);
-        const bY = isHookKind ? (topY + hookOv.dy) : (revealStartY + revealOv.dy);
+        const bY = (isHookKind ? (topY + hookOv.dy) : (revealStartY + revealOv.dy)) + (Number(blk.dy) || 0);
+        const bX = (isHookKind ? hookOv.dx : (revIndent + revealOv.dx)) + (Number(blk.dx) || 0);
+        const box = blk.id && measureBlockHitBox(bLines, bY, bSize, bLineH, isHookKind ? 800 : 500, bFont, isHookKind ? hookItalic : revealItalic, bX, 0);
+        if (box) hitBoxes[`extra:${blk.id}`] = box;
         ctx.save();
         ctx.globalAlpha = bAlpha;
-        renderTextBlock(bLines, bStart, bDur, bY, bSize, bLineH, bColor, isHookKind ? 800 : 500, bFont, isHookKind, isHookKind ? hookItalic : revealItalic, isHookKind ? hookOv.dx : (revIndent + revealOv.dx), blk);
+        renderTextBlock(bLines, bStart, bDur, bY, bSize, bLineH, bColor, isHookKind ? 800 : 500, bFont, isHookKind, isHookKind ? hookItalic : revealItalic, bX, blk);
         ctx.restore();
       });
     }
@@ -2858,8 +2861,8 @@
     // Mensajes dinámicos que entran y salen (emojis animados, ganchos extra, CTA final)
     if (o.dynamicBeats === true && window.ReelDynamics) {
       try {
-        const beats = window.ReelDynamics.beatsFor(row, index, duration, o.topicId || row.topicId || '', o.varietySeed || 0);
-        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: topY - 30, y1: topY + blockH + 30 } });
+        const beats = o.beats || window.ReelDynamics.beatsFor(row, index, duration, o.topicId || row.topicId || '', o.varietySeed || 0);
+        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: topY - 30, y1: topY + blockH + 30 }, hitBoxes });
       } catch (_) {}
     }
 
@@ -2947,6 +2950,7 @@
 
   function drawInteractiveOverlay(ctx, hitBoxes, selected, hovered, snapX, snapY) {
     const labels = {
+      subtitle: 'Subtítulos',
       hook: 'Gancho',
       reveal: 'Revelación',
       badge: 'Etiqueta',
@@ -2997,7 +3001,7 @@
       ctx.strokeRect(isMedia ? 6 : b.x, isMedia ? 6 : b.y, isMedia ? W - 12 : b.w, isMedia ? H - 12 : b.h);
 
       // Etiqueta de elemento seleccionado
-      const lbl = labels[selected] || selected;
+      const lbl = labels[selected] || { beat: 'Mensaje', extra: 'Texto', emoji: 'Emoji' }[selected.split(':')[0]] || selected;
       setFont(ctx, 10, 700, 'plus-jakarta');
       const lw = ctx.measureText(lbl).width + 14;
       const lx = isMedia ? 14 : clamp(b.x, 8, W - lw - 8);
@@ -3033,5 +3037,5 @@
     ctx.restore();
   }
 
-  window.ReelRenderer = Object.freeze({ W, H, draw });
+  window.ReelRenderer = Object.freeze({ W, H, draw, drawOverlay: drawInteractiveOverlay });
 })();

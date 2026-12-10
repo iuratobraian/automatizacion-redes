@@ -309,16 +309,24 @@
       const boxW = textW + padX * 2 + emojiSize + 6;
       const boxH = Math.max(lines.length * lh + padY * 2, emojiSize + padY);
 
-      const y = pickZoneY(b, opts.avoid, usedYs);
-      usedYs.push(y);
-      const cx = b.align === 'left' ? 24 + boxW / 2
+      const zoneY = pickZoneY(b, opts.avoid, usedYs);
+      usedYs.push(zoneY);
+      // dx, dy y scale son los ajustes hechos a mano en la vista previa
+      const userScale = Number(b.scale) || 1;
+      const y = zoneY + (Number(b.dy) || 0);
+      const cx = (b.align === 'left' ? 24 + boxW / 2
         : b.align === 'right' ? W - 24 - boxW / 2
-        : W / 2;
+        : W / 2) + (Number(b.dx) || 0);
+      if (opts.hitBoxes) {
+        const w = boxW * userScale;
+        const h = boxH * userScale;
+        opts.hitBoxes[`beat:${b.id}`] = { x: cx - w / 2, y: y - h / 2, w, h };
+      }
 
       ctx.globalAlpha = st.alpha;
       ctx.translate(cx + st.dx, y + st.dy);
       ctx.rotate(st.rot);
-      ctx.scale(st.sc, st.sc);
+      ctx.scale(st.sc * userScale, st.sc * userScale);
 
       // Cápsula sólida: el color del texto se decide por luminancia de la cápsula
       const fills = [accent, '#ffffff', '#0e1118'];

@@ -416,7 +416,43 @@ async function debugScreenshot(page, name) {
   console.log(`📸 [Debug] ${name}`);
 }
 
-async function clickShareButton(page) {
+async function focusShareByTabs(page, expectedTabs = 13, maxTabs = 20) {
+  // Avanza con Tab desde la descripción y se detiene en cuanto el foco cae en "Compartir".
+  // Instagram pide 13 Tabs en reels y 15 en feed, pero puede cambiar: por eso se verifica en cada paso.
+  const editor = page.locator('div[role="dialog"] textarea, div[role="dialog"] div[role="textbox"], div[role="dialog"] div[contenteditable="true"]').first();
+  if (await editor.count() === 0) return 0;
+  await editor.focus({ timeout: 2000 }).catch(() => {});
+  await editor.click({ force: true, timeout: 2000 }).catch(() => {});
+  await page.waitForTimeout(300);
+  for (let t = 1; t <= maxTabs; t++) {
+    await page.keyboard.press('Tab');
+    await page.waitForTimeout(110);
+    const onShare = await page.evaluate(() => {
+      const el = document.activeElement;
+      const text = (el?.textContent || el?.getAttribute?.('aria-label') || '').trim().toLowerCase();
+      return ['compartir', 'share', 'publicar'].includes(text) && el.getAttribute('aria-disabled') !== 'true';
+    }).catch(() => false);
+    if (onShare) {
+      console.log(`  ⌨️ "Compartir" enfocado tras ${t} Tab${t === 1 ? '' : 's'} (esperado: ${expectedTabs}).`);
+      return t;
+    }
+  }
+  console.log(`  ⚠️ No se llegó a "Compartir" con ${maxTabs} Tabs; se usa el click directo.`);
+  return 0;
+}
+
+async function shareAlreadyDone(page) {
+  return page.evaluate(() => {
+    const dialog = document.querySelector('div[role="dialog"]');
+    if (!dialog) return true;
+    const txt = (dialog.textContent || '').toLowerCase();
+    if (/(publicación|reel) (ha sido )?compartid|your (post|reel) has been shared|se compartió/.test(txt)) return true;
+    const btn = [...dialog.querySelectorAll('button, div[role="button"]')].find(el => ['compartir', 'share', 'publicar'].includes((el.textContent || '').trim().toLowerCase()));
+    return !btn && /compartiendo|sharing/.test(txt) ? true : false;
+  }).catch(() => false);
+}
+
+async function clickShareButton(page, expectedTabs = 15) {
   console.log('🚀 Publicando — buscando botón "Compartir"...');
   
   const MAX_RETRIES = 3;
@@ -462,32 +498,14 @@ async function clickShareButton(page) {
       console.log(`  ⚠️ Falló click en elemento pinneado: ${e.message}`);
     }
 
-    // ESTRATEGIA 1: Teclado nativo (15x Tab + Enter) desde el editor de descripción
+    // ESTRATEGIA 1: Teclado nativo — Tab hasta que el foco esté en "Compartir" y Enter
     if (!clicked) {
       try {
-        console.log('  ⌨️ Intentando estrategia de teclado nativo (15x Tab + Enter) desde el editor...');
-        const textEditor = page.locator('div[role="dialog"] textarea, div[role="dialog"] div[role="textbox"], div[role="dialog"] div[contenteditable="true"]').first();
-        if (await textEditor.count() > 0) {
-          // Asegurar foco cliqueando en el editor
-          await textEditor.focus({ timeout: 2000 }).catch(() => {});
-          await textEditor.click({ force: true, timeout: 2000 }).catch(() => {});
-          await page.waitForTimeout(400);
-          
-          // Presionar exactamente 15 veces Tab
-          console.log('  ⌨️ Enviando exactamente 15 pulsaciones de Tab desde la descripción...');
-          for (let t = 1; t <= 15; t++) {
-            await page.keyboard.press('Tab');
-            await page.waitForTimeout(100);
-          }
-          await page.waitForTimeout(400);
-          
-          // Presionar Enter y Espacio para enviar la publicación
-          console.log('  🚀 Presionando Enter y Espacio sobre el botón enfocado...');
+        if (await shareAlreadyDone(page)) return true;
+        const tabs = await focusShareByTabs(page, expectedTabs);
+        if (tabs > 0) {
           await page.keyboard.press('Enter');
-          await page.waitForTimeout(300);
-          await page.keyboard.press('Space');
           clicked = true;
-          console.log('  ✅ 15x Tab y Enter/Space enviados de forma exacta.');
           await page.waitForTimeout(4000); // Esperar a que comience la subida
         }
       } catch (e) {
@@ -601,7 +619,7 @@ async function clickShareButton(page) {
   return false;
 }
 
-async function navigateIGPostWizard(page, caption) {
+async function navigateIGPostWizard(page, caption, { expectedTabs = 15 } = {}) {
   console.log('➡️ Avanzando en el asistente (Siguiente / Next)...');
   
   for (let step = 1; step <= 3; step++) {
@@ -706,30 +724,21 @@ async function navigateIGPostWizard(page, caption) {
   await page.waitForTimeout(1000);
   await debugScreenshot(page, 'feed_06_before_share');
 
-  // Secuencia exacta de 15 Tabs requerida tras escribir la descripción
-  console.log('⌨️ [TECLADO] Ejecutando 15 pulsaciones de TAB desde la descripción para alcanzar Compartir...');
+  // Tab hasta "Compartir" (13 en reels, 15 en feed) verificando el foco en cada paso
+  console.log(`⌨️ [TECLADO] Buscando "Compartir" con Tab desde la descripción (esperado: ${expectedTabs})...`);
   try {
-    const editor = page.locator('div[role="dialog"] textarea, div[role="dialog"] div[role="textbox"], div[role="dialog"] div[contenteditable="true"]').first();
-    if (await editor.count() > 0) {
-      await editor.focus().catch(() => {});
-      await page.waitForTimeout(200);
-      for (let t = 1; t <= 15; t++) {
-        await page.keyboard.press('Tab');
-        await page.waitForTimeout(100);
-      }
-      await page.waitForTimeout(400);
-      console.log('🚀 Presionando Enter y Espacio tras los 15 Tabs...');
+    const tabs = await focusShareByTabs(page, expectedTabs);
+    if (tabs > 0) {
       await page.keyboard.press('Enter');
-      await page.waitForTimeout(300);
-      await page.keyboard.press('Space');
-      await page.waitForTimeout(1000);
+      await page.waitForTimeout(1500);
     }
   } catch (e) {
-    console.warn('⚠️ Error en secuencia de 14 tabs:', e.message);
+    console.warn('⚠️ Error en la secuencia de Tabs:', e.message);
   }
-  
+
   // Ahora sí, verificar y respaldar con clickShareButton
-  return await clickShareButton(page);
+  if (await shareAlreadyDone(page)) return true;
+  return await clickShareButton(page, expectedTabs);
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -923,7 +932,7 @@ async function publishFeed(sessionPath, headless) {
       } catch (e) {}
     }
 
-    const shared = await navigateIGPostWizard(page, caption);
+    const shared = await navigateIGPostWizard(page, caption, { expectedTabs: 15 });
 
     if (!shared) {
       console.log('  ❌ No se pudo confirmar el envío tras múltiples intentos.');
@@ -1193,7 +1202,7 @@ async function publishReel(sessionPath, headless) {
       } catch {}
     }
 
-    const shared = await navigateIGPostWizard(page, caption);
+    const shared = await navigateIGPostWizard(page, caption, { expectedTabs: 13 });
     if (!shared) {
       await debugScreenshot(page, 'reel_share_failed');
       throw new Error('Fallo al compartir el Reel.');

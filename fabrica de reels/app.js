@@ -106,9 +106,9 @@
     images: [],
     audio: null,
     audioVolume: 0.6,
-    audioOffset: 0,
-    audioOut: 0,
     audioFade: false,
+    musicClips: [],
+    mix: { video: 1, voice: 1 },
     playing: false,
     exporting: false,
     stop: false,
@@ -193,6 +193,10 @@
     }
     out.handle = state.handle;
     out.dynamicBeats = state.dynamicBeats === true;
+    if (window.StudioItems) {
+      out.beats = window.StudioItems.beats(i);
+      out.dynamicBeats = out.beats.length > 0;
+    }
     out.topicId = state.rows[i]?.topicId || state.clientContext?.topic || '';
     out.varietySeed = state.varietySeed;
     out.watermarkSize = state.watermarkSize;
@@ -230,6 +234,15 @@
 
       musicExportGain.connect(dest);
       musicMonitorGain.connect(ac.destination);
+      const voiceExportGain = ac.createGain();
+      const voiceMonitorGain = ac.createGain();
+      voiceExportGain.connect(dest);
+      voiceMonitorGain.connect(ac.destination);
+      try {
+        const voiceSource = ac.createMediaElementSource($('voiceAudio'));
+        voiceSource.connect(voiceExportGain);
+        voiceSource.connect(voiceMonitorGain);
+      } catch (_) {}
       sfxExportGain.connect(dest);
       sfxMonitorGain.connect(ac.destination);
 
@@ -260,6 +273,8 @@
         monitorGain: musicMonitorGain,
         videoExportGain,
         videoMonitorGain,
+        voiceExportGain,
+        voiceMonitorGain,
         sfxExportGain,
         sfxMonitorGain,
         dest
@@ -282,8 +297,8 @@
     // Este bus sirve tanto al video base como a los videos de la línea de tiempo.
     // El clip activo es el único que se reproduce, por lo que no hay que apagar
     // el bus cuando el reel usa varios clips.
-    audioGraph.videoExportGain.gain.value = 1;
-    audioGraph.videoMonitorGain.gain.value = monitoring ? 1 : 0;
+    audioGraph.videoExportGain.gain.value = state.mix.video;
+    audioGraph.videoMonitorGain.gain.value = monitoring ? state.mix.video : 0;
     audioGraph.sfxExportGain.gain.value = 1;
     audioGraph.sfxMonitorGain.gain.value = monitoring ? 1 : 0;
   }
@@ -617,7 +632,6 @@
     $('gridVal').textContent = `${Math.round(Number($('grid').value) * 100)}%`;
     $('shadeVal').textContent = `${Math.round(Number($('shade').value) * 100)}%`;
     $('textScaleVal').textContent = `${Number($('textScale').value).toFixed(2)}×`;
-    $('audioVolVal').textContent = `${Math.round(Number($('audioVolume').value) * 100)}%`;
     $('sfxVolVal').textContent = `${Math.round(Number($('sfxVolume').value) * 100)}%`;
     $('watermarkSizeVal').textContent = `${state.watermarkSize} px`;
   }
@@ -646,9 +660,15 @@
         badge: 'Etiqueta',
         watermark: 'Marca de agua',
         logo: 'Logo cliente',
+        subtitle: 'Subtítulos',
         media: 'Fondo'
       };
-      $('selectedElemLabel').textContent = names[state.selectedElement] || state.selectedElement;
+      const freeItem = window.StudioItems?.parseKey(state.selectedElement);
+      $('selectedElemLabel').textContent = freeItem
+        ? window.StudioItems.NAMES[freeItem.kind]
+        : names[state.selectedElement] || state.selectedElement;
+      $('selDelete').hidden = !freeItem;
+      selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle';
       const ov = state.rows[state.current]?.cfg?.layoutOverrides?.[state.selectedElement] || {};
       const tpl = P.templateById[value(i, 'style')] || P.templates[0];
       const fallbackColor = state.selectedElement === 'reveal' ? (tpl?.secondary || '#dcdcdc')
@@ -866,8 +886,11 @@
     const copy = {
       ...src,
       id: `${src.id}-copia-${Date.now().toString(36).slice(-3)}`,
-      cfg: { ...(src.cfg || {}) }
+      cfg: structuredClone(src.cfg || {})
     };
+    for (const k of ['clips', 'voiceClips', 'subtitles']) {
+      if (src[k]) copy[k] = structuredClone(src[k]);
+    }
     state.rows.splice(i + 1, 0, copy);
     state.current = i + 1;
     refreshAll();
@@ -985,7 +1008,9 @@
       const sum = row.clips.reduce((acc, c) => acc + clipEffectiveDuration(c, speed), 0);
       return Math.max(1.5, Number(sum.toFixed(2)));
     }
-    return Number(state.rows.length ? value(i, 'duration') : state.base.duration) || 8;
+    const base = Number(state.rows.length ? value(i, 'duration') : state.base.duration) || 8;
+    const voice = window.StudioAudio?.voiceEnd(i) || 0;
+    return voice > base ? Math.min(90, Number(voice.toFixed(2))) : base;
   }
 
   function ensureRowClips(i) {
@@ -1541,11 +1566,7 @@
       if (pill) pill.textContent = 'Generando música…';
       const secs = Math.min(60, Math.max(20, Math.ceil(effectiveReelDuration(state.current) || 30) + 4));
       const track = await window.ReelMusic.render(trackId, secs);
-      if (state.audio?.url) URL.revokeObjectURL(state.audio.url);
-      state.audio = { name: track.name, url: track.url, library: trackId };
-      audio.src = track.url;
-      audio.load();
-      if (pill) pill.textContent = track.name;
+      await window.StudioAudio.setMusic({ name: track.name, url: track.url, library: trackId });
       const sel = $('musicLibrary');
       if (sel) sel.value = trackId;
       if (!silent) toast('🎵 Música libre de derechos lista');
@@ -2080,6 +2101,7 @@
       acts.append(
         mkBtn('←', 'Mover a la izquierda', '', () => moveClip(idx, -1)),
         mkBtn('→', 'Mover a la derecha', '', () => moveClip(idx, 1)),
+        mkBtn('⇄', 'Cambiar por otro video o foto subidos', '', () => window.StudioLibrary.openReplace(idx)),
         mkBtn('⧉', 'Duplicar clip', '', () => duplicateClip(idx)),
         mkBtn('×', 'Eliminar clip', 'danger', () => removeClip(idx))
       );
@@ -2198,7 +2220,7 @@
 
       const applyTiming = (nextStart, nextDur) => {
         if (typeof tr.onTimingChange === 'function') {
-          tr.onTimingChange(nextStart, nextDur);
+          tr.onTimingChange(nextStart, nextDur, mode);
         } else if (tr.key === 'hook' || tr.key === 'reveal') {
           const startKey = tr.key === 'hook' ? 'hookStart' : 'revealStart';
           const durKey = tr.key === 'hook' ? 'hookDuration' : 'revealDuration';
@@ -2215,7 +2237,10 @@
         let nextStart = origStart;
         let nextDur = origDur;
 
-        if (mode === 'move') {
+        if (mode === 'move' && tr.freeMove) {
+          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - 0.3));
+          nextDur = Math.min(origDur, totalDur - nextStart);
+        } else if (mode === 'move') {
           nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - origDur));
         } else if (mode === 'left') {
           nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, origEnd - 0.3));
@@ -2230,7 +2255,7 @@
         const widthPct = clamp((nextDur / totalDur) * 100, 5, 100 - leftPct);
         bar.style.left = `${leftPct}%`;
         bar.style.width = `${widthPct}%`;
-        if (timeSpan && tr.key !== 'audio') {
+        if (timeSpan && !tr.key.startsWith('audio:')) {
           timeSpan.textContent = `${nextStart.toFixed(1)}s–${Math.min(totalDur, nextStart + nextDur).toFixed(1)}s`;
         }
         if (state.selectedTimelineLayer === tr.key) {
@@ -2248,7 +2273,7 @@
         bar.classList.remove('is-dragging');
         if (moved) {
           state.selectedTimelineLayer = tr.key;
-          if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key)) {
+          if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || window.StudioItems?.parseKey(tr.key)) {
             state.selectedElement = tr.key;
             syncQuickPreviewControls();
           }
@@ -2277,6 +2302,7 @@
     const insp = $('layerInspectorPanel');
     if (!container) return;
     container.replaceChildren();
+    window.StudioAudio?.refreshPanel();
 
     const row = state.rows[state.current];
     if (!row) {
@@ -2440,6 +2466,8 @@
       });
     });
 
+    tracks.push(...(window.StudioItems?.timelineTracks(state.current, totalDur) || []));
+
     if (row.badge && row.badge.trim()) {
       tracks.push({ key: 'badge', icon: '🏷', label: 'Etiqueta', text: row.badge, start: 0, dur: totalDur, cls: 'layer-badge' });
     }
@@ -2499,12 +2527,12 @@
 
       bar.onclick = () => {
         state.selectedTimelineLayer = tr.key;
-        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key)) {
+        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || window.StudioItems?.parseKey(tr.key)) {
           state.selectedElement = tr.key;
           syncQuickPreviewControls();
         }
         renderLayersTimeline();
-        drawCurrent(clamp(tr.start + 0.12, 0, totalDur));
+        drawCurrent(clamp(tr.start + (tr.key.startsWith('beat:') ? 0.45 : 0.12), 0, totalDur));
       };
 
       lane.append(bar);
@@ -2617,58 +2645,8 @@
       bodyWrap.append(sfxRowEl);
     }
 
-    // 5. Pista de Música arrastrable y recortable en la línea de tiempo
-    if (state.audio) {
-      const audStart = clamp(Number(state.audioOffset) || 0, 0, Math.max(0, totalDur - 0.3));
-      const audEnd = state.audioOut > audStart ? Math.min(totalDur, state.audioOut) : totalDur;
-      const audDur = Math.max(0.3, audEnd - audStart);
-      const audRowEl = document.createElement('div');
-      audRowEl.className = 'layer-track-row';
-      const audLbl = document.createElement('div');
-      audLbl.className = 'layer-track-label';
-      audLbl.textContent = '🎵 Música';
-      const audLane = document.createElement('div');
-      audLane.className = 'layer-track-lane';
-      const audBar = document.createElement('div');
-      audBar.role = 'button';
-      audBar.tabIndex = 0;
-      audBar.className = `layer-bar layer-audio is-draggable${state.selectedTimelineLayer === 'audio' ? ' active' : ''}`;
-      const leftPct = clamp((audStart / totalDur) * 100, 0, 94);
-      const widthPct = clamp((audDur / totalDur) * 100, 6, 100 - leftPct);
-      audBar.style.left = `${leftPct}%`;
-      audBar.style.width = `${widthPct}%`;
-      audBar.title = 'Arrastra para mover o recorta los bordes de la música · Clic para editar';
-
-      const ahLeft = document.createElement('span');
-      ahLeft.className = 'layer-handle left';
-      const audText = document.createElement('span');
-      audText.className = 'layer-bar-text';
-      audText.textContent = state.audio.name || 'Pista de audio';
-      const audVol = document.createElement('span');
-      audVol.className = 'layer-bar-time';
-      audVol.textContent = `${audStart.toFixed(1)}s–${audEnd.toFixed(1)}s · Vol ${Math.round(state.audioVolume * 100)}%`;
-      const ahRight = document.createElement('span');
-      ahRight.className = 'layer-handle right';
-      audBar.append(ahLeft, audText, audVol, ahRight);
-
-      setupLayerBarInteraction(audBar, audLane, {
-        key: 'audio',
-        start: audStart,
-        dur: audDur,
-        onTimingChange: (ns, nd) => {
-          state.audioOffset = ns;
-          state.audioOut = Math.min(totalDur, Number((ns + nd).toFixed(1)));
-        }
-      }, totalDur);
-
-      audBar.onclick = () => {
-        state.selectedTimelineLayer = 'audio';
-        renderLayersTimeline();
-      };
-      audLane.append(audBar);
-      audRowEl.append(audLbl, audLane);
-      bodyWrap.append(audRowEl);
-    }
+    // 5. Pistas de música, voz en off y subtítulos
+    window.StudioAudio?.renderRows(bodyWrap, totalDur);
 
     // 6. Cabezal (Playhead) unificado
     const phOverlay = document.createElement('div');
@@ -2704,8 +2682,13 @@
     const extraBlk = isExtra ? (row.cfg?.extraTexts || []).find(x => `extra:${x.id}` === key) : null;
     const emojiBlk = isEmoji ? (row.cfg?.stickers || []).find(x => `emoji:${x.id}` === key) : null;
     const sfxBlk = isSfx ? (row.cfg?.customSfx || []).find(x => `sfx:${x.id}` === key) : null;
+    const beatBlk = key.startsWith('beat:') ? window.StudioItems.beats(state.current).find(x => `beat:${x.id}` === key) : null;
+    const audioSel = window.StudioAudio?.parseKey(key) || null;
+    const isBeat = Boolean(beatBlk);
+    const isAudio = Boolean(audioSel);
+    $('layerInspSrcWrap').hidden = !isAudio;
 
-    if ((isExtra && !extraBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk)) {
+    if ((key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isExtra && !extraBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk)) {
       state.selectedTimelineLayer = null;
       panel.hidden = true;
       return;
@@ -2716,10 +2699,13 @@
       reveal: '💬 Editando Revelación #1 (estilo propio)',
       badge: '🏷 Editando Etiqueta superior',
       watermark: '@ Editando Marca de agua',
-      logo: '🖼 Editando Logo cliente',
-      audio: '🎵 Editando Música de fondo'
+      logo: '🖼 Editando Logo cliente'
     };
-    if (isExtra) {
+    if (isBeat) {
+      $('layerInspTitle').textContent = `${beatBlk.emoji || '💬'} Editando Mensaje dinámico`;
+    } else if (isAudio) {
+      $('layerInspTitle').textContent = audioSel.kind === 'music' ? '🎵 Editando corte de música' : '🎙 Editando corte de voz en off';
+    } else if (isExtra) {
       $('layerInspTitle').textContent = extraBlk.kind === 'hook' ? '🔥 Editando Gancho adicional' : '💬 Editando Revelación adicional';
     } else if (isEmoji) {
       $('layerInspTitle').textContent = `${emojiBlk.emoji || '✨'} Editando Emoji animado`;
@@ -2729,15 +2715,15 @@
       $('layerInspTitle').textContent = titles[key] || `Editando ${key}`;
     }
 
-    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra;
-    const isTimed = ['hook', 'reveal', 'audio'].includes(key) || isExtra || isEmoji;
+    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isBeat;
+    const isTimed = ['hook', 'reveal'].includes(key) || isExtra || isEmoji || isBeat || isAudio;
     const isStyledText = ['hook', 'reveal'].includes(key) || isExtra;
-    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji;
+    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat;
 
     $('layerInspTextWrap').hidden = !isText;
-    if ($('layerInspEmojiWrap')) $('layerInspEmojiWrap').hidden = !isEmoji;
+    if ($('layerInspEmojiWrap')) $('layerInspEmojiWrap').hidden = !(isEmoji || isBeat);
     if ($('layerInspSfxWrap')) $('layerInspSfxWrap').hidden = !isSfx;
-    if ($('layerInspAudioWrap')) $('layerInspAudioWrap').hidden = key !== 'audio';
+    if ($('layerInspAudioWrap')) $('layerInspAudioWrap').hidden = audioSel?.kind !== 'music';
     $('layerInspFontWrap').hidden = !(['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra);
     $('layerInspEffectWrap').hidden = !isStyledText;
     $('layerInspTxWrap').hidden = !(isStyledText || isEmoji);
@@ -2746,11 +2732,11 @@
     $('layerInspStartWrap').hidden = !(isTimed || isSfx);
     $('layerInspDurWrap').hidden = !isTimed;
     $('layerInspResetTiming').hidden = !['hook', 'reveal'].includes(key);
-    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isEmoji || isSfx);
+    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isEmoji || isSfx || isBeat || isAudio);
 
     if (isText) {
-      $('tlLayerText').value = isExtra
-        ? (extraBlk.text || '')
+      $('tlLayerText').value = isExtra || isBeat
+        ? ((extraBlk || beatBlk).text || '')
         : key === 'watermark' ? (state.handle || '') : (row[key] || '');
     }
     if (isEmoji && $('tlLayerEmoji')) {
@@ -2764,10 +2750,16 @@
         { id: 'spin', label: 'Giro suave' }
       ], emojiBlk.transition || 'pop');
     }
+    if (isBeat) $('tlLayerEmoji').value = beatBlk.emoji || '';
     if (isSfx && $('tlLayerSfxSelect')) {
       fillSelect('tlLayerSfxSelect', P.transitionSounds || P.sfxPresets || [], sfxBlk.preset || 'whoosh');
     }
-    if (key === 'audio' && $('audioFade')) {
+    if (isAudio) {
+      $('tlLayerSrc').max = String(Math.max(0, Math.floor((audioSel.tr.media.duration || 0) - 0.3)));
+      $('tlLayerSrc').value = String(audioSel.clip.srcIn);
+      $('tlLayerSrcVal').textContent = `${audioSel.clip.srcIn.toFixed(1)}s`;
+    }
+    if (isAudio && $('audioFade')) {
       $('audioFade').checked = Boolean(state.audioFade);
     }
 
@@ -2785,7 +2777,7 @@
 
     if (isVisual) {
       const ov = row.cfg?.layoutOverrides?.[key] || {};
-      const ownStyle = isExtra ? extraBlk : isEmoji ? emojiBlk : (key === 'hook' ? row.cfg?.hookStyle : key === 'reveal' ? row.cfg?.revealStyle : null);
+      const ownStyle = isBeat ? beatBlk : isExtra ? extraBlk : isEmoji ? emojiBlk : (key === 'hook' ? row.cfg?.hookStyle : key === 'reveal' ? row.cfg?.revealStyle : null);
       const tpl = P.templateById[value(state.current, 'style')] || P.templates[0];
       const fallbackColor = (key === 'reveal' || extraBlk?.kind === 'reveal') ? (tpl?.secondary || '#dcdcdc')
         : key === 'badge' ? (tpl?.accent || '#d8b26e')
@@ -2814,10 +2806,12 @@
       } else if (isSfx) {
         tStart = Number(sfxBlk.time) || 0;
         tDur = 0.5;
-      } else if (key === 'audio') {
-        tStart = clamp(Number(state.audioOffset) || 0, 0, Math.max(0, totalDur - 0.3));
-        const aEnd = state.audioOut > tStart ? Math.min(totalDur, state.audioOut) : totalDur;
-        tDur = Math.max(0.3, aEnd - tStart);
+      } else if (isBeat) {
+        tStart = Number(beatBlk.start) || 0;
+        tDur = Number(beatBlk.dur) || 1.5;
+      } else if (isAudio) {
+        tStart = audioSel.clip.start;
+        tDur = window.ReelAudioTimeline.clipDuration(audioSel.clip, totalDur, audioSel.tr.media.duration, audioSel.tr.loop);
       }
       $('tlLayerStart').max = String(Math.max(0.5, Number((totalDur - 0.2).toFixed(1))));
       $('tlLayerStart').value = String(Number(tStart.toFixed(1)));
@@ -2855,6 +2849,9 @@
     }
 
     // Clip de video: mostrar recortador estilo CapCut simple
+    const vol = Number(clip.volume ?? 1);
+    $('clipVolume').value = String(vol);
+    $('clipVolumeVal').textContent = `${Math.round(vol * 100)}%`;
     imgPanel.hidden = true;
     trimPanel.hidden = false;
     const v = state.videos[clip.mediaIndex];
@@ -3016,11 +3013,7 @@
       pixelHeight: renderOpts.pixelHeight || 1920,
       showSafeZones: renderOpts.exporting ? false : state.safeZones,
       exporting: Boolean(renderOpts.exporting),
-      interactive: !renderOpts.exporting && !state.playing && Boolean(row),
-      selectedElement: state.selectedElement,
-      hoveredElement: state.hoveredElement,
-      snapX: state.snapX,
-      snapY: state.snapY,
+      interactive: false,
       outHitBoxes: hitBoxes
     });
     const allStickers = [
@@ -3043,12 +3036,16 @@
       let rot = 0;
       if (tx === 'pop') sc *= inP < 1 ? (0.4 + 0.72 * Math.sin(inP * Math.PI * 0.7)) : (outP < 1 ? 0.6 + 0.4 * outP : 1);
       else if (tx === 'zoom') sc *= Math.min(0.4 + 0.6 * inP, 0.4 + 0.6 * outP);
-      else if (tx === 'slide-up') dy = (1 - inP) * canvas.height * 0.06 - (1 - outP) * canvas.height * 0.04;
-      else if (tx === 'bounce') dy = -Math.abs(Math.sin(inP * Math.PI * 2)) * canvas.height * 0.025 * (1 - inP);
+      else if (tx === 'slide-up') dy = (1 - inP) * R.H * 0.06 - (1 - outP) * R.H * 0.04;
+      else if (tx === 'bounce') dy = -Math.abs(Math.sin(inP * Math.PI * 2)) * R.H * 0.025 * (1 - inP);
       else if (tx === 'spin') { rot = (1 - inP) * Math.PI * 0.75 - (1 - outP) * Math.PI * 0.5; sc *= Math.min(inP, outP); }
 
-      const px = canvas.width * (Number.isFinite(Number(stk.x)) ? Number(stk.x) : 0.5);
-      const py = canvas.height * (Number.isFinite(Number(stk.y)) ? Number(stk.y) : (0.26 + (sIdx % 3) * 0.1));
+      const px = R.W * (Number.isFinite(Number(stk.x)) ? Number(stk.x) : 0.5) + (Number(stk.dx) || 0);
+      const py = R.H * (Number.isFinite(Number(stk.y)) ? Number(stk.y) : (0.26 + (sIdx % 3) * 0.1)) + (Number(stk.dy) || 0);
+      if (stk.id) {
+        const half = R.H * 0.095 * (Number(stk.scale) || 1) * 0.62;
+        hitBoxes[`emoji:${stk.id}`] = { x: px - half, y: py - half, w: half * 2, h: half * 2 };
+      }
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(px + dx, py + dy);
@@ -3056,19 +3053,22 @@
       ctx.scale(sc, sc);
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `${Math.round(canvas.height * 0.095)}px system-ui, sans-serif`;
+      ctx.font = `${Math.round(R.H * 0.095)}px system-ui, sans-serif`;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
-      ctx.shadowBlur = canvas.height * 0.012;
+      ctx.shadowBlur = R.H * 0.012;
       ctx.fillText(stk.emoji, 0, 0);
       ctx.restore();
     });
-    if (audioGraph && state.audio) {
-      const endAt = state.audioOut > state.audioOffset ? state.audioOut : Infinity;
-      let gain = (t >= state.audioOffset && t < endAt) ? state.audioVolume : 0;
-      if (state.audioFade && Number.isFinite(endAt) && t > endAt - 0.8) gain *= clamp((endAt - t) / 0.8, 0, 1);
-      audioGraph.exportGain.gain.value = gain;
-      audioGraph.monitorGain.gain.value = state.playing ? gain : 0;
+    const subOv = row?.cfg?.layoutOverrides?.subtitle || {};
+    const subBox = row && window.ReelSubtitles.draw(ctx, window.StudioAudio?.cueAt(t), {
+      W: R.W, H: R.H, dx: Number(subOv.dx) || 0, dy: Number(subOv.dy) || 0,
+      scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff'
+    });
+    if (subBox) hitBoxes.subtitle = subBox;
+    if (row && !renderOpts.exporting && !state.playing) {
+      R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
     }
+    if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
 
     if (!renderOpts.exporting) {
       state.lastHitBoxes = hitBoxes;
@@ -3081,7 +3081,7 @@
     cancelAnimationFrame(state.raf);
     video.pause();
     pauseAllClipVideos();
-    audio.pause();
+    window.StudioAudio?.stop();
     $('play').disabled = false;
     $('play').textContent = '▶ Reproducir';
     if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '▶';
@@ -3101,6 +3101,7 @@
     $('play').textContent = '❚❚ Pausar';
     if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '❚❚';
     await loadVideo(state.current);
+    await window.StudioAudio?.prepare();
     if (!state.playing) return;
 
     const dur = effectiveReelDuration(state.current);
@@ -3109,7 +3110,7 @@
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
 
-    if (video.src || hasMultiClips(state.current)) {
+    if (video.src || hasMultiClips(state.current) || window.StudioAudio?.hasAudio(state.current)) {
       ensureAudioGraph(true);
       setAudioMonitor(true);
     }
@@ -3118,13 +3119,6 @@
       try { video.currentTime = startOffset % (video.duration || dur); } catch (_) {}
       video.play().catch(() => {});
     }
-    if (state.audio && audio.src) {
-      ensureAudioGraph(true);
-      setAudioMonitor(true);
-      try { audio.currentTime = (state.audioOffset + startOffset) % (audio.duration || 30); } catch (_) {}
-      audio.play().catch(() => {});
-    }
-
     const tick = now => {
       if (!state.playing) return;
       const t = (now - startClock) / 1000;
@@ -3285,10 +3279,12 @@
       factoryMode: state.factoryMode,
       autoExport: state.autoExport,
       dynamicBeats: state.dynamicBeats === true,
+      mix: { ...state.mix },
+      audioVolume: state.audioVolume,
       favorites: [...state.favorites],
       varietySeed: state.varietySeed,
       defaults: { ...state.base },
-      rows: state.rows.map(({ id, topicId, badge, hook, reveal, description, hashtags, cfg }) => ({
+      rows: state.rows.map(({ id, topicId, badge, hook, reveal, description, hashtags, subtitles, cfg }) => ({
         id,
         topicId: topicId || '',
         badge: badge || '',
@@ -3296,6 +3292,7 @@
         reveal,
         description,
         hashtags,
+        subtitles,
         config: { ...cfg }
       }))
     };
@@ -3330,6 +3327,8 @@
       state.factoryMode = p.factoryMode !== undefined ? Boolean(p.factoryMode) : true;
       state.autoExport = p.autoExport !== undefined ? Boolean(p.autoExport) : true;
       state.dynamicBeats = p.dynamicBeats === true;
+      state.mix = { ...state.mix, ...p.mix };
+      state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
       if (Array.isArray(p.favorites) && p.favorites.length && !state.favorites.length) {
         state.favorites = p.favorites.filter(id => P.templateById[id]);
       }
@@ -3344,8 +3343,9 @@
         reveal: String(r.reveal || ''),
         description: String(r.description || ''),
         hashtags: String(r.hashtags || ''),
+        subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
         cfg: { ...(r.config || {}) }
-      })).filter(r => r.hook);
+      })).filter(r => r.hook || r.cfg.free);
       $('to').value = String(Math.max(1, state.rows.length));
     } catch (_) {}
   }
@@ -3358,8 +3358,9 @@
       reveal: String(r.reveal ?? r.revelacion ?? ''),
       description: String(r.description ?? r.descripcion ?? ''),
       hashtags: String(r.hashtags ?? ''),
+      subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
       cfg: { ...(r.config ?? r.cfg ?? {}) }
-    })).filter(r => r.hook);
+    })).filter(r => r.hook || r.cfg.free);
     state.current = 0;
     $('to').value = String(Math.max(1, state.rows.length));
     refreshAll();
@@ -3393,8 +3394,9 @@
     ctx.imageSmoothingQuality = 'high';
 
     await loadVideo(i);
+    await window.StudioAudio?.prepare();
     // Dibujar fotograma inicial antes de iniciar captura para un keyframe nítido al 100%
-    drawCurrent(0, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
+    drawCurrent(0, { pixelWidth: pxW, pixelHeight: pxH, exporting: true, still: true });
 
     const canvasStream = canvas.captureStream(fps);
     const tracks = [...canvasStream.getVideoTracks()];
@@ -3402,7 +3404,7 @@
     const opts = options(i);
     const needsSfx = (hasMultiClips(i) && (opts.clipSfx || 'auto') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0)
       || ((opts.textSfx || 'none') !== 'none' && (Number(opts.sfxVolume) ?? 0.75) > 0);
-    const hasMusic = Boolean(state.audio && audio.src);
+    const hasMusic = Boolean(window.StudioAudio?.hasAudio(i));
     const hasSourceVideoAudio = Boolean(video.src && !state.rows[i]?.clips?.length);
     const hasClipVideoAudio = Boolean(state.rows[i]?.clips?.some(clip => clip.type === 'video'));
     let hasAudioTrack = false;
@@ -3414,10 +3416,6 @@
         if (hasSourceVideoAudio) {
           try { video.currentTime = 0; } catch (_) {}
           video.play().catch(() => {});
-        }
-        if (hasMusic) {
-          try { audio.currentTime = state.audioOffset || 0; } catch (_) {}
-          audio.play().catch(() => {});
         }
         ag.dest.stream.getAudioTracks().forEach(tr => tracks.push(tr));
         hasAudioTrack = true;
@@ -3488,8 +3486,7 @@
     await done;
     video.pause();
     pauseAllClipVideos();
-    if (hasMusic) audio.pause();
-    video.pause();
+    window.StudioAudio?.stop();
     canvasStream.getTracks().forEach(t => t.stop());
 
     return new Blob(chunks, { type: mime });
@@ -3499,6 +3496,7 @@
   function getOrInitOverride(elKey) {
     const row = state.rows[state.current];
     if (!row) return null;
+    if (window.StudioItems?.parseKey(elKey)) return window.StudioItems.transformFor(elKey);
     row.cfg ??= {};
     row.cfg.layoutOverrides ??= {};
     row.cfg.layoutOverrides[elKey] ??= { dx: 0, dy: 0, scale: 1 };
@@ -3548,7 +3546,8 @@
 
   function hitTestElement(pt) {
     const hb = state.lastHitBoxes || {};
-    const order = ['logo', 'badge', 'watermark', 'hook', 'reveal'];
+    const free = Object.keys(hb).filter(k => k.includes(':'));
+    const order = [...free.reverse(), 'subtitle', 'logo', 'badge', 'watermark', 'hook', 'reveal'];
     for (const key of order) {
       const b = hb[key];
       if (b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -3634,8 +3633,9 @@
           nextDy = 0;
           state.snapY = true;
         }
-        ov.dx = Math.round(clamp(nextDx, -240, 240));
-        ov.dy = Math.round(clamp(nextDy, -420, 420));
+        const wide = dragKey.includes(':') || dragKey === 'subtitle';
+        ov.dx = Math.round(clamp(nextDx, wide ? -R.W : -240, wide ? R.W : 240));
+        ov.dy = Math.round(clamp(nextDy, wide ? -R.H : -420, wide ? R.H : 420));
       } else if (dragMode === 'resize' && startBox) {
         const cx = startBox.x + startBox.w / 2;
         const cy = startBox.y + startBox.h / 2;
@@ -3686,6 +3686,14 @@
       if (!state.rows.length || state.exporting) return;
       const pt = canvasLogicalPoint(e);
       const hit = hitTestElement(pt);
+      if (window.StudioItems?.parseKey(hit)) {
+        state.selectedElement = hit;
+        state.selectedTimelineLayer = hit;
+        activateWorkspaceStep('timelineCard');
+        renderLayersTimeline();
+        $('tlLayerText').focus();
+        return;
+      }
       if (['hook', 'reveal', 'badge'].includes(hit)) {
         state.selectedElement = hit;
         syncQuickPreviewControls();
@@ -3768,13 +3776,19 @@
     $('selReset').onclick = () => {
       if (!state.selectedElement) return;
       const row = state.rows[state.current];
-      if (row?.cfg?.layoutOverrides) {
+      const freeItem = window.StudioItems?.find(state.selectedElement);
+      if (freeItem) {
+        delete freeItem.dx;
+        delete freeItem.dy;
+        delete freeItem.scale;
+      } else if (row?.cfg?.layoutOverrides) {
         delete row.cfg.layoutOverrides[state.selectedElement];
       }
       drawCurrent(state.scrubT);
       changed();
       toast('Posición y tamaño restablecidos');
     };
+    $('selDelete').onclick = () => window.StudioItems.remove(state.selectedElement);
     $('selClose').onclick = () => {
       state.selectedElement = null;
       closeInlineTextEditor();
@@ -4095,6 +4109,8 @@
       $('layerInspDeleteBtn').onclick = () => {
         const key = state.selectedTimelineLayer;
         const row = state.rows[state.current];
+        if (key?.startsWith('audio:')) return window.StudioAudio.removeSelected();
+        if (key?.startsWith('beat:')) return window.StudioItems.remove(key);
         if (!key || !row?.cfg) return;
         if (key.startsWith('extra:')) {
           row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => `extra:${x.id}` !== key);
@@ -4115,6 +4131,8 @@
       const key = state.selectedTimelineLayer;
       const row = state.rows[state.current];
       if (!key || !row) return { key, row, type: null, obj: null };
+      if (key.startsWith('audio:')) return { key, row, type: 'audio', obj: null };
+      if (key.startsWith('beat:')) return { key, row, type: 'beat', obj: window.StudioItems.find(key) };
       if (key.startsWith('extra:')) return { key, row, type: 'extra', obj: (row.cfg?.extraTexts || []).find(x => `extra:${x.id}` === key) };
       if (key.startsWith('emoji:')) return { key, row, type: 'emoji', obj: (row.cfg?.stickers || []).find(x => `emoji:${x.id}` === key) };
       if (key.startsWith('sfx:')) return { key, row, type: 'sfx', obj: (row.cfg?.customSfx || []).find(x => `sfx:${x.id}` === key) };
@@ -4125,7 +4143,7 @@
       $('tlLayerText').oninput = () => {
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
-        if (type === 'extra' && obj) {
+        if ((type === 'extra' || type === 'beat') && obj) {
           obj.text = $('tlLayerText').value;
         } else if (key === 'watermark') {
           state.handle = $('tlLayerText').value;
@@ -4145,7 +4163,7 @@
     if ($('tlLayerEmoji')) {
       $('tlLayerEmoji').oninput = () => {
         const { type, obj } = getActiveLayerObj();
-        if (type !== 'emoji' || !obj) return;
+        if (!['emoji', 'beat'].includes(type) || !obj) return;
         obj.emoji = $('tlLayerEmoji').value.trim() || '✨';
         renderLayersTimeline();
         drawCurrent(state.scrubT);
@@ -4155,7 +4173,7 @@
     document.querySelectorAll('.emoji-pick-btn').forEach(btn => {
       btn.onclick = () => {
         const { type, obj } = getActiveLayerObj();
-        if (type !== 'emoji' || !obj) return;
+        if (!['emoji', 'beat'].includes(type) || !obj) return;
         obj.emoji = btn.dataset.emoji || '✨';
         if ($('tlLayerEmoji')) $('tlLayerEmoji').value = obj.emoji;
         renderLayersTimeline();
@@ -4267,7 +4285,7 @@
         const sc = Number($('tlLayerScale').value) || 1;
         if (type === 'extra' && obj) {
           obj.scale = sc;
-        } else if (type === 'emoji' && obj) {
+        } else if ((type === 'emoji' || type === 'beat') && obj) {
           obj.scale = sc;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
@@ -4287,14 +4305,14 @@
         const { key, row, type, obj } = getActiveLayerObj();
         if (!row) return;
         const val = Number($('tlLayerStart').value) || 0;
-        if (type === 'extra' && obj) {
+        if (type === 'audio') {
+          window.StudioAudio.editSelected('start', val);
+        } else if ((type === 'extra' || type === 'beat') && obj) {
           obj.start = val;
         } else if (type === 'emoji' && obj) {
           obj.start = val;
         } else if (type === 'sfx' && obj) {
           obj.time = val;
-        } else if (key === 'audio') {
-          state.audioOffset = val;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
           row.cfg[key === 'hook' ? 'hookStart' : 'revealStart'] = val;
@@ -4310,12 +4328,14 @@
         const { key, row, type, obj } = getActiveLayerObj();
         if (!row) return;
         const val = Math.max(0.3, Number($('tlLayerDuration').value) || 2);
-        if (type === 'extra' && obj) {
+        if (type === 'audio') {
+          window.StudioAudio.editSelected('dur', val);
+        } else if (type === 'beat' && obj) {
+          obj.dur = val;
+        } else if (type === 'extra' && obj) {
           obj.duration = val;
         } else if (type === 'emoji' && obj) {
           obj.duration = val;
-        } else if (key === 'audio') {
-          state.audioOut = Number(((Number(state.audioOffset) || 0) + val).toFixed(1));
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
           row.cfg[key === 'hook' ? 'hookDuration' : 'revealDuration'] = val;
@@ -4363,8 +4383,20 @@
         toast('Tiempos automáticos restablecidos');
       };
     }
+    $('tlSplitAudioBtn').onclick = () => window.StudioAudio.splitSelected();
+    $('tlLayerSrc').oninput = () => {
+      window.StudioAudio.editSelected('srcIn', $('tlLayerSrc').value);
+    };
+    $('clipVolume').oninput = () => {
+      const clip = ensureRowClips(state.current)[state.selectedClipIdx];
+      if (!clip) return;
+      clip.volume = Number($('clipVolume').value);
+      $('clipVolumeVal').textContent = `${Math.round(clip.volume * 100)}%`;
+      drawCurrent(state.scrubT);
+    };
     if ($('tlSplitAtPlayheadBtn')) {
       $('tlSplitAtPlayheadBtn').onclick = () => {
+        if (state.selectedTimelineLayer?.startsWith('audio:')) return window.StudioAudio.splitSelected();
         const clips = getClipsForRow(state.current);
         if (!clips.length) {
           toast('Agrega un clip de video primero para poder dividirlo.');
@@ -4851,6 +4883,8 @@
         state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
         state.varietySeed = Number(p.varietySeed) || 0;
         state.base = { ...baseDefaults, ...p.defaults };
+        state.mix = { ...state.mix, ...p.mix };
+        state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
         loadRows(p.rows);
         toast('Proyecto abierto');
       } catch (err) {
@@ -5064,30 +5098,6 @@
       toast('Videos e imágenes vaciados');
     };
 
-    // Audio
-    $('audioFile').onchange = e => {
-      const f = e.target.files[0];
-      if (!f) return;
-      if (state.audio?.url) URL.revokeObjectURL(state.audio.url);
-      const url = URL.createObjectURL(f);
-      state.audio = { name: f.name, url };
-      audio.src = url;
-      audio.load();
-      $('audioName').textContent = f.name;
-      if ($('musicLibrary')) $('musicLibrary').value = '';
-      toast('Audio de fondo cargado');
-      e.target.value = '';
-    };
-
-    $('clearAudio').onclick = () => {
-      if (state.audio?.url) URL.revokeObjectURL(state.audio.url);
-      state.audio = null;
-      audio.pause();
-      audio.removeAttribute('src');
-      $('audioName').textContent = 'Sin audio';
-      if ($('musicLibrary')) $('musicLibrary').value = '';
-    };
-
     // Biblioteca de música libre de derechos (sintetizada, sin archivos de terceros)
     if ($('musicLibrary') && window.ReelMusic) {
       const sel = $('musicLibrary');
@@ -5121,16 +5131,13 @@
       $('dynamicBeatsToggle').checked = state.dynamicBeats === true;
       $('dynamicBeatsToggle').onchange = () => {
         state.dynamicBeats = $('dynamicBeatsToggle').checked;
+        state.rows.forEach(r => { delete r.cfg?.beatsOn; });
+        renderLayersTimeline();
         drawCurrent(state.scrubT);
         changed();
       };
     }
 
-    $('audioVolume').oninput = () => {
-      state.audioVolume = Number($('audioVolume').value);
-      updateLabels();
-      if (audioGraph) setAudioMonitor(state.playing);
-    };
     if ($('audioFade')) $('audioFade').onchange = () => { state.audioFade = $('audioFade').checked; changed(); };
 
     // Navigation & Watermark
@@ -5837,9 +5844,7 @@
       const quality = $('exportQuality')?.value || '1080x1920@30';
 
       const hfDur = Number(opts.duration) || 8;
-      const hfBeats = (state.dynamicBeats === true && window.ReelDynamics)
-        ? window.ReelDynamics.beatsFor(row, i, hfDur, row.topicId || state.clientContext?.topic || '', state.varietySeed)
-        : [];
+      const hfBeats = window.StudioItems?.beats(i) || [];
       return {
         beats: hfBeats,
         reelIndex: i,
@@ -6130,6 +6135,46 @@
   if (document.fonts?.ready) {
     document.fonts.ready.then(() => drawCurrent(state.scrubT)).catch(() => {});
   }
+
+  window.ReelStudio = Object.freeze({
+    state,
+    configKeys: Object.keys(baseDefaults),
+    value, toast, download, changed, drawCurrent, effectiveReelDuration, renderLayersTimeline,
+    setupLayerBarInteraction, ensureRowClips, clipEffectiveDuration, applyLibraryMusic, refreshAll,
+    showStep: activateWorkspaceStep,
+    speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 0.75,
+    activeClip: t => (state.rows.length ? resolveTimelineAt(state.current, t)?.clip : null),
+    getAudioGraph: () => audioGraph,
+    refreshSelection() {
+      syncQuickPreviewControls();
+      renderLayersTimeline();
+      drawCurrent(state.scrubT);
+    },
+    refreshTimeline() {
+      renderLayersTimeline();
+      window.StudioAudio?.refreshPanel();
+      drawCurrent(state.scrubT);
+    },
+    reloadMedia() {
+      syncControls();
+      renderList();
+      loadVideo(state.current).then(() => drawCurrent(state.scrubT));
+      changed();
+    },
+    // Suma archivos a la biblioteca sin que el modo fábrica arme reels nuevos.
+    async addToLibrary(files) {
+      for (const f of files) {
+        if (f.type.startsWith('image/')) {
+          const img = await loadImageFile(f);
+          if (img) state.images.push(img);
+        } else if (f.type.startsWith('video/') || /\.(mp4|mov|webm|mkv|m4v)$/i.test(f.name)) {
+          const url = URL.createObjectURL(f);
+          state.videos.push({ name: f.name, url, ...await inspectVideoMetadata(url) });
+        }
+      }
+      updateVideoLibraryUI();
+    }
+  });
 
   window.__reelsClientTopic = state.clientContext?.topic || '';
   Object.defineProperty(window, '__reelsClientId', { configurable: true, get: () => state.clientContext?.id || '' });

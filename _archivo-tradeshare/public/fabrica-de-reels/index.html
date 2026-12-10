@@ -697,10 +697,39 @@
             <!-- PISTAS DE TEXTOS, ELEMENTOS Y AUDIO EN LÍNEA DE TIEMPO -->
             <div id="layersTimelineWrap" class="layers-timeline-wrap">
               <div class="layers-tl-head">
-                <strong>🎛 Textos, elementos y capas en línea de tiempo</strong>
-                <span id="layersTlDurationHint" class="range-val">0.0s — 8.0s</span>
+                <div class="tl-head-left">
+                  <strong>🎛 Línea de tiempo multipista</strong>
+                  <span id="layersTlDurationHint" class="range-val">0.0s — 8.0s</span>
+                </div>
+                <div class="tl-transport-group">
+                  <button id="tlPlayBtn" type="button" class="mini-btn tl-play-btn" title="Reproducir / Pausar desde el cabezal">▶</button>
+                  <span id="tlTimecode" class="tl-timecode">0.0s / 8.0s</span>
+                </div>
+                <div class="tl-head-actions">
+                  <button id="tlSplitAtPlayheadBtn" type="button" class="mini-btn" title="Dividir el clip de video en la posición del cabezal">✂ Dividir aquí</button>
+                  <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
+                </div>
               </div>
-              <div id="layersTimeline" class="layers-timeline" aria-label="Pistas de textos y elementos del reel"></div>
+              <div id="cutTxPopover" class="cut-tx-popover" hidden>
+                <div class="cut-tx-head">
+                  <strong id="cutTxTitle">⚡ Corte #1</strong>
+                  <button id="cutTxClose" type="button" class="mini-btn" title="Cerrar">✕</button>
+                </div>
+                <div class="cut-tx-grid">
+                  <div class="field">
+                    <label for="cutTxSelect">Transición de este corte</label>
+                    <select id="cutTxSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cutSfxSelect">Sonido SFX de este corte</label>
+                    <div class="sfx-row">
+                      <select id="cutSfxSelect"></select>
+                      <button id="cutSfxTestBtn" type="button" class="mini-btn" title="Probar sonido">🔊</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="layersTimeline" class="layers-timeline" aria-label="Pistas de textos, clips, sonidos y música del reel"></div>
 
               <!-- INSPECTOR EN LÍNEA PARA LA CAPA SELECCIONADA -->
               <div id="layerInspectorPanel" class="layer-inspector" hidden>

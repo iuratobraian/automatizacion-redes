@@ -1,3 +1,4 @@
+import './load-env.mjs';
 import express from 'express';
 import cors from 'cors';
 import path from 'path';
@@ -22,7 +23,7 @@ app.use(cors({
 app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   next();
 });

@@ -31,3 +31,7 @@ fabrica de reels/hyperframes-projects/
 # System files
 .DS_Store
 Thumbs.db
+
+# App aparte (no va al repo público) y copias de respaldo
+voxstudio/
+fabrica de reels/_backup_antes_revision/

@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# ─────────────────────────────────────────────────────────────
+# preparar-deploy-vercel.sh
+# Deja karen-agency-vercel/ listo para publicar en Vercel.
+#
+# Fuentes únicas:
+#   - Portal (agency, admin, client, soporte): karen-agency-vercel/public/
+#     (el puente local ahora sirve exactamente esos archivos)
+#   - Fábrica de Reels: "fabrica de reels/"  → se copia a
+#     karen-agency-vercel/public/fabrica-de-reels/
+#   - Guías: GUIAS/ → karen-agency-vercel/public/fabrica-de-reels/guias/
+#
+# Uso:  ./preparar-deploy-vercel.sh
+# Después:  cd karen-agency-vercel && vercel --prod
+# ─────────────────────────────────────────────────────────────
+set -euo pipefail
+cd "$(dirname "$0")"
+
+ORIGEN="fabrica de reels"
+DESTINO="karen-agency-vercel/public/fabrica-de-reels"
+FRONT=(index.html app.js styles.css reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js)
+
+mkdir -p "$DESTINO/guias"
+for f in "${FRONT[@]}"; do
+  if [[ -f "$ORIGEN/$f" ]]; then
+    if ! cmp -s "$ORIGEN/$f" "$DESTINO/$f"; then
+      cp "$ORIGEN/$f" "$DESTINO/$f"; echo "  actualizado  fabrica-de-reels/$f"
+    fi
+  else
+    echo "  ⚠ falta $ORIGEN/$f"
+  fi
+done
+cp GUIAS/*.md "$DESTINO/guias/"
+
+echo "Comprobando sintaxis..."
+node --check karen-agency-vercel/api/index.js
+for f in app.js reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js; do
+  node --check "$DESTINO/$f"
+done
+node --check agency-routes.mjs
+echo "✅ Listo. Para publicar:  cd karen-agency-vercel && vercel --prod"
+echo "   Y acordate de subir los cambios a GitHub:  git add -A && git commit && git push"

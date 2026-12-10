@@ -6,6 +6,7 @@ import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
+import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
@@ -47,6 +48,10 @@ import {
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
+import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
+import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts } from './reel-scripts.mjs';
+import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import {
@@ -114,6 +119,15 @@ function isAdminToken(token) {
 }
 
 function issueAdminToken() {
+  const secret = ADMIN_SECRET();
+  if (secret) {
+    const payload = Buffer.from(JSON.stringify({
+      role: 'admin',
+      exp: Date.now() + ADMIN_SESSION_TTL_MS
+    })).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  }
   const token = `adm_${crypto.randomBytes(32).toString('hex')}`;
   adminSessions.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
   return token;
@@ -152,7 +166,12 @@ function resolveClientSessionFile(client) {
 }
 
 export function mountAgencyRoutes(app, orchestrator) {
-  const agencyPublicDir = path.join(__dirname, 'public', 'agency');
+  // Fuente única del portal: la misma carpeta que publica Vercel (karen-agency-vercel/public).
+  // Si no existe, se usa la copia antigua public/agency como respaldo.
+  const vercelPublicDir = path.join(__dirname, 'karen-agency-vercel', 'public');
+  const useVercelPublic = fs.existsSync(path.join(vercelPublicDir, 'admin.html'));
+  const agencyPublicDir = useVercelPublic ? vercelPublicDir : path.join(__dirname, 'public', 'agency');
+  const agencyAssetsDir = useVercelPublic ? path.join(vercelPublicDir, 'agency-assets') : agencyPublicDir;
   const fabricaReelsDir = path.join(__dirname, 'fabrica de reels');
   let publisherQueue;
   if (!fs.existsSync(agencyPublicDir)) fs.mkdirSync(agencyPublicDir, { recursive: true });
@@ -176,6 +195,58 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   app.use('/api/agency/admin', requireAdmin);
+
+  // Historial de actividad de bots por cliente (se guarda en .agent/bot-activity.json)
+  watchActiveProcesses(activeProcesses);
+  setClientNameResolver(id => (readAgencyDB().clients || []).find(c => c.id === id)?.businessName || id);
+  // Bandeja "Hoy", seguimiento de interesados, aprobación del cliente y reporte mensual (lógica compartida con Vercel)
+  app.get('/api/agency/admin/today', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, ...buildTodayInbox(db, { botSummary: summarizeBotActivity({ days: 1 }) }) });
+  });
+  app.post('/api/agency/admin/leads/:id/contacted', (req, res) => {
+    const db = readAgencyDB();
+    const lead = recordLeadContact(db, req.params.id, { note: req.body?.note, close: Boolean(req.body?.close), converted: Boolean(req.body?.converted) });
+    if (!lead) return res.status(404).json({ success: false, error: 'Interesado no encontrado.' });
+    saveAgencyDB(db);
+    res.json({ success: true, lead });
+  });
+  app.get('/api/agency/admin/clients/:id/report', (req, res) => {
+    const client = (readAgencyDB().clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+  });
+  app.get('/api/agency/client/report', (req, res) => {
+    const client = getClientByToken(getClientTokenFromReq(req));
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    res.json({ success: true, report: buildMonthlyReport(client, { month: String(req.query.month || '') }) });
+  });
+  app.post('/api/agency/client/posts/:postId/feedback', (req, res) => {
+    const db = readAgencyDB();
+    const token = getClientTokenFromReq(req);
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    try {
+      const post = applyClientFeedback(client, req.params.postId, { action: req.body?.action, comment: req.body?.comment });
+      if (req.body?.action === 'changes') addAdminNotification(db, { clientId: client.id, clientName: client.businessName || client.igHandle, type: 'client_changes', message: `Pidió cambios: ${String(post.clientComment || '').slice(0, 200)}` });
+      saveAgencyDB(db);
+      res.json({ success: true, post });
+    } catch (err) {
+      res.status(err.status || 500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/bot-activity', (req, res) => {
+    const clientId = String(req.query.clientId || '');
+    const days = Number(req.query.days) || 7;
+    const limit = Number(req.query.limit) || 200;
+    res.json({
+      success: true,
+      runs: getBotActivity({ clientId, days, limit }),
+      today: summarizeBotActivity({ days: 1 }),
+      period: summarizeBotActivity({ days })
+    });
+  });
   app.use('/api/agency/sync', (req, res, next) => {
     if (!isAdminToken(getClientTokenFromReq(req))) {
       return res.status(401).json({ success: false, error: 'Admin authentication required' });
@@ -237,7 +308,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // Servir archivos estáticos del portal, subidas de clientes, producciones por perfil y Fábrica de Reels
-  app.use('/agency-assets', express.static(agencyPublicDir));
+  app.use('/agency-assets', express.static(agencyAssetsDir));
   app.use('/agency-uploads', (req, res, next) => {
     const token = getClientTokenFromReq(req);
     const clientId = path.basename(String(req.path || '').split('/')[1] || '');
@@ -302,7 +373,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       const htmlPath = path.join(jobDir, 'index.html');
       const mp4Path = path.join(hfRendersDir, uniqueName);
       fs.mkdirSync(jobDir, { recursive: true });
-      fs.writeFileSync(htmlPath, buildHyperframesHtml({ ...input, width, height, isPreview: false }), 'utf8');
+      const renderHtml = input.engine === 'scenes'
+        ? buildSceneReelHtml({ ...input, width, height, isPreview: false })
+        : buildHyperframesHtml({ ...input, width, height, isPreview: false });
+      fs.writeFileSync(htmlPath, renderHtml, 'utf8');
       activeRenderJobs.add(uniqueName);
       try {
         const bin = getHfBin();
@@ -388,16 +462,103 @@ export function mountAgencyRoutes(app, orchestrator) {
       'buenas-noches': 'Buenas noches reflexivo e interactivo'
     };
 
-    app.get('/api/hyperframes/status', (req, res) => {
+    /* ───────────── VoxStudio (voz en off) ───────────── */
+    let cachedVoxPort = null;
+    const findVoxstudioPort = async () => {
+      if (cachedVoxPort) return cachedVoxPort;
+      const candidates = [Number(process.env.VOXSTUDIO_PORT) || 0, 3000, 3001, 3002, 3003, 3004, 3005, 3006].filter(Boolean);
+      for (const port of candidates) {
+        try {
+          const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+          if (r.ok) { cachedVoxPort = port; return port; }
+        } catch { /* probar el siguiente puerto */ }
+      }
+      return null;
+    };
+
+    app.get('/api/hyperframes/status', async (req, res) => {
       res.json({
         success: true,
         geminiReady: Boolean(getReelsGeminiKey()),
         hyperframesReady: Boolean(getHfBin()),
         ffmpegStaticReady: Boolean(getHfFfmpeg()),
+        voiceoverReady: Boolean(await findVoxstudioPort()),
         activeRenderJobs: activeRenderJobs.size,
         renderJobs: renderQueue?.snapshot?.() || [],
         hyperframesThemes: HYPERFRAMES_THEMES
       });
+    });
+
+    app.get('/api/voiceover/status', async (req, res) => {
+      const port = await findVoxstudioPort();
+      if (!port) return res.json({ success: true, online: false, message: 'VoxStudio no responde. Iniciá su servidor en la carpeta voxstudio.' });
+      try {
+        const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
+        const data = await r.json().catch(() => ({}));
+        res.json({ success: true, online: true, port, hasApiKey: Boolean(data.hasApiKey), model: data.model || 'gemini-3.8-flash-tts' });
+      } catch (err) {
+        cachedVoxPort = null;
+        res.json({ success: true, online: false, message: err.message });
+      }
+    });
+
+    app.post('/api/voiceover/generate', async (req, res) => {
+      const port = await findVoxstudioPort();
+      if (!port) return res.status(503).json({ error: 'VoxStudio no está corriendo en este equipo. Abrilo e intentá de nuevo.' });
+      try {
+        const input = req.body || {};
+        const r = await fetch(`http://127.0.0.1:${port}/api/tts/generate`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ mode: 'single', text: input.text || '', voice: input.voice || 'Kore', style: input.style || undefined }),
+          signal: AbortSignal.timeout(60_000)
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) return res.status(r.status).json({ error: data.error || 'VoxStudio no pudo generar la voz.' });
+        res.json(data);
+      } catch (err) {
+        cachedVoxPort = null;
+        res.status(502).json({ error: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') });
+      }
+    });
+
+    app.post('/api/hyperframes/add-audio', async (req, res) => {
+      const safe = path.basename(String(req.body?.storedFilename || ''));
+      if (!safe || !safe.endsWith('.mp4')) return res.status(400).json({ error: 'Falta storedFilename del render ya generado.' });
+      const videoPath = path.resolve(hfRendersDir, safe);
+      if (!videoPath.startsWith(hfRendersDir + path.sep) || !fs.existsSync(videoPath)) {
+        return res.status(404).json({ error: 'No encuentro ese render. Volvé a renderizar el MP4 primero.' });
+      }
+      const audioDataUrl = String(req.body?.audioUrl || req.body?.audioBase64 || '');
+      const cleanBase64 = audioDataUrl.replace(/^data:[^;]+;base64,/, '');
+      if (!cleanBase64) return res.status(400).json({ error: 'Falta el audio (audioUrl en base64) de la voz en off.' });
+      const tmpId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+      const audioPath = path.join(hfRendersDir, `.vo-${tmpId}.wav`);
+      const outName = safe.replace(/\.mp4$/i, '') + '-voz.mp4';
+      const outPath = path.join(hfRendersDir, outName);
+      try {
+        fs.writeFileSync(audioPath, Buffer.from(cleanBase64, 'base64'));
+        await new Promise((resolve, reject) => {
+          const ffmpegBin = getHfFfmpeg() || 'ffmpeg';
+          const args = ['-y', '-i', videoPath, '-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', outPath];
+          const child = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+          let err = '';
+          child.stderr.on('data', d => { err += d.toString(); });
+          child.on('error', reject);
+          child.on('close', code => (code === 0 && fs.existsSync(outPath)) ? resolve() : reject(new Error((err || `ffmpeg salió con código ${code}`).trim().split('\n').slice(-6).join(' | '))));
+        });
+        res.json({
+          success: true,
+          storedFilename: outName,
+          filename: outName,
+          downloadUrl: `/api/hyperframes/download/${encodeURIComponent(outName)}?name=${encodeURIComponent(outName)}`,
+          size: fs.statSync(outPath).size
+        });
+      } catch (err) {
+        res.status(500).json({ error: `No se pudo mezclar la voz en off con ffmpeg: ${err.message}` });
+      } finally {
+        try { if (fs.existsSync(audioPath)) fs.unlinkSync(audioPath); } catch {}
+      }
     });
 
     app.post('/api/generate-ideas', async (req, res) => {
@@ -420,15 +581,12 @@ export function mountAgencyRoutes(app, orchestrator) {
             : (REELS_THEMES_MAP[topicId] || topicId));
       const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
       const brief = String(input.brief || '').trim().slice(0, 260);
-      const prompt = `Actúa como estratega viral y copywriter de Reels/TikTok en español latino, con tono humano, directo y orientado a generar COMENTARIOS, REACCIONES y MENSAJES DIRECTOS (leads).
-Crea exactamente ${count} guiones originales de reels sobre: ${topic}.${brief ? ` Enfoque o cliente: ${brief}.` : ''}${topicId === 'saludo-hora' || topicId.startsWith('buen') ? ` Franja horaria actual: ${greetingSlot}. Empieza con un saludo natural acorde a esa franja horaria.` : ''}
-Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
-Requisitos obligatorios:
-1. "gancho": titular corto, potente y directo (6 a 13 palabras) que ataque un dolor real, un error frecuente o haga una pregunta imposible de ignorar.
-2. "revelacion": respuesta concreta de alto valor + una pregunta o llamado a la acción que pida comentar una palabra clave o reaccionar (ej: "Comenta 'AYUDA' o reacciona con 🔥 y te escribimos para ayudarte").
-3. "descripcion": caption listo para publicar que invite a interactuar y responder.
-4. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
-No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
+      const prompt = buildReelScriptPrompt({
+        count,
+        topicLabel: topic,
+        brief,
+        greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : ''
+      });
       try {
         const model = 'gemini-2.5-flash';
         const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -446,23 +604,7 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
           return res.status(response.status === 429 ? 429 : 502).json({ error: detail });
         }
         const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-        const clean = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-        let parsed;
-        try { parsed = JSON.parse(clean); }
-        catch {
-          const start = clean.indexOf('['), end = clean.lastIndexOf(']');
-          if (start >= 0 && end > start) parsed = JSON.parse(clean.slice(start, end + 1));
-          else throw new Error('Gemini no devolvió una lista JSON válida.');
-        }
-        const list = Array.isArray(parsed) ? parsed : parsed.ideas;
-        if (!Array.isArray(list)) throw new Error('Gemini devolvió un formato inesperado.');
-        const ideas = list.slice(0, count).map(item => ({
-          hook: String(item.gancho || item.hook || '').trim(),
-          reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
-          description: String(item.descripcion || item.descripción || item.description || '').trim(),
-          hashtags: String(item.hashtags || '').trim(),
-          topic
-        })).filter(item => item.hook && item.reveal);
+        const ideas = parseReelScripts(text, count, topic);
         if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
         return res.json({ success: true, model, provider: 'Agencia Local / Gemini API', ideas });
       } catch (err) {
@@ -474,7 +616,9 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       try {
         const input = req.body || {};
         const { width, height } = parseHfQuality(input.quality);
-        const html = buildHyperframesHtml({ ...input, width, height, isPreview: true });
+        const html = input.engine === 'scenes'
+          ? buildSceneReelHtml({ ...input, width, height, isPreview: true })
+          : buildHyperframesHtml({ ...input, width, height, isPreview: true });
         fs.mkdirSync(hfPreviewDir, { recursive: true });
         const previewName = `preview-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}.html`;
         fs.writeFileSync(path.join(hfPreviewDir, previewName), html, 'utf8');
@@ -1979,11 +2123,18 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
 
   const LOCAL_GOOGLE_CLIENT_ID = (db = null) => {
     const settingsId = db?.settings?.googleClientId;
-    return String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com').trim();
+    const configured = String(settingsId || process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID || '').trim();
+    const legacyClientIds = new Set([
+      '482874510943-sdkeab49ci0g8frs65npb6l4g1bfeih4.apps.googleusercontent.com'
+    ]);
+    if (!configured || legacyClientIds.has(configured)) {
+      return '952566161541-qeuesvhhrgn13us4av1fi7dbov8gjita.apps.googleusercontent.com';
+    }
+    return configured;
   };
   const LOCAL_ADMIN_GOOGLE_EMAILS = () => {
     const envList = String(process.env.ADMIN_GOOGLE_EMAILS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
-    return new Set(['iuratobraian@gmail.com', 'braiurato@gmail.com', 'karen@karenstudio.com', 'admin@karenstudio.com', ...envList]);
+    return new Set(['iuratobraian@gmail.com', 'karen8407407080@gmail.com', 'braiurato@gmail.com', 'karen@karenstudio.com', 'admin@karenstudio.com', ...envList]);
   };
 
   async function verifyLocalGoogleIdToken(idToken, db = null) {
@@ -2030,8 +2181,8 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
         }
         return res.json({
           success: true,
-          token: 'tok_admin_local_demo',
-          expiresIn: 30 * 24 * 60 * 60,
+          token: issueAdminToken(),
+          expiresIn: 12 * 60 * 60,
           user: { email: profile.email, name: profile.name, picture: profile.picture, role: 'admin' }
         });
       }
@@ -4623,35 +4774,27 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
       return;
     }
 
-    const fontBold = '/usr/share/fonts/google-noto/NotoSans-Bold.ttf';
-    const fontReg = '/usr/share/fonts/google-noto/NotoSans-Regular.ttf';
-    const useFont = fs.existsSync(fontBold) ? fontBold : (fs.existsSync(fontReg) ? fontReg : '');
-
     const vfParts = [
       'scale=1080:1920:force_original_aspect_ratio=increase:flags=lanczos',
       'crop=1080:1920',
-      'setsar=1',
-      'eq=brightness=-0.06:contrast=1.08'
+      'setsar=1'
     ];
 
-    if (overlayOpts && useFont) {
-      const hookText = escapeFfmpegDrawtext(wrapOverlayText(overlayOpts.hook || '', 22));
-      const revealText = escapeFfmpegDrawtext(wrapOverlayText(overlayOpts.reveal || '', 28));
-      const handleText = escapeFfmpegDrawtext(overlayOpts.handle || '');
+    if (overlayOpts) {
+      // Estilo elegido para este reel (cada reel de un lote usa uno distinto)
+      const style = overlayOpts.style || pickReelStyles(1, Date.now())[0];
+      const hookWrapped = wrapOverlayText(overlayHookText(overlayOpts.hook || '', style), hookWrapWidth(style));
+      const revealWrapped = wrapOverlayText(overlayRevealText(overlayOpts.reveal || ''), revealWrapWidth(style));
       const dur = Math.max(5, Math.min(20, Number(overlayOpts.duration || 8)));
-      const revealAt = Math.max(1.2, Math.min(dur - 2, dur * 0.32)).toFixed(2);
-
-      // Subtle dark backdrop band for crisp readability
-      vfParts.push('drawbox=x=56:y=560:w=968:h=760:color=black@0.42:t=fill');
-      if (hookText) {
-        vfParts.push(`drawtext=fontfile='${useFont}':text='${hookText}':fontcolor=white:fontsize=62:line_spacing=14:borderw=3:bordercolor=black@0.85:x=(w-text_w)/2:y=630:enable='between(t,0.15,${dur})'`);
-      }
-      if (revealText) {
-        vfParts.push(`drawtext=fontfile='${useFont}':text='${revealText}':fontcolor=#fde68a:fontsize=44:line_spacing=12:borderw=2:bordercolor=black@0.85:x=(w-text_w)/2:y=970:enable='between(t,${revealAt},${dur})'`);
-      }
-      if (handleText) {
-        vfParts.push(`drawtext=fontfile='${useFont}':text='${handleText}':fontcolor=white@0.88:fontsize=34:borderw=2:bordercolor=black@0.75:x=(w-text_w)/2:y=h-175`);
-      }
+      vfParts.push(...buildStyledOverlayFilters(style, {
+        hookText: escapeFfmpegDrawtext(hookWrapped),
+        revealText: escapeFfmpegDrawtext(revealWrapped),
+        handleText: escapeFfmpegDrawtext(overlayOpts.handle || ''),
+        dur,
+        fonts: resolveOverlayFonts(),
+        hookLines: hookWrapped ? hookWrapped.split('\n').length : 0,
+        revealLines: revealWrapped ? revealWrapped.split('\n').length : 0
+      }));
     }
 
     const vCodecArgs = await detectPortraitVideoEncoderArgs();
@@ -4672,48 +4815,56 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     await execFileAsync('ffmpeg', args, { timeout: 180_000 });
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '' }) {
+  /**
+   * Próximos horarios de publicación para reels: uno por día como máximo,
+   * alternando mediodía y noche (hora Argentina), salteando días que ya tienen un reel programado.
+   */
+  function nextReelPublishSlots(client, count) {
+    const taken = new Set((client.posts || [])
+      .filter(p => p.type === 'reel' && p.scheduledAt && ['scheduled', 'pending_publish'].includes(p.status))
+      .map(p => new Date(p.scheduledAt).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })));
+    const slots = [];
+    const hours = [[12, 30], [19, 30], [13, 15], [20, 15]]; // hora Argentina
+    for (let d = 1; slots.length < count && d < 60; d++) {
+      const key = new Date(Date.now() + d * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
+      if (taken.has(key)) continue;
+      const [h, m] = hours[slots.length % hours.length];
+      slots.push(new Date(`${key}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00-03:00`).toISOString());
+    }
+    return slots;
+  }
+
+  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '', client = null }) {
+    const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
+    const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
+    const topic = resolvedTopicId === 'all'
+      ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness y tendencias 2026'
+      : (REEL_TOPICS[resolvedTopicId] || REEL_FACTORY_THEMES[resolvedTopicId] || String(resolvedTopicId));
     const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
     if (!apiKey) {
-      return { ok: false, status: 503, error: 'No encontré GEMINI_API_KEY en el entorno local ni en Aurora.' };
+      return { ok: false, status: 503, error: 'No encontré GEMINI_API_KEY en el entorno local ni en Aurora.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
     }
-    const topic = topicId === 'all'
-      ? 'Marketing, dinero, trading, IA, negocios, productividad, creadores, finanzas, hábitos y tendencias culturales 2026'
-      : (REEL_FACTORY_THEMES[topicId] || String(topicId));
-    const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
-    const safeBrief = String(brief || '').trim().slice(0, 240);
-    const prompt = `Actúa como estratega editorial de videos cortos en español latino, con tono directo, útil y humano. Crea exactamente ${safeCount} ideas originales de reels sobre: ${topic}.${safeBrief ? ` Enfoque pedido: ${safeBrief}.` : ''}
-Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
-Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación con un aprendizaje o desarrollo concreto; descripción lista para acompañar el reel; 3 a 5 hashtags pertinentes separados por espacios.`;
-
+    const prompt = buildReelScriptPrompt({ count: safeCount, topicLabel: topic, brief: String(brief || '').trim().slice(0, 240), client });
     try {
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.85, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+          generationConfig: { temperature: 0.9, maxOutputTokens: 8192, responseMimeType: 'application/json' }
         }),
         signal: AbortSignal.timeout(60_000)
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
-        return { ok: false, status: response.status === 429 ? 429 : 502, error: payload?.error?.message || `Gemini respondió ${response.status}` };
+        return { ok: false, status: response.status === 429 ? 429 : 502, error: payload?.error?.message || `Gemini respondió ${response.status}`, fallback: client ? fallbackReelScripts(client, safeCount) : [] };
       }
       const rawText = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-      const clean = rawText.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
-      const parsed = JSON.parse(clean);
-      const list = Array.isArray(parsed) ? parsed : (parsed.ideas || []);
-      const ideas = list.slice(0, safeCount).map(item => ({
-        hook: String(item.gancho || item.hook || '').trim(),
-        reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
-        description: String(item.descripcion || item.descripción || item.description || '').trim(),
-        hashtags: String(item.hashtags || '').trim(),
-        topic
-      })).filter(x => x.hook && x.reveal);
+      const ideas = parseReelScripts(rawText, safeCount, topic);
+      if (!ideas.length) throw new Error('Gemini no devolvió guiones completos.');
       return { ok: true, model: 'gemini-2.5-flash', ideas };
     } catch (err) {
-      return { ok: false, status: 502, error: err.message || 'Error generando ideas con Gemini.' };
+      return { ok: false, status: 502, error: err.message || 'Error generando ideas con Gemini.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
     }
   }
 
@@ -4797,13 +4948,8 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
       if (!localInput || !fs.existsSync(localInput)) return;
 
       const nicheBrief = `${c0.businessName} (${c0.niche || 'marca comercial'}, tono ${c0.brandTone || 'cercano y profesional'}). ${vid.notes || ''}`.trim();
-      const aiIdeas = await generateReelIdeasForFactory({ topicId: 'marketing', count: 1, brief: nicheBrief }).catch(() => ({ ok: false }));
-      const script = (aiIdeas?.ok && aiIdeas.ideas?.[0]) ? aiIdeas.ideas[0] : {
-        hook: `Lo que tenés que saber sobre ${c0.niche || c0.businessName}`,
-        reveal: vid.notes || 'Guardá este Reel y escribinos por DM.',
-        description: `En ${c0.businessName} cuidamos cada detalle para vos.`,
-        hashtags: `#${dirs.slug.replace(/[^a-z0-9]/g, '')} #reels #contenido`
-      };
+      const aiIdeas = await generateReelIdeasForFactory({ count: 1, brief: nicheBrief, client: c0 }).catch(() => ({ ok: false }));
+      const script = (aiIdeas?.ok && aiIdeas.ideas?.[0]) ? aiIdeas.ideas[0] : fallbackReelScripts(c0, 1)[0];
 
       const aiCopy = await generateCopyAndCtaWithAI({
         client: c0,
@@ -4813,8 +4959,9 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
       }).catch(() => null);
 
       const handleTag = c0.igHandle ? `@${c0.igHandle}` : c0.businessName;
-      const finalHook = (aiCopy?.hook || script.hook || '').slice(0, 120);
-      const finalReveal = (script.reveal || vid.notes || 'Deslizá y guardá este contenido').slice(0, 160);
+      // El gancho del guion manda (respeta la fórmula elegida); la IA de copy aporta el caption.
+      const finalHook = (script.hook || aiCopy?.hook || '').slice(0, 120);
+      const finalReveal = (script.reveal || vid.notes || 'Guardalo para tenerlo a mano.').slice(0, 230);
       const stamp = `${Date.now().toString(36)}_auto`;
       const outFilename = `reel_auto_${dirs.slug}_${stamp}.mp4`;
       const outAbs = path.join(dirs.reelsDir, outFilename);
@@ -4823,7 +4970,8 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         hook: finalHook,
         reveal: finalReveal,
         handle: handleTag,
-        duration: 8
+        duration: 8,
+        style: pickReelStyles(1, Date.now())[0]
       });
 
       if (tempDownload && fs.existsSync(tempDownload)) {
@@ -5061,30 +5209,13 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
       // Generate niche-tailored Reel scripts via Gemini (with clean local fallback)
       const nicheBrief = `${client.businessName} (${client.niche || 'marca comercial'}, tono ${client.brandTone || 'cercano y profesional'}). ${brief}`.trim();
       const aiIdeas = await generateReelIdeasForFactory({
-        topicId: 'marketing',
         count: selected.length,
-        brief: nicheBrief
+        brief: nicheBrief,
+        client
       });
-      const fallbackIdeas = [
-        {
-          hook: `Lo que nadie te cuenta sobre ${client.niche || client.businessName}`,
-          reveal: 'Guardá este tip y aplicá constancia real esta semana.',
-          description: `En ${client.businessName} cuidamos cada detalle para vos. Escribinos por DM para asesorarte.`,
-          hashtags: `#${dirs.slug.replace(/[^a-z0-9]/g, '')} #reels #crecimiento`
-        },
-        {
-          hook: `3 claves que transforman tus resultados hoy`,
-          reveal: 'La diferencia está en el proceso y la calidad diaria.',
-          description: `Descubrí cómo trabajamos en ${client.businessName}. ¿Qué te pareció?`,
-          hashtags: '#tips #estrategia #contenido'
-        },
-        {
-          hook: `¿Todavía cometés este error común?`,
-          reveal: 'Cambiá este enfoque simple y notá la diferencia.',
-          description: `Consultanos por mensaje directo en @${client.igHandle || dirs.slug}.`,
-          hashtags: '#reelsviral #consejos #marca'
-        }
-      ];
+      const fallbackIdeas = fallbackReelScripts(client, selected.length);
+      const batchStyles = pickReelStyles(selected.length, Date.now());
+      const batchSlots = nextReelPublishSlots(client, selected.length);
       const scripts = aiIdeas.ok && aiIdeas.ideas?.length ? aiIdeas.ideas : fallbackIdeas;
 
       const produced = [];
@@ -5121,14 +5252,15 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
           brief: `${script.hook}. ${script.reveal}. ${brief}`.trim()
         }).catch(() => null);
 
-        const finalHook = (aiCopy?.hook || script.hook || '').slice(0, 120);
-        const finalReveal = (script.reveal || vid.notes || 'Deslizá y guardá este contenido').slice(0, 160);
+        const finalHook = (script.hook || aiCopy?.hook || '').slice(0, 120);
+        const finalReveal = (script.reveal || vid.notes || 'Guardalo para tenerlo a mano.').slice(0, 230);
 
         await transcodeToPortraitMp4(localInput, outAbs, {
           hook: finalHook,
           reveal: finalReveal,
           handle: handleTag,
-          duration: Number(duration) || 8
+          duration: Number(duration) || 8,
+          style: batchStyles[i]
         });
 
         if (tempDownload && fs.existsSync(tempDownload)) {
@@ -5142,7 +5274,9 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         ].filter(Boolean).join('\n\n').trim();
 
         const nowIso = new Date().toISOString();
-        const schedIso = new Date(Date.now() + (i + 1) * 30 * 60_000).toISOString();
+        // "Publicar ahora" se encola de verdad (antes se marcaba publicado sin publicar);
+        // el resto se reparte en días distintos y horarios de buena actividad.
+        const schedIso = (publishNow && i === 0) ? new Date().toISOString() : (batchSlots[i] || new Date(Date.now() + (i + 1) * 86_400_000).toISOString());
 
         const prodItem = {
           id: `prod_${stamp}`,
@@ -5170,9 +5304,12 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
           producedReelId: prodItem.id,
           localFilePath: outAbs,
           scheduledAt: schedIso,
-          autoPublish: Boolean(autoPublish),
-          publishedAt: publishNow && i === 0 ? nowIso : null,
-          status: publishNow && i === 0 ? 'published' : (autoPublish ? 'scheduled' : 'pending_publish'),
+          autoPublish: Boolean(autoPublish) || (publishNow && i === 0),
+          publishedAt: null,
+          scriptFormat: script.format || '',
+          scriptInteraction: script.interaction || '',
+          reelStyle: batchStyles[i]?.id || '',
+          status: (autoPublish || (publishNow && i === 0)) ? 'scheduled' : 'pending_publish',
           createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
           likes: 0,
           comments: 0
@@ -5264,6 +5401,7 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
         const staggerMin = Math.max(0, Number(db.settings?.botStaggerMinutes ?? 5));
         let changed = false;
         let launchSlot = 0;
+        const pendingJobs = [];
         for (const client of db.clients || []) {
           if (!client.igConnected || activeBrowsers.has(client.id) || !computeClientBotConfig(client).autoPublisher) continue;
           for (const post of client.posts || []) {
@@ -5275,16 +5413,20 @@ Requisitos: ganchos breves que despierten curiosidad sin engañar; revelación c
                 changed = true;
                 const delayMs = launchSlot * staggerMin * 60_000;
                 launchSlot++;
-                if (delayMs === 0) {
-                  spawnPublisherBotForPost(client, post);
-                } else {
-                  setTimeout(() => spawnPublisherBotForPost(client, post), delayMs).unref();
-                }
+                // Se encola en la cola persistente (no setTimeout): sobrevive a reinicios del puente y,
+                // si ya hay otro publicador activo para la cuenta, la cola reintenta en vez de perder el post.
+                pendingJobs.push([{ clientId: client.id, postId: post.id }, {
+                  idempotencyKey: `publish:${client.id}:${post.id}:${Number(post.publishAttemptCount) || 0}`,
+                  maxAttempts: 5,
+                  runAfter: new Date(nowMs + delayMs).toISOString()
+                }]);
               }
             }
           }
         }
         if (changed) saveAgencyDB(db);
+        // Encolar después de guardar, para que el publicador lea la base ya actualizada.
+        for (const [payload, options] of pendingJobs) publisherQueue?.enqueue('publish_post', payload, options);
       } catch (error) {
         console.warn('[AGENCY-SCHEDULER] Error en auto-publicador:', error.message);
       }

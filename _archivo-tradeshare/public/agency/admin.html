@@ -956,6 +956,19 @@
         <div id="admStatsNotice" style="font-size:11.5px; color:var(--text-muted); margin-top:8px;"></div>
       </article>
 
+      <!-- 5A-bis. HISTORIAL DE ACTIVIDAD DE BOTS (puente local) -->
+      <article id="adminBotActivitySection" class="glass-card" data-admin-sec="stats" style="padding:18px 20px; border-color:rgba(99,102,241,.32);">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#a5b4fc; font-weight:700;">Qué hicieron los bots · últimos 7 días</span>
+            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🧾 Actividad de Bots</h2>
+          </div>
+          <button type="button" id="adminBotActivityRefreshBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
+        </div>
+        <div id="adminBotActivitySummary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:10px;"></div>
+        <div id="adminBotActivityList" class="scroll-box" style="max-height:240px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
+      </article>
+
       <!-- 5B. RECOMENDACIONES & ALERTAS POR FALLAS PARA EL CLIENTE -->
       <article id="adminClientRecommendationsSection" class="glass-card" data-admin-sec="recommendations" style="padding:18px 20px; border-color:rgba(245,185,66,.32);">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
@@ -1566,7 +1579,7 @@
   </dialog>
 
   <!-- MODAL CONFIGURACIÓN GLOBAL DEL SITIO -->
-  <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:560px; width:94vw;">
+  <dialog id="globalConfigDialog" closedby="any" class="premium-dialog" style="max-width:860px; width:96vw;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
       <div>
         <h2 class="font-serif" style="margin:0; font-size:1.35rem;">⚙️ Configuración Global del Sitio</h2>
@@ -1594,6 +1607,23 @@
       <div>
         <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:5px;">⏱️ Diferencia entre publicaciones automáticas de Bots (minutos)</label>
         <input type="number" id="globalBotStaggerInput" min="0" max="60" value="5" />
+      </div>
+      <div style="border-top:1px solid rgba(255,255,255,.1); padding-top:14px;">
+        <h3 class="font-serif" style="margin:0 0 4px; color:var(--gold-light);">🖼️ Landing, textos y servicios</h3>
+        <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 10px;">Editá la imagen principal, los textos estratégicos y los valores que aparecen en la landing. Los cambios se guardan en el servidor y se reflejan para todos.</p>
+        <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.55fr); gap:8px; align-items:end;">
+          <label style="font-size:11.5px; color:var(--text-muted);">URL de la foto principal<input id="landingHeroImageUrl" type="url" placeholder="https://... o /agency-assets/karen-portrait.jpg" style="width:100%; margin-top:4px;" /></label>
+          <label class="btn btn-outline btn-sm" style="cursor:pointer; text-align:center;">📤 Subir nueva foto<input id="landingHeroImageFile" type="file" accept="image/png,image/jpeg,image/webp" hidden /></label>
+        </div>
+        <div id="landingHeroImageStatus" style="font-size:11px; color:var(--text-muted); min-height:18px; margin-top:5px;"></div>
+        <div id="landingCopyFields" style="display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:10px;"></div>
+        <div style="margin-top:14px;">
+          <strong style="font-size:12px; color:var(--gold-light);">💰 Catálogo de servicios</strong>
+          <div id="landingServicesFields" style="display:grid; gap:8px; margin-top:7px;"></div>
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:8px; margin-top:14px;">
+          <button type="button" id="saveLandingContentBtn" class="btn btn-primary">💾 Guardar Landing y Servicios</button>
+        </div>
       </div>
       <div style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-top:4px;">
         <button type="button" onclick="document.getElementById('globalConfigDialog').close()" class="btn btn-outline btn-sm">Cancelar</button>
@@ -1963,7 +1993,12 @@
       }
     });
 
-    function getAdminToken() { return localStorage.getItem('karen_admin_token') || ''; }
+    function getAdminToken(forBridge = false) {
+      if (forBridge && location.origin !== bridge()) {
+        return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || '';
+      }
+      return localStorage.getItem('karen_admin_token') || '';
+    }
 
     function showToast(msg) {
       const t = $('toast');
@@ -2075,18 +2110,18 @@
       if (syncInFlight) return syncInFlight;
       syncInFlight = (async () => {
         try {
-          const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
+          const cloudAuthHeader = { Authorization: `Bearer ${getAdminToken(false)}` };
+          const bridgeAuthHeader = { Authorization: `Bearer ${getAdminToken(true)}` };
           const [cloudRes, localRes] = await Promise.all([
-            fetch('/api/agency/sync/export', { headers: authHeader }).then(r => r.json()).catch(() => null),
-            fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null)
+            fetch('/api/agency/sync/export', { headers: cloudAuthHeader }).then(r => r.json()).catch(() => null),
+            fetch(`${bridge()}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null)
           ]);
           if (!cloudRes?.success || !localRes?.success) return false;
           const merged = mergeAgencyDbs(cloudRes.db, localRes.db);
           const payload = JSON.stringify({ db: merged });
-          const headers = { 'Content-Type': 'application/json', ...authHeader };
           await Promise.all([
-            fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers, body: payload }).catch(() => null),
-            fetch('/api/agency/sync/import', { method: 'POST', headers, body: payload }).catch(() => null)
+            fetch(`${bridge()}/api/agency/sync/import`, { method: 'POST', headers: { 'Content-Type': 'application/json', ...bridgeAuthHeader }, body: payload }).catch(() => null),
+            fetch('/api/agency/sync/import', { method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuthHeader }, body: payload }).catch(() => null)
           ]);
           return true;
         } catch {
@@ -2101,12 +2136,13 @@
     async function pushBridgeToCloud() {
       if (!bridgeOnline || location.origin === bridge()) return;
       try {
-        const authHeader = { Authorization: `Bearer ${getAdminToken()}` };
-        const localRes = await fetch(`${bridge()}/api/agency/sync/export`, { headers: authHeader }).then(r => r.json()).catch(() => null);
+        const cloudAuthHeader = { Authorization: `Bearer ${getAdminToken(false)}` };
+        const bridgeAuthHeader = { Authorization: `Bearer ${getAdminToken(true)}` };
+        const localRes = await fetch(`${bridge()}/api/agency/sync/export`, { headers: bridgeAuthHeader }).then(r => r.json()).catch(() => null);
         if (localRes?.success && localRes.db) {
           await fetch('/api/agency/sync/import', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', ...authHeader },
+            headers: { 'Content-Type': 'application/json', ...cloudAuthHeader },
             body: JSON.stringify({ db: localRes.db })
           }).catch(() => null);
         }
@@ -2114,13 +2150,14 @@
     }
 
     async function apiAdmin(path, opts = {}, forceBridge = false) {
-      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken()}` };
-      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
       if (forceBridge) {
         if (!bridgeOnline) await checkBridge();
         if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
       }
-      const base = forceBridge ? bridge() : (bridgeOnline ? bridge() : '');
+      const useBridge = Boolean(forceBridge || bridgeOnline);
+      const base = useBridge ? bridge() : '';
+      const headers = { ...(opts.headers || {}), Authorization: `Bearer ${getAdminToken(useBridge)}` };
+      if (opts.body && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
       const resp = await fetch(`${base}${path}`, { ...opts, headers });
       const rawText = await resp.text();
       let data = null;
@@ -2134,6 +2171,7 @@
       }
       if (resp.status === 401) {
         localStorage.removeItem('karen_admin_token');
+        localStorage.removeItem('karen_admin_bridge_token');
         showAuthGate();
         throw new Error('Sesión expirada');
       }
@@ -2144,7 +2182,19 @@
       if (window.KarenAuth && $('adminGoogleAuthHost')) {
         window.KarenAuth.mountGoogleButton('adminGoogleAuthHost', {
           mode: 'admin',
-          onSuccess: () => {
+          onSuccess: async (_res, credential) => {
+            if (credential && location.origin !== bridge() && (bridgeOnline || await checkBridge())) {
+              try {
+                const brRes = await fetch(`${bridge()}/api/agency/auth/google`, {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ credential, mode: 'admin' })
+                }).then(r => r.json());
+                if (brRes?.success && brRes.token) {
+                  localStorage.setItem('karen_admin_bridge_token', brRes.token);
+                }
+              } catch {}
+            }
             $('adminAuthErr')?.classList.add('hidden');
             $('adminAuthSection').classList.add('hidden');
             $('adminMainShell').classList.remove('hidden');
@@ -2180,6 +2230,18 @@
         if (!res.success) throw new Error(res.error || 'Clave incorrecta');
         if (window.KarenAuth) window.KarenAuth.saveSession('admin', res.token, { role: 'admin' });
         else localStorage.setItem('karen_admin_token', res.token);
+        if (location.origin !== bridge() && (bridgeOnline || await checkBridge())) {
+          try {
+            const brRes = await fetch(`${bridge()}/api/agency/admin/login`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ password })
+            }).then(r => r.json());
+            if (brRes?.success && brRes.token) {
+              localStorage.setItem('karen_admin_bridge_token', brRes.token);
+            }
+          } catch {}
+        }
         $('adminAuthSection').classList.add('hidden');
         $('adminMainShell').classList.remove('hidden');
         $('adminTopControls').classList.remove('hidden');
@@ -2195,6 +2257,7 @@
     $('adminLogoutBtn').onclick = () => {
       if (window.KarenAuth) window.KarenAuth.clearSession('admin');
       else localStorage.removeItem('karen_admin_token');
+      localStorage.removeItem('karen_admin_bridge_token');
       location.reload();
     };
     window.addEventListener('karen:session-sync', (ev) => {
@@ -2246,11 +2309,68 @@
       if (persistLocal) localStorage.setItem('karen_font_preset', preset);
     }
 
+    const LANDING_COPY_FIELDS = [
+      ['heroBadge', 'Hero · etiqueta'], ['heroTitle', 'Hero · título'], ['heroDescription', 'Hero · descripción'],
+      ['heroPrimaryCta', 'Hero · botón principal'], ['heroSecondaryCta', 'Hero · botón secundario'],
+      ['heroCaptionTitle', 'Hero · título de foto'], ['heroCaptionText', 'Hero · texto de foto'], ['heroMetric', 'Hero · métrica'],
+      ['teamEyebrow', 'Sección 02 · etiqueta'], ['teamTitle', 'Sección 02 · título'], ['teamDescription', 'Sección 02 · descripción'],
+      ['comparisonEyebrow', 'Sección 03 · etiqueta'], ['comparisonTitle', 'Sección 03 · título'], ['comparisonDescription', 'Sección 03 · descripción'],
+      ['workspaceEyebrow', 'Sección 04 · etiqueta'], ['workspaceTitle', 'Sección 04 · título'], ['workspaceDescription', 'Sección 04 · descripción'],
+      ['solutionsEyebrow', 'Sección 05 · etiqueta'], ['solutionsTitle', 'Sección 05 · título'], ['solutionsLead', 'Sección 05 · texto principal'], ['solutionsDetail', 'Sección 05 · detalle'],
+      ['webEyebrow', 'Sección 06 · etiqueta'], ['webTitle', 'Sección 06 · título'], ['webLead', 'Sección 06 · texto principal'], ['webDetail', 'Sección 06 · detalle'],
+      ['systemsEyebrow', 'Sección 07 · etiqueta'], ['systemsTitle', 'Sección 07 · título'], ['systemsLead', 'Sección 07 · texto principal'], ['systemsDetail', 'Sección 07 · detalle'],
+      ['plansEyebrow', 'Sección 08 · etiqueta'], ['plansTitle', 'Sección 08 · título'], ['plansLead', 'Sección 08 · texto principal'], ['plansDetail', 'Sección 08 · detalle'],
+      ['quoteTitle', 'Cotizador · título'], ['quoteDescription', 'Cotizador · descripción'],
+      ['testimonialsEyebrow', 'Testimonios · etiqueta'], ['testimonialsTitle', 'Testimonios · título'], ['footerDescription', 'Footer · descripción']
+    ];
+
+    function populateLandingEditor(settings = overviewData.settings || {}) {
+      const content = settings.landingContent || {};
+      if ($('landingHeroImageUrl')) $('landingHeroImageUrl').value = content.heroPortraitUrl || '/agency-assets/karen-portrait.jpg';
+      const copyBox = $('landingCopyFields');
+      if (copyBox) {
+        copyBox.innerHTML = LANDING_COPY_FIELDS.map(([key, label]) => {
+          const value = String(content[key] || '');
+          const multiline = /Description|Lead|Detail|Title/.test(key) && value.length > 90;
+          return `<label style="font-size:11px; color:var(--text-muted);">${escapeHtml(label)}${multiline
+            ? `<textarea data-landing-copy="${key}" rows="2" style="width:100%; margin-top:3px; resize:vertical;">${escapeHtml(value)}</textarea>`
+            : `<input data-landing-copy="${key}" value="${escapeHtml(value)}" style="width:100%; margin-top:3px;" />`}</label>`;
+        }).join('');
+      }
+      const servicesBox = $('landingServicesFields');
+      const services = Array.isArray(overviewData.servicesCatalog) ? overviewData.servicesCatalog : [];
+      if (servicesBox) {
+        servicesBox.innerHTML = services.map(s => `<div data-landing-service="${escapeHtml(s.id)}" style="padding:9px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:rgba(255,255,255,.025);">
+          <div style="display:grid; grid-template-columns:minmax(0,1fr) 100px; gap:6px;">
+            <input data-service-field="title" value="${escapeHtml(s.title || '')}" aria-label="Título ${escapeHtml(s.id)}" />
+            <input data-service-field="priceUSD" type="number" min="0" step="1" value="${Number(s.priceUSD) || 0}" aria-label="Precio ${escapeHtml(s.id)}" />
+          </div>
+          <textarea data-service-field="description" rows="2" style="width:100%; margin-top:6px;" aria-label="Descripción ${escapeHtml(s.id)}">${escapeHtml(s.description || '')}</textarea>
+          <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:6px;"><input data-service-field="badge" value="${escapeHtml(s.badge || '')}" placeholder="Etiqueta" /><input data-service-field="deliveryDays" value="${escapeHtml(s.deliveryDays || '')}" placeholder="Entrega" /></div>
+        </div>`).join('') || '<span style="font-size:11px; color:var(--text-muted);">No hay servicios cargados.</span>';
+      }
+    }
+
+    function collectLandingEditorPayload() {
+      const landingContent = {};
+      document.querySelectorAll('[data-landing-copy]').forEach(el => { landingContent[el.dataset.landingCopy] = el.value; });
+      landingContent.heroPortraitUrl = $('landingHeroImageUrl')?.value.trim() || '/agency-assets/karen-portrait.jpg';
+      const serviceOverrides = {};
+      document.querySelectorAll('[data-landing-service]').forEach(row => {
+        const item = {};
+        row.querySelectorAll('[data-service-field]').forEach(el => { item[el.dataset.serviceField] = el.value; });
+        item.priceUSD = Number(item.priceUSD) || 0;
+        serviceOverrides[row.dataset.landingService] = item;
+      });
+      return { landingContent, serviceOverrides };
+    }
+
     function openGlobalConfigModal() {
       const s = overviewData.settings || {};
       const activePreset = s.fontPreset || localStorage.getItem('karen_font_preset') || 'classic';
       if ($('globalFontPresetSelect')) $('globalFontPresetSelect').value = activePreset;
       if ($('globalBotStaggerInput')) $('globalBotStaggerInput').value = s.botStaggerMinutes ?? 5;
+      populateLandingEditor(s);
       applyFontPreset(activePreset, false);
       $('globalConfigDialog')?.showModal();
     }
@@ -2276,6 +2396,51 @@
           if ($('botStaggerInput')) $('botStaggerInput').value = overviewData.settings.botStaggerMinutes ?? botStaggerMinutes;
           $('globalConfigDialog')?.close();
           showToast(`✅ Tipografía global "${fontPreset}" guardada para todo el sitio`);
+        } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+    if ($('landingHeroImageFile')) {
+      $('landingHeroImageFile').onchange = async () => {
+        const file = $('landingHeroImageFile').files?.[0];
+        if (!file) return;
+        const status = $('landingHeroImageStatus');
+        if (status) status.textContent = 'Subiendo imagen…';
+        try {
+          const dataUrl = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const res = await apiAdmin('/api/agency/admin/site-config/image', {
+            method: 'POST',
+            body: JSON.stringify({ dataUrl, filename: file.name })
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo subir');
+          $('landingHeroImageUrl').value = res.url;
+          overviewData.settings = overviewData.settings || {};
+          overviewData.settings.landingContent = res.landingContent || overviewData.settings.landingContent;
+          if (status) status.textContent = '✅ Imagen subida. Guardá la landing para confirmar el resto de cambios.';
+          showToast('✅ Foto principal actualizada');
+        } catch (err) {
+          if (status) status.textContent = `⚠️ ${err.message}`;
+          showToast(explainFetchError(err));
+        } finally { $('landingHeroImageFile').value = ''; }
+      };
+    }
+    if ($('saveLandingContentBtn')) {
+      $('saveLandingContentBtn').onclick = async () => {
+        try {
+          const payload = collectLandingEditorPayload();
+          const res = await apiAdmin('/api/agency/admin/settings', {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          if (!res.success) throw new Error(res.error || 'No se pudo guardar la landing');
+          overviewData.settings = res.settings || { ...(overviewData.settings || {}), ...payload };
+          overviewData.servicesCatalog = res.servicesCatalog || overviewData.servicesCatalog;
+          populateLandingEditor(overviewData.settings);
+          showToast('✅ Landing, textos y valores de servicios guardados');
         } catch (err) { showToast(explainFetchError(err)); }
       };
     }
@@ -2603,6 +2768,7 @@
       }
       window.scrollTo({ top: 0 });
       maybeAutoConnectClientIg(id);
+      loadClientBotActivity(id);
       const portalUrl = `/client?admin=1&client=${encodeURIComponent(id)}`;
       $('adminClientPortalLink')?.setAttribute('href', portalUrl);
       $('adminClientPortalLinkMobile')?.setAttribute('href', portalUrl);
@@ -5325,6 +5491,53 @@
         loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     };
+
+    // ── Historial de actividad de bots por cliente (lo registra el puente local) ──
+    async function loadClientBotActivity(clientId = activeClientId) {
+      const list = $('adminBotActivityList');
+      const sum = $('adminBotActivitySummary');
+      if (!list || !sum || !clientId) return;
+      let data = null;
+      try {
+        data = await apiAdmin(`/api/agency/admin/bot-activity?clientId=${encodeURIComponent(clientId)}&days=7&limit=60`);
+      } catch (err) {
+        data = null;
+      }
+      if (clientId !== activeClientId) return;
+      if (!data || !data.success) {
+        sum.innerHTML = '';
+        list.innerHTML = '<div style="color:var(--text-muted);">El historial se registra en el puente local. Encendé “Karen Studio — Puente Local &amp; Bots” para verlo.</div>';
+        return;
+      }
+      const runs = Array.isArray(data.runs) ? data.runs : [];
+      const ok = runs.filter(r => r.result === 'ok').length;
+      const err = runs.filter(r => r.result === 'error').length;
+      const stopped = runs.filter(r => r.result === 'stopped').length;
+      const lastErr = runs.find(r => r.result === 'error');
+      const tile = (label, value, color) => `<div style="padding:9px 10px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.025);"><div style="font-size:10.5px; color:var(--text-muted);">${label}</div><div style="font-size:1.15rem; font-weight:700; color:${color};">${value}</div></div>`;
+      sum.innerHTML = tile('Ejecuciones OK', ok, '#6ee7b7') + tile('Con error', err, err ? '#fca5a5' : 'var(--text-muted)') + tile('Detenidas', stopped, 'var(--text-muted)')
+        + (lastErr ? `<div style="grid-column:1/-1; font-size:11.5px; color:#fca5a5;">⚠️ Último error (${escapeHtml(lastErr.label)}): ${escapeHtml(lastErr.summary || 'sin detalle')}</div>` : '');
+      if (!runs.length) {
+        list.innerHTML = '<div style="color:var(--text-muted);">Todavía no hay ejecuciones registradas para esta cuenta.</div>';
+        return;
+      }
+      const icon = { ok: '✅', error: '❌', stopped: '⏹️' };
+      list.innerHTML = runs.map(r => {
+        const when = r.finishedAt ? new Date(r.finishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        const dur = Number.isFinite(r.durationSec) && r.durationSec !== null ? ` · ${r.durationSec < 90 ? r.durationSec + ' s' : Math.round(r.durationSec / 60) + ' min'}` : '';
+        return `<div title="${escapeHtml((r.logTail || []).join('\n'))}" style="display:flex; gap:8px; align-items:flex-start; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,.025);">
+          <span>${icon[r.result] || '•'}</span>
+          <div style="flex:1; min-width:0;">
+            <div><strong>${escapeHtml(r.label || r.bot)}</strong> <span style="color:var(--text-muted);">${escapeHtml(when)}${dur}</span></div>
+            <div style="color:var(--text-muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(r.summary || '')}</div>
+          </div>
+        </div>`;
+      }).join('');
+    }
+    if ($('adminBotActivityRefreshBtn')) $('adminBotActivityRefreshBtn').onclick = () => loadClientBotActivity();
+    setInterval(() => {
+      if (activeClientId && !document.hidden && bridgeOnline) loadClientBotActivity();
+    }, 60_000);
 
     function renderAdminAccountStats() {
       const c = currentClient();

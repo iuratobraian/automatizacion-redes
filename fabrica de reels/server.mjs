@@ -324,7 +324,7 @@ function downloadHyperframes(req, res, storedName, downloadAs) {
 let cachedVoxstudioPort = null;
 async function findVoxstudioPort() {
   if (cachedVoxstudioPort) return cachedVoxstudioPort;
-  const candidates = [Number(process.env.VOXSTUDIO_PORT) || 0, 3000, 3001, 3002, 3003].filter(Boolean);
+  const candidates = [Number(process.env.VOXSTUDIO_PORT) || 0, 3000, 3001, 3002, 3003, 3004, 3005, 3006].filter(Boolean);
   for (const port of candidates) {
     try {
       const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });

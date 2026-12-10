@@ -1,0 +1,10 @@
+[Desktop Entry]
+Version=1.0
+Type=Application
+Name=Karen Studio — Subir cambios a GitHub
+Comment=Revisa el código, hace commit y push del repositorio
+Path=/home/biurato/Documentos/tradeshare/trade-share/automatizacion-redes
+Exec=bash -c "bash /home/biurato/Documentos/tradeshare/trade-share/automatizacion-redes/actualizar-repo.sh --solo-git; echo; read -rp 'Enter para cerrar...'"
+Icon=utilities-terminal
+Terminal=true
+Categories=Development;

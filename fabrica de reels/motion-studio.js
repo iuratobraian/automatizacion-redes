@@ -48,12 +48,37 @@
 
   const adminToken = () => { try { return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || ''; } catch { return ''; } };
   const api = (p, i = {}) => (window.__reelsLocalApiFetch ? window.__reelsLocalApiFetch(p, i) : fetch(p, i).then(res => ({ res, baseUrl: '' })));
-  async function adminApi(path, init = {}) {
+  async function promptAdminLogin() {
+    const pass = window.prompt('Tu sesión de administrador en el servidor local venció o no está iniciada.\nIngresá la clave de Dirección para continuar:');
+    if (!pass) throw new Error('Sesión de administrador requerida. Iniciá sesión en /admin o ingresá la clave.');
+    const { res } = await api('/api/agency/admin/login', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ password: pass })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.success || !data.token) {
+      throw new Error(data.error || 'Clave de administrador incorrecta.');
+    }
+    try {
+      localStorage.setItem('karen_admin_bridge_token', data.token);
+      localStorage.setItem('karen_admin_token', data.token);
+    } catch {}
+    return data.token;
+  }
+  async function adminApi(path, init = {}, allowReauth = true) {
     const token = adminToken();
     const headers = { 'content-type': 'application/json', ...(init.headers || {}) };
-    if (token) headers['x-client-token'] = token;
+    if (token) {
+      headers['x-client-token'] = token;
+      headers['authorization'] = `Bearer ${token}`;
+    }
     const { res, baseUrl } = await api(path, { ...init, headers });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && allowReauth) {
+      await promptAdminLogin();
+      return adminApi(path, init, false);
+    }
     if (!res.ok || data.success === false) throw new Error(data.error || `Error (${res.status}) en ${path}`);
     return { data, baseUrl };
   }
@@ -191,7 +216,7 @@
 
   async function renderReelSection(out, plan, o) {
     const sec = document.createElement('div'); sec.className = 'ms-sec';
-    sec.innerHTML = `<h4>🎬 Reel animado · ${plan.reel.duration.toFixed(0)} s · HyperFrames</h4><div class="ms-reel"><div class="ms-phone" id="msPhone"></div><div class="ms-col" style="flex:1;min-width:230px"><div class="ms-note"><b>Escenas:</b> ${plan.reel.scenes.map(s => s.type).join(' → ')}<br>Palabra clave: <b>${plan.keyword}</b>. Hacé clic en la vista previa para pausar.</div><button id="msRender" type="button" class="primary-btn">🎬 Renderizar MP4 (HyperFrames)</button><div class="ms-status" id="msRenderStatus"></div><a id="msDl" class="secondary-btn accent" style="display:none;text-align:center;text-decoration:none"></a><hr style="border-color:var(--line);margin:10px 0 6px"><div class="ms-note"><b>🎙️ Voz en off (VoxStudio)</b></div><button id="msVoice" type="button" class="secondary-btn">🎙️ Generar voz en off</button><div class="ms-status" id="msVoiceStatus"></div><audio id="msVoiceAudio" controls style="display:none;width:100%"></audio><button id="msVoiceMux" type="button" class="secondary-btn accent" style="display:none">🔊 Pegar la voz al MP4 ya renderizado</button></div></div>`;
+    sec.innerHTML = `<h4>🎬 Reel animado · ${plan.reel.duration.toFixed(0)} s · HyperFrames</h4><div class="ms-reel"><div class="ms-phone" id="msPhone"></div><div class="ms-col" style="flex:1;min-width:230px"><div class="ms-note"><b>Escenas:</b> ${plan.reel.scenes.map(s => s.type).join(' → ')}<br>Palabra clave: <b>${plan.keyword}</b>. Hacé clic en la vista previa para pausar.</div><button id="msRender" type="button" class="primary-btn">🎬 Renderizar MP4 (HyperFrames)</button><div class="ms-status" id="msRenderStatus"></div><a id="msDl" class="secondary-btn accent" style="display:none;text-align:center;text-decoration:none"></a><hr style="border-color:var(--line);margin:10px 0 6px"><div class="ms-note"><b>🎙️ Voz en off (VoxStudio)</b></div><button id="msVoice" type="button" class="secondary-btn">🎙️ Generar voz en off</button><div class="ms-status" id="msVoiceStatus"></div><audio id="msVoiceAudio" controls style="display:none;width:100%"></audio><button id="msSubs" type="button" class="secondary-btn" style="display:none">📝 Extraer subtítulos</button><textarea id="msSrt" style="display:none;min-height:130px" aria-label="Subtítulos SRT"></textarea><button id="msSrtDl" type="button" class="secondary-btn accent" style="display:none">⬇ Descargar subtítulos (.srt)</button><button id="msVoiceDl" type="button" class="secondary-btn" style="display:none">⬇ Descargar voz</button><button id="msVoiceMux" type="button" class="secondary-btn accent" style="display:none">🔊 Pegar la voz al MP4 ya renderizado</button></div></div>`;
     out.appendChild(sec);
     try {
       const mod = await loadScenesModule();
@@ -204,6 +229,31 @@
     $('msRender').onclick = () => renderMp4(plan, o);
     $('msVoice').onclick = () => generateVoiceover(plan);
     $('msVoiceMux').onclick = () => muxVoiceoverIntoMp4();
+    $('msSubs').onclick = () => extractSubtitles(plan);
+    $('msSrtDl').onclick = () => download(new Blob([$('msSrt').value], { type: 'application/x-subrip' }), `subtitulos-${slug(plan.title.lines.join(' '))}.srt`);
+    $('msVoiceDl').onclick = async () => {
+      const blob = await (await fetch(state.voiceoverAudio)).blob();
+      download(blob, `voz-${slug(plan.title.lines.join(' '))}.${blob.type.includes('mp') ? 'mp3' : 'wav'}`);
+    };
+  }
+
+  /* Los subtítulos salen del guion que se narró; los tiempos se ajustan a las pausas de la voz. */
+  async function extractSubtitles(plan) {
+    const s = $('msVoiceStatus');
+    try {
+      s.textContent = 'Analizando la voz…';
+      const bytes = await (await fetch(state.voiceoverAudio)).arrayBuffer();
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const audio = await ac.decodeAudioData(bytes);
+      ac.close();
+      const silences = window.ReelSubtitles.detectSilences(audio.getChannelData(0), audio.sampleRate);
+      const cues = window.ReelSubtitles.fromScript(plan.voiceover, audio.duration, silences);
+      if (!cues.length) throw new Error('No hay guion de voz para subtitular.');
+      $('msSrt').value = window.ReelSubtitles.stringify(cues);
+      $('msSrt').style.display = 'block';
+      $('msSrtDl').style.display = 'inline-block';
+      s.textContent = `${cues.length} subtítulos listos. Podés corregirlos antes de descargar.`;
+    } catch (err) { s.textContent = `No se pudieron extraer los subtítulos: ${err.message}`; }
   }
 
   async function generateVoiceover(plan) {
@@ -216,6 +266,8 @@
       state.voiceoverAudio = data.audioUrl || data.mp4Url;
       const audioEl = $('msVoiceAudio'); audioEl.src = state.voiceoverAudio; audioEl.style.display = 'block';
       $('msVoiceMux').style.display = state.lastMp4 ? 'inline-block' : 'none';
+      $('msSubs').style.display = $('msVoiceDl').style.display = 'inline-block';
+      $('msSrt').style.display = $('msSrtDl').style.display = 'none';
       s.textContent = `Listo (${data.durationSeconds || '?'} s). Si ya renderizaste el MP4, pegala con el botón de abajo.`;
     } catch (err) {
       s.textContent = err.message || 'No se pudo generar la voz. ¿VoxStudio está abierto?';

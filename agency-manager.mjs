@@ -914,7 +914,20 @@ export function readAgencyDB() {
     return seed;
   }
   try {
-    const db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
+    let db;
+    try {
+      db = JSON.parse(fs.readFileSync(AGENCY_DB_PATH, 'utf-8'));
+    } catch (readError) {
+      // Nunca reemplazar clientes reales por la demo: intentar la última copia de seguridad.
+      try {
+        const corruptCopy = AGENCY_DB_PATH.replace(/\.json$/, `.ilegible-${Date.now()}.json`);
+        fs.copyFileSync(AGENCY_DB_PATH, corruptCopy); // conservar el archivo dañado para recuperarlo a mano
+      } catch {}
+      const backup = readLatestAgencyBackup();
+      if (!backup) throw readError;
+      console.error('[AGENCY-MANAGER] agency-db.json ilegible; usando copia de seguridad:', backup.file);
+      db = backup.db;
+    }
     db.clients = (db.clients || []).map(c => enrichDemoClientIfNeeded(normalizeClientRecord(c)));
     if (typeof db.adminNotes !== 'string') db.adminNotes = '';
     if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
@@ -925,11 +938,52 @@ export function readAgencyDB() {
     return db;
   } catch (e) {
     console.error('[AGENCY-MANAGER] Error leyendo agency-db.json:', e.message);
-    return createInitialSeed();
+    // Datos de emergencia marcados: saveAgencyDB se niega a guardarlos para no pisar los clientes reales.
+    const fallback = createInitialSeed();
+    Object.defineProperty(fallback, '__unsafeFallback', { value: true, enumerable: false });
+    return fallback;
+  }
+}
+
+const AGENCY_BACKUP_DIR = path.join(DATA_DIR, 'backups');
+const AGENCY_BACKUP_KEEP = 72; // una copia por hora → ~3 días
+
+function readLatestAgencyBackup() {
+  try {
+    const files = fs.readdirSync(AGENCY_BACKUP_DIR).filter(f => /^agency-db-.*\.json$/.test(f)).sort().reverse();
+    for (const file of files) {
+      try {
+        return { file, db: JSON.parse(fs.readFileSync(path.join(AGENCY_BACKUP_DIR, file), 'utf-8')) };
+      } catch {}
+    }
+  } catch {}
+  return null;
+}
+
+/** Guarda como mucho una copia por hora del archivo actual antes de reemplazarlo. */
+function backupAgencyDBHourly() {
+  try {
+    if (!fs.existsSync(AGENCY_DB_PATH)) return;
+    const stamp = new Date().toISOString().slice(0, 13).replace('T', '-'); // AAAA-MM-DD-HH
+    const target = path.join(AGENCY_BACKUP_DIR, `agency-db-${stamp}.json`);
+    if (fs.existsSync(target)) return;
+    const current = fs.readFileSync(AGENCY_DB_PATH, 'utf-8');
+    JSON.parse(current); // solo respaldar un archivo válido
+    fs.mkdirSync(AGENCY_BACKUP_DIR, { recursive: true });
+    fs.writeFileSync(target, current, 'utf-8');
+    const old = fs.readdirSync(AGENCY_BACKUP_DIR).filter(f => /^agency-db-.*\.json$/.test(f)).sort();
+    for (const f of old.slice(0, Math.max(0, old.length - AGENCY_BACKUP_KEEP))) {
+      try { fs.unlinkSync(path.join(AGENCY_BACKUP_DIR, f)); } catch {}
+    }
+  } catch (error) {
+    console.warn('[AGENCY-MANAGER] No se pudo crear la copia de seguridad:', error.message);
   }
 }
 
 export function saveAgencyDB(db) {
+  if (db && db.__unsafeFallback) {
+    throw new Error('Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.');
+  }
   const serialized = JSON.stringify(db, null, 2);
   const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
   const lockPath = `${AGENCY_DB_PATH}.lock`;
@@ -947,6 +1001,7 @@ export function saveAgencyDB(db) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
       }
     }
+    backupAgencyDBHourly();
     fs.writeFileSync(tempPath, serialized, 'utf-8');
     fs.renameSync(tempPath, AGENCY_DB_PATH);
   } finally {

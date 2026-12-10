@@ -1,0 +1,55 @@
+# Karen Studio — Contexto del proyecto
+
+Leer esto primero en cada sesión. Mantenerlo corto: actualizar el mapa si cambia algo y sumar 3-4 líneas a la bitácora.
+
+## Qué es
+Agencia de marketing en redes. Tres partes:
+- **Puente local** (`agency-bridge-server.mjs`, puerto 5680): se arranca a mano con el acceso "Karen Studio — Puente Local & Bots" (`start-agency-bridge.sh`). Sirve el portal y corre los bots (Playwright) por cliente.
+- **Portal web**: `/agency` (landing), `/admin`, `/client/<handle>`, `/soporte`, `/fabrica-de-reels`.
+- **Vercel**: https://karen-agency-vercel.vercel.app — se publica desde la carpeta `karen-agency-vercel/` con `vercel --prod` (no desde GitHub). Repo: github.com/iuratobraian/automatizacion-redes.
+
+## Fuentes únicas (no duplicar)
+| Qué | Dónde se edita | Quién lo usa |
+|---|---|---|
+| Páginas del portal y recursos | `karen-agency-vercel/public/` (`agency-assets/` para css/js/imágenes) | Puente local **y** Vercel |
+| Fábrica de Reels (front) | `fabrica de reels/` | Puente local directo; Vercel recibe una copia con `preparar-deploy-vercel.sh` |
+| Lógica compartida de los dos servidores | `karen-agency-vercel/api/shared/` | Puente (`import` desde ahí) y Vercel |
+| Guías de contenido | `GUIAS/` | Se copian a la Fábrica en cada publicación |
+
+## Archivos clave
+- `agency-routes.mjs` — todas las rutas del puente (grande; buscar con grep).
+- `agency-manager.mjs` — base de clientes `.agent/agency-db.json` (copias por hora en `.agent/backups/`).
+- `karen-agency-vercel/api/index.js` — servidor de Vercel (datos en KV). **Todavía no tiene las mismas rutas que el puente** (ver pendientes).
+- Bots: `ig-publisher.mjs` (feed/reel/historia; busca "Compartir" con Tab verificando el foco: 13 en reels, 15 en feed), `dm-monitor.mjs`, `ig-dm.mjs`, `ig-comments-bot.mjs`, `threads-quotes-bot.mjs`.
+- `bot-activity-log.mjs` — historial de bots por cliente (`.agent/bot-activity.json`) + avisos Telegram.
+- `reel-scripts.mjs` — guiones (rubro del cliente, fórmulas de gancho, tipos de interacción, prompt de Gemini).
+- `reel-style-presets.mjs` — 8 estilos ffmpeg para reels armados por el servidor.
+- `fabrica de reels/render-presets.js` — plantillas; `curatedConfigForIndex` = rotación elegante para lotes.
+- `fabrica de reels/ideas-library.js` — guiones sin IA (v2 con fórmulas y cierres variados).
+- `persistent-job-queue.mjs` — cola persistente (`.agent/automation-jobs.json`): publicaciones, rondas DM, Drive.
+
+## Configuración
+- `.env.local` (no se sube a Git; lo carga `load-env.mjs` al arrancar): `ADMIN_PASSWORD`, `ADMIN_SESSION_SECRET`, `GEMINI_API_KEY`, opcional `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`.
+- Vercel necesita sus propias variables en el panel de Vercel (ver `OPERATIONS.md`).
+
+## Cómo publicar
+`bash actualizar-repo.sh "mensaje"` → copia la Fábrica, revisa sintaxis y pruebas, `git push` y `vercel --prod`. Después reiniciar el puente.
+Al terminar una sesión de trabajo: `bash actualizar-repo.sh --solo-git "mensaje"` (o doble clic en `Subir-Cambios.desktop`) hace solo commit y push. El repo es **público**: `voxstudio/` queda fuera.
+
+## Editor de la Fábrica (módulos)
+`studio-audio.js` (música, voz, SRT, mezclador), `studio-items.js` (mensajes, textos y emojis movibles), `studio-library.js` (cambiar clip, plantillas libres); lógica con pruebas en `audio-timeline.js` y `subtitles.js`.
+
+## Reglas
+- Topes seguros de Instagram: máx. 2 publicaciones de feed/reel por día; los lotes de reels se reparten 1 por día (12:30 / 19:30).
+- No inventar cifras ni testimonios en guiones ni reportes.
+- Lo viejo de TradeShare va a `_archivo-tradeshare/` (script `archivar-tradeshare.sh`).
+
+## Pendientes
+1. Unificar servidores: pasar a `karen-agency-vercel/api/shared/` las rutas que solo existen en un lado (contraseña de cliente, Google Photos, editor de landing, limpiar publicados, TiendaCloud, Drive del cliente).
+2. Kit de marca por cliente cargado automáticamente en la Fábrica (requiere tocar `fabrica de reels/app.js`).
+3. Tope global de navegadores abiertos a la vez (bots).
+4. Que solo el puente escriba la base: `dm-monitor` e `ig-comments-bot` escriben `agency-db.json` directo.
+
+## Bitácora
+- 2026-12-09 · Portal unificado (puente sirve `karen-agency-vercel/public`), registro de actividad de bots, copias de seguridad de clientes, auto-publicador por cola persistente, contraseña admin por `.env.local`, publicador de reels con Tab verificado, imágenes WebP (9,8 MB → 1 MB), motor de guiones y estilos de reels, rotación elegante de plantillas, bandeja "Hoy" + seguimiento de interesados + reporte mensual + aprobación del cliente (lógica compartida), avisos Telegram, `actualizar-repo.sh`.
+- 2026-12-09 · Editor: voz en off separada de la música, inicio y cortes de música, SRT, mezclador, cambiar contenido de un clip, mensajes dinámicos movibles, plantillas libres, subtítulos en Motion Studio (método de VoxStudio), commit y push con doble clic.

@@ -21,6 +21,18 @@ Consulta la carpeta [`../GUIAS`](../GUIAS/README.md) para una estrategia de atra
    - Activa `📱 Ver botones IG/TikTok` para previsualizar dónde Instagram y TikTok superponen sus iconos (Me gusta, comentarios y descripción) sin que esa guía salga nunca en el video grabado.
 5. **Montaje**: en `Clips y audio` ordena, duplica, divide y recorta clips; ajusta el inicio y salida de música, volumen y fundido, y programa un sticker emoji por tiempo. Las capas de gancho y revelación permiten modificar inicio y duración.
 
+## Audio, subtítulos y plantillas libres (editor)
+
+- **Música**: subila en *Clips y audio*, elegí desde qué segundo de la canción empieza, y cortala o movela en la línea de tiempo (`✂ Audio`).
+- **Voz en off**: tiene su propia subida y pista, así suena junto con la música. Es de cada reel; si dura más que un reel sin clips, el reel se alarga.
+- **Subtítulos SRT**: se cargan por reel, siguen los cortes de la voz y se pueden mover y agrandar en la vista previa.
+- **Mezclador**: volumen de videos, música, voz y efectos; cada clip de video tiene además su propio volumen.
+- **Cambiar contenido** (`⇄` en cada clip): reemplaza el video o la foto sin perder duración ni transición.
+- **Mensajes dinámicos, textos y emojis**: se mueven y agrandan en la vista previa, se corren en la línea de tiempo y se quitan con `🗑` o la tecla Supr.
+- **Plantillas libres** (*Diseño → Mis plantillas libres*): guardan todo el diseño de un reel y se aplican a uno o a todo el lote.
+
+La música y la voz salen en la exportación WebM/MP4 del navegador, no en el render HyperFrames.
+
 ## Activar Gemini 2.5 Flash y Motor HyperFrames MP4
 
 ```sh
@@ -68,6 +80,8 @@ Cada guion ahora trae **dos ganchos** (uno inicial y otro unos segundos después
 ### 🎙️ Voz en off con VoxStudio
 
 Si la app `voxstudio` (carpeta hermana, un nivel arriba) está abierta, el botón **🎙️ Generar voz en off** dentro de cada reel de Motion Studio llama a su servidor local (puerto 3000 por defecto, o el que indique `VOXSTUDIO_PORT`) y narra el guion completo. Con **🔊 Pegar la voz al MP4 ya renderizado** se mezcla el audio con ffmpeg sobre el video ya exportado.
+
+Con **📝 Extraer subtítulos** se arma un `.srt` a partir del guion narrado, con los tiempos ajustados a las pausas de la voz (revisalo antes de publicar). Se descarga junto con el audio.
 
 ### ✅ Aprobar y programar publicación
 
