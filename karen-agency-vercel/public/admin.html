@@ -535,27 +535,20 @@
          VISTA 1: PANEO GENERAL MINIMALISTA (KPIs CLAVE + CLIENTES ARRIBA)
          ═══════════════════════════════════════════════════════════════════════ -->
     <section id="overviewView" class="ov-shell">
-      <!-- ENCABEZADO COMPACTO Y ACCIONES RÁPIDAS -->
-      <div class="ov-header">
-        <div class="ov-title-wrap">
-          <h1 class="font-serif">Paneo General</h1>
+      <!-- ENCABEZADO: saludo + fecha + accesos rápidos -->
+      <header class="ov-hero">
+        <div class="ov-hero-text">
+          <span id="ovHeroDate" class="ov-hero-date">Hoy</span>
+          <h1 class="font-serif">Paneo general</h1>
           <span id="overviewPulseSubtitle" class="ov-title-sub">Cartera activa y estado operativo</span>
         </div>
-        <div class="ov-tools-bar">
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('walletSalesDialog')?.showModal()">
-            💼 Cobros <span id="ovPendingPayBadge" class="badge badge-gold hidden" style="padding:1px 6px; font-size:10px;">0</span>
-          </button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('quickNotesDialog')?.showModal()">
-            📝 Notas
-          </button>
-          <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('portalMusicDialog')?.showModal()">
-            🎵 Música
-          </button>
-          <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('newClientDialog')?.showModal()">
-            + Cliente
-          </button>
+        <div class="ov-hero-tools">
+          <button type="button" class="ks-chip ov-tool" onclick="document.getElementById('walletSalesDialog')?.showModal()">💼 Cobros <span id="ovPendingPayBadge" class="ks-count hidden">0</span></button>
+          <button type="button" class="ks-chip ov-tool" onclick="document.getElementById('quickNotesDialog')?.showModal()">📝 Notas</button>
+          <button type="button" class="ks-chip ov-tool" onclick="document.getElementById('portalMusicDialog')?.showModal()">🎵 Música</button>
+          <button type="button" class="ks-chip ks-chip-accent" onclick="document.getElementById('newClientDialog')?.showModal()">➕ Cliente</button>
         </div>
-      </div>
+      </header>
 
       <!-- BANNER CONDICIONAL: SOLO APARECE SI HAY PAGOS PENDIENTES DE CONFIRMAR -->
       <div id="ovPendingPayAlert" class="ov-alert-banner hidden">
@@ -563,8 +556,32 @@
         <button type="button" class="btn btn-gold btn-sm" style="padding:4px 10px; font-size:11.5px;" onclick="switchAdminSalesTab('pending'); document.getElementById('walletSalesDialog')?.showModal();">Revisar ahora →</button>
       </div>
 
+      <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
+      <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
+        <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">👥</span>
+          <span class="ov-kpi-label">Cuentas Activas</span>
+          <strong class="ov-kpi-val tabular"><span id="ovActiveClients">0</span></strong>
+          <span class="ov-kpi-meta"><span id="ovConnectedIg" class="tabular" style="color:#6ee7b7; font-weight:600;">0</span> con IG conectada</span>
+        </div>
+        <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">🗂️</span>
+          <span class="ov-kpi-label">Trabajo Pendiente</span>
+          <strong class="ov-kpi-val tabular"><span id="ovPendingWork">0</span></strong>
+          <span class="ov-kpi-meta"><span id="ovUnreadDms" class="tabular" style="color:#fde68a; font-weight:600;">0</span> DMs sin responder</span>
+        </div>
+        <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">💰</span>
+          <span class="ov-kpi-label">Cobrado este Mes</span>
+          <strong id="wCollected" class="ov-kpi-val tabular" style="color:#6ee7b7;">US$ 0</strong>
+          <span class="ov-kpi-meta">MRR <strong id="wMrr" class="tabular" style="color:var(--text-soft); font-weight:600;">US$ 0</strong> · <span id="walletProgressLabel" class="tabular">0%</span></span>
+        </div>
+        <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">⏳</span>
+          <span class="ov-kpi-label">Por Cobrar</span>
+          <strong id="wPending" class="ov-kpi-val tabular" style="color:#fde68a;">US$ 0</strong>
+          <span class="ov-kpi-meta"><span id="wOverdue" class="tabular" style="color:#fda4af; font-weight:600;">0</span> vencidas · <span id="walletNextDueShort">Al día</span></span>
+        </div>
+      </div>
+
       <!-- BANDEJA "HOY": lo que hay que hacer, por cliente, y los interesados para contactar -->
-      <section id="todayInboxCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(245,185,66,.30);">
+      <section id="todayInboxCard" class="glass-card ov-today">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <strong class="font-serif" style="font-size:1.05rem;">📥 Hoy</strong>
           <div style="display:flex; gap:6px; align-items:center;">
@@ -579,41 +596,15 @@
         </details>
       </section>
 
-      <!-- PROSPECCIÓN DE LA AGENCIA: negocios que necesitan marketing + DMs con la cuenta de la agencia -->
-      <section id="agencyProspectsCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(139,92,246,.32);">
-        <details id="agencyProspectsDetails">
-          <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong class="font-serif" style="font-size:1.05rem;">🎯 Clientes potenciales para la agencia</strong>
-            <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Abrí para buscar negocios que necesitan marketing</span>
-          </summary>
-          <div id="apBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
-          <div id="apBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
-            <div class="ap-controls">
-              <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
-              <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = variados)</span><input id="apHashtags" type="text" placeholder="emprendedorasargentinas, tiendaonline, nailsargentina" /></label>
-              <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
-              <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <button type="button" id="apHuntBtn" class="btn btn-primary btn-sm">🔎 Buscar prospectos</button>
-              <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados</button>
-              <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
-              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
-            </div>
-            <div class="gallery-pill-group" id="apFilterTabs">
-              <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
-            </div>
-            <div id="apList" class="ap-list"></div>
-          </div>
-        </details>
-      </section>
-
+      <!-- AUTOMATIZACIONES: mosaicos compactos; el que se abre ocupa todo el ancho -->
+      <section id="ovAutomations" class="ov-block">
+        <header class="ov-block-head">
+          <h2 class="font-serif">⚙️ Automatizaciones</h2>
+          <span class="ov-block-sub">Corren en tu PC con el puente local · tocá una para abrirla</span>
+        </header>
+        <div class="ov-auto-grid">
       <!-- RONDA DE VIDEOS CON META AI + RÉGIMEN DEL DÍA -->
-      <section id="metaRoundCard" class="glass-card" style="padding:0; margin-bottom:12px; border-color:rgba(56,189,248,.32);">
+      <section id="metaRoundCard" class="glass-card ov-tile">
         <details id="metaRoundDetails">
           <summary style="cursor:pointer; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <strong class="font-serif" style="font-size:1.05rem;">🎥 Videos con Meta AI y régimen del día</strong>
@@ -642,7 +633,7 @@
       </section>
 
       <!-- COLA DE CREACIÓN AUTOMÁTICA: cada video nuevo se convierte en reel con la Fábrica, en la PC -->
-      <section id="contentQueueCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(16,185,129,.32);">
+      <section id="contentQueueCard" class="glass-card ov-tile">
         <details id="contentQueueDetails">
           <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
             <strong class="font-serif" style="font-size:1.05rem;">🏭 Cola de creación automática</strong>
@@ -688,32 +679,48 @@
         </details>
       </section>
 
-      <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
-      <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
-        <div class="ov-kpi-cell">
-          <span class="ov-kpi-label">Cuentas Activas</span>
-          <strong class="ov-kpi-val tabular"><span id="ovActiveClients">0</span></strong>
-          <span class="ov-kpi-meta"><span id="ovConnectedIg" class="tabular" style="color:#6ee7b7; font-weight:600;">0</span> con IG conectada</span>
+      <!-- PROSPECCIÓN DE LA AGENCIA: negocios que necesitan marketing + DMs con la cuenta de la agencia -->
+      <section id="agencyProspectsCard" class="glass-card ov-tile">
+        <details id="agencyProspectsDetails">
+          <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong class="font-serif" style="font-size:1.05rem;">🎯 Clientes potenciales para la agencia</strong>
+            <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Abrí para buscar negocios que necesitan marketing</span>
+          </summary>
+          <div id="apBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
+          <div id="apBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
+            <div class="ap-controls">
+              <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
+              <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = variados)</span><input id="apHashtags" type="text" placeholder="emprendedorasargentinas, tiendaonline, nailsargentina" /></label>
+              <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
+              <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" id="apHuntBtn" class="btn btn-primary btn-sm">🔎 Buscar prospectos</button>
+              <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados</button>
+              <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
+              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+            </div>
+            <div class="gallery-pill-group" id="apFilterTabs">
+              <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
+            </div>
+            <div id="apList" class="ap-list"></div>
+          </div>
+        </details>
+      </section>
+
         </div>
-        <div class="ov-kpi-cell">
-          <span class="ov-kpi-label">Trabajo Pendiente</span>
-          <strong class="ov-kpi-val tabular"><span id="ovPendingWork">0</span></strong>
-          <span class="ov-kpi-meta"><span id="ovUnreadDms" class="tabular" style="color:#fde68a; font-weight:600;">0</span> DMs sin responder</span>
-        </div>
-        <div class="ov-kpi-cell">
-          <span class="ov-kpi-label">Cobrado este Mes</span>
-          <strong id="wCollected" class="ov-kpi-val tabular" style="color:#6ee7b7;">US$ 0</strong>
-          <span class="ov-kpi-meta">MRR <strong id="wMrr" class="tabular" style="color:var(--text-soft); font-weight:600;">US$ 0</strong> · <span id="walletProgressLabel" class="tabular">0%</span></span>
-        </div>
-        <div class="ov-kpi-cell">
-          <span class="ov-kpi-label">Por Cobrar</span>
-          <strong id="wPending" class="ov-kpi-val tabular" style="color:#fde68a;">US$ 0</strong>
-          <span class="ov-kpi-meta"><span id="wOverdue" class="tabular" style="color:#fda4af; font-weight:600;">0</span> vencidas · <span id="walletNextDueShort">Al día</span></span>
-        </div>
-      </div>
+      </section>
 
       <!-- FILTROS Y BUSCADOR + GRILLA DE CLIENTES INMEDIATAMENTE VISIBLE -->
-      <div style="display:flex; flex-direction:column; gap:12px;">
+      <section id="ovClientsBlock" class="ov-block">
+        <header class="ov-block-head">
+          <h2 class="font-serif">👥 Clientes</h2>
+          <span class="ov-block-sub">Tocá una tarjeta para entrar a su panel</span>
+        </header>
         <div class="ov-filter-bar">
           <div class="ov-filter-pills" id="ovClientFilterPills" role="tablist" aria-label="Filtrar cuentas">
             <button type="button" class="ov-pill active" data-ov-filter="all" onclick="setOverviewClientFilter('all')">
@@ -735,7 +742,7 @@
         </div>
 
         <div id="portfolioCardsGrid" class="client-grid-cards"></div>
-      </div>
+      </section>
     </section>
 
     <!-- MODAL BILLETERA, COBROS Y COMPROBANTES -->
@@ -1176,45 +1183,42 @@
       </article>
 
       <!-- 5A-bis. HISTORIAL DE ACTIVIDAD DE BOTS (puente local) -->
-      <article id="adminBotActivitySection" class="glass-card" data-admin-sec="stats" style="padding:18px 20px; border-color:rgba(99,102,241,.32);">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-          <div>
-            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#a5b4fc; font-weight:700;">Qué hicieron los bots · últimos 7 días</span>
-            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🧾 Actividad de Bots</h2>
-          </div>
-          <div style="display:flex; gap:6px; flex-wrap:wrap;">
-            <button type="button" id="adminMonthlyReportBtn" class="btn btn-primary btn-sm" title="Resumen del mes para compartir con el cliente">📄 Reporte del mes</button>
-            <button type="button" id="adminBotActivityRefreshBtn" class="btn btn-outline btn-sm">🔄 Actualizar</button>
-          </div>
-        </div>
-        <div id="adminBotActivitySummary" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:10px;"></div>
-        <div id="adminBotActivityList" class="scroll-box" style="max-height:240px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
+      <article id="adminBotActivitySection" class="glass-card ov-fold" data-admin-sec="stats">
+        <details id="adminBotActivityDetails">
+          <summary class="ov-fold-head">
+            <span class="ov-fold-title">🧾 Actividad de bots <small>últimos 7 días</small></span>
+            <span id="adminBotActivitySummary" class="ov-fold-chips"></span>
+            <span class="ov-fold-actions">
+              <button type="button" id="adminMonthlyReportBtn" class="btn btn-outline btn-sm" title="Resumen del mes para compartir con el cliente">📄 Reporte</button>
+              <button type="button" id="adminBotActivityRefreshBtn" class="btn btn-outline btn-sm" title="Actualizar">🔄</button>
+            </span>
+          </summary>
+          <div id="adminBotActivityList" class="scroll-box ov-fold-body" style="max-height:240px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
+        </details>
       </article>
 
       <!-- 5B. RECOMENDACIONES & ALERTAS POR FALLAS PARA EL CLIENTE -->
-      <article id="adminClientRecommendationsSection" class="glass-card" data-admin-sec="recommendations" style="padding:18px 20px; border-color:rgba(245,185,66,.32);">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
-          <div>
-            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--gold-light); font-weight:700;">Aviso Destacado en Panel Cliente</span>
-            <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">⚠️ Recomendaciones y Alertas al Cliente</h2>
-            <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Enviá recomendaciones por fallas detectadas (iluminación, fotos, links, stock, etc.). El cliente lo verá destacado apenas entra a su panel.</p>
+      <article id="adminClientRecommendationsSection" class="glass-card ov-fold ov-fold-gold" data-admin-sec="recommendations">
+        <details id="adminRecDetails">
+          <summary class="ov-fold-head">
+            <span class="ov-fold-title">⚠️ Avisos destacados al cliente <small>se muestran arriba en su panel</small></span>
+            <span class="ov-fold-chips"><span id="adminRecCountBadge" class="ov-chip">0 enviados</span></span>
+            <span class="ov-fold-actions"><span class="btn btn-gold btn-sm" aria-hidden="true">➕ Nuevo aviso</span></span>
+          </summary>
+          <div class="ov-fold-body">
+            <form id="adminSendRecForm" class="ov-rec-form">
+              <input id="adminRecTitle" required placeholder="Título breve (ej.: mejorar la luz en las fotos de productos)" />
+              <select id="adminRecSeverity">
+                <option value="warning">⚠️ Recomendación de mejora</option>
+                <option value="critical">🚨 Falla / atención urgente</option>
+                <option value="info">💡 Sugerencia del equipo</option>
+              </select>
+              <textarea id="adminRecMessage" rows="2" required placeholder="Qué están viendo y qué tiene que corregir el cliente…"></textarea>
+              <button type="submit" id="adminSendRecBtn" class="btn btn-gold btn-sm">Enviar aviso →</button>
+            </form>
+            <div id="adminRecList" style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto;"></div>
           </div>
-        </div>
-
-        <form id="adminSendRecForm" style="display:grid; grid-template-columns:1.2fr 0.8fr; gap:10px; margin-bottom:14px;">
-          <input id="adminRecTitle" required placeholder="Título breve (ej: Mejorar luz y enfoque en fotos de productos)" style="font-size:12.5px;" />
-          <select id="adminRecSeverity" style="font-size:12.5px;">
-            <option value="warning">⚠️ Recomendación de Mejora</option>
-            <option value="critical">🚨 Falla / Atención Urgente</option>
-            <option value="info">💡 Sugerencia del Equipo</option>
-          </select>
-          <textarea id="adminRecMessage" rows="2" required placeholder="Explicá claramente qué falla están viendo y qué debe corregir el cliente..." style="grid-column:1/-1; font-size:12.5px;"></textarea>
-          <div style="grid-column:1/-1; display:flex; justify-content:flex-end;">
-            <button type="submit" id="adminSendRecBtn" class="btn btn-gold btn-sm">Enviar Mensaje Destacado al Cliente →</button>
-          </div>
-        </form>
-
-        <div id="adminRecList" style="display:flex; flex-direction:column; gap:8px; max-height:240px; overflow-y:auto;"></div>
+        </details>
       </article>
 
       <!-- 6. GESTIÓN OPERATIVA DE TIENDA ONLINE (TIENDACLOUD) -->
@@ -5873,6 +5877,18 @@
           </div>
         </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
     }
+    // ── Paneo general: fecha del encabezado y cajas plegables ──
+    (() => {
+      const d = new Date();
+      const h = d.getHours();
+      const saludo = h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches';
+      const fecha = d.toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'long' });
+      if ($('ovHeroDate')) $('ovHeroDate').textContent = `${saludo} · ${fecha}`;
+      // Los botones dentro del resumen no pliegan ni despliegan la caja
+      document.querySelectorAll('.ov-fold-actions button').forEach(b => b.addEventListener('click', e => e.stopPropagation(), true));
+      $('adminBotActivityDetails')?.addEventListener('toggle', e => { e.target.dataset.touched = '1'; });
+    })();
+
     // ── 🎥 Ronda de Meta AI + régimen del día (corre en el puente local) ──
     const mrState = { timer: null, templates: [] };
     const MR_STATUS = { 'en curso': '🎬 en curso', 'hecho hoy': '✅ hecho hoy', 'siguiente': '⏭ sigue', 'siguiente (prioridad)': '⚡ sigue (prioridad)', 'en espera': '⏳ en espera', 'sin cupo hoy': '⛔ sin cupo hoy', 'sin cuenta': '⚠️ sin cuenta' };
@@ -6207,9 +6223,11 @@
       const err = runs.filter(r => r.result === 'error').length;
       const stopped = runs.filter(r => r.result === 'stopped').length;
       const lastErr = runs.find(r => r.result === 'error');
-      const tile = (label, value, color) => `<div style="padding:9px 10px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.025);"><div style="font-size:10.5px; color:var(--text-muted);">${label}</div><div style="font-size:1.15rem; font-weight:700; color:${color};">${value}</div></div>`;
-      sum.innerHTML = tile('Ejecuciones OK', ok, '#6ee7b7') + tile('Con error', err, err ? '#fca5a5' : 'var(--text-muted)') + tile('Detenidas', stopped, 'var(--text-muted)')
-        + (lastErr ? `<div style="grid-column:1/-1; font-size:11.5px; color:#fca5a5;">⚠️ Último error (${escapeHtml(lastErr.label)}): ${escapeHtml(lastErr.summary || 'sin detalle')}</div>` : '');
+      const tile = (label, value, color) => `<span class="ov-chip" style="--chip:${color}"><b>${value}</b> ${label}</span>`;
+      sum.innerHTML = tile('OK', ok, '#6ee7b7') + tile('con error', err, err ? '#fca5a5' : 'var(--text-muted)') + tile('detenidas', stopped, 'var(--text-muted)')
+        + (lastErr ? `<span class="ov-chip ov-chip-err" title="${escapeHtml(lastErr.summary || '')}">⚠️ ${escapeHtml(lastErr.label)}</span>` : '');
+      // Con errores se abre sola para que se vean
+      if (err && $('adminBotActivityDetails') && !$('adminBotActivityDetails').dataset.touched) $('adminBotActivityDetails').open = true;
       if (!runs.length) {
         list.innerHTML = '<div style="color:var(--text-muted);">Todavía no hay ejecuciones registradas para esta cuenta.</div>';
         return;
@@ -7234,7 +7252,8 @@
       const badge = $('adminRecCountBadge');
       if (!listEl || !c) return;
       const recs = Array.isArray(c.recommendations) ? c.recommendations : [];
-      if (badge) badge.textContent = `${recs.length} enviada${recs.length === 1 ? '' : 's'}`;
+      const unread = recs.filter(r => !r.readAt).length;
+      if (badge) badge.textContent = `${recs.length} enviado${recs.length === 1 ? '' : 's'}${unread ? ` · ${unread} sin leer` : ''}`;
       if (!recs.length) {
         listEl.innerHTML = '<div style="font-size:12px; color:var(--text-muted); padding:8px 4px;">Todavía no enviaste recomendaciones a este cliente.</div>';
         return;
