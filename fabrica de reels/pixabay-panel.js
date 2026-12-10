@@ -7,9 +7,47 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const toast = m => (window.__reelsToast ? window.__reelsToast(m) : console.log(m));
-  const api = (p, i = {}) => (window.__reelsLocalApiFetch ? window.__reelsLocalApiFetch(p, i) : fetch(p, i).then(res => ({ res, baseUrl: '' })));
-  const token = () => { try { return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || ''; } catch { return ''; } };
-  const authHeaders = () => (token() ? { authorization: `Bearer ${token()}`, 'x-client-token': token() } : {});
+  const LOCAL_BRIDGE = 'http://127.0.0.1:5680';
+  const isLocalOrigin = () => window.location.protocol === 'file:' || ['localhost', '127.0.0.1'].includes(window.location.hostname);
+  const tokenFor = (local) => {
+    try {
+      const cloudTok = localStorage.getItem('karen_admin_token') || '';
+      const bridgeTok = localStorage.getItem('karen_admin_bridge_token') || '';
+      return local ? (bridgeTok || cloudTok) : (cloudTok || bridgeTok);
+    } catch { return ''; }
+  };
+  const authHeadersFor = (local) => {
+    const t = tokenFor(local);
+    return t ? { authorization: `Bearer ${t}`, 'x-client-token': t } : {};
+  };
+  async function pixabayFetch(pathname) {
+    const localPage = isLocalOrigin();
+    const targets = window.location.protocol === 'file:'
+      ? [{ url: `${LOCAL_BRIDGE}${pathname}`, local: true }]
+      : localPage
+        ? [{ url: pathname, local: true }, { url: `${LOCAL_BRIDGE}${pathname}`, local: true }]
+        : [{ url: pathname, local: false }, { url: `${LOCAL_BRIDGE}${pathname}`, local: true }];
+
+    let lastRes = null;
+    let lastErr = null;
+    for (const t of targets) {
+      const headers = authHeadersFor(t.local);
+      if (!headers.authorization) continue;
+      try {
+        const res = await fetch(t.url, { headers });
+        if (res.ok) return res;
+        lastRes = res;
+        if (![401, 404, 503].includes(res.status)) return res;
+      } catch (err) {
+        lastErr = err;
+      }
+    }
+    if (lastRes) return lastRes;
+    if (!tokenFor(false) && !tokenFor(true)) {
+      throw new Error('Iniciá sesión en el Centro de Mando (/admin) para usar Pixabay.');
+    }
+    throw lastErr || new Error('No se pudo conectar con el servidor para buscar en Pixabay.');
+  }
 
   const KINDS = [
     { id: 'photo', label: '📷 Fotos' },
@@ -133,7 +171,7 @@
     $('pxStatus').textContent = '🔎 Buscando en Pixabay…';
     try {
       const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value });
-      const { res } = await api(`/api/agency/admin/pixabay/search?${params}`, { headers: authHeaders() });
+      const res = await pixabayFetch(`/api/agency/admin/pixabay/search?${params}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
       st.items = reset ? data.items : st.items.concat(data.items);
@@ -164,7 +202,7 @@
       const r = await fetch(url, { mode: 'cors' });
       if (r.ok) return await r.blob();
     } catch {}
-    const { res } = await api(`/api/agency/admin/pixabay/file?url=${encodeURIComponent(url)}`, { headers: authHeaders() });
+    const res = await pixabayFetch(`/api/agency/admin/pixabay/file?url=${encodeURIComponent(url)}`);
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || `No se pudo descargar (${res.status})`);
