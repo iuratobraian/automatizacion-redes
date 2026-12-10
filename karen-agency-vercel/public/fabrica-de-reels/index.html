@@ -632,8 +632,16 @@
                   <input id="duration" type="range" min="5" max="15" step="1" value="8">
                 </div>
                 <div class="field">
-                  <label for="speed">Velocidad de video <span id="speedVal" class="range-val">0.75×</span></label>
-                  <input id="speed" type="range" min="0.25" max="1.25" step="0.05" value="0.75">
+                  <label for="speed">Velocidad de video <span id="speedVal" class="range-val">1×</span></label>
+                  <input id="speed" type="range" min="0.5" max="2" step="0.05" value="1" list="speedMarks">
+                  <datalist id="speedMarks"><option value="0.75"></option><option value="1"></option><option value="1.25"></option><option value="1.5"></option><option value="2"></option></datalist>
+                  <div id="speedPresets" class="speed-presets">
+                    <button type="button" data-speed="0.75">0.75× lento</button>
+                    <button type="button" data-speed="1">1× normal</button>
+                    <button type="button" data-speed="1.25">1.25×</button>
+                    <button type="button" data-speed="1.5">1.5×</button>
+                    <button type="button" data-speed="2">2×</button>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="shade">Contraste de fondo <span id="shadeVal" class="range-val">48%</span></label>

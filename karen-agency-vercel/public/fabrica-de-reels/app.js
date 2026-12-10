@@ -38,7 +38,7 @@
     bgEffect: 'vignette',
     colorGrade: 'warm-cine',
     duration: 8,
-    speed: 0.75,
+    speed: 1, // antes 0.75: los videos subidos salían en cámara lenta
     position: 'center',
     textScale: 1,
     grid: 0.15,
@@ -1110,7 +1110,7 @@
     const full = clipSourceDuration(clip);
     const s = clamp(Number(clip.trimStart) || 0, 0, Math.max(0, full - 0.3));
     const e = clamp(Number(clip.trimEnd) > 0 ? Number(clip.trimEnd) : full, s + 0.3, full);
-    return Math.max(0.35, (e - s) / Math.max(0.25, Number(speed) || 0.75));
+    return Math.max(0.35, (e - s) / Math.max(0.25, Number(speed) || 1));
   }
 
   function getClipsForRow(i) {
@@ -1141,7 +1141,7 @@
   function effectiveReelDuration(i) {
     const row = state.rows[i];
     if (row && Array.isArray(row.clips) && row.clips.length > 0) {
-      const speed = Number(value(i, 'speed')) || 0.75;
+      const speed = Number(value(i, 'speed')) || 1;
       const sum = row.clips.reduce((acc, c) => acc + clipEffectiveDuration(c, speed), 0);
       const clipsTotal = Math.max(1.5, Number(sum.toFixed(2)));
       return state._storyPass ? Math.min(clipsTotal, 15) : clipsTotal;
@@ -1176,7 +1176,7 @@
   function resolveTimelineAt(i, t) {
     const clips = getClipsForRow(i);
     if (!clips.length) return null;
-    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 0.75;
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
     let acc = 0;
     for (let idx = 0; idx < clips.length; idx++) {
       const c = clips[idx];
@@ -1258,7 +1258,7 @@
     }
   }
 
-  function preloadClipVideo(vEntry, speed = 0.75, startTime = 0) {
+  function preloadClipVideo(vEntry, speed = 1, startTime = 0) {
     const el = getClipVideoElement(vEntry);
     if (!el) return Promise.resolve();
     return new Promise(resolve => {
@@ -1293,7 +1293,7 @@
 
   async function preloadReelVideos(i) {
     const clips = getClipsForRow(i);
-    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 0.75;
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
     if (!clips.length) return;
     const seen = new Map();
     for (const c of clips) {
@@ -1308,7 +1308,7 @@
     await Promise.all(jobs);
   }
 
-  function loadVideoUrl(url, speed = 0.75, startTime = 0) {
+  function loadVideoUrl(url, speed = 1, startTime = 0) {
     if (!url) {
       video.removeAttribute('src');
       state.activeVideoUrl = '';
@@ -1339,7 +1339,7 @@
 
   function loadVideo(i) {
     const clips = getClipsForRow(i);
-    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 0.75;
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
     state.activeTimelineClipIdx = -1;
     state.lastSfxClipIdx = -1;
     prevFrameReady = false;
@@ -1365,7 +1365,7 @@
       return video;
     }
 
-    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 0.75;
+    const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
     const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionId, transitionProgress } = info;
     const clipChanged = clipIndex !== state.activeTimelineClipIdx;
 
@@ -2102,7 +2102,7 @@
     }
 
     const clips = getClipsForRow(state.current);
-    const speed = Number(value(state.current, 'speed')) || 0.75;
+    const speed = Number(value(state.current, 'speed')) || 1;
     const totalDur = effectiveReelDuration(state.current);
 
     if (!clips.length) {
@@ -2507,7 +2507,7 @@
     const hookT = getLayerTiming(state.current, 'hook');
     const revT = getLayerTiming(state.current, 'reveal');
     const clips = getClipsForRow(state.current);
-    const speed = Number(value(state.current, 'speed')) || 0.75;
+    const speed = Number(value(state.current, 'speed')) || 1;
 
     // 2. Pista visual de Clips
     const cutTimestamps = [];
@@ -3426,6 +3426,7 @@
       watermarkSize: state.watermarkSize,
       rotateStyles: state.rotate,
       onlyFavorites: state.onlyFavorites,
+      speedFixV2: true,
       factoryMode: state.factoryMode,
       autoExport: state.autoExport,
       dynamicBeats: state.dynamicBeats === true,
@@ -3485,6 +3486,8 @@
       state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
       state.varietySeed = Number(p.varietySeed) || 0;
       state.base = { ...baseDefaults, ...p.defaults };
+      // Proyectos guardados con la vieja velocidad por defecto (0.75×) pasan a velocidad normal una sola vez
+      if (!p.speedFixV2 && Number(state.base.speed) === 0.75) state.base.speed = 1;
       state.rows = p.rows.map((r, i) => ({
         id: String(r.id ?? i + 1),
         topicId: String(r.topicId || ''),
@@ -4585,7 +4588,7 @@
           toast('Agrega un clip de video primero para poder dividirlo.');
           return;
         }
-        const speed = Number(value(state.current, 'speed')) || 0.75;
+        const speed = Number(value(state.current, 'speed')) || 1;
         let acc = 0;
         let targetIdx = -1;
         let localOffset = 0;
@@ -4675,7 +4678,7 @@
       const v = state.videos[clip.mediaIndex];
       if (!v) return;
       if (state.activeVideoUrl !== v.url) {
-        loadVideoUrl(v.url, Number(value(state.current, 'speed')) || 0.75, sec).then(() => drawCurrent(state.scrubT));
+        loadVideoUrl(v.url, Number(value(state.current, 'speed')) || 1, sec).then(() => drawCurrent(state.scrubT));
       } else if (video.readyState >= 2) {
         try { video.currentTime = sec; } catch (_) {}
         drawCurrent(state.scrubT);
@@ -4800,6 +4803,14 @@
     for (const [domId, key] of settingInputs) {
       $(domId).addEventListener('input', () => applySettingChange(key, $(domId).value));
     }
+    // Botones rápidos de velocidad (0.75× · 1× · 1.25× · 1.5× · 2×)
+    document.querySelectorAll('#speedPresets [data-speed]').forEach(b => {
+      b.onclick = () => {
+        $('speed').value = b.dataset.speed;
+        $('speed').dispatchEvent(new Event('input'));
+        updateLabels();
+      };
+    });
 
     // Atajos rápidos de Fuente y Transición directamente bajo la vista previa
     const stepSelect = (selEl, delta) => {
@@ -6481,7 +6492,7 @@
     value, toast, download, changed, drawCurrent, effectiveReelDuration, renderLayersTimeline,
     setupLayerBarInteraction, ensureRowClips, clipEffectiveDuration, applyLibraryMusic, refreshAll,
     showStep: activateWorkspaceStep,
-    speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 0.75,
+    speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 1,
     activeClip: t => (state.rows.length ? resolveTimelineAt(state.current, t)?.clip : null),
     getAudioGraph: () => audioGraph,
     refreshSelection() {

@@ -4,7 +4,7 @@
 #   1. Copia la Fábrica de Reels y las guías a la carpeta que publica Vercel.
 #   2. Revisa que el código no tenga errores de sintaxis (si falla, no sigue).
 #   3. Guarda los cambios en Git y los sube a GitHub.
-#   4. Publica en Vercel (producción).
+#   4. Vercel publica solo al recibir el push (carpeta raíz del proyecto: karen-agency-vercel).
 #
 #       bash actualizar-repo.sh --solo-git "mensaje"   → commit y push, sin publicar en Vercel
 #       Doble clic en "Subir-Cambios.desktop"          → abre una consola y hace el --solo-git
@@ -64,14 +64,9 @@ git push -q
 echo "   ✅ GitHub actualizado"
 
 if (( VERCEL )); then
-  echo "4/$TOTAL · Publicando en Vercel..."
-  if command -v vercel >/dev/null 2>&1; then
-    (cd karen-agency-vercel && vercel --prod --yes)
-  else
-    (cd karen-agency-vercel && npx --yes vercel --prod --yes)
-  fi
-  echo "✅ Listo: GitHub y Vercel actualizados."
+  echo "4/$TOTAL · Vercel publica solo con el push (tarda 1-2 minutos)."
+  echo "✅ Listo: GitHub actualizado; Vercel está desplegando."
 else
-  echo "✅ Listo. Vercel no se publicó (para eso: bash actualizar-repo.sh)."
+  echo "✅ Listo. GitHub actualizado (Vercel despliega solo con cada push)."
 fi
 echo "   Recordá reiniciar 'Karen Studio — Puente Local & Bots' para que el puente use los cambios."

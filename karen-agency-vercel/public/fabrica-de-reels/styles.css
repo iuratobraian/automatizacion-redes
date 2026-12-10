@@ -3215,3 +3215,8 @@ dialog.modal code {
   background: var(--surface-2, rgba(255,255,255,.04)); color: var(--ink, #fff); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
 }
 .out-kind button.on { background: var(--pink-soft, rgba(255,92,168,.25)); border-color: var(--pink, #ff5ca8); }
+
+/* Botones rápidos de velocidad */
+.speed-presets { display:flex; flex-wrap:wrap; gap:4px; margin-top:6px; }
+.speed-presets button { font-size:11px; padding:3px 8px; border-radius:999px; border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.06); color:inherit; cursor:pointer; }
+.speed-presets button:hover { background:rgba(255,255,255,.14); }
