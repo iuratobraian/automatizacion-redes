@@ -85,7 +85,21 @@ const activeScrapes = new Set();
 // Cola de creación automática (videos nuevos → Fábrica de Reels en esta PC)
 const contentQueue = createContentQueue(path.join(DATA_DIR, 'content-queue.json'));
 let contentJobRunning = null; // { ids, clientId, startedAt } mientras la Fábrica oculta trabaja
-const adminSessions = new Map(); // token -> expiresAt
+// Sesiones del puente: se guardan en disco para que reiniciar el puente no cierre la sesión del admin
+const ADMIN_SESSIONS_FILE = path.join(DATA_DIR, 'admin-sessions.json');
+const adminSessions = new Map((() => {
+  try {
+    const now = Date.now();
+    return Object.entries(JSON.parse(fs.readFileSync(ADMIN_SESSIONS_FILE, 'utf8'))).filter(([, exp]) => Number(exp) > now);
+  } catch { return []; }
+})()); // token -> expiresAt
+function persistAdminSessions() {
+  try {
+    const now = Date.now();
+    const obj = Object.fromEntries([...adminSessions].filter(([, exp]) => exp > now));
+    fs.writeFileSync(ADMIN_SESSIONS_FILE, JSON.stringify(obj), { mode: 0o600 });
+  } catch {}
+}
 const adminLoginAttempts = new Map(); // client IP -> { count, resetAt }
 const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
 const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
@@ -139,6 +153,7 @@ function issueAdminToken() {
   }
   const token = `adm_${crypto.randomBytes(32).toString('hex')}`;
   adminSessions.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
+  persistAdminSessions();
   return token;
 }
 
@@ -276,6 +291,19 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (fs.existsSync(p)) return res.type('text/plain').sendFile(p);
     res.type('text/plain').send('User-agent: *\nAllow: /\nDisallow: /admin\nDisallow: /client\nDisallow: /api/\n');
   });
+
+  // App instalable (PWA): manifiestos, service worker e íconos KS
+  app.get(['/manifest-admin.webmanifest', '/manifest-client.webmanifest'], (req, res) => {
+    const p = path.join(agencyPublicDir, path.basename(req.path));
+    if (fs.existsSync(p)) return res.type('application/manifest+json').sendFile(p);
+    res.status(404).end();
+  });
+  app.get('/sw.js', (req, res) => {
+    const p = path.join(agencyPublicDir, 'sw.js');
+    if (!fs.existsSync(p)) return res.status(404).end();
+    res.set('Cache-Control', 'no-cache').set('Service-Worker-Allowed', '/').type('application/javascript').sendFile(p);
+  });
+  app.use('/icons', express.static(path.join(agencyPublicDir, 'icons')));
 
   app.get('/sitemap.xml', (req, res) => {
     const p = path.join(agencyPublicDir, 'sitemap.xml');
@@ -934,6 +962,23 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     saveAgencyDB(db);
     res.json({ success: true, request: reqItem });
+  });
+
+  // Preferencia del cliente para mejorar sus fotos antes de subirlas (auto / preguntar / no tocar + filtro)
+  app.put('/api/agency/client/photo-settings', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const b = req.body || {};
+    client.photoSettings = {
+      mode: ['auto', 'ask', 'off'].includes(b.mode) ? b.mode : 'ask',
+      enhance: b.enhance !== false,
+      filter: String(b.filter || 'none').slice(0, 20),
+      updatedAt: new Date().toISOString()
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, photoSettings: client.photoSettings });
   });
 
   app.post('/api/agency/client/upload', async (req, res) => {
@@ -3035,6 +3080,58 @@ export function mountAgencyRoutes(app, orchestrator) {
       console.error('[AGENCY] Error en admin upload-raw:', err);
       res.status(500).json({ success: false, error: err.message });
     }
+  });
+
+  // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
+  function clientMediaPayload(client) {
+    const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
+      id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated)
+    }));
+    const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
+    return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
+  }
+
+  app.get('/api/agency/admin/clients/:id/media', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+  });
+
+  /** Guarda un audio (voz de VoxStudio o música) ya subido a Cloudinary en la biblioteca del cliente. */
+  app.post('/api/agency/admin/clients/:id/audio', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const b = req.body || {};
+    const url = String(b.url || '').trim();
+    if (!/^https:\/\//.test(url)) return res.status(400).json({ success: false, error: 'Falta la dirección del audio.' });
+    const item = {
+      id: `aud_${Date.now().toString(36)}_${crypto.randomBytes(3).toString('hex')}`,
+      url,
+      filename: String(b.filename || 'audio.wav').slice(0, 120),
+      role: b.role === 'music' ? 'music' : 'voice',
+      text: String(b.text || '').slice(0, 1200),
+      voice: String(b.voice || '').slice(0, 40),
+      durationSec: Number(b.durationSec) || null,
+      bytes: Number(b.bytes) || null,
+      createdAt: new Date().toISOString(),
+      uploadedAt: new Date().toISOString()
+    };
+    client.audioLibrary = [item, ...(client.audioLibrary || [])].slice(0, 300);
+    saveAgencyDB(db);
+    res.json({ success: true, audio: item });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/audio/:audioId', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.audioLibrary = (client.audioLibrary || []).filter(a => a.id !== req.params.audioId);
+    client.deletedAudioIds = [...new Set([...(client.deletedAudioIds || []), req.params.audioId])].slice(-500);
+    saveAgencyDB(db);
+    res.json({ success: true });
   });
 
   app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {

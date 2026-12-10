@@ -1,0 +1,294 @@
+/* photo-enhance.js — Mejora de calidad y filtros de color para fotos, en el navegador.
+ * - Mejora: niveles automáticos (estira luces y sombras), un poco más de contraste y color, y nitidez suave.
+ * - Filtros de color: Cálido, Frío, Vívido, Suave, Cine, Vintage, Luminoso y Blanco y negro.
+ * - Preferencia del cliente: "auto" (se aplica sola), "ask" (pregunta en cada foto, con comparación en vivo)
+ *   u "off" (no se toca nada). Si todavía no eligió, se le pregunta la primera vez.
+ * Todo se hace con píxeles (sin depender de ctx.filter) para que funcione igual en iPhone y Android.
+ * Uso: const out = await KSPhotoEnhance.prepare(file, { settings, saveSettings, batch })
+ */
+(() => {
+  'use strict';
+  const MAX_SIDE = 4096;
+
+  // Matrices de color 3x3 + desplazamiento (r,g,b en 0..255)
+  const FILTERS = {
+    none: { label: 'Sin filtro' },
+    calido: { label: 'Cálido', m: [[1.08, 0.02, 0], [0, 1.02, 0], [0, 0, 0.88]], add: [8, 3, -4] },
+    frio: { label: 'Frío', m: [[0.92, 0, 0], [0, 1.0, 0.02], [0, 0.03, 1.1]], add: [-4, 0, 8] },
+    vivido: { label: 'Vívido', sat: 1.35, con: 1.08 },
+    suave: { label: 'Suave', sat: 0.88, con: 0.9, add: [10, 10, 10] },
+    cine: { label: 'Cine', m: [[1.02, 0.04, -0.02], [0, 1.0, 0.03], [-0.02, 0.06, 0.96]], con: 1.12, sat: 0.9, add: [-4, 2, 6] },
+    vintage: { label: 'Vintage', sepia: 0.35, con: 0.95, add: [10, 4, -6] },
+    luminoso: { label: 'Luminoso', add: [14, 14, 12], con: 0.98, sat: 1.08 },
+    bn: { label: 'Blanco y negro', gray: true, con: 1.1 }
+  };
+
+  const clamp = v => (v < 0 ? 0 : v > 255 ? 255 : v);
+
+  async function loadBitmap(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = new Image();
+      img.decoding = 'async';
+      img.src = url;
+      await img.decode();
+      const scale = Math.min(1, MAX_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+      const w = Math.round(img.naturalWidth * scale), h = Math.round(img.naturalHeight * scale);
+      const c = document.createElement('canvas');
+      c.width = w; c.height = h;
+      c.getContext('2d').drawImage(img, 0, 0, w, h);
+      return c;
+    } finally { URL.revokeObjectURL(url); }
+  }
+
+  /** Niveles automáticos por canal (percentiles 0,5 % y 99,5 %), sin exagerar. */
+  function autoLevels(d) {
+    const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+    const n = d.length / 4;
+    const step = n > 2_000_000 ? 4 : 1;
+    let count = 0;
+    for (let i = 0; i < d.length; i += 4 * step) { hist[0][d[i]]++; hist[1][d[i + 1]]++; hist[2][d[i + 2]]++; count++; }
+    const lut = hist.map(h => {
+      let lo = 0, hi = 255, acc = 0;
+      const cut = count * 0.005;
+      for (let v = 0; v < 256; v++) { acc += h[v]; if (acc > cut) { lo = v; break; } }
+      acc = 0;
+      for (let v = 255; v >= 0; v--) { acc += h[v]; if (acc > cut) { hi = v; break; } }
+      // Se limita el estiramiento para no quemar ni cambiar el color de golpe
+      lo = Math.min(lo, 40); hi = Math.max(hi, 215);
+      const t = new Uint8ClampedArray(256);
+      for (let v = 0; v < 256; v++) t[v] = clamp(((v - lo) * 255) / Math.max(1, hi - lo));
+      return t;
+    });
+    for (let i = 0; i < d.length; i += 4) { d[i] = lut[0][d[i]]; d[i + 1] = lut[1][d[i + 1]]; d[i + 2] = lut[2][d[i + 2]]; }
+  }
+
+  function colorPass(d, { m, add, sat = 1, con = 1, sepia = 0, gray = false }) {
+    const [ar, ag, ab] = add || [0, 0, 0];
+    for (let i = 0; i < d.length; i += 4) {
+      let r = d[i], g = d[i + 1], b = d[i + 2];
+      if (m) {
+        const nr = r * m[0][0] + g * m[0][1] + b * m[0][2];
+        const ng = r * m[1][0] + g * m[1][1] + b * m[1][2];
+        const nb = r * m[2][0] + g * m[2][1] + b * m[2][2];
+        r = nr; g = ng; b = nb;
+      }
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (gray) { r = g = b = l; }
+      else if (sat !== 1) { r = l + (r - l) * sat; g = l + (g - l) * sat; b = l + (b - l) * sat; }
+      if (sepia) {
+        const sr = l * 1.07 + 25, sg = l * 0.95 + 10, sb = l * 0.78;
+        r = r * (1 - sepia) + sr * sepia; g = g * (1 - sepia) + sg * sepia; b = b * (1 - sepia) + sb * sepia;
+      }
+      if (con !== 1) { r = (r - 128) * con + 128; g = (g - 128) * con + 128; b = (b - 128) * con + 128; }
+      d[i] = clamp(r + ar); d[i + 1] = clamp(g + ag); d[i + 2] = clamp(b + ab);
+    }
+  }
+
+  /** Nitidez suave (máscara de enfoque 3x3). */
+  function sharpen(img, amount = 0.35) {
+    const { width: w, height: h, data: src } = img;
+    const out = new Uint8ClampedArray(src);
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const i = (y * w + x) * 4;
+        for (let c = 0; c < 3; c++) {
+          const blur = (src[i - 4 + c] + src[i + 4 + c] + src[i - w * 4 + c] + src[i + w * 4 + c]) / 4;
+          out[i + c] = clamp(src[i + c] + (src[i + c] - blur) * amount * 2);
+        }
+      }
+    }
+    img.data.set(out);
+  }
+
+  /** Aplica mejora y/o filtro sobre un lienzo y devuelve uno nuevo. */
+  function render(baseCanvas, { enhance = true, filter = 'none' } = {}) {
+    const c = document.createElement('canvas');
+    c.width = baseCanvas.width; c.height = baseCanvas.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(baseCanvas, 0, 0);
+    if (!enhance && (filter === 'none' || !FILTERS[filter])) return c;
+    const img = ctx.getImageData(0, 0, c.width, c.height);
+    if (enhance) {
+      autoLevels(img.data);
+      colorPass(img.data, { sat: 1.1, con: 1.06 });
+      if (c.width * c.height <= 12_000_000) sharpen(img, 0.3);
+    }
+    const f = FILTERS[filter];
+    if (f && filter !== 'none') colorPass(img.data, f);
+    ctx.putImageData(img, 0, 0);
+    return c;
+  }
+
+  const toFile = (canvas, name) => new Promise((resolve, reject) => canvas.toBlob(b => b
+    ? resolve(new File([b], name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, '') + '.jpg', { type: 'image/jpeg' }))
+    : reject(new Error('No se pudo guardar la foto mejorada.')), 'image/jpeg', 0.92));
+
+  async function apply(file, opts) {
+    const base = await loadBitmap(file);
+    return toFile(render(base, opts), file.name);
+  }
+
+  // ── Diálogos ──
+  const css = `
+  .kspe-dlg{width:min(860px,96vw);max-height:94vh;padding:0;border:1px solid rgba(255,255,255,.12);border-radius:18px;background:#0b1124;color:#eef0f8;box-shadow:0 30px 80px rgba(0,0,0,.7);font-family:inherit}
+  .kspe-dlg::backdrop{background:rgba(2,4,12,.72)}
+  .kspe-body{display:flex;flex-direction:column;gap:12px;padding:16px 18px}
+  .kspe-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .kspe-head h3{margin:0;font-size:17px}
+  .kspe-head small{color:#9aa3bd}
+  .kspe-cmp{position:relative;border-radius:12px;overflow:hidden;background:#000;user-select:none;touch-action:none;max-height:58vh;display:flex;justify-content:center}
+  .kspe-cmp canvas{display:block;max-width:100%;max-height:58vh;width:auto;height:auto}
+  .kspe-after{position:absolute;inset:0;display:flex;justify-content:center;clip-path:inset(0 0 0 50%)}
+  .kspe-line{position:absolute;top:0;bottom:0;left:50%;width:2px;background:#f5b942;box-shadow:0 0 8px rgba(0,0,0,.6)}
+  .kspe-knob{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:34px;height:34px;border-radius:50%;background:#f5b942;color:#1a1205;display:grid;place-items:center;font-weight:800;font-size:13px;cursor:ew-resize}
+  .kspe-tag{position:absolute;top:8px;padding:3px 8px;border-radius:8px;font-size:11px;background:rgba(0,0,0,.6)}
+  .kspe-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .kspe-chip{padding:6px 11px;border-radius:999px;font-size:12px;cursor:pointer;color:inherit;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.12)}
+  .kspe-chip.on{background:#f5b942;color:#1a1205;border-color:transparent}
+  .kspe-toggle{display:flex;align-items:center;gap:6px;font-size:13px}
+  .kspe-actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+  .kspe-btn{padding:9px 14px;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;border:1px solid rgba(255,255,255,.15);background:rgba(255,255,255,.06);color:inherit}
+  .kspe-btn.main{background:linear-gradient(135deg,#e11d89,#b3166c);border-color:transparent}
+  .kspe-opts{display:grid;gap:8px}
+  .kspe-opt{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:rgba(255,255,255,.03)}
+  .kspe-opt b{display:block;font-size:14px}.kspe-opt small{color:#9aa3bd}
+  .kspe-muted{font-size:12px;color:#9aa3bd}`;
+  function ensureStyle() {
+    if (document.getElementById('kspe-style')) return;
+    const st = document.createElement('style');
+    st.id = 'kspe-style';
+    st.textContent = css;
+    document.head.appendChild(st);
+  }
+
+  /** Primera vez: ¿qué hacemos con tus fotos? Devuelve { mode, enhance, filter }. */
+  function askPreference(current = {}) {
+    ensureStyle();
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.className = 'kspe-dlg';
+      d.innerHTML = `<form method="dialog" class="kspe-body">
+        <div class="kspe-head"><div><h3>✨ ¿Mejoramos tus fotos?</h3><small>Podemos ajustar luz, color y nitidez de cada foto antes de subirla, y aplicarle un filtro.</small></div></div>
+        <div class="kspe-opts">
+          <label class="kspe-opt"><input type="radio" name="m" value="auto" checked><span><b>Sí, siempre y automático</b><small>Todas las fotos se mejoran solas con lo que elijas abajo.</small></span></label>
+          <label class="kspe-opt"><input type="radio" name="m" value="ask"><span><b>Preguntarme en cada foto</b><small>Vas a ver la original al lado de la mejorada y elegís.</small></span></label>
+          <label class="kspe-opt"><input type="radio" name="m" value="off"><span><b>No, dejá mis fotos como están</b><small>Se suben tal cual.</small></span></label>
+        </div>
+        <label class="kspe-toggle"><input type="checkbox" name="e" checked> Mejorar calidad (luz, color y nitidez)</label>
+        <div class="kspe-row" data-filters>${Object.entries(FILTERS).map(([k, f]) => `<button type="button" class="kspe-chip${k === (current.filter || 'none') ? ' on' : ''}" data-f="${k}">${f.label}</button>`).join('')}</div>
+        <span class="kspe-muted">Lo podés cambiar cuando quieras desde tu panel, en "Mejoras de fotos".</span>
+        <div class="kspe-actions"><button class="kspe-btn main" value="ok">Guardar y seguir</button></div>
+      </form>`;
+      document.body.appendChild(d);
+      let filter = current.filter || 'none';
+      d.querySelector('[data-filters]').onclick = e => {
+        const b = e.target.closest('[data-f]'); if (!b) return;
+        filter = b.dataset.f;
+        d.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b));
+      };
+      d.addEventListener('close', () => {
+        const f = d.querySelector('form');
+        const out = { mode: f.m.value || 'auto', enhance: f.e.checked, filter };
+        d.remove();
+        resolve(out);
+      });
+      d.showModal();
+    });
+  }
+
+  /** Comparación en vivo de una foto. Devuelve { file, remember } (file = original si eligió no tocarla). */
+  async function compare(file, defaults = {}, { batchLeft = 0 } = {}) {
+    ensureStyle();
+    const base = await loadBitmap(file);
+    let opts = { enhance: defaults.enhance !== false, filter: defaults.filter || 'none' };
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.className = 'kspe-dlg';
+      d.innerHTML = `<div class="kspe-body">
+        <div class="kspe-head"><div><h3>✨ Mejorar esta foto</h3><small>${file.name}${batchLeft ? ` · quedan ${batchLeft} más` : ''}</small></div><small>Arrastrá la barra para comparar</small></div>
+        <div class="kspe-cmp" data-cmp>
+          <span data-before></span>
+          <div class="kspe-after" data-after></div>
+          <span class="kspe-tag" style="left:8px">Original</span><span class="kspe-tag" style="right:8px">Mejorada</span>
+          <div class="kspe-line" data-line></div><div class="kspe-knob" data-knob>⇆</div>
+        </div>
+        <label class="kspe-toggle"><input type="checkbox" data-enh ${opts.enhance ? 'checked' : ''}> Mejorar calidad (luz, color y nitidez)</label>
+        <div class="kspe-row" data-filters>${Object.entries(FILTERS).map(([k, f]) => `<button type="button" class="kspe-chip${k === opts.filter ? ' on' : ''}" data-f="${k}">${f.label}</button>`).join('')}</div>
+        ${batchLeft ? '<label class="kspe-toggle"><input type="checkbox" data-all> Usar esta misma opción en las otras fotos de esta tanda</label>' : ''}
+        <div class="kspe-actions">
+          <button type="button" class="kspe-btn" data-orig>Subir la original</button>
+          <button type="button" class="kspe-btn main" data-use>Usar la mejorada</button>
+        </div>
+      </div>`;
+      document.body.appendChild(d);
+      const before = base; before.style.maxHeight = '58vh';
+      d.querySelector('[data-before]').replaceWith(before);
+      const afterHost = d.querySelector('[data-after]');
+      let afterCanvas = null;
+      const redraw = () => {
+        afterCanvas = render(base, opts);
+        afterCanvas.style.maxHeight = '58vh';
+        afterHost.replaceChildren(afterCanvas);
+      };
+      redraw();
+      const cmp = d.querySelector('[data-cmp]');
+      const setPos = clientX => {
+        const r = cmp.getBoundingClientRect();
+        const pct = Math.max(0, Math.min(100, ((clientX - r.left) / r.width) * 100));
+        afterHost.style.clipPath = `inset(0 0 0 ${pct}%)`;
+        d.querySelector('[data-line]').style.left = `${pct}%`;
+        d.querySelector('[data-knob]').style.left = `${pct}%`;
+      };
+      let drag = false;
+      cmp.addEventListener('pointerdown', e => { drag = true; cmp.setPointerCapture(e.pointerId); setPos(e.clientX); });
+      cmp.addEventListener('pointermove', e => { if (drag) setPos(e.clientX); });
+      cmp.addEventListener('pointerup', () => { drag = false; });
+      d.querySelector('[data-enh]').onchange = e => { opts = { ...opts, enhance: e.target.checked }; redraw(); };
+      d.querySelector('[data-filters]').onclick = e => {
+        const b = e.target.closest('[data-f]'); if (!b) return;
+        opts = { ...opts, filter: b.dataset.f };
+        d.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b));
+        redraw();
+      };
+      const finish = async useEnhanced => {
+        const remember = d.querySelector('[data-all]')?.checked ? { ...opts, original: !useEnhanced } : null;
+        const out = useEnhanced ? await toFile(afterCanvas, file.name) : file;
+        d.close(); d.remove();
+        resolve({ file: out, remember });
+      };
+      d.querySelector('[data-orig]').onclick = () => finish(false);
+      d.querySelector('[data-use]').onclick = () => finish(true);
+      d.addEventListener('cancel', e => { e.preventDefault(); finish(false); });
+      d.showModal();
+    });
+  }
+
+  /**
+   * Punto de entrada al subir una foto.
+   * settings: { mode: 'auto'|'ask'|'off', enhance, filter } (null = todavía no eligió)
+   * saveSettings(s): guarda la preferencia elegida la primera vez.
+   * batch: objeto compartido por las fotos de una misma tanda ({ left, remember }).
+   */
+  async function prepare(file, { settings = null, saveSettings = null, batch = null } = {}) {
+    if (!file || !/^image\/(jpeg|png|webp)$/i.test(file.type || '')) return file;
+    let s = settings;
+    if (!s || !s.mode) {
+      s = await askPreference(s || {});
+      try { await saveSettings?.(s); } catch {}
+    }
+    if (s.mode === 'off') return file;
+    try {
+      if (s.mode === 'auto') return await apply(file, s);
+      if (batch?.remember) return batch.remember.original ? file : await apply(file, batch.remember);
+      const r = await compare(file, s, { batchLeft: Math.max(0, (batch?.left || 1) - 1) });
+      if (batch) { batch.left = Math.max(0, (batch.left || 1) - 1); if (r.remember) batch.remember = r.remember; }
+      return r.file;
+    } catch {
+      return file; // si algo falla, se sube la original
+    }
+  }
+
+  window.KSPhotoEnhance = Object.freeze({ prepare, apply, render, compare, askPreference, FILTERS });
+  window.__ksSettingsCache = window.__ksSettingsCache || {};
+})();

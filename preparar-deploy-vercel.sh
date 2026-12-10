@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 
 ORIGEN="fabrica de reels"
 DESTINO="karen-agency-vercel/public/fabrica-de-reels"
-FRONT=(index.html app.js styles.css reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js)
+FRONT=(index.html app.js styles.css reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js)
 
 mkdir -p "$DESTINO/guias"
 for f in "${FRONT[@]}"; do
@@ -34,7 +34,7 @@ cp GUIAS/*.md "$DESTINO/guias/"
 
 echo "Comprobando sintaxis..."
 node --check karen-agency-vercel/api/index.js
-for f in app.js reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js; do
+for f in app.js reel-renderer.js render-presets.js ideas-library.js sfx-engine.js reel-dynamics.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js; do
   node --check "$DESTINO/$f"
 done
 node --check agency-routes.mjs

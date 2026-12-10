@@ -1,0 +1,21 @@
+{
+  "id": "/admin",
+  "name": "KS · Centro de Mando",
+  "short_name": "KS Admin",
+  "description": "Panel de la agencia Karen Studio: clientes, fábrica de reels y automatizaciones.",
+  "start_url": "/admin",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b18",
+  "theme_color": "#070b18",
+  "lang": "es-AR",
+  "icons": [
+    { "src": "/icons/ks-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/ks-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/ks-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Fábrica de Reels", "url": "/admin?view=fabrica", "icons": [{ "src": "/icons/ks-192.png", "sizes": "192x192" }] }
+  ]
+}

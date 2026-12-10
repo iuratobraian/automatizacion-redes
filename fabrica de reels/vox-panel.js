@@ -1,25 +1,23 @@
 /* VoxStudio dentro de la Fábrica de Reels.
- * Crea la voz en off con VoxStudio (a través del puente local, puerto 5680) y la carga directo
- * como "Voz en off" del reel, sin descargar ni subir archivos. También puede hacerlo para todos
- * los reels del lote, cada uno con su propio texto.
- * Usa: window.ReelStudio (app.js), window.StudioAudio.setVoice (studio-audio.js),
- *      window.__reelsLocalApiFetch (app.js).
+ * - Crea la voz en off con VoxStudio (a través del puente local, puerto 5680) y la carga directo
+ *   como "Voz en off" del reel.
+ * - Cada voz creada se sube al servidor de archivos (Cloudinary, admite audio) y queda guardada en la
+ *   biblioteca del cliente abierto, para volver a usarla desde "📁 Material del cliente".
+ * - "Para todo el lote" trabaja en segundo plano: una voz por vez, con pausa entre pedidos y
+ *   reintentos si Gemini se satura. Cada voz se suma sola a SU reel (aunque se reordenen), mientras
+ *   la persona sigue editando.
+ * Usa: window.ReelStudio, window.StudioAudio.setVoice, window.__reelsLocalApiFetch,
+ *      window.KSDirectUpload (subida directa) y window.ClientMedia.saveAudio (biblioteca del cliente).
  */
 (() => {
   'use strict';
   const $ = id => document.getElementById(id);
   const studio = () => window.ReelStudio;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-  // Voces de Gemini TTS que usa VoxStudio, con una descripción para elegir rápido
   const VOICES = [
-    ['Kore', 'Firme y clara (mujer)'],
-    ['Aoede', 'Ligera y cercana (mujer)'],
-    ['Leda', 'Joven y fresca (mujer)'],
-    ['Zephyr', 'Brillante (mujer)'],
-    ['Puck', 'Alegre y enérgica (hombre)'],
-    ['Charon', 'Informativa, tipo locutor (hombre)'],
-    ['Fenrir', 'Entusiasta (hombre)'],
-    ['Orus', 'Firme y segura (hombre)']
+    ['Kore', 'Firme y clara', 'F'], ['Aoede', 'Ligera y cercana', 'F'], ['Leda', 'Joven y fresca', 'F'], ['Zephyr', 'Brillante', 'F'],
+    ['Puck', 'Alegre y enérgica', 'M'], ['Charon', 'Locutor informativo', 'M'], ['Fenrir', 'Entusiasta', 'M'], ['Orus', 'Firme y segura', 'M']
   ];
   const STYLES = [
     ['', 'Natural'],
@@ -28,17 +26,19 @@
     ['Tono de anuncio enérgico y entusiasta, ritmo ágil.', 'Enérgico / venta'],
     ['Tono profesional y seguro, como un experto que enseña.', 'Experto que enseña']
   ];
+  const BATCH_PAUSE_MS = 20_000;   // pausa entre voces del lote (no saturar Gemini)
+  const RETRY_WAIT_MS = 60_000;    // si Gemini responde "demasiados pedidos", se espera y se reintenta
+  const MAX_TRIES = 3;
 
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-  /** Texto sugerido para el reel i: gancho + mensajes + revelación (lo que se dice en pantalla). */
   function suggestedText(i) {
     const r = studio()?.state.rows[i];
     if (!r) return '';
-    const parts = [r.hook, ...(Array.isArray(r.messages) ? r.messages : []), r.reveal]
-      .map(x => String(x || '').replace(/\p{Extended_Pictographic}|️/gu, '').trim())
-      .filter(Boolean);
-    return parts.join('. ').replace(/\.\./g, '.');
+    return [r.hook, ...(Array.isArray(r.messages) ? r.messages : []), r.reveal]
+      .map(x => String(x || '').replace(/\p{Extended_Pictographic}|️/gu, '').trim()).filter(Boolean)
+      .join('. ').replace(/\.\./g, '.');
   }
 
   function api(path, init) {
@@ -46,16 +46,19 @@
     return fetch(path, init).then(res => ({ res }));
   }
 
-  /** Pide la voz a VoxStudio y la devuelve como archivo de audio. */
+  /** Pide la voz a VoxStudio. Devuelve un archivo de audio. Los errores de saturación llevan .retry = true. */
   async function generateVoiceFile(text, voice, style) {
     const { res } = await api('/api/voiceover/generate', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text, voice, style: style || undefined })
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'VoxStudio no respondió. ¿Está abierto en esta PC?');
-    let blob = null;
+    if (!res.ok) {
+      const err = new Error(data.error || 'VoxStudio no respondió. ¿Está abierto en esta PC?');
+      err.retry = res.status === 429 || res.status >= 500 || /quota|rate|exhausted|overloaded|demasiad|saturad|unavailable/i.test(err.message);
+      throw err;
+    }
+    let blob;
     const b64 = data.audioBase64 || data.audio || '';
     if (b64 && !/^https?:|^data:|^\//.test(b64)) {
       const bin = atob(b64);
@@ -70,87 +73,188 @@
       blob = await r.blob();
     }
     const ext = /mpeg|mp3/.test(blob.type) ? 'mp3' : /mp4|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'wav';
-    return new File([blob], `voz-voxstudio-${Date.now().toString(36)}.${ext}`, { type: blob.type || 'audio/wav' });
+    return new File([blob], `voz-${voice.toLowerCase()}-${Date.now().toString(36)}.${ext}`, { type: blob.type || 'audio/wav' });
   }
 
+  const audioDuration = file => new Promise(resolve => {
+    const a = new Audio();
+    a.preload = 'metadata';
+    a.onloadedmetadata = () => { resolve(Number.isFinite(a.duration) ? Math.round(a.duration * 10) / 10 : null); URL.revokeObjectURL(a.src); };
+    a.onerror = () => resolve(null);
+    a.src = URL.createObjectURL(file);
+  });
+
+  /** Sube la voz al servidor y la guarda en la biblioteca del cliente (si hay cliente abierto). */
+  async function saveToLibrary(file, { text, voice }) {
+    if (!window.ClientMedia?.clientId) return { saved: false, reason: 'sin-cliente' };
+    if (!window.KSDirectUpload) return { saved: false, reason: 'sin-subida' };
+    const up = await window.KSDirectUpload.upload(file, { folder: `clientes/${window.ClientMedia.clientId}/voces` });
+    const durationSec = up.duration || await audioDuration(file);
+    await window.ClientMedia.saveAudio({ url: up.url, filename: file.name, role: 'voice', text, voice, durationSec, bytes: up.bytes });
+    return { saved: true, url: up.url };
+  }
+
+  /** Genera con reintentos (si Gemini se satura, espera y vuelve a intentar). */
+  async function generateWithRetry(text, voice, style, onWait) {
+    let lastErr;
+    for (let t = 1; t <= MAX_TRIES; t++) {
+      try { return await generateVoiceFile(text, voice, style); }
+      catch (err) {
+        lastErr = err;
+        if (!err.retry || t === MAX_TRIES) break;
+        onWait?.(t);
+        await sleep(RETRY_WAIT_MS * t);
+      }
+    }
+    throw lastErr;
+  }
+
+  // ── Interfaz ──
   function build() {
     const anchor = $('voiceFile')?.closest('.field');
     if (!anchor || $('voxPanel')) return;
-    const box = document.createElement('div');
+    const box = document.createElement('section');
     box.id = 'voxPanel';
-    box.className = 'field vox-panel';
+    box.className = 'vox-card';
     box.innerHTML = `
-      <label>🎙 VoxStudio · crear voz <span id="voxState" class="range-val">…</span></label>
-      <textarea id="voxText" rows="3" placeholder="Texto que va a decir la voz. Vacío = gancho + mensajes + revelación del reel."></textarea>
-      <div class="vox-row">
-        <select id="voxVoice" title="Voz">${VOICES.map(([id, d]) => `<option value="${id}">${id} · ${esc(d)}</option>`).join('')}</select>
-        <select id="voxStyle" title="Tono">${STYLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
+      <header class="vox-head">
+        <div class="vox-title"><span class="vox-logo">🎙</span><div><b>VoxStudio</b><small>Voz en off con IA, en español</small></div></div>
+        <span id="voxState" class="vox-pill">…</span>
+      </header>
+      <div class="vox-textwrap">
+        <textarea id="voxText" rows="3" maxlength="1200" placeholder="Qué va a decir la voz. Si lo dejás vacío, usa el texto del reel (gancho + mensajes + revelación)."></textarea>
+        <div class="vox-textbar"><button id="voxFill" type="button" class="vox-link">↺ Usar el texto del reel</button><span id="voxCount">0 / 1200</span></div>
       </div>
-      <div class="vox-row">
-        <button id="voxFill" type="button" class="secondary-btn" title="Traer el texto del reel actual">↺ Texto del reel</button>
-        <button id="voxOne" type="button" class="primary-btn">🎙 Crear y usar en este reel</button>
+      <div class="vox-label">Voz</div>
+      <div id="voxVoices" class="vox-voices">${VOICES.map(([id, d, g]) => `<button type="button" class="vox-voice" data-v="${id}"><b>${id}</b><small>${esc(d)} · ${g === 'F' ? 'mujer' : 'hombre'}</small></button>`).join('')}</div>
+      <label class="vox-label" for="voxStyle">Tono</label>
+      <select id="voxStyle">${STYLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
+      <div class="vox-actions">
+        <button id="voxOne" type="button" class="primary-btn">🎙 Crear para este reel</button>
+        <button id="voxAll" type="button" class="secondary-btn">🎙 Para todo el lote</button>
       </div>
-      <button id="voxAll" type="button" class="secondary-btn">🎙 Crear voz para todos los reels del lote</button>
-      <audio id="voxPreview" controls style="display:none; width:100%; margin-top:6px"></audio>
-      <div id="voxStatus" class="vox-status"></div>`;
+      <label class="vox-check"><input id="voxSkip" type="checkbox" checked> En el lote, saltear reels que ya tienen voz</label>
+      <div id="voxProgress" class="vox-progress" hidden><div class="vox-bar"><i id="voxBar"></i></div><span id="voxProgText"></span><button id="voxCancel" type="button" class="vox-link">Detener</button></div>
+      <audio id="voxPreview" controls hidden></audio>
+      <div id="voxStatus" class="vox-status"></div>
+      <div class="vox-foot" id="voxFoot"></div>`;
     anchor.after(box);
 
-    try {
-      $('voxVoice').value = localStorage.getItem('reels-vox-voice') || 'Kore';
-      $('voxStyle').selectedIndex = Number(localStorage.getItem('reels-vox-style') || 1);
-    } catch {}
-    $('voxVoice').onchange = () => { try { localStorage.setItem('reels-vox-voice', $('voxVoice').value); } catch {} };
-    $('voxStyle').onchange = () => { try { localStorage.setItem('reels-vox-style', String($('voxStyle').selectedIndex)); } catch {} };
-    $('voxFill').onclick = () => { $('voxText').value = suggestedText(studio().state.current); };
-
-    const setBusy = on => ['voxOne', 'voxAll', 'voxFill'].forEach(id => { $(id).disabled = on; });
-    const status = txt => { $('voxStatus').textContent = txt; };
-
-    $('voxOne').onclick = async () => {
-      const s = studio();
-      if (!s?.state.rows.length) return s?.toast('Crea o selecciona un reel primero');
-      const i = s.state.current;
-      const text = $('voxText').value.trim() || suggestedText(i);
-      if (!text) return status('Escribí el texto de la voz.');
-      setBusy(true);
-      status('Creando la voz con VoxStudio…');
-      try {
-        const file = await generateVoiceFile(text, $('voxVoice').value, $('voxStyle').value);
-        const prev = $('voxPreview');
-        prev.src = URL.createObjectURL(file);
-        prev.style.display = 'block';
-        await window.StudioAudio.setVoice(file, i);
-        status(`✅ Voz cargada en el reel ${i + 1}. Ajustá el volumen en el mezclador.`);
-      } catch (err) {
-        status(`❌ ${err.message}`);
-      } finally { setBusy(false); }
+    const pickVoice = v => {
+      [...$('voxVoices').children].forEach(b => b.classList.toggle('is-on', b.dataset.v === v));
+      store.set('reels-vox-voice', v);
     };
+    pickVoice(store.get('reels-vox-voice', 'Kore'));
+    $('voxVoices').onclick = e => { const b = e.target.closest('[data-v]'); if (b) pickVoice(b.dataset.v); };
+    $('voxStyle').selectedIndex = Number(store.get('reels-vox-style', 1));
+    $('voxStyle').onchange = () => store.set('reels-vox-style', String($('voxStyle').selectedIndex));
+    $('voxText').oninput = () => { $('voxCount').textContent = `${$('voxText').value.length} / 1200`; };
+    $('voxFill').onclick = () => { $('voxText').value = suggestedText(studio().state.current); $('voxText').oninput(); };
+    $('voxOne').onclick = createOne;
+    $('voxAll').onclick = createBatch;
+    $('voxCancel').onclick = () => { batch.cancel = true; status('Se detiene después de la voz en curso…'); };
 
-    $('voxAll').onclick = async () => {
-      const s = studio();
-      const n = s?.state.rows.length || 0;
-      if (!n) return s?.toast('No hay reels en el lote');
-      if (!confirm(`Se va a crear una voz para cada uno de los ${n} reels con su propio texto. ¿Seguimos?`)) return;
-      setBusy(true);
-      let ok = 0;
-      for (let i = 0; i < n; i++) {
-        status(`Creando voz ${i + 1} de ${n}…`);
-        try {
-          const text = suggestedText(i);
-          if (!text) continue;
-          const file = await generateVoiceFile(text, $('voxVoice').value, $('voxStyle').value);
-          await window.StudioAudio.setVoice(file, i);
-          ok++;
-        } catch (err) {
-          status(`❌ Reel ${i + 1}: ${err.message}`);
-          if (/no respondió|no está corriendo|conexión/i.test(err.message)) break;
-        }
-      }
-      setBusy(false);
-      status(`✅ ${ok} de ${n} reels con voz en off.`);
-    };
-
+    const cid = window.ClientMedia?.clientId;
+    $('voxFoot').innerHTML = cid
+      ? `💾 Cada voz se guarda en el material de <b>${esc(window.ClientMedia.clientName || 'este cliente')}</b>. ${esc(window.KSDirectUpload?.limitText('audio') || '')}.`
+      : '⚠️ Sin cliente abierto: la voz se usa en el reel pero no se guarda. Abrí la Fábrica desde un cliente para guardarla en su material.';
     checkStatus();
+  }
+
+  const currentVoice = () => $('voxVoices')?.querySelector('.is-on')?.dataset.v || 'Kore';
+  const status = txt => { if ($('voxStatus')) $('voxStatus').textContent = txt; };
+  const setBusy = on => ['voxOne', 'voxAll'].forEach(id => { if ($(id)) $(id).disabled = on; });
+
+  async function createOne() {
+    const s = studio();
+    if (!s?.state.rows.length) return s?.toast('Creá o elegí un reel primero');
+    const i = s.state.current;
+    const rowId = s.state.rows[i].id;
+    const text = $('voxText').value.trim() || suggestedText(i);
+    if (!text) return status('Escribí el texto de la voz.');
+    setBusy(true);
+    status('Creando la voz con VoxStudio…');
+    try {
+      const voice = currentVoice();
+      const file = await generateWithRetry(text, voice, $('voxStyle').value, t => status(`Gemini está saturado: reintento ${t} en ${RETRY_WAIT_MS * t / 1000} s…`));
+      const prev = $('voxPreview');
+      prev.src = URL.createObjectURL(file);
+      prev.hidden = false;
+      const idx = s.state.rows.findIndex(r => r.id === rowId);
+      await window.StudioAudio.setVoice(file, idx >= 0 ? idx : i);
+      status('✅ Voz cargada en el reel. Guardándola en el material…');
+      const saved = await saveToLibrary(file, { text, voice }).catch(err => ({ saved: false, reason: err.message }));
+      status(saved.saved ? '✅ Voz cargada en el reel y guardada en el material del cliente.' : `✅ Voz cargada en el reel${saved.reason && saved.reason !== 'sin-cliente' ? ` (no se pudo guardar: ${saved.reason})` : ''}.`);
+    } catch (err) {
+      status(`❌ ${err.message}`);
+    } finally { setBusy(false); }
+  }
+
+  // ── Lote en segundo plano ──
+  const batch = { running: false, cancel: false };
+
+  function banner(text, done = false) {
+    let el = $('voxBanner');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'voxBanner';
+      el.className = 'vox-banner';
+      document.body.appendChild(el);
+    }
+    el.innerHTML = `<span class="vox-banner-ico">${done ? '✅' : '🎙'}</span><span>${esc(text)}</span>`;
+    el.classList.toggle('is-done', done);
+    el.hidden = false;
+    if (done) setTimeout(() => { el.hidden = true; }, 9000);
+  }
+
+  function progress(doneN, total, label) {
+    $('voxProgress').hidden = false;
+    $('voxBar').style.width = `${total ? Math.round((doneN / total) * 100) : 0}%`;
+    $('voxProgText').textContent = label;
+  }
+
+  async function createBatch() {
+    const s = studio();
+    const rows = s?.state.rows || [];
+    if (!rows.length) return s?.toast('No hay reels en el lote');
+    if (batch.running) return;
+    const skip = $('voxSkip').checked;
+    const jobs = rows.map((r, i) => ({ id: r.id, text: suggestedText(i), hasVoice: Boolean(r.voice) })).filter(j => j.text && !(skip && j.hasVoice));
+    if (!jobs.length) return status('Todos los reels ya tienen voz (o no tienen texto).');
+    const mins = Math.ceil((jobs.length * (BATCH_PAUSE_MS + 15_000)) / 60_000);
+    batch.running = true;
+    batch.cancel = false;
+    setBusy(true);
+    const voice = currentVoice();
+    const style = $('voxStyle').value;
+    banner(`Creando ${jobs.length} voces en segundo plano (≈ ${mins} min). Se van a sumar solas a cada reel: podés seguir editando.`);
+    let ok = 0, failed = 0;
+    for (let k = 0; k < jobs.length; k++) {
+      if (batch.cancel) break;
+      const job = jobs[k];
+      progress(k, jobs.length, `Voz ${k + 1} de ${jobs.length}…`);
+      try {
+        const file = await generateWithRetry(job.text, voice, style, t => progress(k, jobs.length, `Gemini saturado: espero y reintento (${t}/${MAX_TRIES - 1})…`));
+        const idx = studio().state.rows.findIndex(r => r.id === job.id);
+        if (idx >= 0) await window.StudioAudio.setVoice(file, idx); // el reel puede haberse movido de lugar
+        await saveToLibrary(file, { text: job.text, voice }).catch(() => null);
+        ok++;
+        banner(`Voces listas: ${ok} de ${jobs.length}. Podés seguir editando: se van sumando solas.`);
+      } catch (err) {
+        failed++;
+        status(`❌ Reel ${k + 1}: ${err.message}`);
+        if (/no respondió|no está corriendo|conexión|puente/i.test(err.message)) break;
+      }
+      if (k < jobs.length - 1 && !batch.cancel) {
+        progress(k + 1, jobs.length, `Pausa de ${BATCH_PAUSE_MS / 1000} s para no saturar a Gemini…`);
+        await sleep(BATCH_PAUSE_MS);
+      }
+    }
+    progress(ok + failed, jobs.length, `${ok} voces listas${failed ? ` · ${failed} con error` : ''}${batch.cancel ? ' · detenido' : ''}`);
+    banner(`${ok} ${ok === 1 ? 'voz incorporada' : 'voces incorporadas'} a los reels${failed ? ` · ${failed} no se pudieron crear` : ''}.`, true);
+    status(ok ? `✅ ${ok} reel(s) con voz en off${window.ClientMedia?.clientId ? ' y guardadas en el material' : ''}.` : '❌ No se pudo crear ninguna voz.');
+    batch.running = false;
+    setBusy(false);
   }
 
   async function checkStatus() {
@@ -159,13 +263,13 @@
     try {
       const { res } = await api('/api/voiceover/status');
       const d = await res.json().catch(() => ({}));
-      el.textContent = d.online ? (d.hasApiKey === false ? 'falta clave' : 'conectado') : 'apagado';
+      el.textContent = d.online ? (d.hasApiKey === false ? 'falta clave' : '● conectado') : '○ apagado';
       el.title = d.online ? `VoxStudio en el puerto ${d.port}` : (d.message || 'Abrí VoxStudio en esta PC');
-      el.classList.toggle('vox-off', !d.online);
+      el.classList.toggle('is-off', !d.online || d.hasApiKey === false);
     } catch {
-      el.textContent = 'sin puente';
+      el.textContent = '○ sin puente';
       el.title = 'La voz se crea en tu PC: encendé el puente local (puerto 5680).';
-      el.classList.add('vox-off');
+      el.classList.add('is-off');
     }
   }
 

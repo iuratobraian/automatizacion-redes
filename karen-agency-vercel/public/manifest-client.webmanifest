@@ -1,0 +1,18 @@
+{
+  "id": "/client",
+  "name": "KS · Mi espacio",
+  "short_name": "KS Cliente",
+  "description": "Tu panel en Karen Studio: subí material, mirá tus publicaciones y estadísticas.",
+  "start_url": "/client",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#070b18",
+  "theme_color": "#070b18",
+  "lang": "es-AR",
+  "icons": [
+    { "src": "/icons/ks-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/ks-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/icons/ks-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

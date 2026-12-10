@@ -194,6 +194,13 @@
     }
     .hidden { display:none !important; }
   </style>
+  <link rel="manifest" href="/manifest-client.webmanifest" />
+  <meta name="theme-color" content="#070b18" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KS Cliente" />
+  <link rel="apple-touch-icon" href="/icons/ks-apple-180.png" />
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -218,6 +225,7 @@
           <button type="button" class="ks-chip desktop-only" data-top-click="openClientDmBtn">💬 Mensajes</button>
         </nav>
         <div class="ks-top-group ks-top-right">
+          <button type="button" class="ks-chip" data-install-app hidden title="Instalar como app">📲 App</button>
           <a href="/soporte" class="ks-icon-btn" title="Soporte">🛟</a>
           <button type="button" id="logoutBtn" class="ks-chip hidden">Salir</button>
         </div>
@@ -396,6 +404,25 @@
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
+          </div>
+
+          <!-- Mejoras de fotos: calidad + filtro de color -->
+          <div id="photoSettingsBox" class="photo-set-box">
+            <div class="photo-set-title">✨ Mejoras de fotos <small>luz, color, nitidez y filtros antes de subir</small></div>
+            <div class="photo-set-row">
+              <select id="photoSetMode" aria-label="Qué hacer con tus fotos">
+                <option value="">Elegir…</option>
+                <option value="auto">Mejorar siempre, automático</option>
+                <option value="ask">Preguntarme en cada foto</option>
+                <option value="off">No tocar mis fotos</option>
+              </select>
+              <span id="photoSetExtra" class="photo-set-extra hidden">
+                <label class="photo-set-check"><input id="photoSetEnhance" type="checkbox" checked> Mejorar calidad</label>
+                <select id="photoSetFilter" aria-label="Filtro de color"></select>
+              </span>
+              <button type="button" id="photoSetTryBtn" class="btn btn-outline btn-sm">👀 Probar con una foto</button>
+              <input id="photoSetTryInput" type="file" accept="image/*" hidden>
+            </div>
           </div>
 
           <div id="galleryQuickUploadBanner" class="gallery-upload-hero" role="button" tabindex="0" onclick="document.getElementById('openClientUploadBtn').click()">
@@ -1370,6 +1397,7 @@
       }
 
       clientData = res.client;
+      setTimeout(() => { try { renderPhotoSettings(); } catch {} }, 0);
       $('authSection').classList.add('hidden');
       $('dashSection').classList.remove('hidden');
       $('logoutBtn').classList.remove('hidden');
@@ -2840,6 +2868,15 @@
           'Optimización inicial y guía clara de presupuesto recomendado'
         ]
       },
+      srv_google_maps: {
+        img: '/agency-assets/srv-landingpage.webp',
+        includes: [
+          'Perfil de Google Business completo: categorías, servicios, horarios y zona',
+          'Fotos del local y de tus productos cargadas y actualizadas',
+          'Publicaciones semanales en tu ficha de Google',
+          'Respuesta a reseñas y seguimiento de cómo te encuentran'
+        ]
+      },
       srv_store_management: {
         img: '/agency-assets/srv-store-management.webp',
         includes: [
@@ -3081,9 +3118,13 @@
       oneTimeServices = allAgencyServices.filter(s => !String(s.id || '').startsWith('saas_'));
       const text = `${clientData.niche || ''} ${clientData.businessName || ''}`.toLowerCase();
       const isSales = /tienda|venta|ropa|moda|indumentaria|est[eé]tica|cosmet|ecom|producto|fit|shop|store|calzado|accesor/.test(text);
-      const recId = isSales ? 'srv_tiendacloud' : 'srv_landingpage';
+      // Negocios con local a la calle: se recomienda aparecer en Google Maps
+      const isLocal = Boolean(clientData.hasPhysicalStore) || /resto|bar|caf[eé]|pizz|panader|helad|gastro|peluq|barber|est[eé]tica|u[ñn]as|spa|gimnasio|gym|consultorio|odont|veterin|ferreter|kiosco|almac[eé]n|local|taller|óptica|optica|farmacia/.test(text);
+      const recId = isLocal && allAgencyServices.some(x => x.id === 'srv_google_maps') ? 'srv_google_maps' : (isSales ? 'srv_tiendacloud' : 'srv_landingpage');
 
-      $('upsellSubtitle').textContent = isSales
+      $('upsellSubtitle').textContent = recId === 'srv_google_maps'
+        ? 'Tenés un local a la calle: aparecer primero en Google Maps cuando te buscan cerca trae clientes que ya están listos para venir.'
+        : isSales
         ? 'Según el perfil comercial de tu marca, sumar tu Tienda Online en TiendaCloud potenciará tus ventas directas.'
         : 'Conectá una Landing Page personalizada a tu perfil para recibir más consultas listas para cerrar.';
 
@@ -3158,6 +3199,14 @@
     }
 
     window.openExtraCheckout = async (id) => {
+      // Google Maps solo sirve para negocios con un local abierto al público
+      if (id === 'srv_google_maps' && !clientData?.hasPhysicalStore) {
+        if (!confirm('Este servicio es para negocios con un local con dirección abierta al público (Google exige una dirección real). ¿Tu negocio tiene local?')) {
+          showToast('Este servicio es solo para negocios con local físico. Si atendés a domicilio, consultanos por WhatsApp.');
+          return;
+        }
+        if (clientData) clientData.hasPhysicalStore = true;
+      }
       selectedExtraId = id;
       let s = allAgencyServices.find(x => x.id === id) || oneTimeServices.find(x => x.id === id);
       if (!s) {
@@ -3272,6 +3321,40 @@
       };
     }
 
+    // ── Mejoras de fotos (calidad + filtro de color) ──
+    async function saveClientPhotoSettings(settings) {
+      const clean = { mode: ['auto', 'ask', 'off'].includes(settings?.mode) ? settings.mode : 'ask', enhance: settings?.enhance !== false, filter: String(settings?.filter || 'none') };
+      if (clientData) clientData.photoSettings = clean;
+      renderPhotoSettings();
+      const res = await fetch('/api/agency/client/photo-settings', {
+        method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` }, body: JSON.stringify(clean)
+      }).then(r => r.json()).catch(() => null);
+      if (!res?.success) showToast('No se pudo guardar la preferencia de fotos en tu cuenta (queda para esta sesión).');
+    }
+    function renderPhotoSettings() {
+      const s = clientData?.photoSettings || null;
+      if (!$('photoSetMode')) return;
+      if ($('photoSetFilter') && !$('photoSetFilter').options.length && window.KSPhotoEnhance) {
+        $('photoSetFilter').innerHTML = Object.entries(window.KSPhotoEnhance.FILTERS).map(([k, f]) => `<option value="${k}">${f.label}</option>`).join('');
+      }
+      $('photoSetMode').value = s?.mode || '';
+      $('photoSetEnhance').checked = s ? s.enhance !== false : true;
+      $('photoSetFilter').value = s?.filter || 'none';
+      $('photoSetExtra').classList.toggle('hidden', !s || s.mode === 'off');
+    }
+    ['photoSetMode', 'photoSetEnhance', 'photoSetFilter'].forEach(id => $(id)?.addEventListener('change', () => {
+      if (!$('photoSetMode').value) return;
+      saveClientPhotoSettings({ mode: $('photoSetMode').value, enhance: $('photoSetEnhance').checked, filter: $('photoSetFilter').value });
+      showToast('✨ Preferencia de fotos guardada');
+    }));
+    $('photoSetTryBtn')?.addEventListener('click', () => $('photoSetTryInput')?.click());
+    $('photoSetTryInput')?.addEventListener('change', async e => {
+      const f = e.target.files?.[0];
+      e.target.value = '';
+      if (!f || !window.KSPhotoEnhance) return;
+      await window.KSPhotoEnhance.compare(f, clientData?.photoSettings || { enhance: true, filter: 'none' });
+    });
+
     // Lossless file upload & Drive import
     async function uploadFileLossless(file, extraMeta = {}) {
       const mode = document.querySelector('input[name="procMode"]:checked')?.value || 'edit';
@@ -3289,6 +3372,28 @@
       if (clientData?.driveFolderId) {
         driveUpload = await uploadClientFileToDrive(file);
         $('uploadProgressText').textContent = `✅ Guardado en Google Drive · preparando la galería...`;
+      }
+      // En la nube (Vercel corta los pedidos de más de 4,5 MB): el archivo va directo a Cloudinary
+      // y a la nube solo se le pasa la dirección. En la PC (puente local) se sube entero como siempre.
+      const onBridge = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      if (!onBridge && window.KSDirectUpload) {
+        $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original... (${window.KSDirectUpload.limitText(window.KSDirectUpload.kindOf(file))})`;
+        const up = await window.KSDirectUpload.upload(file, {
+          onProgress: pct => { $('uploadProgressBar').style.width = `${pct}%`; },
+          folder: clientData?.id ? `clientes/${clientData.id}` : ''
+        });
+        const resp = await fetch('/api/agency/client/upload', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+          body: JSON.stringify({
+            filename: file.name, url: up.url, notes, processingMode: mode, targetFormat,
+            type: up.kind === 'video' ? 'video' : 'image',
+            groupId: groupId || null, groupName: groupName || null,
+            isUrgent, requestedPublishDate: requestedPublishDate || null
+          })
+        }).then(r => r.json());
+        if (!resp.success) throw new Error(resp.error || 'No se pudo registrar el archivo.');
+        return resp.upload;
       }
       try {
         return await new Promise((resolve, reject) => {
@@ -3411,6 +3516,8 @@
         $('upDoneActions')?.classList.remove('hidden');
       }
 
+      // Fotos de esta tanda: comparten la elección de mejora ("usar lo mismo en las demás")
+      const photoBatch = { left: list.filter(x => /^image\//.test(x.type || '')).length, remember: null };
       for (const f of list) {
         const tileId = `prev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         const localUrl = URL.createObjectURL(f);
@@ -3425,7 +3532,15 @@
           previewGrid.prepend(tile);
         }
         try {
-          const uploaded = await uploadFileLossless(f, extraMeta);
+          let fileToSend = f;
+          if (!isVid && window.KSPhotoEnhance) {
+            const st = document.querySelector(`#${tileId} .up-preview-status`);
+            if (st) st.textContent = '✨ Mejorando foto...';
+            fileToSend = await window.KSPhotoEnhance.prepare(f, { settings: clientData?.photoSettings || null, saveSettings: saveClientPhotoSettings, batch: photoBatch });
+            if (fileToSend !== f) { const im = document.querySelector(`#${tileId} img`); if (im) im.src = URL.createObjectURL(fileToSend); }
+            if (st) st.textContent = '⏳ Subiendo...';
+          }
+          const uploaded = await uploadFileLossless(fileToSend, extraMeta);
           const statusEl = document.querySelector(`#${tileId} .up-preview-status`);
           if (statusEl) {
             statusEl.textContent = '✅ Subido';
@@ -3947,5 +4062,8 @@
       setInterval(sync, 1500);
     })();
   </script>
+  <script src="/agency-assets/direct-upload.js"></script>
+  <script src="/agency-assets/photo-enhance.js"></script>
+<script src="/agency-assets/pwa.js"></script>
 </body>
 </html>

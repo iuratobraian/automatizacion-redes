@@ -351,6 +351,13 @@
     .up-preview-tile img, .up-preview-tile video { width:100%; height:100%; object-fit:cover; display:block; }
     .up-preview-status { position:absolute; bottom:4px; left:4px; right:4px; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   </style>
+  <link rel="manifest" href="/manifest-admin.webmanifest" />
+  <meta name="theme-color" content="#070b18" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="KS Admin" />
+  <link rel="apple-touch-icon" href="/icons/ks-apple-180.png" />
 </head>
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
@@ -392,6 +399,7 @@
               <a href="/client?admin=1" id="adminClientPortalLink" class="ks-menu-item">👤 Ver panel del cliente</a>
               <button type="button" id="openGlobalConfigBtn" class="ks-menu-item">⚙️ Configuración</button>
               <a href="/agency" class="ks-menu-item">🌐 Portal público</a>
+              <button type="button" class="ks-menu-item" data-install-app hidden>📲 Instalar app</button>
               <hr />
               <button type="button" id="adminLogoutBtn" class="ks-menu-item ks-danger">🚪 Salir</button>
             </div>
@@ -2295,6 +2303,10 @@
           dmsSent: Math.max(cloudC.metrics?.dmsSent || 0, localC.metrics?.dmsSent || 0)
         },
         uploads: mergeById(cloudC.uploads, localC.uploads),
+        audioLibrary: mergeById(cloudC.audioLibrary, localC.audioLibrary).filter(a => !(cloudC.deletedAudioIds || []).concat(localC.deletedAudioIds || []).includes(a.id)),
+        deletedAudioIds: [...new Set([...(cloudC.deletedAudioIds || []), ...(localC.deletedAudioIds || [])])],
+        // Preferencia de fotos: gana la guardada más recientemente (el cliente suele cambiarla en la nube)
+        photoSettings: String(cloudC.photoSettings?.updatedAt || '') >= String(localC.photoSettings?.updatedAt || '') ? (cloudC.photoSettings || localC.photoSettings) : localC.photoSettings,
         deletedPostIds: [...new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])])],
         posts: (() => {
           const delSet = new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])].map(x => String(x || '').replace(/\/+$/, '')));
@@ -2419,7 +2431,14 @@
             const cloud = await fetchAdminEndpoint('', path, opts, getAdminToken(false));
             if (cloud.resp.status !== 401) return cloud.data;
           } else {
-            throw new Error('Sesión expirada en el puente local. Iniciá sesión en el puente local.');
+            // La sesión guardada del puente ya no sirve (por ejemplo, se reinició): se prueba con la de la nube
+            const retry = await fetchAdminEndpoint(base, path, opts, getAdminToken(false));
+            if (retry.resp.status !== 401) {
+              const cloudToken = getAdminToken(false);
+              if (cloudToken) localStorage.setItem('karen_admin_bridge_token', cloudToken);
+              return retry.data;
+            }
+            throw new Error('La PC no reconoce tu sesión. Abrí http://localhost:5680/admin e iniciá sesión una vez, o poné en .env.local de la PC el mismo ADMIN_SESSION_SECRET que tiene Vercel y reiniciá el puente.');
           }
         }
         localStorage.removeItem('karen_admin_token');
@@ -4179,7 +4198,9 @@
       reelsFactoryMode = mode === 'external' ? 'external' : 'local';
       const c = currentClient();
       const handle = encodeURIComponent(c?.igHandle ? `@${c.igHandle}` : (c?.businessName || ''));
-      const localUrl = `${location.origin}/fabrica-de-reels/?embedded=1&handle=${handle}`;
+      // El cliente abierto viaja en la dirección: la Fábrica muestra SOLO su material (sin cliente, nada)
+      const clientQs = c ? `&clientId=${encodeURIComponent(c.id)}&client=${encodeURIComponent(c.businessName || '')}&niche=${encodeURIComponent(c.niche || '')}` : '';
+      const localUrl = `${location.origin}/fabrica-de-reels/?embedded=1&handle=${handle}${clientQs}`;
       const targetUrl = reelsFactoryMode === 'local' ? localUrl : EXTERNAL_REELS_URL;
       if ($('reelsVersionLocalBtn')) $('reelsVersionLocalBtn').className = reelsFactoryMode === 'local' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
       if ($('reelsVersionExternalBtn')) $('reelsVersionExternalBtn').className = reelsFactoryMode === 'external' ? 'btn btn-primary btn-sm' : 'btn btn-outline btn-sm';
@@ -5239,13 +5260,18 @@
     };
 
     async function uploadAdminFileDirectToCloudinary(file, isVideo) {
+      // Ayudante común (configuración correcta y subida por partes para archivos grandes)
+      if (window.KSDirectUpload) {
+        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio' });
+        return up.url;
+      }
       if (isVideo && Number(file?.size || 0) > 20 * 1024 * 1024) {
         return uploadVideoDirectToCloudinary(file, file.name || 'video.mp4');
       }
       let cloudName = 'dpm4bnral';
       let uploadPreset = 'tradeshare_uploads';
       try {
-        const cfg = await fetch('/api/agency/cloudinary/config').then(r => r.json());
+        const cfg = await fetch('/api/agency/cloudinary-config').then(r => r.json());
         if (cfg?.cloudName) cloudName = cfg.cloudName;
         if (cfg?.uploadPreset) uploadPreset = cfg.uploadPreset;
       } catch {}
@@ -7803,5 +7829,7 @@
       window.KarenDrawer.bind('adminMobileDrawer', 'adminDrawerOpenBtn', 'adminDrawerCloseBtn');
     }
   </script>
+  <script src="/agency-assets/direct-upload.js"></script>
+<script src="/agency-assets/pwa.js"></script>
 </body>
 </html>

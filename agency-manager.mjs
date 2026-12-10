@@ -154,6 +154,16 @@ export const ONE_TIME_SERVICES_CATALOG = [
     deliveryDays: 'Inicio inmediato (24-48 hs)'
   },
   {
+    id: 'srv_google_maps',
+    category: 'local',
+    billingType: 'monthly',
+    title: 'Posicionamiento en Google Maps (negocios con local)',
+    badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO',
+    description: 'Optimizamos y mantenemos tu perfil de Google Business: datos, categorías, fotos, horarios, publicaciones semanales y respuesta a reseñas, para que te encuentren cuando buscan cerca. Requisito: local con dirección abierta al público.',
+    priceUSD: 70,
+    deliveryDays: 'Inicio en 48 hs'
+  },
+  {
     id: 'srv_custom_automation',
     category: 'automation',
     billingType: 'one_time',

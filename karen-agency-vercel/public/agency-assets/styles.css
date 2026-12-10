@@ -3629,3 +3629,16 @@ details > summary { outline-offset: 4px; }
 .ov-rec-form textarea { grid-column: 1 / -1; }
 .ov-rec-form button { grid-column: 1 / -1; justify-self: end; }
 @media (max-width: 700px) { .ov-rec-form { grid-template-columns: 1fr; } .ov-fold-actions { margin-left: 0; } }
+
+/* ── Mejoras de fotos (panel del cliente) ── */
+.photo-set-box { margin-bottom: 12px; padding: 10px 12px; border-radius: 14px; background: linear-gradient(160deg, rgba(245, 185, 66, .07), rgba(255, 255, 255, .02)); border: 1px solid rgba(245, 185, 66, .2); }
+.photo-set-title { font: 700 13px var(--font-sans); margin-bottom: 8px; }
+.photo-set-title small { font-weight: 500; font-size: 11px; color: var(--text-muted); margin-left: 4px; }
+.photo-set-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.photo-set-row select { font-size: 12.5px; padding: 6px 10px; min-width: 200px; }
+.photo-set-extra { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.photo-set-extra.hidden { display: none; }
+.photo-set-check { display: inline-flex; gap: 6px; align-items: center; font-size: 12.5px; }
+
+/* App instalable: el botón solo aparece cuando el navegador permite instalar */
+[data-install-app][hidden], [data-install-app].hidden { display: none !important; }

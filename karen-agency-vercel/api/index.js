@@ -1200,6 +1200,23 @@ app.post('/api/agency/client/drive-upload-session', async (req, res) => {
   }
 });
 
+// Preferencia del cliente para mejorar sus fotos antes de subirlas (auto / preguntar / no tocar + filtro)
+app.put('/api/agency/client/photo-settings', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const b = req.body || {};
+  client.photoSettings = {
+    mode: ['auto', 'ask', 'off'].includes(b.mode) ? b.mode : 'ask',
+    enhance: b.enhance !== false,
+    filter: String(b.filter || 'none').slice(0, 20),
+    updatedAt: new Date().toISOString()
+  };
+  await saveDB(db);
+  res.json({ success: true, photoSettings: client.photoSettings });
+});
+
 app.post('/api/agency/client/upload', async (req, res) => {
   const token = getClientTokenFromReq(req);
   const db = await readDB();
@@ -1208,7 +1225,8 @@ app.post('/api/agency/client/upload', async (req, res) => {
 
   const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
   let finalUrl = url || '';
-  let provider = 'external';
+  // Subida directa desde el navegador: el archivo ya está en Cloudinary
+  let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary' : 'external';
   if (base64Data) {
     const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg');
     if (!cloud?.url) return res.status(502).json({ success: false, error: 'No se pudo subir a Cloudinary.' });
@@ -2393,6 +2411,58 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   res.json({ success: true, upload: uploadItem, autoDraftPost, autoReelTriggered });
 });
 
+// ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
+function clientMediaPayload(client) {
+  const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
+    id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+    status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated)
+  }));
+  const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
+  return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
+}
+
+app.get('/api/agency/admin/clients/:id/media', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+});
+
+/** Guarda un audio (voz de VoxStudio o música) ya subido a Cloudinary en la biblioteca del cliente. */
+app.post('/api/agency/admin/clients/:id/audio', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const b = req.body || {};
+  const url = String(b.url || '').trim();
+  if (!/^https:\/\//.test(url)) return res.status(400).json({ success: false, error: 'Falta la dirección del audio.' });
+  const item = {
+    id: generateId('aud'),
+    url,
+    filename: String(b.filename || 'audio.wav').slice(0, 120),
+    role: b.role === 'music' ? 'music' : 'voice',
+    text: String(b.text || '').slice(0, 1200),
+    voice: String(b.voice || '').slice(0, 40),
+    durationSec: Number(b.durationSec) || null,
+    bytes: Number(b.bytes) || null,
+    createdAt: new Date().toISOString(),
+    uploadedAt: new Date().toISOString()
+  };
+  client.audioLibrary = [item, ...(client.audioLibrary || [])].slice(0, 300);
+  await saveDB(db);
+  res.json({ success: true, audio: item });
+});
+
+app.delete('/api/agency/admin/clients/:id/audio/:audioId', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.audioLibrary = (client.audioLibrary || []).filter(a => a.id !== req.params.audioId);
+  client.deletedAudioIds = [...new Set([...(client.deletedAudioIds || []), req.params.audioId])].slice(-500);
+  await saveDB(db);
+  res.json({ success: true });
+});
+
 app.post('/api/agency/admin/clients/:id/recommendations', async (req, res) => {
   const db = await readDB();
   const client = (db.clients || []).find(c => c.id === req.params.id);
@@ -3344,6 +3414,7 @@ const VERCEL_ONE_TIME_SERVICES = [
   { id: 'srv_landingpage', category: 'web', billingType: 'one_time', title: 'Landing Page Personalizada de Alta Conversión', badge: 'PAGO ÚNICO · CONVERSIÓN', description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel para captar leads y turnos.', priceUSD: 150, deliveryDays: '4 a 6 días' },
   { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' },
   { id: 'srv_store_management', category: 'management', billingType: 'monthly', title: 'Administración Integral de Tienda Online & Web', badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB', description: 'Mantenemos tu tienda online o página web al día: productos, precios, stock, banners, SEO técnico y soporte continuo.', priceUSD: 140, deliveryDays: 'Inicio inmediato (24-48 hs)' },
+  { id: 'srv_google_maps', category: 'local', billingType: 'monthly', title: 'Posicionamiento en Google Maps (negocios con local)', badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO', description: 'Optimizamos y mantenemos tu perfil de Google Business: datos, categorías, fotos, horarios, publicaciones semanales y respuesta a reseñas, para que te encuentren cuando buscan cerca. Requisito: local con dirección abierta al público.', priceUSD: 70, deliveryDays: 'Inicio en 48 hs' },
   { id: 'srv_custom_automation', category: 'automation', billingType: 'one_time', title: 'Sistema Automatizado / Bot a Medida', badge: 'AUTOMATIZACIÓN A MEDIDA', description: 'Diseñamos automatizaciones a medida: bots de atención, sincronización de stock, leads, scraping o reportes.', priceUSD: 120, deliveryDays: 'Según alcance' },
   { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)', badge: 'SUSCRIPCIÓN · 1 CUENTA', description: 'Subí todas tus fotos y dejá que nuestros bots las organicen y publiquen automáticamente.', priceUSD: 9, deliveryDays: 'Activación inmediata' },
   { id: 'saas_creator', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Creador (hasta 3 cuentas)', badge: 'SUSCRIPCIÓN · 3 CUENTAS', description: 'Panel + bots 24/7 en nuestros servidores para hasta 3 cuentas con IA Copy y cola DM.', priceUSD: 19, deliveryDays: 'Activación inmediata' },
