@@ -1,0 +1,369 @@
+/* Capa dinámica de mensajes para Fábrica de Reels.
+ *
+ * Crea, para cada reel, una secuencia de mensajes cortos que ENTRAN Y SALEN
+ * (gancho de apertura, frases clave, teasers y llamado a la acción final) con
+ * emojis animados. Todo es determinista: el mismo reel produce siempre los
+ * mismos mensajes, así la vista previa y la exportación coinciden cuadro a cuadro.
+ *
+ * Los mensajes se dibujan sobre cápsulas de color sólido cuyo texto se elige
+ * por luminancia, por eso siempre se leen sin importar el fondo del video.
+ *
+ * API:  ReelDynamics.beatsFor(row, index, duration, topicId, seed) -> beats[]
+ *       ReelDynamics.draw(ctx, t, beats, { colors, avoid, W, H })
+ */
+(() => {
+  const W0 = 540;
+  const H0 = 960;
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
+  const easeInCubic = t => Math.pow(clamp(t, 0, 1), 3);
+  const easeOutBack = t => {
+    const p = clamp(t, 0, 1) - 1;
+    const s = 1.70158;
+    return 1 + p * p * ((s + 1) * p + s);
+  };
+
+  function hashStr(str) {
+    let h = 2166136261;
+    const s = String(str || '');
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return () => {
+      a = (a + 0x6D2B79F5) >>> 0;
+      let t = a;
+      t = Math.imul(t ^ (t >>> 15), t | 1);
+      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const pickFrom = (arr, rnd) => arr[Math.floor(rnd() * arr.length) % arr.length];
+
+  /* ---------- Bancos de contenido ---------- */
+
+  const TOPIC_EMOJI = {
+    trading: ['📈', '💹', '🔥', '💰', '⚡'],
+    estetica: ['✨', '💅', '💖', '🌸', '😍'],
+    gastronomia: ['🍕', '🔥', '😋', '👨‍🍳', '🤤'],
+    fitness: ['💪', '🔥', '🏋️', '⚡', '🥇'],
+    inmobiliaria: ['🏠', '🔑', '📍', '💎', '✅'],
+    ia: ['🤖', '⚡', '🧠', '🚀', '💡'],
+    finanzas: ['💸', '📊', '🧾', '💡', '✅'],
+    dinero: ['💰', '💸', '📉', '🤑', '💡'],
+    psicologia: ['🧠', '💭', '🌱', '❤️', '✨'],
+    creadores: ['🎬', '📱', '🔥', '🚀', '⭐'],
+    productividad: ['⏱️', '✅', '🎯', '⚡', '🧩'],
+    emprendimiento: ['🚀', '💡', '🛒', '💪', '📦'],
+    marketing: ['📣', '🎯', '🔥', '💡', '📈'],
+    default: ['🔥', '👀', '💡', '🚀', '✨']
+  };
+
+  const OPENERS = [
+    { e: '👀', t: 'Mirá esto' },
+    { e: '⚠️', t: 'Ojo con esto' },
+    { e: '🛑', t: 'Pará un segundo' },
+    { e: '🤯', t: 'Esto casi nadie lo cuenta' },
+    { e: '⏳', t: 'Te lo explico en segundos' },
+    { e: '❗', t: 'Error muy común' },
+    { e: '🔥', t: 'Si te pasa esto, quedate' },
+    { e: '🎯', t: 'Esto es para vos' }
+  ];
+
+  const TEASERS = [
+    { e: '👇', t: 'Y ahora viene lo importante' },
+    { e: '🤫', t: 'Esto cambia todo' },
+    { e: '⏭️', t: 'Quedate hasta el final' },
+    { e: '✅', t: 'Spoiler: sí funciona' },
+    { e: '🧠', t: 'Dato que casi nadie sabe' },
+    { e: '😮', t: 'No te lo pierdas' },
+    { e: '⚡', t: 'Paso clave' }
+  ];
+
+  const CTAS = [
+    { e: '💬', t: 'Comentá "QUIERO" y te cuento' },
+    { e: '🔖', t: 'Guardalo para no olvidarlo' },
+    { e: '📤', t: 'Mandáselo a quien lo necesita' },
+    { e: '👇', t: 'Contame tu caso en comentarios' },
+    { e: '❤️', t: 'Doble toque si te pasó' },
+    { e: '🔁', t: 'Compartilo en tus historias' },
+    { e: '🗳️', t: '¿Y vos? Respondé A o B' },
+    { e: '🔔', t: 'Seguinos para la parte 2' }
+  ];
+
+  const IN_ANIMS = ['pop', 'slide-left', 'slide-right', 'drop', 'zoom-punch', 'rotate', 'bounce-up'];
+  const OUT_ANIMS = ['fade-slide', 'shrink', 'slide-out', 'fall'];
+  const ZONES = [150, 232, 636, 704];
+
+  function keyPhrases(reveal) {
+    const out = [];
+    String(reveal || '')
+      .split(/(?<=[.!?¿¡:;])\s+|\s[—–-]\s/)
+      .map(s => s.replace(/^[¿¡"'\s]+|["'\s.]+$/g, '').trim())
+      .forEach(sentence => {
+        const words = sentence.split(/\s+/);
+        if (words.length < 3) return;
+        if (words.length <= 7) { out.push(sentence); return; }
+        // Frase larga: usar la cláusula más corta que tenga sentido (separada por coma) o recortar
+        const clauses = sentence.split(/,\s+/).filter(c => c.split(/\s+/).length >= 3);
+        const best = clauses.find(c => c.split(/\s+/).length <= 7);
+        out.push(best || `${words.slice(0, 6).join(' ')}…`);
+      });
+    return out;
+  }
+
+  const cache = new Map();
+
+  function beatsFor(row, index = 0, duration = 8, topicId = '', seed = 0) {
+    if (!row) return [];
+    const D = clamp(Number(duration) || 8, 3, 60);
+    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.reveal}|${topicId}|${seed}`;
+    if (cache.has(key)) return cache.get(key);
+    if (cache.size > 300) cache.clear();
+
+    const rnd = mulberry32(hashStr(key));
+    const emojis = TOPIC_EMOJI[topicId] || TOPIC_EMOJI.default;
+    const beats = [];
+    let n = 0;
+
+    const mk = (kind, e, text, start, dur, extra = {}) => {
+      n += 1;
+      return {
+        id: `${kind}-${n}`,
+        kind,
+        emoji: e,
+        text,
+        start: Math.max(0, start),
+        dur: Math.max(0.9, dur),
+        inAnim: pickFrom(IN_ANIMS, rnd),
+        outAnim: pickFrom(OUT_ANIMS, rnd),
+        align: pickFrom(['left', 'right', 'center'], rnd),
+        zone: Math.floor(rnd() * ZONES.length),
+        variant: Math.floor(rnd() * 3),
+        rain: false,
+        ...extra
+      };
+    };
+
+    // 1) Apertura: corta el scroll en el primer segundo
+    const op = pickFrom(OPENERS, rnd);
+    beats.push(mk('opener', op.e, op.t, 0.12, Math.min(1.5, D * 0.22), { inAnim: 'zoom-punch', rain: false }));
+
+    // 2) Mensajes intermedios con frases clave del propio guion + teasers
+    const ctaDur = clamp(D * 0.26, 1.8, 2.8);
+    const ctaStart = Math.max(D - ctaDur - 0.1, 2.2);
+    const phrases = keyPhrases(row.reveal);
+    const teasers = TEASERS.slice().sort(() => rnd() - 0.5);
+    const gap = 1.75;
+    let cursor = 1.0 + Math.min(1.5, D * 0.22) + 0.15;
+    let mi = 0;
+    while (cursor + 1.3 < ctaStart - 0.15 && mi < 5) {
+      const usePhrase = phrases.length && mi % 2 === 0;
+      const life = Math.min(1.7, ctaStart - cursor - 0.2);
+      if (usePhrase) {
+        beats.push(mk('phrase', pickFrom(emojis, rnd), phrases.shift(), cursor, life));
+      } else {
+        const tz = teasers[mi % teasers.length];
+        beats.push(mk('teaser', tz.e, tz.t, cursor, life));
+      }
+      cursor += gap;
+      mi += 1;
+    }
+
+    // 3) Llamado a la acción final que busca interacción
+    const cta = CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
+    beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: 'bounce-up', outAnim: 'fade-slide', rain: false, zone: 2, align: 'center', variant: 0 }));
+
+    cache.set(key, beats);
+    return beats;
+  }
+
+  /* ---------- Dibujo ---------- */
+
+  function relLumHex(hex) {
+    const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim());
+    if (!m) return 0.5;
+    const n = parseInt(m[1], 16);
+    const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f((n >> 16) & 255) + 0.7152 * f((n >> 8) & 255) + 0.0722 * f(n & 255);
+  }
+
+  const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif';
+  const TEXT_FONT = '"Plus Jakarta Sans","Montserrat","Segoe UI",system-ui,sans-serif';
+
+  function wrap(ctx, text, maxW) {
+    const words = String(text).split(/\s+/);
+    const lines = [];
+    let cur = '';
+    words.forEach(w => {
+      const test = cur ? `${cur} ${w}` : w;
+      if (ctx.measureText(test).width > maxW && cur) {
+        lines.push(cur);
+        cur = w;
+      } else cur = test;
+    });
+    if (cur) lines.push(cur);
+    return lines.slice(0, 2);
+  }
+
+  function animState(b, t) {
+    const lp = t - b.start;
+    const inP = clamp(lp / 0.4, 0, 1);
+    const outP = clamp((b.dur - lp) / 0.32, 0, 1);
+    let alpha = 1, dx = 0, dy = 0, sc = 1, rot = 0;
+
+    const e = easeOutCubic(inP);
+    const q = 1 - e;
+    switch (b.inAnim) {
+      case 'slide-left': dx = -170 * q; alpha = e; break;
+      case 'slide-right': dx = 170 * q; alpha = e; break;
+      case 'drop': dy = -110 * q; alpha = clamp(inP * 2, 0, 1); sc = 0.92 + 0.08 * e; break;
+      case 'zoom-punch': sc = 1.7 - 0.7 * easeOutBack(inP); alpha = clamp(inP * 2.5, 0, 1); break;
+      case 'rotate': rot = -0.28 * q; sc = 0.6 + 0.4 * easeOutBack(inP); alpha = clamp(inP * 2, 0, 1); break;
+      case 'bounce-up': dy = 90 * (1 - easeOutBack(inP)); alpha = clamp(inP * 2.2, 0, 1); break;
+      case 'pop':
+      default: sc = 0.35 + 0.65 * easeOutBack(inP); alpha = clamp(inP * 2.4, 0, 1); break;
+    }
+
+    if (outP < 1) {
+      const o = easeInCubic(1 - outP);
+      switch (b.outAnim) {
+        case 'shrink': sc *= 1 - 0.4 * o; alpha *= outP; break;
+        case 'slide-out': dx += (b.align === 'right' ? 1 : -1) * 190 * o; alpha *= clamp(outP * 1.6, 0, 1); break;
+        case 'fall': dy += 70 * o; rot += 0.12 * o; alpha *= outP; break;
+        case 'fade-slide':
+        default: dy -= 36 * o; alpha *= outP; break;
+      }
+    }
+    return { alpha, dx, dy, sc, rot, lp };
+  }
+
+  function pickZoneY(b, avoid, usedYs) {
+    const pad = 46;
+    for (let k = 0; k < ZONES.length; k++) {
+      const y = ZONES[(b.zone + k) % ZONES.length];
+      const clashAvoid = avoid && y + pad > avoid.y0 && y - pad < avoid.y1;
+      const clashUsed = usedYs.some(u => Math.abs(u - y) < 70);
+      if (!clashAvoid && !clashUsed) return y;
+    }
+    return ZONES[b.zone % ZONES.length];
+  }
+
+  function drawRain(ctx, b, t, W, H, accent) {
+    const lp = t - b.start;
+    if (lp < 0 || lp > b.dur + 0.4) return;
+    for (let i = 0; i < 6; i++) {
+      const delay = i * 0.16;
+      const p = clamp((lp - delay) / 1.5, 0, 1);
+      if (p <= 0 || p >= 1) continue;
+      const h = hashStr(`${b.id}-${i}`);
+      const x = 40 + (h % (W - 80));
+      const y = H - 170 - 230 * easeOutCubic(p);
+      const sway = Math.sin(p * 7 + i) * 16;
+      ctx.save();
+      ctx.globalAlpha = Math.sin(p * Math.PI) * 0.95;
+      ctx.translate(x + sway, y);
+      ctx.rotate(Math.sin(p * 6 + i) * 0.35);
+      const s = 0.8 + 0.5 * Math.sin(p * Math.PI);
+      ctx.scale(s, s);
+      ctx.font = `30px ${EMOJI_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(b.emoji, 0, 0);
+      ctx.restore();
+    }
+  }
+
+  function draw(ctx, t, beats, opts = {}) {
+    if (!Array.isArray(beats) || !beats.length) return;
+    const W = opts.W || W0;
+    const colors = opts.colors || {};
+    const accent = /^#[0-9a-f]{6}$/i.test(colors.accent || '') ? colors.accent : '#ffd84d';
+    const usedYs = [];
+
+    beats.forEach(b => {
+      if (t < b.start || t > b.start + b.dur + 0.4) return;
+      if (b.rain) drawRain(ctx, b, t, W, opts.H || H0, accent);
+      if (t > b.start + b.dur) return;
+
+      const st = animState(b, t);
+      if (st.alpha <= 0.01) return;
+
+      const isCta = b.kind === 'cta';
+      const size = isCta ? 21 : b.kind === 'opener' ? 24 : 20;
+      const maxTextW = 330;
+      ctx.save();
+      ctx.font = `800 ${size}px ${TEXT_FONT}`;
+      const lines = wrap(ctx, b.text, maxTextW);
+      const lh = size * 1.22;
+      const textW = Math.max(...lines.map(l => ctx.measureText(l).width));
+      const emojiSize = isCta ? 34 : 38;
+      const padX = 20;
+      const padY = 13;
+      const boxW = textW + padX * 2 + emojiSize + 6;
+      const boxH = Math.max(lines.length * lh + padY * 2, emojiSize + padY);
+
+      const y = pickZoneY(b, opts.avoid, usedYs);
+      usedYs.push(y);
+      const cx = b.align === 'left' ? 24 + boxW / 2
+        : b.align === 'right' ? W - 24 - boxW / 2
+        : W / 2;
+
+      ctx.globalAlpha = st.alpha;
+      ctx.translate(cx + st.dx, y + st.dy);
+      ctx.rotate(st.rot);
+      ctx.scale(st.sc, st.sc);
+
+      // Cápsula sólida: el color del texto se decide por luminancia de la cápsula
+      const fills = [accent, '#ffffff', '#0e1118'];
+      const fill = isCta ? accent : fills[b.variant % fills.length];
+      const lum = relLumHex(fill);
+      const ink = lum > 0.36 ? '#0e1118' : '#ffffff';
+      ctx.shadowColor = 'rgba(0,0,0,0.38)';
+      ctx.shadowBlur = 16;
+      ctx.shadowOffsetY = 5;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, Math.min(26, boxH / 2));
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = ink === '#ffffff' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.18)';
+      ctx.stroke();
+
+      // Emoji con movimiento propio (rebote + sacudida)
+      const ex = -boxW / 2 + padX + emojiSize / 2 - 2;
+      const bob = Math.sin(st.lp * 8 + b.zone) * 3.2;
+      const shake = Math.sin(st.lp * 14) * 0.14 * (isCta ? 0.5 : 1);
+      ctx.save();
+      ctx.translate(ex, bob);
+      ctx.rotate(shake);
+      const pulse = 1 + 0.08 * Math.sin(st.lp * 9);
+      ctx.scale(pulse, pulse);
+      ctx.font = `${emojiSize - 6}px ${EMOJI_FONT}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#000';
+      ctx.fillText(b.emoji, 0, 1);
+      ctx.restore();
+
+      // Texto
+      ctx.font = `800 ${size}px ${TEXT_FONT}`;
+      ctx.fillStyle = ink;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      const tx = -boxW / 2 + padX + emojiSize + 6;
+      const top = -((lines.length - 1) * lh) / 2;
+      lines.forEach((l, i) => ctx.fillText(l, tx, top + i * lh + 1));
+      ctx.restore();
+    });
+  }
+
+  window.ReelDynamics = Object.freeze({ beatsFor, draw, ZONES, TOPIC_EMOJI });
+})();

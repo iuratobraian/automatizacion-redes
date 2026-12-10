@@ -32,3 +32,53 @@ node server.mjs
 Abre `http://127.0.0.1:4173`.
 - **Motor HyperFrames MP4 (sin imágenes ni videos)**: en el paso **03 · Exportar lote**, elige un estilo de motion graphics (*Aurora Editorial Lujo*, *Tipografía Cinética Impacto*, *Trading & Fintech HUD*, *Suizo Minimal*, *Cyber Motion 3D* o *Tarjeta Viral Flotante*), pulsa **👁 Previsualizar HTML** para verlo en vivo o **🎬 Renderizar MP4** para exportar videos `MP4 H.264` frame a frame (usa `hyperframes` + `ffmpeg-static` locales).
 - **Gemini 2.5 Flash**: el servidor busca una clave en `GEMINI_API_KEY`, `GOOGLE_API_KEY` o `GOOGLE_AI_API_KEY` del entorno o en `.env.local` / `.env.aurora`.
+
+## Novedades: legibilidad, mensajes dinámicos y música
+
+- **Texto siempre legible**: antes de dibujar, el motor mide el brillo real del fondo detrás del texto (video, foto o tarjeta) y ajusta color, halo y franja suave para que nunca se pierda. Si fijas un color a mano, se respeta.
+- **Mensajes dinámicos** (`reel-dynamics.js`): frases extra que entran y salen (apertura, teasers y llamado a la acción). **Vienen apagados**: se activan con `✨ Mensajes dinámicos`. Ya no tiran "lluvia" de emojis.
+- **Transiciones variadas**: los reels armados automáticamente reparten cortes distintos (zoom, whip pan, flash, iris, glitch, etc.) y duraciones de foto irregulares.
+- **Música libre de derechos** (`music-library.js`): 10 pistas originales sintetizadas en el navegador (lo-fi, pop, cinemático, trap, house, acústico, chill, corporativo, tech, épico). Se elige por tema automáticamente o a mano. No usan canciones ni muestras de terceros.
+- **Tema al subir medios**: al subir videos o fotos se pregunta el tema, con el botón `🎲 Automático` para que la Fábrica elija según el cliente o la hora.
+
+## 🏭 Modo fábrica (barra de Medios)
+
+Con **🏭 Modo fábrica** activado (viene activado):
+
+- Cada **video** que subís se convierte en **su propio reel** (guion del tema + plantilla), aunque ya haya otros reels en la lista. Antes solo se guardaba en la biblioteca.
+- Cada tanda de **5 fotos o más** arma su propio reel de fotos.
+- **No pregunta el tema**: usa el del cliente (si viene desde Karen Studio) o el elegido en el panel de Ideas. Todo el lote sale con un solo tema.
+- Con **Exportar solos**, los reels nuevos se graban y descargan solos, en fila. Si subís más contenido mientras exporta, se suma a la cola sin interrumpir la grabación en curso.
+
+Las plantillas son las de producción. La rotación automática usa cada plantilla **tal como fue diseñada** (sin mezclar fuentes, colores ni transiciones al azar). Para limitarla a tus preferidas, marcá ★ y activá `★ Usar solo mis favoritas`.
+
+## Motion Studio · Historias (📱 botón en la barra superior)
+
+Crea con una sola acción, a partir de un tema (o de un problema y una solución escritos por vos):
+
+- **Reel animado con HyperFrames** (`hyperframes-scenes.mjs`): título que entra por líneas, contadores que suben, tarjetas con filas que aparecen una a una, sello, pasos, antes/después y llamado a comentar una palabra clave, con subtítulos palabra por palabra. Se previsualiza en vivo y se exporta a MP4 con "Renderizar MP4".
+- **Carrusel / publicación de feed** (1080×1350): portada, problema, dato, 3 pasos, antes/después y CTA.
+- **Historias en cadena** (1080×1920): pregunta, problemas, dato, solución y CTA.
+- **Descripción para Instagram** con la palabra clave y hashtags del tema.
+
+Estilos: Crema & Coral, Noche & Turquesa, Sol & Negro, Rosa & Fucsia y Océano & Cielo, más color de acento propio. Las láminas se descargan en PNG o todas juntas en un ZIP.
+
+Cada guion ahora trae **dos ganchos** (uno inicial y otro unos segundos después, para sostener la atención), una **revelación más larga** pensada para que el texto se alcance a leer, y un texto de **voz en off** propio.
+
+### 🎙️ Voz en off con VoxStudio
+
+Si la app `voxstudio` (carpeta hermana, un nivel arriba) está abierta, el botón **🎙️ Generar voz en off** dentro de cada reel de Motion Studio llama a su servidor local (puerto 3000 por defecto, o el que indique `VOXSTUDIO_PORT`) y narra el guion completo. Con **🔊 Pegar la voz al MP4 ya renderizado** se mezcla el audio con ffmpeg sobre el video ya exportado.
+
+### ✅ Aprobar y programar publicación
+
+Al final de cada generación hay un panel para escribir el **ID del cliente** (en Karen Studio) y la **fecha/hora** de publicación:
+
+- **Programar el reel**: sube el MP4 (con voz si la agregaste) y lo deja agendado y aprobado para publicarse solo.
+- **Programar el carrusel**: sube todas las láminas y las publica como **un solo post** con todas las imágenes.
+- **Programar las historias**: sube cada lámina y la programa como una historia aparte, separadas por los segundos que elijas (90 por defecto), para que salgan **una detrás de la otra**.
+
+Esto requiere tener una sesión de administrador abierta en este mismo navegador (panel `/admin` del puente, puerto 5680) y que el puente esté corriendo; si no hay sesión, el panel avisa en vez de fallar en silencio.
+
+### ✨ Motor de escenas dinámicas en el editor normal
+
+En la tarjeta de HyperFrames del editor principal (no solo en Motion Studio) hay un casillero **"Usar motor de escenas dinámicas"**, activado por defecto: los reels comunes (con gancho, segundo gancho, revelación y CTA) ahora también se renderizan con el motor de escenas de Motion Studio en vez del estilo clásico de un solo golpe. Se puede desactivar para volver al estilo anterior.

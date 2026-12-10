@@ -535,10 +535,19 @@
     ['cta-dm', 'CTA Escríbeme por DM', '#ffffff', '#c19cff', '#201634', 'syne', 'Negocios']
   ];
   const variantLayouts = ['viral', 'bento', 'split-sheet', 'cinema', 'social-verified', 'journal', 'magazine-cover', 'story-card'];
+  // Estas arquitecturas dibujan una tarjeta BLANCA: el texto tiene que ser oscuro
+  // (igual que "Post Verificado"), si no queda blanco sobre blanco e ilegible.
+  const lightCardLayouts = ['social-verified', 'journal', 'story-card'];
   extraTemplateVariants.forEach(([id, label, fg, accent, tint, font, category], index) => {
     const base = templates[index % templates.length];
+    const layout = variantLayouts[index % variantLayouts.length];
+    const onLightCard = lightCardLayouts.includes(layout);
     templates.push({
-      ...base, id, label, category, fg, accent, secondary: '#f3eee7', tint: [tint, '#111827'],
+      ...base, id, label, category,
+      fg: onLightCard ? '#14171f' : fg,
+      accent,
+      secondary: onLightCard ? '#4b5563' : '#f3eee7',
+      tint: [tint, '#111827'],
       layout: variantLayouts[index % variantLayouts.length], mode: 'editorial', scale: 1 + (index % 3) * 0.04,
       defaults: { ...base.defaults, font, bodyFont: 'plus-jakarta', position: index % 2 ? 'bottom' : 'center' }
     });

@@ -121,6 +121,20 @@ export function buildHyperframesHtml(input = {}) {
       : '"Playfair Display", Georgia, serif');
   const bodyFontStack = input.bodyFontStack || '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif';
 
+  const beats = (Array.isArray(input.beats) ? input.beats : []).slice(0, 12).map(b => ({
+    kind: String(b.kind || 'phrase').slice(0, 12),
+    emoji: String(b.emoji || '✨').slice(0, 8),
+    text: String(b.text || '').slice(0, 90),
+    start: Math.max(0, Number(b.start) || 0),
+    dur: Math.max(0.8, Number(b.dur) || 1.6),
+    inAnim: String(b.inAnim || 'pop'),
+    outAnim: String(b.outAnim || 'fade-slide'),
+    align: ['left', 'right', 'center'].includes(b.align) ? b.align : 'center',
+    zone: Math.max(0, Math.min(3, Number(b.zone) || 0)),
+    variant: Math.max(0, Math.min(2, Number(b.variant) || 0)),
+    rain: Boolean(b.rain)
+  })).filter(b => b.text);
+
   const hookWords = hook.split(/\s+/).filter(Boolean);
   const hookSpans = hookWords
     .map((w, idx) => `<span class="hw" data-idx="${idx}">${escHtml(w)}</span>`)
@@ -388,6 +402,19 @@ export function buildHyperframesHtml(input = {}) {
       z-index: 6;
     }
 
+    .beat-layer { position: absolute; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
+    .beat {
+      position: absolute; left: 0; top: 0; display: flex; align-items: center;
+      gap: calc(12px * var(--s)); padding: calc(14px * var(--s)) calc(30px * var(--s)) calc(14px * var(--s)) calc(22px * var(--s));
+      border-radius: 999px; font-family: var(--font-body); font-weight: 800; line-height: 1.15;
+      font-size: calc(38px * var(--s)); max-width: calc(860px * var(--s)); opacity: 0;
+      box-shadow: 0 calc(10px * var(--s)) calc(30px * var(--s)) rgba(0,0,0,.38); will-change: transform, opacity;
+    }
+    .beat .be { font-size: calc(54px * var(--s)); display: inline-block; will-change: transform; }
+    .beat.v-accent { background: var(--accent); color: #0e1118; }
+    .beat.v-light { background: #fff; color: #0e1118; }
+    .beat.v-dark { background: #0e1118; color: #fff; border: calc(2px * var(--s)) solid rgba(255,255,255,.3); }
+    .rain-emoji { position: absolute; font-size: calc(56px * var(--s)); opacity: 0; will-change: transform, opacity; }
     .progress-track {
       position: absolute;
       left: calc(92px * var(--s));
@@ -458,6 +485,7 @@ export function buildHyperframesHtml(input = {}) {
       </div>
     </div>
 
+    ${beats.length ? '<div class="beat-layer" id="beatLayer"></div>' : ''}
     ${handle ? `<div class="watermark" id="watermark">${escHtml(handle)}</div>` : ''}
     ${progressBar ? `<div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>` : ''}
   </div>
@@ -658,10 +686,82 @@ export function buildHyperframesHtml(input = {}) {
           watermark.style.opacity = String(easeOutCubic((t - 0.4) / 0.6) * 0.78);
         }
 
+        drawBeats(t);
+
         // Progress bar
         if (progressFill) {
           progressFill.style.transform = 'scaleX(' + clamp(t / CFG.duration, 0, 1).toFixed(4) + ')';
         }
+      }
+
+      // ---- Mensajes dinámicos (entran y salen, emojis animados) ----
+      const BEATS = ${safeJson(beats)};
+      const beatLayer = document.getElementById('beatLayer');
+      const SC = CFG.width / 540;
+      const ZONE_Y = [140, 215, 760, 815];
+      const beatEls = [];
+      const easeBack = x => { const p = clamp(x, 0, 1) - 1; const k = 1.70158; return 1 + p * p * ((k + 1) * p + k); };
+      const easeIn3 = x => Math.pow(clamp(x, 0, 1), 3);
+      function hashN(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+      if (beatLayer) {
+        BEATS.forEach((b, i) => {
+          const el = document.createElement('div');
+          el.className = 'beat ' + (b.kind === 'cta' ? 'v-accent' : ['v-accent', 'v-light', 'v-dark'][b.variant % 3]);
+          const em = document.createElement('span'); em.className = 'be'; em.textContent = b.emoji;
+          const tx = document.createElement('span'); tx.textContent = b.text;
+          el.append(em, tx);
+          beatLayer.appendChild(el);
+          const rain = [];
+          if (b.rain) {
+            for (let k = 0; k < 6; k++) {
+              const r = document.createElement('span'); r.className = 'rain-emoji'; r.textContent = b.emoji;
+              beatLayer.appendChild(r);
+              rain.push({ el: r, x: 40 + (hashN(i + '-' + k) % 460), k });
+            }
+          }
+          beatEls.push({ b, el, em, rain });
+        });
+      }
+      function drawBeats(t) {
+        beatEls.forEach(({ b, el, em, rain }) => {
+          const lp = t - b.start;
+          if (lp < 0 || lp > b.dur) { el.style.opacity = '0'; } else {
+            const inP = clamp(lp / 0.4, 0, 1), outP = clamp((b.dur - lp) / 0.32, 0, 1);
+            const e = easeOutCubic(inP), q = 1 - e;
+            let alpha = 1, dx = 0, dy = 0, sc = 1, rot = 0;
+            switch (b.inAnim) {
+              case 'slide-left': dx = -170 * q; alpha = e; break;
+              case 'slide-right': dx = 170 * q; alpha = e; break;
+              case 'drop': dy = -110 * q; alpha = clamp(inP * 2, 0, 1); sc = 0.92 + 0.08 * e; break;
+              case 'zoom-punch': sc = 1.7 - 0.7 * easeBack(inP); alpha = clamp(inP * 2.5, 0, 1); break;
+              case 'rotate': rot = -0.28 * q; sc = 0.6 + 0.4 * easeBack(inP); alpha = clamp(inP * 2, 0, 1); break;
+              case 'bounce-up': dy = 90 * (1 - easeBack(inP)); alpha = clamp(inP * 2.2, 0, 1); break;
+              default: sc = 0.35 + 0.65 * easeBack(inP); alpha = clamp(inP * 2.4, 0, 1);
+            }
+            if (outP < 1) {
+              const o = easeIn3(1 - outP);
+              if (b.outAnim === 'shrink') { sc *= 1 - 0.4 * o; alpha *= outP; }
+              else if (b.outAnim === 'slide-out') { dx += (b.align === 'right' ? 1 : -1) * 190 * o; alpha *= clamp(outP * 1.6, 0, 1); }
+              else if (b.outAnim === 'fall') { dy += 70 * o; rot += 0.12 * o; alpha *= outP; }
+              else { dy -= 36 * o; alpha *= outP; }
+            }
+            const w = el.offsetWidth || 400, h = el.offsetHeight || 80;
+            const baseX = b.align === 'left' ? 24 * SC : b.align === 'right' ? CFG.width - 24 * SC - w : (CFG.width - w) / 2;
+            const baseY = ZONE_Y[b.zone] * (CFG.height / 960) - h / 2;
+            el.style.opacity = String(alpha);
+            el.style.transform = 'translate(' + (baseX + dx * SC).toFixed(1) + 'px,' + (baseY + dy * SC).toFixed(1) + 'px) rotate(' + rot.toFixed(3) + 'rad) scale(' + sc.toFixed(3) + ')';
+            em.style.transform = 'translateY(' + (Math.sin(lp * 8 + b.zone) * 3.2 * SC).toFixed(1) + 'px) rotate(' + (Math.sin(lp * 14) * 0.14).toFixed(3) + 'rad)';
+          }
+          rain.forEach(r => {
+            const p = clamp((lp - r.k * 0.16) / 1.5, 0, 1);
+            if (p <= 0 || p >= 1) { r.el.style.opacity = '0'; return; }
+            const y = (960 - 170 - 230 * easeOutCubic(p)) * (CFG.height / 960);
+            const sway = Math.sin(p * 7 + r.k) * 16;
+            const s2 = 0.8 + 0.5 * Math.sin(p * Math.PI);
+            r.el.style.opacity = String(Math.sin(p * Math.PI) * 0.95);
+            r.el.style.transform = 'translate(' + ((r.x + sway) * SC).toFixed(1) + 'px,' + y.toFixed(1) + 'px) rotate(' + (Math.sin(p * 6 + r.k) * 0.35).toFixed(3) + 'rad) scale(' + s2.toFixed(3) + ')';
+          });
+        });
       }
 
       // Register deterministic timeline for HyperFrames renderer

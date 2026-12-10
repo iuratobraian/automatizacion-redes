@@ -1,9 +1,10 @@
 import { createServer } from 'node:http';
-import { createReadStream, readFileSync, existsSync, mkdirSync, writeFileSync, statSync } from 'node:fs';
+import { createReadStream, readFileSync, existsSync, mkdirSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
+import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
@@ -88,6 +89,17 @@ async function readJson(req) {
   catch { throw Object.assign(new Error('El cuerpo debe ser JSON válido.'), { status: 400 }); }
 }
 
+const GENERIC_FILLER_RE = [
+  /lluvia de reaccion/i,
+  /esto (te )?va a cambiar(te)? la vida/i,
+  /no vas a creer (esto|lo que)/i,
+  /se volvi[oó] viral/i,
+  /el (secreto|truco) que (todos|nadie)/i,
+  /revoluciona(r|ndo)? tu/i,
+  /esto lo cambia todo/i,
+  /explot[oó] en (las )?redes/i
+];
+
 function parseModelJson(text) {
   const clean = String(text || '').replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
   try { return JSON.parse(clean); }
@@ -118,13 +130,17 @@ async function generateIdeas(req, res) {
   const brief = String(input.brief || '').trim().slice(0, 260);
   const prompt = `Actúa como estratega viral y copywriter de Reels/TikTok en español latino, con tono humano, directo y orientado a generar COMENTARIOS, REACCIONES y MENSAJES DIRECTOS (leads).
 Crea exactamente ${count} guiones originales de reels sobre: ${topic}.${brief ? ` Enfoque o cliente: ${brief}.` : ''}${topicId === 'saludo-hora' || topicId.startsWith('buen') ? ` Franja horaria actual: ${greetingSlot}. Empieza con un saludo natural acorde a esa franja horaria.` : ''}
-Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas cuatro claves de texto: "gancho", "revelacion", "descripcion", "hashtags".
+Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas claves de texto: "gancho", "gancho2", "revelacion", "cta", "vozEnOff", "descripcion", "hashtags".
 Requisitos obligatorios:
 1. "gancho": titular corto, potente y directo (6 a 13 palabras) que ataque un dolor real, un error frecuente o haga una pregunta imposible de ignorar.
-2. "revelacion": respuesta concreta de alto valor + una pregunta o llamado a la acción que pida comentar una palabra clave o reaccionar (ej: "Comenta 'AYUDA' o reacciona con 🔥 y te escribimos para ayudarte").
-3. "descripcion": caption listo para publicar que invite a interactuar y responder.
-4. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
-No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
+2. "gancho2": segundo gancho de 4 a 9 palabras que aparece unos segundos después, sumando intriga sobre el mismo tema sin repetir la forma del primero.
+3. "revelacion": 2 o 3 frases (160 a 320 caracteres) con una respuesta concreta de alto valor, nombrando algo específico y real del rubro.
+4. "cta": 1 frase corta con el llamado a la acción exacto (comentar palabra clave, reaccionar, responder encuesta, etc.).
+5. "vozEnOff": el guion completo (gancho + gancho2 + revelación + cta) reescrito para ser LEÍDO en voz alta por un locutor: frases cortas y naturales, sin emojis ni símbolos.
+6. "descripcion": caption listo para publicar que invite a interactuar y responder.
+7. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
+No repitas ideas ni hagas promesas falsas o de dinero asegurado.
+PROHIBIDO escribir frases de relleno vacías de contenido como "hay una lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo" o similares: si no tenés un dato concreto, nombrá un paso, un número o un detalle real en su lugar.`;
   try {
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
@@ -151,11 +167,16 @@ No repitas ideas ni hagas promesas falsas o de dinero asegurado.`;
     if (!Array.isArray(list)) throw new Error('Gemini devolvió un formato de ideas inesperado.');
     const ideas = list.slice(0, count).map(item => ({
       hook: String(item.gancho || item.hook || '').trim(),
+      hook2: String(item.gancho2 || item.hook2 || '').trim(),
       reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
+      cta: String(item.cta || '').trim(),
+      voiceover: String(item.vozEnOff || item.voiceover || '').trim(),
       description: String(item.descripcion || item.descripción || item.description || '').trim(),
       hashtags: String(item.hashtags || '').trim(),
       topic
-    })).filter(item => item.hook && item.reveal);
+    }))
+      .filter(item => item.hook && item.reveal)
+      .filter(item => !GENERIC_FILLER_RE.some(re => re.test(item.hook) || re.test(item.reveal) || re.test(item.hook2)));
     if (!ideas.length) throw new Error('Gemini no devolvió ideas completas. Intenta de nuevo.');
     return send(res, 200, { success: true, model: MODEL, provider: 'Aurora / Gemini API', ideas });
   } catch (err) {
@@ -217,7 +238,9 @@ async function previewHyperframes(req, res) {
   catch (err) { return send(res, err.status || 400, { error: err.message }); }
 
   const { width, height } = parseQualitySpec(input.quality || '1080x1920@30');
-  const html = buildHyperframesHtml({ ...input, width, height, isPreview: true });
+  const html = input.engine === 'scenes'
+    ? buildSceneReelHtml({ ...input, width, height, isPreview: true })
+    : buildHyperframesHtml({ ...input, width, height, isPreview: true });
   mkdirSync(HF_PREVIEW_DIR, { recursive: true });
   const filePath = path.join(HF_PREVIEW_DIR, 'index.html');
   writeFileSync(filePath, html, 'utf8');
@@ -248,7 +271,9 @@ async function renderHyperframes(req, res) {
 
   const htmlPath = path.join(jobDir, 'index.html');
   const mp4Path = path.join(HF_RENDERS_DIR, uniqueName);
-  const html = buildHyperframesHtml({ ...input, width, height, isPreview: false });
+  const html = input.engine === 'scenes'
+    ? buildSceneReelHtml({ ...input, width, height, isPreview: false })
+    : buildHyperframesHtml({ ...input, width, height, isPreview: false });
   writeFileSync(htmlPath, html, 'utf8');
 
   try {
@@ -295,6 +320,104 @@ function downloadHyperframes(req, res, storedName, downloadAs) {
   createReadStream(target).pipe(res);
 }
 
+/* ───────────── VoxStudio (voz en off) ───────────── */
+let cachedVoxstudioPort = null;
+async function findVoxstudioPort() {
+  if (cachedVoxstudioPort) return cachedVoxstudioPort;
+  const candidates = [Number(process.env.VOXSTUDIO_PORT) || 0, 3000, 3001, 3002, 3003].filter(Boolean);
+  for (const port of candidates) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+      if (r.ok) { cachedVoxstudioPort = port; return port; }
+    } catch { /* probar el siguiente puerto */ }
+  }
+  return null;
+}
+
+async function voiceoverStatus(req, res) {
+  const port = await findVoxstudioPort();
+  if (!port) return send(res, 200, { success: true, online: false, message: 'VoxStudio no responde. Iniciá su servidor (npm run dev / iniciar_servidor.sh) en la carpeta voxstudio.' });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
+    const data = await r.json().catch(() => ({}));
+    return send(res, 200, { success: true, online: true, port, hasApiKey: Boolean(data.hasApiKey), model: data.model || 'gemini-3.8-flash-tts' });
+  } catch (err) {
+    cachedVoxstudioPort = null;
+    return send(res, 200, { success: true, online: false, message: err.message });
+  }
+}
+
+async function voiceoverGenerate(req, res) {
+  let input;
+  try { input = await readJson(req); }
+  catch (err) { return send(res, err.status || 400, { error: err.message }); }
+  const port = await findVoxstudioPort();
+  if (!port) return send(res, 503, { error: 'VoxStudio no está corriendo en este equipo. Abrilo (VoxStudio.desktop o npm run dev en la carpeta voxstudio) e intentá de nuevo.' });
+  try {
+    const r = await fetch(`http://127.0.0.1:${port}/api/tts/generate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ mode: 'single', text: input.text || '', voice: input.voice || 'Kore', style: input.style || undefined }),
+      signal: AbortSignal.timeout(60_000)
+    });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) return send(res, r.status, { error: data.error || 'VoxStudio no pudo generar la voz.' });
+    return send(res, 200, data);
+  } catch (err) {
+    cachedVoxstudioPort = null;
+    return send(res, 502, { error: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') });
+  }
+}
+
+function runFfmpegMux({ videoPath, audioPath, outPath }) {
+  return new Promise((resolve, reject) => {
+    const ffmpegBin = getFfmpegPath() || 'ffmpeg';
+    const args = ['-y', '-i', videoPath, '-i', audioPath, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '160k', '-shortest', outPath];
+    const child = spawn(ffmpegBin, args, { stdio: ['ignore', 'pipe', 'pipe'] });
+    let err = '';
+    child.stderr.on('data', d => { err += d.toString(); });
+    child.on('error', reject);
+    child.on('close', code => {
+      if (code === 0 && existsSync(outPath)) return resolve();
+      reject(new Error((err || `ffmpeg salió con código ${code}`).trim().split('\n').slice(-6).join(' | ')));
+    });
+  });
+}
+
+async function addAudioToRender(req, res) {
+  let input;
+  try { input = await readJson(req); }
+  catch (err) { return send(res, err.status || 400, { error: err.message }); }
+  const safe = path.basename(String(input.storedFilename || ''));
+  if (!safe || !safe.endsWith('.mp4')) return send(res, 400, { error: 'Falta storedFilename del render ya generado.' });
+  const videoPath = path.resolve(HF_RENDERS_DIR, safe);
+  if (!videoPath.startsWith(HF_RENDERS_DIR + path.sep) || !existsSync(videoPath)) return send(res, 404, { error: 'No encuentro ese render. Volvé a renderizar el MP4 primero.' });
+  const audioDataUrl = String(input.audioUrl || input.audioBase64 || '');
+  const cleanBase64 = audioDataUrl.replace(/^data:[^;]+;base64,/, '');
+  if (!cleanBase64) return send(res, 400, { error: 'Falta el audio (audioUrl en base64) de la voz en off.' });
+
+  const tmpId = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  const audioPath = path.join(HF_RENDERS_DIR, `.vo-${tmpId}.wav`);
+  const outName = safe.replace(/\.mp4$/i, '') + '-voz.mp4';
+  const outPath = path.join(HF_RENDERS_DIR, outName);
+  try {
+    writeFileSync(audioPath, Buffer.from(cleanBase64, 'base64'));
+    await runFfmpegMux({ videoPath, audioPath, outPath });
+    const size = statSync(outPath).size;
+    return send(res, 200, {
+      success: true,
+      storedFilename: outName,
+      filename: outName,
+      downloadUrl: `/api/hyperframes/download/${encodeURIComponent(outName)}?name=${encodeURIComponent(outName)}`,
+      size
+    });
+  } catch (err) {
+    return send(res, 500, { error: `No se pudo mezclar la voz en off con ffmpeg: ${err.message}` });
+  } finally {
+    try { if (existsSync(audioPath)) rmSync(audioPath); } catch {}
+  }
+}
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -307,11 +430,13 @@ const MIME = {
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, `http://${HOST}:${PORT}`);
   if (req.method === 'GET' && (url.pathname === '/api/status' || url.pathname === '/api/hyperframes/status')) {
+    const voxPort = await findVoxstudioPort();
     return send(res, 200, {
       success: true,
       geminiReady: Boolean(getGeminiKey()),
       hyperframesReady: Boolean(getHyperframesBin()),
       ffmpegStaticReady: Boolean(getFfmpegPath()),
+      voiceoverReady: Boolean(voxPort),
       hyperframesThemes: HYPERFRAMES_THEMES,
       model: MODEL
     });
@@ -319,6 +444,9 @@ const server = createServer(async (req, res) => {
   if (req.method === 'POST' && url.pathname === '/api/generate-ideas') return generateIdeas(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/preview') return previewHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/render') return renderHyperframes(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/hyperframes/add-audio') return addAudioToRender(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/voiceover/status') return voiceoverStatus(req, res);
+  if (req.method === 'POST' && url.pathname === '/api/voiceover/generate') return voiceoverGenerate(req, res);
   if (req.method === 'GET' && url.pathname.startsWith('/api/hyperframes/download/')) {
     const file = decodeURIComponent(url.pathname.slice('/api/hyperframes/download/'.length));
     return downloadHyperframes(req, res, file, url.searchParams.get('name'));
