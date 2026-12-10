@@ -49,6 +49,14 @@
   }
 
   let lastNote = '';
+  let bridgeOutdated = false;
+  const engineFree = () => $('voxEngine')?.value === 'free';
+  // "Failed to fetch" no dice nada: se traduce a qué paso falló
+  const netError = (err, step) => (/failed to fetch|networkerror|load failed/i.test(err?.message || '')
+    ? new Error(step === 'puente'
+      ? 'No se pudo conectar con el puente de tu PC (puerto 5680). ¿Está abierto? Si recién actualizaste, cerralo y volvé a abrirlo.'
+      : 'No se pudo descargar el audio creado. Actualizá y reiniciá el puente de tu PC (git pull + abrir de nuevo el puente).')
+    : err);
   // Si Gemini se cortó, el cartel lo dice (la voz igual se crea con la de respaldo)
   function markFallback(note) {
     const el = $('voxState');
@@ -61,10 +69,11 @@
 
   /** Pide la voz a VoxStudio. Devuelve un archivo de audio. Los errores de saturación llevan .retry = true. */
   async function generateVoiceFile(text, voice, style) {
+    if (engineFree() && bridgeOutdated) throw new Error('El puente de tu PC tiene la versión vieja y todavía no sabe usar la voz gratis. Hacé "git pull" y volvé a abrir el puente.');
     const { res } = await api('/api/voiceover/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, voice, style: style || undefined, provider: $('voxEngine')?.value === 'free' ? 'free' : undefined })
-    });
+      body: JSON.stringify({ text, voice, style: style || undefined, provider: engineFree() ? 'free' : undefined })
+    }).catch(err => { throw netError(err, 'puente'); });
     const data = await res.json().catch(() => ({}));
     lastNote = data.fallback ? (data.note || 'Se usó la voz gratis de respaldo (Microsoft).') : '';
     if (data.fallback) markFallback(data.note);
@@ -83,7 +92,7 @@
     } else {
       const url = data.audioUrl || data.mp3Url || data.wavUrl || data.mp4Url || b64;
       if (!url) throw new Error('VoxStudio no devolvió el audio.');
-      const r = await fetch(url);
+      const r = await fetch(url).catch(err => { throw netError(err, 'audio'); });
       if (!r.ok) throw new Error('No se pudo descargar el audio generado.');
       blob = await r.blob();
     }
@@ -204,7 +213,7 @@
     const text = $('voxText').value.trim() || suggestedText(i);
     if (!text) return status('Escribí el texto de la voz.');
     setBusy(true);
-    status('Creando la voz con VoxStudio…');
+    status(engineFree() ? 'Creando la voz gratis (Microsoft)…' : 'Creando la voz con Gemini (si no tiene cuota, pasa sola a la voz gratis)…');
     try {
       const voice = currentVoice();
       const file = await generateWithRetry(text, voice, $('voxStyle').value, t => status(`Gemini está saturado: reintento ${t} en ${RETRY_WAIT_MS * t / 1000} s…`));
@@ -252,7 +261,8 @@
     const skip = $('voxSkip').checked;
     const jobs = rows.map((r, i) => ({ id: r.id, text: suggestedText(i), hasVoice: Boolean(r.voice) })).filter(j => j.text && !(skip && j.hasVoice));
     if (!jobs.length) return status('Todos los reels ya tienen voz (o no tienen texto).');
-    const mins = Math.ceil((jobs.length * (BATCH_PAUSE_MS + 15_000)) / 60_000);
+    const pauseMs = engineFree() ? 3_000 : BATCH_PAUSE_MS; // la voz gratis no se satura como Gemini
+    const mins = Math.ceil((jobs.length * (pauseMs + (engineFree() ? 6_000 : 15_000))) / 60_000);
     batch.running = true;
     batch.cancel = false;
     setBusy(true);
@@ -277,8 +287,8 @@
         if (/no respondió|no está corriendo|conexión|puente/i.test(err.message)) break;
       }
       if (k < jobs.length - 1 && !batch.cancel) {
-        progress(k + 1, jobs.length, `Pausa de ${BATCH_PAUSE_MS / 1000} s para no saturar a Gemini…`);
-        await sleep(BATCH_PAUSE_MS);
+        if (pauseMs > 5_000) progress(k + 1, jobs.length, `Pausa de ${pauseMs / 1000} s para no saturar a Gemini…`);
+        await sleep(pauseMs);
       }
     }
     progress(ok + failed, jobs.length, `${ok} voces listas${failed ? ` · ${failed} con error` : ''}${batch.cancel ? ' · detenido' : ''}`);
@@ -294,6 +304,15 @@
     try {
       const { res } = await api('/api/voiceover/status');
       const d = await res.json().catch(() => ({}));
+      // El puente nuevo informa "freeFallback"/"fallbackOnly"; si no viene, está corriendo la versión vieja
+      bridgeOutdated = d.online && !d.freeFallback && !d.fallbackOnly;
+      if (bridgeOutdated) {
+        el.textContent = '⚠ actualizar puente';
+        el.title = 'El puente de tu PC tiene la versión vieja: hacé "git pull" y volvé a abrirlo para tener la voz gratis.';
+        el.classList.add('is-off'); el.classList.remove('is-free');
+        if (engineFree()) status('⚠️ Para la voz gratis, actualizá y reiniciá el puente de tu PC (git pull + abrir de nuevo el puente).');
+        return;
+      }
       const free = $('voxEngine')?.value === 'free' || d.provider === 'free' || d.fallbackOnly;
       if (d.online && free) {
         el.textContent = '● voz gratis';

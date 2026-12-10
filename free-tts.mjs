@@ -100,6 +100,26 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
 }
 
 /**
+ * VoxStudio a veces devuelve un LINK a su propio servidor (puerto 3000). El navegador no puede bajarlo
+ * desde la Fábrica (otro origen → "Failed to fetch"), así que el puente lo baja y lo manda ya en base64.
+ */
+async function inlineVoxAudio(data, voxPort) {
+  const out = { ...data, provider: data.provider || 'gemini' };
+  if (out.audioBase64 || (out.audio && !/^(https?:|\/)/.test(String(out.audio)))) return out;
+  const raw = out.audioUrl || out.mp3Url || out.wavUrl || out.mp4Url || out.audio || '';
+  if (!raw || /^data:/.test(raw)) return out;
+  let url = raw;
+  if (raw.startsWith('/')) url = `http://127.0.0.1:${voxPort}${raw}`;
+  else if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?\//.test(raw)) url = raw.replace(/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?/, `http://127.0.0.1:${voxPort}`);
+  else return out; // link público (por ejemplo Cloudinary): el navegador lo baja solo
+  const r = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+  if (!r.ok) throw new Error(`No se pudo bajar el audio de VoxStudio (${r.status}).`);
+  const buf = Buffer.from(await r.arrayBuffer());
+  delete out.audioUrl; delete out.mp3Url; delete out.wavUrl; delete out.mp4Url; delete out.audio;
+  return { ...out, audioBase64: buf.toString('base64'), mimeType: r.headers.get('content-type')?.split(';')[0] || 'audio/wav' };
+}
+
+/**
  * Pide la voz a VoxStudio (Gemini) y, si no hay cuota / está saturado / no está abierto, usa la voz gratis.
  * @param {{ text, voice, style }} input
  * @param {number|null} voxPort puerto de VoxStudio (null si no está corriendo)
@@ -117,7 +137,7 @@ export async function generateVoiceWithFallback(input, voxPort, { forceFree = fa
         signal: AbortSignal.timeout(60_000)
       });
       const data = await r.json().catch(() => ({}));
-      if (r.ok) return { status: 200, data: { ...data, provider: data.provider || 'gemini' } };
+      if (r.ok) return { status: 200, data: await inlineVoxAudio(data, voxPort) };
       geminiError = { status: r.status, message: data.error || `VoxStudio respondió ${r.status}` };
       if (!isQuotaError(r.status, geminiError.message) && r.status < 500) return { status: r.status, data: { error: geminiError.message } };
       if (isQuotaError(r.status, geminiError.message)) markGeminiExhausted(geminiError.message);

@@ -2053,6 +2053,10 @@
 
       <div id="adminUploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
+      <label class="admin-photo-filter-opt" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+        <input id="adminPhotoFilterToggle" type="checkbox" checked />
+        ✨ Mejorar calidad y elegir filtro de cada foto antes de subirla <span style="color:var(--text-muted)">(ves la original al lado de la mejorada)</span>
+      </label>
       <input id="adminUploadNotes" placeholder="Indicaciones o copy base opcional (ej: promo del viernes)..." style="margin-top:14px; font-size:12.5px; width:100%;" />
       <div id="adminUpDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
         <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('adminUploadDialog').close()">✅ Listo, ver en Material</button>
@@ -5259,6 +5263,20 @@
       goAdminUploadStep(3);
     };
 
+    // Mejora y filtro de fotos también al subir desde el admin: se ve la comparación y se elige foto por foto
+    // (arranca con la mejora/filtro que eligió el cliente). Se puede apagar con la casilla del diálogo de subida.
+    function adminPhotoFilterOn() {
+      try { return localStorage.getItem('ks-admin-photo-filter') !== 'off'; } catch { return true; }
+    }
+    async function adminPreparePhoto(file, client, batch) {
+      if (!window.KSPhotoEnhance || !adminPhotoFilterOn() || !/^image\//.test(file.type || '')) return file;
+      const ps = client?.photoSettings || {};
+      return window.KSPhotoEnhance.prepare(file, {
+        settings: { mode: 'ask', enhance: ps.enhance !== false, filter: ps.filter || 'none' },
+        batch
+      });
+    }
+
     async function uploadAdminFileDirectToCloudinary(file, isVideo) {
       // Ayudante común (configuración correcta y subida por partes para archivos grandes)
       if (window.KSDirectUpload) {
@@ -5310,8 +5328,10 @@
 
       let okCount = 0;
       let videoAutoCount = 0;
+      const photoBatch = { left: [...files].filter(f => /^image\//.test(f.type || '')).length, remember: null };
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
+        let file = files[i];
+        try { file = await adminPreparePhoto(file, c, photoBatch); } catch { /* si falla, va la original */ }
         const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
         if (progText) progText.textContent = `Subiendo ${i + 1} de ${files.length}: ${file.name}...`;
         if (progBar) progBar.style.width = `${Math.round(((i + 0.3) / files.length) * 100)}%`;
@@ -5441,6 +5461,10 @@
     if ($('closeAdminUploadBtn') && $('adminUploadDialog')) {
       $('closeAdminUploadBtn').onclick = () => $('adminUploadDialog').close();
     }
+    if ($('adminPhotoFilterToggle')) {
+      $('adminPhotoFilterToggle').checked = adminPhotoFilterOn();
+      $('adminPhotoFilterToggle').onchange = e => { try { localStorage.setItem('ks-admin-photo-filter', e.target.checked ? 'on' : 'off'); } catch {} };
+    }
     if ($('adminDropzone') && $('adminUploadFileInput')) {
       $('adminDropzone').onclick = () => $('adminUploadFileInput').click();
       $('adminDropzone').ondragover = (e) => { e.preventDefault(); $('adminDropzone').classList.add('is-dragover'); };
@@ -5466,7 +5490,9 @@
       btn.disabled = true;
       btn.textContent = `Subiendo (${files.length})...`;
       try {
-        for (const file of files) {
+        const composerBatch = { left: files.filter(f => /^image\//.test(f.type || '')).length, remember: null };
+        for (let file of files) {
+          try { file = await adminPreparePhoto(file, c, composerBatch); } catch { /* original */ }
           const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
           const payload = { filename: file.name, type: isVideo ? 'video' : 'image' };
           if (isVideo || file.size > 2.5 * 1024 * 1024) {
@@ -7831,5 +7857,6 @@
   </script>
   <script src="/agency-assets/direct-upload.js"></script>
 <script src="/agency-assets/pwa.js"></script>
+<script src="/agency-assets/photo-enhance.js"></script>
 </body>
 </html>
