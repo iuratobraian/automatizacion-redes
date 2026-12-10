@@ -10,6 +10,7 @@ import {
   fetchComposioInstagramAnalytics
 } from './composio-instagram.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
 
 const app = express();
 const adminLoginAttempts = new Map();
@@ -2953,7 +2954,7 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId } = req.body || {};
+  const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, alsoTikTok } = req.body || {};
   const now = new Date().toISOString();
   const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
   const primaryMedia = urlsArr[0] || mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg';
@@ -2968,6 +2969,8 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
     sourceUploadId: sourceUploadId || null,
     scheduledAt: scheduledAt || now,
     autoPublish: Boolean(autoPublish),
+    // TikTok sólo admite video: lo publica el bot del puente local cuando llega la hora
+    tiktok: alsoTikTok && type === 'reel' ? { enabled: true, state: 'pending', attempts: 0 } : undefined,
     publishedAt: publishNow ? now : null,
     status: publishNow ? 'published' : (reqStatus || 'pending_publish'),
     likes: 0,
@@ -3015,8 +3018,13 @@ app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   const post = (client.posts || []).find(p => p.id === req.params.postId);
   if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
-  const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic } = req.body || {};
+  const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
   if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
+  if (alsoTikTok !== undefined && post.type === 'reel') {
+    post.tiktok = alsoTikTok
+      ? { ...(post.tiktok || {}), enabled: true, state: post.tiktok?.state === 'published' ? 'published' : 'pending' }
+      : { ...(post.tiktok || {}), enabled: false };
+  }
   if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
   if (title !== undefined) post.title = String(title).slice(0, 120);
   if (caption !== undefined) post.caption = String(caption);
@@ -3906,6 +3914,56 @@ app.get('/api/agency/sync/export', async (req, res) => {
   res.json({ success: true, db });
 });
 
+// Pixabay (API oficial): fotos, ilustraciones, vectores y videos libres
+app.get('/api/agency/admin/pixabay/search', async (req, res) => {
+  try {
+    const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, key: pixabayKey() });
+    if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(502).json({ success: false, error: err.message });
+  }
+});
+// En Vercel la respuesta no puede pasar de ~4,5 MB: sirve para imágenes y audios cortos.
+app.get('/api/agency/admin/pixabay/file', async (req, res) => {
+  if (!isAllowedPixabayFile(req.query.url)) return res.status(400).json({ success: false, error: 'Solo se pueden descargar archivos de Pixabay.' });
+  try {
+    const r = await fetch(String(req.query.url), { headers: { 'user-agent': 'Mozilla/5.0 KarenStudio' }, signal: AbortSignal.timeout(60_000) });
+    if (!r.ok) return res.status(502).json({ success: false, error: `Pixabay respondió ${r.status}` });
+    const buf = Buffer.from(await r.arrayBuffer());
+    if (buf.length > 4.3 * 1024 * 1024) return res.status(413).json({ success: false, error: 'Archivo grande: abrí el puente local para descargarlo.' });
+    res.setHeader('content-type', r.headers.get('content-type') || 'application/octet-stream');
+    res.send(buf);
+  } catch (err) {
+    res.status(502).json({ success: false, error: err.message });
+  }
+});
+
+// Biblioteca de la Fábrica (plantillas editadas/creadas/bloqueadas + guiones propios)
+app.get('/api/agency/admin/factory-library', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, library: db.factoryLibrary || null });
+});
+app.put('/api/agency/admin/factory-library', async (req, res) => {
+  const lib = req.body?.library;
+  if (!lib || typeof lib !== 'object') return res.status(400).json({ success: false, error: 'Biblioteca inválida' });
+  const db = await readDB();
+  db.factoryLibrary = { templates: lib.templates || null, scripts: lib.scripts || null, updatedAt: lib.updatedAt || new Date().toISOString() };
+  await saveDB(db);
+  res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt });
+});
+
+app.delete('/api/agency/admin/clients/:id', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  db.clients = db.clients.filter(c => c.id !== client.id);
+  db.deletedClientIds = [...new Set([...(db.deletedClientIds || []), client.id])];
+  if (db.settings?.agencyAccountClientId === client.id) db.settings.agencyAccountClientId = '';
+  await saveDB(db);
+  res.json({ success: true, deletedId: client.id, message: `Cuenta @${client.igHandle || client.businessName} eliminada.` });
+});
+
 app.post('/api/agency/sync/import', async (req, res) => {
   if (!req.body?.db || !Array.isArray(req.body.db.clients)) {
     return res.status(400).json({ success: false, error: 'Invalid sync payload' });
@@ -3913,7 +3971,10 @@ app.post('/api/agency/sync/import', async (req, res) => {
   const existing = await readDB();
   const existingMap = new Map((existing.clients || []).map(c => [c.id, c]));
   const incoming = req.body.db;
-  incoming.clients = incoming.clients.map(c => {
+  // Clientes eliminados: nunca vuelven por sincronización
+  const deletedIds = new Set([...(existing.deletedClientIds || []), ...(incoming.deletedClientIds || [])]);
+  incoming.deletedClientIds = [...deletedIds];
+  incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
     const prev = existingMap.get(c.id);
     return {
       ...prev,
@@ -3922,7 +3983,8 @@ app.post('/api/agency/sync/import', async (req, res) => {
       passwordHash: c.passwordHash || prev?.passwordHash
     };
   });
-  await saveDB(incoming);
+  // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
+  await saveDB({ ...existing, ...incoming });
   res.json({ success: true, clientsCount: incoming.clients.length });
 });
 
@@ -4082,8 +4144,11 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
     let autoPublish = true;
     let publishNow = false;
     let pendingApproval = false;
+    // Reel o historia (la Fábrica puede producir ambos)
+    let outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
 
     if (jsonPayload && jsonPayload.mediaUrl) {
+      if (jsonPayload.format === 'story') outFormat = 'story';
       finalUrl = String(jsonPayload.mediaUrl).trim();
       rawName = String(jsonPayload.filename || `reel_${Date.now()}.webm`).replace(/[^a-zA-Z0-9._-]/g, '_');
       hook = String(jsonPayload.hook || '').trim().slice(0, 140);
@@ -4141,8 +4206,8 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
 
     const post = {
       id: `post_${stamp}`,
-      type: 'reel',
-      title: (hook || `Reel ${client.businessName}`).slice(0, 80),
+      type: outFormat,
+      title: (hook || `${outFormat === 'story' ? 'Historia' : 'Reel'} ${client.businessName}`).slice(0, 80),
       caption: fullCaption,
       mediaUrl: finalUrl,
       mediaUrls: [finalUrl],

@@ -1,0 +1,250 @@
+/* Pixabay en la Fábrica: buscar fotos, ilustraciones, vectores y videos libres de derechos
+ * (API oficial de Pixabay) y sumarlos al lote con un clic. La música se busca en pixabay.com
+ * (la API no la incluye) y se pega el enlace del MP3 para usarla como pista.
+ * Se autoinstala: agrega el botón "🖼 Pixabay" junto a "Subir medios".
+ */
+(() => {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const toast = m => (window.__reelsToast ? window.__reelsToast(m) : console.log(m));
+  const api = (p, i = {}) => (window.__reelsLocalApiFetch ? window.__reelsLocalApiFetch(p, i) : fetch(p, i).then(res => ({ res, baseUrl: '' })));
+  const token = () => { try { return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || ''; } catch { return ''; } };
+  const authHeaders = () => (token() ? { authorization: `Bearer ${token()}`, 'x-client-token': token() } : {});
+
+  const KINDS = [
+    { id: 'photo', label: '📷 Fotos' },
+    { id: 'illustration', label: '🎨 Ilustraciones' },
+    { id: 'vector', label: '✏️ Vectores' },
+    { id: 'video', label: '🎬 Videos' },
+    { id: 'music', label: '🎵 Música' }
+  ];
+  const st = { kind: 'video', q: '', page: 1, items: [], selected: new Map(), busy: false };
+
+  const css = `
+  #pixabayDlg{width:min(1100px,calc(100% - 24px));max-height:calc(100vh - 24px);overflow:auto;padding:16px}
+  #pixabayDlg .px-bar{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+  #pixabayDlg .px-tabs{display:flex;gap:4px;flex-wrap:wrap}
+  #pixabayDlg .px-tabs button{padding:7px 11px;border-radius:9px;border:1px solid var(--line-strong);background:var(--surface-2);color:var(--ink);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+  #pixabayDlg .px-tabs button.on{background:var(--pink-soft);border-color:var(--pink)}
+  #pixabayDlg input[type=search],#pixabayDlg input[type=url]{flex:1;min-width:200px;background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);border-radius:9px;padding:8px 10px;font:inherit;font-size:13px}
+  #pixabayDlg select{background:var(--surface-2);color:var(--ink);border:1px solid var(--line-strong);border-radius:9px;padding:7px;font:inherit;font-size:12px}
+  #pixabayDlg .px-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+  #pixabayDlg .px-item{position:relative;border-radius:10px;overflow:hidden;border:2px solid transparent;background:#000;aspect-ratio:9/14;cursor:pointer}
+  #pixabayDlg .px-item.sel{border-color:var(--pink)}
+  #pixabayDlg .px-item img,#pixabayDlg .px-item video{width:100%;height:100%;object-fit:cover;display:block}
+  #pixabayDlg .px-check{position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.6);border:2px solid #fff;display:grid;place-items:center;font-size:12px;color:#fff}
+  #pixabayDlg .px-item.sel .px-check{background:var(--pink)}
+  #pixabayDlg .px-meta{position:absolute;left:0;right:0;bottom:0;padding:4px 6px;font-size:10px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.8));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #pixabayDlg .px-foot{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:10px;position:sticky;bottom:-16px;background:var(--surface,#11131a);padding:10px 0}
+  #pixabayDlg .px-note{font-size:11.5px;color:var(--muted);line-height:1.5}
+  #pixabayDlg .px-music{display:flex;flex-direction:column;gap:10px;padding:12px;border-radius:12px;border:1px solid var(--line);background:var(--surface-2)}
+  `;
+
+  function build() {
+    const style = document.createElement('style');
+    style.textContent = css;
+    document.head.appendChild(style);
+    const dlg = document.createElement('dialog');
+    dlg.id = 'pixabayDlg';
+    dlg.className = 'modal';
+    dlg.innerHTML = `
+      <div class="modal-head"><h3>🖼 Pixabay · medios libres para tus reels</h3><button id="pxClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
+      <div class="px-tabs" id="pxTabs">${KINDS.map(k => `<button type="button" data-k="${k.id}">${k.label}</button>`).join('')}</div>
+      <div id="pxSearchBar" class="px-bar">
+        <input id="pxQuery" type="search" placeholder="Buscar (ej.: café, uñas, oficina, playa, ropa)" />
+        <select id="pxOrient" title="Orientación"><option value="vertical">Vertical (ideal reels)</option><option value="all">Cualquiera</option><option value="horizontal">Horizontal</option></select>
+        <button id="pxSearch" type="button" class="primary-btn">Buscar</button>
+      </div>
+      <div id="pxStatus" class="px-note"></div>
+      <div id="pxGrid" class="px-grid"></div>
+      <div id="pxMusic" class="px-music" hidden>
+        <div class="px-note">La API de Pixabay no incluye música. Abrí la búsqueda, elegí un tema, tocá <b>Descargar</b> y copiá el enlace del MP3 (o subí el archivo descargado con "🎵 Música" en el panel de audio).</div>
+        <div class="px-bar" style="margin:0">
+          <button id="pxOpenMusic" type="button" class="secondary-btn">🔎 Buscar música en Pixabay ↗</button>
+        </div>
+        <div class="px-bar" style="margin:0">
+          <input id="pxMusicUrl" type="url" placeholder="Pegá acá el enlace del MP3 de Pixabay (https://cdn.pixabay.com/...)" />
+          <button id="pxUseMusic" type="button" class="primary-btn">🎵 Usar como música</button>
+        </div>
+      </div>
+      <div class="px-foot" id="pxFoot">
+        <div class="px-note">Licencia de Pixabay: uso libre comercial, sin atribución obligatoria. <span id="pxSelCount">0 seleccionados</span></div>
+        <div style="display:flex;gap:6px">
+          <button id="pxMore" type="button" class="secondary-btn" hidden>Más resultados</button>
+          <button id="pxAdd" type="button" class="primary-btn" disabled>➕ Agregar a la Fábrica</button>
+        </div>
+      </div>`;
+    document.body.appendChild(dlg);
+
+    $('pxClose').onclick = () => dlg.close();
+    $('pxTabs').addEventListener('click', e => {
+      const b = e.target.closest('[data-k]');
+      if (!b) return;
+      st.kind = b.dataset.k;
+      st.selected.clear();
+      syncTabs();
+      if (st.kind !== 'music' && st.q) search(true);
+    });
+    $('pxSearch').onclick = () => search(true);
+    $('pxQuery').addEventListener('keydown', e => { if (e.key === 'Enter') search(true); });
+    $('pxMore').onclick = () => search(false);
+    $('pxAdd').onclick = addSelected;
+    $('pxOpenMusic').onclick = () => {
+      const q = encodeURIComponent(($('pxQuery').value || '').trim());
+      window.open(`https://pixabay.com/es/music/${q ? `search/${q}/` : ''}`, '_blank', 'noopener');
+    };
+    $('pxUseMusic').onclick = useMusicUrl;
+    $('pxGrid').addEventListener('click', e => {
+      const card = e.target.closest('[data-id]');
+      if (!card) return;
+      const item = st.items.find(x => String(x.id) === card.dataset.id);
+      if (!item) return;
+      if (st.selected.has(item.id)) st.selected.delete(item.id); else st.selected.set(item.id, item);
+      card.classList.toggle('sel', st.selected.has(item.id));
+      card.querySelector('.px-check').textContent = st.selected.has(item.id) ? '✓' : '';
+      syncSel();
+    });
+    syncTabs();
+    return dlg;
+  }
+
+  function syncTabs() {
+    document.querySelectorAll('#pxTabs [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === st.kind));
+    const music = st.kind === 'music';
+    $('pxMusic').hidden = !music;
+    $('pxGrid').hidden = music;
+    $('pxFoot').hidden = music;
+    $('pxOrient').hidden = music || st.kind === 'video';
+    $('pxSearch').hidden = music;
+    if (music) { $('pxStatus').textContent = ''; }
+    syncSel();
+  }
+  function syncSel() {
+    $('pxSelCount').textContent = `${st.selected.size} seleccionado${st.selected.size === 1 ? '' : 's'}`;
+    $('pxAdd').disabled = !st.selected.size || st.busy;
+  }
+
+  async function search(reset) {
+    const q = ($('pxQuery').value || '').trim();
+    if (st.kind === 'music') return;
+    st.q = q;
+    st.page = reset ? 1 : st.page + 1;
+    if (reset) { st.items = []; st.selected.clear(); }
+    $('pxStatus').textContent = '🔎 Buscando en Pixabay…';
+    try {
+      const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value });
+      const { res } = await api(`/api/agency/admin/pixabay/search?${params}`, { headers: authHeaders() });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
+      st.items = reset ? data.items : st.items.concat(data.items);
+      render();
+      $('pxStatus').textContent = data.items.length ? `${data.total.toLocaleString('es-AR')} resultados en Pixabay` : 'Sin resultados. Probá con otra palabra (en español o inglés).';
+      $('pxMore').hidden = st.items.length >= data.total || !data.items.length;
+    } catch (err) {
+      $('pxStatus').textContent = `❌ ${err.message}`;
+    }
+    syncSel();
+  }
+
+  function render() {
+    const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+    $('pxGrid').innerHTML = st.items.map(it => `
+      <div class="px-item${st.selected.has(it.id) ? ' sel' : ''}" data-id="${it.id}" title="${esc(it.tags)} · por ${esc(it.user)}">
+        ${it.kind === 'video'
+          ? `<video src="${esc(it.preview)}" poster="${esc(it.thumb)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>`
+          : `<img src="${esc(it.thumb)}" alt="${esc(it.tags)}" loading="lazy">`}
+        <span class="px-check">${st.selected.has(it.id) ? '✓' : ''}</span>
+        <span class="px-meta">${it.kind === 'video' ? `▶ ${it.duration}s · ` : ''}${esc(it.tags)}</span>
+      </div>`).join('');
+  }
+
+  /** Descarga un archivo de Pixabay: directo si el navegador lo permite, si no por el servidor. */
+  async function download(url) {
+    try {
+      const r = await fetch(url, { mode: 'cors' });
+      if (r.ok) return await r.blob();
+    } catch {}
+    const { res } = await api(`/api/agency/admin/pixabay/file?url=${encodeURIComponent(url)}`, { headers: authHeaders() });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || `No se pudo descargar (${res.status})`);
+    }
+    return res.blob();
+  }
+
+  function injectFiles(inputId, files) {
+    const input = $(inputId);
+    if (!input) throw new Error('No encontré dónde cargar los archivos en la Fábrica.');
+    const dt = new DataTransfer();
+    files.forEach(f => dt.items.add(f));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+
+  async function addSelected() {
+    if (!st.selected.size) return;
+    st.busy = true;
+    syncSel();
+    const files = [];
+    let i = 0;
+    for (const it of st.selected.values()) {
+      i++;
+      $('pxStatus').textContent = `⬇️ Descargando ${i}/${st.selected.size}…`;
+      try {
+        const blob = await download(it.url);
+        const isVideo = it.kind === 'video';
+        const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : 'jpg');
+        files.push(new File([blob], `pixabay-${it.id}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
+      } catch (err) {
+        toast(`No se pudo bajar un archivo: ${err.message}`);
+      }
+    }
+    st.busy = false;
+    if (!files.length) { $('pxStatus').textContent = '❌ No se pudo descargar ningún archivo.'; syncSel(); return; }
+    injectFiles('mediaFiles', files);
+    $('pxStatus').textContent = `✅ ${files.length} archivo(s) agregados a la Fábrica.`;
+    toast(`🖼 ${files.length} medio(s) de Pixabay agregados`);
+    st.selected.clear();
+    render();
+    syncSel();
+    $('pixabayDlg').close();
+  }
+
+  async function useMusicUrl() {
+    const url = ($('pxMusicUrl').value || '').trim();
+    if (!/^https:\/\/([a-z0-9-]+\.)*pixabay\.com\//i.test(url)) return toast('Pegá un enlace de Pixabay (https://cdn.pixabay.com/...)');
+    try {
+      $('pxUseMusic').disabled = true;
+      toast('⬇️ Descargando música…');
+      const blob = await download(url);
+      const name = decodeURIComponent(url.split('/').pop().split('?')[0] || 'pixabay-musica.mp3');
+      injectFiles('audioFile', [new File([blob], name.endsWith('.mp3') ? name : `${name}.mp3`, { type: blob.type || 'audio/mpeg' })]);
+      $('pixabayDlg').close();
+    } catch (err) {
+      toast(`❌ ${err.message}`);
+    } finally {
+      $('pxUseMusic').disabled = false;
+    }
+  }
+
+  function install() {
+    const anchor = document.querySelector('.quick-video-actions .upload-cta-btn');
+    if (!anchor || $('openPixabayBtn')) return;
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.id = 'openPixabayBtn';
+    btn.className = 'secondary-btn';
+    btn.title = 'Buscar fotos, ilustraciones, videos y música libres en Pixabay';
+    btn.textContent = '🖼 Pixabay';
+    let dlg = null;
+    btn.onclick = () => {
+      dlg = dlg || build();
+      dlg.showModal();
+      setTimeout(() => $('pxQuery')?.focus(), 50);
+    };
+    anchor.insertAdjacentElement('afterend', btn);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
+  else install();
+})();

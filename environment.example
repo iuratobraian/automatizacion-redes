@@ -16,3 +16,6 @@ AGENCY_USDT_BEP20=
 REQUIRE_PERSISTENT_KV=true
 KV_REST_API_URL=
 KV_REST_API_TOKEN=
+
+# Pixabay (fotos, ilustraciones y videos libres en la Fábrica). Clave gratis: https://pixabay.com/api/docs/
+PIXABAY_API_KEY=

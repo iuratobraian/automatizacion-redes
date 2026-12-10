@@ -606,14 +606,18 @@
   const paletteCycle = palettes.filter(p => p.id !== 'auto').map(p => p.id);
 
   function curatedConfigForIndex(index, seed = 0, allowedStyles = null) {
+    // Las plantillas bloqueadas o eliminadas nunca se usan en la generación automática.
+    // Las creadas por vos entran en la rotación junto con la secuencia curada.
+    const usable = id => templates.some(t => t.id === id) && !blockedIds.has(id);
+    const customIds = templates.filter(t => t.customCreated).map(t => t.id);
     const pool = Array.isArray(allowedStyles) && allowedStyles.length
-      ? allowedStyles.filter(id => templates.some(t => t.id === id))
-      : varietySequence;
-    const activePool = pool.length ? pool : varietySequence;
+      ? allowedStyles.filter(usable)
+      : [...varietySequence, ...customIds].filter(usable);
+    const activePool = pool.length ? pool : varietySequence.filter(usable).concat(varietySequence).slice(0, varietySequence.length);
 
     const step = (index + seed * 3) % activePool.length;
     const styleId = activePool[step];
-    const tpl = templates.find(t => t.id === styleId) || templates[0];
+    const tpl = templateById[styleId] || templates[0];
     const d = tpl.defaults || {};
 
     const altTransitions = ['ascend-mask', 'fade-up', 'kinetic-pop', 'mask-center', 'shift-blur', 'focus-zoom', 'skew-slide', 'wipe-right', 'elastic'];
@@ -639,12 +643,88 @@
       colorGrade: d.colorGrade || 'natural',
       palette: 'auto',
       position: d.position || 'center',
-      textScale: tpl.scale || 1
+      textScale: tpl.scale || 1,
+      // Si la guardaste con estos valores, se respetan
+      ...(d.palette ? { palette: d.palette } : {})
     };
   }
 
   const CUSTOM_TPL_KEY = 'reels-factory-custom-templates-v1';
+  const BLOCKED_KEY = 'reels-factory-tpl-blocked-v1';
+  const DELETED_KEY = 'reels-factory-tpl-deleted-v1';
   const templateById = Object.fromEntries(templates.map(x => [x.id, x]));
+  const builtInIds = new Set(templates.map(t => t.id));
+  const readSet = key => { try { return new Set(JSON.parse(localStorage.getItem(key) || '[]')); } catch { return new Set(); } };
+  const writeSet = (key, set) => { try { localStorage.setItem(key, JSON.stringify([...set])); } catch {} };
+  const blockedIds = readSet(BLOCKED_KEY);
+  const deletedIds = readSet(DELETED_KEY);
+  // Arquitecturas (diseños base) disponibles para crear plantillas desde cero
+  const layouts = [...new Set(templates.map(t => t.layout).filter(Boolean))];
+
+  function hideDeleted() {
+    for (let i = templates.length - 1; i >= 0; i--) {
+      if (deletedIds.has(templates[i].id)) templates.splice(i, 1);
+    }
+  }
+
+  function setBlocked(id, blocked) {
+    if (blocked) blockedIds.add(id); else blockedIds.delete(id);
+    writeSet(BLOCKED_KEY, blockedIds);
+    notifyLibraryChanged();
+  }
+
+  /** Elimina una plantilla: las tuyas se borran; las originales se ocultan (se pueden restaurar). */
+  function deleteTemplate(id) {
+    const idx = templates.findIndex(t => t.id === id);
+    if (idx < 0) return false;
+    templates.splice(idx, 1);
+    blockedIds.delete(id);
+    writeSet(BLOCKED_KEY, blockedIds);
+    try {
+      const prev = JSON.parse(localStorage.getItem(CUSTOM_TPL_KEY) || '[]');
+      localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify((Array.isArray(prev) ? prev : []).filter(x => x && x.id !== id)));
+    } catch {}
+    if (builtInIds.has(id)) { deletedIds.add(id); writeSet(DELETED_KEY, deletedIds); }
+    notifyLibraryChanged();
+    return true;
+  }
+
+  /** Vuelve a mostrar las plantillas originales ocultas (requiere recargar la Fábrica). */
+  function restoreDeletedTemplates() {
+    deletedIds.clear();
+    writeSet(DELETED_KEY, deletedIds);
+    notifyLibraryChanged();
+  }
+
+  /** Quita los cambios hechos a una plantilla original y la deja como venía. */
+  function resetTemplate(id) {
+    try {
+      const prev = JSON.parse(localStorage.getItem(CUSTOM_TPL_KEY) || '[]');
+      localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify((Array.isArray(prev) ? prev : []).filter(x => x && x.id !== id)));
+    } catch {}
+    notifyLibraryChanged();
+  }
+
+  /** Biblioteca completa (para guardarla en el servidor y tenerla igual en la PC y en la nube). */
+  function exportLibrary() {
+    let custom = [];
+    try { custom = JSON.parse(localStorage.getItem(CUSTOM_TPL_KEY) || '[]'); } catch {}
+    return { customTemplates: Array.isArray(custom) ? custom : [], blocked: [...blockedIds], deleted: [...deletedIds] };
+  }
+  /** Carga la biblioteca guardada en el servidor. Devuelve true si cambió algo (recargar para aplicar). */
+  function importLibrary(lib) {
+    if (!lib || typeof lib !== 'object') return false;
+    const before = JSON.stringify(exportLibrary());
+    try {
+      if (Array.isArray(lib.customTemplates)) localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify(lib.customTemplates));
+      if (Array.isArray(lib.blocked)) localStorage.setItem(BLOCKED_KEY, JSON.stringify(lib.blocked));
+      if (Array.isArray(lib.deleted)) localStorage.setItem(DELETED_KEY, JSON.stringify(lib.deleted));
+    } catch {}
+    return before !== JSON.stringify(exportLibrary());
+  }
+  function notifyLibraryChanged() {
+    try { window.dispatchEvent(new CustomEvent('reels-template-library-changed', { detail: exportLibrary() })); } catch {}
+  }
 
   function applySavedCustomTemplates() {
     try {
@@ -688,10 +768,12 @@
       list.push(stored);
       localStorage.setItem(CUSTOM_TPL_KEY, JSON.stringify(list));
     } catch (_) {}
+    notifyLibraryChanged();
     return stored;
   }
 
   applySavedCustomTemplates();
+  hideDeleted();
 
   window.ReelPresets = Object.freeze({
     fonts,
@@ -711,6 +793,16 @@
     varietySequence,
     curatedConfigForIndex,
     saveTemplateOverride,
+    layouts,
+    isBlocked: id => blockedIds.has(id),
+    isBuiltIn: id => builtInIds.has(id),
+    setBlocked,
+    deleteTemplate,
+    resetTemplate,
+    restoreDeletedTemplates,
+    deletedCount: () => deletedIds.size,
+    exportLibrary,
+    importLibrary,
     fontById: Object.fromEntries(fonts.map(x => [x.id, x])),
     templateById,
     transitionById: Object.fromEntries(transitions.map(x => [x.id, x])),

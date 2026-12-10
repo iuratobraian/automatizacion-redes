@@ -386,9 +386,106 @@
     ...themes.map(t => ({ id: t.id, label: t.label, count: t.areas.length * t.angles.length }))
   ];
 
+  // Ediciones y borrados de guiones de la biblioteca original (los tuyos se editan en su lista)
+  const EDITS_KEY = 'reels-factory-script-edits-v1';
+  const HIDDEN_KEY = 'reels-factory-script-hidden-v1';
+  let scriptEdits = {};
+  let hiddenScripts = new Set();
+  try { scriptEdits = JSON.parse(localStorage.getItem(EDITS_KEY) || '{}') || {}; } catch (_) { scriptEdits = {}; }
+  try { hiddenScripts = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')); } catch (_) { hiddenScripts = new Set(); }
+  const persistEdits = () => {
+    try {
+      localStorage.setItem(EDITS_KEY, JSON.stringify(scriptEdits));
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hiddenScripts]));
+    } catch (_) {}
+    notifyChanged();
+  };
+  function notifyChanged() {
+    try { window.dispatchEvent(new CustomEvent('reels-scripts-library-changed')); } catch (_) {}
+  }
+
   function getAllItems() {
-    const customItems = customLists.flatMap(l => l.items);
-    return [...customItems, ...all];
+    const customItems = customLists.flatMap(l => l.items.map(x => ({ ...x, custom: true })));
+    const baseItems = all.filter(x => !hiddenScripts.has(x.id)).map(x => (scriptEdits[x.id] ? { ...x, ...scriptEdits[x.id], edited: true } : x));
+    return [...customItems, ...baseItems];
+  }
+
+  /** Edita un guion (gancho, revelación, descripción, hashtags o etiqueta). */
+  function updateItem(id, patch = {}) {
+    const clean = {};
+    for (const k of ['hook', 'reveal', 'description', 'hashtags', 'badge']) {
+      if (patch[k] !== undefined) clean[k] = String(patch[k]).trim();
+    }
+    for (const l of customLists) {
+      const item = l.items.find(x => x.id === id);
+      if (item) { Object.assign(item, clean); persistCustomLists(); notifyChanged(); return true; }
+    }
+    if (all.some(x => x.id === id)) { scriptEdits[id] = { ...(scriptEdits[id] || {}), ...clean }; persistEdits(); return true; }
+    return false;
+  }
+
+  /** Borra un guion: los tuyos se eliminan; los originales se ocultan. */
+  function deleteItem(id) {
+    for (const l of customLists) {
+      const before = l.items.length;
+      l.items = l.items.filter(x => x.id !== id);
+      if (l.items.length !== before) {
+        customLists = customLists.filter(x => x.items.length > 0);
+        persistCustomLists();
+        notifyChanged();
+        return true;
+      }
+    }
+    if (all.some(x => x.id === id)) { hiddenScripts.add(id); delete scriptEdits[id]; persistEdits(); return true; }
+    return false;
+  }
+
+  /** Suma guiones a una lista (la crea si no existe) sin repetir ganchos ya guardados. Devuelve cuántos sumó. */
+  function appendToList({ id, label, items }) {
+    const known = new Set(getAllItems().map(x => String(x.hook || '').trim().toLowerCase()));
+    const fresh = (Array.isArray(items) ? items : []).filter(x => {
+      const k = String(x.hook || '').trim().toLowerCase();
+      if (!k || known.has(k)) return false;
+      known.add(k);
+      return true;
+    });
+    if (!fresh.length) return 0;
+    let list = customLists.find(l => l.id === id);
+    if (!list) {
+      list = { id, label: String(label || id), createdAt: new Date().toISOString(), items: [] };
+      customLists.unshift(list);
+    }
+    const start = list.items.length;
+    fresh.forEach((item, idx) => list.items.push({
+      id: `${id}-${Date.now().toString(36)}-${String(start + idx + 1).padStart(3, '0')}`,
+      topicId: id,
+      topic: list.label,
+      badge: String(item.badge || list.label.toUpperCase().slice(0, 22)),
+      hook: String(item.hook || '').trim(),
+      reveal: String(item.reveal || '').trim(),
+      description: String(item.description || '').trim(),
+      hashtags: String(item.hashtags || '').trim()
+    }));
+    persistCustomLists();
+    notifyChanged();
+    return fresh.length;
+  }
+
+  /** Copia completa de tus guiones (para guardarla en el servidor). */
+  function exportScripts() {
+    return { customLists, edits: scriptEdits, hidden: [...hiddenScripts] };
+  }
+  function importScripts(data) {
+    if (!data || typeof data !== 'object') return false;
+    const before = JSON.stringify(exportScripts());
+    if (Array.isArray(data.customLists)) { try { localStorage.setItem(CUSTOM_DB_KEY, JSON.stringify(data.customLists)); } catch (_) {} loadCustomLists(); }
+    if (data.edits && typeof data.edits === 'object') scriptEdits = data.edits;
+    if (Array.isArray(data.hidden)) hiddenScripts = new Set(data.hidden);
+    try {
+      localStorage.setItem(EDITS_KEY, JSON.stringify(scriptEdits));
+      localStorage.setItem(HIDDEN_KEY, JSON.stringify([...hiddenScripts]));
+    } catch (_) {}
+    return before !== JSON.stringify(exportScripts());
   }
 
   function getThemesList() {
@@ -434,6 +531,7 @@
     else customLists.unshift(entry);
 
     persistCustomLists();
+    notifyChanged();
     return entry;
   }
 
@@ -442,6 +540,7 @@
     customLists = customLists.filter(l => l.id !== listId);
     if (customLists.length !== before) {
       persistCustomLists();
+      notifyChanged();
       return true;
     }
     return false;
@@ -461,8 +560,13 @@
       return getThemesList();
     },
     get total() {
-      return all.length + customLists.reduce((acc, l) => acc + l.items.length, 0);
+      return getAllItems().length;
     },
+    updateItem,
+    deleteItem,
+    appendToList,
+    exportScripts,
+    importScripts,
     getTimeGreetingSlot,
     resolveTopicForClient,
     addCustomList,

@@ -48,6 +48,7 @@ import {
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts } from './reel-scripts.mjs';
@@ -199,6 +200,14 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Historial de actividad de bots por cliente (se guarda en .agent/bot-activity.json)
   watchActiveProcesses(activeProcesses);
   setClientNameResolver(id => (readAgencyDB().clients || []).find(c => c.id === id)?.businessName || id);
+  // Datos públicos para que el navegador suba archivos grandes directo a Cloudinary (igual que Vercel)
+  app.get('/api/agency/cloudinary-config', (req, res) => {
+    res.json({
+      success: true,
+      cloudName: process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral',
+      uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads'
+    });
+  });
   // Bandeja "Hoy", seguimiento de interesados, aprobación del cliente y reporte mensual (lógica compartida con Vercel)
   app.get('/api/agency/admin/today', (req, res) => {
     const db = readAgencyDB();
@@ -292,8 +301,31 @@ export function mountAgencyRoutes(app, orchestrator) {
     const existing = readAgencyDB();
     const incoming = req.body.db;
     const localMap = new Map((existing.clients || []).map(c => [c.id, c]));
-    incoming.clients = incoming.clients.map(c => {
+    // El estado de TikTok lo escribe el bot en esta PC: una copia vieja de la nube no debe
+    // devolver un reel ya publicado a "pendiente" (se publicaría dos veces).
+    const TT_RANK = { pending: 0, retry: 1, running: 2, needs_login: 2, error: 3, published: 4 };
+    const mergeTikTokState = (localC, c) => {
+      const localPosts = new Map((localC?.posts || []).map(p => [p.id, p]));
+      for (const p of c.posts || []) {
+        const lt = localPosts.get(p.id)?.tiktok;
+        if (!lt) continue;
+        const keepLocal = !p.tiktok
+          || (Number(lt.attempts) || 0) > (Number(p.tiktok.attempts) || 0)
+          || (TT_RANK[lt.state] ?? 0) > (TT_RANK[p.tiktok.state] ?? 0);
+        if (keepLocal) p.tiktok = { ...lt, enabled: p.tiktok ? p.tiktok.enabled !== false : lt.enabled };
+      }
+      const lAcc = localC?.socialAccounts?.tiktok;
+      const cAcc = c.socialAccounts?.tiktok;
+      if (lAcc?.checkedAt && (!cAcc?.checkedAt || lAcc.checkedAt > cAcc.checkedAt)) {
+        c.socialAccounts = { ...(c.socialAccounts || {}), tiktok: { ...(cAcc || {}), connected: lAcc.connected, checkedAt: lAcc.checkedAt } };
+      }
+    };
+    // Clientes eliminados: nunca vuelven por sincronización
+    const deletedIds = new Set([...(existing.deletedClientIds || []), ...(incoming.deletedClientIds || [])]);
+    incoming.deletedClientIds = [...deletedIds];
+    incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
       const localC = localMap.get(c.id);
+      if (localC) mergeTikTokState(localC, c);
       return {
         ...localC,
         ...c,
@@ -303,7 +335,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         sessionFile: localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`
       };
     });
-    saveAgencyDB(incoming);
+    // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
+    saveAgencyDB({ ...existing, ...incoming });
     res.json({ success: true, clientsCount: incoming.clients.length });
   });
 
@@ -3077,6 +3110,100 @@ export function mountAgencyRoutes(app, orchestrator) {
     return 'upbeat chill';
   }
 
+  // ── TIKTOK: sesión por cliente (mismo perfil de navegador que IG) + publicador ──
+  function tiktokSessionFileFor(client) {
+    const handle = String(client?.socialAccounts?.tiktok?.handle || client?.igHandle || client?.id || 'default')
+      .replace(/^@/, '').replace(/[^a-z0-9._-]/gi, '_');
+    return path.join(DATA_DIR, `tiktok_auth_${handle}.json`);
+  }
+  function tiktokSessionFileHasLogin(file) {
+    try {
+      const parsed = JSON.parse(fs.readFileSync(file, 'utf8'));
+      return (parsed.cookies || []).some(c => /tiktok\.com$/i.test(String(c.domain || '').replace(/^\./, ''))
+        && (c.name === 'sessionid' || c.name === 'sessionid_ss') && c.value);
+    } catch { return false; }
+  }
+  function markTikTokConnection(clientId, connected) {
+    const db = readAgencyDB();
+    const c = db.clients.find(x => x.id === clientId);
+    if (!c) return;
+    c.socialAccounts = c.socialAccounts || {};
+    c.socialAccounts.tiktok = { ...(c.socialAccounts.tiktok || { handle: '' }), connected: Boolean(connected), checkedAt: new Date().toISOString() };
+    saveAgencyDB(db);
+  }
+  /**
+   * Lanza tiktok-publisher.mjs. mode 'check' verifica la sesión; 'publish' sube el video del post.
+   * onDone(code, capturedUrl) se llama al terminar (0 OK · 2 falta login · otro = error).
+   */
+  function spawnTikTokBot(client, { mode = 'publish', media = '', caption = '', onDone } = {}) {
+    const absScript = path.join(__dirname, 'tiktok-publisher.mjs');
+    if (!fs.existsSync(absScript)) return null;
+    const key = `${client.id}:tiktok_${mode}`;
+    if (activeProcesses.get(key)?.status === 'running') return null;
+    if (activeBrowsers.has(client.id)) return null; // el perfil está abierto en otra ventana
+    const cfg = resolveClientBrowserConfig(client);
+    const localMedia = resolveLocalMediaFile(media) || media;
+    const args = [
+      absScript,
+      `--mode=${mode}`,
+      `--account=${client.igHandle}`,
+      `--client-id=${client.id}`,
+      `--profile-dir=${cfg.profileDir}`,
+      `--tiktok-session-file=${tiktokSessionFileFor(client)}`,
+      ...(client.socialAccounts?.tiktok?.handle ? [`--tiktok-handle=${client.socialAccounts.tiktok.handle}`] : []),
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      ...(mode === 'publish' ? [`--media=${localMedia}`, `--caption=${caption}`] : [])
+    ];
+    activeBrowsers.set(client.id, { status: `tiktok_${mode}`, startedAt: new Date().toISOString() });
+    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`🎵 TikTok (${mode === 'check' ? 'verificar sesión' : 'publicar'}) para @${client.igHandle}...`] };
+    activeProcesses.set(key, procInfo);
+    let capturedUrl = '';
+    child.stdout.on('data', d => {
+      const txt = d.toString().trim();
+      appendLog(key, txt);
+      const m = txt.match(/Enlace del post:\s*(https:\/\/[^\s]+)/i);
+      if (m) capturedUrl = m[1];
+    });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      activeBrowsers.delete(client.id);
+      procInfo.status = code === 0 ? 'completed' : 'error';
+      appendLog(key, code === 2 ? '🔐 Falta iniciar sesión en TikTok.' : `Finalizado con código ${code}`);
+      if (code === 0 || code === 2) markTikTokConnection(client.id, code === 0);
+      try { onDone?.(code, capturedUrl); } catch (e) { console.warn('[TIKTOK]', e.message); }
+    });
+    return { pid: child.pid, key };
+  }
+  function spawnTikTokPublisherForPost(client, post) {
+    post.tiktok = { ...(post.tiktok || {}), enabled: true, state: 'running', attempts: (Number(post.tiktok?.attempts) || 0) + 1, lastAttemptAt: new Date().toISOString() };
+    const caption = [post.caption, post.cta].filter(Boolean).join('\n\n');
+    return spawnTikTokBot(client, {
+      mode: 'publish',
+      media: post.mediaUrl,
+      caption,
+      onDone: (code, url) => {
+        const db = readAgencyDB();
+        const c = db.clients.find(x => x.id === client.id);
+        const p = c?.posts?.find(x => x.id === post.id);
+        if (!p) return;
+        p.tiktok = { ...(p.tiktok || {}), enabled: true };
+        if (code === 0) {
+          Object.assign(p.tiktok, { state: 'published', publishedAt: new Date().toISOString(), error: '', url: url || p.tiktok.url || '' });
+        } else {
+          const attempts = Number(p.tiktok.attempts) || 1;
+          Object.assign(p.tiktok, {
+            state: code === 2 ? 'needs_login' : (attempts >= 3 ? 'error' : 'retry'),
+            error: code === 2 ? 'Falta iniciar sesión en TikTok' : `El bot terminó con código ${code}`,
+            nextRetryAt: code === 2 || attempts >= 3 ? null : new Date(Date.now() + 10 * 60_000).toISOString()
+          });
+        }
+        saveAgencyDB(db);
+      }
+    });
+  }
+
   function spawnPublisherBotForPost(client, post) {
     const absScript = path.join(__dirname, 'ig-publisher.mjs');
     if (!fs.existsSync(absScript)) return null;
@@ -3084,6 +3211,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const key = `${client.id}:ig_publish_${postType}`;
     const existing = activeProcesses.get(key);
     if (existing?.status === 'running') return null;
+    // Si el bot de TikTok está usando el perfil, la cola reintenta más tarde
+    if (String(activeBrowsers.get(client.id)?.status || '').startsWith('tiktok_')) return null;
     post.publishState = 'running';
     post.publishAttemptCount = (Number(post.publishAttemptCount) || 0) + 1;
     post.lastPublishAttemptAt = new Date().toISOString();
@@ -3209,7 +3338,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic } = req.body || {};
+    const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
     const now = new Date().toISOString();
     const postStatus = publishNow ? 'published' : (reqStatus || 'pending_publish');
     const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
@@ -3228,6 +3357,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       storyText: storyText ? String(storyText).slice(0, 140) : '',
       storyQuestion: storyQuestion ? String(storyQuestion).slice(0, 90) : '',
       storyMusic: storyMusic ? String(storyMusic).slice(0, 80) : '',
+      // TikTok sólo admite video: se habilita para reels
+      tiktok: alsoTikTok && type === 'reel' ? { enabled: true, state: 'pending', attempts: 0 } : undefined,
       publishedAt: publishNow ? now : null,
       status: postStatus,
       likes: 0,
@@ -3273,8 +3404,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     const post = (client.posts || []).find(p => p.id === req.params.postId);
     if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
 
-    const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic } = req.body || {};
+    const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
     if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
+    if (alsoTikTok !== undefined && post.type === 'reel') {
+      post.tiktok = alsoTikTok
+        ? { ...(post.tiktok || {}), enabled: true, state: post.tiktok?.state === 'published' ? 'published' : 'pending' }
+        : { ...(post.tiktok || {}), enabled: false };
+    }
     if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
     if (title !== undefined) post.title = String(title).slice(0, 120);
     if (caption !== undefined) post.caption = String(caption);
@@ -4026,6 +4162,25 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // ── GESTIÓN DE REDES, FACTURACIÓN Y ALTA DE CLIENTES ───────────────────
+  // Eliminar un cliente/cuenta. Queda anotado en deletedClientIds para que la sincronización
+  // con la nube no lo vuelva a traer. Los archivos (perfil de navegador, subidas) no se borran.
+  app.delete('/api/agency/admin/clients/:id', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    for (const [key, proc] of activeProcesses) {
+      if (key.startsWith(`${client.id}:`) && proc?.pid && proc.status === 'running') {
+        try { process.kill(proc.pid, 'SIGTERM'); } catch {}
+      }
+    }
+    activeBrowsers.delete(client.id);
+    db.clients = db.clients.filter(c => c.id !== client.id);
+    db.deletedClientIds = [...new Set([...(db.deletedClientIds || []), client.id])];
+    if (db.settings?.agencyAccountClientId === client.id) db.settings.agencyAccountClientId = '';
+    saveAgencyDB(db);
+    res.json({ success: true, deletedId: client.id, message: `Cuenta @${client.igHandle || client.businessName} eliminada.` });
+  });
+
   app.post('/api/agency/admin/clients', (req, res) => {
     try {
       const payload = req.body || {};
@@ -4471,13 +4626,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
+    // platform: 'instagram' (por defecto) | 'tiktok' — misma ventana/perfil, distinta red y archivo de sesión
+    const platform = req.body?.platform === 'tiktok' ? 'tiktok' : 'instagram';
+    const isTikTok = platform === 'tiktok';
     const cfg = resolveClientBrowserConfig(client);
     const profileDir = cfg.profileDir;
     if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
-    const sessionOut = cfg.sessionFile;
+    const sessionOut = isTikTok ? tiktokSessionFileFor(client) : cfg.sessionFile;
+    const startUrl = isTikTok ? 'https://www.tiktok.com/login' : 'https://www.instagram.com/';
 
     if (activeBrowsers.has(client.id)) {
-      return res.json({ success: true, message: `El perfil de @${client.igHandle} ya está abierto en tu PC.` });
+      return res.json({ success: true, message: `El perfil de @${client.igHandle} ya está abierto en tu PC. Cerralo y volvé a intentar para abrir ${isTikTok ? 'TikTok' : 'Instagram'}.` });
     }
 
     activeBrowsers.set(client.id, { status: 'open', startedAt: new Date().toISOString() });
@@ -4498,7 +4657,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       import { chromium } from 'playwright';
       const context = await chromium.launchPersistentContext(${JSON.stringify(profileDir)}, ${JSON.stringify(launchOpts)});
       const page = context.pages()[0] || await context.newPage();
-      await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded' }).catch(() => {});
+      await page.goto(${JSON.stringify(startUrl)}, { waitUntil: 'domcontentloaded' }).catch(() => {});
       context.on('close', async () => {
         try { await context.storageState({ path: ${JSON.stringify(sessionOut)} }); } catch {}
         process.exit(0);
@@ -4525,6 +4684,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         proc.status = 'completed';
         appendLog(key, 'Perfil cerrado y sesión guardada.');
       }
+      if (isTikTok) {
+        markTikTokConnection(client.id, tiktokSessionFileHasLogin(sessionOut));
+        return;
+      }
       if (fs.existsSync(sessionOut)) {
         const freshDb = readAgencyDB();
         const c = freshDb.clients.find(x => x.id === client.id);
@@ -4538,10 +4701,248 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     res.json({
       success: true,
-      message: `Perfil abierto para @${client.igHandle} (${cfg.profileName || path.basename(profileDir)}). Iniciá sesión en Instagram y al cerrar se guardará automáticamente.`,
+      platform,
+      message: `Perfil abierto para @${client.igHandle} (${cfg.profileName || path.basename(profileDir)}). Iniciá sesión en ${isTikTok ? 'TikTok' : 'Instagram'} y al cerrar la ventana se guardará automáticamente.`,
       profileDir,
       profileName: cfg.profileName || 'Default'
     });
+  });
+
+  // TikTok: estado de la sesión guardada (rápido, sin abrir navegador)
+  app.get('/api/agency/admin/clients/:id/tiktok/status', (req, res) => {
+    const client = readAgencyDB().clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const file = tiktokSessionFileFor(client);
+    res.json({
+      success: true,
+      hasSavedSession: tiktokSessionFileHasLogin(file),
+      connected: Boolean(client.socialAccounts?.tiktok?.connected),
+      checkedAt: client.socialAccounts?.tiktok?.checkedAt || null,
+      running: ['check', 'publish'].filter(m => activeProcesses.get(`${client.id}:tiktok_${m}`)?.status === 'running')
+    });
+  });
+
+  // TikTok: verificar en vivo si el perfil tiene sesión iniciada (abre el navegador oculto)
+  app.post('/api/agency/admin/clients/:id/tiktok/verify', (req, res) => {
+    const client = readAgencyDB().clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (activeBrowsers.has(client.id)) {
+      return res.status(409).json({ success: false, error: 'Cerrá primero la ventana abierta del perfil para verificar TikTok.' });
+    }
+    let answered = false;
+    const started = spawnTikTokBot(client, {
+      mode: 'check',
+      onDone: code => {
+        if (answered) return;
+        answered = true;
+        res.json({
+          success: true,
+          loggedIn: code === 0,
+          message: code === 0 ? 'Sesión de TikTok activa y guardada.' : (code === 2 ? 'No hay sesión de TikTok. Usá "Iniciar sesión TikTok".' : 'No se pudo verificar TikTok (revisá los logs del bot).')
+        });
+      }
+    });
+    if (!started) {
+      answered = true;
+      res.status(409).json({ success: false, error: 'Ya hay un bot de TikTok corriendo para esta cuenta.' });
+    }
+  });
+
+  // TikTok: publicar ya un reel (postId opcional; si no viene, el último reel con video)
+  app.post('/api/agency/admin/clients/:id/tiktok/publish', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const reels = (client.posts || []).filter(p => p.type === 'reel' && p.mediaUrl && /\.(mp4|mov|webm|m4v)(\?|$)|\/video\/upload\//i.test(p.mediaUrl));
+    const post = req.body?.postId ? reels.find(p => p.id === req.body.postId) : reels[0];
+    if (!post) return res.status(404).json({ success: false, error: 'No hay ningún reel con video para publicar en TikTok.' });
+    if (!tiktokSessionFileHasLogin(tiktokSessionFileFor(client)) && !client.socialAccounts?.tiktok?.connected) {
+      return res.status(409).json({ success: false, error: 'Primero iniciá sesión en TikTok para esta cuenta (Acciones → TikTok → Iniciar sesión).' });
+    }
+    const started = spawnTikTokPublisherForPost(client, post);
+    if (!started) return res.status(409).json({ success: false, error: 'Ya hay un bot usando el perfil de esta cuenta. Esperá a que termine.' });
+    saveAgencyDB(db);
+    res.json({ success: true, message: `Publicando "${post.title}" en TikTok… seguí el progreso en el monitor de bots.`, postId: post.id, key: started.key });
+  });
+
+  // ── PROSPECCIÓN DE LA AGENCIA: buscar negocios que necesitan marketing y escribirles por DM ──
+  // Se usa UNA cuenta de cliente designada como "cuenta de la agencia" (su perfil de navegador y sesión IG).
+  const AGENCY_DM_TEMPLATES = [
+    'Hola {nombre}! 👋 Estuve viendo {usuario} y me gustó mucho lo que hacen{rubro}. Soy de {agencia}: ayudamos a negocios a crecer en Instagram con reels y contenido constante. ¿Te puedo pasar 2 ideas gratis para tu perfil?',
+    'Hola {nombre}! Te escribo de {agencia} ✨ Vi tu cuenta{rubro} y creo que con reels pensados para tu público podrían llegar a mucha más gente. ¿Querés que te mande una idea concreta sin compromiso?',
+    '¡Hola {nombre}! 🙌 Encontré {usuario} buscando emprendimientos{rubro}. En {agencia} armamos el contenido y la estrategia para que vos te ocupes del negocio. ¿Te interesa que te cuente cómo trabajamos?',
+    'Hola {nombre}, ¿cómo estás? Soy de {agencia}. Me encantó tu propuesta{rubro} 💛 ¿Te gustaría recibir un mini diagnóstico gratis de tu Instagram con 3 mejoras rápidas?'
+  ];
+  function buildAgencyDm(prospect, agencyName) {
+    const first = String(prospect.fullName || '').trim().split(/\s+/)[0];
+    const nombre = first && first.length <= 18 && !/\d/.test(first) ? first : '';
+    const tpl = AGENCY_DM_TEMPLATES[Math.floor(Math.random() * AGENCY_DM_TEMPLATES.length)];
+    return tpl
+      .replace('{nombre}', nombre).replace('Hola !', 'Hola!').replace('¡Hola !', '¡Hola!').replace('Hola ,', 'Hola,')
+      .replace('{usuario}', `@${prospect.username}`)
+      .replace('{rubro}', prospect.category ? ` (${String(prospect.category).toLowerCase()})` : '')
+      .replace(/\{agencia\}/g, agencyName);
+  }
+  function agencyAccountClient(db) {
+    const id = db.settings?.agencyAccountClientId;
+    return id ? (db.clients || []).find(c => c.id === id) : null;
+  }
+  const agencyDmState = { running: false, stopRequested: false };
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+
+  app.get('/api/agency/admin/agency-prospects', (req, res) => {
+    const db = readAgencyDB();
+    const prospects = db.agencyProspects || [];
+    res.json({
+      success: true,
+      agencyAccountClientId: db.settings?.agencyAccountClientId || '',
+      dailyLimit: Number(db.settings?.agencyDmDailyLimit || 15),
+      sentToday: prospects.filter(p => String(p.contactedAt || '').startsWith(todayStr())).length,
+      hunting: activeProcesses.get('agency:prospect_hunt')?.status === 'running',
+      dmRunning: agencyDmState.running,
+      prospects
+    });
+  });
+
+  app.put('/api/agency/admin/agency-account', (req, res) => {
+    const db = readAgencyDB();
+    const clientId = String(req.body?.clientId || '');
+    if (clientId && !(db.clients || []).some(c => c.id === clientId)) return res.status(404).json({ success: false, error: 'Cuenta no encontrada' });
+    db.settings = { ...(db.settings || {}), agencyAccountClientId: clientId };
+    if (req.body?.dailyLimit !== undefined) db.settings.agencyDmDailyLimit = Math.max(1, Math.min(40, Number(req.body.dailyLimit) || 15));
+    if (req.body?.agencyName !== undefined) db.settings.agencyName = String(req.body.agencyName || '').slice(0, 60);
+    saveAgencyDB(db);
+    res.json({ success: true, agencyAccountClientId: clientId });
+  });
+
+  app.post('/api/agency/admin/agency-prospects/hunt', (req, res) => {
+    const db = readAgencyDB();
+    const acc = agencyAccountClient(db);
+    if (!acc) return res.status(400).json({ success: false, error: 'Primero elegí la cuenta de la agencia.' });
+    const key = 'agency:prospect_hunt';
+    if (activeProcesses.get(key)?.status === 'running') return res.status(409).json({ success: false, error: 'Ya hay una búsqueda en curso.' });
+    if (activeBrowsers.has(acc.id)) return res.status(409).json({ success: false, error: 'El perfil de la cuenta de la agencia está abierto. Cerralo primero.' });
+    const cfg = resolveClientBrowserConfig(acc);
+    const known = [...(db.agencyProspects || []).map(p => p.username), ...(db.clients || []).map(c => c.igHandle)].filter(Boolean);
+    const hashtags = String(req.body?.hashtags || '').slice(0, 300);
+    const args = [
+      path.join(__dirname, 'agency-prospect-hunter.mjs'),
+      `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`,
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      `--hashtags=${hashtags}`, `--max=${Number(req.body?.max) || 25}`, `--min-score=${Number(req.body?.minScore ?? 40)}`,
+      `--exclude=${known.join(',')}`
+    ];
+    activeBrowsers.set(acc.id, { status: 'prospect_hunt', startedAt: new Date().toISOString() });
+    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: ['🎯 Buscando negocios que necesitan marketing...'] };
+    activeProcesses.set(key, procInfo);
+    let buffer = '';
+    child.stdout.on('data', d => {
+      buffer += d.toString();
+      const lines = buffer.split('\n');
+      buffer = lines.pop();
+      for (const line of lines) {
+        if (!line.startsWith('PROSPECT:')) { if (line.trim()) appendLog(key, line.trim()); continue; }
+        try {
+          const p = JSON.parse(line.slice(9));
+          const fresh = readAgencyDB();
+          fresh.agencyProspects = fresh.agencyProspects || [];
+          if (!fresh.agencyProspects.some(x => x.username === p.username)) {
+            fresh.agencyProspects.unshift({ ...p, status: 'new', message: '', foundAt: new Date().toISOString() });
+            fresh.agencyProspects = fresh.agencyProspects.slice(0, 1000);
+            saveAgencyDB(fresh);
+            appendLog(key, `➕ @${p.username} (puntaje ${p.score})`);
+          }
+        } catch {}
+      }
+    });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      activeBrowsers.delete(acc.id);
+      procInfo.status = code === 0 ? 'completed' : 'error';
+    });
+    res.json({ success: true, message: `Buscando prospectos con @${acc.igHandle}... aparecen en la lista a medida que se encuentran.` });
+  });
+
+  app.put('/api/agency/admin/agency-prospects/:username', (req, res) => {
+    const db = readAgencyDB();
+    const p = (db.agencyProspects || []).find(x => x.username === req.params.username);
+    if (!p) return res.status(404).json({ success: false, error: 'Prospecto no encontrado' });
+    const { status, message, note } = req.body || {};
+    if (status && ['new', 'approved', 'contacted', 'replied', 'client', 'discarded'].includes(status)) p.status = status;
+    if (message !== undefined) p.message = String(message).slice(0, 900);
+    if (note !== undefined) p.note = String(note).slice(0, 300);
+    saveAgencyDB(db);
+    res.json({ success: true, prospect: p });
+  });
+
+  app.delete('/api/agency/admin/agency-prospects/:username', (req, res) => {
+    const db = readAgencyDB();
+    db.agencyProspects = (db.agencyProspects || []).filter(x => x.username !== req.params.username);
+    saveAgencyDB(db);
+    res.json({ success: true });
+  });
+
+  // Ronda de DMs: escribe a los prospectos APROBADOS, de a uno, con pausas largas y tope diario.
+  app.post('/api/agency/admin/agency-prospects/dm-round', (req, res) => {
+    if (req.body?.stop) { agencyDmState.stopRequested = true; return res.json({ success: true, message: 'Se detendrá después del mensaje actual.' }); }
+    const db = readAgencyDB();
+    const acc = agencyAccountClient(db);
+    if (!acc) return res.status(400).json({ success: false, error: 'Primero elegí la cuenta de la agencia.' });
+    if (agencyDmState.running) return res.status(409).json({ success: false, error: 'Ya hay una ronda de DMs en curso.' });
+    if (activeBrowsers.has(acc.id)) return res.status(409).json({ success: false, error: 'El perfil de la cuenta de la agencia está en uso. Esperá a que termine.' });
+    const limit = Number(db.settings?.agencyDmDailyLimit || 15);
+    const sentToday = (db.agencyProspects || []).filter(p => String(p.contactedAt || '').startsWith(todayStr())).length;
+    const budget = Math.max(0, Math.min(Number(req.body?.count) || limit, limit - sentToday));
+    const queue = (db.agencyProspects || []).filter(p => p.status === 'approved').slice(0, budget);
+    if (!budget) return res.status(429).json({ success: false, error: `Ya se enviaron ${sentToday}/${limit} DMs hoy. Mañana sigue.` });
+    if (!queue.length) return res.status(400).json({ success: false, error: 'No hay prospectos aprobados. Aprobá algunos de la lista primero.' });
+    const agencyName = db.settings?.agencyName || 'Karen Studio';
+    const cfg = resolveClientBrowserConfig(acc);
+    const key = 'agency:dm_round';
+    const procInfo = { status: 'running', startedAt: new Date().toISOString(), logs: [`💬 Ronda de DMs de la agencia: ${queue.length} mensajes con @${acc.igHandle}`] };
+    activeProcesses.set(key, procInfo);
+    agencyDmState.running = true;
+    agencyDmState.stopRequested = false;
+    activeBrowsers.set(acc.id, { status: 'agency_dm', startedAt: new Date().toISOString() });
+    (async () => {
+      let sent = 0;
+      try {
+        for (const target of queue) {
+          if (agencyDmState.stopRequested) { appendLog(key, '🛑 Ronda detenida.'); break; }
+          const text = target.message?.trim() || buildAgencyDm(target, agencyName);
+          appendLog(key, `→ @${target.username}`);
+          const code = await new Promise(resolve => {
+            const child = spawn('node', [
+              path.join(__dirname, 'ig-dm.mjs'), `--user=${target.username}`, `--text=${text}`,
+              `--account=${acc.igHandle}`, `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`,
+              ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+              ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])
+            ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: acc.igHandle } });
+            procInfo.pid = child.pid;
+            child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+            child.on('close', resolve);
+          });
+          const fresh = readAgencyDB();
+          const p = (fresh.agencyProspects || []).find(x => x.username === target.username);
+          if (p) {
+            if (code === 0) Object.assign(p, { status: 'contacted', contactedAt: new Date().toISOString(), sentMessage: text, lastError: '' });
+            else p.lastError = `El envío falló (código ${code})`;
+            saveAgencyDB(fresh);
+          }
+          if (code === 0) sent++;
+          // Pausa humana entre mensajes (2 a 5 minutos) para no disparar los límites de Instagram
+          if (target !== queue[queue.length - 1] && !agencyDmState.stopRequested) await new Promise(r => setTimeout(r, 120_000 + Math.random() * 180_000));
+        }
+      } finally {
+        agencyDmState.running = false;
+        activeBrowsers.delete(acc.id);
+        procInfo.status = 'completed';
+        appendLog(key, `✅ Ronda terminada: ${sent}/${queue.length} enviados.`);
+      }
+    })();
+    res.json({ success: true, message: `Ronda iniciada: ${queue.length} DMs con pausas de 2-5 min (tope diario ${limit}).` });
   });
 
   app.post('/api/agency/admin/clients/:id/bot/run', (req, res) => {
@@ -4882,6 +5283,45 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, model: out.model, provider: 'Aurora / Gemini API', ideas: out.ideas });
   };
 
+  // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
+  app.get('/api/agency/admin/pixabay/search', async (req, res) => {
+    try {
+      const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, key: pixabayKey() });
+      if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
+      res.json({ success: true, ...out });
+    } catch (err) {
+      res.status(502).json({ success: false, error: err.message });
+    }
+  });
+  app.get('/api/agency/admin/pixabay/file', async (req, res) => {
+    if (!isAllowedPixabayFile(req.query.url)) return res.status(400).json({ success: false, error: 'Solo se pueden descargar archivos de Pixabay.' });
+    try {
+      const r = await fetch(String(req.query.url), { headers: { 'user-agent': 'Mozilla/5.0 KarenStudio' }, signal: AbortSignal.timeout(120_000) });
+      if (!r.ok) return res.status(502).json({ success: false, error: `Pixabay respondió ${r.status}` });
+      const buf = Buffer.from(await r.arrayBuffer());
+      if (buf.length > 200 * 1024 * 1024) return res.status(413).json({ success: false, error: 'Archivo demasiado grande.' });
+      res.setHeader('content-type', r.headers.get('content-type') || 'application/octet-stream');
+      res.setHeader('access-control-allow-origin', '*');
+      res.send(buf);
+    } catch (err) {
+      res.status(502).json({ success: false, error: err.message });
+    }
+  });
+
+  // Biblioteca de la Fábrica (plantillas editadas/creadas/bloqueadas + guiones propios) guardada en el servidor
+  app.get('/api/agency/admin/factory-library', (req, res) => {
+    const db = readAgencyDB();
+    res.json({ success: true, library: db.factoryLibrary || null });
+  });
+  app.put('/api/agency/admin/factory-library', (req, res) => {
+    const lib = req.body?.library;
+    if (!lib || typeof lib !== 'object') return res.status(400).json({ success: false, error: 'Biblioteca inválida' });
+    const db = readAgencyDB();
+    db.factoryLibrary = { templates: lib.templates || null, scripts: lib.scripts || null, updatedAt: lib.updatedAt || new Date().toISOString() };
+    saveAgencyDB(db);
+    res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt });
+  });
+
   app.get('/api/status', handleFactoryStatus);
   app.post('/api/generate-ideas', handleFactoryIdeas);
   app.get('/api/fabrica-reels/status', handleFactoryStatus);
@@ -5074,6 +5514,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       const autoPublish = req.headers['x-auto-publish'] !== '0';
       const publishNow = req.headers['x-publish-now'] === '1';
       const scheduleAt = req.headers['x-schedule-at'] ? decodeURIComponent(String(req.headers['x-schedule-at'])) : null;
+      // La Fábrica puede producir reels o historias (misma medida 9:16, la historia dura máx. 15 s)
+      const outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
 
       const stamp = Date.now().toString(36);
       const baseStem = `${stamp}_${rawName.replace(/\.[^.]+$/, '')}`;
@@ -5134,8 +5576,8 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       const post = {
         id: `post_${stamp}`,
-        type: 'reel',
-        title: (hook || `Reel Automático ${client.businessName}`).slice(0, 80),
+        type: outFormat,
+        title: (hook || `${outFormat === 'story' ? 'Historia' : 'Reel'} Automático ${client.businessName}`).slice(0, 80),
         caption: fullCaption,
         mediaUrl: finalUrl,
         mediaUrls: [finalUrl],
@@ -5143,6 +5585,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         sourceUploadId,
         producedReelId: prodItem.id,
         localFilePath: finalAbs,
+        ...(outFormat === 'story' ? { storyText: hook.slice(0, 110) } : {}),
         scheduledAt: scheduleAt || new Date(Date.now() + 15 * 60_000).toISOString(),
         autoPublish,
         publishedAt: publishNow ? nowIso : null,
@@ -5423,6 +5866,20 @@ export function mountAgencyRoutes(app, orchestrator) {
               }
             }
           }
+        }
+        // TikTok: reels con "También en TikTok" ya vencidos → 1 por ciclo (el perfil se usa de a uno)
+        for (const client of db.clients || []) {
+          if (activeBrowsers.has(client.id) || !client.socialAccounts?.tiktok?.connected) continue;
+          const igBusy = ['feed', 'story', 'reel'].some(t => activeProcesses.get(`${client.id}:ig_publish_${t}`)?.status === 'running');
+          if (igBusy || pendingJobs.some(([p]) => p.clientId === client.id)) continue; // Instagram primero
+          const due = (client.posts || []).find(p => {
+            const t = p.tiktok;
+            if (!t?.enabled || !['pending', 'retry'].includes(t.state)) return false;
+            if (t.state === 'retry' && t.nextRetryAt && new Date(t.nextRetryAt).getTime() > nowMs) return false;
+            if (p.status === 'pending_approval') return false;
+            return p.scheduledAt && new Date(p.scheduledAt).getTime() <= nowMs;
+          });
+          if (due && spawnTikTokPublisherForPost(client, due)) { changed = true; break; }
         }
         if (changed) saveAgencyDB(db);
         // Encolar después de guardar, para que el publicador lea la base ya actualizada.

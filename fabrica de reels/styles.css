@@ -3177,3 +3177,41 @@ dialog.modal code {
 .free-tpl-list { display: flex; flex-direction: column; gap: 6px; }
 .free-tpl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .free-tpl strong { flex: 1; font-size: 12px; }
+
+/* Herramientas por plantilla: editar · bloquear · eliminar */
+.tpl-tools {
+  position: absolute; left: 8px; bottom: 8px; display: flex; gap: 3px; z-index: 2;
+  opacity: 0; transition: opacity .15s ease;
+}
+.tpl-card-wrap:hover .tpl-tools, .tpl-card-wrap:focus-within .tpl-tools, .tpl-card-wrap.tpl-blocked .tpl-tools { opacity: 1; }
+@media (hover: none) { .tpl-tools { opacity: 1; } }
+.tpl-tools button {
+  width: 24px; height: 24px; padding: 0; border-radius: 6px; font-size: 12px; line-height: 1;
+  border: 1px solid rgba(255,255,255,.16); background: rgba(10,12,16,.78); cursor: pointer;
+}
+.tpl-tools button:hover { border-color: var(--pink, #ff5ca8); }
+.tpl-card-wrap.tpl-blocked .tpl-card { opacity: .45; filter: grayscale(.7); }
+.tpl-card-wrap.tpl-blocked::after {
+  content: '🔒 Bloqueada'; position: absolute; top: 10px; left: 10px; font-size: 10px; font-weight: 800;
+  padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.75); color: #fcd34d; pointer-events: none;
+}
+.tpl-mine {
+  font-size: 9px; font-weight: 800; letter-spacing: .05em; padding: 1px 5px; border-radius: 5px;
+  background: rgba(124,196,255,.18); color: #bfe3ff; align-self: flex-start;
+}
+.tpl-editor-hint { font-size: 11.5px; color: var(--muted); margin: 6px 0 8px; line-height: 1.45; }
+#tplEditingLabel { color: var(--gold-light, #f5c96b); font-weight: 700; }
+
+/* Edición de guiones dentro del explorador */
+.sb-edit { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; padding: 8px; border-radius: 10px; background: var(--surface-2, rgba(255,255,255,.04)); border: 1px solid var(--line, rgba(255,255,255,.1)); }
+.sb-edit label { font-size: 10.5px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.sb-edit textarea, .sb-edit input { width: 100%; font: inherit; font-size: 12.5px; }
+.sb-edit-actions { display: flex; gap: 6px; margin-top: 4px; }
+
+/* Selector "Qué generar": reels / historias / ambos */
+.out-kind { display: flex; gap: 4px; }
+.out-kind button {
+  flex: 1; padding: 8px 6px; border-radius: 9px; border: 1px solid var(--line-strong, rgba(255,255,255,.18));
+  background: var(--surface-2, rgba(255,255,255,.04)); color: var(--ink, #fff); font: inherit; font-size: 12px; font-weight: 700; cursor: pointer;
+}
+.out-kind button.on { background: var(--pink-soft, rgba(255,92,168,.25)); border-color: var(--pink, #ff5ca8); }

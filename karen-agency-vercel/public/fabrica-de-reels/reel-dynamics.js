@@ -99,7 +99,35 @@
 
   const IN_ANIMS = ['pop', 'slide-left', 'slide-right', 'drop', 'zoom-punch', 'rotate', 'bounce-up'];
   const OUT_ANIMS = ['fade-slide', 'shrink', 'slide-out', 'fall'];
-  const ZONES = [150, 232, 636, 704];
+  // Alturas posibles (sobre 960 px): arriba, tercio superior, medio-bajo y abajo. Más zonas = reels más distintos.
+  const ZONES = [128, 186, 250, 318, 560, 626, 690, 756, 812];
+  const ALIGNS = ['left', 'right', 'center', 'left-in', 'right-in'];
+
+  /* Estilos de fondo de los mensajes (todos con bordes redondeados) */
+  const SKINS = [
+    { id: 'pill', label: 'Cápsula' },
+    { id: 'rounded', label: 'Tarjeta redondeada' },
+    { id: 'bubble', label: 'Globo de chat' },
+    { id: 'glass', label: 'Vidrio oscuro' },
+    { id: 'outline', label: 'Contorno' },
+    { id: 'gradient', label: 'Degradé' },
+    { id: 'sticker', label: 'Sticker inclinado' },
+    { id: 'tag', label: 'Etiqueta con barra' },
+    { id: 'badge', label: 'Emoji en círculo' },
+    { id: 'neon', label: 'Neón' }
+  ];
+  /* Botones para el llamado a la acción final */
+  const BUTTONS = [
+    { id: 'btn-solid', label: 'Botón sólido' },
+    { id: 'btn-3d', label: 'Botón 3D' },
+    { id: 'btn-outline', label: 'Botón contorno' },
+    { id: 'btn-gradient', label: 'Botón degradé' },
+    { id: 'btn-arrow', label: 'Botón con flecha' },
+    { id: 'btn-glow', label: 'Botón brillante' },
+    { id: 'btn-ig', label: 'Botón estilo Instagram' },
+    { id: 'btn-tap', label: 'Botón con manito' }
+  ];
+  const ALL_STYLES = [...SKINS, ...BUTTONS];
 
   function keyPhrases(reveal) {
     const out = [];
@@ -131,6 +159,8 @@
     const emojis = TOPIC_EMOJI[topicId] || TOPIC_EMOJI.default;
     const beats = [];
     let n = 0;
+    // Cada reel tiene un estilo "principal" (70% de sus mensajes) para que se vea coherente pero distinto a otros reels
+    const reelSkin = pickFrom(SKINS, rnd).id;
 
     const mk = (kind, e, text, start, dur, extra = {}) => {
       n += 1;
@@ -143,9 +173,11 @@
         dur: Math.max(0.9, dur),
         inAnim: pickFrom(IN_ANIMS, rnd),
         outAnim: pickFrom(OUT_ANIMS, rnd),
-        align: pickFrom(['left', 'right', 'center'], rnd),
+        align: pickFrom(ALIGNS, rnd),
         zone: Math.floor(rnd() * ZONES.length),
         variant: Math.floor(rnd() * 3),
+        skin: kind === 'cta' ? pickFrom(BUTTONS, rnd).id : (reelSkin && rnd() < 0.7 ? reelSkin : pickFrom(SKINS, rnd).id),
+        tilt: (rnd() - 0.5) * 0.12,
         rain: false,
         ...extra
       };
@@ -178,7 +210,8 @@
 
     // 3) Llamado a la acción final que busca interacción
     const cta = CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
-    beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: 'bounce-up', outAnim: 'fade-slide', rain: false, zone: 2, align: 'center', variant: 0 }));
+    // El CTA va abajo o arriba (varía) y siempre como botón
+    beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([5, 6, 7, 8, 1], rnd), align: pickFrom(['center', 'center', 'left-in', 'right-in'], rnd), variant: 0 }));
 
     cache.set(key, beats);
     return beats;
@@ -306,7 +339,7 @@
       const emojiSize = isCta ? 34 : 38;
       const padX = 20;
       const padY = 13;
-      const boxW = textW + padX * 2 + emojiSize + 6;
+      const boxW = textW + padX * 2 + emojiSize + 6 + (b.skin === 'btn-arrow' ? 30 : 0);
       const boxH = Math.max(lines.length * lh + padY * 2, emojiSize + padY);
 
       const zoneY = pickZoneY(b, opts.avoid, usedYs);
@@ -316,6 +349,8 @@
       const y = zoneY + (Number(b.dy) || 0);
       const cx = (b.align === 'left' ? 24 + boxW / 2
         : b.align === 'right' ? W - 24 - boxW / 2
+        : b.align === 'left-in' ? Math.min(W / 2, 70 + boxW / 2)
+        : b.align === 'right-in' ? Math.max(W / 2, W - 70 - boxW / 2)
         : W / 2) + (Number(b.dx) || 0);
       if (opts.hitBoxes) {
         const w = boxW * userScale;
@@ -325,25 +360,13 @@
 
       ctx.globalAlpha = st.alpha;
       ctx.translate(cx + st.dx, y + st.dy);
-      ctx.rotate(st.rot);
+      ctx.rotate(st.rot + (b.skin === 'sticker' ? (Number(b.tilt) || 0.05) * 1.6 : 0));
       ctx.scale(st.sc * userScale, st.sc * userScale);
 
-      // Cápsula sólida: el color del texto se decide por luminancia de la cápsula
+      // Fondo: color elegido a mano (b.bg) o automático; el texto se elige por luminancia para que siempre se lea
       const fills = [accent, '#ffffff', '#0e1118'];
-      const fill = isCta ? accent : fills[b.variant % fills.length];
-      const lum = relLumHex(fill);
-      const ink = lum > 0.36 ? '#0e1118' : '#ffffff';
-      ctx.shadowColor = 'rgba(0,0,0,0.38)';
-      ctx.shadowBlur = 16;
-      ctx.shadowOffsetY = 5;
-      ctx.fillStyle = fill;
-      ctx.beginPath();
-      ctx.roundRect(-boxW / 2, -boxH / 2, boxW, boxH, Math.min(26, boxH / 2));
-      ctx.fill();
-      ctx.shadowColor = 'transparent';
-      ctx.lineWidth = 2;
-      ctx.strokeStyle = ink === '#ffffff' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.18)';
-      ctx.stroke();
+      const fill = /^#[0-9a-f]{6}$/i.test(b.bg || '') ? b.bg : (isCta ? accent : fills[b.variant % fills.length]);
+      const ink = drawSkin(ctx, b.skin || (isCta ? 'btn-solid' : 'pill'), fill, accent, boxW, boxH, st.lp);
 
       // Emoji con movimiento propio (rebote + sacudida)
       const ex = -boxW / 2 + padX + emojiSize / 2 - 2;
@@ -369,9 +392,100 @@
       const tx = -boxW / 2 + padX + emojiSize + 6;
       const top = -((lines.length - 1) * lh) / 2;
       lines.forEach((l, i) => ctx.fillText(l, tx, top + i * lh + 1));
+      // Detalles de botón: flecha o manito que "toca"
+      if (b.skin === 'btn-arrow') {
+        ctx.font = `900 ${size + 2}px ${TEXT_FONT}`;
+        ctx.textAlign = 'right';
+        ctx.fillText('➜', boxW / 2 - 12 + Math.sin(st.lp * 7) * 3, 1);
+      } else if (b.skin === 'btn-tap') {
+        const tapP = (st.lp * 1.4) % 1;
+        ctx.font = `30px ${EMOJI_FONT}`;
+        ctx.textAlign = 'center';
+        ctx.fillText('👆', boxW / 2 - 16, boxH / 2 + 18 - Math.sin(tapP * Math.PI) * 10);
+      }
       ctx.restore();
     });
   }
 
-  window.ReelDynamics = Object.freeze({ beatsFor, draw, ZONES, TOPIC_EMOJI });
+  /** Dibuja el fondo del mensaje según su estilo y devuelve el color de texto legible. */
+  function drawSkin(ctx, skin, fill, accent, w, h, lp) {
+    const r = Math.min(26, h / 2);
+    const x = -w / 2;
+    const yTop = -h / 2;
+    const darkInk = '#0e1118';
+    const inkFor = c => (relLumHex(c) > 0.36 ? darkInk : '#ffffff');
+    const shadow = (blur = 16, off = 5, color = 'rgba(0,0,0,0.38)') => { ctx.shadowColor = color; ctx.shadowBlur = blur; ctx.shadowOffsetY = off; };
+    const noShadow = () => { ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0; };
+    const path = (rad = r, extraH = 0) => { ctx.beginPath(); ctx.roundRect(x, yTop, w, h + extraH, rad); };
+    const lighten = (hex, amt) => {
+      const n = parseInt(String(hex).slice(1), 16);
+      const f = v => Math.max(0, Math.min(255, Math.round(v + 255 * amt)));
+      return `rgb(${f((n >> 16) & 255)},${f((n >> 8) & 255)},${f(n & 255)})`;
+    };
+    switch (skin) {
+      case 'rounded': shadow(); ctx.fillStyle = fill; path(14); ctx.fill(); noShadow(); return inkFor(fill);
+      case 'bubble': {
+        shadow(); ctx.fillStyle = fill; path(20); ctx.fill();
+        ctx.beginPath(); ctx.moveTo(x + 26, -yTop - 2); ctx.lineTo(x + 18, -yTop + 14); ctx.lineTo(x + 42, -yTop - 2); ctx.closePath(); ctx.fill();
+        noShadow(); return inkFor(fill);
+      }
+      case 'glass':
+        shadow(20, 6, 'rgba(0,0,0,0.45)'); ctx.fillStyle = 'rgba(12,14,22,0.62)'; path(); ctx.fill(); noShadow();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.stroke(); return '#ffffff';
+      case 'outline':
+        ctx.fillStyle = 'rgba(0,0,0,0.38)'; path(); ctx.fill();
+        ctx.lineWidth = 3; ctx.strokeStyle = fill === '#0e1118' ? accent : fill; ctx.stroke(); return '#ffffff';
+      case 'gradient': {
+        const g = ctx.createLinearGradient(x, 0, -x, 0);
+        g.addColorStop(0, fill); g.addColorStop(1, lighten(fill === '#ffffff' ? accent : fill, 0.22));
+        shadow(); ctx.fillStyle = g; path(); ctx.fill(); noShadow(); return inkFor(fill === '#ffffff' ? accent : fill);
+      }
+      case 'sticker':
+        shadow(10, 4); ctx.fillStyle = '#ffffff'; path(18); ctx.fill(); noShadow();
+        ctx.lineWidth = 5; ctx.strokeStyle = fill === '#ffffff' ? accent : fill; ctx.stroke(); return darkInk;
+      case 'tag':
+        shadow(); ctx.fillStyle = fill; path(12); ctx.fill(); noShadow();
+        ctx.fillStyle = fill === accent ? darkInk : accent; ctx.beginPath(); ctx.roundRect(x, yTop, 8, h, [12, 0, 0, 12]); ctx.fill();
+        return inkFor(fill);
+      case 'badge':
+        shadow(); ctx.fillStyle = fill; path(); ctx.fill(); noShadow();
+        ctx.fillStyle = fill === '#ffffff' ? accent : '#ffffff';
+        ctx.beginPath(); ctx.arc(x + 20 + 17, 0, Math.min(h / 2 - 3, 22), 0, Math.PI * 2); ctx.fill();
+        return inkFor(fill);
+      case 'neon': {
+        const c = fill === '#0e1118' || fill === '#ffffff' ? accent : fill;
+        ctx.fillStyle = 'rgba(6,8,14,0.78)'; path(); ctx.fill();
+        shadow(18 + Math.sin(lp * 6) * 6, 0, c); ctx.lineWidth = 3; ctx.strokeStyle = c; ctx.stroke(); noShadow(); return '#ffffff';
+      }
+      /* ---- Botones (llamado a la acción) ---- */
+      case 'btn-3d':
+        ctx.fillStyle = lighten(fill, -0.25); path(r, 7); ctx.fill();
+        ctx.fillStyle = fill; path(); ctx.fill(); return inkFor(fill);
+      case 'btn-outline':
+        ctx.fillStyle = 'rgba(255,255,255,0.10)'; path(); ctx.fill();
+        ctx.lineWidth = 3.5; ctx.strokeStyle = '#ffffff'; ctx.stroke(); return '#ffffff';
+      case 'btn-gradient': {
+        const g = ctx.createLinearGradient(x, yTop, -x, -yTop);
+        g.addColorStop(0, '#ff5f6d'); g.addColorStop(0.5, fill); g.addColorStop(1, '#7b61ff');
+        shadow(); ctx.fillStyle = g; path(); ctx.fill(); noShadow(); return '#ffffff';
+      }
+      case 'btn-glow':
+        shadow(26 + Math.sin(lp * 5) * 10, 0, fill); ctx.fillStyle = fill; path(); ctx.fill(); noShadow(); return inkFor(fill);
+      case 'btn-ig': {
+        const g = ctx.createLinearGradient(x, 0, -x, 0);
+        g.addColorStop(0, '#feda75'); g.addColorStop(0.35, '#fa7e1e'); g.addColorStop(0.65, '#d62976'); g.addColorStop(1, '#962fbf');
+        shadow(); ctx.fillStyle = g; path(12); ctx.fill(); noShadow(); return '#ffffff';
+      }
+      case 'btn-arrow': case 'btn-tap': case 'btn-solid':
+        shadow(); ctx.fillStyle = fill; path(); ctx.fill(); noShadow();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke(); return inkFor(fill);
+      case 'pill':
+      default:
+        shadow(); ctx.fillStyle = fill; path(); ctx.fill(); noShadow();
+        ctx.lineWidth = 2; ctx.strokeStyle = inkFor(fill) === '#ffffff' ? 'rgba(255,255,255,0.35)' : 'rgba(0,0,0,0.18)'; ctx.stroke();
+        return inkFor(fill);
+    }
+  }
+
+  window.ReelDynamics = Object.freeze({ beatsFor, draw, ZONES, ALIGNS, SKINS, BUTTONS, ALL_STYLES, TOPIC_EMOJI });
 })();

@@ -90,11 +90,36 @@
       fr.readAsDataURL(blob);
     });
   }
+  // Vercel corta cualquier petición de más de ~4,5 MB (error 413). Por eso los archivos
+  // grandes se suben DIRECTO del navegador a Cloudinary y al servidor sólo le mandamos la URL.
+  const INLINE_MAX_BYTES = 3 * 1024 * 1024; // base64 agranda ~33% → 3 MB ≈ 4 MB de JSON
+  async function uploadBlobToCloudinary(blob, filename, type) {
+    let cfg = { cloudName: 'dpm4bnral', uploadPreset: 'tradeshare_uploads' };
+    try {
+      const { res } = await api('/api/agency/cloudinary-config');
+      const c = await res.json();
+      if (c?.cloudName && c?.uploadPreset) cfg = c;
+    } catch {}
+    const kind = type === 'video' || /^video\//.test(blob.type || '') ? 'video' : 'image';
+    const fd = new FormData();
+    fd.append('file', blob, filename);
+    fd.append('upload_preset', cfg.uploadPreset);
+    const r = await fetch(`https://api.cloudinary.com/v1_1/${cfg.cloudName}/${kind}/upload`, { method: 'POST', body: fd });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok || !d.secure_url) throw new Error(d?.error?.message || `Cloudinary respondió ${r.status}`);
+    return d.secure_url;
+  }
   async function uploadMediaToClient(clientId, { filename, blob, type, targetFormat, notes }) {
-    const base64Data = await blobToBase64(blob);
-    const { data } = await adminApi(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/upload`, {
-      method: 'POST', body: JSON.stringify({ filename, base64Data, type, targetFormat, notes })
-    });
+    const path = `/api/agency/admin/clients/${encodeURIComponent(clientId)}/upload`;
+    let body;
+    if (blob.size > INLINE_MAX_BYTES) {
+      toast('☁️ Subiendo archivo a la nube…');
+      const mediaUrl = await uploadBlobToCloudinary(blob, filename, type);
+      body = { filename, mediaUrl, type, targetFormat, notes };
+    } else {
+      body = { filename, base64Data: await blobToBase64(blob), type, targetFormat, notes };
+    }
+    const { data } = await adminApi(path, { method: 'POST', body: JSON.stringify(body) });
     return data; // { success, upload, autoDraftPost, autoReelTriggered }
   }
   async function createClientPost(clientId, payload) {

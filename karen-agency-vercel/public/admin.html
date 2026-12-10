@@ -512,6 +512,39 @@
         </details>
       </section>
 
+      <!-- PROSPECCIÓN DE LA AGENCIA: negocios que necesitan marketing + DMs con la cuenta de la agencia -->
+      <section id="agencyProspectsCard" class="glass-card" style="padding:14px 16px; margin-bottom:12px; border-color:rgba(139,92,246,.32);">
+        <details id="agencyProspectsDetails">
+          <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong class="font-serif" style="font-size:1.05rem;">🎯 Clientes potenciales para la agencia</strong>
+            <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Abrí para buscar negocios que necesitan marketing</span>
+          </summary>
+          <div id="apBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
+          <div id="apBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
+            <div class="ap-controls">
+              <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
+              <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = variados)</span><input id="apHashtags" type="text" placeholder="emprendedorasargentinas, tiendaonline, nailsargentina" /></label>
+              <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
+              <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" id="apHuntBtn" class="btn btn-primary btn-sm">🔎 Buscar prospectos</button>
+              <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados</button>
+              <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
+              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+            </div>
+            <div class="gallery-pill-group" id="apFilterTabs">
+              <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
+              <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
+            </div>
+            <div id="apList" class="ap-list"></div>
+          </div>
+        </details>
+      </section>
+
       <!-- TIRA ÚNICA DE 4 MÉTRICAS REALMENTE ÚTILES -->
       <div class="ov-kpi-strip" role="region" aria-label="Resumen operativo">
         <div class="ov-kpi-cell">
@@ -684,20 +717,42 @@
                   <strong style="font-size:12.5px; color:var(--gold-light);">⚡ Acciones de Cuenta</strong>
                   <button type="button" class="btn btn-outline btn-icon" style="width:28px; height:28px;" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden')">✕</button>
                 </div>
-                <button type="button" id="scrapeIgBtn" class="menu-item">🔍 Recolectar IG</button>
-                <button type="button" id="openAdvisorBtn" class="menu-item">🧠 Asesor Crecimiento</button>
-                <button type="button" id="connectIgBotBtn" class="menu-item">🤖 Conectar IG (Bot Observador)</button>
-                <button type="button" id="launchBrowserBtn" class="menu-item">🌐 Abrir Perfil IG</button>
-                <button type="button" id="verifyBrowserBtn" class="menu-item">🔍 Verificar Sesión IG</button>
-                <button type="button" id="dailyStatsBtn" class="menu-item">📊 Recolectar Stats Hoy</button>
-                <button type="button" class="menu-item" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden'); document.getElementById('adminAccountStatsSection')?.scrollIntoView({behavior:'smooth'});">📈 Ver Panel Estadísticas (Composio)</button>
-                <button type="button" id="syncDriveNowBtn" class="menu-item">☁️ Sincronizar Google Drive</button>
-                <button type="button" class="menu-item" onclick="document.getElementById('actionsMenuPanel').classList.add('hidden'); document.getElementById('adminTiendaCloudSection')?.scrollIntoView({behavior:'smooth'});">🛒 Gestión TiendaCloud (Productos &amp; Stock)</button>
-                <button type="button" id="openSettingsBtn" class="menu-item">⚙️ Redes, Perfil &amp; Cobros</button>
-                <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
-                <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item">📣 Meta Ads Manager</a>
-                <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item">🔍 Ver Anuncios Activos (Meta)</a>
-                <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item">💼 Meta Business Suite</a>
+                <div class="menu-grid">
+                  <section class="menu-group">
+                    <h5 class="menu-group-title">📸 Instagram <span id="menuIgState" class="menu-state">—</span></h5>
+                    <button type="button" id="connectIgBotBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🤖</span><span class="mi-txt"><b>Conectar Instagram</b><small>Abre el bot observador e inicia sesión</small></span></button>
+                    <button type="button" id="launchBrowserBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🌐</span><span class="mi-txt"><b>Abrir perfil de Instagram</b><small>Ventana del cliente en tu PC</small></span></button>
+                    <button type="button" id="verifyBrowserBtn" class="menu-item" data-needs-bridge><span class="mi-ico">✅</span><span class="mi-txt"><b>Verificar sesión</b><small>Comprueba qué cuenta está logueada</small></span></button>
+                  </section>
+                  <section class="menu-group">
+                    <h5 class="menu-group-title">🎵 TikTok <span id="menuTtState" class="menu-state">—</span></h5>
+                    <button type="button" id="launchTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🔐</span><span class="mi-txt"><b>Iniciar sesión en TikTok</b><small>Logueate y cerrá la ventana para guardar</small></span></button>
+                    <button type="button" id="verifyTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">✅</span><span class="mi-txt"><b>Verificar sesión TikTok</b><small>Confirma que el token quedó guardado</small></span></button>
+                    <button type="button" id="publishTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🚀</span><span class="mi-txt"><b>Publicar último reel</b><small>Sube ahora el reel más reciente</small></span></button>
+                  </section>
+                  <section class="menu-group">
+                    <h5 class="menu-group-title">📊 Datos &amp; crecimiento</h5>
+                    <button type="button" id="scrapeIgBtn" class="menu-item"><span class="mi-ico">🔍</span><span class="mi-txt"><b>Recolectar perfil IG</b><small>Seguidores, posts e interacción</small></span></button>
+                    <button type="button" id="dailyStatsBtn" class="menu-item"><span class="mi-ico">📈</span><span class="mi-txt"><b>Estadísticas de hoy</b><small>Guarda la foto del día</small></span></button>
+                    <button type="button" class="menu-item" data-goto-sec="stats" data-goto-id="adminAccountStatsSection"><span class="mi-ico">📉</span><span class="mi-txt"><b>Panel de estadísticas</b><small>Ver métricas de la cuenta</small></span></button>
+                    <button type="button" id="openAdvisorBtn" class="menu-item"><span class="mi-ico">🧠</span><span class="mi-txt"><b>Asesor de crecimiento</b><small>Evalúa constancia y próximos pasos</small></span></button>
+                  </section>
+                  <section class="menu-group">
+                    <h5 class="menu-group-title">🔗 Integraciones</h5>
+                    <button type="button" id="syncDriveNowBtn" class="menu-item"><span class="mi-ico">☁️</span><span class="mi-txt"><b>Sincronizar Google Drive</b><small>Trae el material nuevo</small></span></button>
+                    <button type="button" class="menu-item" data-goto-sec="tiendacloud" data-goto-id="adminTiendaCloudSection"><span class="mi-ico">🛒</span><span class="mi-txt"><b>TiendaCloud</b><small>Productos y stock</small></span></button>
+                    <button type="button" id="openSettingsBtn" class="menu-item"><span class="mi-ico">⚙️</span><span class="mi-txt"><b>Redes, perfil &amp; cobros</b><small>Datos y configuración del cliente</small></span></button>
+                  </section>
+                  <section class="menu-group menu-group-wide">
+                    <h5 class="menu-group-title">📣 Meta (se abre en otra pestaña)</h5>
+                    <div class="menu-link-row">
+                      <a id="metaAdsManagerLink" href="https://adsmanager.facebook.com/adsmanager/manage/campaigns" target="_blank" rel="noopener noreferrer" class="menu-item menu-chip">📣 Ads Manager ↗</a>
+                      <a id="metaAdLibraryLink" href="https://www.facebook.com/ads/library/?active_status=active&ad_type=all&country=AR" target="_blank" rel="noopener noreferrer" class="menu-item menu-chip">🔍 Anuncios activos ↗</a>
+                      <a id="metaBusinessLink" href="https://business.facebook.com/latest/home" target="_blank" rel="noopener noreferrer" class="menu-item menu-chip">💼 Business Suite ↗</a>
+                    </div>
+                  </section>
+                </div>
+                <p id="menuBridgeHint" class="menu-hint hidden">💻 Las acciones marcadas con <b>PC</b> necesitan el puente local encendido.</p>
               </div>
             </div>
           </div>
@@ -1288,6 +1343,10 @@
               <input type="checkbox" id="postAutoPublish" checked />
               <span>🤖 Lanzar bot automáticamente al llegar la hora</span>
             </label>
+            <label id="postAlsoTikTokWrap" class="hidden" style="display:flex; align-items:center; gap:6px; font-size:12px; cursor:pointer;" title="Sólo reels con video. Requiere haber iniciado sesión en TikTok (Acciones → TikTok).">
+              <input type="checkbox" id="postAlsoTikTok" />
+              <span>🎵 También publicar en TikTok</span>
+            </label>
           </div>
         </div>
 
@@ -1430,6 +1489,11 @@
       </div>
       <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Módulos Habilitados</button>
     </form>
+    <section style="margin-top:14px; padding:12px; border-radius:12px; border:1px solid rgba(251,113,133,.35); background:rgba(251,113,133,.06);">
+      <strong style="font-size:13px; color:#fda4af;">⚠️ Zona de peligro</strong>
+      <p style="font-size:11.5px; color:var(--text-muted); margin:6px 0 10px;">Elimina la cuenta del panel, de la nube y de tu PC. No se puede deshacer (queda la copia de seguridad horaria del puente).</p>
+      <button type="button" id="deleteClientBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.45);">🗑️ Eliminar esta cuenta</button>
+    </section>
     <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
   </dialog>
 
@@ -2113,8 +2177,10 @@
       for (const lc of lClients) {
         if (!seenIds.has(lc.id)) mergedClients.push(lc);
       }
+      const deletedClientIds = [...new Set([...(cloudDb?.deletedClientIds || []), ...(localDb?.deletedClientIds || [])])];
       return {
-        clients: mergedClients,
+        deletedClientIds,
+        clients: mergedClients.filter(c => !deletedClientIds.includes(c.id)),
         quotes: mergeById(cloudDb?.quotes, localDb?.quotes),
         notifications: mergeById(cloudDb?.notifications, localDb?.notifications),
         demoLeads: mergeById(cloudDb?.demoLeads, localDb?.demoLeads),
@@ -4062,7 +4128,8 @@
       });
     }
 
-    async function saveProducedBlobToProfile(c, { blob, filename, idea, thumbnailDataUrl }) {
+    async function saveProducedBlobToProfile(c, { blob, filename, idea, thumbnailDataUrl, format }) {
+      const outFormat = format === 'story' ? 'story' : 'reel';
       const autoPublish = $('reelsAutoScheduleCheck')?.checked !== false;
       const publishNow = Boolean($('reelsAutoPublishCheck')?.checked);
       const pendingApproval = !publishNow && ($('reelsPendingApprovalCheck')?.checked !== false);
@@ -4081,7 +4148,8 @@
             hashtags: idea?.hashtags || '',
             autoPublish,
             publishNow,
-            pendingApproval
+            pendingApproval,
+            format: outFormat
           })
         });
       }
@@ -4096,7 +4164,8 @@
         'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
         'X-Auto-Publish': autoPublish ? '1' : '0',
         'X-Publish-Now': publishNow ? '1' : '0',
-        'X-Pending-Approval': pendingApproval ? '1' : '0'
+        'X-Pending-Approval': pendingApproval ? '1' : '0',
+        'X-Format': outFormat
       };
       const r = await fetch(`${apiUrlBase()}/api/agency/admin/clients/${c.id}/reels-factory/save-production`, {
         method: 'POST',
@@ -5375,14 +5444,27 @@
     function openComposerModal() {
       if ($('postScheduledAt') && !$('postScheduledAt').value) setSchedulePresetTime('18:30');
       if ($('storyExtraBox')) $('storyExtraBox').classList.toggle('hidden', $('postType').value !== 'story');
+      syncTikTokComposerToggle();
       if ($('composerModal')) $('composerModal').showModal();
     }
+
+    // "También en TikTok": sólo para reels; se marca solo si la cuenta ya tiene TikTok conectado
+    function syncTikTokComposerToggle() {
+      const wrap = $('postAlsoTikTokWrap');
+      if (!wrap) return;
+      const isReel = $('postType')?.value === 'reel';
+      wrap.classList.toggle('hidden', !isReel);
+      const connected = Boolean(currentClient()?.socialAccounts?.tiktok?.connected);
+      if (isReel && $('postAlsoTikTok') && !$('postAlsoTikTok').dataset.touched) $('postAlsoTikTok').checked = connected;
+    }
+    $('postAlsoTikTok')?.addEventListener('change', e => { e.target.dataset.touched = '1'; });
 
     if ($('openComposerModalBtn')) $('openComposerModalBtn').onclick = openComposerModal;
 
     if ($('postType')) {
       $('postType').onchange = () => {
         if ($('storyExtraBox')) $('storyExtraBox').classList.toggle('hidden', $('postType').value !== 'story');
+        syncTikTokComposerToggle();
       };
     }
 
@@ -5411,6 +5493,7 @@
             sourceUploadId: selectedUploadId,
             scheduledAt: schedVal,
             autoPublish: Boolean($('postAutoPublish')?.checked),
+            alsoTikTok: $('postType').value === 'reel' && Boolean($('postAlsoTikTok')?.checked),
             storyText: $('storyTextInput')?.value.trim() || '',
             storyQuestion: $('storyQuestionInput')?.value.trim() || '',
             storyMusic: $('storyMusicInput')?.value.trim() || '',
@@ -5569,6 +5652,106 @@
       setTimeout(loadTodayInbox, 600);
     };
     if ($('todayInboxRefreshBtn')) $('todayInboxRefreshBtn').onclick = () => loadTodayInbox();
+
+    // ── 🎯 Clientes potenciales para la agencia (corre en el puente local) ──
+    const apState = { filter: 'new', data: null, timer: null };
+    async function loadAgencyProspects() {
+      const off = !bridgeOnline;
+      $('apBridgeOff')?.classList.toggle('hidden', !off);
+      $('apBody')?.classList.toggle('hidden', off);
+      if (off) return;
+      try {
+        const res = await apiAdmin('/api/agency/admin/agency-prospects', {}, true);
+        apState.data = res;
+        renderAgencyProspects();
+        clearTimeout(apState.timer);
+        if (res.hunting || res.dmRunning) apState.timer = setTimeout(loadAgencyProspects, 5000);
+      } catch (err) { $('apStatus').textContent = explainFetchError(err); }
+    }
+    function renderAgencyProspects() {
+      const d = apState.data;
+      if (!d) return;
+      const sel = $('apAccountSelect');
+      const clients = overviewData.clients || [];
+      sel.innerHTML = '<option value="">— Elegí la cuenta que usará la agencia —</option>' +
+        clients.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === d.agencyAccountClientId ? 'selected' : ''}>@${escapeHtml(c.igHandle || c.businessName)}${c.igConnected ? '' : ' (sin sesión IG)'}</option>`).join('');
+      $('apDailyLimit').value = d.dailyLimit;
+      const counts = d.prospects.reduce((a, p) => (a[p.status] = (a[p.status] || 0) + 1, a), {});
+      document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => {
+        b.classList.toggle('active', b.dataset.st === apState.filter);
+        b.textContent = `${b.textContent.replace(/\s\(\d+\)$/, '')} (${counts[b.dataset.st] || 0})`;
+      });
+      $('apSummary').textContent = `${counts.new || 0} nuevos · ${counts.approved || 0} aprobados · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
+      $('apStatus').textContent = d.hunting ? '🔎 Buscando… la lista se actualiza sola.' : (d.dmRunning ? '💬 Ronda de DMs en curso…' : '');
+      $('apStopBtn').classList.toggle('hidden', !d.dmRunning);
+      const list = d.prospects.filter(p => p.status === apState.filter);
+      $('apList').innerHTML = list.length ? list.map(p => `
+        <article class="ap-card" data-u="${escapeHtml(p.username)}">
+          <div class="ap-card-head">
+            <div><a href="https://www.instagram.com/${encodeURIComponent(p.username)}/" target="_blank" rel="noopener">@${escapeHtml(p.username)}</a>
+              <div class="ap-meta">${escapeHtml(p.fullName || '')}${p.category ? ` · ${escapeHtml(p.category)}` : ''}</div></div>
+            <span class="ap-score ${p.score >= 70 ? 'hot' : ''}">${p.score}/100</span>
+          </div>
+          <div class="ap-meta">👥 ${Number(p.followers || 0).toLocaleString('es-AR')} · 🖼 ${p.posts} posts${p.daysSinceLastPost != null ? ` · último hace ${p.daysSinceLastPost} d` : ''} · ${escapeHtml(p.source || '')}</div>
+          ${p.bio ? `<div class="ap-bio">${escapeHtml(p.bio)}</div>` : ''}
+          <div class="ap-reasons">${(p.reasons || []).map(r => `<span>${escapeHtml(r)}</span>`).join('')}</div>
+          ${['new', 'approved'].includes(p.status) ? `<textarea data-msg placeholder="Mensaje personalizado (vacío = se arma uno automático con su nombre y rubro)">${escapeHtml(p.message || '')}</textarea>` : ''}
+          ${p.sentMessage ? `<div class="ap-meta">✉️ ${escapeHtml(p.sentMessage)}</div>` : ''}
+          ${p.lastError ? `<div class="ap-meta" style="color:#fda4af;">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
+          <div class="ap-actions">
+            ${p.status !== 'approved' && p.status !== 'contacted' ? '<button type="button" class="btn btn-primary" data-act="approved">✅ Aprobar</button>' : ''}
+            ${p.status === 'contacted' ? '<button type="button" class="btn btn-primary" data-act="replied">💬 Respondió</button>' : ''}
+            ${p.status === 'replied' ? '<button type="button" class="btn btn-gold" data-act="client">⭐ Pasó a cliente</button>' : ''}
+            ${p.status !== 'discarded' ? '<button type="button" class="btn btn-outline" data-act="discarded">🚫 Descartar</button>' : '<button type="button" class="btn btn-outline" data-act="new">↩️ Recuperar</button>'}
+            <button type="button" class="btn btn-outline" data-act="delete" title="Borrar de la lista">🗑️</button>
+          </div>
+        </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
+    }
+    $('agencyProspectsDetails')?.addEventListener('toggle', e => { if (e.target.open) loadAgencyProspects(); });
+    document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => { b.onclick = () => { apState.filter = b.dataset.st; renderAgencyProspects(); }; });
+    $('apAccountSelect').onchange = async () => {
+      try {
+        await apiAdmin('/api/agency/admin/agency-account', { method: 'PUT', body: JSON.stringify({ clientId: $('apAccountSelect').value }) }, true);
+        showToast('🎯 Cuenta de la agencia guardada');
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+    $('apDailyLimit').onchange = () => apiAdmin('/api/agency/admin/agency-account', { method: 'PUT', body: JSON.stringify({ clientId: $('apAccountSelect').value, dailyLimit: Number($('apDailyLimit').value) }) }, true).catch(() => {});
+    $('apHuntBtn').onclick = async () => {
+      try {
+        const res = await apiAdmin('/api/agency/admin/agency-prospects/hunt', { method: 'POST', body: JSON.stringify({ hashtags: $('apHashtags').value, max: Number($('apMax').value) }) }, true);
+        showToast(res.message);
+        apState.filter = 'new';
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+    $('apDmBtn').onclick = async () => {
+      const approved = (apState.data?.prospects || []).filter(p => p.status === 'approved').length;
+      if (!confirm(`Se enviarán DMs a ${approved} prospectos aprobados con la cuenta de la agencia, con pausas de 2 a 5 minutos entre cada uno. ¿Continuar?`)) return;
+      try {
+        const res = await apiAdmin('/api/agency/admin/agency-prospects/dm-round', { method: 'POST', body: '{}' }, true);
+        showToast(res.message);
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+    $('apStopBtn').onclick = () => apiAdmin('/api/agency/admin/agency-prospects/dm-round', { method: 'POST', body: JSON.stringify({ stop: true }) }, true).then(r => showToast(r.message)).catch(err => showToast(explainFetchError(err)));
+    $('apList').addEventListener('click', async e => {
+      const btn = e.target.closest('[data-act]');
+      if (!btn) return;
+      const card = btn.closest('[data-u]');
+      const u = card.dataset.u;
+      const path = `/api/agency/admin/agency-prospects/${encodeURIComponent(u)}`;
+      try {
+        if (btn.dataset.act === 'delete') await apiAdmin(path, { method: 'DELETE' }, true);
+        else await apiAdmin(path, { method: 'PUT', body: JSON.stringify({ status: btn.dataset.act, message: card.querySelector('[data-msg]')?.value }) }, true);
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    });
+    $('apList').addEventListener('change', e => {
+      if (!e.target.matches('[data-msg]')) return;
+      const u = e.target.closest('[data-u]').dataset.u;
+      apiAdmin(`/api/agency/admin/agency-prospects/${encodeURIComponent(u)}`, { method: 'PUT', body: JSON.stringify({ message: e.target.value }) }, true).catch(() => {});
+    });
     setTimeout(loadTodayInbox, 1500);
     setInterval(() => { if (!document.hidden && !activeClientId) loadTodayInbox(); }, 120_000);
 
@@ -5764,10 +5947,84 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
+    // ── Menú de acciones: estado de cada red, accesos a secciones y TikTok ──
+    function refreshActionsMenuState() {
+      const c = currentClient();
+      const panel = $('actionsMenuPanel');
+      if (!panel || !c) return;
+      panel.classList.toggle('bridge-off', !bridgeOnline);
+      $('menuBridgeHint')?.classList.toggle('hidden', bridgeOnline);
+      const setState = (el, ok, okTxt, offTxt) => {
+        if (!el) return;
+        el.textContent = ok ? okTxt : offTxt;
+        el.classList.toggle('ok', ok);
+        el.classList.toggle('warn', !ok);
+      };
+      setState($('menuIgState'), Boolean(c.igConnected), c.loggedInAs ? `🟢 @${c.loggedInAs}` : '🟢 Conectado', '🟡 Sin sesión');
+      const tt = c.socialAccounts?.tiktok || {};
+      setState($('menuTtState'), Boolean(tt.connected), tt.handle ? `🟢 @${String(tt.handle).replace(/^@/, '')}` : '🟢 Conectado', '🟡 Sin sesión');
+    }
+    window.refreshActionsMenuState = refreshActionsMenuState;
+
     $('actionsMenuBtn').onclick = (e) => {
       e.stopPropagation();
-      $('actionsMenuPanel').classList.toggle('hidden');
+      const panel = $('actionsMenuPanel');
+      const willOpen = panel.classList.contains('hidden');
+      panel.classList.toggle('hidden');
+      if (willOpen) refreshActionsMenuState();
     };
+
+    // Accesos a secciones: en celular primero muestra la pestaña correcta y después baja hasta la sección
+    document.querySelectorAll('#actionsMenuPanel [data-goto-id]').forEach(btn => {
+      btn.onclick = () => {
+        $('actionsMenuPanel').classList.add('hidden');
+        if (window.innerWidth <= 900 && btn.dataset.gotoSec) setAdminMobileTab(btn.dataset.gotoSec);
+        setTimeout(() => document.getElementById(btn.dataset.gotoId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 350);
+      };
+    });
+
+    async function runMenuAction(btn, fn) {
+      if (!btn || btn.classList.contains('is-busy')) return;
+      btn.classList.add('is-busy');
+      try { await fn(); } catch (err) { showToast(explainFetchError(err)); }
+      finally { btn.classList.remove('is-busy'); }
+    }
+    function requireBridge(what) {
+      if (bridgeOnline) return true;
+      showToast(`💻 ${what} necesita el puente local encendido en tu PC.`);
+      return false;
+    }
+
+    $('launchTikTokBtn').onclick = () => runMenuAction($('launchTikTokBtn'), async () => {
+      const c = currentClient();
+      if (!c || !requireBridge('Iniciar sesión en TikTok')) return;
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/browser-profile/launch`, { method: 'POST', body: JSON.stringify({ platform: 'tiktok' }) }, true);
+      showToast(res.message || 'Ventana de TikTok abierta. Iniciá sesión y cerrala para guardar.');
+    });
+
+    $('verifyTikTokBtn').onclick = () => runMenuAction($('verifyTikTokBtn'), async () => {
+      const c = currentClient();
+      if (!c || !requireBridge('Verificar TikTok')) return;
+      showToast('🔍 Verificando sesión de TikTok... (puede tardar unos segundos)');
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/tiktok/verify`, { method: 'POST' }, true);
+      if (!res.success) throw new Error(res.error);
+      showToast(res.loggedIn ? `🟢 ${res.message}` : `🟡 ${res.message}`);
+      await pushBridgeToCloud?.();
+      loadOverview(true);
+    });
+
+    $('publishTikTokBtn').onclick = () => runMenuAction($('publishTikTokBtn'), async () => {
+      const c = currentClient();
+      if (!c || !requireBridge('Publicar en TikTok')) return;
+      if (!confirm('¿Publicar AHORA el reel más reciente de esta cuenta en TikTok?')) return;
+      const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/tiktok/publish`, { method: 'POST', body: '{}' }, true);
+      if (!res.success) throw new Error(res.error);
+      showToast(`🚀 ${res.message}`);
+      const dlg = $('botMonitorDialog');
+      if (dlg) dlg.classList.remove('hidden');
+      await loadOverview(true);
+      scheduleBotPoll();
+    });
     document.addEventListener('click', (e) => {
       const panel = $('actionsMenuPanel');
       if (!panel || panel.classList.contains('hidden')) return;
@@ -6319,6 +6576,32 @@
       };
     }
 
+    // Eliminar cuenta: se borra en la nube y en el puente (si está encendido). Pide escribir el @usuario.
+    $('deleteClientBtn').onclick = async () => {
+      const c = currentClient();
+      if (!c) return;
+      const handle = String(c.igHandle || c.businessName || '').replace(/^@/, '');
+      const typed = prompt(`Para eliminar definitivamente la cuenta escribí su usuario:\n\n${handle}`);
+      if (typed === null) return;
+      if (typed.trim().replace(/^@/, '').toLowerCase() !== handle.toLowerCase()) return showToast('El usuario no coincide. No se eliminó nada.');
+      const path = `/api/agency/admin/clients/${encodeURIComponent(c.id)}`;
+      const results = [];
+      try {
+        const cloud = await fetch(path, { method: 'DELETE', headers: { Authorization: `Bearer ${getAdminToken(false)}` } }).then(r => r.json()).catch(() => null);
+        results.push(cloud?.success || /no encontrado/i.test(cloud?.error || ''));
+        if (bridgeOnline && location.origin !== bridge()) {
+          const local = await fetch(`${bridge()}${path}`, { method: 'DELETE', headers: { Authorization: `Bearer ${getAdminToken(true)}` } }).then(r => r.json()).catch(() => null);
+          results.push(local?.success || /no encontrado/i.test(local?.error || ''));
+        }
+        if (!results.some(Boolean)) throw new Error('No se pudo eliminar la cuenta.');
+        $('settingsDialog').close();
+        showToast(`🗑️ Cuenta @${handle} eliminada.`);
+        overviewData.clients = (overviewData.clients || []).filter(x => x.id !== c.id);
+        showOverviewView();
+        loadOverview();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
     $('socialAccountsForm').onsubmit = async (e) => {
       e.preventDefault();
       const c = currentClient();
@@ -6332,7 +6615,8 @@
             instagram: { handle: $('socIg').value, connected: c.igConnected },
             facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },
             threads: { handle: $('socTh').value, connected: Boolean($('socTh').value) },
-            tiktok: { handle: $('socTt').value, connected: Boolean($('socTt').value) },
+            // "connected" lo decide el bot al verificar la sesión, no el simple hecho de escribir el usuario
+            tiktok: { ...(c.socialAccounts?.tiktok || {}), handle: $('socTt').value.trim().replace(/^@/, '') },
             x: { handle: $('socX').value, connected: Boolean($('socX').value) },
             youtube: { handle: $('socYt').value, connected: Boolean($('socYt').value) }
           }

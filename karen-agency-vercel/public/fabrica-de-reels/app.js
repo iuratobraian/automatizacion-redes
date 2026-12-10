@@ -81,6 +81,68 @@
   }
   window.__reelsLocalApiFetch = localApiFetch;
 
+  /* Biblioteca en el servidor: plantillas (editadas, creadas, bloqueadas, eliminadas) y guiones propios.
+   * Se guarda en la PC (puente) y en la nube, así es igual en cualquier navegador. Gana la versión más nueva. */
+  (() => {
+    const LIB_TS_KEY = 'reels-factory-library-updated-v1';
+    const PATH = '/api/agency/admin/factory-library';
+    const tokenFor = local => { try { return (local ? localStorage.getItem('karen_admin_bridge_token') : localStorage.getItem('karen_admin_token')) || localStorage.getItem('karen_admin_token') || localStorage.getItem('karen_admin_bridge_token') || ''; } catch { return ''; } };
+    const isLocalPage = window.location.protocol === 'file:' || window.location.origin === AGENCY_LOCAL_ORIGIN;
+    const targets = () => {
+      const list = [];
+      if (window.location.protocol !== 'file:') list.push({ url: PATH, local: window.location.origin === AGENCY_LOCAL_ORIGIN });
+      if (!isLocalPage) list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, local: true });
+      else if (window.location.protocol === 'file:') list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, local: true });
+      return list;
+    };
+    const authHeaders = local => {
+      const t = tokenFor(local);
+      return t ? { authorization: `Bearer ${t}`, 'x-client-token': t } : {};
+    };
+    const snapshot = () => ({
+      templates: window.ReelPresets?.exportLibrary?.() || null,
+      scripts: window.ReelsIdeaLibrary?.exportScripts?.() || null
+    });
+    let pushTimer = null;
+    let applying = false;
+    function schedulePush() {
+      if (applying) return;
+      const ts = new Date().toISOString();
+      try { localStorage.setItem(LIB_TS_KEY, ts); } catch {}
+      clearTimeout(pushTimer);
+      pushTimer = setTimeout(() => {
+        const body = JSON.stringify({ library: { ...snapshot(), updatedAt: ts } });
+        for (const t of targets()) {
+          fetch(t.url, { method: 'PUT', headers: { 'content-type': 'application/json', ...authHeaders(t.local) }, body }).catch(() => {});
+        }
+      }, 1500);
+    }
+    async function pull() {
+      const results = await Promise.all(targets().map(t =>
+        fetch(t.url, { headers: authHeaders(t.local) }).then(r => (r.ok ? r.json() : null)).catch(() => null)));
+      const newest = results.map(r => r?.library).filter(l => l?.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+      let localTs = '';
+      try { localTs = localStorage.getItem(LIB_TS_KEY) || ''; } catch {}
+      if (!newest) { if (localTs) schedulePush(); return; } // primera vez: subir lo que hay en este navegador
+      if (String(newest.updatedAt) <= localTs) { if (String(newest.updatedAt) < localTs) schedulePush(); return; }
+      applying = true;
+      const changedTpl = window.ReelPresets?.importLibrary?.(newest.templates);
+      const changedScripts = window.ReelsIdeaLibrary?.importScripts?.(newest.scripts);
+      try { localStorage.setItem(LIB_TS_KEY, newest.updatedAt); } catch {}
+      applying = false;
+      // Las plantillas se arman al cargar la página: si cambiaron, se recarga una sola vez
+      if (changedTpl && !sessionStorage.getItem('reels-lib-reloaded')) {
+        sessionStorage.setItem('reels-lib-reloaded', '1');
+        location.reload();
+      } else if (changedScripts) {
+        window.dispatchEvent(new CustomEvent('reels-scripts-library-refresh'));
+      }
+    }
+    window.addEventListener('reels-template-library-changed', schedulePush);
+    window.addEventListener('reels-scripts-library-changed', schedulePush);
+    setTimeout(() => { pull().catch(() => {}); }, 800);
+  })();
+
   const state = {
     rows: [],
     current: 0,
@@ -157,7 +219,9 @@
 
   function allowedTemplatePool() {
     if (state.onlyFavorites && state.favorites.length > 0) {
-      return state.favorites;
+      // Favoritas que sigan existiendo y no estén bloqueadas
+      const favs = state.favorites.filter(id => P.templateById[id] && !P.isBlocked?.(id) && P.templates.some(t => t.id === id));
+      return favs.length ? favs : null;
     }
     return null;
   }
@@ -177,7 +241,8 @@
       if (Object.hasOwn(rowCfg, 'style') && state.favorites.includes(rowCfg.style)) return rowCfg.style;
       const autoCfg = autoConfigFor(i);
       if (Object.hasOwn(autoCfg, 'style') && state.favorites.includes(autoCfg.style)) return autoCfg.style;
-      return state.favorites[i % state.favorites.length];
+      const favPool = allowedTemplatePool() || state.favorites;
+      return favPool[i % favPool.length];
     }
     if (Object.hasOwn(rowCfg, k)) return rowCfg[k];
     if (k === 'textMode' && Object.hasOwn(rowCfg, 'animation')) return rowCfg.animation;
@@ -497,6 +562,31 @@
     changed();
   }
 
+  /** Abre el editor con la plantilla elegida: la aplica y carga sus colores, nombre y diseño base. */
+  function openTemplateEditor(tpl) {
+    selectTemplateSignature(tpl);
+    const panel = $('tplEditorPanel');
+    if (!panel) return;
+    panel.open = true;
+    panel.dataset.editingId = tpl.id;
+    if ($('tplEditName')) $('tplEditName').value = tpl.label || '';
+    if ($('tplEditFg')) $('tplEditFg').value = tpl.fg || '#ffffff';
+    if ($('tplEditSec')) $('tplEditSec').value = tpl.secondary || '#dcdcdc';
+    if ($('tplEditAccent')) $('tplEditAccent').value = tpl.accent || '#d8b26e';
+    if ($('tplEditBg')) $('tplEditBg').value = tpl.tint?.[0] || '#141820';
+    if ($('tplEditBg2')) $('tplEditBg2').value = tpl.tint?.[1] || '#0b0e14';
+    if ($('tplEditScale')) { $('tplEditScale').value = String(tpl.scale || 1); $('tplEditScaleVal').textContent = `${Number(tpl.scale || 1).toFixed(2)}×`; }
+    if ($('tplEditLayout')) {
+      $('tplEditLayout').innerHTML = (P.layouts || []).map(l => `<option value="${l}">${l}</option>`).join('');
+      $('tplEditLayout').value = tpl.layout || P.layouts?.[0] || '';
+    }
+    if ($('tplEditCategory')) $('tplEditCategory').value = tpl.category || 'Mis plantillas';
+    if ($('tplEditingLabel')) $('tplEditingLabel').textContent = `Editando: ${tpl.label}${P.isBuiltIn?.(tpl.id) ? ' (original)' : ' (tuya)'}`;
+    if ($('resetTplBtn')) $('resetTplBtn').hidden = !(tpl.customEdited && P.isBuiltIn?.(tpl.id));
+    panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    toast('✏️ Cambiá colores, diseño, letras y efectos (en las otras pestañas) y tocá "Actualizar plantilla"');
+  }
+
   function renderTemplateGrid() {
     const grid = $('templateGrid');
     const activeStyle = state.rows.length ? value(state.current, 'style') : state.base.style;
@@ -576,7 +666,54 @@
         toggleFavorite(tpl.id);
       };
 
-      wrap.append(btn, star);
+      // Herramientas por plantilla: editar, bloquear (no se usa en automático) y eliminar
+      const blocked = P.isBlocked?.(tpl.id);
+      if (blocked) wrap.classList.add('tpl-blocked');
+      if (tpl.customEdited || tpl.customCreated) {
+        const mark = document.createElement('span');
+        mark.className = 'tpl-mine';
+        mark.textContent = tpl.customCreated ? 'MÍA' : 'EDITADA';
+        btn.append(mark);
+      }
+      const tools = document.createElement('div');
+      tools.className = 'tpl-tools';
+      const mkTool = (icon, title, fn) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = icon;
+        b.title = title;
+        b.setAttribute('aria-label', `${title}: ${tpl.label}`);
+        b.onclick = e => { e.stopPropagation(); fn(); };
+        return b;
+      };
+      tools.append(
+        mkTool('✏️', 'Editar esta plantilla', () => openTemplateEditor(tpl)),
+        mkTool(blocked ? '🔓' : '🔒', blocked ? 'Desbloquear (vuelve a usarse en automático)' : 'Bloquear (no se usa en la generación automática)', () => {
+          P.setBlocked(tpl.id, !blocked);
+          toast(blocked ? `🔓 "${tpl.label}" vuelve a la rotación` : `🔒 "${tpl.label}" bloqueada: no se usará en automático`);
+          renderTemplateGrid();
+          renderList();
+        }),
+        mkTool('🗑', 'Eliminar plantilla', () => {
+          const msg = P.isBuiltIn?.(tpl.id)
+            ? `¿Eliminar "${tpl.label}"? Es una plantilla original: se oculta y la podés recuperar con "Restaurar eliminadas".`
+            : `¿Eliminar definitivamente tu plantilla "${tpl.label}"?`;
+          if (!confirm(msg)) return;
+          P.deleteTemplate(tpl.id);
+          const favIdx = state.favorites.indexOf(tpl.id);
+          if (favIdx >= 0) { state.favorites.splice(favIdx, 1); persistFavorites(); }
+          if ((state.rows.length ? value(state.current, 'style') : state.base.style) === tpl.id) {
+            applySettingChange('style', P.templates[0].id);
+          }
+          fillSelect('style', P.templates, state.rows.length ? value(state.current, 'style') : state.base.style);
+          renderTemplateGrid();
+          renderList();
+          drawCurrent(state.scrubT);
+          toast(`🗑 "${tpl.label}" eliminada`);
+        })
+      );
+
+      wrap.append(btn, star, tools);
       grid.append(wrap);
     });
   }
@@ -1006,11 +1143,14 @@
     if (row && Array.isArray(row.clips) && row.clips.length > 0) {
       const speed = Number(value(i, 'speed')) || 0.75;
       const sum = row.clips.reduce((acc, c) => acc + clipEffectiveDuration(c, speed), 0);
-      return Math.max(1.5, Number(sum.toFixed(2)));
+      const clipsTotal = Math.max(1.5, Number(sum.toFixed(2)));
+      return state._storyPass ? Math.min(clipsTotal, 15) : clipsTotal;
     }
     const base = Number(state.rows.length ? value(i, 'duration') : state.base.duration) || 8;
     const voice = window.StudioAudio?.voiceEnd(i) || 0;
-    return voice > base ? Math.min(90, Number(voice.toFixed(2))) : base;
+    const total = voice > base ? Math.min(90, Number(voice.toFixed(2))) : base;
+    // Al grabar la versión HISTORIA, Instagram corta a los 15 s: se ajusta para que el cierre se vea
+    return state._storyPass ? Math.min(total, 15) : total;
   }
 
   function ensureRowClips(i) {
@@ -2751,6 +2891,16 @@
       ], emojiBlk.transition || 'pop');
     }
     if (isBeat) $('tlLayerEmoji').value = beatBlk.emoji || '';
+    if ($('layerInspBeatStyleWrap')) $('layerInspBeatStyleWrap').hidden = !isBeat;
+    if (isBeat && window.ReelDynamics?.ALL_STYLES) {
+      const RD = window.ReelDynamics;
+      $('tlBeatSkin').innerHTML = `<optgroup label="Fondos">${RD.SKINS.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}</optgroup>`
+        + `<optgroup label="Botones">${RD.BUTTONS.map(s => `<option value="${s.id}">${s.label}</option>`).join('')}</optgroup>`;
+      $('tlBeatSkin').value = beatBlk.skin || (beatBlk.kind === 'cta' ? 'btn-solid' : 'pill');
+      $('tlBeatBg').value = /^#[0-9a-f]{6}$/i.test(beatBlk.bg || '') ? beatBlk.bg : '#ffd84d';
+      $('tlBeatPos').value = '';
+      $('tlBeatAlign').value = beatBlk.align || 'center';
+    }
     if (isSfx && $('tlLayerSfxSelect')) {
       fillSelect('tlLayerSfxSelect', P.transitionSounds || P.sfxPresets || [], sfxBlk.preset || 'whoosh');
     }
@@ -4170,6 +4320,39 @@
         changed();
       };
     }
+    // Estilo, fondo y posición de los mensajes dinámicos
+    const editBeat = fn => {
+      const { type, obj } = getActiveLayerObj();
+      if (type !== 'beat' || !obj) return;
+      fn(obj);
+      renderLayersTimeline();
+      drawCurrent(state.scrubT);
+      changed();
+    };
+    $('tlBeatSkin')?.addEventListener('change', () => editBeat(o => { o.skin = $('tlBeatSkin').value; }));
+    $('tlBeatBg')?.addEventListener('input', () => editBeat(o => { o.bg = $('tlBeatBg').value; }));
+    $('tlBeatBgAuto')?.addEventListener('click', () => editBeat(o => { delete o.bg; }));
+    $('tlBeatPos')?.addEventListener('change', () => editBeat(o => { if ($('tlBeatPos').value !== '') { o.zone = Number($('tlBeatPos').value); o.dy = 0; } }));
+    $('tlBeatAlign')?.addEventListener('change', () => editBeat(o => { o.align = $('tlBeatAlign').value; o.dx = 0; }));
+    $('tlBeatShuffle')?.addEventListener('click', () => {
+      const RD = window.ReelDynamics;
+      const row = state.rows[state.current];
+      if (!row || !RD || !window.StudioItems) return;
+      const list = window.StudioItems.materializeBeats(state.current);
+      const pick = arr => arr[Math.floor(Math.random() * arr.length)];
+      const mainSkin = pick(RD.SKINS).id;
+      list.forEach(b => {
+        b.skin = b.kind === 'cta' ? pick(RD.BUTTONS).id : (Math.random() < 0.7 ? mainSkin : pick(RD.SKINS).id);
+        b.zone = Math.floor(Math.random() * RD.ZONES.length);
+        b.align = pick(RD.ALIGNS);
+        b.dx = 0; b.dy = 0;
+      });
+      renderLayersTimeline();
+      drawCurrent(state.scrubT);
+      changed();
+      toast('🎲 Mensajes variados: nuevos estilos y posiciones');
+    });
+
     document.querySelectorAll('.emoji-pick-btn').forEach(btn => {
       btn.onclick = () => {
         const { type, obj } = getActiveLayerObj();
@@ -5249,46 +5432,53 @@
     restoreSavedLogo();
 
     // Editor completo y guardado permanente de plantillas
-    function saveCurrentTemplate(asNew = false) {
+    // Guarda TODA la configuración actual (colores, diseño base, letras, animaciones, encuadre,
+    // movimiento, transiciones, efectos y color) dentro de la plantilla. La próxima vez que se use
+    // (a mano o en la generación automática) sale con esta configuración.
+    function saveCurrentTemplate(asNew = false, fromScratch = false) {
       const i = state.rows.length ? state.current : 0;
-      const curStyle = state.rows.length ? value(i, 'style') : state.base.style;
+      const cur = k => (state.rows.length ? value(i, k) : state.base[k]);
+      const curStyle = cur('style');
       const baseTpl = P.templateById[curStyle] || P.templates[0];
-      const name = ($('tplEditName')?.value || '').trim() || (asNew ? `${baseTpl.label} Custom` : baseTpl.label);
+      const name = ($('tplEditName')?.value || '').trim() || (asNew ? `${baseTpl.label} (mía)` : baseTpl.label);
       const id = asNew ? `custom-${Date.now().toString(36)}` : baseTpl.id;
       const scaleVal = clamp(Number($('tplEditScale')?.value) || 1, 0.7, 1.45);
       const fg = $('tplEditFg')?.value || baseTpl.fg;
       const secondary = $('tplEditSec')?.value || baseTpl.secondary;
       const accent = $('tplEditAccent')?.value || baseTpl.accent;
       const bg = $('tplEditBg')?.value || baseTpl.tint?.[0] || '#141820';
+      const bg2 = $('tplEditBg2')?.value || baseTpl.tint?.[1] || '#0b0e14';
+      const layout = $('tplEditLayout')?.value || baseTpl.layout;
+      const category = ($('tplEditCategory')?.value || '').trim() || (asNew ? 'Mis plantillas' : baseTpl.category);
+      const settingKeys = ['font', 'bodyFont', 'textMode', 'textEffect', 'transition', 'position', 'framing', 'cameraMotion', 'sceneTransition', 'bgEffect', 'colorGrade'];
+      const defaults = Object.fromEntries(settingKeys.map(k => [k, cur(k)]).filter(([, v]) => v !== undefined && v !== ''));
+      const pal = cur('palette');
+      if (pal && pal !== 'auto') defaults.palette = pal;
 
       const updated = P.saveTemplateOverride({
-        ...baseTpl,
+        ...(fromScratch ? { mode: 'editorial', align: 'center' } : baseTpl),
         id,
         label: name,
+        category,
+        layout,
         fg,
         secondary,
         accent,
-        tint: [bg, baseTpl.tint?.[1] || '#0b0e14'],
+        tint: [bg, bg2],
         scale: scaleVal,
-        defaults: {
-          ...(baseTpl.defaults || {}),
-          font: state.rows.length ? value(i, 'font') : state.base.font,
-          bodyFont: state.rows.length ? value(i, 'bodyFont') : state.base.bodyFont,
-          textMode: state.rows.length ? value(i, 'textMode') : state.base.textMode,
-          textEffect: state.rows.length ? value(i, 'textEffect') : state.base.textEffect,
-          transition: state.rows.length ? value(i, 'transition') : state.base.transition,
-          position: state.rows.length ? value(i, 'position') : state.base.position
-        }
+        defaults: { ...(fromScratch ? {} : (baseTpl.defaults || {})), ...defaults }
       });
       if (updated) {
         fillSelect('style', P.templates, updated.id);
         applySettingChange('style', updated.id);
         applySettingChange('textScale', scaleVal);
-        applySettingChange('palette', 'auto');
+        applySettingChange('palette', defaults.palette || 'auto');
         renderTemplateGrid();
         syncControls();
         drawCurrent(state.scrubT);
-        toast(asNew ? `Plantilla nueva "${updated.label}" guardada` : `Plantilla "${updated.label}" actualizada y guardada`);
+        if ($('tplEditorPanel')) $('tplEditorPanel').dataset.editingId = updated.id;
+        if ($('tplEditingLabel')) $('tplEditingLabel').textContent = `Editando: ${updated.label}`;
+        toast(asNew ? `✅ Plantilla nueva "${updated.label}" guardada` : `✅ "${updated.label}" actualizada: la próxima vez se usa así`);
       }
     }
     if ($('tplEditScale')) {
@@ -5298,7 +5488,42 @@
         applySettingChange('textScale', v);
       };
     }
+    // Cambios de color/diseño en vivo sobre la vista previa (sin guardar hasta tocar el botón)
+    const livePreviewTpl = () => {
+      const tpl = P.templateById[state.rows.length ? value(state.current, 'style') : state.base.style];
+      if (!tpl || !$('tplEditorPanel')?.open) return;
+      tpl.fg = $('tplEditFg').value; tpl.secondary = $('tplEditSec').value; tpl.accent = $('tplEditAccent').value;
+      tpl.tint = [$('tplEditBg').value, $('tplEditBg2')?.value || tpl.tint?.[1]];
+      if ($('tplEditLayout')?.value) tpl.layout = $('tplEditLayout').value;
+      drawCurrent(state.scrubT);
+    };
+    ['tplEditFg', 'tplEditSec', 'tplEditAccent', 'tplEditBg', 'tplEditBg2', 'tplEditLayout'].forEach(id => $(id)?.addEventListener('input', livePreviewTpl));
+    if ($('tplEditorPanel') && $('tplEditLayout') && !$('tplEditLayout').options.length) {
+      $('tplEditLayout').innerHTML = (P.layouts || []).map(l => `<option value="${l}">${l}</option>`).join('');
+    }
     if ($('saveTplBtn')) $('saveTplBtn').onclick = () => saveCurrentTemplate(false);
+    if ($('newScratchTplBtn')) $('newScratchTplBtn').onclick = () => {
+      const name = prompt('Nombre de la nueva plantilla:', 'Mi plantilla');
+      if (name === null) return;
+      if ($('tplEditName')) $('tplEditName').value = name.trim() || 'Mi plantilla';
+      if ($('tplEditCategory')) $('tplEditCategory').value = 'Mis plantillas';
+      saveCurrentTemplate(true, true);
+      toast('✨ Plantilla creada. Elegí el diseño base, colores, letras, animaciones y efectos en las pestañas y tocá "Actualizar plantilla".');
+    };
+    if ($('resetTplBtn')) $('resetTplBtn').onclick = () => {
+      const id = $('tplEditorPanel')?.dataset.editingId;
+      if (!id || !confirm('¿Volver esta plantilla a su versión original? Se recarga la Fábrica.')) return;
+      P.resetTemplate(id);
+      setTimeout(() => location.reload(), 400);
+    };
+    if ($('restoreDeletedTplBtn')) {
+      $('restoreDeletedTplBtn').hidden = !(P.deletedCount?.() > 0);
+      $('restoreDeletedTplBtn').onclick = () => {
+        P.restoreDeletedTemplates();
+        toast('♻️ Plantillas originales restauradas. Recargando…');
+        setTimeout(() => location.reload(), 600);
+      };
+    }
     if ($('saveNewTplBtn')) $('saveNewTplBtn').onclick = () => saveCurrentTemplate(true);
 
     // Diálogo manual "¿De qué tema es este video?"
@@ -5450,6 +5675,7 @@
       renderCustomCsvListsBar();
     };
     state._refreshIdeaTopicsUI = refreshIdeaTopicsUI;
+    window.addEventListener('reels-scripts-library-refresh', () => refreshIdeaTopicsUI());
 
     ideaTopic.onchange = updateIdeaLimit;
     refreshIdeaTopicsUI('all');
@@ -5508,6 +5734,58 @@
         $('generateAI').disabled = false;
       }
     };
+
+    // 🤖 Cosecha de guiones: cada ronda le pide a la IA guiones del tema con un ENFOQUE distinto
+    // (así nunca repite la misma lista) y los suma a la base de datos sin duplicar ganchos.
+    const HARVEST_ANGLES = [
+      'Enfoque: errores comunes que la gente comete y cómo evitarlos. Gancho tipo "Si hacés esto, estás perdiendo…".',
+      'Enfoque: mitos vs. realidad. Gancho que contradice una creencia popular del rubro.',
+      'Enfoque: tutorial rápido en 3 pasos concretos que se puedan aplicar hoy.',
+      'Enfoque: historia corta de un cliente típico (sin inventar cifras), con problema, giro y solución.',
+      'Enfoque: preguntas frecuentes que hace la gente antes de comprar, respondidas en simple.',
+      'Enfoque: antes y después (situación actual vs. situación ideal), cierre pidiendo comentar una palabra.',
+      'Enfoque: opinión fuerte que divida aguas y genere debate en comentarios, con respeto.',
+      'Enfoque: checklist para guardar ("guardá este reel"), 3 a 5 puntos accionables.',
+      'Enfoque: detrás de escena del oficio, cosas que el cliente no ve.',
+      'Enfoque: tendencias de este mes del rubro y cómo aprovecharlas.',
+      'Enfoque: objeciones de precio y por qué conviene invertir, sin prometer resultados.',
+      'Enfoque: humor cotidiano del rubro (situaciones con las que la audiencia se identifica).'
+    ];
+    let harvestCursor = Math.floor(Math.random() * HARVEST_ANGLES.length);
+    if ($('harvestScriptsBtn')) {
+      $('harvestScriptsBtn').onclick = async () => {
+        const topic = ideaTopic.value || 'all';
+        const rounds = clamp(Number($('harvestRounds')?.value) || 1, 1, 5);
+        const themeLabel = (window.ReelsIdeaLibrary.themes.find(t => t.id === topic)?.label || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
+        const listId = `ia-${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 30) || 'variados'}`;
+        const btn = $('harvestScriptsBtn');
+        btn.disabled = true;
+        let added = 0;
+        try {
+          for (let r = 0; r < rounds; r++) {
+            const angle = HARVEST_ANGLES[harvestCursor++ % HARVEST_ANGLES.length];
+            ideaStatus.textContent = `🤖 Ronda ${r + 1}/${rounds}: pidiendo guiones nuevos… (${angle.split('.')[0]})`;
+            const brief = `${$('ideaBrief').value.trim() || state.clientContext?.name || ''} ${angle}`.trim().slice(0, 240);
+            const { res } = await localApiFetch('/api/generate-ideas', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ topic, count: 12, brief })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
+            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA · ${themeLabel}`, items: data.ideas || [] });
+          }
+          refreshIdeaTopicsUI(listId);
+          ideaStatus.textContent = `✅ ${added} guiones nuevos guardados en "🤖 IA · ${themeLabel}" (los repetidos se descartan).`;
+          toast(`✅ ${added} guiones nuevos en la base de datos`);
+        } catch (err) {
+          ideaStatus.textContent = `${added ? `Se guardaron ${added} guiones. ` : ''}No se pudo seguir: ${err.message}`;
+          if (added) refreshIdeaTopicsUI(listId);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
 
     // Cargar archivo CSV desde local e incorporarlo a nuestra base de datos persistente
     async function handleImportCsvToDb(file) {
@@ -5669,7 +5947,44 @@
           toast('Guion agregado como nuevo reel');
         };
 
-        actions.append(applyBtn, addBtn);
+        // Editar o borrar el guion de la base de datos
+        const editBtn = document.createElement('button');
+        editBtn.type = 'button';
+        editBtn.className = 'mini-btn';
+        editBtn.textContent = '✏️ Editar';
+        editBtn.onclick = () => {
+          if (card.querySelector('.sb-edit')) return;
+          const box = document.createElement('div');
+          box.className = 'sb-edit';
+          box.innerHTML = '<label>Gancho</label><textarea data-k="hook" rows="2"></textarea><label>Revelación</label><textarea data-k="reveal" rows="3"></textarea><label>Hashtags</label><input data-k="hashtags" type="text"><div class="sb-edit-actions"><button type="button" class="mini-btn accent-mini" data-save>💾 Guardar</button><button type="button" class="mini-btn" data-cancel>Cancelar</button></div>';
+          box.querySelector('[data-k="hook"]').value = script.hook || '';
+          box.querySelector('[data-k="reveal"]').value = script.reveal || '';
+          box.querySelector('[data-k="hashtags"]').value = script.hashtags || '';
+          box.querySelector('[data-cancel]').onclick = () => box.remove();
+          box.querySelector('[data-save]').onclick = () => {
+            const patch = Object.fromEntries([...box.querySelectorAll('[data-k]')].map(el => [el.dataset.k, el.value]));
+            if (!patch.hook.trim()) return toast('El gancho no puede quedar vacío');
+            window.ReelsIdeaLibrary.updateItem(script.id, patch);
+            toast('✅ Guion actualizado en la base de datos');
+            renderScriptsBrowser();
+          };
+          body.append(box);
+        };
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'mini-btn danger';
+        delBtn.textContent = '🗑';
+        delBtn.title = 'Borrar este guion de la base de datos';
+        delBtn.onclick = () => {
+          if (!confirm(`¿Borrar este guion?\n\n"${script.hook}"`)) return;
+          window.ReelsIdeaLibrary.deleteItem(script.id);
+          refreshIdeaTopicsUI();
+          renderScriptsBrowser();
+          toast('🗑 Guion borrado');
+        };
+        if (script.edited) tag.textContent += ' · editado';
+
+        actions.append(applyBtn, addBtn, editBtn, delBtn);
         card.append(body, actions);
         frag.append(card);
       });
@@ -5747,14 +6062,20 @@
       const blobs = [];
 
       try {
+        // Reels, historias o ambos (la historia es la misma pieza 9:16 recortada a 15 s)
+        const kinds = state.outKind === 'both' ? ['reel', 'story'] : [state.outKind === 'story' ? 'story' : 'reel'];
         for (let i = startIdx; i <= endIdx && !state.stop; i++) {
+         for (const kind of kinds) {
+          if (state.stop) break;
+          state._storyPass = kind === 'story';
           state.current = i;
           setCounter();
           renderList();
           syncControls();
-          status(`Grabando reel ${i + 1} de ${endIdx + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
+          status(`Grabando ${kind === 'story' ? 'historia' : 'reel'} ${i + 1} de ${endIdx + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
 
-          const blob = await recordOne(i, quality);
+          let blob;
+          try { blob = await recordOne(i, quality); } finally { state._storyPass = false; }
           let thumbnailDataUrl = '';
           try {
             const thumbCanvas = document.createElement('canvas');
@@ -5767,9 +6088,9 @@
             }
           } catch {}
           const ext = String(blob.type || '').toLowerCase().includes('mp4') ? 'mp4' : 'webm';
-          const filename = `reel-${String(i + 1).padStart(3, '0')}.${ext}`;
+          const filename = `${kind === 'story' ? 'historia' : 'reel'}-${String(i + 1).padStart(3, '0')}.${ext}`;
           const idea = state.rows[i] || {};
-          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl });
+          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl, format: kind });
           if (autoDownload) {
             download(blob, filename);
             if (window.parent && window.parent !== window) {
@@ -5779,7 +6100,8 @@
                   blob,
                   filename,
                   idea,
-                  thumbnailDataUrl
+                  thumbnailDataUrl,
+                  format: kind
                 }, '*');
               } catch {}
             }
@@ -5788,6 +6110,7 @@
           const pct = Math.round(((i - startIdx + 1) / (endIdx - startIdx + 1)) * 100);
           $('progress').value = pct;
           await new Promise(resolve => setTimeout(resolve, 350));
+         }
         }
 
         const manifest = {
@@ -5817,12 +6140,28 @@
       }
     }
 
+    // Selector "Qué generar": reels, historias o ambos (se recuerda)
+    try { state.outKind = localStorage.getItem('reels-factory-out-kind') || 'reel'; } catch { state.outKind = 'reel'; }
+    const syncOutKind = () => {
+      document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === state.outKind));
+      if ($('export')) $('export').textContent = state.outKind === 'story' ? '● Exportar historias' : state.outKind === 'both' ? '● Exportar reels + historias' : '● Exportar reels';
+    };
+    document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => {
+      b.onclick = () => {
+        state.outKind = b.dataset.kind;
+        try { localStorage.setItem('reels-factory-out-kind', state.outKind); } catch {}
+        syncOutKind();
+        toast(state.outKind === 'story' ? '📱 Se generarán historias (máx. 15 s)' : state.outKind === 'both' ? '✨ Se generará el reel y su versión historia' : '🎬 Se generarán reels');
+      };
+    });
+    syncOutKind();
+
     $('export').onclick = async () => {
       try {
         const from = clamp(Number($('from').value) || 1, 1, Math.max(1, state.rows.length)) - 1;
         const to = clamp(Number($('to').value) || state.rows.length, 1, Math.max(1, state.rows.length)) - 1;
         const blobs = await exportRange({ from, to, autoDownload: true });
-        toast(`¡${blobs.length} reel(s) exportados!`);
+        toast(`¡${blobs.length} pieza(s) exportadas!`);
       } catch (err) {
         status('Error al exportar: ' + err.message);
         toast(err.message);

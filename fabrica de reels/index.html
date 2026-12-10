@@ -375,6 +375,10 @@
                 <div class="idea-actions">
                   <button id="useLibrary" type="button" class="bank-action">Crear lote exacto (resetea)</button>
                   <button id="generateAI" type="button" class="ai-action">✨ Generar con Gemini (resetea)</button>
+                  <button id="harvestScriptsBtn" type="button" class="ai-action" title="Pide guiones nuevos a la IA con un enfoque distinto cada vez y los guarda en la base de datos (no toca el lote actual)">🤖 Traer guiones nuevos a la BD</button>
+                  <select id="harvestRounds" title="Cuántas rondas (cada una usa otro enfoque)">
+                    <option value="1">1 ronda</option><option value="3" selected>3 rondas</option><option value="5">5 rondas</option>
+                  </select>
                   <button id="openScriptsBrowserBtn2" type="button">📚 Ver todos los guiones</button>
                   <button id="downloadBank" type="button">Descargar CSV banco</button>
                 </div>
@@ -506,8 +510,17 @@
               </div>
 
               <details id="tplEditorPanel" class="tpl-editor-box">
-                <summary>🎨 Personalizar colores y guardar plantilla</summary>
+                <summary>🎨 Editor de plantillas · editar, guardar o crear desde cero</summary>
+                <p class="tpl-editor-hint"><span id="tplEditingLabel">Tocá ✏️ en una plantilla para editarla.</span> Se guarda TODO lo que elijas en las pestañas (letras, animación, encuadre, movimiento, transiciones, efectos y color) además de lo de acá.</p>
                 <div class="tpl-editor-grid">
+                  <div class="field">
+                    <label for="tplEditLayout">Diseño base</label>
+                    <select id="tplEditLayout"></select>
+                  </div>
+                  <div class="field">
+                    <label for="tplEditCategory">Categoría</label>
+                    <input id="tplEditCategory" type="text" maxlength="30" placeholder="Mis plantillas">
+                  </div>
                   <div class="field">
                     <label for="tplEditName">Nombre</label>
                     <input id="tplEditName" type="text" maxlength="40" placeholder="Ej.: Mi Vogue Dorado">
@@ -532,10 +545,17 @@
                     <label for="tplEditBg">Fondo</label>
                     <input id="tplEditBg" type="color" value="#141820">
                   </div>
+                  <div class="field color-field">
+                    <label for="tplEditBg2">Fondo 2</label>
+                    <input id="tplEditBg2" type="color" value="#0b0e14">
+                  </div>
                 </div>
                 <div class="tpl-editor-actions">
                   <button id="saveTplBtn" type="button" class="mini-btn accent-mini">💾 Actualizar plantilla</button>
                   <button id="saveNewTplBtn" type="button" class="mini-btn">＋ Guardar como nueva</button>
+                  <button id="newScratchTplBtn" type="button" class="mini-btn">✨ Crear desde cero</button>
+                  <button id="resetTplBtn" type="button" class="mini-btn" hidden>↺ Volver a la original</button>
+                  <button id="restoreDeletedTplBtn" type="button" class="mini-btn" hidden>♻️ Restaurar eliminadas</button>
                 </div>
               </details>
             </section>
@@ -797,6 +817,24 @@
                       </div>
                     </div>
                   </div>
+                  <div class="field full" id="layerInspBeatStyleWrap" hidden>
+                    <label>Estilo del mensaje</label>
+                    <div class="sfx-row" style="flex-wrap:wrap;gap:6px;">
+                      <select id="tlBeatSkin" title="Fondo o botón"></select>
+                      <input id="tlBeatBg" type="color" value="#ffd84d" title="Color de fondo" style="width:40px;height:32px;padding:0;border:0;background:none;">
+                      <button id="tlBeatBgAuto" type="button" class="mini-btn" title="Color automático">Auto</button>
+                      <select id="tlBeatPos" title="Posición en pantalla">
+                        <option value="">Posición…</option>
+                        <option value="0">Arriba</option><option value="2">Arriba-medio</option><option value="3">Tercio superior</option>
+                        <option value="4">Centro-bajo</option><option value="6">Abajo-medio</option><option value="8">Abajo</option>
+                      </select>
+                      <select id="tlBeatAlign" title="Alineación">
+                        <option value="center">Centro</option><option value="left">Izquierda</option><option value="right">Derecha</option>
+                        <option value="left-in">Izq. adentro</option><option value="right-in">Der. adentro</option>
+                      </select>
+                      <button id="tlBeatShuffle" type="button" class="mini-btn" title="Cambiar estilos y posiciones de todos los mensajes de este reel">🎲 Variar todos</button>
+                    </div>
+                  </div>
                   <div class="field full" id="layerInspSfxWrap" hidden>
                     <label for="tlLayerSfxSelect">Sonido SFX</label>
                     <div class="sfx-row">
@@ -938,6 +976,14 @@
                     <option value="1080x1920@60">1080×1920 · 60 fps · Calidad 100% Ultra fluido (32 Mbps)</option>
                     <option value="720x1280@30">720×1280 · 30 fps · HD Rápido (12 Mbps)</option>
                   </select>
+                </div>
+              </div>
+              <div class="field" style="min-width:200px">
+                <label>Qué generar</label>
+                <div class="out-kind" id="outKindGroup" role="radiogroup" aria-label="Qué generar">
+                  <button type="button" data-kind="reel" class="on">🎬 Reels</button>
+                  <button type="button" data-kind="story">📱 Historias</button>
+                  <button type="button" data-kind="both">✨ Ambos</button>
                 </div>
               </div>
               <div class="export-actions">
@@ -1089,5 +1135,6 @@
   <script src="./motion-planner.js"></script>
   <script src="./post-designer.js"></script>
   <script src="./motion-studio.js"></script>
+  <script src="./pixabay-panel.js"></script>
 </body>
 </html>
