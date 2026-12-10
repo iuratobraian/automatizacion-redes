@@ -3428,3 +3428,84 @@ dialog.ks-drawer::backdrop {
     font-size: 18px;
   }
 }
+
+/* ══════════════════════════════════════════════════════════════
+   Barra superior v2 (admin y cliente): dónde estoy + herramientas + cuenta
+   ══════════════════════════════════════════════════════════════ */
+.ks-top { background: rgba(4, 7, 18, 0.86); border-bottom: 1px solid rgba(255, 255, 255, 0.07); }
+.ks-top-inner { max-width: 1440px; padding: 8px 18px; gap: 12px; flex-wrap: nowrap; }
+.ks-top-left { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.ks-top .brand-ks-img { height: 36px; }
+.ks-where { display: flex; flex-direction: column; line-height: 1.15; min-width: 0; padding-left: 12px; border-left: 1px solid rgba(255, 255, 255, 0.1); }
+.ks-where-label { font-size: 10px; letter-spacing: .12em; text-transform: uppercase; color: var(--gold-light); opacity: .8; }
+.ks-where-value { font-size: 13.5px; font-weight: 700; color: var(--text-main); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.ks-top-controls { display: flex; align-items: center; gap: 10px; flex: 1; justify-content: flex-end; min-width: 0; }
+.ks-top-controls.hidden { display: none !important; }
+.ks-top-group { display: flex; align-items: center; gap: 6px; }
+.ks-top-nav { padding: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.035); border: 1px solid rgba(255, 255, 255, 0.06); overflow-x: auto; scrollbar-width: none; }
+.ks-top-nav::-webkit-scrollbar { display: none; }
+.ks-top-client select { min-width: 210px; max-width: 280px; padding: 7px 12px; font-size: 12.5px; border-radius: 999px; background: rgba(255, 255, 255, 0.05); }
+.ks-chip { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; padding: 6px 12px; border-radius: 999px; font: 600 12px/1.2 var(--font-sans); color: var(--text-soft); background: transparent; border: 1px solid transparent; cursor: pointer; text-decoration: none; transition: background .18s ease, color .18s ease, border-color .18s ease; }
+.ks-chip:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.07); }
+.ks-chip.is-active { color: #0b1020; background: var(--gold-light); }
+.ks-chip-accent { color: #fff; background: linear-gradient(135deg, var(--magenta), #b3166c); border-color: rgba(255, 255, 255, .12); }
+.ks-chip-accent:hover { background: linear-gradient(135deg, var(--magenta-glow), var(--magenta)); }
+.ks-pc { border-color: rgba(255, 255, 255, .1); }
+.ks-pc.is-on { color: #6ee7b7; border-color: rgba(16, 185, 129, .35); background: rgba(16, 185, 129, .08); }
+.ks-icon-btn { position: relative; display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 12px; font-size: 16px; color: var(--text-main); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); cursor: pointer; text-decoration: none; transition: background .18s ease, transform .18s ease; }
+.ks-icon-btn:hover { background: rgba(255, 255, 255, 0.1); transform: translateY(-1px); }
+.ks-dot-badge { position: absolute; top: -5px; right: -5px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; font: 700 10px/17px var(--font-sans); color: #fff; background: var(--rose); box-shadow: 0 0 0 2px #070b18; }
+.ks-dot-badge.is-zero, .ks-dot-badge.hidden { display: none; }
+.ks-user { position: relative; }
+.ks-user > summary { list-style: none; }
+.ks-user > summary::-webkit-details-marker { display: none; }
+.ks-user-btn { display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 999px; cursor: pointer; font-size: 12.5px; color: var(--text-soft); background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.08); }
+.ks-avatar { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; font: 800 11px var(--font-sans); color: #0b1020; background: linear-gradient(135deg, var(--gold-light), var(--gold)); }
+.ks-user-menu { position: absolute; right: 0; top: calc(100% + 8px); min-width: 220px; padding: 6px; border-radius: 14px; background: #0c1328; border: 1px solid rgba(255, 255, 255, .1); box-shadow: 0 18px 44px rgba(0, 0, 0, .6); display: flex; flex-direction: column; z-index: 60; }
+.ks-user-menu hr { border: 0; border-top: 1px solid rgba(255, 255, 255, .08); margin: 4px 2px; }
+.ks-menu-item { display: block; text-align: left; padding: 9px 12px; border-radius: 10px; font: 500 13px var(--font-sans); color: var(--text-soft); background: none; border: 0; cursor: pointer; text-decoration: none; }
+.ks-menu-item:hover { background: rgba(255, 255, 255, .06); color: var(--text-main); }
+.ks-danger { color: #fda4af; }
+@media (max-width: 900px) {
+  .ks-where { display: none; }
+  .ks-top-client select { min-width: 0; width: 46vw; }
+  .ks-top-nav { display: none; }
+  #clientTopNav:not(.hidden) { display: flex; }
+}
+
+/* ══════════════════════════════════════════════════════════════
+   Repaso visual general (admin y cliente)
+   ══════════════════════════════════════════════════════════════ */
+.glass-card { border-color: rgba(255, 255, 255, 0.07); }
+.glass-card:hover { border-color: rgba(255, 255, 255, 0.11); }
+.glass-card h2.font-serif { letter-spacing: -0.01em; }
+.btn { transition: transform .16s ease, background .18s ease, border-color .18s ease, box-shadow .18s ease; }
+.btn:not(:disabled):active { transform: scale(.97); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { transition: border-color .18s ease, box-shadow .18s ease; }
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus, select:focus, textarea:focus { outline: none; border-color: rgba(245, 185, 66, .55); box-shadow: 0 0 0 3px rgba(245, 185, 66, .14); }
+details > summary { outline-offset: 4px; }
+::selection { background: rgba(225, 29, 137, .35); }
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .18) transparent; }
+
+/* ── Tarjetas plegables del paneo (Cola, Prospectos): encabezado claro ── */
+#contentQueueCard, #agencyProspectsCard { padding: 0 !important; }
+#contentQueueCard > details > summary, #agencyProspectsCard > details > summary { padding: 14px 18px; border-radius: inherit; }
+#contentQueueCard > details > summary:hover, #agencyProspectsCard > details > summary:hover { background: rgba(255, 255, 255, .025); }
+#contentQueueCard > details > summary::after, #agencyProspectsCard > details > summary::after { content: '▾'; margin-left: auto; color: var(--text-muted); transition: transform .2s ease; }
+#contentQueueCard > details[open] > summary::after, #agencyProspectsCard > details[open] > summary::after { transform: rotate(180deg); }
+#contentQueueCard > details > summary::-webkit-details-marker, #agencyProspectsCard > details > summary::-webkit-details-marker { display: none; }
+#contentQueueCard > details > summary, #agencyProspectsCard > details > summary { list-style: none; }
+#cqBody, #apBody, #cqBridgeOff, #apBridgeOff { margin: 0 !important; padding: 4px 18px 18px; }
+#cqSummary, #apSummary { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .05); }
+#cqBody .ap-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .05); }
+#cqBody .ap-field > span { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+#cqList > div { padding: 8px 10px !important; border: 1px solid rgba(255, 255, 255, .05) !important; border-radius: 10px; background: rgba(255, 255, 255, .02); }
+#cqList > div + div { margin-top: 2px; }
+#cqLog { border: 1px solid rgba(16, 185, 129, .2); }
+#growthBox { background: linear-gradient(160deg, rgba(16, 185, 129, .06), rgba(56, 189, 248, .03)); border-color: rgba(16, 185, 129, .2) !important; border-radius: 14px !important; }
+#grPosts > div { align-items: center; }
+#grPosts > div span:not(:first-child) { min-width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: var(--text-soft); }
+/* El botón ☰ de la barra v2 solo en pantallas chicas */
+.ks-top .ks-icon-btn.mobile-only-flex { display: none; }
+@media (max-width: 960px) { .ks-top .ks-icon-btn.mobile-only-flex { display: inline-grid; } }

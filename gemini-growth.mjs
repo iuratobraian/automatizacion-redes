@@ -116,9 +116,10 @@ Reglas:
 - Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
 - La caption: 2 a 4 oraciones cortas + una pregunta o llamado a la acción; podés usar 1 o 2 emojis. Incluí palabras que la gente buscaría.
 - hashtags: 4 a 8, específicos del rubro y la zona, en minúscula.
+- messages: frases cortas (máx. 45 caracteres, sin emojis) que van apareciendo en el medio del reel y cuentan la historia paso a paso, en el orden en que pasan las cosas en el video. Una cada 3 segundos aprox. del tramo elegido (entre 2 y 8). Sin repetir el gancho ni la revelación.
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","hook":"","reveal":"","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","hook":"","messages":["",""],"reveal":"","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
 export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
@@ -140,6 +141,7 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     reveal: clip(noEmoji(raw.reveal), 120),
     caption: clip(raw.caption, 900),
     hashtags,
+    messages: (Array.isArray(raw.messages) ? raw.messages : []).map(m => clip(noEmoji(m), 60)).filter(Boolean).slice(0, 8),
     reason: clip(raw.reason, 240)
   };
 }

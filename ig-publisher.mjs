@@ -1348,6 +1348,30 @@ async function publishReel(sessionPath, headless) {
 // ═══════════════════════════════════════════════════════════════
 // 📌 PUBLICAR EN HISTORIAS
 // ═══════════════════════════════════════════════════════════════
+/**
+ * Deja la imagen o el video de la historia en 1080×1920 exactos SIN estirar:
+ * la pieza original se centra entera y el espacio sobrante se rellena con una versión desenfocada.
+ */
+async function normalizeStoryMedia(inputPath) {
+  const isImage = /\.(jpg|jpeg|png|webp)$/i.test(inputPath);
+  const out = path.join(ROOT, '.agent', `story_norm_${Date.now()}.${isImage ? 'jpg' : 'mp4'}`);
+  const fit = '[0:v]scale=1080:1920:force_original_aspect_ratio=increase,crop=1080:1920,boxblur=24:2,eq=brightness=-0.08[bg];'
+    + '[0:v]scale=1080:1920:force_original_aspect_ratio=decrease[fg];[bg][fg]overlay=(W-w)/2:(H-h)/2,setsar=1,format=yuv420p[v]';
+  try {
+    if (isImage) {
+      await execFileAsync('ffmpeg', ['-v', 'error', '-y', '-i', inputPath, '-filter_complex', fit, '-map', '[v]', '-frames:v', '1', '-q:v', '2', out], { timeout: 60_000 });
+    } else {
+      await execFileAsync('ffmpeg', ['-v', 'error', '-y', '-i', inputPath, '-t', '60', '-filter_complex', fit, '-map', '[v]', '-map', '0:a?',
+        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-r', '30', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', out], { timeout: 300_000 });
+    }
+    console.log(`  📐 Historia adaptada a 1080×1920 sin estirar (${path.basename(out)}).`);
+    return out;
+  } catch (e) {
+    console.log(`  ⚠️ No se pudo adaptar la historia a 9:16 (${e.message.split('\n')[0]}); se sube el original.`);
+    return inputPath;
+  }
+}
+
 async function publishStory(sessionPath, headless) {
   console.log('📱 Historia: Iniciando (iPhone 14 Pro Max)...');
   const { browser, context, page } = await createMobileBrowser(sessionPath, headless);
@@ -1417,24 +1441,22 @@ async function publishStory(sessionPath, headless) {
       if (!storyQuestion && !rawCaption) {
         storyQuestion = autoQuestions[Math.floor(Math.random() * autoQuestions.length)];
       }
-      if (!storyMusic) {
-        storyMusic = hourNow < 12 ? 'morning coffee chill' : 'upbeat chill aesthetic';
-      }
+      // La música solo se agrega si se eligió una canción: nunca se dibuja una etiqueta falsa.
     }
 
     let composedOverlayApplied = false;
-    let uploadMediaPath = resolvedImagePath;
-    if ((storyText || storyQuestion || storyMusic) && /\.(jpg|jpeg|png|webp)$/i.test(resolvedImagePath)) {
+    const normalizedPath = await normalizeStoryMedia(resolvedImagePath);
+    let uploadMediaPath = normalizedPath;
+    if ((storyText || storyQuestion) && /\.(jpg|jpeg|png|webp)$/i.test(normalizedPath)) {
       try {
-        const b64 = fs.readFileSync(resolvedImagePath).toString('base64');
-        const mime = /\.png$/i.test(resolvedImagePath) ? 'image/png' : 'image/jpeg';
+        const b64 = fs.readFileSync(normalizedPath).toString('base64');
+        const mime = /\.png$/i.test(normalizedPath) ? 'image/png' : 'image/jpeg';
         const dataUri = `data:${mime};base64,${b64}`;
         const canvasPage = await context.newPage();
         await canvasPage.setViewportSize({ width: 1080, height: 1920 });
         await canvasPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#090d16;width:1080px;height:1920px;overflow:hidden;position:relative;font-family:system-ui,-apple-system,sans-serif;">
           <img src="${dataUri}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
           <div style="position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0.42) 0%,rgba(0,0,0,0.06) 35%,rgba(0,0,0,0.58) 100%);"></div>
-          ${storyMusic ? `<div style="position:absolute;top:115px;left:50%;transform:translateX(-50%);background:rgba(12,16,28,0.82);backdrop-filter:blur(14px);border:2px solid rgba(255,255,255,0.24);color:#fff;padding:16px 32px;border-radius:999px;font-size:30px;font-weight:700;white-space:nowrap;display:flex;align-items:center;gap:12px;box-shadow:0 12px 32px rgba(0,0,0,0.4);"><span>🎵</span><span>${storyMusic.replace(/</g, '&lt;')}</span><span style="color:#f472b6;font-size:24px;">ılılı</span></div>` : ''}
           ${storyText ? `<div style="position:absolute;top:${storyQuestion ? '33%' : '48%'};left:50%;transform:translate(-50%,-50%);max-width:880px;background:rgba(255,255,255,0.96);color:#0f172a;padding:30px 42px;border-radius:28px;font-size:44px;font-weight:800;text-align:center;line-height:1.25;box-shadow:0 20px 50px rgba(0,0,0,0.45);">${storyText.replace(/</g, '&lt;')}</div>` : ''}
           ${storyQuestion ? `<div style="position:absolute;bottom:270px;left:50%;transform:translateX(-50%);width:840px;background:#fff;border-radius:32px;overflow:hidden;box-shadow:0 24px 55px rgba(0,0,0,0.52);">
             <div style="background:linear-gradient(90deg,#e11d89,#f59e0b);color:#fff;padding:24px 32px;font-size:34px;font-weight:800;text-align:center;">${storyQuestion.replace(/</g, '&lt;')}</div>
@@ -1443,11 +1465,12 @@ async function publishStory(sessionPath, headless) {
         </body></html>`);
         await canvasPage.waitForTimeout(400);
         const outPath = path.join(ROOT, '.agent', `story_composed_${Date.now()}.jpg`);
-        await canvasPage.screenshot({ path: outPath, type: 'jpeg', quality: 92 });
+        // scale 'css': 1080×1920 exactos (sin esto el celular simulado la saca al triple y deformada)
+        await canvasPage.screenshot({ path: outPath, type: 'jpeg', quality: 92, scale: 'css' });
         await canvasPage.close();
         uploadMediaPath = outPath;
         composedOverlayApplied = true;
-        console.log(`  🎨 Historia compuesta (1080x1920) con saludo/texto, pregunta y música: ${outPath}`);
+        console.log(`  🎨 Historia compuesta (1080x1920) con texto/pregunta: ${outPath}`);
       } catch (compErr) {
         console.log(`  ⚠️ No se pudo componer overlay en historia: ${compErr.message}`);
       }
@@ -1536,7 +1559,7 @@ async function publishStory(sessionPath, headless) {
             console.log(`  🎵 Música nativa agregada a historia: "${storyMusic}"`);
           }
         } else {
-          console.log('  ℹ️ Instagram Web no expone selector nativo de música; se publicó con etiqueta visual de canción en la imagen.');
+          console.log('  ℹ️ Instagram Web no ofrece música en esta vista; la historia sale sin música (sin etiqueta falsa).');
         }
       } catch (e) { console.log(`  ℹ️ Selector de música no disponible en esta vista web: ${e.message}`); }
     }

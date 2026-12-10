@@ -198,15 +198,29 @@
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a href="/agency" class="brand" aria-label="Karen Studio">
-        <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
-      </a>
-      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <a href="/agency" class="btn btn-outline btn-sm">Inicio</a>
-        <a href="/soporte" class="btn btn-outline btn-sm">🛟 Soporte</a>
-        <button type="button" id="logoutBtn" class="btn btn-outline btn-sm hidden">Cerrar Sesión</button>
+  <header class="topbar ks-top">
+    <div class="topbar-inner ks-top-inner">
+      <div class="ks-top-left">
+        <a href="/agency" class="brand" aria-label="Karen Studio">
+          <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
+        </a>
+        <div class="ks-where">
+          <span class="ks-where-label">Mi espacio</span>
+          <strong id="topClientName" class="ks-where-value">Karen Studio</strong>
+        </div>
+      </div>
+      <div class="ks-top-controls">
+        <nav id="clientTopNav" class="ks-top-group ks-top-nav hidden" aria-label="Secciones">
+          <button type="button" class="ks-chip ks-chip-accent" data-top-click="openClientUploadBtn" title="Subir fotos o videos">📤 Subir material</button>
+          <button type="button" class="ks-chip desktop-only" data-top-go="clientAccountStatsSection">📊 Estadísticas</button>
+          <button type="button" class="ks-chip desktop-only" data-top-go="clientGallerySection">📸 Galería</button>
+          <button type="button" class="ks-chip desktop-only" data-top-go="clientCalendarSection">📅 Calendario</button>
+          <button type="button" class="ks-chip desktop-only" data-top-click="openClientDmBtn">💬 Mensajes</button>
+        </nav>
+        <div class="ks-top-group ks-top-right">
+          <a href="/soporte" class="ks-icon-btn" title="Soporte">🛟</a>
+          <button type="button" id="logoutBtn" class="ks-chip hidden">Salir</button>
+        </div>
       </div>
     </div>
   </header>
@@ -378,7 +392,7 @@
         </section>
 
         <!-- 2. TU GALERÍA (ESPACIO AMPLIO PARA SUBIR MATERIAL + CARPETAS CARRUSEL + LIGHTBOX) -->
-        <section class="glass-card reveal-section is-visible" data-client-sec="gallery" data-panel-key="redes" style="padding:18px 20px;">
+        <section id="clientGallerySection" class="glass-card reveal-section is-visible" data-client-sec="gallery" data-panel-key="redes" style="padding:18px 20px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <h2 class="font-serif" style="margin:0; font-size:1.25rem;">📸 Tu Galería &amp; Material</h2>
             <button type="button" id="openClientUploadBtn" class="btn btn-primary btn-sm">📤 Subir Material</button>
@@ -3916,6 +3930,22 @@
     if ($('clientDriveReconnectBtn')) $('clientDriveReconnectBtn').onclick = () => $('clientDriveConnectDialog')?.showModal();
 
     loadMe();
+  </script>
+  <script>
+    // Barra superior del cliente: muestra el nombre de la marca y lleva a cada sección
+    (() => {
+      const g = id => document.getElementById(id);
+      document.querySelectorAll('[data-top-go]').forEach(b => b.addEventListener('click', () => g(b.dataset.topGo)?.scrollIntoView({ behavior: 'smooth', block: 'start' })));
+      document.querySelectorAll('[data-top-click]').forEach(b => b.addEventListener('click', () => g(b.dataset.topClick)?.click()));
+      const sync = () => {
+        const name = (g('bizName')?.textContent || '').trim();
+        const logged = !g('dashSection')?.classList.contains('hidden');
+        if (g('topClientName')) g('topClientName').textContent = name || 'Karen Studio';
+        g('clientTopNav')?.classList.toggle('hidden', !logged);
+      };
+      sync();
+      setInterval(sync, 1500);
+    })();
   </script>
 </body>
 </html>

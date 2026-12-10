@@ -126,9 +126,9 @@
     s.refreshTimeline();
   }
 
-  async function setVoice(file) {
+  async function setVoice(file, index = null) {
     const s = studio();
-    const r = row();
+    const r = index === null ? row() : s.state.rows[index];
     if (!r) return s.toast('Crea o selecciona un reel antes de subir la voz en off');
     const url = URL.createObjectURL(file);
     const duration = await probeDuration(url);
@@ -137,7 +137,7 @@
     r.voiceClips = [TL.newClip()];
     s.refreshTimeline();
     s.changed();
-    const total = s.effectiveReelDuration(s.state.current);
+    const total = s.effectiveReelDuration(index === null ? s.state.current : index);
     s.toast(duration > total + 0.2
       ? `La voz dura ${duration.toFixed(1)} s y el reel ${total.toFixed(1)} s: sumá clips para que entre completa`
       : '🎙 Voz en off cargada');
@@ -343,6 +343,6 @@
   }
 
   bind();
-  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, setMusic, renderRows, parseKey, splitSelected, removeSelected, editSelected, refreshPanel });
+  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, setMusic, setVoice, renderRows, parseKey, splitSelected, removeSelected, editSelected, refreshPanel });
   refreshPanel();
 })();

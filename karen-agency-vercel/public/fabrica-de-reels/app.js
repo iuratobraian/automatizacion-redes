@@ -270,6 +270,8 @@
     out.logoOpacity = state.logoOpacity;
     const cfg = state.rows[i]?.cfg || {};
     out.layoutOverrides = cfg.layoutOverrides || null;
+    const lt = autoLongTiming(i);
+    if (lt) Object.assign(out, { hookStart: lt.hookStart, hookDuration: lt.hookDuration, revealStart: lt.revealStart, revealDuration: lt.revealDuration });
     if (cfg.hookStart !== undefined) out.hookStart = cfg.hookStart;
     if (cfg.hookDuration !== undefined) out.hookDuration = cfg.hookDuration;
     if (cfg.revealStart !== undefined) out.revealStart = cfg.revealStart;
@@ -2254,11 +2256,34 @@
     renderLayersTimeline();
   }
 
+  /**
+   * Reels largos (12 s o más, o varios clips desde 9 s): el gancho dura ~3 s, la revelación queda para el final
+   * y el medio se llena con mensajes que cambian en cada corte de clip. Devuelve null si el reel es corto.
+   */
+  function autoLongTiming(i) {
+    const row = state.rows[i];
+    if (!row) return null;
+    const D = effectiveReelDuration(i);
+    const nClips = Array.isArray(row.clips) ? row.clips.length : 0;
+    if (!(D >= 12 || (nClips > 1 && D >= 9))) return null;
+    const cuts = [];
+    if (nClips > 1) {
+      const speed = Number(value(i, 'speed')) || 1;
+      let acc = 0;
+      for (let k = 0; k < nClips - 1; k++) { acc += clipEffectiveDuration(row.clips[k], speed); cuts.push(Number(acc.toFixed(2))); }
+    }
+    const hookDuration = clamp(D * 0.16, 2.6, 3.6);
+    const revealStart = Number((D - clamp(D * 0.22, 3.5, 5)).toFixed(2));
+    return { duration: D, hookStart: 0.08, hookDuration, revealStart, revealDuration: Number((D - revealStart).toFixed(2)), cuts };
+  }
+
   /* Multi-Track Texts & Elements Timeline in Stage 3 (Clips & Audio) */
   function getLayerTiming(i, layerKey) {
     const totalDur = Math.max(3, effectiveReelDuration(i));
     const row = state.rows[i];
-    const cfg = row?.cfg || {};
+    const lt = autoLongTiming(i);
+    // En reels largos los tiempos automáticos (si la persona no los movió a mano) son los del modo dinámico
+    const cfg = lt ? { hookStart: lt.hookStart, hookDuration: lt.hookDuration, revealStart: lt.revealStart, revealDuration: lt.revealDuration, ...(row?.cfg || {}) } : (row?.cfg || {});
     const defaultRevealStart = Math.max(0.85, totalDur * 0.34);
 
     if (layerKey === 'hook') {
@@ -3503,7 +3528,21 @@
     } catch (_) {}
   }
 
-  function loadRows(rows) {
+  /** keepMedia: los reels nuevos reciben los videos/fotos/clips que tenían los reels anteriores (en ronda). */
+  function loadRows(rows, { keepMedia = false } = {}) {
+    const slots = keepMedia ? state.rows
+      .map(r => ({ clips: Array.isArray(r.clips) && r.clips.length ? r.clips : null, video: r.cfg && Object.hasOwn(r.cfg, 'video') ? r.cfg.video : null }))
+      .filter(m => m.clips || m.video !== null) : [];
+    if (keepMedia) {
+      rows = rows.map((r, i) => {
+        const cfg = { ...(r.config ?? r.cfg ?? {}) };
+        if ((Array.isArray(r.clips) && r.clips.length) || Object.hasOwn(cfg, 'video')) return r;
+        const slot = slots.length ? slots[i % slots.length] : null;
+        if (slot?.video !== null && slot?.video !== undefined) cfg.video = slot.video;
+        else if (!slot && state.videos.length) cfg.video = String(i % state.videos.length);
+        return { ...r, ...(slot?.clips ? { clips: slot.clips.map(c => ({ ...c })) } : {}), cfg };
+      });
+    }
     state.rows = rows.map((r, i) => ({
       id: String(r.id ?? i + 1),
       badge: String(r.badge ?? r.etiqueta ?? ''),
@@ -3512,6 +3551,8 @@
       description: String(r.description ?? r.descripcion ?? ''),
       hashtags: String(r.hashtags ?? ''),
       subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
+      ...(Array.isArray(r.messages) && r.messages.length ? { messages: r.messages.map(String).slice(0, 10) } : {}),
+      ...(Array.isArray(r.clips) && r.clips.length ? { clips: r.clips.map(c => ({ ...c })) } : {}),
       cfg: { ...(r.config ?? r.cfg ?? {}) }
     })).filter(r => r.hook || r.cfg.free);
     state.current = 0;
@@ -5022,7 +5063,7 @@
       if (!window.ReelsIdeaLibrary) return;
       const ideas = window.ReelsIdeaLibrary.pick('all', 6);
       state.rotate = true;
-      loadRows(ideas.map((x, idx) => ({ ...x, badge: `EDICIÓN 0${idx + 1}` })));
+      loadRows(ideas.map((x, idx) => ({ ...x, badge: `EDICIÓN 0${idx + 1}` })), { keepMedia: true });
       toast('6 reels de ejemplo listos con diseños distintos');
     };
 
@@ -5040,7 +5081,7 @@
           window.ReelsIdeaLibrary.addCustomList({ label: listName, items: rows });
           if (typeof state._refreshIdeaTopicsUI === 'function') state._refreshIdeaTopicsUI();
         }
-        loadRows(rows);
+        loadRows(rows, { keepMedia: true });
         state.projectName = listName;
         activateWorkspaceStep('scriptsCard');
         status(`Se importaron ${state.rows.length} guiones desde ${f.name} y se guardaron en la base de datos.`);
@@ -5692,20 +5733,36 @@
     refreshIdeaTopicsUI('all');
 
     // Resetear siempre la lista a la cantidad exacta solicitada (sin acumular reels infinitos)
+    // Se renuevan solo los TEXTOS: los videos y fotos ya cargados (y los clips armados de cada reel) se conservan.
+    const mediaSlotsFromRows = () => state.rows
+      .map(r => ({
+        clips: Array.isArray(r.clips) && r.clips.length ? r.clips.map(c => ({ ...c })) : null,
+        video: r.cfg && Object.hasOwn(r.cfg, 'video') ? r.cfg.video : null
+      }))
+      .filter(m => m.clips || m.video !== null);
     const setIdeasBatchInProject = (ideas, source, requestedCount) => {
       if (!ideas.length) throw Error('No llegaron ideas para cargar.');
       const exactList = requestedCount > 0 ? ideas.slice(0, requestedCount) : ideas;
-      const formatted = exactList.map((x, idx) => ({
-        ...x,
-        id: x.id || `reel-${idx + 1}`,
-        badge: x.badge || (x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(idx + 1).padStart(2, '0')}`),
-        cfg: {}
-      }));
+      const slots = mediaSlotsFromRows();
+      const formatted = exactList.map((x, idx) => {
+        const slot = slots.length ? slots[idx % slots.length] : null;
+        const cfg = {};
+        if (slot?.video !== null && slot?.video !== undefined) cfg.video = slot.video;
+        else if (!slot && state.videos.length) cfg.video = String(idx % state.videos.length);
+        return {
+          ...x,
+          id: x.id || `reel-${idx + 1}`,
+          badge: x.badge || (x.topic ? x.topic.split(' ')[0].toUpperCase() : `EDICIÓN ${String(idx + 1).padStart(2, '0')}`),
+          ...(slot?.clips ? { clips: slot.clips.map(c => ({ ...c })) } : {}),
+          cfg
+        };
+      });
       loadRows(formatted);
       state.projectName = 'lote-' + new Date().toISOString().slice(0, 10);
-      ideaStatus.textContent = `Lista reseteada con exactamente ${formatted.length} reel(s) de ${source}.`;
-      status(`Lote nuevo listo: ${formatted.length} reel(s) (lista anterior reseteada).`);
-      toast(`✅ Lote reseteado: ${formatted.length} reel(s) creados`);
+      const keptMedia = slots.length || state.videos.length || state.images.length;
+      ideaStatus.textContent = `Lote de ${formatted.length} reel(s) de ${source}${keptMedia ? ' · tus videos y fotos se mantienen' : ''}.`;
+      status(`Lote nuevo listo: ${formatted.length} reel(s) con textos nuevos${keptMedia ? ' y los mismos videos/fotos' : ''}.`);
+      toast(`✅ ${formatted.length} reel(s) con guiones nuevos${keptMedia ? ' (videos y fotos intactos)' : ''}`);
     };
 
     $('useLibrary').onclick = () => {
@@ -6489,7 +6546,7 @@
   window.ReelStudio = Object.freeze({
     state,
     configKeys: Object.keys(baseDefaults),
-    value, toast, download, changed, drawCurrent, effectiveReelDuration, renderLayersTimeline,
+    value, toast, download, changed, drawCurrent, effectiveReelDuration, renderLayersTimeline, autoLongTiming,
     setupLayerBarInteraction, ensureRowClips, clipEffectiveDuration, applyLibraryMusic, refreshAll,
     showStep: activateWorkspaceStep,
     speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 1,

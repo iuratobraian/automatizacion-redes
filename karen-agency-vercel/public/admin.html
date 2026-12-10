@@ -355,21 +355,48 @@
 <body>
   <div class="scroll-progress" aria-hidden="true"></div>
 
-  <header class="topbar">
-    <div class="topbar-inner">
-      <a href="/agency" class="brand" aria-label="Karen Studio">
-        <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
-      </a>
-      <div id="adminTopControls" class="hidden" style="display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
-        <select id="quickClientSelect" aria-label="Vista o Cliente" style="width:auto; min-width:195px; padding:6px 10px; font-size:12px;"></select>
-        <button type="button" id="newClientBtn" class="btn btn-outline btn-sm desktop-only">➕ Cliente</button>
-        <button type="button" id="openFabricaReelsBtn" class="btn btn-outline btn-sm desktop-only">🎬 Fábrica Reels</button>
-        <button type="button" id="openGlobalConfigBtn" class="btn btn-outline btn-sm desktop-only">⚙️ Configuración</button>
-        <a href="/soporte?tab=admin" id="adminSupportTopBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;" title="Centro de Soporte y Reclamos">🛟 Soporte <span id="adminSupportBadge" class="badge badge-danger hidden" style="margin-left:4px; padding:1px 6px; font-size:10px;">0</span></a>
-        <button type="button" id="notifsBtn" class="btn btn-outline btn-sm" style="flex-shrink:0;">🔔 <span id="unreadBadge">0</span></button>
-        <a href="/client?admin=1" id="adminClientPortalLink" class="btn btn-outline btn-sm desktop-only" title="Ver Portal Cliente">👤 Cliente</a>
-        <button type="button" id="adminLogoutBtn" class="btn btn-outline btn-sm desktop-only">Salir</button>
-        <button type="button" id="adminDrawerOpenBtn" class="btn btn-outline btn-sm mobile-only-flex" aria-label="Abrir menú admin" aria-expanded="false" aria-controls="adminMobileDrawer" style="flex-shrink:0;">☰</button>
+  <header class="topbar ks-top">
+    <div class="topbar-inner ks-top-inner">
+      <div class="ks-top-left">
+        <a href="/agency" class="brand" aria-label="Karen Studio">
+          <img loading="lazy" decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" />
+        </a>
+        <div class="ks-where" aria-live="polite">
+          <span class="ks-where-label">Centro de Mando</span>
+          <strong id="topWhere" class="ks-where-value">Paneo general</strong>
+        </div>
+      </div>
+
+      <div id="adminTopControls" class="hidden ks-top-controls">
+        <div class="ks-top-group ks-top-client">
+          <select id="quickClientSelect" aria-label="Vista o Cliente"></select>
+          <button type="button" id="newClientBtn" class="ks-chip ks-chip-accent desktop-only" title="Dar de alta un cliente nuevo">➕ Cliente</button>
+        </div>
+
+        <nav class="ks-top-group ks-top-nav desktop-only" aria-label="Herramientas">
+          <button type="button" id="topHomeBtn" class="ks-chip" title="Volver al paneo general">🏠 Inicio</button>
+          <button type="button" id="openFabricaReelsBtn" class="ks-chip" title="Abrir la Fábrica de Reels">🎬 Fábrica</button>
+          <button type="button" id="topQueueBtn" class="ks-chip" title="Cola de creación automática y aprendizaje">🏭 Cola</button>
+          <button type="button" id="topProspectsBtn" class="ks-chip" title="Clientes potenciales para la agencia">🎯 Prospectos</button>
+          <button type="button" id="topBotsBtn" class="ks-chip" title="Monitor de bots">🤖 Bots</button>
+          <button type="button" id="topBridgePill" class="ks-chip ks-pc" title="Conexión con la PC (puente local)"><span id="topBridgeDot">⚪</span> <span id="topBridgeText">PC</span></button>
+        </nav>
+
+        <div class="ks-top-group ks-top-right">
+          <a href="/soporte?tab=admin" id="adminSupportTopBtn" class="ks-icon-btn" title="Soporte y reclamos">🛟<span id="adminSupportBadge" class="ks-dot-badge hidden">0</span></a>
+          <button type="button" id="notifsBtn" class="ks-icon-btn" title="Notificaciones">🔔<span id="unreadBadge" class="ks-dot-badge">0</span></button>
+          <details class="ks-user desktop-only">
+            <summary class="ks-user-btn" title="Cuenta"><span class="ks-avatar">KS</span><span class="ks-user-name">Dirección</span><span aria-hidden="true">▾</span></summary>
+            <div class="ks-user-menu">
+              <a href="/client?admin=1" id="adminClientPortalLink" class="ks-menu-item">👤 Ver panel del cliente</a>
+              <button type="button" id="openGlobalConfigBtn" class="ks-menu-item">⚙️ Configuración</button>
+              <a href="/agency" class="ks-menu-item">🌐 Portal público</a>
+              <hr />
+              <button type="button" id="adminLogoutBtn" class="ks-menu-item ks-danger">🚪 Salir</button>
+            </div>
+          </details>
+          <button type="button" id="adminDrawerOpenBtn" class="ks-icon-btn mobile-only-flex" aria-label="Abrir menú admin" aria-expanded="false" aria-controls="adminMobileDrawer">☰</button>
+        </div>
       </div>
     </div>
   </header>
@@ -5772,6 +5799,37 @@
           </div>
         </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
     }
+    // ── Barra superior: "dónde estoy", accesos rápidos y estado de la PC ──
+    (() => {
+      const openSection = (cardId, detailsId) => {
+        if (typeof showOverviewView === 'function' && document.getElementById('overviewView')?.classList.contains('hidden')) showOverviewView();
+        const det = document.getElementById(detailsId);
+        if (det && !det.open) { det.open = true; det.dispatchEvent(new Event('toggle')); }
+        setTimeout(() => document.getElementById(cardId)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      };
+      $('topHomeBtn')?.addEventListener('click', () => { if (typeof showOverviewView === 'function') showOverviewView(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
+      $('topQueueBtn')?.addEventListener('click', () => openSection('contentQueueCard', 'contentQueueDetails'));
+      $('topProspectsBtn')?.addEventListener('click', () => openSection('agencyProspectsCard', 'agencyProspectsDetails'));
+      $('topBotsBtn')?.addEventListener('click', () => $('openBotMonitorBtn')?.click());
+      $('topBridgePill')?.addEventListener('click', () => $('floatingBridgePopover')?.classList.toggle('hidden'));
+      const syncTop = () => {
+        const sel = $('quickClientSelect');
+        const label = sel?.selectedOptions?.[0]?.textContent?.trim() || '';
+        const inClient = document.getElementById('overviewView')?.classList.contains('hidden');
+        if ($('topWhere')) $('topWhere').textContent = inClient && label ? label.replace(/^[^\p{L}@]+/u, '') : 'Paneo general';
+        if ($('topBridgeDot')) $('topBridgeDot').textContent = $('floatingBridgeDot')?.textContent || '⚪';
+        if ($('topBridgeText')) $('topBridgeText').textContent = ($('floatingBridgeText')?.textContent || 'PC').replace(/\s*\(\d+\)/, '');
+        $('topBridgePill')?.classList.toggle('is-on', ($('floatingBridgeDot')?.textContent || '') === '🟢');
+        document.querySelectorAll('.ks-top-nav .ks-chip').forEach(b => b.classList.remove('is-active'));
+        if (!inClient) $('topHomeBtn')?.classList.add('is-active');
+        ['unreadBadge', 'adminSupportBadge'].forEach(id => { const b = $(id); if (b) b.classList.toggle('is-zero', !Number(b.textContent)); });
+      };
+      syncTop();
+      setInterval(syncTop, 1200);
+      $('quickClientSelect')?.addEventListener('change', () => setTimeout(syncTop, 50));
+      document.addEventListener('click', e => { document.querySelectorAll('.ks-user[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }); });
+    })();
+
     // ── 🏭 Cola de creación automática (corre en el puente local) ──
     const cqState = { timer: null };
     const CQ_LABEL = { pending: '⏳ En cola', running: '🎬 Creando', done: '✅ Listo', failed: '❌ Falló', fallback: '⚡ Método rápido', cancelled: '🚫 Cancelado', redo: '🔁 Se rehace' };

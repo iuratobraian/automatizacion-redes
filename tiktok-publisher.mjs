@@ -93,26 +93,48 @@ async function prepareLocalVideo(media) {
   return localPath;
 }
 
+// Solo cierra avisos (cookies, novedades) dentro de ventanas emergentes. NUNCA toca "Cancelar" ni "Descartar":
+// durante la subida esos botones cancelan el video.
 async function dismissPopups(page) {
-  for (const txt of ['Aceptar todo', 'Accept all', 'Permitir todas', 'Entendido', 'Got it', 'Ahora no', 'Not now', 'Cancelar']) {
-    const btn = page.locator(`button:has-text("${txt}")`).first();
+  for (const txt of ['Aceptar todo', 'Accept all', 'Permitir todas', 'Entendido', 'Got it', 'Ahora no', 'Not now']) {
+    const btn = page.locator(`[role="dialog"] button:has-text("${txt}"), [class*="cookie"] button:has-text("${txt}"), tiktok-cookie-banner button:has-text("${txt}")`).first();
     if (await btn.isVisible().catch(() => false)) await btn.click().catch(() => {});
   }
 }
 
-async function waitForUploadReady(page, timeoutMs = 300_000) {
+/** Estado de la subida leyendo la pantalla: 'uploading' | 'done' | 'error' | 'unknown'. */
+async function uploadState(page) {
+  return page.evaluate(() => {
+    const txt = (document.body?.innerText || '').replace(/\s+/g, ' ');
+    if (/no se pudo cargar|upload failed|error al subir|couldn.t upload/i.test(txt)) return 'error';
+    // Barra o porcentaje de progreso visibles = todavía subiendo
+    const bars = [...document.querySelectorAll('[role="progressbar"], [class*="progress" i]')].filter(el => el.offsetParent !== null);
+    const pct = /(Cargando|Subiendo|Uploading|Procesando|Processing)[^.]{0,40}?\d{1,3}\s?%|\b\d{1,2}(\.\d)?\s?%/i.test(txt);
+    if (pct || bars.some(b => { const v = Number(b.getAttribute('aria-valuenow')); return !Number.isFinite(v) || v < 100; })) return 'uploading';
+    if (/Cargado|Subido|Uploaded|Carga completa|Upload complete/i.test(txt)) return 'done';
+    return 'unknown';
+  }).catch(() => 'unknown');
+}
+
+async function waitForUploadReady(page, timeoutMs = 600_000) {
   const start = Date.now();
   const postBtn = page.locator('button[data-e2e="post_video_button"], button:has-text("Publicar"), button:has-text("Post")').first();
+  let readyStreak = 0;
+  let lastLog = 0;
   while (Date.now() - start < timeoutMs) {
     await dismissPopups(page);
-    const body = (await page.locator('body').innerText().catch(() => '')) || '';
-    if (/no se pudo cargar|upload failed|error al subir/i.test(body)) throw new Error('TikTok rechazó el archivo al subirlo.');
-    const uploaded = /Cargado|Subido|Uploaded|\d+(\.\d+)?\s*(MB|KB)\s*\/?\s*\d/i.test(body) && !/Cargando|Uploading|\d{1,2}%/i.test(body);
-    const enabled = await postBtn.isEnabled().catch(() => false);
-    if (uploaded && enabled) return;
+    const state = await uploadState(page);
+    if (state === 'error') throw new Error('TikTok rechazó el archivo al subirlo.');
+    const enabled = await postBtn.isEnabled().catch(() => false)
+      && (await postBtn.getAttribute('aria-disabled').catch(() => null)) !== 'true'
+      && (await postBtn.getAttribute('data-disabled').catch(() => null)) !== 'true';
+    // Se exige "listo" en 3 lecturas seguidas (6 s) para no publicar con la subida a medias
+    readyStreak = enabled && state !== 'uploading' && (state === 'done' || Date.now() - start > 20_000) ? readyStreak + 1 : 0;
+    if (readyStreak >= 3) { log('✅ TikTok terminó de cargar el video.'); return; }
+    if (Date.now() - lastLog > 20_000) { lastLog = Date.now(); log(`⏳ TikTok sigue cargando el video (${Math.round((Date.now() - start) / 1000)} s)...`); }
     await page.waitForTimeout(2000);
   }
-  throw new Error('El video no terminó de procesarse en TikTok a tiempo (5 min).');
+  throw new Error('El video no terminó de cargar en TikTok a tiempo (10 min).');
 }
 
 async function writeCaption(page, caption) {
@@ -142,7 +164,7 @@ async function clickPublish(page) {
   if (await confirm.isVisible().catch(() => false)) await confirm.click();
 }
 
-async function waitForPublished(page, timeoutMs = 120_000) {
+async function waitForPublished(page, timeoutMs = 300_000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
     if (/tiktokstudio\/content|\/manage/i.test(page.url())) return true;

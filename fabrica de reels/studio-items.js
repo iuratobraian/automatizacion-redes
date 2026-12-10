@@ -13,13 +13,21 @@
     return LISTS[kind] && rest.length ? { kind, id: rest.join(':') } : null;
   };
 
-  const beatsVisible = row => (row?.cfg?.beatsOn ?? studio().state.dynamicBeats) === true;
+  const isLongRow = row => {
+    const s = studio();
+    const i = s.state.rows.indexOf(row);
+    return i >= 0 && Boolean(s.autoLongTiming?.(i));
+  };
+  // Reels largos: los mensajes dinámicos se encienden solos (salvo que se apaguen a mano en ese reel)
+  const beatsVisible = row => (row?.cfg?.beatsOn ?? (studio().state.dynamicBeats || isLongRow(row))) === true;
 
   function autoBeats(i) {
     const { state, effectiveReelDuration } = studio();
     const row = state.rows[i];
     if (!row || !window.ReelDynamics) return [];
-    return window.ReelDynamics.beatsFor(row, i, effectiveReelDuration(i), row.topicId || state.clientContext?.topic || '', state.varietySeed);
+    const long = studio().autoLongTiming?.(i) || null;
+    return window.ReelDynamics.beatsFor(row, i, effectiveReelDuration(i), row.topicId || state.clientContext?.topic || '', state.varietySeed,
+      long ? { from: long.hookStart + long.hookDuration, to: long.revealStart, cuts: long.cuts } : {});
   }
 
   /** Mensajes que se ven en el reel i: los editados a mano o, si no hay, los automáticos. */

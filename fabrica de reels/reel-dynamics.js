@@ -148,10 +148,53 @@
 
   const cache = new Map();
 
-  function beatsFor(row, index = 0, duration = 8, topicId = '', seed = 0) {
+  /** Frases del guion para el medio de un reel largo: mensajes propios (Gemini), revelación y descripción. */
+  function storyPhrases(row) {
+    const own = (Array.isArray(row.messages) ? row.messages : []).map(m => String(m || '').trim()).filter(Boolean);
+    const fromReveal = keyPhrases(row.reveal);
+    const fromDesc = keyPhrases(String(row.description || '').replace(/#[\p{L}\p{N}_]+/gu, '').replace(/\p{Extended_Pictographic}/gu, ''));
+    const seen = new Set();
+    return [...own, ...fromReveal, ...fromDesc].filter(p => {
+      const k = p.toLowerCase();
+      if (seen.has(k) || p.length > 70) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+
+  /**
+   * Reel largo (opts.from/opts.to): llena el tramo entre el gancho y la revelación con mensajes que
+   * entran y salen, uno por cada corte de clip (opts.cuts) o cada ~2,6 s.
+   */
+  function longBeats(row, D, rnd, mk, emojis, opts) {
+    const from = clamp(Number(opts.from) || 3, 0.5, D);
+    const to = clamp(Number(opts.to) || D - 4, from, D);
+    const phrases = storyPhrases(row);
+    const teasers = TEASERS.slice().sort(() => rnd() - 0.5);
+    const out = [];
+    // Momentos de entrada: apenas termina el gancho, en cada corte de clip y, si queda un hueco largo, cada ~2,6 s
+    const base = [from + 0.2, ...(opts.cuts || []).filter(c => c > from + 1.2 && c < to - 1.2).map(c => c + 0.15)].sort((a, b) => a - b);
+    const marks = [];
+    base.forEach((m, k) => {
+      const end = k + 1 < base.length ? base[k + 1] : to;
+      for (let t = m; t < end - 1.3; t += 2.6) marks.push(Number(t.toFixed(2)));
+    });
+    marks.forEach((start, k) => {
+      const next = k + 1 < marks.length ? marks[k + 1] : to;
+      const life = clamp(next - start - 0.25, 1.2, 3.2);
+      const phrase = phrases.length && (k % 3 !== 2 || !teasers.length) ? phrases.shift() : null;
+      if (phrase) out.push(mk('phrase', pickFrom(emojis, rnd), phrase, start, life));
+      else { const tz = teasers[k % teasers.length]; out.push(mk('teaser', tz.e, tz.t, start, life)); }
+    });
+    return out;
+  }
+
+  function beatsFor(row, index = 0, duration = 8, topicId = '', seed = 0, opts = {}) {
     if (!row) return [];
-    const D = clamp(Number(duration) || 8, 3, 60);
-    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.reveal}|${topicId}|${seed}`;
+    const D = clamp(Number(duration) || 8, 3, 90);
+    const isLong = Number.isFinite(Number(opts.from)) && Number.isFinite(Number(opts.to));
+    const msgs = Array.isArray(row.messages) ? row.messages.join('|') : '';
+    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.reveal}|${topicId}|${seed}|${isLong ? `${opts.from}-${opts.to}-${(opts.cuts || []).join(',')}` : ''}|${msgs}`;
     if (cache.has(key)) return cache.get(key);
     if (cache.size > 300) cache.clear();
 
@@ -182,6 +225,16 @@
         ...extra
       };
     };
+
+    if (isLong) {
+      // El gancho y la revelación del reel ya ocupan el principio y el final: acá va todo el medio + el CTA
+      beats.push(...longBeats(row, D, rnd, mk, emojis, opts));
+      const cta = CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
+      const ctaDur = clamp(D * 0.12, 2, 3);
+      beats.push(mk('cta', cta.e, cta.t, Math.max(D - ctaDur - 0.1, Number(opts.to) || 0), ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([6, 7, 8], rnd), align: 'center', variant: 0 }));
+      cache.set(key, beats);
+      return beats;
+    }
 
     // 1) Apertura: corta el scroll en el primer segundo
     const op = pickFrom(OPENERS, rnd);

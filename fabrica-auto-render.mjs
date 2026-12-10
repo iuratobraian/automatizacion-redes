@@ -129,6 +129,7 @@ try {
       if (!idea) return;
       if (idea.hook) row.hook = idea.hook;
       if (idea.reveal) row.reveal = idea.reveal;
+      if (Array.isArray(idea.messages) && idea.messages.length) row.messages = idea.messages.slice(0, 8);
       if (idea.caption) row.description = idea.caption;
       if (idea.hashtags) row.hashtags = idea.hashtags;
       if (idea.trimEnd && typeof R.ensureRowClips === 'function') {
