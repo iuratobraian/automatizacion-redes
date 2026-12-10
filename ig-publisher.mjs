@@ -673,6 +673,36 @@ async function clickShareButton(page, expectedTabs = 15) {
   return false;
 }
 
+/**
+ * Activa "Información de IA" (etiqueta de contenido hecho con IA) en el paso de descripción,
+ * dentro de "Configuración avanzada". Es obligatorio para video realista generado con IA.
+ * Si Instagram no muestra el interruptor en esta vista, se informa en el log y se sigue.
+ */
+async function enableAiLabelIfNeeded(page) {
+  if (String(args['ai-label'] || '') !== '1') return;
+  try {
+    const adv = page.locator('div[role="dialog"] :text-matches("Configuración avanzada|Advanced settings", "i")').first();
+    if (await adv.count() > 0 && await adv.isVisible()) { await adv.click({ timeout: 3000 }); await page.waitForTimeout(900); }
+    const done = await page.evaluate(() => {
+      const dialog = document.querySelector('div[role="dialog"]');
+      if (!dialog) return 'sin-dialogo';
+      const rows = [...dialog.querySelectorAll('div, label, span')].filter(el => /informaci[oó]n de ia|etiqueta de ia|ai info|ai label|creado con ia|made with ai/i.test(el.textContent || '') && (el.textContent || '').length < 160);
+      for (const row of rows) {
+        const box = row.closest('div')?.parentElement || row;
+        const sw = box.querySelector('input[type="checkbox"], [role="switch"]');
+        if (!sw) continue;
+        const on = sw.getAttribute('aria-checked') === 'true' || sw.checked === true;
+        if (!on) sw.click();
+        return 'activada';
+      }
+      return 'no-encontrada';
+    });
+    console.log(done === 'activada' ? '  🤖 Etiqueta "Información de IA" activada.' : '  ⚠️ No encontré el interruptor de "Información de IA" en esta vista; revisá la etiqueta a mano en Instagram.');
+  } catch (e) {
+    console.log(`  ⚠️ No se pudo activar la etiqueta de IA: ${e.message}`);
+  }
+}
+
 async function navigateIGPostWizard(page, caption, { expectedTabs = 15 } = {}) {
   console.log('➡️ Avanzando en el asistente (Siguiente / Next)...');
   
@@ -775,6 +805,7 @@ async function navigateIGPostWizard(page, caption, { expectedTabs = 15 } = {}) {
     if (captionFilled) console.log('  ✅ Caption escrita via evaluate.');
   }
 
+  await enableAiLabelIfNeeded(page);
   await page.waitForTimeout(1000);
   await debugScreenshot(page, 'feed_06_before_share');
 

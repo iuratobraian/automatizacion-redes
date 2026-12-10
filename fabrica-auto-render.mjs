@@ -99,7 +99,8 @@ try {
     saveUrl: job.saveUrl,
     autoPublish: Boolean(job.autoPublish),
     slots: job.slots || [],
-    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null })),
+    storySlots: job.storySlots || [],
+    videos: job.videos.map(v => ({ id: v.id, name: v.name, url: absUrl(v.url), idea: v.idea || null, groupId: v.groupId || '', clipIndex: Number(v.clipIndex) || 0 })),
     preferTemplates: Array.isArray(job.preferTemplates) ? job.preferTemplates : [],
     avoidTemplates: Array.isArray(job.avoidTemplates) ? job.avoidTemplates : []
   };
@@ -123,7 +124,42 @@ try {
 
     // Guion escrito por Gemini mirando cada video: reemplaza el texto genérico y recorta el mejor tramo
     const R = window.ReelStudio;
+    await new Promise(r => setTimeout(r, 1500)); // duración de cada video
+    st.rows.forEach(row => { row._members = [Number(row.cfg?.video ?? 0)]; });
+
+    // Campañas (clips de Meta AI de una misma historia): se unen en UN reel, en orden, con continuidad
+    const groups = new Map();
+    c.videos.forEach((v, idx) => { if (v.groupId) groups.set(v.groupId, [...(groups.get(v.groupId) || []), idx]); });
+    for (const members of groups.values()) {
+      if (members.length < 2) continue;
+      members.sort((a, b) => c.videos[a].clipIndex - c.videos[b].clipIndex);
+      const rowOf = idx => st.rows.findIndex(r => Number(r.cfg?.video) === idx);
+      const mainIdx = rowOf(members[0]);
+      if (mainIdx < 0) continue;
+      const main = st.rows[mainIdx];
+      const clips = R.ensureRowClips(mainIdx);
+      clips.length = 0;
+      for (const idx of members) {
+        const v = st.videos[idx];
+        const idea = c.videos[idx].idea || {};
+        clips.push({ type: 'video', mediaIndex: idx, trimStart: idea.trimStart || 0, trimEnd: idea.trimEnd || v?.duration || 0 });
+      }
+      // Guion de la campaña: gancho del primer clip, el desarrollo de los del medio y el cierre del último
+      const ideas = members.map(idx => c.videos[idx].idea).filter(Boolean);
+      if (ideas.length) {
+        main.hook = ideas[0].hook || main.hook;
+        main.messages = ideas.flatMap((d, k) => [...(k > 0 && d.hook ? [d.hook] : []), ...(d.messages || [])]).slice(0, 10);
+        main.reveal = ideas[ideas.length - 1].reveal || main.reveal;
+        if (ideas[0].caption) main.description = ideas[0].caption;
+        if (ideas[0].hashtags) main.hashtags = ideas[0].hashtags;
+      }
+      main._members = members;
+      main._merged = true;
+      st.rows = st.rows.filter((r, k) => k === mainIdx || !members.includes(Number(r.cfg?.video)));
+    }
+
     st.rows.forEach((row, i) => {
+      if (row._merged) return;
       const vIdx = Number(row.cfg?.video ?? i);
       const idea = c.videos[vIdx]?.idea;
       if (!idea) return;
@@ -151,12 +187,14 @@ try {
     const out = [];
     for (const it of exported || []) {
       if (!it?.blob) continue;
-      const videoIdx = Number(it.idea?.cfg?.video);
-      const src = c.videos[Number.isFinite(videoIdx) ? videoIdx : it.index] || c.videos[0];
-      const rowIdx = Number.isFinite(videoIdx) ? videoIdx : it.index;
-      // Las historias salen unas horas después del reel de la misma pieza
-      const baseSlot = c.slots[rowIdx] ? new Date(c.slots[rowIdx]).getTime() : 0;
-      const slotIso = baseSlot ? new Date(baseSlot + (it.format === 'story' ? 4 * 3600_000 : 0)).toISOString() : '';
+      const rowIdx = Number.isFinite(Number(it.index)) ? Number(it.index) : 0;
+      const members = Array.isArray(it.idea?._members) && it.idea._members.length ? it.idea._members : [Number(it.idea?.cfg?.video) || 0];
+      const src = c.videos[members[0]] || c.videos[0];
+      const uploadIds = members.map(m => c.videos[m]?.id).filter(Boolean);
+      // Reels y historias en los horarios de su tipo según el régimen del cliente
+      const slotList = it.format === 'story' && c.storySlots.length ? c.storySlots : c.slots;
+      const baseSlot = slotList[rowIdx] ? new Date(slotList[rowIdx]).getTime() : 0;
+      const slotIso = baseSlot ? new Date(baseSlot + (it.format === 'story' && !c.storySlots.length ? 4 * 3600_000 : 0)).toISOString() : '';
       const idea = it.idea || {};
       const headers = {
         Authorization: `Bearer ${c.token}`,
@@ -177,9 +215,9 @@ try {
       try {
         const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
         const j = await r.json().catch(() => ({}));
-        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', templateId: templateOf(rowIdx), uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
+        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', templateId: templateOf(rowIdx), uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
       } catch (e) {
-        out.push({ ok: false, uploadId: src.id, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
+        out.push({ ok: false, uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
       }
     }
     return out;

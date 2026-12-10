@@ -13,7 +13,7 @@ import path from 'path';
 
 export const DEFAULT_QUEUE_SETTINGS = {
   enabled: true,        // procesar videos nuevos con la Fábrica
-  kind: 'reel',         // 'reel' | 'both' (reel + historia). Un video marcado como "historia" siempre sale historia.
+  kind: 'auto',         // 'auto' (según el régimen: reel + historia si el régimen pide historias) | 'reel' | 'both'. Un video marcado como "historia" siempre sale historia.
   autoPublish: false,   // aprobación automática: true = Gemini aprueba lo que supere autoApproveScore
   maxPerJob: 4,         // videos por tanda (cada uno usa una plantilla distinta)
   geminiVideo: true,    // Gemini mira cada video antes de escribir el guion

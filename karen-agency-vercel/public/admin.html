@@ -377,6 +377,7 @@
           <button type="button" id="topHomeBtn" class="ks-chip" title="Volver al paneo general">🏠 Inicio</button>
           <button type="button" id="openFabricaReelsBtn" class="ks-chip" title="Abrir la Fábrica de Reels">🎬 Fábrica</button>
           <button type="button" id="topQueueBtn" class="ks-chip" title="Cola de creación automática y aprendizaje">🏭 Cola</button>
+          <button type="button" id="topMetaBtn" class="ks-chip" title="Ronda de videos con Meta AI y régimen del día">🎥 Meta AI</button>
           <button type="button" id="topProspectsBtn" class="ks-chip" title="Clientes potenciales para la agencia">🎯 Prospectos</button>
           <button type="button" id="topBotsBtn" class="ks-chip" title="Monitor de bots">🤖 Bots</button>
           <button type="button" id="topBridgePill" class="ks-chip ks-pc" title="Conexión con la PC (puente local)"><span id="topBridgeDot">⚪</span> <span id="topBridgeText">PC</span></button>
@@ -444,6 +445,45 @@
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:#fda4af; border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
       </nav>
     </div>
+  </dialog>
+
+
+  <!-- CONFIGURACIÓN DE META AI Y RÉGIMEN (por cliente) -->
+  <dialog id="metaConfigDialog" class="ks-dialog meta-dialog" aria-label="Régimen y videos con Meta AI">
+    <form method="dialog" class="meta-dialog-body">
+      <header class="meta-dialog-head">
+        <div><span class="ks-where-label">Cliente</span><h3 id="mcClientName" class="font-serif">—</h3></div>
+        <button type="submit" class="ks-icon-btn" aria-label="Cerrar">✕</button>
+      </header>
+      <section class="meta-today" id="mcToday"></section>
+      <div class="meta-grid">
+        <label class="ap-field"><span>Régimen de publicación</span>
+          <select id="mcRegime">
+            <option value="">Según el plan contratado</option>
+            <option value="leve">Leve · 1 reel + 3 historias por día</option>
+            <option value="mediano">Mediano · 1 reel + 1 feed + 5 historias</option>
+            <option value="agresivo">Agresivo · 2 reels + 2 feed + 8 historias</option>
+          </select></label>
+        <label class="ap-field"><span>Cuenta de Meta para generar</span>
+          <select id="mcAccount">
+            <option value="auto">La del cliente; si no tiene sesión, la de la agencia</option>
+            <option value="client">Siempre la del cliente</option>
+            <option value="agency">Siempre la de la agencia</option>
+          </select></label>
+        <label class="ap-field"><span>Plantilla de prompts</span><select id="mcTemplate"></select></label>
+        <label class="ap-field ap-small"><span>Videos por día</span><input id="mcPerDay" type="number" min="1" max="20" value="5" /></label>
+        <label class="ap-field ap-small"><span>En la ronda</span><select id="mcEnabled"><option value="1">Sí</option><option value="0">No</option></select></label>
+      </div>
+      <label class="ap-field"><span>Indicaciones para los videos (brief de la marca)</span>
+        <textarea id="mcBrief" rows="5" placeholder="Ej.: protagonista, tono, servicios a promocionar, qué evitar. Gemini lo usa para escribir campañas nuevas cada día."></textarea></label>
+      <div class="meta-actions">
+        <button type="button" id="mcSaveBtn" class="btn btn-primary btn-sm">💾 Guardar</button>
+        <button type="button" id="mcPreviewBtn" class="btn btn-outline btn-sm">👀 Ver prompts de hoy</button>
+        <button type="button" id="mcRunBtn" class="btn btn-gold btn-sm">🎥 Generar videos ahora</button>
+        <span id="mcStatus" class="meta-status"></span>
+      </div>
+      <div id="mcPreview" class="meta-preview"></div>
+    </form>
   </dialog>
 
   <!-- LOGIN ADMIN + GOOGLE + ACCESO DEMO -->
@@ -568,6 +608,35 @@
               <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
             </div>
             <div id="apList" class="ap-list"></div>
+          </div>
+        </details>
+      </section>
+
+      <!-- RONDA DE VIDEOS CON META AI + RÉGIMEN DEL DÍA -->
+      <section id="metaRoundCard" class="glass-card" style="padding:0; margin-bottom:12px; border-color:rgba(56,189,248,.32);">
+        <details id="metaRoundDetails">
+          <summary style="cursor:pointer; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <strong class="font-serif" style="font-size:1.05rem;">🎥 Videos con Meta AI y régimen del día</strong>
+            <span id="mrSummary" style="font-size:11.5px; color:var(--text-muted);">Ronda diaria cliente por cliente</span>
+          </summary>
+          <div id="mrBridgeOff" class="hidden" style="font-size:12px; color:#fcd34d;">💻 La ronda usa los navegadores de tu PC: encendé el puente local.</div>
+          <div id="mrBody" style="display:flex; flex-direction:column; gap:10px;">
+            <div class="ap-controls">
+              <label class="ap-field ap-small"><span>Ronda automática</span><select id="mrEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
+              <label class="ap-field ap-small"><span>Videos por cuenta/día</span><input id="mrPerAccount" type="number" min="1" max="20" value="5" /></label>
+              <label class="ap-field ap-small"><span>Empieza a las (h)</span><input id="mrStartHour" type="number" min="0" max="23" value="1" /></label>
+              <label class="ap-field ap-small"><span>Pausa entre videos (s)</span><input id="mrPause" type="number" min="5" max="300" value="25" /></label>
+            </div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+              <button type="button" id="mrSaveBtn" class="btn btn-primary btn-sm">💾 Guardar</button>
+              <span id="mrStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+            </div>
+            <pre id="mrLog" class="hidden meta-log"></pre>
+            <div class="meta-table-wrap"><table class="meta-table">
+              <thead><tr><th>#</th><th>Cliente</th><th>Ronda</th><th>Cuenta Meta</th><th>Régimen hoy</th><th></th></tr></thead>
+              <tbody id="mrRows"></tbody>
+            </table></div>
+            <div style="font-size:11px; color:var(--text-muted);">La ronda recorre los clientes activos uno por vez: Gemini escribe campañas de 2-3 clips, Meta AI genera los videos (esperando cada entrega y con pausas), se guardan en el material del cliente y la cola de creación los une en reels. Al terminar la ronda, al día siguiente empieza de nuevo. Cada video generado con IA se publica con la etiqueta "Información de IA".</div>
           </div>
         </details>
       </section>
@@ -803,6 +872,11 @@
                     <button type="button" id="launchTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🔐</span><span class="mi-txt"><b>Iniciar sesión en TikTok</b><small>Logueate y cerrá la ventana para guardar</small></span></button>
                     <button type="button" id="verifyTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">✅</span><span class="mi-txt"><b>Verificar sesión TikTok</b><small>Confirma que el token quedó guardado</small></span></button>
                     <button type="button" id="publishTikTokBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🚀</span><span class="mi-txt"><b>Publicar último reel</b><small>Sube ahora el reel más reciente</small></span></button>
+                  </section>
+                  <section class="menu-group">
+                    <h5 class="menu-group-title">🎥 Contenido con IA <span id="menuMetaState" class="menu-state">—</span></h5>
+                    <button type="button" id="metaRunBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🎥</span><span class="mi-txt"><b>Generar videos ahora (Meta AI)</b><small>Pasa primero en la ronda de hoy</small></span></button>
+                    <button type="button" id="metaConfigBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🗂️</span><span class="mi-txt"><b>Régimen y prompts de video</b><small>Leve/mediano/agresivo, plantilla, cuenta de Meta</small></span></button>
                   </section>
                   <section class="menu-group">
                     <h5 class="menu-group-title">📊 Datos &amp; crecimiento</h5>
@@ -5799,6 +5873,110 @@
           </div>
         </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
     }
+    // ── 🎥 Ronda de Meta AI + régimen del día (corre en el puente local) ──
+    const mrState = { timer: null, templates: [] };
+    const MR_STATUS = { 'en curso': '🎬 en curso', 'hecho hoy': '✅ hecho hoy', 'siguiente': '⏭ sigue', 'siguiente (prioridad)': '⚡ sigue (prioridad)', 'en espera': '⏳ en espera', 'sin cupo hoy': '⛔ sin cupo hoy', 'sin cuenta': '⚠️ sin cuenta' };
+    function regimeCell(t) {
+      if (!t) return '—';
+      const c = t.counts || {}; const g = t.target || {};
+      const pct = Math.max(0, Math.min(100, t.progress || 0));
+      return `<div class="meta-reg"><div class="meta-bar"><i style="width:${pct}%"></i></div>
+        <small><b>${escapeHtml(t.regime || '')}</b> · 🎬 ${c.reel || 0}/${g.reel || 0} · 🖼 ${c.feed || 0}/${g.feed || 0} · 📱 ${c.story || 0}/${g.story || 0}</small></div>`;
+    }
+    async function loadMetaRound() {
+      const off = !bridgeOnline;
+      $('mrBridgeOff')?.classList.toggle('hidden', !off);
+      $('mrBody')?.classList.toggle('hidden', off);
+      if (off) return;
+      try {
+        const r = await apiAdmin('/api/agency/admin/meta-ai', {}, true);
+        mrState.templates = r.templates || [];
+        const st = r.settings || {};
+        if (!$('mrBody').contains(document.activeElement)) {
+          $('mrEnabled').value = st.enabled ? '1' : '0';
+          $('mrPerAccount').value = st.videosPerAccount ?? 5;
+          $('mrStartHour').value = st.startHour ?? 1;
+          $('mrPause').value = st.pauseMinSec ?? 25;
+        }
+        const done = (r.rows || []).filter(x => x.status === 'hecho hoy').length;
+        $('mrSummary').textContent = r.running ? `🎬 ${r.running.phase || 'Generando'} · ${(r.rows || []).find(x => x.clientId === r.running.clientId)?.name || ''}` : (st.enabled ? `Ronda de hoy: ${done}/${(r.rows || []).length} clientes` : 'Ronda apagada (podés generar a mano)');
+        $('mrLog').textContent = (r.logs || []).join('\n');
+        $('mrLog').classList.toggle('hidden', !r.running);
+        $('mrRows').innerHTML = (r.rows || []).map((x, i) => `
+          <tr class="${x.status === 'en curso' ? 'is-running' : ''}">
+            <td>${i + 1}</td>
+            <td><b>${escapeHtml(x.name)}</b><br><small>@${escapeHtml(x.handle || '—')}</small></td>
+            <td>${MR_STATUS[x.status] || escapeHtml(x.status)}${x.lastRun?.day ? `<br><small>último: ${escapeHtml(x.lastRun.day)} · ${x.lastRun.videos} video(s)</small>` : ''}</td>
+            <td><small>${escapeHtml(x.account)}${x.session === 'missing' ? '<br>⚠️ sin sesión propia' : ''}<br>quedan ${x.remaining} hoy</small></td>
+            <td>${regimeCell(x.today)}</td>
+            <td class="meta-row-actions"><button type="button" class="btn btn-outline btn-sm" data-mr-run="${escapeHtml(x.clientId)}" title="Generar ahora">🎥</button><button type="button" class="btn btn-outline btn-sm" data-mr-cfg="${escapeHtml(x.clientId)}" title="Régimen y prompts">⚙️</button></td>
+          </tr>`).join('') || '<tr><td colspan="6" style="color:var(--text-muted);">No hay clientes activos.</td></tr>';
+        clearTimeout(mrState.timer);
+        if ($('metaRoundDetails')?.open) mrState.timer = setTimeout(loadMetaRound, r.running ? 6000 : 30000);
+      } catch (err) { $('mrStatus').textContent = explainFetchError(err); }
+    }
+    async function metaRunFor(clientId) {
+      try { const r = await apiAdmin(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/meta-ai/run`, { method: 'POST', body: '{}' }, true); showToast(r.message); setTimeout(loadMetaRound, 1200); }
+      catch (err) { showToast(explainFetchError(err)); }
+    }
+    let mcClientId = '';
+    async function openMetaConfig(clientId) {
+      mcClientId = clientId;
+      const c = (overviewData.clients || []).find(x => x.id === clientId);
+      $('mcClientName').textContent = c ? `${c.businessName} · @${c.igHandle || '—'}` : clientId;
+      $('mcPreview').innerHTML = ''; $('mcStatus').textContent = 'Cargando…';
+      if (!$('metaConfigDialog').open) $('metaConfigDialog').showModal();
+      try {
+        if (!mrState.templates.length) { const r0 = await apiAdmin('/api/agency/admin/meta-ai', {}, true); mrState.templates = r0.templates || []; }
+        const r = await apiAdmin(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/meta-ai`, {}, true);
+        $('mcTemplate').innerHTML = '<option value="">Automática según el rubro</option>' + mrState.templates.map(t => `<option value="${escapeHtml(t.id)}">${escapeHtml(t.label)}</option>`).join('');
+        $('mcTemplate').value = r.metaAi?.template || '';
+        $('mcRegime').value = r.regimeSet || '';
+        $('mcAccount').value = r.metaAi?.account || 'auto';
+        $('mcPerDay').value = r.metaAi?.videosPerDay || 5;
+        $('mcEnabled').value = r.metaAi?.enabled === false ? '0' : '1';
+        $('mcBrief').value = r.metaAi?.brief || '';
+        $('mcToday').innerHTML = `<div><span class="ks-where-label">Hoy</span>${regimeCell(r.today)}</div><div><span class="ks-where-label">Mañana</span>${regimeCell(r.tomorrow)}</div><div><span class="ks-where-label">Cuenta Meta</span><small>${escapeHtml(r.account || '—')}</small></div>`;
+        $('mcStatus').textContent = `Plantilla en uso: ${r.template}`;
+        if ($('menuMetaState')) $('menuMetaState').textContent = r.regime;
+      } catch (err) { $('mcStatus').textContent = explainFetchError(err); }
+    }
+    $('mcSaveBtn')?.addEventListener('click', async () => {
+      try {
+        const r = await apiAdmin(`/api/agency/admin/clients/${encodeURIComponent(mcClientId)}/meta-ai`, { method: 'PUT', body: JSON.stringify({
+          regime: $('mcRegime').value, account: $('mcAccount').value, template: $('mcTemplate').value,
+          videosPerDay: Number($('mcPerDay').value) || 5, enabled: $('mcEnabled').value === '1', brief: $('mcBrief').value
+        }) }, true);
+        $('mcStatus').textContent = `✅ Guardado · régimen ${r.regime}`;
+        $('mcToday').querySelector('div').innerHTML = `<span class="ks-where-label">Hoy</span>${regimeCell(r.today)}`;
+        loadMetaRound();
+      } catch (err) { $('mcStatus').textContent = explainFetchError(err); }
+    });
+    $('mcPreviewBtn')?.addEventListener('click', async () => {
+      $('mcStatus').textContent = '🧠 Gemini está escribiendo las campañas…';
+      try {
+        const r = await apiAdmin(`/api/agency/admin/clients/${encodeURIComponent(mcClientId)}/meta-ai/preview`, { method: 'POST', body: JSON.stringify({ count: Number($('mcPerDay').value) || 5 }) }, true);
+        $('mcStatus').textContent = `${r.campaigns.length} campaña(s) · ${r.source === 'gemini' ? 'escritas por Gemini' : 'desde la plantilla'} (${r.template})`;
+        $('mcPreview').innerHTML = r.campaigns.map(c => `<article><b>${escapeHtml(c.title)}</b>${c.service ? ` <small>· ${escapeHtml(c.service)}</small>` : ''}
+          ${c.clips.map((k, i) => `<details><summary>Clip ${i + 1}: “${escapeHtml(k.line || '')}”</summary><p>${escapeHtml(k.prompt)}</p></details>`).join('')}</article>`).join('');
+      } catch (err) { $('mcStatus').textContent = explainFetchError(err); }
+    });
+    $('mcRunBtn')?.addEventListener('click', () => metaRunFor(mcClientId));
+    $('metaRunBtn')?.addEventListener('click', () => { const c = currentClient(); if (!c) return showToast('Abrí primero un cliente.'); metaRunFor(c.id); });
+    $('metaConfigBtn')?.addEventListener('click', () => { const c = currentClient(); if (!c) return showToast('Abrí primero un cliente.'); openMetaConfig(c.id); });
+    $('mrRows')?.addEventListener('click', e => {
+      const run = e.target.closest('[data-mr-run]'); if (run) return metaRunFor(run.dataset.mrRun);
+      const cfg = e.target.closest('[data-mr-cfg]'); if (cfg) return openMetaConfig(cfg.dataset.mrCfg);
+    });
+    $('mrSaveBtn')?.addEventListener('click', async () => {
+      try {
+        const pause = Number($('mrPause').value) || 25;
+        await apiAdmin('/api/agency/admin/meta-ai/settings', { method: 'PUT', body: JSON.stringify({ enabled: $('mrEnabled').value === '1', videosPerAccount: Number($('mrPerAccount').value) || 5, startHour: Number($('mrStartHour').value) || 0, pauseMinSec: pause, pauseMaxSec: Math.round(pause * 1.8) }) }, true);
+        showToast('🎥 Ronda de Meta AI guardada'); loadMetaRound();
+      } catch (err) { showToast(explainFetchError(err)); }
+    });
+    $('metaRoundDetails')?.addEventListener('toggle', e => { if (e.target.open) loadMetaRound(); else clearTimeout(mrState.timer); });
+
     // ── Barra superior: "dónde estoy", accesos rápidos y estado de la PC ──
     (() => {
       const openSection = (cardId, detailsId) => {
@@ -5810,6 +5988,7 @@
       $('topHomeBtn')?.addEventListener('click', () => { if (typeof showOverviewView === 'function') showOverviewView(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('topQueueBtn')?.addEventListener('click', () => openSection('contentQueueCard', 'contentQueueDetails'));
       $('topProspectsBtn')?.addEventListener('click', () => openSection('agencyProspectsCard', 'agencyProspectsDetails'));
+      $('topMetaBtn')?.addEventListener('click', () => openSection('metaRoundCard', 'metaRoundDetails'));
       $('topBotsBtn')?.addEventListener('click', () => $('openBotMonitorBtn')?.click());
       $('topBridgePill')?.addEventListener('click', () => $('floatingBridgePopover')?.classList.toggle('hidden'));
       const syncTop = () => {

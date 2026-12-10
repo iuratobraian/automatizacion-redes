@@ -55,6 +55,8 @@ import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts,
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
+import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
+import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
@@ -3239,6 +3241,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
       `--caption=${post.caption || ''}`,
       `--media=${post.mediaUrl || ''}`,
+      ...(post.aiGenerated ? ['--ai-label=1'] : []),
       ...(Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? [`--media-urls=${post.mediaUrls.join('|')}`] : []),
       ...(postType === 'story' ? [`--story-auto-extras=${allowAutoStoryExtras ? '1' : '0'}`] : []),
       ...(postType === 'story' && post.storyText ? [`--story-text=${post.storyText}`] : []),
@@ -5226,22 +5229,19 @@ export function mountAgencyRoutes(app, orchestrator) {
    * Próximos horarios de publicación para reels: uno por día como máximo,
    * alternando mediodía y noche (hora Argentina), salteando días que ya tienen un reel programado.
    */
+  /** Horarios aprendidos por Gemini para la cuenta (solo con confianza media o alta). */
+  function learnedHoursFor(client) {
+    return (client.growthInsights?.confidence && client.growthInsights.confidence !== 'baja' ? client.growthInsights.bestHours || [] : [])
+      .filter(h => /^([01]?\d|2[0-3]):[0-5]\d$/.test(String(h))).map(h => String(h).padStart(5, '0'));
+  }
+
+  /** Próximos horarios de reel según el régimen del cliente (leve/mediano/agresivo) y los horarios aprendidos. */
   function nextReelPublishSlots(client, count) {
-    const taken = new Set((client.posts || [])
-      .filter(p => p.type === 'reel' && p.scheduledAt && ['scheduled', 'pending_publish', 'pending_approval'].includes(p.status))
-      .map(p => new Date(p.scheduledAt).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' })));
-    const slots = [];
-    // Hora Argentina. Si Gemini aprendió mejores horarios para esta cuenta (confianza media o alta), se usan esos.
-    const learnedHours = (client.growthInsights?.confidence && client.growthInsights.confidence !== 'baja' ? client.growthInsights.bestHours || [] : [])
-      .map(h => String(h).split(':').map(Number)).filter(([h, m]) => Number.isFinite(h) && Number.isFinite(m));
-    const hours = learnedHours.length ? learnedHours : [[12, 30], [19, 30], [13, 15], [20, 15]];
-    for (let d = 1; slots.length < count && d < 60; d++) {
-      const key = new Date(Date.now() + d * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'America/Argentina/Buenos_Aires' });
-      if (taken.has(key)) continue;
-      const [h, m] = hours[slots.length % hours.length];
-      slots.push(new Date(`${key}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00-03:00`).toISOString());
-    }
-    return slots;
+    return regimeNextSlots(client, 'reel', count, { hoursOverride: learnedHoursFor(client) });
+  }
+
+  function nextStoryPublishSlots(client, count) {
+    return regimeNextSlots(client, 'story', count);
   }
 
   async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '', client = null }) {
@@ -5381,8 +5381,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     return { ...DEFAULT_QUEUE_SETTINGS, ...(db.settings?.contentQueue || {}) };
   }
 
-  function queueKindFor(upload, cfg) {
-    return upload.targetFormat === 'story' ? 'story' : (cfg.kind === 'both' ? 'both' : 'reel');
+  function queueKindFor(upload, cfg, client = null) {
+    if (upload.targetFormat === 'story') return 'story';
+    if (cfg.kind === 'both') return 'both';
+    if (cfg.kind === 'reel') return 'reel';
+    // 'auto': si el régimen del cliente pide historias, cada video da su reel y su historia
+    return client && regimeFor(client).stories > 0 ? 'both' : 'reel';
   }
 
   /** Punto de entrada al subir un video: a la cola, o al método rápido si la cola está apagada. */
@@ -5395,7 +5399,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!cfg.enabled || !runnerOk || !client || !up) {
       return triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId });
     }
-    const item = contentQueue.enqueue({ clientId, uploadId, postId, kind: queueKindFor(up, cfg) });
+    const item = contentQueue.enqueue({ clientId, uploadId, postId, kind: queueKindFor(up, cfg, client) });
     if (item) console.log(`[COLA] ${client.businessName}: "${up.filename}" quedó en la cola de creación.`);
   }
 
@@ -5417,7 +5421,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (up.type !== 'video' || up.status !== 'pending' || up.targetFormat === 'logo_business') continue;
         const t = new Date(up.uploadedAt || 0).getTime();
         if (!Number.isFinite(t) || t < since || contentQueue.has(up.id)) continue;
-        if (contentQueue.enqueue({ clientId: client.id, uploadId: up.id, kind: queueKindFor(up, cfg) })) added++;
+        if (contentQueue.enqueue({ clientId: client.id, uploadId: up.id, kind: queueKindFor(up, cfg, client) })) added++;
       }
     }
     return added;
@@ -5475,7 +5479,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       return;
     }
     const maxPer = Math.max(1, Math.min(8, Number(cfg.maxPerJob) || 4));
-    const group = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind).slice(0, maxPer);
+    const sameClient = pending.filter(i => i.clientId === first.clientId && i.kind === first.kind);
+    const group = sameClient.slice(0, maxPer);
+    // Los clips de una misma campaña (Meta AI) entran juntos en la tanda para unirse en un solo reel
+    const groupIdOf = it => (client.uploads || []).find(u => u.id === it.uploadId)?.groupId || '';
+    const campaignIds = new Set(group.map(groupIdOf).filter(Boolean));
+    for (const it of sameClient) if (!group.includes(it) && campaignIds.has(groupIdOf(it))) group.push(it);
     const videos = [];
     const items = [];
     for (const it of group) {
@@ -5485,7 +5494,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         continue;
       }
       // En un reintento se reutiliza lo que Gemini ya vio (no se paga dos veces el mismo análisis)
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: up.geminiIdea || null });
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: up.geminiIdea || null, groupId: up.groupId || '', clipIndex: Number(up.clipIndex) || 0 });
       items.push(it);
     }
     if (!videos.length) { contentJobRunning = null; return; }
@@ -5547,6 +5556,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       kind: first.kind,
       videos,
       slots: nextReelPublishSlots(client, videos.length),
+      // Las historias van en sus propios horarios del régimen (no 4 h después del reel)
+      storySlots: first.kind === 'reel' ? [] : nextStoryPublishSlots(client, videos.length),
       autoPublish: Boolean(cfg.autoPublish),
       // Aprendizaje: plantillas que mejor y peor rindieron en esta cuenta
       preferTemplates: client.growthInsights?.topTemplates || [],
@@ -5612,7 +5623,9 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   async function finishContentJob({ code, items, clientId, saved, lastError, cfg, logKey }) {
     const okSaved = saved.filter(s => s.ok);
-    const doneUploads = new Set(okSaved.map(s => s.uploadId));
+    // Un reel de campaña usa varios videos: todos quedan hechos
+    const doneUploads = new Set(okSaved.flatMap(s => (Array.isArray(s.uploadIds) && s.uploadIds.length ? s.uploadIds : [s.uploadId])));
+    const mainUploadOf = new Map(okSaved.flatMap(s => (s.uploadIds || [s.uploadId]).map(u => [u, s.uploadId])));
     const doneItems = items.filter(i => doneUploads.has(i.uploadId));
     const failedItems = items.filter(i => !doneUploads.has(i.uploadId));
 
@@ -5661,8 +5674,14 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (client) {
         const gate = { minScore: Number(cfg.minScore) || 60, autoApprove: Boolean(cfg.autoPublish), autoApproveScore: Number(cfg.autoApproveScore) || 80 };
         const counts = { approved: 0, held: 0, redone: 0 };
-        for (const uploadId of doneUploads) {
+        for (const uploadId of new Set(okSaved.map(s => s.uploadId))) {
           const pieces = okSaved.filter(s => s.uploadId === uploadId).map(s => client.posts.find(p => p.id === s.postId)).filter(Boolean);
+          // Videos que forman parte de este reel (más de uno si es una campaña unida)
+          const memberIds = [...mainUploadOf.entries()].filter(([, main]) => main === uploadId).map(([u]) => u);
+          const extraMembers = memberIds.filter(u => u !== uploadId);
+          if (!pieces.length) continue;
+          // Video generado con IA (Meta AI): se publica con la etiqueta "Información de IA"
+          if (memberIds.some(u => (client.uploads || []).find(x => x.id === u)?.aiGenerated)) pieces.forEach(p => { p.aiGenerated = true; });
           const decisions = pieces.map(p => {
             const rv = reviews.get(p.id);
             if (rv) p.quality = rv;
@@ -5676,8 +5695,10 @@ export function mountAgencyRoutes(app, orchestrator) {
 
           if (decision === 'redo') {
             for (const p of pieces) { p.status = 'discarded'; p.discardReason = 'Gemini: calidad baja, se rehace'; p.autoPublish = false; }
-            const up = (client.uploads || []).find(u => u.id === uploadId);
-            if (up) { up.status = 'pending'; delete up.geminiIdea; } // otro guion y otra plantilla
+            for (const uid of [uploadId, ...extraMembers]) {
+              const up = (client.uploads || []).find(u => u.id === uid);
+              if (up) { up.status = 'pending'; delete up.geminiIdea; } // otro guion y otra plantilla
+            }
             counts.redone++;
           } else if (decision === 'approve') {
             for (const p of pieces) { p.status = 'scheduled'; p.autoPublish = true; p.approvedBy = 'gemini'; }
@@ -5689,12 +5710,20 @@ export function mountAgencyRoutes(app, orchestrator) {
             }
             counts.held++;
           }
-          if (queueItem) {
+          // Los otros clips de la campaña: quedan usados (o se rehacen) junto con el principal
+          const memberItems = extraMembers.map(u => items.find(i => i.uploadId === u)).filter(Boolean);
+          if (decision !== 'redo') {
+            for (const uid of extraMembers) {
+              const up = (client.uploads || []).find(u => u.id === uid);
+              if (up) { up.status = 'used'; up.usedAt = new Date().toISOString(); up.usedInPostIds = [...(up.usedInPostIds || []), ...pieces.map(p => p.id)]; }
+            }
+          }
+          for (const qi of [queueItem, ...memberItems].filter(Boolean)) {
             if (decision === 'redo') {
-              contentQueue.finish([queueItem.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
-              contentQueue.enqueue({ clientId, uploadId, postId: queueItem.postId, kind: queueItem.kind, force: true, regen: regen + 1 });
+              contentQueue.finish([qi.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
+              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: qi.kind, force: true, regen: regen + 1 });
             } else {
-              contentQueue.finish([queueItem.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
+              contentQueue.finish([qi.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
             }
           }
         }
@@ -5748,7 +5777,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const next = {
       ...(db.settings?.contentQueue || {}),
       enabled: body.enabled === undefined ? current.enabled : Boolean(body.enabled),
-      kind: body.kind === 'both' ? 'both' : (body.kind === 'reel' ? 'reel' : current.kind),
+      kind: ['auto', 'both', 'reel'].includes(body.kind) ? body.kind : current.kind,
       autoPublish: body.autoPublish === undefined ? current.autoPublish : Boolean(body.autoPublish),
       maxPerJob: Math.max(1, Math.min(8, Math.trunc(Number(body.maxPerJob ?? current.maxPerJob) || 4))),
       geminiVideo: body.geminiVideo === undefined ? current.geminiVideo : Boolean(body.geminiVideo),
@@ -5775,7 +5804,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       for (const up of client.uploads || []) {
         if (up.type !== 'video' || up.status === 'used' || up.targetFormat === 'logo_business') continue;
-        if (contentQueue.enqueue({ clientId, uploadId: up.id, kind: queueKindFor(up, cfg) })) added++;
+        if (contentQueue.enqueue({ clientId, uploadId: up.id, kind: queueKindFor(up, cfg, client) })) added++;
       }
     }
     setImmediate(() => runContentQueueTick({ force: true }).catch(e => console.warn('[COLA]', e.message)));
@@ -5960,6 +5989,351 @@ export function mountAgencyRoutes(app, orchestrator) {
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
+  });
+
+  // ═══════════════════════════════════════════════════════════════
+  // 🎥 Ronda diaria de videos con Meta AI (cliente por cliente)
+  // Cada cliente genera sus videos del día (por defecto 5) con SU sesión de Meta si la tiene,
+  // o con la cuenta de la agencia. Los clips de una campaña se guardan agrupados y la cola de
+  // creación los une en un reel. La ronda recorre los clientes activos, uno por vez, y al día
+  // siguiente vuelve a empezar.
+  // ═══════════════════════════════════════════════════════════════
+  const META_ROUND_FILE = path.join(DATA_DIR, 'meta-ai-round.json');
+  let metaJobRunning = null; // { clientId, startedAt, account, phase }
+
+  function metaAiSettings(db) {
+    return { enabled: false, videosPerAccount: 5, startHour: 1, pauseMinSec: 25, pauseMaxSec: 45, ...(db.settings?.metaAi || {}) };
+  }
+  function readMetaRound() {
+    try { const s = JSON.parse(fs.readFileSync(META_ROUND_FILE, 'utf8')); return { order: [], priority: [], lastRun: {}, usage: {}, cursor: 0, ...s }; }
+    catch { return { order: [], priority: [], lastRun: {}, usage: {}, cursor: 0 }; }
+  }
+  function saveMetaRound(state) {
+    // Solo se guarda el uso de los últimos 3 días
+    const keep = new Set([0, 1, 2].map(d => regimeDayKey(Date.now() - d * 86_400_000)));
+    for (const acc of Object.keys(state.usage || {})) for (const d of Object.keys(state.usage[acc])) if (!keep.has(d)) delete state.usage[acc][d];
+    fs.writeFileSync(META_ROUND_FILE, JSON.stringify(state, null, 2));
+  }
+  const metaEligible = c => c && c.metaAi?.enabled !== false && !['paused', 'inactive', 'cancelled', 'archived'].includes(String(c.status || '').toLowerCase());
+
+  /** Con qué perfil de navegador (cuenta de Meta) trabaja el cliente. */
+  function metaAccountFor(db, client) {
+    const mode = client.metaAi?.account || 'auto';
+    const agency = (db.clients || []).find(c => c.id === db.settings?.agencyAccountClientId) || null;
+    const useAgency = mode === 'agency' || (mode === 'auto' && client.metaAi?.session === 'missing' && agency);
+    const owner = useAgency ? agency : client;
+    if (!owner) return null;
+    const cfgB = resolveClientBrowserConfig(owner);
+    return { owner, ownerId: owner.id, key: cfgB.profileDir, cfgB, shared: useAgency, label: useAgency ? `agencia (@${owner.igHandle || owner.businessName})` : `propia (@${owner.igHandle || owner.businessName})` };
+  }
+  function metaRemaining(state, settings, accountKey, day = regimeDayKey()) {
+    return Math.max(0, settings.videosPerAccount - (state.usage?.[accountKey]?.[day] || 0));
+  }
+
+  async function startMetaJob(clientId, { manual = false } = {}) {
+    const db = readAgencyDB();
+    const settings = metaAiSettings(db);
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return { ok: false, error: 'Cliente no encontrado' };
+    const account = metaAccountFor(db, client);
+    if (!account) return { ok: false, error: 'No hay cuenta de Meta: el cliente no tiene perfil y no hay cuenta de agencia designada.' };
+    if (activeBrowsers.has(account.ownerId)) return { ok: false, error: 'Ese navegador está ocupado con otro bot. Probá en unos minutos.' };
+    const state = readMetaRound();
+    const day = regimeDayKey();
+    const remaining = metaRemaining(state, settings, account.key, day);
+    const want = Math.min(remaining, Math.max(1, Number(client.metaAi?.videosPerDay) || settings.videosPerAccount));
+    if (want <= 0) return { ok: false, error: `La cuenta ${account.label} ya usó sus ${settings.videosPerAccount} videos de hoy.` };
+
+    metaJobRunning = { clientId, startedAt: Date.now(), account: account.label, phase: 'Gemini escribiendo las campañas' };
+    activeBrowsers.set(account.ownerId, { status: 'meta_ai_videos', startedAt: new Date().toISOString() });
+    const key = `${client.id}:meta_ai`;
+    activeProcesses.set(key, { status: 'running', startedAt: new Date().toISOString(), logs: [`🎥 Meta AI para ${client.businessName} con la cuenta ${account.label}${manual ? ' (manual)' : ''}...`] });
+    try {
+      const plan = await buildMetaCampaigns({ apiKey: geminiKey(), client, maxClips: want, insights: client.growthInsights || null });
+      appendLog(key, `📝 ${plan.campaigns.length} campaña(s) (${plan.source}, plantilla ${plan.template}).`);
+      const outDir = path.join(DATA_DIR, 'meta-ai-tmp', client.id);
+      const jobFile = path.join(DATA_DIR, `meta-job-${Date.now().toString(36)}.json`);
+      fs.writeFileSync(jobFile, JSON.stringify({ outDir, maxVideos: want, pauseMinSec: settings.pauseMinSec, pauseMaxSec: settings.pauseMaxSec, campaigns: plan.campaigns }));
+      const byId = new Map(plan.campaigns.map(c => [c.id, c]));
+      const args = [
+        path.join(__dirname, 'meta-ai-video-bot.mjs'),
+        `--job=${jobFile}`,
+        `--profile-dir=${account.cfgB.profileDir}`,
+        ...(account.cfgB.profileName ? [`--profile-name=${account.cfgB.profileName}`] : []),
+        ...(account.cfgB.executablePath ? [`--executable-path=${account.cfgB.executablePath}`] : [])
+      ];
+      metaJobRunning.phase = 'Meta AI generando videos';
+      const child = spawn('node', args, { cwd: __dirname, env: process.env });
+      const proc = activeProcesses.get(key);
+      if (proc) proc.pid = child.pid;
+      let got = 0;
+      let limitHit = false;
+      const services = new Set();
+      let buf = '';
+      const onLine = line => {
+        const v = line.match(/^VIDEO:(\{.*\})$/);
+        if (v) {
+          try {
+            const info = JSON.parse(v[1]);
+            const camp = byId.get(info.campaignId) || {};
+            const clip = camp.clips?.[info.clipIndex] || {};
+            const buffer = fs.readFileSync(info.file);
+            const fresh = readAgencyDB();
+            const fc = (fresh.clients || []).find(c => c.id === client.id);
+            if (fc) {
+              const savedFile = saveRawClientUploadFile(fc.id, path.basename(info.file), buffer);
+              const result = registerAdminClientUpload({
+                db: fresh, client: fc, finalUrl: savedFile.url, filename: savedFile.filename, isVideo: true,
+                notes: [camp.title, clip.line].filter(Boolean).join(' — ').slice(0, 480),
+                processingMode: 'edit', targetFormat: 'reel', groupId: info.campaignId, groupName: camp.title || 'Campaña Meta AI',
+                sizeBytes: savedFile.sizeBytes, provider: 'meta-ai'
+              });
+              // Datos extra del clip (orden dentro de la campaña y origen IA)
+              const db2 = readAgencyDB();
+              const c2 = (db2.clients || []).find(c => c.id === client.id);
+              const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
+              if (up) { up.clipIndex = info.clipIndex; up.aiGenerated = true; up.metaPrompt = String(info.prompt || '').slice(0, 600); saveAgencyDB(db2); }
+            }
+            fs.unlinkSync(info.file);
+            got++;
+            if (camp.service) services.add(camp.service);
+            appendLog(key, `⬇️ Video ${got}/${want} guardado en el material del cliente (${camp.title || 'campaña'}, clip ${info.clipIndex + 1}).`);
+          } catch (e) { appendLog(key, `⚠️ No se pudo guardar un video: ${e.message}`); }
+          return;
+        }
+        if (/^LIMIT:/.test(line)) { limitHit = true; return; }
+        appendLog(key, line);
+      };
+      child.stdout.on('data', d => { buf += d.toString(); const lines = buf.split('\n'); buf = lines.pop() || ''; lines.map(l => l.trim()).filter(Boolean).forEach(onLine); });
+      child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      child.on('close', code => {
+        activeBrowsers.delete(account.ownerId);
+        metaJobRunning = null;
+        try { fs.unlinkSync(jobFile); } catch {}
+        const p = activeProcesses.get(key);
+        if (p) p.status = code === 0 || code === 3 ? 'completed' : 'error';
+        const st = readMetaRound();
+        st.usage[account.key] = st.usage[account.key] || {};
+        st.usage[account.key][day] = limitHit ? settings.videosPerAccount : (st.usage[account.key][day] || 0) + got;
+        const needsLogin = code === 2;
+        // Sin sesión propia: se marca y se reintenta hoy con la cuenta de la agencia
+        if (!needsLogin || account.shared) st.lastRun[client.id] = { day, videos: got, account: account.label, code, at: new Date().toISOString() };
+        st.priority = (st.priority || []).filter(id => id !== client.id || (needsLogin && !account.shared));
+        saveMetaRound(st);
+        const d3 = readAgencyDB();
+        const c3 = (d3.clients || []).find(c => c.id === client.id);
+        if (c3) {
+          c3.metaAi = { ...(c3.metaAi || {}) };
+          if (!account.shared) c3.metaAi.session = needsLogin ? 'missing' : 'ok';
+          c3.metaAi.history = [...(c3.metaAi.history || []), ...[...services].map(service => ({ day, service })), { day, videos: got }].slice(-40);
+          addAdminNotification(d3, {
+            clientId: c3.id, clientName: c3.businessName, type: 'meta_ai_round',
+            message: needsLogin
+              ? `🔐 ${c3.businessName}: la cuenta ${account.label} no tiene sesión en Meta AI${account.shared ? '' : '; se intenta con la de la agencia'}.`
+              : `🎥 Meta AI generó ${got} video(s) para ${c3.businessName}${limitHit ? ' (se alcanzó el límite del día)' : ''}. Pasan a la cola de creación.`
+          });
+          saveAgencyDB(d3);
+        }
+        appendLog(key, needsLogin ? '🔐 Falta iniciar sesión en Meta AI en ese perfil.' : `✅ ${got} video(s) generados.`);
+      });
+      return { ok: true, want, account: account.label };
+    } catch (e) {
+      activeBrowsers.delete(account.ownerId);
+      metaJobRunning = null;
+      appendLog(key, `❌ ${e.message}`);
+      return { ok: false, error: e.message };
+    }
+  }
+
+  /** Elige el próximo cliente de la ronda: primero los pedidos manuales/urgentes, después en orden. */
+  async function runMetaRoundTick({ force = false } = {}) {
+    if (metaJobRunning || contentJobRunning || metricsJobRunning || activeBrowsers.size > 0) return;
+    const db = readAgencyDB();
+    const settings = metaAiSettings(db);
+    const state = readMetaRound();
+    if (!settings.enabled && !force && !(state.priority || []).length) return;
+    const hourAR = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false })) % 24;
+    if (!force && !(state.priority || []).length && hourAR < settings.startHour) return;
+    const day = regimeDayKey();
+    const eligible = (db.clients || []).filter(metaEligible);
+    const ids = eligible.map(c => c.id);
+    state.order = [...(state.order || []).filter(id => ids.includes(id)), ...ids.filter(id => !(state.order || []).includes(id))];
+    const doneToday = id => state.lastRun?.[id]?.day === day;
+    const hasQuota = c => { const acc = metaAccountFor(db, c); return acc && metaRemaining(state, settings, acc.key, day) > 0; };
+    let nextId = (state.priority || []).find(id => ids.includes(id) && hasQuota(eligible.find(c => c.id === id)));
+    if (!nextId && settings.enabled) {
+      for (let k = 0; k < state.order.length; k++) {
+        const id = state.order[(state.cursor + k) % state.order.length];
+        const c = eligible.find(x => x.id === id);
+        if (!doneToday(id) && hasQuota(c)) { nextId = id; state.cursor = (state.cursor + k + 1) % state.order.length; break; }
+      }
+    }
+    saveMetaRound(state);
+    if (nextId) await startMetaJob(nextId, { manual: (state.priority || []).includes(nextId) });
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  // 📅 Régimen de publicación: completar el día con lo disponible y avisar si falta
+  // ═══════════════════════════════════════════════════════════════
+  async function runRegimeTick() {
+    const db = readAgencyDB();
+    const cfgQ = contentQueueSettings(db);
+    const tomorrow = regimeDayKey(Date.now() + 86_400_000);
+    const today = regimeDayKey();
+    const state = readMetaRound();
+    let changedRound = false;
+    for (const client of (db.clients || []).filter(metaEligible)) {
+      for (const day of [today, tomorrow]) {
+        const st = dayStatus(client, day);
+        // a) Feed e historias faltantes: se completan con fotos del cliente sin usar
+        for (const kind of ['feed', 'story']) {
+          let missing = st.missing[kind];
+          if (missing <= 0) continue;
+          const fresh = readAgencyDB();
+          const fc = (fresh.clients || []).find(c => c.id === client.id);
+          const images = (fc?.uploads || []).filter(u => u.type === 'image' && u.status === 'pending' && u.targetFormat !== 'logo_business' && (kind === 'story' ? u.targetFormat !== 'feed' : u.targetFormat !== 'story'));
+          const slots = regimeNextSlots(fc, kind, Math.min(missing, images.length, 3), { now: day === today ? Date.now() : new Date(`${day}T00:00:00-03:00`).getTime(), maxDays: 1 });
+          for (let i = 0; i < slots.length; i++) {
+            const up = images[i];
+            const copy = await generateCopyAndCtaWithAI({ client: fc, topic: up.notes || fc.niche || '', format: kind === 'story' ? 'story' : 'feed', brief: up.notes || '' }).catch(() => null);
+            const nowIso = new Date().toISOString();
+            const post = {
+              id: `post_${Date.now().toString(36)}_${i}`,
+              type: kind === 'story' ? 'story' : 'feed',
+              title: (copy?.title || copy?.hook || up.notes || `${kind === 'story' ? 'Historia' : 'Publicación'} ${fc.businessName}`).slice(0, 80),
+              caption: copy?.caption || up.notes || '',
+              ...(kind === 'story' ? { storyText: (copy?.hook || '').slice(0, 110) } : {}),
+              mediaUrl: up.url, mediaUrls: [up.url], sourceUploadId: up.id,
+              scheduledAt: slots[i], autoPublish: true,
+              status: cfgQ.autoPublish ? 'scheduled' : 'pending_approval',
+              createdByAgent: `Régimen ${regimeFor(fc).label} · completar el día`,
+              likes: 0, comments: 0
+            };
+            fc.posts = [post, ...(fc.posts || [])];
+            up.status = 'used'; up.usedAt = nowIso; up.usedInPostIds = [...(up.usedInPostIds || []), post.id];
+            missing--;
+          }
+          if (slots.length) saveAgencyDB(fresh);
+        }
+        // b) Faltan reels mañana y no hay videos sin usar: el cliente pasa adelante en la ronda de Meta AI
+        if (day === tomorrow && st.missing.reel > 0) {
+          const pendingVideos = (client.uploads || []).filter(u => u.type === 'video' && u.status === 'pending').length;
+          if (!pendingVideos && !(state.priority || []).includes(client.id) && state.lastRun?.[client.id]?.day !== today) {
+            state.priority = [...(state.priority || []), client.id];
+            changedRound = true;
+          }
+        }
+      }
+    }
+    if (changedRound) saveMetaRound(state);
+
+    // c) A las 21 h: aviso de los clientes que no completaron el día
+    const hourAR = Number(new Date().toLocaleString('en-US', { timeZone: 'America/Argentina/Buenos_Aires', hour: 'numeric', hour12: false })) % 24;
+    const fresh = readAgencyDB();
+    if (hourAR >= 21 && fresh.settings?.regimeReportDay !== today) {
+      const late = (fresh.clients || []).filter(metaEligible).map(c => ({ c, s: dayStatus(c, today) })).filter(x => x.s.progress < 100);
+      fresh.settings = { ...(fresh.settings || {}), regimeReportDay: today };
+      if (late.length) {
+        addAdminNotification(fresh, {
+          clientId: '', clientName: 'Agencia', type: 'regime_report',
+          message: `📅 Régimen del día: ${late.length} cliente(s) sin completar — ${late.slice(0, 6).map(x => `${x.c.businessName} ${x.s.progress}% (faltan ${x.s.missing.reel} reel, ${x.s.missing.feed} feed, ${x.s.missing.story} historias)`).join('; ')}.`
+        });
+      }
+      saveAgencyDB(fresh);
+    }
+  }
+
+  app.get('/api/agency/admin/meta-ai', (req, res) => {
+    const db = readAgencyDB();
+    const settings = metaAiSettings(db);
+    const state = readMetaRound();
+    const day = regimeDayKey();
+    const eligible = (db.clients || []).filter(metaEligible);
+    const order = [...(state.priority || []).filter(id => eligible.some(c => c.id === id)), ...(state.order || []).filter(id => !(state.priority || []).includes(id))];
+    let nextMarked = false;
+    const rows = order.map(id => eligible.find(c => c.id === id)).filter(Boolean).map(c => {
+      const acc = metaAccountFor(db, c);
+      const last = state.lastRun?.[c.id];
+      const remaining = acc ? metaRemaining(state, settings, acc.key, day) : 0;
+      let status = last?.day === day ? 'hecho hoy' : (!acc ? 'sin cuenta' : remaining <= 0 ? 'sin cupo hoy' : 'en espera');
+      if (metaJobRunning?.clientId === c.id) status = 'en curso';
+      else if (status === 'en espera' && !nextMarked) { status = (state.priority || []).includes(c.id) ? 'siguiente (prioridad)' : 'siguiente'; nextMarked = true; }
+      return { clientId: c.id, name: c.businessName, handle: c.igHandle || '', status, account: acc?.label || '—', remaining, lastRun: last || null, template: metaTemplateFor(c).id, session: c.metaAi?.session || '', regime: regimeFor(c).id, today: dayStatus(c, day) };
+    });
+    const logs = metaJobRunning ? (activeProcesses.get(`${metaJobRunning.clientId}:meta_ai`)?.logs || []).slice(-10) : [];
+    res.json({ success: true, settings, running: metaJobRunning, rows, logs, templates: META_TEMPLATE_IDS.map(id => ({ id, label: META_TEMPLATES[id].label })), regimes: REGIME_IDS.map(id => REGIMES[id]) });
+  });
+
+  app.put('/api/agency/admin/meta-ai/settings', (req, res) => {
+    const b = req.body || {};
+    const db = readAgencyDB();
+    const cur = metaAiSettings(db);
+    db.settings = db.settings || {};
+    db.settings.metaAi = {
+      enabled: b.enabled === undefined ? cur.enabled : Boolean(b.enabled),
+      videosPerAccount: Math.max(1, Math.min(20, Math.trunc(Number(b.videosPerAccount ?? cur.videosPerAccount) || 5))),
+      startHour: Math.max(0, Math.min(23, Math.trunc(Number(b.startHour ?? cur.startHour) || 0))),
+      pauseMinSec: Math.max(5, Math.trunc(Number(b.pauseMinSec ?? cur.pauseMinSec) || 25)),
+      pauseMaxSec: Math.max(5, Math.trunc(Number(b.pauseMaxSec ?? cur.pauseMaxSec) || 45))
+    };
+    saveAgencyDB(db);
+    res.json({ success: true, settings: metaAiSettings(db) });
+  });
+
+  /** Configuración de Meta AI y régimen de un cliente. */
+  app.put('/api/agency/admin/clients/:id/meta-ai', (req, res) => {
+    const b = req.body || {};
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const m = { ...(client.metaAi || {}) };
+    if (b.enabled !== undefined) m.enabled = Boolean(b.enabled);
+    if (b.template !== undefined) m.template = META_TEMPLATE_IDS.includes(b.template) ? b.template : '';
+    if (b.brief !== undefined) m.brief = String(b.brief || '').slice(0, 4000);
+    if (b.account !== undefined) m.account = ['auto', 'client', 'agency'].includes(b.account) ? b.account : 'auto';
+    if (b.videosPerDay !== undefined) m.videosPerDay = Math.max(1, Math.min(20, Math.trunc(Number(b.videosPerDay) || 5)));
+    if (b.account === 'client') delete m.session; // volver a probar la sesión propia
+    client.metaAi = m;
+    if (b.regime !== undefined) client.regime = REGIME_IDS.includes(b.regime) ? b.regime : '';
+    saveAgencyDB(db);
+    res.json({ success: true, metaAi: client.metaAi, regime: regimeFor(client).id, today: dayStatus(client) });
+  });
+
+  app.get('/api/agency/admin/clients/:id/meta-ai', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const tpl = metaTemplateFor(client);
+    res.json({ success: true, metaAi: client.metaAi || {}, template: tpl.id, regime: regimeFor(client).id, regimeSet: client.regime || '', today: dayStatus(client), tomorrow: dayStatus(client, regimeDayKey(Date.now() + 86_400_000)), account: metaAccountFor(db, client)?.label || '' });
+  });
+
+  /** "Generar videos ahora": lo pone primero en la ronda y arranca si la PC está libre. */
+  app.post('/api/agency/admin/clients/:id/meta-ai/run', async (req, res) => {
+    const st = readMetaRound();
+    st.priority = [req.params.id, ...(st.priority || []).filter(id => id !== req.params.id)];
+    saveMetaRound(st);
+    const busy = Boolean(metaJobRunning || contentJobRunning || metricsJobRunning || activeBrowsers.size > 0);
+    if (!busy) {
+      const r = await startMetaJob(req.params.id, { manual: true });
+      if (!r.ok) return res.status(409).json({ success: false, error: r.error });
+      return res.json({ success: true, message: `🎥 Generando ${r.want} video(s) con la cuenta ${r.account}.` });
+    }
+    res.json({ success: true, message: '⏳ La PC está ocupada: queda primero en la ronda y arranca apenas se libere.' });
+  });
+
+  /** Ver las campañas/prompts que se le pedirían a Meta AI (sin generar videos). */
+  app.post('/api/agency/admin/clients/:id/meta-ai/preview', async (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const plan = await buildMetaCampaigns({ apiKey: geminiKey(), client, maxClips: Math.max(1, Math.min(10, Number(req.body?.count) || 5)), insights: client.growthInsights || null });
+    res.json({ success: true, ...plan });
+  });
+
+  app.get('/api/agency/admin/regimes/today', (req, res) => {
+    const db = readAgencyDB();
+    const day = regimeDayKey();
+    res.json({ success: true, day, regimes: REGIME_IDS.map(id => REGIMES[id]), clients: (db.clients || []).filter(metaEligible).map(c => ({ clientId: c.id, name: c.businessName, regime: regimeFor(c).id, status: dayStatus(c, day) })) });
   });
 
   async function triggerAutoReelFromUploadedVideo({ clientId, uploadId, postId }) {
@@ -6455,6 +6829,18 @@ export function mountAgencyRoutes(app, orchestrator) {
             if ((post.status === 'pending_publish' || post.status === 'scheduled') && post.autoPublish && post.scheduledAt && (!post.autoLaunchedAt || retryDue)) {
               const dueMs = new Date(post.scheduledAt).getTime();
               if (Number.isFinite(dueMs) && dueMs <= nowMs) {
+                // Tope del régimen: si hoy ya salió lo permitido de feed/reel, pasa al próximo horario libre
+                if (!canPublishToday(client, post, { now: nowMs })) {
+                  const tomorrow = new Date(`${regimeDayKey(nowMs + 86_400_000)}T00:00:00-03:00`).getTime();
+                  const next = regimeNextSlots(client, regimeSlotKind(post), 1, { now: tomorrow, minLeadMs: 0 })[0];
+                  if (next) {
+                    post.scheduledAt = next;
+                    post.capDeferredAt = new Date(nowMs).toISOString();
+                    changed = true;
+                    console.log(`[REGIMEN] ${client.businessName}: tope diario alcanzado, "${(post.title || post.id).slice(0, 40)}" pasa a ${next}`);
+                  }
+                  continue;
+                }
                 post.autoLaunchedAt = new Date().toISOString();
                 changed = true;
                 const delayMs = launchSlot * staggerMin * 60_000;
@@ -6540,6 +6926,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (recovered) console.log(`[COLA] ${recovered} tanda(s) quedaron a medias al reiniciar; vuelven a la cola.`);
     setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
     setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
+
+    // 8. Ronda de Meta AI (cada 10 min elige al próximo cliente) y régimen de publicación (cada 30 min)
+    setTimeout(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 90_000).unref();
+    setInterval(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 10 * 60_000).unref();
+    setTimeout(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 5 * 60_000).unref();
+    setInterval(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 30 * 60_000).unref();
 
     // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
     setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();

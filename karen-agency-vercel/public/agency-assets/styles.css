@@ -3509,3 +3509,43 @@ details > summary { outline-offset: 4px; }
 /* El botón ☰ de la barra v2 solo en pantallas chicas */
 .ks-top .ks-icon-btn.mobile-only-flex { display: none; }
 @media (max-width: 960px) { .ks-top .ks-icon-btn.mobile-only-flex { display: inline-grid; } }
+
+/* ── Ronda de Meta AI + régimen del día ── */
+#metaRoundCard > details > summary { padding: 14px 18px; list-style: none; }
+#metaRoundCard > details > summary::-webkit-details-marker { display: none; }
+#metaRoundCard > details > summary::after { content: '▾'; margin-left: auto; color: var(--text-muted); transition: transform .2s ease; }
+#metaRoundCard > details[open] > summary::after { transform: rotate(180deg); }
+#metaRoundCard > details > summary:hover { background: rgba(255, 255, 255, .025); }
+#mrBody, #mrBridgeOff { padding: 4px 18px 18px; }
+#mrSummary { padding: 3px 10px; border-radius: 999px; background: rgba(255, 255, 255, .05); }
+#mrBody .ap-controls { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; padding: 12px; border-radius: 14px; background: rgba(255, 255, 255, .025); border: 1px solid rgba(255, 255, 255, .05); }
+#mrBody .ap-field > span, .meta-dialog .ap-field > span { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-muted); }
+.meta-log { margin: 0; padding: 8px 10px; max-height: 140px; overflow: auto; font-size: 11px; background: rgba(0, 0, 0, .28); border: 1px solid rgba(56, 189, 248, .2); border-radius: 8px; white-space: pre-wrap; }
+.meta-table-wrap { overflow-x: auto; border: 1px solid rgba(255, 255, 255, .06); border-radius: 12px; }
+.meta-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.meta-table th { text-align: left; font-size: 10.5px; letter-spacing: .05em; text-transform: uppercase; color: var(--text-muted); font-weight: 600; padding: 8px 10px; background: rgba(255, 255, 255, .03); }
+.meta-table td { padding: 8px 10px; border-top: 1px solid rgba(255, 255, 255, .05); vertical-align: middle; }
+.meta-table td small { color: var(--text-muted); }
+.meta-table tr.is-running td { background: rgba(56, 189, 248, .07); }
+.meta-row-actions { white-space: nowrap; text-align: right; }
+.meta-row-actions .btn + .btn { margin-left: 4px; }
+.meta-reg { min-width: 190px; }
+.meta-bar { height: 6px; border-radius: 999px; background: rgba(255, 255, 255, .08); overflow: hidden; margin-bottom: 4px; }
+.meta-bar > i { display: block; height: 100%; background: linear-gradient(90deg, var(--emerald), var(--cyan)); border-radius: inherit; }
+
+.meta-dialog { width: min(760px, 94vw); padding: 0; border: 1px solid rgba(255, 255, 255, .1); border-radius: 20px; background: #0a1124; color: var(--text-main); box-shadow: 0 30px 80px rgba(0, 0, 0, .7); }
+.meta-dialog::backdrop { background: rgba(2, 4, 12, .7); backdrop-filter: blur(4px); }
+.meta-dialog-body { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px 20px; }
+.meta-dialog-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.meta-dialog-head h3 { margin: 2px 0 0; font-size: 1.2rem; }
+.meta-today { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 10px; padding: 12px; border-radius: 14px; background: rgba(16, 185, 129, .06); border: 1px solid rgba(16, 185, 129, .18); }
+.meta-today .ks-where-label { display: block; margin-bottom: 4px; }
+.meta-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
+.meta-dialog textarea { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
+.meta-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.meta-status { font-size: 12px; color: var(--text-muted); }
+.meta-preview { display: flex; flex-direction: column; gap: 8px; max-height: 300px; overflow: auto; }
+.meta-preview article { padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .03); border: 1px solid rgba(255, 255, 255, .06); font-size: 12.5px; }
+.meta-preview details { margin-top: 6px; }
+.meta-preview summary { cursor: pointer; color: var(--gold-light); }
+.meta-preview p { margin: 6px 0 0; font-size: 12px; color: var(--text-soft); line-height: 1.5; }
