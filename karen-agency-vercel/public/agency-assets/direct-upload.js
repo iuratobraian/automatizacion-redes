@@ -4,6 +4,8 @@
  * Audio y video usan el tipo "video" de Cloudinary (admite mp3, wav, m4a, ogg).
  *
  * Límites (plan gratuito de Cloudinary): fotos hasta 10 MB, video y audio hasta 100 MB por archivo.
+ * Las fotos más pesadas se achican solas en el navegador (lado mayor 4096 px, JPEG de alta calidad)
+ * antes de subir: a simple vista no cambian. Los videos de más de 100 MB van a Google Drive (hasta 500 MB).
  * Uso: await KSDirectUpload.upload(file, { onProgress: pct => {}, folder: 'clientes/xyz' })
  *      → { url, publicId, bytes, resourceType, duration }
  */
@@ -51,10 +53,34 @@
     });
   }
 
+  // Achica una foto hasta que entre en el límite, cuidando la calidad (primero baja la compresión, después el tamaño)
+  async function shrinkImage(file, maxBytes = LIMITS.image * 0.95) {
+    let bmp;
+    try { bmp = await createImageBitmap(file); } catch { throw new Error(`"${file.name}" pesa ${mb(file.size)} y este navegador no la puede achicar. ${limitText('image')}.`); }
+    let side = Math.min(4096, Math.max(bmp.width, bmp.height));
+    for (let round = 0; round < 6; round++) {
+      const k = side / Math.max(bmp.width, bmp.height);
+      const c = document.createElement('canvas');
+      c.width = Math.round(bmp.width * Math.min(1, k)); c.height = Math.round(bmp.height * Math.min(1, k));
+      c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+      for (const q of [0.92, 0.86, 0.8]) {
+        const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', q));
+        if (blob && blob.size <= maxBytes) {
+          return new File([blob], String(file.name || 'foto').replace(/\.[a-z0-9]+$/i, '') + '.jpg', { type: 'image/jpeg' });
+        }
+      }
+      side = Math.round(side * 0.8);
+    }
+    throw new Error(`No se pudo achicar "${file.name}" por debajo de ${mb(maxBytes)}.`);
+  }
+
   async function upload(file, { onProgress, folder = '', base = '' } = {}) {
     const kind = kindOf(file);
     const limit = LIMITS[kind] || LIMITS.video;
-    if (file.size > limit) throw new Error(`"${file.name}" pesa ${mb(file.size)}. ${limitText(kind)}.`);
+    if (kind === 'image' && file.size > limit) file = await shrinkImage(file);
+    if (file.size > limit) {
+      throw new Error(`"${file.name}" pesa ${mb(file.size)}. ${limitText(kind)}${kind === 'video' ? ' (con Google Drive conectado se pueden subir videos de hasta 500 MB)' : ''}.`);
+    }
     const cfg = await config(base);
     const resourceType = kind === 'image' ? 'image' : 'video';
     const url = `https://api.cloudinary.com/v1_1/${cfg.cloudName}/${resourceType}/upload`;
@@ -65,7 +91,16 @@
       form.append('file', file);
       form.append('upload_preset', cfg.uploadPreset);
       if (folder) form.append('folder', folder);
-      result = await send(url, form, {}, onProgress, 0, total);
+      try {
+        result = await send(url, form, {}, onProgress, 0, total);
+      } catch (e) {
+        // Segundo intento sin carpeta (algunos ajustes de Cloudinary no la permiten) o por un corte de red
+        if (!folder) throw e;
+        const form2 = new FormData();
+        form2.append('file', file);
+        form2.append('upload_preset', cfg.uploadPreset);
+        result = await send(url, form2, {}, onProgress, 0, total);
+      }
     } else {
       // Subida por partes: misma identificación en todas, cada una con su rango
       const uploadId = `ks_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -80,8 +115,8 @@
     }
     if (!result?.secure_url) throw new Error('Cloudinary no devolvió la dirección del archivo.');
     onProgress?.(100);
-    return { url: result.secure_url, publicId: result.public_id, bytes: result.bytes, resourceType, duration: result.duration || null, kind };
+    return { url: result.secure_url, publicId: result.public_id, bytes: result.bytes, resourceType, duration: result.duration || null, kind, file };
   }
 
-  window.KSDirectUpload = Object.freeze({ upload, kindOf, limitText, LIMITS });
+  window.KSDirectUpload = Object.freeze({ upload, kindOf, limitText, shrinkImage, LIMITS });
 })();

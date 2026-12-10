@@ -1,0 +1,139 @@
+/**
+ * free-tts.mjs — Voz en off de respaldo, GRATIS y sin clave (voces neuronales de Microsoft Edge).
+ *
+ * Se usa cuando VoxStudio (Gemini) se queda sin cuota, se satura o no está abierto.
+ * Cada voz de Gemini tiene su par en Microsoft (mujer → mujer, hombre → hombre), en español rioplatense primero.
+ * Devuelve MP3 en base64 con el mismo formato que VoxStudio ({ audioBase64, mimeType, durationSeconds }).
+ *
+ * También recuerda cuándo Gemini avisó "sin cuota" para no insistir durante un rato (GEMINI_COOLDOWN_MS)
+ * y pasar directo al respaldo: así un lote no espera minutos por cada voz.
+ */
+// Se carga recién al usarla: si en la PC todavía no se instaló (npm install), el puente arranca igual
+let edgeLib = null;
+async function loadEdge() {
+  if (!edgeLib) {
+    try { edgeLib = await import('msedge-tts'); }
+    catch { throw new Error('Falta instalar la voz gratis en la PC: corré "npm install" en la carpeta del proyecto y reiniciá el puente.'); }
+  }
+  return edgeLib;
+}
+
+// Par de cada voz de VoxStudio (Gemini) → voz de Microsoft
+const VOICE_MAP = {
+  Kore:   { voice: 'es-AR-ElenaNeural',  pitch: '+0Hz',  rate: '+0%' },   // firme y clara · mujer
+  Aoede:  { voice: 'es-MX-DaliaNeural',  pitch: '+0Hz',  rate: '+0%' },   // ligera y cercana · mujer
+  Leda:   { voice: 'es-AR-ElenaNeural',  pitch: '+8Hz',  rate: '+6%' },   // joven y fresca · mujer
+  Zephyr: { voice: 'es-ES-ElviraNeural', pitch: '+4Hz',  rate: '+4%' },   // brillante · mujer
+  Puck:   { voice: 'es-AR-TomasNeural',  pitch: '+6Hz',  rate: '+8%' },   // alegre y enérgica · hombre
+  Charon: { voice: 'es-AR-TomasNeural',  pitch: '-4Hz',  rate: '-2%' },   // locutor informativo · hombre
+  Fenrir: { voice: 'es-MX-JorgeNeural',  pitch: '+2Hz',  rate: '+8%' },   // entusiasta · hombre
+  Orus:   { voice: 'es-ES-AlvaroNeural', pitch: '-6Hz',  rate: '-4%' }    // firme y segura · hombre
+};
+const FEMALE_FALLBACK = 'es-AR-ElenaNeural';
+const MALE_FALLBACK = 'es-AR-TomasNeural';
+const MALE_HINT = /charon|puck|fenrir|orus|algenib|alnilam|iapetus|rasalgethi|sadachbia|schedar|umbriel|zubenelgenubi|enceladus|algieba|achird/i;
+
+export const GEMINI_COOLDOWN_MS = 30 * 60 * 1000;
+let geminiBlockedUntil = 0;
+let lastQuotaMessage = '';
+
+/** ¿El error de VoxStudio/Gemini es de cuota o saturación? */
+export function isQuotaError(status, message = '') {
+  return status === 429 || status === 503 || /quota|rate.?limit|exhausted|resource_exhausted|overloaded|unavailable|demasiad|saturad|cuota/i.test(String(message));
+}
+export function markGeminiExhausted(message = '') {
+  geminiBlockedUntil = Date.now() + GEMINI_COOLDOWN_MS;
+  lastQuotaMessage = String(message || '').slice(0, 200);
+}
+export function geminiCoolingDown() {
+  return Date.now() < geminiBlockedUntil ? { until: new Date(geminiBlockedUntil).toISOString(), reason: lastQuotaMessage } : null;
+}
+
+const xmlSafe = s => String(s || '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;').replace(/'/g, '&apos;');
+
+// El "tono" que se elige en la Fábrica cambia un poco la velocidad (Microsoft no actúa estilos como Gemini)
+function styleRate(style = '') {
+  const s = String(style).toLowerCase();
+  if (/energ|entusias|vendedor|urgent|alegr|hype/.test(s)) return 8;
+  if (/calm|suave|relaj|reflex|intim|susurr/.test(s)) return -8;
+  return 0;
+}
+const addPct = (base, extra) => { const n = (parseInt(base, 10) || 0) + extra; return `${n >= 0 ? '+' : ''}${n}%`; };
+
+/**
+ * Genera la voz gratis con Microsoft Edge.
+ * @returns {Promise<{audioBase64:string, mimeType:string, durationSeconds:number, provider:string, voiceUsed:string}>}
+ */
+export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {}) {
+  const clean = String(text || '').trim();
+  if (!clean) throw new Error('Falta el texto de la voz.');
+  if (clean.length > 3000) throw new Error('El texto es demasiado largo para una sola voz (máximo 3000 caracteres).');
+  const m = VOICE_MAP[voice] || { voice: MALE_HINT.test(voice) ? MALE_FALLBACK : FEMALE_FALLBACK, pitch: '+0Hz', rate: '+0%' };
+
+  const { MsEdgeTTS, OUTPUT_FORMAT } = await loadEdge();
+  const tts = new MsEdgeTTS();
+  try {
+    await tts.setMetadata(m.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    const { audioStream } = tts.toStream(xmlSafe(clean), { pitch: m.pitch, rate: addPct(m.rate, styleRate(style)) });
+    const chunks = [];
+    await new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('La voz de respaldo tardó demasiado.')), 60_000);
+      audioStream.on('data', c => chunks.push(c));
+      audioStream.on('end', () => { clearTimeout(timer); resolve(); });
+      audioStream.on('close', () => { clearTimeout(timer); resolve(); });
+      audioStream.on('error', e => { clearTimeout(timer); reject(e); });
+    });
+    const buf = Buffer.concat(chunks);
+    if (buf.length < 1000) throw new Error('La voz de respaldo llegó vacía.');
+    return {
+      audioBase64: buf.toString('base64'),
+      mimeType: 'audio/mpeg',
+      durationSeconds: Math.round((buf.length * 8 / 48000) * 10) / 10, // MP3 a 48 kbps
+      provider: 'microsoft-edge',
+      voiceUsed: m.voice
+    };
+  } finally {
+    try { tts.close(); } catch { /* ya cerrado */ }
+  }
+}
+
+/**
+ * Pide la voz a VoxStudio (Gemini) y, si no hay cuota / está saturado / no está abierto, usa la voz gratis.
+ * @param {{ text, voice, style }} input
+ * @param {number|null} voxPort puerto de VoxStudio (null si no está corriendo)
+ * @param {{ forceFree?: boolean }} opts
+ */
+export async function generateVoiceWithFallback(input, voxPort, { forceFree = false } = {}) {
+  const cooling = geminiCoolingDown();
+  let geminiError = null;
+  if (voxPort && !forceFree && !cooling) {
+    try {
+      const r = await fetch(`http://127.0.0.1:${voxPort}/api/tts/generate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ mode: 'single', text: input.text || '', voice: input.voice || 'Kore', style: input.style || undefined }),
+        signal: AbortSignal.timeout(60_000)
+      });
+      const data = await r.json().catch(() => ({}));
+      if (r.ok) return { status: 200, data: { ...data, provider: data.provider || 'gemini' } };
+      geminiError = { status: r.status, message: data.error || `VoxStudio respondió ${r.status}` };
+      if (!isQuotaError(r.status, geminiError.message) && r.status < 500) return { status: r.status, data: { error: geminiError.message } };
+      if (isQuotaError(r.status, geminiError.message)) markGeminiExhausted(geminiError.message);
+    } catch (err) {
+      geminiError = { status: 502, message: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') };
+    }
+  }
+  try {
+    const free = await generateFreeVoice(input);
+    const why = forceFree ? 'elegiste la voz gratis'
+      : cooling ? 'Gemini está sin cuota por un rato'
+      : !voxPort ? 'VoxStudio no está abierto'
+      : 'Gemini no pudo (sin cuota o saturado)';
+    return { status: 200, data: { ...free, fallback: !forceFree, note: `Voz de respaldo de Microsoft (${why}).` } };
+  } catch (err) {
+    const msg = geminiError ? `${geminiError.message} · Y la voz de respaldo tampoco respondió: ${err.message}` : `La voz gratis no respondió: ${err.message}`;
+    return { status: geminiError?.status && geminiError.status >= 400 ? geminiError.status : 502, data: { error: msg } };
+  }
+}

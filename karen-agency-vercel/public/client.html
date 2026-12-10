@@ -3370,30 +3370,59 @@
       $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original...`;
       let driveUpload = null;
       if (clientData?.driveFolderId) {
-        driveUpload = await uploadClientFileToDrive(file);
-        $('uploadProgressText').textContent = `✅ Guardado en Google Drive · preparando la galería...`;
+        try {
+          driveUpload = await uploadClientFileToDrive(file);
+          $('uploadProgressText').textContent = `✅ Guardado en Google Drive · preparando la galería...`;
+        } catch (driveErr) {
+          // Si Drive falla (permiso vencido, sin espacio) igual se sube por la vía normal cuando el archivo entra
+          const bigVideo = !String(file.type || '').startsWith('image/') && file.size > 100 * 1024 * 1024;
+          if (bigVideo) throw driveErr;
+          console.warn('[subida] Drive no disponible, sigo sin Drive:', driveErr.message);
+        }
       }
       // En la nube (Vercel corta los pedidos de más de 4,5 MB): el archivo va directo a Cloudinary
       // y a la nube solo se le pasa la dirección. En la PC (puente local) se sube entero como siempre.
       const onBridge = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
       if (!onBridge && window.KSDirectUpload) {
-        $('uploadProgressText').textContent = `Subiendo "${file.name}" en calidad original... (${window.KSDirectUpload.limitText(window.KSDirectUpload.kindOf(file))})`;
-        const up = await window.KSDirectUpload.upload(file, {
-          onProgress: pct => { $('uploadProgressBar').style.width = `${pct}%`; },
-          folder: clientData?.id ? `clientes/${clientData.id}` : ''
-        });
-        const resp = await fetch('/api/agency/client/upload', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-          body: JSON.stringify({
-            filename: file.name, url: up.url, notes, processingMode: mode, targetFormat,
-            type: up.kind === 'video' ? 'video' : 'image',
-            groupId: groupId || null, groupName: groupName || null,
-            isUrgent, requestedPublishDate: requestedPublishDate || null
-          })
-        }).then(r => r.json());
-        if (!resp.success) throw new Error(resp.error || 'No se pudo registrar el archivo.');
-        return resp.upload;
+        const kind = window.KSDirectUpload.kindOf(file);
+        const register = async (payload) => {
+          const resp = await fetch('/api/agency/client/upload', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
+            body: JSON.stringify({
+              filename: file.name, notes, processingMode: mode, targetFormat,
+              type: kind === 'video' ? 'video' : 'image',
+              groupId: groupId || null, groupName: groupName || null,
+              isUrgent, requestedPublishDate: requestedPublishDate || null,
+              ...payload
+            })
+          }).then(r => r.json()).catch(() => ({ success: false, error: 'Sin conexión con el servidor.' }));
+          if (!resp.success) throw new Error(resp.error || 'No se pudo registrar el archivo.');
+          $('uploadProgressBar').style.width = '100%';
+          return resp.upload;
+        };
+        const driveLink = driveUpload ? {
+          url: driveUpload.webViewLink || `https://drive.google.com/file/d/${driveUpload.id}/view`,
+          provider: 'google-drive', driveFileId: driveUpload.id || '', driveFolderId: clientData.driveFolderId || ''
+        } : null;
+        // Videos de más de 100 MB: Cloudinary gratis no los acepta; quedan en Drive (hasta 500 MB)
+        if (kind !== 'image' && file.size > window.KSDirectUpload.LIMITS.video) {
+          if (driveLink) return register(driveLink);
+          throw new Error(`"${file.name}" pesa ${Math.round(file.size / 1048576)} MB. Para videos de más de 100 MB conectá tu Google Drive (admite hasta 500 MB).`);
+        }
+        $('uploadProgressText').textContent = kind === 'image' && file.size > window.KSDirectUpload.LIMITS.image
+          ? `Ajustando "${file.name}" para que entre en el límite de 10 MB sin perder calidad visible...`
+          : `Subiendo "${file.name}" en calidad original...`;
+        try {
+          const up = await window.KSDirectUpload.upload(file, {
+            onProgress: pct => { $('uploadProgressBar').style.width = `${pct}%`; },
+            folder: clientData?.id ? `clientes/${clientData.id}` : ''
+          });
+          return register({ url: up.url, ...(driveLink ? { driveFileId: driveLink.driveFileId } : {}) });
+        } catch (err) {
+          if (driveLink) return register(driveLink); // ya está a salvo en Drive
+          throw new Error(`No se pudo subir "${file.name}": ${err.message}`);
+        }
       }
       try {
         return await new Promise((resolve, reject) => {

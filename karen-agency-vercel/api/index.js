@@ -1223,10 +1223,11 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId } = req.body || {};
   let finalUrl = url || '';
-  // Subida directa desde el navegador: el archivo ya está en Cloudinary
-  let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary' : 'external';
+  // Subida directa desde el navegador: el archivo ya está en Cloudinary (o en el Drive del cliente)
+  let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary'
+    : /^https:\/\/(drive|docs)\.google\.com\//.test(finalUrl) ? 'google-drive' : 'external';
   if (base64Data) {
     const cloud = await uploadBase64ToCloudinary(base64Data, filename || 'asset.jpg');
     if (!cloud?.url) return res.status(502).json({ success: false, error: 'No se pudo subir a Cloudinary.' });
@@ -1243,6 +1244,8 @@ app.post('/api/agency/client/upload', async (req, res) => {
     filename: filename || 'material_cliente.jpg',
     url: finalUrl,
     provider,
+    ...(driveFileId ? { driveFileId: String(driveFileId).slice(0, 120) } : {}),
+    ...(driveFolderId ? { driveFolderId: String(driveFolderId).slice(0, 120) } : {}),
     type: type || (/\.(mp4|mov|webm)$/i.test(filename || '') ? 'video' : 'image'),
     targetFormat: validFormat,
     processingMode: mode,

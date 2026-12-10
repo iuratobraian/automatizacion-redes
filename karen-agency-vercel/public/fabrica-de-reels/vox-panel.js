@@ -6,6 +6,8 @@
  * - "Para todo el lote" trabaja en segundo plano: una voz por vez, con pausa entre pedidos y
  *   reintentos si Gemini se satura. Cada voz se suma sola a SU reel (aunque se reordenen), mientras
  *   la persona sigue editando.
+ * - Si Gemini se queda sin cuota (es gratis) o VoxStudio está cerrado, el puente usa solo las voces
+ *   gratis de Microsoft (free-tts.mjs). También se pueden elegir siempre en "Motor de voz".
  * Usa: window.ReelStudio, window.StudioAudio.setVoice, window.__reelsLocalApiFetch,
  *      window.KSDirectUpload (subida directa) y window.ClientMedia.saveAudio (biblioteca del cliente).
  */
@@ -46,13 +48,26 @@
     return fetch(path, init).then(res => ({ res }));
   }
 
+  let lastNote = '';
+  // Si Gemini se cortó, el cartel lo dice (la voz igual se crea con la de respaldo)
+  function markFallback(note) {
+    const el = $('voxState');
+    if (!el) return;
+    el.textContent = '● voz gratis';
+    el.title = note || 'Gemini sin cuota: usando voces gratis de Microsoft';
+    el.classList.remove('is-off');
+    el.classList.add('is-free');
+  }
+
   /** Pide la voz a VoxStudio. Devuelve un archivo de audio. Los errores de saturación llevan .retry = true. */
   async function generateVoiceFile(text, voice, style) {
     const { res } = await api('/api/voiceover/generate', {
       method: 'POST', headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, voice, style: style || undefined })
+      body: JSON.stringify({ text, voice, style: style || undefined, provider: $('voxEngine')?.value === 'free' ? 'free' : undefined })
     });
     const data = await res.json().catch(() => ({}));
+    lastNote = data.fallback ? (data.note || 'Se usó la voz gratis de respaldo (Microsoft).') : '';
+    if (data.fallback) markFallback(data.note);
     if (!res.ok) {
       const err = new Error(data.error || 'VoxStudio no respondió. ¿Está abierto en esta PC?');
       err.retry = res.status === 429 || res.status >= 500 || /quota|rate|exhausted|overloaded|demasiad|saturad|unavailable/i.test(err.message);
@@ -121,24 +136,38 @@
         <div class="vox-title"><span class="vox-logo">🎙</span><div><b>VoxStudio</b><small>Voz en off con IA, en español</small></div></div>
         <span id="voxState" class="vox-pill">…</span>
       </header>
-      <div class="vox-textwrap">
-        <textarea id="voxText" rows="3" maxlength="1200" placeholder="Qué va a decir la voz. Si lo dejás vacío, usa el texto del reel (gancho + mensajes + revelación)."></textarea>
-        <div class="vox-textbar"><button id="voxFill" type="button" class="vox-link">↺ Usar el texto del reel</button><span id="voxCount">0 / 1200</span></div>
+      <div class="vox-grid">
+        <div class="vox-col">
+          <div class="vox-textwrap">
+            <textarea id="voxText" rows="4" maxlength="1200" placeholder="Qué va a decir la voz. Si lo dejás vacío, usa el texto del reel (gancho + mensajes + revelación)."></textarea>
+            <div class="vox-textbar"><button id="voxFill" type="button" class="vox-link">↺ Usar el texto del reel</button><span id="voxCount">0 / 1200</span></div>
+          </div>
+          <div class="vox-two">
+            <label><span class="vox-label">Tono</span><select id="voxStyle">${STYLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>
+            <label><span class="vox-label">Motor de voz</span><select id="voxEngine" title="Automático: usa Gemini y, si se queda sin cuota, pasa solo a las voces gratis de Microsoft. Solo voz gratis: siempre Microsoft.">
+              <option value="auto">Automático (Gemini)</option>
+              <option value="free">Solo voz gratis</option>
+            </select></label>
+          </div>
+        </div>
+        <div class="vox-col">
+          <div class="vox-label">Voz</div>
+          <div id="voxVoices" class="vox-voices">${VOICES.map(([id, d, g]) => `<button type="button" class="vox-voice" data-v="${id}"><b>${id}</b><small>${esc(d)} · ${g === 'F' ? 'mujer' : 'hombre'}</small></button>`).join('')}</div>
+        </div>
+        <div class="vox-col vox-col-act">
+          <button id="voxOne" type="button" class="primary-btn">🎙 Crear para este reel</button>
+          <button id="voxAll" type="button" class="secondary-btn">🎙 Para todo el lote</button>
+          <label class="vox-check"><input id="voxSkip" type="checkbox" checked> Saltear reels que ya tienen voz</label>
+          <div id="voxProgress" class="vox-progress" hidden><div class="vox-bar"><i id="voxBar"></i></div><span id="voxProgText"></span><button id="voxCancel" type="button" class="vox-link">Detener</button></div>
+          <audio id="voxPreview" controls hidden></audio>
+          <div id="voxStatus" class="vox-status"></div>
+        </div>
       </div>
-      <div class="vox-label">Voz</div>
-      <div id="voxVoices" class="vox-voices">${VOICES.map(([id, d, g]) => `<button type="button" class="vox-voice" data-v="${id}"><b>${id}</b><small>${esc(d)} · ${g === 'F' ? 'mujer' : 'hombre'}</small></button>`).join('')}</div>
-      <label class="vox-label" for="voxStyle">Tono</label>
-      <select id="voxStyle">${STYLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select>
-      <div class="vox-actions">
-        <button id="voxOne" type="button" class="primary-btn">🎙 Crear para este reel</button>
-        <button id="voxAll" type="button" class="secondary-btn">🎙 Para todo el lote</button>
-      </div>
-      <label class="vox-check"><input id="voxSkip" type="checkbox" checked> En el lote, saltear reels que ya tienen voz</label>
-      <div id="voxProgress" class="vox-progress" hidden><div class="vox-bar"><i id="voxBar"></i></div><span id="voxProgText"></span><button id="voxCancel" type="button" class="vox-link">Detener</button></div>
-      <audio id="voxPreview" controls hidden></audio>
-      <div id="voxStatus" class="vox-status"></div>
       <div class="vox-foot" id="voxFoot"></div>`;
-    anchor.after(box);
+    // A lo ancho, debajo de la fila de campos (antes quedaba apretado en una sola columna)
+    const row = anchor.parentElement;
+    const rowIsGrid = row && row !== document.body && /grid|flex/.test(getComputedStyle(row).display);
+    (rowIsGrid ? row : anchor).after(box);
 
     const pickVoice = v => {
       [...$('voxVoices').children].forEach(b => b.classList.toggle('is-on', b.dataset.v === v));
@@ -148,6 +177,8 @@
     $('voxVoices').onclick = e => { const b = e.target.closest('[data-v]'); if (b) pickVoice(b.dataset.v); };
     $('voxStyle').selectedIndex = Number(store.get('reels-vox-style', 1));
     $('voxStyle').onchange = () => store.set('reels-vox-style', String($('voxStyle').selectedIndex));
+    $('voxEngine').value = store.get('reels-vox-engine', 'auto') === 'free' ? 'free' : 'auto';
+    $('voxEngine').onchange = () => { store.set('reels-vox-engine', $('voxEngine').value); checkStatus(); };
     $('voxText').oninput = () => { $('voxCount').textContent = `${$('voxText').value.length} / 1200`; };
     $('voxFill').onclick = () => { $('voxText').value = suggestedText(studio().state.current); $('voxText').oninput(); };
     $('voxOne').onclick = createOne;
@@ -184,7 +215,7 @@
       await window.StudioAudio.setVoice(file, idx >= 0 ? idx : i);
       status('✅ Voz cargada en el reel. Guardándola en el material…');
       const saved = await saveToLibrary(file, { text, voice }).catch(err => ({ saved: false, reason: err.message }));
-      status(saved.saved ? '✅ Voz cargada en el reel y guardada en el material del cliente.' : `✅ Voz cargada en el reel${saved.reason && saved.reason !== 'sin-cliente' ? ` (no se pudo guardar: ${saved.reason})` : ''}.`);
+      status((saved.saved ? '✅ Voz cargada en el reel y guardada en el material del cliente.' : `✅ Voz cargada en el reel${saved.reason && saved.reason !== 'sin-cliente' ? ` (no se pudo guardar: ${saved.reason})` : ''}.`) + (lastNote ? ` ${lastNote}` : ''));
     } catch (err) {
       status(`❌ ${err.message}`);
     } finally { setBusy(false); }
@@ -263,8 +294,18 @@
     try {
       const { res } = await api('/api/voiceover/status');
       const d = await res.json().catch(() => ({}));
-      el.textContent = d.online ? (d.hasApiKey === false ? 'falta clave' : '● conectado') : '○ apagado';
-      el.title = d.online ? `VoxStudio en el puerto ${d.port}` : (d.message || 'Abrí VoxStudio en esta PC');
+      const free = $('voxEngine')?.value === 'free' || d.provider === 'free' || d.fallbackOnly;
+      if (d.online && free) {
+        el.textContent = '● voz gratis';
+        el.title = d.fallbackOnly ? 'VoxStudio no está abierto: se usan las voces gratis de Microsoft.'
+          : d.geminiCoolingUntil ? `Gemini sin cuota hasta las ${new Date(d.geminiCoolingUntil).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}: se usan las voces gratis.`
+          : 'Voces gratis de Microsoft (elegido en "Motor de voz").';
+        el.classList.remove('is-off'); el.classList.add('is-free');
+        return;
+      }
+      el.classList.remove('is-free');
+      el.textContent = d.online ? (d.hasApiKey === false ? 'falta clave' : '● Gemini') : '○ apagado';
+      el.title = d.online ? `VoxStudio en el puerto ${d.port}. Si se queda sin cuota, pasa solo a voces gratis.` : (d.message || 'Abrí VoxStudio en esta PC');
       el.classList.toggle('is-off', !d.online || d.hasApiKey === false);
     } catch {
       el.textContent = '○ sin puente';

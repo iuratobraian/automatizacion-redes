@@ -543,7 +543,9 @@
       sceneTransition: d.sceneTransition || 'none',
       bgEffect: d.bgEffect || 'vignette',
       colorGrade: d.colorGrade || 'natural',
-      position: d.position || 'center'
+      position: d.position || 'center',
+      // Plantillas simples / con filtro traen su propio oscurecido del fondo (más liviano: el video se ve tal cual)
+      ...(Number.isFinite(d.shade) ? { shade: d.shade } : {})
     };
 
     if (!state.rows.length) {
@@ -599,6 +601,10 @@
     $('filterCleanTpl').textContent = `✒ Limpias (${cleanCount})`;
     $('filterCanvaTpl').textContent = `✨ Canva (${canvaCount})`;
     $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
+    if ($('filterSimpleTpl')) $('filterSimpleTpl').textContent = `▫ Simples (${P.templates.filter(t => t.category === 'Simple').length})`;
+    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').textContent = `🎨 Con filtro (${P.templates.filter(t => t.category === 'Filtros').length})`;
+    $('filterSimpleTpl')?.classList.toggle('active', state.tplFilter === 'simple');
+    $('filterFiltrosTpl')?.classList.toggle('active', state.tplFilter === 'filtros');
 
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
     $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
@@ -606,7 +612,9 @@
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
     grid.replaceChildren();
-    const visibleTemplates = state.tplFilter === 'fav'
+    const visibleTemplates = state.tplFilter === 'simple' ? P.templates.filter(t => t.category === 'Simple')
+      : state.tplFilter === 'filtros' ? P.templates.filter(t => t.category === 'Filtros')
+      : state.tplFilter === 'fav'
       ? P.templates.filter(t => state.favorites.includes(t.id))
       : state.tplFilter === 'clean'
         ? P.templates.filter(t => t.category === 'Letras Limpias')
@@ -1112,7 +1120,13 @@
     const full = clipSourceDuration(clip);
     const s = clamp(Number(clip.trimStart) || 0, 0, Math.max(0, full - 0.3));
     const e = clamp(Number(clip.trimEnd) > 0 ? Number(clip.trimEnd) : full, s + 0.3, full);
-    return Math.max(0.35, (e - s) / Math.max(0.25, Number(speed) || 1));
+    return Math.max(0.35, (e - s) / Math.max(0.1, (Number(speed) || 1) * clipSpeedOf(clip)));
+  }
+
+  // Velocidad propia de cada video (se multiplica por la velocidad general del reel)
+  function clipSpeedOf(clip) {
+    const v = Number(clip?.speed);
+    return clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
   }
 
   function getClipsForRow(i) {
@@ -1409,9 +1423,10 @@
         const trimStart = Number(clip.trimStart) || 0;
         const fullDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
         const trimEnd = Number(clip.trimEnd) > trimStart + 0.2 ? Math.min(Number(clip.trimEnd), fullDur) : fullDur;
-        const targetTime = clamp(trimStart + clipLocalT * speed, trimStart, Math.max(trimStart, trimEnd - 0.03));
+        const clipSpeed = speed * clipSpeedOf(clip);
+        const targetTime = clamp(trimStart + clipLocalT * clipSpeed, trimStart, Math.max(trimStart, trimEnd - 0.03));
 
-        clipVid.playbackRate = speed;
+        clipVid.playbackRate = clamp(clipSpeed, 0.0625, 16);
         // En pausa (vista previa / línea de tiempo) hay que volver a dibujar cuando el
         // video termina de cargar o de posicionarse; si no, la vista previa queda negra.
         const redrawWhenReady = () => {
@@ -3027,6 +3042,12 @@
     const vol = Number(clip.volume ?? 1);
     $('clipVolume').value = String(vol);
     $('clipVolumeVal').textContent = `${Math.round(vol * 100)}%`;
+    const csp = clipSpeedOf(clip);
+    if ($('clipSpeed')) {
+      $('clipSpeed').value = String(csp);
+      $('clipSpeedVal').textContent = `${Number(csp.toFixed(2))}×`;
+      document.querySelectorAll('#clipSpeedPresets [data-cs]').forEach(b => b.classList.toggle('is-on', Math.abs(Number(b.dataset.cs) - csp) < 0.01));
+    }
     imgPanel.hidden = true;
     trimPanel.hidden = false;
     const v = state.videos[clip.mediaIndex];
@@ -4614,6 +4635,25 @@
     $('tlLayerSrc').oninput = () => {
       window.StudioAudio.editSelected('srcIn', $('tlLayerSrc').value);
     };
+    const setClipSpeed = val => {
+      const clip = ensureRowClips(state.current)[state.selectedClipIdx];
+      if (!clip || clip.type !== 'video') return;
+      clip.speed = clamp(Number(val) || 1, 0.25, 3);
+      if (Math.abs(clip.speed - 1) < 0.01) delete clip.speed;
+      renderClipTrimmer();
+      renderClipTimeline();
+      updateTimeUI(state.scrubT);
+      drawCurrent(state.scrubT);
+      changed();
+    };
+    if ($('clipSpeed')) $('clipSpeed').oninput = () => setClipSpeed($('clipSpeed').value);
+    document.querySelectorAll('#clipSpeedPresets [data-cs]').forEach(b => { b.onclick = () => setClipSpeed(b.dataset.cs); });
+    if ($('clipSpeedAll')) $('clipSpeedAll').onclick = () => {
+      const val = clamp(Number($('clipSpeed').value) || 1, 0.25, 3);
+      ensureRowClips(state.current).forEach(c => { if (c.type === 'video') { if (Math.abs(val - 1) < 0.01) delete c.speed; else c.speed = val; } });
+      renderClipTrimmer(); renderClipTimeline(); updateTimeUI(state.scrubT); drawCurrent(state.scrubT); changed();
+      toast(`Velocidad ${val}× en todos los videos de este reel`);
+    };
     $('clipVolume').oninput = () => {
       const clip = ensureRowClips(state.current)[state.selectedClipIdx];
       if (!clip) return;
@@ -4648,7 +4688,7 @@
         }
         const clip = clips[targetIdx];
         state.selectedClipIdx = targetIdx;
-        state.trimPlayheadSec = (Number(clip.trimStart) || 0) + localOffset * speed;
+        state.trimPlayheadSec = (Number(clip.trimStart) || 0) + localOffset * speed * clipSpeedOf(clip);
         splitSelectedClip();
       };
     }
@@ -4940,6 +4980,8 @@
       renderTemplateGrid();
     };
 
+    if ($('filterSimpleTpl')) $('filterSimpleTpl').onclick = () => { state.tplFilter = 'simple'; renderTemplateGrid(); };
+    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').onclick = () => { state.tplFilter = 'filtros'; renderTemplateGrid(); };
     $('filterCanvaTpl').onclick = () => {
       state.tplFilter = 'canva';
       renderTemplateGrid();

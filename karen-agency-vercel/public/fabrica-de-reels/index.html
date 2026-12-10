@@ -488,6 +488,8 @@
                   <button id="filterAllTpl" type="button" class="filter-pill active">Todas</button>
                   <button id="filterCleanTpl" type="button" class="filter-pill">✒ Limpias</button>
                   <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro</button>
+                  <button id="filterSimpleTpl" type="button" class="filter-pill">▫ Simples</button>
+                  <button id="filterFiltrosTpl" type="button" class="filter-pill">🎨 Con filtro</button>
                   <button id="filterFavTpl" type="button" class="filter-pill">★ Favoritas</button>
                 </div>
                 <div class="segmented-group">
@@ -725,6 +727,21 @@
                 🔊 Volumen de este clip <b id="clipVolumeVal" class="range-val">100%</b>
                 <input id="clipVolume" type="range" min="0" max="2" step="0.05" value="1">
               </label>
+              <div class="clip-speed">
+                <label class="inline-range-lbl">
+                  ⏩ Velocidad de este video <b id="clipSpeedVal" class="range-val">1×</b>
+                  <input id="clipSpeed" type="range" min="0.25" max="3" step="0.05" value="1">
+                </label>
+                <div id="clipSpeedPresets" class="speed-presets">
+                  <button type="button" data-cs="0.5">0.5× lento</button>
+                  <button type="button" data-cs="0.75">0.75×</button>
+                  <button type="button" data-cs="1">1× normal</button>
+                  <button type="button" data-cs="1.5">1.5×</button>
+                  <button type="button" data-cs="2">2×</button>
+                  <button type="button" data-cs="3">3×</button>
+                  <button id="clipSpeedAll" type="button" class="mini-btn" title="Usar esta velocidad en todos los videos del reel">Aplicar a todos</button>
+                </div>
+              </div>
               <div id="trimTrack" class="trim-track" title="Arrastra los bordes verdes para recortar o haz clic para situar el corte">
                 <div id="trimSelectedBar" class="trim-selected-bar"></div>
                 <div id="trimHandleStart" class="trim-handle left" role="slider" aria-label="Inicio del recorte" tabindex="0"></div>

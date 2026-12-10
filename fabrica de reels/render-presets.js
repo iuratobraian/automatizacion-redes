@@ -112,6 +112,7 @@
   const cameraMotions = [
     { id: 'auto', label: 'Automático (según plantilla)' },
     { id: 'static', label: 'Cámara fija limpia' },
+    { id: 'still', label: 'Totalmente quieta (fotos también)' },
     { id: 'zoom-in-slow', label: 'Zoom In cinematográfico' },
     { id: 'zoom-out-slow', label: 'Zoom Out revelador' },
     { id: 'pan-left', label: 'Paneo horizontal (Izq → Der)' },
@@ -211,7 +212,18 @@
     { id: 'cool-tech', label: 'Cobalto frío' },
     { id: 'noir', label: 'Blanco y negro de autor' },
     { id: 'retro-sepia', label: 'Analógico cálido' },
-    { id: 'duotone', label: 'Bañado duotono' }
+    { id: 'duotone', label: 'Bañado duotono' },
+    // Mismos filtros que la mejora de fotos del panel del cliente (photo-enhance.js), para fotos y videos
+    { id: 'f-mejorada', label: 'Foto mejorada (luz y color)' },
+    { id: 'f-calido', label: 'Filtro Cálido' },
+    { id: 'f-frio', label: 'Filtro Frío' },
+    { id: 'f-vivido', label: 'Filtro Vívido' },
+    { id: 'f-suave', label: 'Filtro Suave' },
+    { id: 'f-cine', label: 'Filtro Cine' },
+    { id: 'f-vintage', label: 'Filtro Vintage' },
+    { id: 'f-luminoso', label: 'Filtro Luminoso' },
+    { id: 'f-bn', label: 'Filtro Blanco y negro' },
+    { id: 'none', label: 'Sin filtro (original)' }
   ];
 
   const palettes = [
@@ -507,6 +519,79 @@
       fg: '#ffffff', secondary: '#e4e8f0', accent: '#ffe066', align: 'center',
       tint: ['#12151c', '#0b0d12'], scale: 1.04,
       defaults: { font: 'poiret-one', bodyFont: 'tenor-sans', textMode: 'letter-by-letter', textEffect: 'soft-halo', transition: 'wave-float', framing: 'full', cameraMotion: 'pan-up', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
+    },
+    /* Simples: sin efectos, sin movimiento, sin filtro. Filtros: lo mismo, con un filtro de color de las fotos. */
+    {
+      id: 'simple-limpio', label: 'Simple · Limpio', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#ffffff', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'none', position: 'center' }
+    },
+    {
+      id: 'simple-abajo', label: 'Simple · Texto abajo', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#ffffff', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 0.94,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'none', position: 'bottom' }
+    },
+    {
+      id: 'simple-arriba', label: 'Simple · Texto arriba', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#ffffff', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 0.94,
+      defaults: { font: 'outfit', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'none', position: 'top' }
+    },
+    {
+      id: 'filtro-mejorada', label: 'Filtro · Mejorada', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#fde68a', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-mejorada', position: 'center' }
+    },
+    {
+      id: 'filtro-calido', label: 'Filtro · Cálido', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#fbbf77', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-calido', position: 'center' }
+    },
+    {
+      id: 'filtro-frio', label: 'Filtro · Frío', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#93c5fd', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-frio', position: 'center' }
+    },
+    {
+      id: 'filtro-vivido', label: 'Filtro · Vívido', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#f472b6', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-vivido', position: 'center' }
+    },
+    {
+      id: 'filtro-suave', label: 'Filtro · Suave', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#f5d0c5', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-suave', position: 'center' }
+    },
+    {
+      id: 'filtro-cine', label: 'Filtro · Cine', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#fcd34d', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-cine', position: 'center' }
+    },
+    {
+      id: 'filtro-vintage', label: 'Filtro · Vintage', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#e7c9a0', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-vintage', position: 'center' }
+    },
+    {
+      id: 'filtro-luminoso', label: 'Filtro · Luminoso', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#fef3c7', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-luminoso', position: 'center' }
+    },
+    {
+      id: 'filtro-bn', label: 'Filtro · Blanco y negro', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Filtros',
+      fg: '#ffffff', secondary: '#eef1f6', accent: '#e5e7eb', align: 'center',
+      tint: ['#111318', '#0a0b0f'], scale: 1.0,
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'f-bn', position: 'center' }
     }
   ];
 

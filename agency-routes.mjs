@@ -5,6 +5,7 @@ import path from 'path';
 import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
+import { generateVoiceWithFallback, geminiCoolingDown } from './free-tts.mjs';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import {
@@ -559,36 +560,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
 
     app.get('/api/voiceover/status', async (req, res) => {
+      // Aunque VoxStudio esté cerrado o Gemini sin cuota, hay voz gratis de respaldo (Microsoft): el panel queda usable
       const port = await findVoxstudioPort();
-      if (!port) return res.json({ success: true, online: false, message: 'VoxStudio no responde. Iniciá su servidor en la carpeta voxstudio.' });
+      const cooling = geminiCoolingDown();
+      if (!port) return res.json({ success: true, online: true, port: null, provider: 'free', fallbackOnly: true, message: 'VoxStudio no está abierto: se usan voces gratis de Microsoft.' });
       try {
         const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
         const data = await r.json().catch(() => ({}));
-        res.json({ success: true, online: true, port, hasApiKey: Boolean(data.hasApiKey), model: data.model || 'gemini-3.8-flash-tts' });
+        res.json({ success: true, online: true, port, hasApiKey: Boolean(data.hasApiKey), model: data.model || 'gemini-3.8-flash-tts', provider: cooling ? 'free' : 'gemini', geminiCoolingUntil: cooling?.until || null, freeFallback: true });
       } catch (err) {
         cachedVoxPort = null;
-        res.json({ success: true, online: false, message: err.message });
+        res.json({ success: true, online: true, port: null, provider: 'free', fallbackOnly: true, message: err.message });
       }
     });
 
+    // Gemini primero; si no hay cuota, está saturado o VoxStudio no está abierto → voz gratis de Microsoft (free-tts.mjs)
     app.post('/api/voiceover/generate', async (req, res) => {
+      const input = req.body || {};
       const port = await findVoxstudioPort();
-      if (!port) return res.status(503).json({ error: 'VoxStudio no está corriendo en este equipo. Abrilo e intentá de nuevo.' });
-      try {
-        const input = req.body || {};
-        const r = await fetch(`http://127.0.0.1:${port}/api/tts/generate`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ mode: 'single', text: input.text || '', voice: input.voice || 'Kore', style: input.style || undefined }),
-          signal: AbortSignal.timeout(60_000)
-        });
-        const data = await r.json().catch(() => ({}));
-        if (!r.ok) return res.status(r.status).json({ error: data.error || 'VoxStudio no pudo generar la voz.' });
-        res.json(data);
-      } catch (err) {
-        cachedVoxPort = null;
-        res.status(502).json({ error: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') });
-      }
+      const out = await generateVoiceWithFallback(input, port, { forceFree: input.provider === 'free' });
+      if (out.status >= 500 && port) cachedVoxPort = null;
+      res.status(out.status).json(out.data);
     });
 
     app.post('/api/hyperframes/add-audio', async (req, res) => {

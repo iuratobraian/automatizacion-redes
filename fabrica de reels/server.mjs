@@ -1,3 +1,4 @@
+import { generateVoiceWithFallback } from '../free-tts.mjs';
 import { createServer } from 'node:http';
 import { createReadStream, readFileSync, existsSync, mkdirSync, writeFileSync, statSync, rmSync } from 'node:fs';
 import { spawn } from 'node:child_process';
@@ -336,7 +337,7 @@ async function findVoxstudioPort() {
 
 async function voiceoverStatus(req, res) {
   const port = await findVoxstudioPort();
-  if (!port) return send(res, 200, { success: true, online: false, message: 'VoxStudio no responde. Iniciá su servidor (npm run dev / iniciar_servidor.sh) en la carpeta voxstudio.' });
+  if (!port) return send(res, 200, { success: true, online: true, port: null, provider: 'free', fallbackOnly: true, message: 'VoxStudio no está abierto: se usan voces gratis de Microsoft.' });
   try {
     const r = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(2000) });
     const data = await r.json().catch(() => ({}));
@@ -351,22 +352,11 @@ async function voiceoverGenerate(req, res) {
   let input;
   try { input = await readJson(req); }
   catch (err) { return send(res, err.status || 400, { error: err.message }); }
+  // Gemini primero; si no hay cuota, está saturado o VoxStudio está cerrado → voz gratis de Microsoft
   const port = await findVoxstudioPort();
-  if (!port) return send(res, 503, { error: 'VoxStudio no está corriendo en este equipo. Abrilo (VoxStudio.desktop o npm run dev en la carpeta voxstudio) e intentá de nuevo.' });
-  try {
-    const r = await fetch(`http://127.0.0.1:${port}/api/tts/generate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ mode: 'single', text: input.text || '', voice: input.voice || 'Kore', style: input.style || undefined }),
-      signal: AbortSignal.timeout(60_000)
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) return send(res, r.status, { error: data.error || 'VoxStudio no pudo generar la voz.' });
-    return send(res, 200, data);
-  } catch (err) {
-    cachedVoxstudioPort = null;
-    return send(res, 502, { error: err.name === 'TimeoutError' ? 'VoxStudio tardó demasiado en responder.' : (err.message || 'Falló la conexión con VoxStudio.') });
-  }
+  const out = await generateVoiceWithFallback(input, port, { forceFree: input.provider === 'free' });
+  if (out.status >= 500 && port) cachedVoxstudioPort = null;
+  return send(res, out.status, out.data);
 }
 
 function runFfmpegMux({ videoPath, audioPath, outPath }) {

@@ -3298,3 +3298,28 @@ dialog.modal code {
 .cm-empty { grid-column: 1 / -1; padding: 30px; text-align: center; opacity: .7; }
 .cm-foot { display: flex; gap: 8px; align-items: center; padding: 12px 18px; border-top: 1px solid rgba(255, 255, 255, .08); }
 .cm-status { flex: 1; font-size: 12px; opacity: .8; }
+
+
+/* VoxStudio horizontal: texto y tono | voces | botones, a lo ancho del editor */
+.vox-card { grid-column: 1 / -1; }
+.vox-grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.5fr) minmax(190px, .8fr); gap: 14px; align-items: start; }
+.vox-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.vox-grid .vox-voices { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.vox-two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.vox-two label { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.vox-col-act > button { width: 100%; }
+.vox-pill.is-free { color: #fde68a; background: rgba(245, 158, 11, .12); border-color: rgba(245, 158, 11, .35); }
+@media (max-width: 1100px) {
+  .vox-grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .vox-grid .vox-voices { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .vox-col-act { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; }
+  .vox-col-act > :not(button) { grid-column: 1 / -1; }
+}
+@media (max-width: 640px) { .vox-grid, .vox-two { grid-template-columns: 1fr; } .vox-col-act { grid-template-columns: 1fr; } }
+
+/* Velocidad por video (panel de recorte) */
+.clip-speed { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 8px; }
+.clip-speed .speed-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.speed-presets button.is-on { border-color: #fbbf24; color: #fde68a; background: rgba(251, 191, 36, .14); }
+
+.vox-grid .vox-voice small { white-space: normal; line-height: 1.25; }

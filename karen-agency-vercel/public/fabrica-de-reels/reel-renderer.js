@@ -90,6 +90,16 @@
       case 'noir': return 'grayscale(1) contrast(1.3) brightness(0.94)';
       case 'retro-sepia': return 'sepia(0.4) contrast(1.06) saturate(0.92)';
       case 'duotone': return 'grayscale(0.85) contrast(1.22)';
+      // Filtros de la mejora de fotos (aproximación con filtros CSS, sirven para fotos y videos)
+      case 'f-mejorada': return 'brightness(1.04) contrast(1.06) saturate(1.1)';
+      case 'f-calido': return 'brightness(1.04) contrast(1.05) saturate(1.12) sepia(0.18)';
+      case 'f-frio': return 'brightness(1.03) contrast(1.05) saturate(1.04) hue-rotate(-12deg)';
+      case 'f-vivido': return 'brightness(1.03) contrast(1.1) saturate(1.38)';
+      case 'f-suave': return 'brightness(1.08) contrast(0.9) saturate(0.88)';
+      case 'f-cine': return 'brightness(0.95) contrast(1.16) saturate(0.86) sepia(0.1)';
+      case 'f-vintage': return 'brightness(1.05) contrast(0.94) saturate(0.8) sepia(0.36)';
+      case 'f-luminoso': return 'brightness(1.13) contrast(1.02) saturate(1.06)';
+      case 'f-bn': return 'grayscale(1) contrast(1.06) brightness(1.03)';
       default: return 'none';
     }
   }
@@ -107,6 +117,7 @@
 
     switch (resolved) {
       case 'static':
+      case 'still':
         zoom = 1.0;
         break;
       case 'zoom-in-slow':
@@ -546,7 +557,9 @@
     const clipT = Number.isFinite(mediaState.clipTime) ? mediaState.clipTime : t;
     const clipDur = Math.max(0.4, Number(mediaState.clipDuration) || dur);
     let motionId = o.cameraMotion;
-    if (mediaState.isImage && (!motionId || motionId === 'auto' || motionId === 'static')) {
+    const wantsStill = motionId === 'still' || ((!motionId || motionId === 'auto') && preset?.defaults?.cameraMotion === 'still');
+    if (wantsStill) motionId = 'still'; // plantillas simples: ni las fotos se mueven
+    else if (mediaState.isImage && (!motionId || motionId === 'auto' || motionId === 'static')) {
       const imgMotions = ['zoom-in-slow', 'zoom-out-slow', 'pan-left', 'pan-right', 'pan-up'];
       motionId = imgMotions[(mediaState.clipIndex || 0) % imgMotions.length];
     }
