@@ -277,6 +277,11 @@
                 <span id="quickImageStatus" class="pill-tag">Sin fotos</span>
               </div>
               <p>Arrastra o sube videos e imágenes juntos en un solo paso (mín. 5 fotos para reel automático).</p>
+              <div class="factory-bar" role="group" aria-label="Modo fábrica">
+                <label class="checkline" title="Cada video nuevo se convierte en un reel con guion y plantilla, y cada tanda de 5+ fotos en un reel de fotos. Sin preguntas."><input id="factoryModeToggle" type="checkbox" checked> 🏭 Modo fábrica</label>
+                <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
+                <span id="factoryStatus" class="factory-status">Lista: subí contenido y salen los reels</span>
+              </div>
             </div>
 
             <div class="quick-video-actions">
@@ -412,7 +417,7 @@
                   </div>
                   <div class="field full">
                     <label for="editDescription">Descripción / Caption para redes</label>
-                    <input id="editDescription" type="text" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts">
+                    <textarea id="editDescription" rows="3" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts"></textarea>
                   </div>
                 </div>
               </div>
@@ -693,10 +698,46 @@
             <!-- PISTAS DE TEXTOS, ELEMENTOS Y AUDIO EN LÍNEA DE TIEMPO -->
             <div id="layersTimelineWrap" class="layers-timeline-wrap">
               <div class="layers-tl-head">
-                <strong>🎛 Textos, elementos y capas en línea de tiempo</strong>
-                <span id="layersTlDurationHint" class="range-val">0.0s — 8.0s</span>
+                <div class="tl-head-left">
+                  <strong>🎛 Línea de tiempo multipista</strong>
+                  <span id="layersTlDurationHint" class="range-val">0.0s — 8.0s</span>
+                </div>
+                <div class="tl-transport-group">
+                  <button id="tlPlayBtn" type="button" class="mini-btn tl-play-btn" title="Reproducir / Pausar desde el cabezal">▶</button>
+                  <span id="tlTimecode" class="tl-timecode">0.0s / 8.0s</span>
+                </div>
+                <div class="tl-head-actions">
+                  <button id="tlAddHookBtn" type="button" class="mini-btn" title="Agregar otro gancho en el cabezal">+ Gancho</button>
+                  <button id="tlAddRevealBtn" type="button" class="mini-btn" title="Agregar otra revelación en el cabezal">+ Revelación</button>
+                  <button id="tlAddEmojiBtn" type="button" class="mini-btn" title="Agregar emoji animado en el cabezal">+ Emoji</button>
+                  <button id="tlAddSfxBtn" type="button" class="mini-btn" title="Agregar sonido SFX en el cabezal">+ SFX</button>
+                  <button id="tlSplitAtPlayheadBtn" type="button" class="mini-btn" title="Dividir el clip de video en la posición del cabezal">✂ Dividir</button>
+                  <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
+                </div>
               </div>
-              <div id="layersTimeline" class="layers-timeline" aria-label="Pistas de textos y elementos del reel"></div>
+              <div id="cutTxPopover" class="cut-tx-popover" hidden>
+                <div class="cut-tx-head">
+                  <strong id="cutTxTitle">⚡ Corte #1</strong>
+                  <div class="layer-insp-head-actions">
+                    <button id="cutInsertMediaBtn" type="button" class="mini-btn" title="Insertar foto o video entre estos dos clips">+ Insertar foto/video aquí</button>
+                    <button id="cutTxClose" type="button" class="mini-btn" title="Cerrar">✕</button>
+                  </div>
+                </div>
+                <div class="cut-tx-grid">
+                  <div class="field">
+                    <label for="cutTxSelect">Transición de este corte</label>
+                    <select id="cutTxSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cutSfxSelect">Sonido SFX de este corte</label>
+                    <div class="sfx-row">
+                      <select id="cutSfxSelect"></select>
+                      <button id="cutSfxTestBtn" type="button" class="mini-btn" title="Probar sonido">🔊</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+              <div id="layersTimeline" class="layers-timeline" aria-label="Pistas de textos, clips, emojis, sonidos y música del reel"></div>
 
               <!-- INSPECTOR EN LÍNEA PARA LA CAPA SELECCIONADA -->
               <div id="layerInspectorPanel" class="layer-inspector" hidden>
@@ -704,6 +745,7 @@
                   <strong id="layerInspTitle">🔤 Editando Gancho</strong>
                   <div class="layer-insp-head-actions">
                     <button id="layerInspResetTiming" type="button" class="mini-btn" title="Restablecer tiempos automáticos">↺ Tiempos auto</button>
+                    <button id="layerInspDeleteBtn" type="button" class="mini-btn danger" title="Eliminar este elemento" hidden>🗑 Eliminar</button>
                     <button id="layerInspClose" type="button" class="mini-btn" title="Cerrar inspector">✕</button>
                   </div>
                 </div>
@@ -711,6 +753,32 @@
                   <div class="field full" id="layerInspTextWrap">
                     <label for="tlLayerText">Texto en pantalla</label>
                     <textarea id="tlLayerText" rows="2" placeholder="Edita el texto aquí…"></textarea>
+                  </div>
+                  <div class="field full" id="layerInspEmojiWrap" hidden>
+                    <label for="tlLayerEmoji">Emoji en pantalla (ej: ✨ 🔥 🚀 💡 ❤️ 👇)</label>
+                    <div class="sfx-row">
+                      <input id="tlLayerEmoji" type="text" maxlength="8" value="✨" style="max-width:90px;text-align:center;font-size:18px;">
+                      <div class="emoji-quick-pills" style="display:flex;gap:4px;flex-wrap:wrap;">
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="✨">✨</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="🔥">🔥</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="🚀">🚀</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="👇">👇</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="💡">💡</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="⚡">⚡</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="✅">✅</button>
+                        <button type="button" class="mini-btn emoji-pick-btn" data-emoji="❤️">❤️</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="field full" id="layerInspSfxWrap" hidden>
+                    <label for="tlLayerSfxSelect">Sonido SFX</label>
+                    <div class="sfx-row">
+                      <select id="tlLayerSfxSelect"></select>
+                      <button id="tlLayerSfxTestBtn" type="button" class="mini-btn" title="Probar sonido">🔊 Probar</button>
+                    </div>
+                  </div>
+                  <div class="field full" id="layerInspAudioWrap" hidden>
+                    <label class="audio-fade-control"><input id="audioFade" type="checkbox"> Fundido suave al salir (Fade Out)</label>
                   </div>
                   <div class="field" id="layerInspFontWrap">
                     <label for="tlLayerFont">Fuente / Letra</label>
@@ -744,7 +812,7 @@
               </div>
             </div>
 
-            <!-- MÚSICA DE FONDO Y VIDEO ASIGNADO (INTEGRADO EN AUDIO & CLIPS) -->
+            <!-- MÚSICA DE FONDO Y VIDEO ASIGNADO -->
             <div class="audio-bar">
               <div class="field">
                 <label for="videoSelect">Fondo base de este reel</label>
@@ -765,6 +833,21 @@
               <div class="field">
                 <label for="audioVolume">Volumen música <span id="audioVolVal" class="range-val">60%</span></label>
                 <input id="audioVolume" type="range" min="0" max="1" step="0.05" value="0.6">
+              </div>
+            </div>
+            <div class="audio-bar" style="border-top:0;margin-top:0;padding-top:0">
+              <div class="field" style="grid-column:1/-1">
+                <label for="musicLibrary">🎼 Música libre de derechos <span id="musicMood" class="range-val"></span></label>
+                <div class="audio-picker-row">
+                  <select id="musicLibrary" style="flex:1">
+                    <option value="">Elegir pista original sin copyright…</option>
+                  </select>
+                  <button id="musicAutoBtn" type="button" class="secondary-btn" title="Elegir otra pista según el tema">🎲 Auto</button>
+                </div>
+                <p class="hint" style="margin:6px 0 0">Pistas originales generadas por la Fábrica: no usan canciones ni muestras de terceros, por eso no generan reclamos de derechos.</p>
+              </div>
+              <div class="field" style="grid-column:1/-1">
+                <label class="checkline"><input id="dynamicBeatsToggle" type="checkbox"> ✨ Mensajes dinámicos (ganchos y frases que entran y salen, con emojis y llamado a la acción)</label>
               </div>
             </div>
             <div id="videoLibraryList" class="media-list" hidden></div>
@@ -835,6 +918,10 @@
                     <button id="hfExportBtn" type="button" class="hf-primary-btn">🎬 Renderizar MP4</button>
                   </div>
                 </div>
+                <label class="field-check" style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px">
+                  <input id="hfScenesEngine" type="checkbox" checked>
+                  ✨ Usar motor de escenas dinámicas (gancho, dato, lista, sello, pasos, antes/después y CTA en movimiento — el mismo de Motion Studio). Desmarcá para usar el estilo clásico de un solo golpe.
+                </label>
               </div>
             </details>
           </div>
@@ -878,6 +965,7 @@
     </div>
     <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
       <button id="topicPromptSkip" type="button" class="secondary-btn">Omitir</button>
+      <button id="topicPromptAutoBtn" type="button" class="secondary-btn accent" title="La Fábrica elige el tema según el cliente o la hora">🎲 Automático</button>
       <button id="topicPromptLocalBtn" type="button" class="secondary-btn accent">Banco local</button>
       <button id="topicPromptAiBtn" type="button" class="primary-btn">✨ Generar con IA</button>
     </div>
@@ -912,14 +1000,20 @@
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
-  <video id="bgVideo" muted playsinline loop preload="auto" style="display:none"></video>
+  <video id="bgVideo" playsinline loop preload="auto" style="display:none"></video>
   <video id="bgVideoPrev" muted playsinline preload="auto" style="display:none"></video>
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
 
   <script src="./ideas-library.js"></script>
   <script src="./render-presets.js"></script>
+  <script src="./reel-dynamics.js"></script>
+  <script src="./music-library.js"></script>
   <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>
   <script src="./app.js"></script>
+  <!-- Motion Studio (historias, feed y reels animados): botón "📱 Motion Studio · Historias" en la barra superior -->
+  <script src="./motion-planner.js"></script>
+  <script src="./post-designer.js"></script>
+  <script src="./motion-studio.js"></script>
 </body>
 </html>

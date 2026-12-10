@@ -28,6 +28,16 @@
     { id: 'laser-sweep', label: 'Barrido Laser / Tech' },
     { id: 'tape-rewind', label: 'Rebobinado Tape / Retro' },
     { id: 'vinyl-cut', label: 'Corte vinilo / Scratch' },
+    { id: 'sparkle-rise', label: '✨ Sparkle Rise moderno' },
+    { id: 'notification', label: '📲 Notificación social' },
+    { id: 'camera-swipe', label: '📸 Camera Swipe' },
+    { id: 'digital-pulse', label: '💠 Pulso digital' },
+    { id: 'soft-impact', label: '🥁 Soft Impact' },
+    { id: 'glamour-shine', label: '💎 Glamour Shine' },
+    { id: 'vinyl-stop', label: '⏪ Vinyl Stop' },
+    { id: 'cash-register', label: '💰 Cash Register' },
+    { id: 'heartbeat', label: '💓 Heartbeat' },
+    { id: 'crowd-cheer', label: '🙌 Crowd Cheer' },
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -83,7 +93,13 @@
     if (sfxId === 'auto') {
       return transitionToSfx[transitionId] || 'whoosh';
     }
-    return sfxId;
+    const aliases = {
+      'sparkle-rise': 'sparkle', notification: 'ui-click', 'camera-swipe': 'shutter',
+      'digital-pulse': 'glitch', 'soft-impact': 'pop', 'glamour-shine': 'chime',
+      'vinyl-stop': 'vinyl-cut', 'cash-register': 'marimba-hit', heartbeat: 'bass-drop',
+      'crowd-cheer': 'cinematic-boom'
+    };
+    return aliases[sfxId] || sfxId;
   }
 
   function playOnContext(ac, destination, sfxId, transitionId = 'crossfade', volume = 0.75) {

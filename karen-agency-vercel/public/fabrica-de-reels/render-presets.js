@@ -175,6 +175,16 @@
     { id: 'laser-sweep', label: 'Barrido Laser / Tech' },
     { id: 'tape-rewind', label: 'Rebobinado Tape / Retro' },
     { id: 'vinyl-cut', label: 'Corte vinilo / Scratch' },
+    { id: 'sparkle-rise', label: '✨ Sparkle Rise moderno' },
+    { id: 'notification', label: '📲 Notificación social' },
+    { id: 'camera-swipe', label: '📸 Camera Swipe' },
+    { id: 'digital-pulse', label: '💠 Pulso digital' },
+    { id: 'soft-impact', label: '🥁 Soft Impact' },
+    { id: 'glamour-shine', label: '💎 Glamour Shine' },
+    { id: 'vinyl-stop', label: '⏪ Vinyl Stop' },
+    { id: 'cash-register', label: '💰 Cash Register' },
+    { id: 'heartbeat', label: '💓 Heartbeat' },
+    { id: 'crowd-cheer', label: '🙌 Crowd Cheer' },
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -499,6 +509,49 @@
       defaults: { font: 'poiret-one', bodyFont: 'tenor-sans', textMode: 'letter-by-letter', textEffect: 'soft-halo', transition: 'wave-float', framing: 'full', cameraMotion: 'pan-up', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
     }
   ];
+
+  // 20 variantes listas para redes: combinan arquitecturas existentes con
+  // paletas, tipografías y ritmos distintos para atraer y convertir.
+  const extraTemplateVariants = [
+    ['hook-neon', 'Hook Neón Magnético', '#f8ffff', '#4bf4e8', '#10132b', 'bebas', 'Creadores'],
+    ['lead-coral', 'Oferta Coral Directa', '#fff9f0', '#ff765e', '#301820', 'outfit', 'Negocios'],
+    ['client-proof', 'Prueba Social Premium', '#fffdf8', '#d3ad68', '#17221e', 'playfair', 'Negocios'],
+    ['myth-buster', 'Mito vs Realidad', '#ffffff', '#a5f36b', '#172217', 'syne', 'Educación'],
+    ['mini-tutorial', 'Tutorial en 3 Pasos', '#f9fbff', '#70b7ff', '#111e36', 'plus-jakarta', 'Educación'],
+    ['before-after', 'Antes y Después', '#fff8f2', '#ff9872', '#2a1830', 'montserrat', 'Creadores'],
+    ['founder-story', 'Historia de Fundador', '#fffaf0', '#d7bd91', '#25201b', 'cormorant', 'Editorial'],
+    ['product-drop', 'Lanzamiento de Producto', '#ffffff', '#f8db40', '#17181e', 'anton', 'Negocios'],
+    ['faq-fast', 'FAQ al Instante', '#f7f8ff', '#bd9aff', '#211939', 'outfit', 'Educación'],
+    ['checklist-save', 'Checklist para Guardar', '#ffffff', '#49d6a7', '#102c2c', 'sora', 'Educación'],
+    ['price-breakdown', 'Precio sin Misterio', '#fffaf4', '#f3a45b', '#2b1c17', 'syne', 'Negocios'],
+    ['day-in-life', 'Un Día en 15 Segundos', '#fffdf8', '#f4a6be', '#33232c', 'playfair', 'Lifestyle'],
+    ['hot-take', 'Opinión que Detiene el Scroll', '#ffffff', '#ff5d70', '#29151d', 'bebas', 'Creadores'],
+    ['quick-win', 'Resultado Rápido', '#f5fffd', '#4de2cb', '#102526', 'unbounded', 'Negocios'],
+    ['behind-scenes', 'Detrás de Cámara', '#fff8ed', '#eabf75', '#25201d', 'cormorant', 'Lifestyle'],
+    ['service-menu', 'Servicios Claros', '#ffffff', '#70a7ff', '#131c34', 'plus-jakarta', 'Negocios'],
+    ['mistake-fix', 'Error y Solución', '#fff9f4', '#ff826b', '#29191c', 'anton', 'Educación'],
+    ['community-poll', 'Pregunta para la Comunidad', '#fffdf6', '#ffc857', '#26202e', 'outfit', 'Creadores'],
+    ['testimonial-quote', 'Testimonio que Convence', '#fffdf8', '#8ed4a6', '#15251e', 'playfair', 'Negocios'],
+    ['cta-dm', 'CTA Escríbeme por DM', '#ffffff', '#c19cff', '#201634', 'syne', 'Negocios']
+  ];
+  const variantLayouts = ['viral', 'bento', 'split-sheet', 'cinema', 'social-verified', 'journal', 'magazine-cover', 'story-card'];
+  // Estas arquitecturas dibujan una tarjeta BLANCA: el texto tiene que ser oscuro
+  // (igual que "Post Verificado"), si no queda blanco sobre blanco e ilegible.
+  const lightCardLayouts = ['social-verified', 'journal', 'story-card'];
+  extraTemplateVariants.forEach(([id, label, fg, accent, tint, font, category], index) => {
+    const base = templates[index % templates.length];
+    const layout = variantLayouts[index % variantLayouts.length];
+    const onLightCard = lightCardLayouts.includes(layout);
+    templates.push({
+      ...base, id, label, category,
+      fg: onLightCard ? '#14171f' : fg,
+      accent,
+      secondary: onLightCard ? '#4b5563' : '#f3eee7',
+      tint: [tint, '#111827'],
+      layout: variantLayouts[index % variantLayouts.length], mode: 'editorial', scale: 1 + (index % 3) * 0.04,
+      defaults: { ...base.defaults, font, bodyFont: 'plus-jakarta', position: index % 2 ? 'bottom' : 'center' }
+    });
+  });
 
   const transitions = [
     ['fade-up', 'Elevación suave'],

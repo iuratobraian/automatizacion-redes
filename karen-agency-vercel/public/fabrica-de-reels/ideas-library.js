@@ -210,6 +210,101 @@
     });
   }
 
+  /* ── Guiones v2: fórmulas de gancho distintas + formas de interacción variadas ──
+     Cada guion combina una fórmula de gancho (error, mito, POV, lista…) con un cierre
+     que invita a interactuar de una manera diferente (votar, guardar, etiquetar, contar su caso…). */
+  const hookFrameworks = [
+    ['error', 'El error en {area} que casi nadie nota'],
+    ['pregunta', '¿Te pasa esto con {area}? Mirá hasta el final'],
+    ['mito', 'Mito o verdad: en {area} hacer más es mejor'],
+    ['lista', '3 señales de que tu {area} necesita un ajuste'],
+    ['pov', 'POV: por fin entendés cómo {angle}'],
+    ['contraintuitivo', 'Dejá de hacer más en {area}. Hacé esto'],
+    ['antes-despues', 'Antes y después de {angle}'],
+    ['secreto', 'Lo que nadie te dice sobre {area}'],
+    ['historia', 'Nos preguntaron cómo {angle}. Esto respondimos'],
+    ['comparacion', '{area}: ¿rápido o bien hecho? Elegí'],
+    ['tutorial', 'Cómo {angle} en 3 pasos'],
+    ['detras', 'Detrás de escena: así trabajamos {area}']
+  ];
+  const valueLines = [
+    'La clave: {angle}.',
+    'Empezá por {angle}; es lo que más rápido se nota.',
+    'Lo que cambia todo es {angle}, no hacer más cosas.',
+    'Paso 1: mirá qué te frena. Paso 2: {angle}. Paso 3: medí y ajustá.',
+    'No es suerte: es {angle} con constancia.',
+    'Si tuvieras que elegir una sola cosa: {angle}.'
+  ];
+  const interactionCloses = [
+    ['palabra-clave', 'Comentá "QUIERO" y te pasamos la guía por mensaje.'],
+    ['encuesta', '¿Te pasa? Respondé 1 si sí o 2 si no 👇'],
+    ['guardar', 'Guardalo para tenerlo a mano cuando lo necesites.'],
+    ['etiquetar', 'Etiquetá a esa persona que tiene que ver esto.'],
+    ['opinion', '¿Estás de acuerdo? Te leemos en los comentarios.'],
+    ['completar', 'Completá la frase: "Lo que más me cuesta es…"'],
+    ['experiencia', '¿Te pasó alguna vez? Contanos abajo.'],
+    ['reto', 'Probalo esta semana y contanos cómo te fue.'],
+    ['dm', 'Escribinos "INFO" por mensaje y te respondemos hoy.'],
+    ['adivinar', '¿Cuál creés que es el paso más importante? Lo decimos en los comentarios.']
+  ];
+  for (const theme of themes) {
+    if (!Array.isArray(theme.areas) || !Array.isArray(theme.angles)) continue;
+    let n = 0;
+    theme.areas.forEach((area, ai) => {
+      theme.angles.forEach((angle, gi) => {
+        // Recorrido en diagonal: cada combinación usa otra fórmula y otro cierre
+        const [fwId, fwText] = hookFrameworks[(ai * 5 + gi * 7) % hookFrameworks.length];
+        const [ctaId, ctaText] = interactionCloses[(ai * 3 + gi * 5 + 1) % interactionCloses.length];
+        const value = fill(valueLines[(ai + gi * 2) % valueLines.length], area, angle);
+        let hook = fill(fwText, area, angle);
+        let fwUsed = fwId;
+        if (hook.length > 64) {
+          // Ganchos largos no se leen en 2 segundos: usar una fórmula basada en el área
+          const alt = hookFrameworks.filter(([, t]) => !t.includes('{angle}'));
+          const [altId, altText] = alt[(ai + gi) % alt.length];
+          hook = fill(altText, area, angle);
+          fwUsed = altId;
+        }
+        const reveal = `${value} ${ctaText}`;
+        all.push({
+          id: `${theme.id}-v2-${String(++n).padStart(3, '0')}`,
+          topicId: theme.id,
+          topic: theme.label,
+          badge: theme.label.toUpperCase().slice(0, 22),
+          hook: hook.charAt(0).toUpperCase() + hook.slice(1),
+          reveal,
+          description: `${hook}\n\n${value}\n\n${ctaText}`,
+          hashtags: theme.tags,
+          framework: fwUsed,
+          interaction: ctaId,
+          v2: true
+        });
+      });
+    });
+  }
+
+  /* Selección variada: prioriza guiones v2 y evita repetir fórmula o cierre seguidos. */
+  function diversePick(pool, n) {
+    const v2 = shuffled(pool.filter(x => x.v2));
+    const rest = shuffled(pool.filter(x => !x.v2));
+    const candidates = [...v2, ...rest];
+    const chosen = [];
+    const usedFw = new Map(), usedCta = new Map();
+    while (chosen.length < n && candidates.length) {
+      let bestIdx = 0, bestScore = Infinity;
+      for (let i = 0; i < Math.min(candidates.length, 60); i++) {
+        const c = candidates[i];
+        const score = (usedFw.get(c.framework || 'clasico') || 0) * 3 + (usedCta.get(c.interaction || 'clasico') || 0) * 2 + (c.v2 ? 0 : 1.5);
+        if (score < bestScore) { bestScore = score; bestIdx = i; if (score === 0) break; }
+      }
+      const [c] = candidates.splice(bestIdx, 1);
+      chosen.push(c);
+      usedFw.set(c.framework || 'clasico', (usedFw.get(c.framework || 'clasico') || 0) + 1);
+      usedCta.set(c.interaction || 'clasico', (usedCta.get(c.interaction || 'clasico') || 0) + 1);
+    }
+    return chosen;
+  }
+
   function shuffled(items) {
     const copy = items.slice();
     for (let i = copy.length - 1; i > 0; i--) {
@@ -243,8 +338,47 @@
     return 'marketing';
   }
 
+  const CUSTOM_DB_KEY = 'reels-factory-custom-csv-db-v1';
+  let customLists = [];
+
+  function loadCustomLists() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(CUSTOM_DB_KEY) || '[]');
+      if (Array.isArray(saved)) {
+        customLists = saved
+          .filter(l => l && l.id && l.label && Array.isArray(l.items) && l.items.length)
+          .map(l => ({
+            id: String(l.id),
+            label: String(l.label),
+            createdAt: l.createdAt || new Date().toISOString(),
+            items: l.items.map((item, idx) => ({
+              id: String(item.id || `${l.id}-${String(idx + 1).padStart(3, '0')}`),
+              topicId: String(l.id),
+              topic: String(l.label),
+              badge: String(item.badge || l.label.toUpperCase().slice(0, 22)),
+              hook: String(item.hook || ''),
+              reveal: String(item.reveal || ''),
+              description: String(item.description || ''),
+              hashtags: String(item.hashtags || '')
+            })).filter(x => x.hook.trim())
+          }))
+          .filter(l => l.items.length > 0);
+      }
+    } catch (_) {
+      customLists = [];
+    }
+  }
+
+  function persistCustomLists() {
+    try {
+      localStorage.setItem(CUSTOM_DB_KEY, JSON.stringify(customLists));
+    } catch (_) {}
+  }
+
+  loadCustomLists();
+
   const slotNow = getTimeGreetingSlot();
-  const themeList = [
+  const baseThemeList = [
     { id: 'saludo-hora', label: `🕒 Saludo automático según la hora (Ahora: ${slotNow.label})`, count: 36 },
     { id: 'buenos-dias', label: greetingBanks['buenos-dias'].label, count: greetingBanks['buenos-dias'].items.length },
     { id: 'buenas-tardes', label: greetingBanks['buenas-tardes'].label, count: greetingBanks['buenas-tardes'].items.length },
@@ -252,28 +386,107 @@
     ...themes.map(t => ({ id: t.id, label: t.label, count: t.areas.length * t.angles.length }))
   ];
 
-  window.ReelsIdeaLibrary = Object.freeze({
-    themes: themeList,
-    total: all.length,
+  function getAllItems() {
+    const customItems = customLists.flatMap(l => l.items);
+    return [...customItems, ...all];
+  }
+
+  function getThemesList() {
+    const customThemes = customLists.map(l => ({
+      id: l.id,
+      label: `📂 ${l.label}`,
+      count: l.items.length,
+      custom: true,
+      createdAt: l.createdAt
+    }));
+    return [...customThemes, ...baseThemeList];
+  }
+
+  function addCustomList({ id, label, items }) {
+    const cleanLabel = String(label || 'Listado CSV').trim() || 'Listado CSV';
+    const slug = cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'csv';
+    const listId = id || `csv-${slug}-${Date.now().toString(36)}`;
+    const normalized = (Array.isArray(items) ? items : [])
+      .map((item, idx) => ({
+        id: `${listId}-${String(idx + 1).padStart(3, '0')}`,
+        topicId: listId,
+        topic: cleanLabel,
+        badge: String(item.badge || cleanLabel.toUpperCase().slice(0, 22)),
+        hook: String(item.hook || '').trim(),
+        reveal: String(item.reveal || '').trim(),
+        description: String(item.description || '').trim(),
+        hashtags: String(item.hashtags || '').trim()
+      }))
+      .filter(x => x.hook);
+
+    if (!normalized.length) {
+      throw new Error('El CSV no contiene guiones válidos con gancho.');
+    }
+
+    const entry = {
+      id: listId,
+      label: cleanLabel,
+      createdAt: new Date().toISOString(),
+      items: normalized
+    };
+    const existingIdx = customLists.findIndex(l => l.id === listId);
+    if (existingIdx >= 0) customLists[existingIdx] = entry;
+    else customLists.unshift(entry);
+
+    persistCustomLists();
+    return entry;
+  }
+
+  function removeCustomList(listId) {
+    const before = customLists.length;
+    customLists = customLists.filter(l => l.id !== listId);
+    if (customLists.length !== before) {
+      persistCustomLists();
+      return true;
+    }
+    return false;
+  }
+
+  function getCustomLists() {
+    return customLists.map(l => ({
+      id: l.id,
+      label: l.label,
+      count: l.items.length,
+      createdAt: l.createdAt
+    }));
+  }
+
+  window.ReelsIdeaLibrary = {
+    get themes() {
+      return getThemesList();
+    },
+    get total() {
+      return all.length + customLists.reduce((acc, l) => acc + l.items.length, 0);
+    },
     getTimeGreetingSlot,
     resolveTopicForClient,
-    all: () => all.map(x => ({ ...x })),
+    addCustomList,
+    removeCustomList,
+    getCustomLists,
+    all: () => getAllItems().map(x => ({ ...x })),
     pick(id, count) {
       let targetId = id || 'all';
       if (targetId === 'saludo-hora') {
         targetId = getTimeGreetingSlot().id;
       }
+      const combined = getAllItems();
       const pool = targetId === 'all'
-        ? all
-        : all.filter(x => x.topicId === targetId || x.id.startsWith(`${targetId}-`));
-      const effectivePool = pool.length ? pool : all;
+        ? combined
+        : combined.filter(x => x.topicId === targetId || x.id.startsWith(`${targetId}-`));
+      const effectivePool = pool.length ? pool : combined;
       const n = Math.min(Math.max(1, Number(count) || 12), effectivePool.length);
-      return shuffled(effectivePool).slice(0, n).map(x => ({ ...x }));
+      return diversePick(effectivePool, n).map(x => ({ ...x }));
     },
-    csv(items = all) {
+    csv(items) {
+      const list = Array.isArray(items) ? items : getAllItems();
       const cell = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-      return '\uFEFFgancho,revelacion,descripcion,hashtags\r\n'
-        + items.map(x => [x.hook, x.reveal, x.description, x.hashtags].map(cell).join(',')).join('\r\n');
+      return '\uFEFFgancho,revelacion,descripcion,hashtags,etiqueta\r\n'
+        + list.map(x => [x.hook, x.reveal, x.description, x.hashtags, x.badge || ''].map(cell).join(',')).join('\r\n');
     }
-  });
+  };
 })();

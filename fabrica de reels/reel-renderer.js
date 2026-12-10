@@ -896,7 +896,8 @@
       mediaBounds = { x: 20, y: 22, w: W - 40, h: mh, mode: 'split-top' };
     }
 
-    const skipDarkOverlay = ['paper', 'scrapbook', 'aesthetic-play', 'arch'].includes(preset.mode);
+    const isOriginalColor = Boolean(preset.rawMedia || o.colorGrade === 'original');
+    const skipDarkOverlay = isOriginalColor || ['paper', 'scrapbook', 'aesthetic-play', 'arch'].includes(preset.mode);
 
     if (o.grid > 0 && !skipDarkOverlay && !mediaBounds) {
       ctx.strokeStyle = `rgba(255,255,255,${o.grid * 0.14})`;
@@ -2074,8 +2075,112 @@
     return { alpha, dx, dy, scale, scaleY, angle, blur, glow, skewX, clip };
   }
 
+  /* ===== Legibilidad automática: mide el fondo real detrás del texto ===== */
+  const LEGIB = { halo: false, lightSurf: false };
+  let _probeCanvas = null;
+
+  function parseColor(str) {
+    const s = String(str || '').trim();
+    if (s[0] === '#') return hexToRgb(s);
+    const m = /rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)/i.exec(s);
+    return m ? { r: +m[1], g: +m[2], b: +m[3] } : null;
+  }
+
+  function relLum(r, g, b) {
+    const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  }
+
+  function colorLum(str) {
+    const c = parseColor(str);
+    return c ? relLum(c.r, c.g, c.b) : null;
+  }
+
+  function contrastRatio(a, b) {
+    const hi = Math.max(a, b);
+    const lo = Math.min(a, b);
+    return (hi + 0.05) / (lo + 0.05);
+  }
+
+  /* Devuelve { lum, sd } del área (coordenadas lógicas 540x960) ya pintada en el canvas. */
+  function sampleSurface(ctx, x, y, w, h) {
+    try {
+      const s = ctx.getTransform ? ctx.getTransform().a : 1;
+      const cw = ctx.canvas.width;
+      const ch = ctx.canvas.height;
+      const sx = clamp(Math.round(x * s), 0, cw - 2);
+      const sy = clamp(Math.round(y * s), 0, ch - 2);
+      const sw = clamp(Math.round(w * s), 2, cw - sx);
+      const sh = clamp(Math.round(h * s), 2, ch - sy);
+      if (!_probeCanvas) {
+        _probeCanvas = document.createElement('canvas');
+        _probeCanvas.width = 24;
+        _probeCanvas.height = 24;
+        _probeCanvas._c = _probeCanvas.getContext('2d', { willReadFrequently: true });
+      }
+      const pc = _probeCanvas._c;
+      pc.setTransform(1, 0, 0, 1, 0, 0);
+      pc.globalAlpha = 1;
+      pc.clearRect(0, 0, 24, 24);
+      pc.drawImage(ctx.canvas, sx, sy, sw, sh, 0, 0, 24, 24);
+      const d = pc.getImageData(0, 0, 24, 24).data;
+      let sum = 0;
+      let sum2 = 0;
+      const n = d.length / 4;
+      for (let i = 0; i < d.length; i += 4) {
+        const l = relLum(d[i], d[i + 1], d[i + 2]);
+        sum += l;
+        sum2 += l * l;
+      }
+      const mean = sum / n;
+      return { lum: mean, sd: Math.sqrt(Math.max(0, sum2 / n - mean * mean)) };
+    } catch (_) {
+      return null; // canvas contaminado u otro error: se conserva el color de la plantilla
+    }
+  }
+
+  /* Elige un color de texto que se lea sobre la superficie medida. */
+  function legibleTextColor(preferred, surf, minRatio) {
+    const pl = colorLum(preferred);
+    const busy = surf.sd > 0.15;
+    if (pl !== null) {
+      const cr = contrastRatio(pl, surf.lum);
+      if (cr >= minRatio && !(busy && cr < minRatio + 1.5)) {
+        return { color: preferred, ratio: cr, busy, changed: false };
+      }
+    }
+    const crL = contrastRatio(1, surf.lum);
+    const crD = contrastRatio(relLum(16, 19, 26), surf.lum);
+    const useLight = crL >= crD;
+    return { color: useLight ? '#ffffff' : '#10131a', ratio: Math.max(crL, crD), busy, changed: true };
+  }
+
+  function drawScrim(ctx, x, y, w, h, darkScrim, alpha) {
+    const pad = 30;
+    const g = ctx.createLinearGradient(0, y - pad, 0, y + h + pad);
+    const c = darkScrim ? '8,10,14' : '255,255,255';
+    g.addColorStop(0, `rgba(${c},0)`);
+    g.addColorStop(0.22, `rgba(${c},${alpha})`);
+    g.addColorStop(0.78, `rgba(${c},${alpha})`);
+    g.addColorStop(1, `rgba(${c},0)`);
+    ctx.save();
+    ctx.fillStyle = g;
+    ctx.fillRect(x, y - pad, w, h + pad * 2);
+    ctx.restore();
+  }
+
   function applyTextEffectAndDraw(ctx, text, x, y, size, color, effect, accent, isHook, isLightSurface) {
     ctx.save();
+    if (LEGIB.halo && effect !== 'outline' && effect !== 'double-stroke' && effect !== 'hard-shadow' && effect !== 'retro-offset') {
+      const hl = colorLum(typeof color === 'string' ? color : '#ffffff');
+      const textIsLight = hl === null ? true : hl > 0.45;
+      ctx.save();
+      ctx.lineJoin = 'round';
+      ctx.lineWidth = Math.max(2.2, size * 0.07);
+      ctx.strokeStyle = textIsLight ? 'rgba(8,10,14,0.45)' : 'rgba(255,255,255,0.7)';
+      ctx.strokeText(text, x, y);
+      ctx.restore();
+    }
     if (effect === 'hard-shadow') {
       ctx.fillStyle = isLightSurface ? 'rgba(0,0,0,0.18)' : 'rgba(0,0,0,0.82)';
       ctx.fillText(text, x + 3, y + 3.5);
@@ -2231,10 +2336,12 @@
     const colors = resolveColors(preset, o.palette);
     const mediaBounds = paintBackground(ctx, t, preset, colors, o, video);
 
-    const hookFont = o.font || preset.defaults?.font || 'playfair';
-    const revealFont = (!o.bodyFont || o.bodyFont === 'auto')
+    const hookStyle = o.hookStyle && typeof o.hookStyle === 'object' ? o.hookStyle : {};
+    const revealStyle = o.revealStyle && typeof o.revealStyle === 'object' ? o.revealStyle : {};
+    const hookFont = hookStyle.font || o.font || preset.defaults?.font || 'playfair';
+    const revealFont = revealStyle.font || ((!o.bodyFont || o.bodyFont === 'auto')
       ? (preset.defaults?.bodyFont || 'plus-jakarta')
-      : o.bodyFont;
+      : o.bodyFont);
     const hookItalic = Boolean(preset.italicHook) && !preset.upper && !o.uppercaseHook;
     const revealItalic = preset.layout === 'cinema' || preset.mode === 'paper';
 
@@ -2262,9 +2369,15 @@
 
     let gLines = [];
     let rLines = [];
+    // En "Script + Serif solapada" la revelación se dibuja más grande (revBoost); se corta
+    // en líneas al tamaño final para que nunca se salga de la pantalla.
+    const SCRIPT_REVEAL_FONTS = ['allura', 'great-vibes', 'alex-brush', 'sacramento', 'parisienne', 'pinyon-script', 'tangerine', 'mr-de-haviland', 'dancing-script'];
+    const overlapWrapBoost = textMode === 'script-overlap'
+      ? (SCRIPT_REVEAL_FONTS.includes(revealFont) ? 1.48 : 1.08)
+      : 1;
     for (let attempt = 0; attempt < 14; attempt++) {
       gLines = wrapLines(ctx, hookText, maxW - 8, hookFont, gSize, 800, hookItalic);
-      rLines = wrapLines(ctx, revealText, maxW - 18, revealFont, rSize, 500, revealItalic);
+      rLines = wrapLines(ctx, revealText, (maxW - 18) / overlapWrapBoost, revealFont, rSize, 500, revealItalic);
       const gH = gLines.length * gSize * hookLineFactor;
       const rH = rLines.length * rSize * revLineFactor;
       const total = isTwoAct ? Math.max(gH, rH + gH * 0.76 + sepGap) : (gH + sepGap + rH);
@@ -2311,9 +2424,48 @@
 
     const ov = o.layoutOverrides || {};
     if (ov.hook?.color) hookColor = ov.hook.color;
+    if (hookStyle.color) hookColor = hookStyle.color;
     if (ov.reveal?.color) revealColor = ov.reveal.color;
-    const hookOv = { dx: Number(ov.hook?.dx) || 0, dy: Number(ov.hook?.dy) || 0, scale: clamp(Number(ov.hook?.scale) || 1, 0.45, 2.4) };
-    const revealOv = { dx: Number(ov.reveal?.dx) || 0, dy: Number(ov.reveal?.dy) || 0, scale: clamp(Number(ov.reveal?.scale) || 1, 0.45, 2.4) };
+    if (revealStyle.color) revealColor = revealStyle.color;
+
+    /* --- Legibilidad automática: el texto se adapta al fondo REAL (video/foto/tarjeta) --- */
+    LEGIB.halo = false;
+    LEGIB.lightSurf = false;
+    // Solo los modos que dibujan una cápsula oscura detrás de CADA línea fuerzan texto claro
+    // (karaoke-pill pinta la cápsula solo en la palabra activa, así que no entra).
+    const pillTextMode = textMode === 'boxed-lines' || o.textEffect === 'pill-bg';
+    if (pillTextMode) {
+      // Estos modos dibujan su propia cápsula oscura: el texto debe ser claro.
+      if ((colorLum(hookColor) ?? 1) < 0.5 && !(ov.hook?.color || hookStyle.color)) hookColor = '#ffffff';
+      if ((colorLum(revealColor) ?? 1) < 0.5 && !(ov.reveal?.color || revealStyle.color)) revealColor = '#f4f6f8';
+    } else if (o.autoContrast === true) {
+      const userHook = Boolean(ov.hook?.color || hookStyle.color);
+      const userReveal = Boolean(ov.reveal?.color || revealStyle.color);
+      const whole = sampleSurface(ctx, 0, topY - 10, W, blockH + 20);
+      const surfHook = isTwoAct ? whole : sampleSurface(ctx, marginX - 10, topY - 6, W - marginX * 2 + 20, hookBlockH + 12);
+      const surfRev = isTwoAct ? whole : sampleSurface(ctx, marginX - 10, revealStartY - 6, W - marginX * 2 + 20, revealBlockH + 12);
+      let needScrim = null;
+      if (surfHook && !userHook) {
+        const r = legibleTextColor(hookColor, surfHook, 3.2);
+        hookColor = r.color;
+        if (r.changed || r.busy) LEGIB.halo = true;
+        if (r.ratio < 3.6 || surfHook.sd > 0.24) needScrim = { dark: r.color === '#ffffff', ratio: r.ratio };
+      }
+      if (surfRev && !userReveal) {
+        const r = legibleTextColor(revealColor, surfRev, 4.5);
+        revealColor = r.color;
+        if (r.changed || r.busy) LEGIB.halo = true;
+        if (r.ratio < 4.5 || surfRev.sd > 0.24) needScrim = needScrim || { dark: r.color === '#ffffff', ratio: r.ratio };
+      }
+      LEGIB.lightSurf = Boolean(whole && whole.lum > 0.5);
+      if (needScrim) {
+        const hs0 = (o.hookStart !== '' && o.hookStart !== null && o.hookStart !== undefined && Number.isFinite(Number(o.hookStart))) ? Number(o.hookStart) : 0.08;
+        const vis = clamp((t - hs0) / 0.4, 0, 1);
+        drawScrim(ctx, 0, topY - 8, W, blockH + 16, needScrim.dark, 0.34 * vis);
+      }
+    }
+    const hookOv = { dx: Number(ov.hook?.dx) || 0, dy: Number(ov.hook?.dy) || 0, scale: clamp(Number(hookStyle.scale || ov.hook?.scale) || 1, 0.45, 2.4) };
+    const revealOv = { dx: Number(ov.reveal?.dx) || 0, dy: Number(ov.reveal?.dy) || 0, scale: clamp(Number(revealStyle.scale || ov.reveal?.scale) || 1, 0.45, 2.4) };
     const badgeOv = { dx: Number(ov.badge?.dx) || 0, dy: Number(ov.badge?.dy) || 0, scale: clamp(Number(ov.badge?.scale) || 1, 0.5, 2.2) };
     const wmOv = { dx: Number(ov.watermark?.dx) || 0, dy: Number(ov.watermark?.dy) || 0, scale: clamp(Number(ov.watermark?.scale) || 1, 0.5, 2.5) };
     const logoOv = { dx: Number(ov.logo?.dx) || 0, dy: Number(ov.logo?.dy) || 0, scale: clamp(Number(ov.logo?.scale) || 1, 0.4, 3.0) };
@@ -2381,7 +2533,10 @@
       };
     }
 
-    function renderTextBlock(lines, startT, blockDur, baseY, size, lineHeight, color, weight, fontId, isHook, italic = false, xOffset = 0) {
+    function renderTextBlock(lines, startT, blockDur, baseY, size, lineHeight, color, weight, fontId, isHook, italic = false, xOffset = 0, styleOv = null) {
+      const blockEffect = styleOv?.transition || effect;
+      let blockTextEffect = styleOv?.textEffect || textEffect;
+      if (LEGIB.lightSurf && ['gold-foil', 'rose-gold', 'gradient-fill', 'neon-glow'].includes(blockTextEffect)) blockTextEffect = 'clean';
       let curY = baseY;
       const allWords = lines.flatMap(l => l.split(' '));
       const totalWords = Math.max(1, allWords.length);
@@ -2393,28 +2548,28 @@
         const lineW = ctx.measureText(line).width;
         const anchorX = (align === 'center' ? x - lineW / 2 : x) + xOffset;
 
-        if (textMode === 'boxed-lines' || textEffect === 'pill-bg' || textEffect === 'glass-pill') {
+        if (textMode === 'boxed-lines' || blockTextEffect === 'pill-bg' || blockTextEffect === 'glass-pill') {
           const lineBegin = startT + li * 0.15;
           const la = clamp((t - lineBegin) / 0.32, 0, 1);
           if (la > 0) {
-            const f = transitionFrame(effect, la, li);
+            const f = transitionFrame(blockEffect, la, li);
             ctx.save();
             ctx.globalAlpha = f.alpha;
             ctx.translate(anchorX + lineW / 2 + f.dx, curY + lineHeight / 2 + f.dy);
             ctx.rotate(f.angle);
             if (f.skewX) ctx.transform(1, 0, f.skewX, 1, 0, 0);
             ctx.scale(f.scale, f.scaleY);
-            const padX = textEffect === 'glass-pill' ? 18 : 14;
-            const padY = textEffect === 'glass-pill' ? 7 : 5;
+            const padX = blockTextEffect === 'glass-pill' ? 18 : 14;
+            const padY = blockTextEffect === 'glass-pill' ? 7 : 5;
             ctx.fillStyle = textMode === 'boxed-lines'
               ? (isHook ? colors.accent : rgba('#0d1016', 0.86))
-              : textEffect === 'glass-pill'
+              : blockTextEffect === 'glass-pill'
                 ? 'rgba(255,255,255,0.16)'
                 : rgba('#090b10', 0.68);
             ctx.beginPath();
-            ctx.roundRect(-lineW / 2 - padX, -size / 2 - padY, lineW + padX * 2, size + padY * 2, textEffect === 'glass-pill' ? 999 : 8);
+            ctx.roundRect(-lineW / 2 - padX, -size / 2 - padY, lineW + padX * 2, size + padY * 2, blockTextEffect === 'glass-pill' ? 999 : 8);
             ctx.fill();
-            if (textEffect === 'glass-pill') {
+            if (blockTextEffect === 'glass-pill') {
               ctx.strokeStyle = 'rgba(255,255,255,0.42)';
               ctx.lineWidth = 1.2;
               ctx.stroke();
@@ -2433,7 +2588,7 @@
           const lineBegin = textMode === 'block' ? startT : startT + li * 0.18;
           const la = clamp((t - lineBegin) / 0.42, 0, 1);
           if (la > 0) {
-            const f = transitionFrame(effect, la, li);
+            const f = transitionFrame(blockEffect, la, li);
             ctx.save();
             ctx.globalAlpha = f.alpha;
             if (f.blur) ctx.filter = `blur(${f.blur}px)`;
@@ -2457,7 +2612,7 @@
               ctx.shadowColor = colors.accent;
               ctx.shadowBlur = f.glow;
             }
-            applyTextEffectAndDraw(ctx, line, 0, 0, size, color, textEffect, colors.accent, isHook, colors.isLightSurface);
+            applyTextEffectAndDraw(ctx, line, 0, 0, size, color, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
             ctx.restore();
           }
           curY += lineHeight;
@@ -2475,7 +2630,7 @@
               const charBegin = startT + globalCi * 0.032;
               const a = clamp((t - charBegin) / 0.28, 0, 1);
               if (a > 0) {
-                const f = transitionFrame(effect, a, globalCi);
+                const f = transitionFrame(blockEffect, a, globalCi);
                 ctx.save();
                 ctx.globalAlpha = f.alpha;
                 if (f.blur) ctx.filter = `blur(${f.blur}px)`;
@@ -2489,7 +2644,7 @@
                   ctx.shadowColor = colors.accent;
                   ctx.shadowBlur = f.glow;
                 }
-                applyTextEffectAndDraw(ctx, ch, 0, 0, size, color, textEffect, colors.accent, isHook, colors.isLightSurface);
+                applyTextEffectAndDraw(ctx, ch, 0, 0, size, color, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
                 ctx.restore();
               }
             }
@@ -2510,7 +2665,7 @@
             ctx.save();
             ctx.textAlign = 'left';
             ctx.textBaseline = 'top';
-            applyTextEffectAndDraw(ctx, visibleSlice + (showCursor ? '|' : ''), anchorX, curY, size, color, textEffect, colors.accent, isHook, colors.isLightSurface);
+            applyTextEffectAndDraw(ctx, visibleSlice + (showCursor ? '|' : ''), anchorX, curY, size, color, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
             ctx.restore();
           }
           curY += lineHeight;
@@ -2545,10 +2700,10 @@
               } else if (textMode === 'karaoke-color') {
                 ctx.globalAlpha = isActive || isPast ? 1 : 0.42;
                 const col = isActive ? colors.accent : color;
-                applyTextEffectAndDraw(ctx, word, 0, 0, size, col, textEffect, colors.accent, isHook, colors.isLightSurface);
+                applyTextEffectAndDraw(ctx, word, 0, 0, size, col, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
               } else {
                 ctx.globalAlpha = isPast || isActive ? 1 : 0.74;
-                applyTextEffectAndDraw(ctx, word, 0, 0, size, color, textEffect, colors.accent, isHook, colors.isLightSurface);
+                applyTextEffectAndDraw(ctx, word, 0, 0, size, color, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
               }
               ctx.restore();
             }
@@ -2556,7 +2711,7 @@
             const wordBegin = startT + wi * 0.095;
             const a = clamp((t - wordBegin) / 0.3, 0, 1);
             if (a > 0) {
-              const f = transitionFrame(effect, a, wi);
+              const f = transitionFrame(blockEffect, a, wi);
               ctx.save();
               ctx.globalAlpha = f.alpha;
               if (f.blur) ctx.filter = `blur(${f.blur}px)`;
@@ -2584,7 +2739,7 @@
                 ctx.shadowColor = colors.accent;
                 ctx.shadowBlur = f.glow;
               }
-              applyTextEffectAndDraw(ctx, word, 0, 0, size, color, textEffect, colors.accent, isHook, colors.isLightSurface);
+              applyTextEffectAndDraw(ctx, word, 0, 0, size, color, blockTextEffect, colors.accent, isHook, colors.isLightSurface);
               ctx.restore();
             }
           }
@@ -2601,12 +2756,23 @@
     const rSizeAdj = rSize * revealOv.scale;
     const rLineHAdj = rLineH * revealOv.scale;
 
-    const hookVisAlpha = hookExplicitEnd !== null
-      ? (t > hookExplicitEnd + 0.15 ? 0 : t > hookExplicitEnd - 0.15 ? clamp((hookExplicitEnd + 0.15 - t) / 0.3, 0, 1) : 1)
-      : 1;
-    const revealVisAlpha = revealExplicitEnd !== null
-      ? (t > revealExplicitEnd + 0.15 ? 0 : t > revealExplicitEnd - 0.15 ? clamp((revealExplicitEnd + 0.15 - t) / 0.3, 0, 1) : 1)
-      : 1;
+    const hookVisAlpha = t < hookStart
+      ? 0
+      : (hookExplicitEnd !== null
+        ? (t >= hookExplicitEnd ? 0 : t > hookExplicitEnd - 0.15 ? clamp((hookExplicitEnd - t) / 0.15, 0, 1) : 1)
+        : 1);
+    const revealVisAlpha = t < revealStart
+      ? 0
+      : (revealExplicitEnd !== null
+        ? (t >= revealExplicitEnd ? 0 : t > revealExplicitEnd - 0.15 ? clamp((revealExplicitEnd - t) / 0.15, 0, 1) : 1)
+        : 1);
+
+    const drawStyledBlock = (lines, startT, blockDur, baseY, size, lineHeight, color, weight, fontId, isHook, italic, xOffset, styleOv) => {
+      const prevEff = o.transition;
+      const prevTxtEff = o.textEffect;
+      // Note: renderTextBlock reads local `effect` & `textEffect` from closure; we wrap via helper below
+      renderTextBlock(lines, startT, blockDur, baseY, size, lineHeight, color, weight, fontId, isHook, italic, xOffset, styleOv);
+    };
 
     if (isTwoAct) {
       const actBlend = easeOutCubic(clamp((t - (revealStart - 0.35)) / 0.45, 0, 1));
@@ -2615,25 +2781,24 @@
       if (hookVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = lerp(1, 0.82, actBlend) * hookVisAlpha;
-        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
+        drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
       if (revealVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
-        renderTextBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
       }
       hitBoxes.hook = measureBlockHitBox(gLines, topY + hookYShift, gSizeAdj * hookScale, lineHAdj * hookScale, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj * 1.04, rLineHAdj * 1.04, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else if (isScriptOverlap) {
-      // Pareja Script + Serif solapada elegante (estilo Beauty / Canva)
       const overlapY = topY + hookBlockH - Math.min(26, gSize * 0.45);
       const revBoost = ['allura', 'great-vibes', 'alex-brush', 'sacramento', 'parisienne', 'pinyon-script', 'tangerine', 'mr-de-haviland', 'dancing-script'].includes(revealFont) ? 1.48 : 1.08;
       if (hookVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = hookVisAlpha;
-        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx);
+        drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
       if (revealVisAlpha > 0.01) {
@@ -2642,7 +2807,7 @@
         const revStartOverlap = Number.isFinite(Number(o.revealStart)) && o.revealStart !== '' && o.revealStart !== null && o.revealStart !== undefined
           ? revealStart
           : Math.max(0.45, revealStart * 0.55);
-        renderTextBlock(rLines, revStartOverlap, revealBlockDur, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        drawStyledBlock(rLines, revStartOverlap, revealBlockDur, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
       }
       hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj * 1.08, lineHAdj * 1.04, 400, hookFont, hookItalic, hookOv.dx, hookOv.dy);
@@ -2651,17 +2816,51 @@
       if (hookVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = hookVisAlpha;
-        renderTextBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx);
+        drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
       if (revealVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
-        renderTextBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx);
+        drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
       }
       hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj, lineHAdj, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj, rLineHAdj, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
+    }
+
+    // Bloques adicionales de Gancho / Revelación con estilo y tiempo individual
+    if (Array.isArray(o.extraTexts) && o.extraTexts.length) {
+      o.extraTexts.forEach(blk => {
+        if (!blk || !String(blk.text || '').trim()) return;
+        const bStart = Math.max(0, Number(blk.start) || 0);
+        const bDur = Math.max(0.3, Number(blk.duration) || 2.5);
+        const bEnd = bStart + bDur;
+        if (t < bStart || t >= bEnd) return;
+        const bAlpha = t > bEnd - 0.15 ? clamp((bEnd - t) / 0.15, 0, 1) : 1;
+        if (bAlpha <= 0.01) return;
+        const isHookKind = blk.kind === 'hook';
+        const bFont = blk.font || (isHookKind ? hookFont : revealFont);
+        const bScale = clamp(Number(blk.scale) || 1, 0.45, 2.4);
+        const bSize = (isHookKind ? gSize : rSize) * bScale;
+        const bLineH = bSize * (isHookKind ? hookLineFactor : revLineFactor);
+        const bText = (isHookKind && (preset.upper || o.uppercaseHook)) ? String(blk.text).toLocaleUpperCase() : String(blk.text);
+        const bLines = wrapLines(ctx, bText, maxW - (isHookKind ? 8 : 18), bFont, bSize, isHookKind ? 800 : 500, isHookKind ? hookItalic : revealItalic);
+        const bColor = blk.color || (isHookKind ? hookColor : revealColor);
+        const bY = isHookKind ? (topY + hookOv.dy) : (revealStartY + revealOv.dy);
+        ctx.save();
+        ctx.globalAlpha = bAlpha;
+        renderTextBlock(bLines, bStart, bDur, bY, bSize, bLineH, bColor, isHookKind ? 800 : 500, bFont, isHookKind, isHookKind ? hookItalic : revealItalic, isHookKind ? hookOv.dx : (revIndent + revealOv.dx), blk);
+        ctx.restore();
+      });
+    }
+
+    // Mensajes dinámicos que entran y salen (emojis animados, ganchos extra, CTA final)
+    if (o.dynamicBeats === true && window.ReelDynamics) {
+      try {
+        const beats = window.ReelDynamics.beatsFor(row, index, duration, o.topicId || row.topicId || '', o.varietySeed || 0);
+        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: topY - 30, y1: topY + blockH + 30 } });
+      } catch (_) {}
     }
 
     drawAmbientEffects(ctx, t, o, colors);
