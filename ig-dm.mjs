@@ -413,10 +413,10 @@ async function sendIGDM(username, message) {
       } else {
         await page.keyboard.type(char);
       }
-      await page.waitForTimeout(2 + Math.random() * 4);
+      await page.waitForTimeout(45 + Math.random() * 70);
     }
     log(`⌨️ Mensaje escrito (${message.length} chars).`);
-    await page.waitForTimeout(300);
+    await page.waitForTimeout(1500 + Math.random() * 2000);
 
     // ── Paso 6: Enviar el mensaje ──
     log('📤 Enviando mensaje con Enter...');

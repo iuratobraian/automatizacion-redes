@@ -403,8 +403,8 @@ async function run() {
           if (await messageInput.count() > 0 && await messageInput.isVisible()) {
             await messageInput.click({ force: true });
             await page.waitForTimeout(100);
-            await messageInput.fill(replyText);
-            await page.waitForTimeout(200);
+            await messageInput.pressSequentially(replyText, { delay: 45 + Math.floor(Math.random() * 50) }).catch(() => messageInput.fill(replyText));
+            await page.waitForTimeout(1500 + Math.random() * 2000);
             
             let sent = false;
             const sendBtnSelectors = [
@@ -992,12 +992,12 @@ async function runAgencyDmRound() {
         const input = pg.locator('div[contenteditable="true"], textarea[placeholder*="Mensaje"], textarea[placeholder*="Message"], textarea').first();
         if (await input.count() > 0 && await input.isVisible()) {
           await input.click({ force: true });
-          await input.fill(queued.aiSuggestedReply).catch(() => {});
+          await input.pressSequentially(queued.aiSuggestedReply, { delay: 45 + Math.floor(Math.random() * 50) }).catch(() => input.fill(queued.aiSuggestedReply).catch(() => {}));
           const currentVal = await input.evaluate(el => (el.value !== undefined ? el.value : el.textContent) || '').catch(() => '');
           if (!String(currentVal).trim()) {
-            await pg.keyboard.type(queued.aiSuggestedReply, { delay: 18 });
+            await pg.keyboard.type(queued.aiSuggestedReply, { delay: 60 });
           }
-          await pg.waitForTimeout(450);
+          await pg.waitForTimeout(1500 + Math.random() * 2000);
           const sendBtn = pg.locator('button:has-text("Enviar"), button:has-text("Send"), div[role="button"]:has-text("Enviar"), div[role="button"]:has-text("Send")').first();
           if (await sendBtn.count() > 0 && await sendBtn.isVisible()) await sendBtn.click({ force: true });
           else await pg.keyboard.press('Enter');

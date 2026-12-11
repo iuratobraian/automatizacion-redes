@@ -3308,8 +3308,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const mode = client.igPublishMode || 'auto';
     if (mode === 'browser') return false;
     const apiKey = resolveComposioApiKey(readAgencyDB().settings);
-    // "Mi Chrome" no puede subir historias (Instagram en computadora no deja): esas van por API si está conectada
-    if (mode === 'chrome') return Boolean(postType === 'story' && apiKey && client.composioConnected);
+    // "Mi Chrome": todo por tu Chrome, historias incluidas (pestaña en modo celular, con stickers y música)
+    if (mode === 'chrome') return false;
     return Boolean(apiKey && (mode === 'api' || client.composioConnected));
   }
 

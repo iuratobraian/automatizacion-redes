@@ -35,6 +35,20 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
   throw new Error('Playwriter está prendido pero tu Chrome no está conectado: abrí Chrome, entrá a instagram.com y tocá el ícono de Playwriter en esa pestaña (tiene que quedar verde). Después probá de nuevo.');
 }
 
+/** Qué @cuenta de Instagram está abierta en la pestaña (null si no se puede saber). */
+export async function detectChromeInstagramAccount(page) {
+  return page.evaluate(async () => {
+    try {
+      const r = await fetch('/api/v1/accounts/current_user/?edit=true', { headers: { 'x-ig-app-id': '936619743392459' }, credentials: 'include' });
+      const j = await r.json();
+      if (j?.user?.username) return j.user.username;
+    } catch {}
+    const links = [...document.querySelectorAll('a[href]')];
+    const profile = links.find(a => /perfil|profile/i.test(a.textContent || '') && /^\/[A-Za-z0-9._]{1,30}\/?$/.test(a.getAttribute('href') || ''));
+    return profile ? profile.getAttribute('href').replace(/\//g, '') : null;
+  }).catch(() => null);
+}
+
 export async function getPlaywriterCdpUrl(options = {}) {
   const port = options.port || 19988;
   const host = options.host || '127.0.0.1';

@@ -151,7 +151,7 @@ export async function runMetaAiBot(opts) {
   const { context, page } = await launchClientBrowserContext({
     profileDir: opts['profile-dir'], profileName: opts['profile-name'] || '',
     executablePath: opts['executable-path'] || '', sessionFile: ''
-  }, { headless: opts.headless !== '0', viewport: { width: 1280, height: 900 } });
+  }, { headless: opts.headless !== '0', viewport: { width: 1280, height: 900 }, myChrome: false });
 
   let done = 0;
   try {

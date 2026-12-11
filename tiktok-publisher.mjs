@@ -196,7 +196,7 @@ export async function runTikTokBot(opts) {
   const sessionFile = opts['tiktok-session-file'] || '';
   const headless = mode === 'check' || opts.headless === true || opts.headless === '1';
 
-  const { context, page } = await launchClientBrowserContext(cfg, { headless });
+  const { context, page } = await launchClientBrowserContext(cfg, { headless, myChrome: false });
   try {
     await seedTikTokCookies(context, sessionFile);
     await page.goto(UPLOAD_URL, { waitUntil: 'domcontentloaded', timeout: 60_000 });

@@ -225,6 +225,7 @@
           <button type="button" class="ks-chip desktop-only" data-top-click="openClientDmBtn">💬 Mensajes</button>
         </nav>
         <div class="ks-top-group ks-top-right">
+          <button type="button" class="ks-chip" id="igConnectChip" hidden title="Conectar Instagram">🔗 Conectar Instagram</button>
           <button type="button" class="ks-chip" data-install-app hidden title="Instalar como app">📲 App</button>
           <a href="/soporte" class="ks-icon-btn" title="Soporte">🛟</a>
           <button type="button" id="logoutBtn" class="ks-chip hidden">Salir</button>
@@ -4094,5 +4095,61 @@
   <script src="/agency-assets/direct-upload.js"></script>
   <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/pwa.js"></script>
+  <script>
+  // Conectar Instagram con un botón (vía oficial). El cliente solo entra con su usuario y acepta.
+  (function () {
+    const tok = () => { try { return getToken(); } catch { return ''; } };
+    const chip = document.getElementById('igConnectChip');
+    let banner = null;
+    function showBanner(text, cls) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.className = 'ig-connect-banner';
+        const header = document.querySelector('header');
+        (header && header.parentNode) ? header.parentNode.insertBefore(banner, header.nextSibling) : document.body.prepend(banner);
+      }
+      banner.className = 'ig-connect-banner ' + (cls || '');
+      banner.innerHTML = text;
+    }
+    async function check() {
+      if (!tok() || !chip) return;
+      try {
+        const r = await fetch('/api/agency/client/instagram/status', { headers: { Authorization: `Bearer ${tok()}` } });
+        const d = await r.json();
+        if (!d.success || !d.available) return;
+        chip.hidden = false;
+        if (d.connected) {
+          chip.textContent = '✅ Instagram conectado';
+          chip.disabled = true;
+          if (banner) banner.remove(), banner = null;
+        } else {
+          chip.textContent = '🔗 Conectar Instagram';
+          chip.disabled = false;
+          showBanner('<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Es un solo paso: entrás con tu cuenta y aceptás. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
+          document.getElementById('igConnectBannerBtn').onclick = connect;
+        }
+      } catch {}
+    }
+    async function connect() {
+      chip.disabled = true;
+      showBanner('Abriendo Instagram…');
+      try {
+        const r = await fetch('/api/agency/client/instagram/connect', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` },
+          body: JSON.stringify({ callbackUrl: location.href.split('#')[0] })
+        });
+        const d = await r.json();
+        if (!d.redirectUrl) throw new Error(d.error || 'No se pudo abrir la conexión');
+        location.href = d.redirectUrl; // vuelve solo a esta página al terminar
+      } catch (err) {
+        chip.disabled = false;
+        showBanner('⚠️ ' + err.message + ' — probá de nuevo en un rato.', 'is-bad');
+      }
+    }
+    if (chip) chip.onclick = connect;
+    window.addEventListener('focus', check);
+    setTimeout(check, 1500);
+  })();
+  </script>
 </body>
 </html>

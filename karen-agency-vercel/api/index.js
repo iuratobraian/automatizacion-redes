@@ -1104,6 +1104,45 @@ app.post('/api/agency/client/drive-folder', async (req, res) => {
   res.json({ success: true, client: sanitizeClient(client) });
 });
 
+// ── El cliente conecta su Instagram solo, con un botón (la clave de Composio es de la agencia y nunca la ve) ──
+app.get('/api/agency/client/instagram/status', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const apiKey = resolveComposioApiKey(db.settings);
+    if (!apiKey) return res.json({ success: true, available: false, connected: false });
+    const st = await getClientInstagramConnection({ apiKey, userId: client.composioUserId || client.id });
+    if (client.composioConnected !== st.connected) {
+      client.composioConnected = st.connected;
+      if (st.connectionId) client.composioConnectionId = st.connectionId;
+      if (st.connected) client.composioConnectedAt = new Date().toISOString();
+      await saveDB(db);
+    }
+    res.json({ success: true, available: true, connected: Boolean(st.connected) });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/client/instagram/connect', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const apiKey = resolveComposioApiKey(db.settings);
+    if (!apiKey) return res.status(503).json({ success: false, error: 'La conexión todavía no está habilitada por la agencia.' });
+    const userId = client.composioUserId || client.id;
+    const callbackUrl = String(req.body?.callbackUrl || `${req.protocol}://${req.get('host')}/`).slice(0, 500);
+    const auth = await createInstagramAuthLink({ apiKey, userId, callbackUrl, authConfigId: db.settings?.composioAuthConfigId || undefined });
+    client.composioUserId = userId;
+    await saveDB(db);
+    res.json({ success: true, redirectUrl: auth.redirectUrl });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
 function buildDriveAuthorizationUrl(req, db, clientToken) {
   const params = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID(db),

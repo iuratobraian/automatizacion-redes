@@ -120,17 +120,48 @@ export function resolveClientBrowserConfig(client, overrides = {}) {
     profileName,
     executablePath,
     sessionFile,
+    igHandle: client?.igHandle || '',
     isSystemProfile: Boolean(profileName && profileName !== 'Default' || executablePath)
   };
+}
+
+async function openInMyChrome(handle) {
+  const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount } = await import('./playwriter-helper.mjs');
+  await ensurePlaywriterReady();
+  const browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' }));
+  const context = browser.contexts()[0];
+  const page = await context.newPage();
+  if (handle) {
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+    await page.waitForTimeout(4000);
+    const detected = await detectChromeInstagramAccount(page);
+    if (!detected || detected.toLowerCase() !== handle.toLowerCase()) {
+      await page.close().catch(() => {});
+      await browser.close().catch(() => {});
+      throw new Error(detected
+        ? `Tu Chrome está con @${detected}, no con @${handle}. Cambiá de cuenta en instagram.com y reintentá (no trabajo en la cuenta equivocada).`
+        : `No pude confirmar la cuenta abierta en tu Chrome. Entrá a instagram.com con @${handle} y reintentá.`);
+    }
+  }
+  // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
+  context.close = async () => { await page.close().catch(() => {}); await browser.close().catch(() => {}); };
+  return { context, page, config: { myChrome: true, igHandle: handle } };
 }
 
 /**
  * Lanza un BrowserContext persistente usando exactamente el perfil configurado para el cliente.
  */
-export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [] } = {}) {
+export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true } = {}) {
   const cfg = clientOrConfig?.profileDir
     ? clientOrConfig
     : resolveClientBrowserConfig(clientOrConfig);
+
+  // Por defecto las rondas de Instagram usan TU Chrome con Playwriter (sin robot aparte).
+  // Para volver al navegador robot: KS_ROBOT_BROWSER=1 en .env.local
+  if (myChrome && process.env.KS_ROBOT_BROWSER !== '1') {
+    const handle = String(clientOrConfig?.igHandle || cfg.igHandle || (path.basename(cfg.sessionFile || '').match(/^instagram_auth_(.+)\.json$/) || [])[1] || '').replace(/^@/, '');
+    return openInMyChrome(handle);
+  }
 
   if (!fs.existsSync(cfg.profileDir)) {
     fs.mkdirSync(cfg.profileDir, { recursive: true });
@@ -191,7 +222,7 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
  * Verifica en vivo si el perfil del cliente tiene sesión iniciada en Instagram y qué @usuario está logueado.
  */
 export async function verifyInstagramSessionInProfile(client) {
-  const { context, page, config } = await launchClientBrowserContext(client, { headless: true });
+  const { context, page, config } = await launchClientBrowserContext(client, { headless: true, myChrome: false });
   try {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 40_000 });
     await page.waitForTimeout(2500);
@@ -259,7 +290,7 @@ export async function verifyInstagramSessionInProfile(client) {
  */
 export async function connectInstagramWithObserverBot(client, { onLog = () => {}, timeoutMs = 180_000 } = {}) {
   const expectedHandle = String(client?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
-  const { context, page, config } = await launchClientBrowserContext(client, { headless: false });
+  const { context, page, config } = await launchClientBrowserContext(client, { headless: false, myChrome: false });
   let closedByUser = false;
   context.on('close', () => { closedByUser = true; });
 

@@ -298,7 +298,21 @@ async function createMobileBrowser(sessionPath, headless) {
 
   isPlaywriterUsed = false;
   if (useMyChrome) {
-    throw new Error('Las historias no se pueden publicar en el modo "Mi Chrome" (Instagram en computadora no sube historias). Conectá la cuenta por la API oficial para las historias.');
+    // Tu Chrome real, con una pestaña que se hace pasar por celular (como "Inspeccionar → modo dispositivo")
+    await ensurePlaywriterReady();
+    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
+    browser = await coreChromium.connectOverCDP(cdpUrl);
+    isPlaywriterUsed = true;
+    context = browser.contexts()[0];
+    page = await context.newPage();
+    await verifyChromeAccount(page);
+    const cdp = await context.newCDPSession(page);
+    await cdp.send('Emulation.setUserAgentOverride', { userAgent: IPHONE_DEVICE.userAgent, platform: 'iPhone' });
+    await cdp.send('Emulation.setDeviceMetricsOverride', { width: IPHONE_DEVICE.viewport.width, height: IPHONE_DEVICE.viewport.height, deviceScaleFactor: IPHONE_DEVICE.deviceScaleFactor, mobile: true });
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
+    console.log('📱 Pestaña de tu Chrome en modo celular para la historia.');
+    return { browser, context, page };
   }
   console.log('📱 Levantando Chromium local dedicado en modo MOBILE (iPhone 14 Pro Max)...');
 

@@ -222,8 +222,8 @@ async function runCommentsRound() {
             const commentBox = pg.locator('textarea[aria-label*="comentario" i], textarea[aria-label*="comment" i], textarea[placeholder*="comentario" i], textarea[placeholder*="comment" i]').first();
             if (await commentBox.count() > 0 && await commentBox.isVisible()) {
               await commentBox.click({ force: true });
-              await commentBox.fill(`@${qItem.username} ${replyText}`);
-              await pg.waitForTimeout(500);
+              await commentBox.pressSequentially(`@${qItem.username} ${replyText}`, { delay: 45 + Math.floor(Math.random() * 50) }).catch(() => commentBox.fill(`@${qItem.username} ${replyText}`));
+              await pg.waitForTimeout(1500 + Math.random() * 2000);
               const postBtn = pg.locator('button:has-text("Publicar"), button:has-text("Post"), div[role="button"]:has-text("Publicar"), div[role="button"]:has-text("Post")').first();
               if (await postBtn.count() > 0 && await postBtn.isVisible()) {
                 await postBtn.click({ force: true });

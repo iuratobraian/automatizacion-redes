@@ -121,7 +121,7 @@ async function publishQuote(text) {
     if (cliProfileDir) {
       const launched = await launchClientBrowserContext(
         { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutable, sessionFile: cliSessionFile },
-        { headless: true }
+        { headless: true, myChrome: false }
       );
       context = launched.context;
       browser = context;
