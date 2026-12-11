@@ -3212,6 +3212,8 @@
       interactive: false,
       outHitBoxes: hitBoxes
     });
+    // Diseños KS (ks-layer.js): capa de textos, íconos y botones encima del reel
+    try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
     const allStickers = [
       ...(Array.isArray(row?.cfg?.stickers) ? row.cfg.stickers : []),
       ...(row?.cfg?.sticker?.emoji ? [row.cfg.sticker] : [])
@@ -3261,6 +3263,7 @@
       scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff'
     });
     if (subBox) hitBoxes.subtitle = subBox;
+    window.KSLayer?.mask(ctx, renderOpts);
     if (row && !renderOpts.exporting && !state.playing) {
       R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
     }

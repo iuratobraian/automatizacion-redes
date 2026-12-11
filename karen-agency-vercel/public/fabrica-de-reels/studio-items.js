@@ -5,8 +5,8 @@
   'use strict';
 
   const studio = () => window.ReelStudio;
-  const LISTS = { extra: 'extraTexts', emoji: 'stickers', beat: 'beats' };
-  const NAMES = { extra: 'Texto', emoji: 'Emoji', beat: 'Mensaje' };
+  const LISTS = { extra: 'extraTexts', emoji: 'stickers', beat: 'beats', ks: 'ksElements' };
+  const NAMES = { extra: 'Texto', emoji: 'Emoji', beat: 'Mensaje', ks: 'Elemento de diseño' };
 
   const parseKey = key => {
     const [kind, ...rest] = String(key || '').split(':');
@@ -116,7 +116,18 @@
 
   /** Filas de la línea de tiempo para los mensajes. */
   function timelineTracks(i, totalDur) {
-    return beats(i).map(b => {
+    // Elementos de los diseños KS (textos, íconos, botones): cada uno con su entrada en la línea de tiempo
+    const row = studio().state.rows[i];
+    const ksTracks = (row?.cfg?.ksElements || []).map(el => {
+      const start = Math.max(0, Math.min(Number(el.start) || 0, totalDur - 0.3));
+      const dur = Number(el.dur) > 0 ? Math.max(0.3, Math.min(Number(el.dur), totalDur - start)) : Math.max(0.3, totalDur - start);
+      return {
+        key: `ks:${el.id}`, icon: '✦', label: 'Diseño', text: el.text || el.icon || el.kind,
+        start, dur, cls: 'layer-beat', draggable: true,
+        onTimingChange: (ns, nd) => { const it = find(`ks:${el.id}`); if (it) { it.start = ns; it.dur = nd; } }
+      };
+    });
+    return [...ksTracks, ...beats(i).map(b => {
       const start = Math.max(0, Math.min(Number(b.start) || 0, totalDur - 0.3));
       return {
         key: `beat:${b.id}`, icon: b.emoji || '💬', label: 'Mensaje', text: b.text,
@@ -127,7 +138,7 @@
           if (item) { item.start = ns; item.dur = nd; }
         }
       };
-    });
+    })];
   }
 
   document.addEventListener('keydown', e => {

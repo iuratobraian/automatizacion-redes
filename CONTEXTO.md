@@ -142,3 +142,11 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 ## 2026-12-11 (20:00) — Portal en compu ordenado y cargador KS
 - Portal del cliente (compu): sin «Próximas publicaciones»; «Necesita tu aprobación» se puede plegar; «Mejorá tu foto de perfil» va debajo del celular; «Logo y branding» al final de todo.
 - `agency-assets/ks-boot.js` (en el <head> de admin.html y client.html): pantalla de carga con el logo KS que tapa la página hasta que la pantalla nueva está lista (o aparece el login, o 10 s), para que no se vea la versión vieja al abrir.
+
+## 2026-12-11 (21:00) — Diseños KS dentro de la Fábrica (Reel · Historia · Feed)
+- Se quitó el modo aparte `photo-studio.js`. Ahora todo vive en la Fábrica: pestaña «Diseños KS ✦» en 2 · Diseño (`fabrica-de-reels/ks-layer.js`).
+- Un diseño = capa de elementos (`row.cfg.ksElements`, ajustes en `row.cfg.ks`) que `app.js` dibuja encima de cada reel (`KSLayer.draw` después de `R.draw`). Se editan en la vista previa con el sistema de siempre (claves `ks:<id>` registradas en `studio-items.js`: tocar, arrastrar, esquinas/rueda para agrandar, Suprimir para borrar) y aparecen en la línea de tiempo con su entrada (pop, aparecer, subir, de costado, zoom).
+- Formato del lote: Reel 9:16 (exporta video como siempre), Historia 9:16 y Feed 4:5 (en la vista previa se marca la franja 4:5; «Una lámina por cada foto»; descargar imágenes o enviar al cliente: carrusel de feed o historias, estado `pending_approval`).
+- Al aplicar un diseño, el gancho/revelación del guion pasan a los textos del diseño y los textos propios de la plantilla del reel se apagan (vuelven al «Quitar diseño»).
+- `ks-templates.js`: `drawLayer()` (espacio virtual 1080×alto, animación por tiempo, `settle` para editar en pausa), elementos con `dx/dy/scale` de la Fábrica.
+- Admin: «🖼 Carrusel de fotos» abre la Fábrica en Diseños KS con formato Feed.

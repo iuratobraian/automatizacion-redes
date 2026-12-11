@@ -684,7 +684,7 @@
     let n = 0;
     const t = setInterval(() => {
       const w = document.getElementById('fabricaReelsFrame')?.contentWindow;
-      if (w?.PhotoStudio) { clearInterval(t); w.PhotoStudio.open(); } else if (++n > 60) clearInterval(t);
+      if (w?.KSLayer) { clearInterval(t); w.KSLayer.open('feed'); } else if (++n > 60) clearInterval(t);
     }, 300);
   }
   const ACTIONS = {

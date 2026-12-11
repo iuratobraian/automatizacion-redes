@@ -541,8 +541,8 @@
     titulo: s => `800 ${s}px ${F.title}`, destacado: s => `italic 800 ${s}px ${F.title}`, subtitulo: s => `500 ${s}px ${F.sub}`,
     texto: s => `400 ${s}px ${F.body}`, manuscrita: s => `700 ${s}px ${F.script}`
   };
-  function elBox(ctx, el) {
-    const x = el.x * W, y = el.y * H, s = el.size || 60;
+  function elBox(ctx, el, HH = H) {
+    const x = el.x * W + (Number(el.dx) || 0) * 2, y = el.y * HH + (Number(el.dy) || 0) * 2, s = (el.size || 60) * (Number(el.scale) || 1);
     if (el.kind === 'icon' || el.kind === 'iconRing') { const d = el.kind === 'iconRing' ? s * 1.6 : s; return { x: x - d / 2, y: y - d / 2, w: d, h: d }; }
     if (el.kind === 'glowline') return { x: x - s * 3, y: y - 12, w: s * 6, h: 24 };
     if (el.kind === 'logo') { const img = el._img; const h = s * 2; const w = img ? img.width * (h / img.height) : h; return { x: x - w / 2, y: y - h / 2, w, h }; }
@@ -554,8 +554,8 @@
     const x0 = el.align === 'left' ? x : el.align === 'right' ? x - w : x - w / 2;
     return { x: x0, y: y - h / 2, w, h };
   }
-  function drawElement(ctx, b, el) {
-    const box = elBox(ctx, el), s = el.size || 60, color = el.color || '#ffffff';
+  function drawElement(ctx, b, el, HH = H) {
+    const box = elBox(ctx, el, HH), s = (el.size || 60) * (Number(el.scale) || 1), color = el.color || '#ffffff';
     ctx.save();
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     if (el.rot) { ctx.translate(cx, cy); ctx.rotate(el.rot * Math.PI / 180); ctx.translate(-cx, -cy); }
@@ -601,6 +601,36 @@
     if (s.frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, H - 72, 40); ctx.stroke(); ctx.restore(); }
     if (s.streaks) { streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4); streak(ctx, b, [[-30, H - 260], [W * 0.18, H - 90], [W * 0.42, H + 30]], 5); }
     (s.elements || []).forEach(el => drawElement(ctx, b, el));
+  }
+  // Capa para la Fábrica: dibuja los elementos en un espacio virtual de 1080 × HH, con entrada animada según el tiempo.
+  // Devuelve las cajas de cada elemento (en el mismo espacio) para poder tocarlos y arrastrarlos.
+  function drawLayer(ctx, elements, brand, { height = 1920, t = 99, shade = 0, frame = false, streaks = false, settle = false } = {}) {
+    const b = brandOf(brand); if (brand?._logo) b._logo = brand._logo;
+    const HH = height, boxes = [];
+    if (shade) { const g = ctx.createLinearGradient(0, 0, 0, HH); g.addColorStop(0, `rgba(5,4,10,${shade / 100 * 0.8})`); g.addColorStop(1, `rgba(5,4,10,${Math.min(0.95, shade / 100 * 1.4)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, HH); }
+    if (frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, HH - 72, 40); ctx.stroke(); ctx.restore(); }
+    if (streaks) { streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4); streak(ctx, b, [[-30, HH - 260], [W * 0.18, HH - 90], [W * 0.42, HH + 30]], 5); }
+    (elements || []).forEach(el => {
+      const start = Number(el.start) || 0, dur = Number(el.dur) || 0;
+      const box = elBox(ctx, el, HH);
+      boxes.push({ id: el.id, box });
+      // settle: edición en pausa → todo se ve quieto y completo (lo que todavía no entró, más tenue)
+      if (settle) { ctx.save(); ctx.globalAlpha = t < start || (dur > 0 && t > start + dur) ? 0.35 : 1; drawElement(ctx, b, el, HH); ctx.restore(); return; }
+      if (t < start || (dur > 0 && t > start + dur)) return;
+      const p = Math.min(1, (t - start) / 0.45), e = 1 - Math.pow(1 - p, 3);
+      const out = dur > 0 ? Math.min(1, (start + dur - t) / 0.3) : 1;
+      const anim = el.anim || 'pop';
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, Math.min(1, anim === 'none' ? out : Math.min(e, out)));
+      const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+      if (anim === 'pop' && p < 1) { const k = 0.6 + 0.4 * e + Math.sin(p * Math.PI) * 0.08; ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); }
+      else if (anim === 'zoom' && p < 1) { const k = 1.6 - 0.6 * e; ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); }
+      else if (anim === 'slide-up' && p < 1) ctx.translate(0, (1 - e) * 90);
+      else if (anim === 'slide-left' && p < 1) ctx.translate((1 - e) * 160, 0);
+      drawElement(ctx, b, el, HH);
+      ctx.restore();
+    });
+    return boxes;
   }
   const E = (kind, x, y, size, extra = {}) => ({ kind, x, y, size, ...extra });
   const FREE_PRESETS = {
@@ -723,7 +753,8 @@
 
   window.KSTemplates = Object.freeze({
     list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields, free: !!t.free })),
-    fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand,
+    fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand, drawLayer,
+    presets: Object.entries(FREE_PRESETS).map(([id, p]) => ({ id, name: p.name.replace(/^Libre · /, '') })),
     rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
     icons: ICON_LIST,
     defaults: DEFAULTS,
