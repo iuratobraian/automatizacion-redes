@@ -131,7 +131,7 @@
   }
 
   // ── Fondo: negro con brillos violetas y trazos de luz ──
-  function background(ctx, b, seed = 1) {
+  function background(ctx, b, seed = 1, H = 1350) {
     ctx.fillStyle = '#07060c'; ctx.fillRect(0, 0, W, H);
     const g1 = ctx.createRadialGradient(W * 0.95, -40, 10, W * 0.95, -40, 700);
     g1.addColorStop(0, rgba(b.accent, 0.42)); g1.addColorStop(1, rgba(b.accent, 0));
@@ -537,6 +537,15 @@
 
   // ── Plantillas LIBRES: foto del cliente de fondo + elementos que se mueven (textos, íconos, botones…) ──
   // Cada elemento: { kind, x, y (0..1), size, color, text, font, icon, rot, align }
+  // Formas de marco para la foto (en proporción de su caja)
+  const PHOTO_SHAPES = {
+    rect: [[0, 0], [1, 0], [1, 1], [0, 1]],
+    'tilt-left': [[0, 0], [0.79, 0.063], [1, 0.905], [0, 1]],
+    'tilt-right': [[0.24, 0], [1, 0], [1, 1], [0, 0.76]],
+    'tilt-right2': [[0.16, 0], [1, 0], [1, 1], [0, 0.92]],
+    'tip-left': [[0, 0], [0.81, 0], [1, 0.94], [0, 1]],
+    'card-tilt': [[0.02, 0], [1, 0.06], [0.98, 1], [0.03, 0.95]]
+  };
   const FONTS = {
     titulo: s => `800 ${s}px ${F.title}`, destacado: s => `italic 800 ${s}px ${F.title}`, subtitulo: s => `500 ${s}px ${F.sub}`,
     texto: s => `400 ${s}px ${F.body}`, manuscrita: s => `700 ${s}px ${F.script}`
@@ -545,6 +554,10 @@
     const x = el.x * W + (Number(el.dx) || 0) * 2, y = el.y * HH + (Number(el.dy) || 0) * 2, s = (el.size || 60) * (Number(el.scale) || 1);
     if (el.kind === 'icon' || el.kind === 'iconRing') { const d = el.kind === 'iconRing' ? s * 1.6 : s; return { x: x - d / 2, y: y - d / 2, w: d, h: d }; }
     if (el.kind === 'glowline') return { x: x - s * 3, y: y - 12, w: s * 6, h: 24 };
+    if (el.kind === 'background') return { x: 0, y: 0, w: 0, h: 0 };
+    if (el.kind === 'photo' || el.kind === 'brush') { const k = Number(el.scale) || 1; const w = (el.w || 0.5) * W * k, h = (el.h || 0.4) * HH * k; return { x: x - w / 2, y: y - h / 2, w, h }; }
+    if (el.kind === 'sparks') return { x: x - s * 0.4, y: y - s * 0.4, w: s * 0.9, h: s * 0.9 };
+    if (el.kind === 'brandBlock') { const k = s / 100, w = 420 * k, h = 230 * k; const x0 = el.align === 'right' ? x - w : el.align === 'left' ? x : x - w / 2; return { x: x0, y, w, h }; }
     if (el.kind === 'logo') { const img = el._img; const h = s * 2; const w = img ? img.width * (h / img.height) : h; return { x: x - w / 2, y: y - h / 2, w, h }; }
     ctx.save(); ctx.font = (FONTS[el.font] || FONTS.titulo)(s);
     const lines = String(el.text || '').split('\n');
@@ -559,7 +572,20 @@
     ctx.save();
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     if (el.rot) { ctx.translate(cx, cy); ctx.rotate(el.rot * Math.PI / 180); ctx.translate(-cx, -cy); }
-    if (el.kind === 'text') {
+    if (el.kind === 'background') { ctx.restore(); ctx.save(); background(ctx, b, el.seed || 1, HH); }
+    else if (el.kind === 'photo') {
+      const img = b._media || null;
+      if (el.shape === 'circle') { ctx.restore(); ctx.save(); circlePhoto(ctx, b, img, cx, cy, Math.min(box.w, box.h) / 2, el.adjust || {}, el.arc !== false); }
+      else {
+        const rel = PHOTO_SHAPES[el.shape] || PHOTO_SHAPES.rect;
+        if (!img) { ctx.save(); roundPoly(ctx, rel.map(([u, v]) => [box.x + u * box.w, box.y + v * box.h]), 60); ctx.fillStyle = '#16131f'; ctx.fill(); ctx.restore(); }
+        framedPhoto(ctx, b, img, rel.map(([u, v]) => [box.x + u * box.w, box.y + v * box.h]), el.adjust || {}, Math.min(80, box.w * 0.12));
+      }
+    }
+    else if (el.kind === 'brush') brush(ctx, b, box.x, box.y, box.w, box.h);
+    else if (el.kind === 'sparks') sparks(ctx, b, box.x + box.w * 0.4, box.y + box.h * 0.1, s / 100);
+    else if (el.kind === 'brandBlock') brandBlock(ctx, b, el.align === 'right' ? box.x + box.w : el.align === 'left' ? box.x : cx, box.y, el.align || 'center', s / 100);
+    else if (el.kind === 'text') {
       ctx.font = (FONTS[el.font] || FONTS.titulo)(s); ctx.textBaseline = 'middle';
       ctx.textAlign = el.align === 'left' ? 'left' : el.align === 'right' ? 'right' : 'center';
       const tx = el.align === 'left' ? box.x : el.align === 'right' ? box.x + box.w : cx;
@@ -604,8 +630,8 @@
   }
   // Capa para la Fábrica: dibuja los elementos en un espacio virtual de 1080 × HH, con entrada animada según el tiempo.
   // Devuelve las cajas de cada elemento (en el mismo espacio) para poder tocarlos y arrastrarlos.
-  function drawLayer(ctx, elements, brand, { height = 1920, t = 99, shade = 0, frame = false, streaks = false, settle = false } = {}) {
-    const b = brandOf(brand); if (brand?._logo) b._logo = brand._logo;
+  function drawLayer(ctx, elements, brand, { height = 1920, t = 99, shade = 0, frame = false, streaks = false, settle = false, media = null } = {}) {
+    const b = brandOf(brand); if (brand?._logo) b._logo = brand._logo; b._media = media;
     const HH = height, boxes = [];
     if (shade) { const g = ctx.createLinearGradient(0, 0, 0, HH); g.addColorStop(0, `rgba(5,4,10,${shade / 100 * 0.8})`); g.addColorStop(1, `rgba(5,4,10,${Math.min(0.95, shade / 100 * 1.4)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, HH); }
     if (frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, HH - 72, 40); ctx.stroke(); ctx.restore(); }
@@ -633,6 +659,47 @@
     return boxes;
   }
   const E = (kind, x, y, size, extra = {}) => ({ kind, x, y, size, ...extra });
+  const X = px => px / 1080, Y = py => py / 1350;
+  const BG = (seed = 1) => ({ kind: 'background', x: 0.5, y: 0.5, size: 60, seed });
+  const PH = (shape, cx, cy, w, h) => ({ kind: 'photo', shape, x: X(cx), y: Y(cy), w: w / 1080, h: h / 1350, size: 60 });
+  const TX = (text, font, size, cx, cy, extra = {}) => E('text', X(cx), Y(cy), size, { text, font, ...extra });
+  const HL = (text, size, cx, cy, extra = {}) => TX(text, 'destacado', size, cx, cy, { gradient: true, glow: true, ...extra });
+  const BB = (cx, cy, size, align = 'center') => ({ kind: 'brandBlock', x: X(cx), y: Y(cy), size, align });
+  const CHECK = (text, cx, cy) => [E('icon', X(cx), Y(cy), 46, { icon: 'check', color: '#c084fc' }), TX(text, 'texto', 36, cx + 60, cy, { align: 'left' })];
+  const FIXED_PRESETS = {
+    foto_izquierda: { name: 'Foto a la izquierda', elements: [BG(1), PH('tilt-left', 250, 625, 620, 950), BB(1010, 80, 90, 'right'),
+      TX('Tu título', 'titulo', 100, 1010, 600, { align: 'right' }), HL('aquí', 104, 1010, 705, { align: 'right' }), E('glowline', X(930), Y(775), 27),
+      TX('Tu subtítulo o mensaje principal', 'texto', 34, 1010, 845, { align: 'right' }), TX('Tu frase aquí', 'manuscrita', 60, 620, 1200), E('icon', X(860), Y(1195), 44, { icon: 'heart', color: '#c084fc' })] },
+    titulo_arriba: { name: 'Título arriba, foto abajo', elements: [BG(2), BB(540, 45, 80), TX('Título principal', 'titulo', 92, 540, 360), HL('aquí', 96, 540, 455),
+      TX('Tu mensaje clave en una frase corta y atractiva.', 'subtitulo', 34, 540, 545), E('glowline', X(540), Y(605), 30), PH('rect', 540, 965, 860, 650)] },
+    nuevo_derecha: { name: 'Nuevo · foto a la derecha', elements: [BG(3), PH('tilt-right', 850, 675, 580, 1270), E('badge', X(80), Y(250), 32, { text: 'NUEVO', align: 'left' }),
+      TX('Tu título', 'titulo', 104, 80, 420, { align: 'left' }), HL('aquí', 108, 80, 530, { align: 'left' }), TX('Descripción breve de tu contenido.', 'texto', 36, 80, 650, { align: 'left' }),
+      E('button', X(80), Y(790), 32, { text: 'Descubrí más →', align: 'left' }), BB(860, 1120, 55)] },
+    circulo_marca: { name: 'Círculo · nombre o marca', elements: [BG(4), { kind: 'sparks', x: X(880), y: Y(150), size: 120 }, PH('circle', 540, 470, 600, 600),
+      TX('Tu nombre', 'titulo', 84, 540, 860), HL('o marca', 88, 540, 950), TX('Tu mensaje o descripción breve', 'texto', 36, 540, 1040),
+      E('icon', X(230), Y(1140), 68, { icon: 'chart' }), E('icon', X(540), Y(1140), 68, { icon: 'web' }), E('icon', X(850), Y(1140), 68, { icon: 'cart' }),
+      TX('Marketing Digital', 'texto', 26, 230, 1245), TX('Diseño Web', 'texto', 26, 540, 1245), TX('Tiendas Online', 'texto', 26, 850, 1245)] },
+    foto_derecha_firma: { name: 'Foto a la derecha · frase', elements: [BG(5), PH('tilt-right2', 830, 620, 620, 1120), BB(80, 90, 90, 'left'),
+      TX('Tu título', 'titulo', 100, 80, 520, { align: 'left' }), HL('aquí', 104, 80, 625, { align: 'left' }), TX('Añadí aquí un mensaje corto y atractivo.', 'texto', 34, 80, 740, { align: 'left' }),
+      E('glowline', X(140), Y(820), 20), TX('Creá, Conectá, Crecé', 'manuscrita', 60, 80, 1180, { align: 'left' })] },
+    pincelada_beneficios: { name: 'Pincelada · beneficios', elements: [BG(6), { kind: 'sparks', x: X(940), y: Y(120), size: 100 },
+      { kind: 'brush', x: X(420), y: Y(310), w: 760 / 1080, h: 300 / 1350, size: 60 }, TX('Tu título', 'titulo', 104, 110, 250, { align: 'left' }), HL('aquí', 108, 110, 360, { align: 'left', gradient: false, color: '#ede4ff' }),
+      TX('Tu mensaje principal en pocas palabras.', 'texto', 40, 110, 560, { align: 'left' }), ...CHECK('Beneficio clave', 130, 700), ...CHECK('Otro beneficio', 130, 790), ...CHECK('Más ventajas', 130, 880),
+      PH('circle', 1140, 1050, 800, 800)] },
+    tip: { name: 'Tip', elements: [BG(7), PH('tip-left', 250, 645, 620, 1170), E('icon', X(640), Y(273), 56, { icon: 'bulb', color: '#c084fc' }), E('badge', X(690), Y(273), 38, { text: 'TIPS', align: 'left' }),
+      TX('Tu tip', 'titulo', 110, 620, 460, { align: 'left' }), HL('aquí', 114, 620, 575, { align: 'left' }), TX('Un consejo breve para tu audiencia.', 'texto', 36, 620, 690, { align: 'left' }),
+      E('icon', X(780), Y(1100), 130, { icon: 'arrow', rot: -40 })] },
+    frase: { name: 'Frase inspiradora', elements: [BG(8), { kind: 'sparks', x: X(880), y: Y(140), size: 100 }, TX('Tu mensaje inspirador', 'manuscrita', 96, 540, 190),
+      TX('aquí', 'manuscrita', 96, 540, 290, { color: '#c084fc', glow: true }), TX('Una frase que conecte con tu comunidad.', 'texto', 36, 540, 385),
+      PH('card-tilt', 545, 800, 860, 640), BB(540, 1150, 55)] },
+    gracias: { name: 'Gracias', elements: [BG(9), BB(540, 140, 90), TX('Gracias', 'titulo', 130, 540, 620), HL('por ser parte', 110, 540, 750),
+      E('glowline', X(380), Y(870), 25), E('glowline', X(700), Y(870), 25), E('icon', X(540), Y(865), 90, { icon: 'heart', color: '#c084fc' }), TX('Seguimos creando juntos', 'manuscrita', 70, 540, 1000)] },
+    retrato_tips: { name: 'Retrato · tips y servicios', shade: 45, elements: [BB(1010, 50, 75, 'right'), { kind: 'brush', x: X(820), y: Y(375), w: 440 / 1080, h: 150 / 1350, size: 60 },
+      TX('Tips', 'manuscrita', 120, 960, 370, { align: 'right' }), TX('para potenciar tu presencia digital', 'subtitulo', 46, 1010, 500, { align: 'right', color: '#c084fc' }),
+      ...CHECK('Creá contenido de valor', 630, 690), ...CHECK('Conectá con tu audiencia', 630, 780), ...CHECK('Diseñá una estrategia', 630, 870),
+      E('button', X(780), Y(1010), 36, { text: '¿Querés llevar tu negocio\nal siguiente nivel?' }), TX('Te ayudamos', 'manuscrita', 56, 780, 1170),
+      E('icon', X(90), Y(1200), 56, { icon: 'chart' }), E('icon', X(210), Y(1200), 56, { icon: 'web' }), E('icon', X(330), Y(1200), 56, { icon: 'cart' }), E('icon', X(450), Y(1200), 56, { icon: 'ai' })] }
+  };
   const FREE_PRESETS = {
     libre_neon: { name: 'Libre · neón con servicios', shade: 45, elements: [
       E('text', 0.5, 0.1, 104, { text: 'TU NEGOCIO', font: 'destacado' }),
@@ -665,6 +732,7 @@
       E('button', 0.7, 0.8, 40, { text: '¿Querés saber más?' })] },
     libre_vacia: { name: 'Libre · en blanco', shade: 25, elements: [E('text', 0.5, 0.5, 90, { text: 'Tu texto', font: 'titulo' })] }
   };
+  Object.entries(FIXED_PRESETS).forEach(([id, p]) => { FREE_PRESETS[`libre_${id}`] = { ...p, name: `Libre · ${p.name}`, shade: p.shade ?? 0 }; });
   Object.entries(FREE_PRESETS).forEach(([id, p]) => {
     T[id] = { name: p.name, photo: true, free: true, fields: [], draw: async (ctx, s, b) => drawFree(ctx, s, b) };
   });

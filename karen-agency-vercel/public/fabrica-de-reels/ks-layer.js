@@ -52,6 +52,12 @@
   // ── Dibujo dentro de la vista previa y de la exportación (llamado por app.js en cada cuadro) ──
   const LW = 540, LH = 960, FEED_H = LW * 1.25, FEED_TOP = (LH - FEED_H) / 2;
   const band = () => K.format === 'feed' ? { top: FEED_TOP, h: FEED_H } : { top: 0, h: LH };
+  function mediaFor(row, t) {
+    const s = st(); if (!row || !s) return null;
+    let clip = null; try { clip = RS().activeClip?.(t); } catch {}
+    if (!clip || clip.type !== 'image') clip = (row.clips || []).find(c => c.type === 'image') || null;
+    return clip ? s.images[clip.mediaIndex]?.img || null : null;
+  }
   function draw(ctx, row, t, hitBoxes, renderOpts = {}) {
     const els = row?.cfg?.ksElements;
     const ks = row?.cfg?.ks;
@@ -60,7 +66,7 @@
     ctx.save();
     ctx.translate(0, b.top);
     ctx.scale(k, k);
-    const boxes = TPL().drawLayer(ctx, els || [], K.brand, { height: b.h / k, t, shade: ks?.shade || 0, frame: ks?.frame, streaks: ks?.streaks, settle: !renderOpts.exporting && !st()?.playing });
+    const boxes = TPL().drawLayer(ctx, els || [], K.brand, { height: b.h / k, t, shade: ks?.shade || 0, frame: ks?.frame, streaks: ks?.streaks, settle: !renderOpts.exporting && !st()?.playing, media: mediaFor(row, t) });
     ctx.restore();
     boxes.forEach(({ id, box }) => { hitBoxes[`ks:${id}`] = { x: box.x * k, y: b.top + box.y * k, w: box.w * k, h: box.h * k }; });
   }
@@ -93,7 +99,7 @@
     const sub = els.find(e => e.kind === 'text' && e.font === 'subtitulo');
     if (bk.hook && firstTitle && K.format !== 'feed') firstTitle.text = bk.hook;
     if (bk.reveal && sub && K.format !== 'feed') sub.text = bk.reveal;
-    els.forEach((e, i) => { e.start = Math.min(2.4, i * 0.18); });
+    els.forEach((e, i) => { e.start = ['background', 'photo'].includes(e.kind) ? 0 : Math.min(2.4, i * 0.15); if (e.kind === 'background') e.anim = 'none'; if (e.kind === 'photo') e.anim = 'zoom'; });
     row.cfg.ksElements = els;
     row.cfg.ks = { preset: presetId, shade: fp.shade, frame: fp.frame, streaks: fp.streaks };
     // Los textos propios de la plantilla del reel se apagan (vuelven al quitar el diseño)
@@ -306,7 +312,7 @@
       if (im) { const sc = Math.max(c.width / im.width, c.height / im.height); ctx.drawImage(im, (c.width - im.width * sc) / 2, (c.height - im.height * sc) / 2, im.width * sc, im.height * sc); }
       const fp = TPL().freePreset(p.id);
       ctx.save(); ctx.scale(k, k);
-      TPL().drawLayer(ctx, fp.elements, K.brand, { height: HH, shade: fp.shade, frame: fp.frame, streaks: fp.streaks });
+      TPL().drawLayer(ctx, fp.elements, K.brand, { height: HH, shade: fp.shade, frame: fp.frame, streaks: fp.streaks, media: im });
       ctx.restore();
     }
   }

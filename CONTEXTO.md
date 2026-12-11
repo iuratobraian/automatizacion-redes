@@ -150,3 +150,7 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - Al aplicar un diseño, el gancho/revelación del guion pasan a los textos del diseño y los textos propios de la plantilla del reel se apagan (vuelven al «Quitar diseño»).
 - `ks-templates.js`: `drawLayer()` (espacio virtual 1080×alto, animación por tiempo, `settle` para editar en pausa), elementos con `dx/dy/scale` de la Fábrica.
 - Admin: «🖼 Carrusel de fotos» abre la Fábrica en Diseños KS con formato Feed.
+
+## 2026-12-11 (21:30) — Las 12 plantillas fijas, ahora libres en la Fábrica
+- `ks-templates.js`: las plantillas de marco (foto a la izquierda, título arriba, nuevo, círculo, foto a la derecha, pincelada, tip, frase, gracias, retrato) se convirtieron en diseños libres (`FIXED_PRESETS` → `libre_<id>`). Elementos nuevos movibles: `photo` (marco con la foto del reel: recto, inclinados, tarjeta, círculo), `background` (fondo negro con brillos de la marca), `brandBlock` (sigla, nombre y frase), `brush` (pincelada) y `sparks`.
+- `ks-layer.js`: el marco usa la foto del clip que está en pantalla. En total hay 15 diseños en «Diseños KS ✦».
