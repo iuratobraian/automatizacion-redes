@@ -6495,8 +6495,8 @@
           <header><b>🔗 Instagram por la API oficial</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
           <p class="ig-api-help">Con la API oficial (vía Composio) se publica sin abrir ningún navegador: es lo que usan Later o Metricool, e Instagram no lo bloquea. Pide cuenta <b>profesional</b> (empresa o creador). Hasta 100 publicaciones por día por cuenta.</p>
           <div id="igApiStatus" class="ig-api-status">Revisando conexión…</div>
-          <div id="igApiKeyRow" class="ig-api-row" hidden>
-            <input id="igApiKeyInput" placeholder="Pegá tu COMPOSIO_API_KEY (de app.composio.dev → Settings)" autocomplete="off" />
+          <div id="igApiKeyRow" class="ig-api-row">
+            <input id="igApiKeyInput" placeholder="Clave de proyecto de Composio (empieza con ak_)" autocomplete="off" />
             <button type="button" id="igApiKeySave" class="btn btn-outline btn-sm">Guardar clave</button>
           </div>
           <div class="ig-api-row">
@@ -6511,7 +6511,6 @@
       const refresh = async () => {
         try {
           const st = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/status`);
-          $('igApiKeyRow').hidden = st.configured !== false;
           if (st.configured === false) return setStatus('⚠️ Falta la clave de Composio (la cuenta de conexiones). Pegala abajo una sola vez.', false);
           c.composioConnected = Boolean(st.connected);
           setStatus(st.connected ? '✅ Cuenta conectada por la API oficial. Las publicaciones salen por ahí.' : `○ Todavía no conectada (${escapeHtml(st.status || 'sin conexión')}). Tocá "Conectar" y autorizá con la cuenta de Instagram del cliente.`, Boolean(st.connected));
@@ -6520,6 +6519,7 @@
       $('igApiKeySave').onclick = async () => {
         const k = $('igApiKeyInput').value.trim();
         if (!k) return setStatus('⚠️ Pegá primero la clave en el cuadro y volvé a tocar "Guardar clave".', false);
+        if (/^ck_/i.test(k)) return setStatus('⚠️ Esa clave (ck_…) es la de "Sessions & API Key", sirve solo para conectar asistentes como Claude. El panel necesita la <b>clave del proyecto</b>, que empieza con <b>ak_</b>: en platform.composio.dev entrá a tu proyecto → Settings → API Keys.', false);
         setStatus('Guardando la clave…');
         try {
           await apiAdmin('/api/agency/admin/composio/config', { method: 'PUT', body: JSON.stringify({ composioApiKey: k }) });
@@ -6542,8 +6542,15 @@
       $('igApiSaveMode').onclick = async () => {
         const m = dlg.querySelector('input[name="igMode"]:checked')?.value || 'auto';
         try {
-          await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-publish-mode`, { method: 'PUT', body: JSON.stringify({ mode: m }) });
-          if (bridgeOnline && location.origin !== bridge()) await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-publish-mode`, { method: 'PUT', body: JSON.stringify({ mode: m }) }, true).catch(() => {});
+          const path = `/api/agency/admin/clients/${c.id}/ig-publish-mode`;
+          const body = { method: 'PUT', body: JSON.stringify({ mode: m }) };
+          let saved = 0, lastErr = null;
+          // Se guarda en la nube y en la PC; alcanza con que uno funcione (la PC toma el dato al sincronizar)
+          try { const r = await fetchAdminEndpoint('', path, body, getAdminToken(false)); if (r.resp.ok) saved++; else lastErr = new Error(r.data?.error || `Error ${r.resp.status}`); } catch (e) { lastErr = e; }
+          if (bridgeOnline || location.origin === bridge()) {
+            try { await apiAdmin(path, body, true); saved++; } catch (e) { lastErr = lastErr || e; }
+          }
+          if (!saved) throw lastErr || new Error('no se pudo guardar');
           c.igPublishMode = m;
           c.igPublishModeUpdatedAt = new Date().toISOString();
           showToast(`Listo: @${c.igHandle} publica con "${IG_MODES.find(x => x[0] === m)[1]}"`);

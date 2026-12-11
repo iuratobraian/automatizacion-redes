@@ -1,6 +1,6 @@
 import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getCdpUrl } from 'playwriter';
-import { getPlaywriterCdpUrl } from './playwriter-helper.mjs';
+import { getPlaywriterCdpUrl, ensurePlaywriterReady } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
@@ -367,6 +367,7 @@ async function createDesktopBrowser(sessionPath, headless) {
 
   try {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
+    if (useMyChrome) await ensurePlaywriterReady();
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
@@ -376,7 +377,7 @@ async function createDesktopBrowser(sessionPath, headless) {
     if (useMyChrome) await verifyChromeAccount(page);
   } catch (e) {
     if (useMyChrome) {
-      throw new Error(/Tu Chrome está con|No pude confirmar/.test(e.message) ? e.message
+      throw new Error(/Tu Chrome está con|No pude confirmar|Playwriter/.test(e.message) ? e.message
         : `No me pude conectar a tu Chrome (${e.message}). Prendé Playwriter: en la terminal "npx -y playwriter@latest session new" y tocá el ícono de la extensión en una pestaña.`);
     }
     console.warn(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium con sesión de respaldo...`);
