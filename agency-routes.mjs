@@ -4378,6 +4378,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     catch (err) { res.status(500).json({ success: false, error: err.message }); }
   });
 
+  app.put('/api/agency/admin/clients/:id/cross-post', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.crossPost = { facebook: req.body?.facebook === true, threads: req.body?.threads === true, answeredAt: new Date().toISOString() };
+    saveAgencyDB(db);
+    res.json({ success: true, crossPost: client.crossPost });
+  });
+
   const chromeLoginJobs = new Map(); // clientId -> { state, log[], error }
   app.post('/api/agency/admin/clients/:id/chrome-profile/open', (req, res) => {
     try {

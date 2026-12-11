@@ -101,3 +101,11 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - `playwriter` agregado a package.json (antes faltaba; funcionaba solo porque estaba instalado a mano).
 - `agency-assets/ks-loading.js` en admin y cliente: botón con ruedita mientras trabaja (y no se puede tocar dos veces) + barra dorada arriba al cargar o cambiar de sección.
 - Admin: la sincronización completa nube↔PC ahora es como mucho 1 vez por minuto (antes en cada botón → el panel se congelaba al publicar).
+
+## 2026-12-11 (04:30) — Panel ordenado (diseño aprobado)
+- Diseño: https://claude.ai/artifact/Y4a11Ndx711FCpVhPsiqaX (7 pantallas).
+- `agency-assets/admin-layout.js` (se carga al final de admin.html): capa de organización, no cambia la lógica.
+  - Arriba 6 secciones: Inicio · Clientes · Contenido · Prospectos · Bots · Agencia (`#overviewView[data-ov-mode]` + `data-ov-sec` en cada bloque). Los chips viejos quedan ocultos (`.ks-legacy-hidden`) pero siguen en el DOM.
+  - Ficha del cliente con pestañas Contenido · Calendario · Mensajes · Estadísticas · Tienda · Ajustes · Todo (`#workspaceView[data-ws-tab]` + `data-ws-sec` derivado de `data-admin-sec`). `setAdminMobileTab` viejo redirige a la pestaña nueva.
+  - Ajustes del cliente (`#ksSettingsPanel`): conexión (API, clave cifrada, perfil de Chrome), modo de publicar, Facebook/Threads (`PUT /api/agency/admin/clients/:id/cross-post` en nube y puente) y todas las acciones del viejo menú ⚡ Acciones (oculto).
+  - Sección Bots (`#ksBotsView`): trabajando / esperando turno / salteados o con error / terminados, desde `overviewData.bots`. El monitor flotante ya no salta solo: "Ver detalle técnico".

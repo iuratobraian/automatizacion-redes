@@ -1188,6 +1188,16 @@ app.post('/api/agency/client/instagram/preferences', async (req, res) => {
   res.json({ success: true, crossPost: client.crossPost });
 });
 
+// El admin también puede cambiar si se comparte en Facebook / Threads
+app.put('/api/agency/admin/clients/:id/cross-post', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.crossPost = { facebook: req.body?.facebook === true, threads: req.body?.threads === true, answeredAt: new Date().toISOString() };
+  await saveDB(db);
+  res.json({ success: true, crossPost: client.crossPost });
+});
+
 app.put('/api/agency/admin/ig-cred/public-key', async (req, res) => {
   const spki = String(req.body?.spki || '');
   const keyId = String(req.body?.keyId || '');
