@@ -3700,7 +3700,7 @@ details > summary { outline-offset: 4px; }
 @keyframes ks-spin { to { transform: rotate(360deg); } }
 
 /* ── Panel de administración con el diseño aprobado (admin-design.js) ── */
-body.ksd { background: radial-gradient(1200px 500px at 80% -10%, #1a0f3a 0%, #040712 60%) fixed #040712 !important; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; }
+body.ksd { background: #040712 !important; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; }
 body.ksd .topbar.ks-top, body.ksd .scroll-progress { display: none !important; }
 body.ksd .admin-shell { max-width: none; width: 100%; padding: 0 0 60px; gap: 0; }
 #ksdRoot { width: 100%; }
@@ -3776,3 +3776,5 @@ body.ksd #floatingBridgeWrap { top: 74px !important; right: 24px !important; lef
   body.ksc-on #dashSection:not([data-ksc="cuenta"]) #clientRecommendationsBanner,
   body.ksc-on #dashSection[data-ksc="cuenta"] .panel-grid > div:first-child > :not([data-client-sec="extras"]) { display: none !important; }
 }
+
+body.ksd #ksdRoot [role="link"]:hover { background-color: #0f1836 !important; }

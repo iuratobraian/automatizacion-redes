@@ -115,3 +115,7 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - `agency-assets/admin-design.js` (reemplaza a `admin-layout.js`): dibuja con el mismo marcado de los dibujos Inicio, Clientes, ficha (Contenido con material numerado + celular, Calendario, Ajustes), Bots, y las páginas Contenido / Prospectos / Agencia, con datos reales (`overviewData`). Los botones llaman a las funciones y botones de siempre (no se duplicó lógica). Mensajes, Estadísticas, Tienda, Todo y Prospectos no tienen dibujo: muestran los bloques viejos, con el estilo oscuro nuevo.
 - `agency-assets/client-design.js`: portal del cliente en celular (pantalla 7): "Hola, Karen", aviso de publicaciones para aprobar (abre el detalle de siempre), perfil con Feed/Reels/Historias, Subir material y Calendario, y barra de abajo Inicio · Contenido · Números · Mi cuenta. En computadora el portal no cambia.
 - `styles.css`: bloques nuevos "Panel de administración con el diseño aprobado" y "Portal del cliente en el celular".
+
+## 2026-12-11 (07:00) — Ajustes pedidos sobre el panel nuevo
+- Filas clicables en el panel (decisiones, agenda, clientes, bots) → abren la ficha del cliente en la pestaña que corresponde (`clk()` en `admin-design.js`; también con Enter).
+- Vuelve el logo de la marca (`karen-ks-logo.webp`) en el encabezado; se quitan el degradado de fondo y la franja de color de arriba.

@@ -116,10 +116,9 @@
     const n = runningBots();
     const unread = Number(g('overviewData')?.unreadCount || 0);
     el.innerHTML = `
-      <div style="height:3px;background:linear-gradient(90deg,#e11d89,#f5b942)"></div>
-      <header class="ksd-hdr" style="display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:14px 32px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(9,15,36,0.85)">
+            <header class="ksd-hdr" style="display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:14px 32px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(9,15,36,0.85)">
         <div data-a="nav" data-k="inicio" style="display:flex;align-items:center;gap:12px;cursor:pointer">
-          <div style="width:40px;height:40px;border-radius:12px;border:1px solid rgba(245,185,66,0.4);background:#0b1228;color:#f5b942;font-family:'Playfair Display',serif;font-weight:700;font-size:18px;display:flex;align-items:center;justify-content:center">KS</div>
+          <img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:44px;width:auto;display:block">
           <div><div style="font-size:10px;letter-spacing:0.18em;color:#f5b942;font-weight:700">CENTRO DE MANDO</div><strong style="font-size:16px">Karen Studio</strong></div>
         </div>
         <nav class="ksd-nav" aria-label="Secciones" style="display:flex;gap:4px;flex-wrap:wrap">
@@ -141,6 +140,7 @@
   }
 
   // ── 1 · Inicio ────────────────────────────────────────────────────────────
+  const clk = (cid, tab) => cid ? `data-a="client" data-id="${esc(cid)}"${tab ? ` data-tab="${tab}"` : ''} role="link" tabindex="0" title="Abrir"` : '';
   function kpiCard(label, value, sub, valueColor, gold) {
     return `<div style="padding:18px;border-radius:16px;background:#0b1228;border:1px solid ${gold ? 'rgba(245,185,66,0.22)' : 'rgba(255,255,255,0.08)'}">
       <div style="${T.muted}">${label}</div>
@@ -164,13 +164,13 @@
 
     const items = [];
     approvals.slice(0, 4).forEach(({ c, p }) => items.push(`
-      <div style="${T.row}">
+      <div ${clk(c.id, 'calendario')} style="${T.row};cursor:pointer">
         <div style="width:48px;height:48px;border-radius:10px;background:#1e2a52;flex:0 0 auto;position:relative;overflow:hidden">${postThumb(p)}</div>
         <div style="flex:1;min-width:0"><div style="font-weight:600">${typeLabel(p)} «${esc(p.title || 'Publicación')}»</div><div style="${T.muted}">${esc(handleOf(c))}${p.scheduledAt ? ' · ' + whenLabel(p.scheduledAt) : ''}</div></div>
         <button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" style="${T.btnGold}">Aprobar</button>
       </div>`));
     cs.filter(c => !isConnected(c)).slice(0, 3).forEach(c => items.push(`
-      <div style="${T.row}">
+      <div ${clk(c.id, 'ajustes')} style="${T.row};cursor:pointer">
         <div style="width:48px;height:48px;border-radius:10px;background:rgba(251,113,133,0.15);color:#fb7185;display:flex;align-items:center;justify-content:center;font-weight:800;flex:0 0 auto">!</div>
         <div style="flex:1;min-width:0"><div style="font-weight:600">Falta conectar Instagram</div><div style="${T.muted}">${esc(handleOf(c))} · ya tiene el botón en su portal</div></div>
         <button type="button" data-a="remind" data-id="${esc(c.id)}" style="${T.btnGhost}">Recordar</button>
@@ -178,7 +178,7 @@
     cs.filter(c => unreadDms(c).length).slice(0, 3).forEach(c => {
       const last = unreadDms(c)[0];
       items.push(`
-      <div style="${T.row}">
+      <div ${clk(c.id, 'mensajes')} style="${T.row};cursor:pointer">
         <div style="width:48px;height:48px;border-radius:10px;background:rgba(225,29,137,0.18);flex:0 0 auto"></div>
         <div style="flex:1;min-width:0"><div style="font-weight:600">${unreadDms(c).length > 1 ? unreadDms(c).length + ' mensajes directos nuevos' : 'Nuevo mensaje directo'} · ${esc(handleOf(c))}</div><div style="${T.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(String(last?.text || last?.message || 'Respuesta sugerida lista').slice(0, 90))}</div></div>
         <button type="button" data-a="client" data-id="${esc(c.id)}" data-tab="mensajes" style="${T.btnGhost}">Responder</button>
@@ -203,7 +203,7 @@
         </section>
         <section aria-label="Agenda de hoy" style="${T.card};flex:1 1 300px;min-width:0">
           <h2 style="${T.h2}">Agenda de hoy</h2>
-          ${todayPosts.length ? todayPosts.slice(0, 8).map(({ c, p }) => `<div style="display:flex;gap:12px;font-size:14px"><span style="color:#f5b942;font-weight:700;width:48px">${hhmm(p.scheduledAt)}</span><span>${typeLabel(p)} · ${esc(handleOf(c))}</span></div>`).join('') : `<div style="${T.muted}">No hay nada programado para hoy.</div>`}
+          ${todayPosts.length ? todayPosts.slice(0, 8).map(({ c, p }) => `<div ${clk(c.id, 'calendario')} style="display:flex;gap:12px;font-size:14px;cursor:pointer;padding:6px 8px;border-radius:8px;background:#090f24"><span style="color:#f5b942;font-weight:700;width:48px">${hhmm(p.scheduledAt)}</span><span>${typeLabel(p)} · ${esc(handleOf(c))}</span></div>`).join('') : `<div style="${T.muted}">No hay nada programado para hoy.</div>`}
           ${agendaCs ? `<a href="#" data-a="client" data-id="${esc(agendaCs.id)}" data-tab="calendario" style="font-size:14px;font-weight:600;margin-top:4px;color:#fde68a">Ver calendario completo</a>` : ''}
         </section>
       </div>
@@ -230,7 +230,7 @@
     if (!list.length) return `<tr><td colspan="6" style="padding:18px 8px;${T.muted}">${q ? 'Ningún cliente coincide con la búsqueda.' : 'Todavía no hay clientes. Tocá «+ Nuevo cliente».'}</td></tr>`;
     return list.map(c => {
       const [chipStyle, chipText] = connChip(c), [next, nextColor] = nextPostLabel(c), w = weekStats(c), b = billingInfo(c);
-      return `<tr style="border-top:1px solid rgba(255,255,255,0.06)">
+      return `<tr ${clk(c.id)} style="border-top:1px solid rgba(255,255,255,0.06);cursor:pointer">
         <td style="padding:12px 8px"><strong>${esc(nameOf(c))}</strong><div style="color:#94a3b8;font-size:12px">${esc(handleOf(c))}</div></td>
         <td style="padding:12px 8px"><span style="${chipStyle}">${chipText}</span></td>
         <td style="padding:12px 8px;${nextColor ? 'color:' + nextColor : ''}">${esc(next)}</td>
@@ -546,12 +546,12 @@
       <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
         <section aria-label="Ahora" style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:10px">
           <h2 style="margin:0;font-size:16px;color:#fde68a">Trabajando ahora · ${run.length}</h2>
-          ${run.length ? run.map(r => `<div style="padding:14px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(245,185,66,0.35);display:flex;flex-direction:column;gap:8px">
+          ${run.length ? run.map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:14px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(245,185,66,0.35);display:flex;flex-direction:column;gap:8px">
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><strong>${esc(r.title)}</strong><span style="color:#94a3b8;font-size:13px">${esc(ago(r.startedAt))}</span></div>
             <div class="ksd-bar" style="height:6px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden"><div></div></div>
             <div style="color:#cbd5e1;font-size:13px">${esc(r.why)}</div></div>`).join('') : empty('Ningún bot trabajando ahora.')}
           <h2 style="margin:10px 0 0;font-size:16px">Esperando turno · ${wait.length}</h2>
-          ${wait.length ? wait.map(r => `<div style="padding:14px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(255,255,255,0.08)"><strong>${esc(r.title)}</strong><div style="color:#94a3b8;font-size:13px;margin-top:4px">${esc(r.who ? r.who + ' · ' : '')}${esc(r.why)}</div></div>`).join('') : empty('Nadie esperando turno.')}
+          ${wait.length ? wait.map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:14px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(255,255,255,0.08)"><strong>${esc(r.title)}</strong><div style="color:#94a3b8;font-size:13px;margin-top:4px">${esc(r.who ? r.who + ' · ' : '')}${esc(r.why)}</div></div>`).join('') : empty('Nadie esperando turno.')}
         </section>
         <section aria-label="Salteados y errores" style="flex:1 1 400px;min-width:0;display:flex;flex-direction:column;gap:10px">
           <h2 style="margin:0;font-size:16px;color:#fcd34d">Salteados · necesitan algo de vos</h2>
@@ -559,7 +559,7 @@
             <div style="flex:1 1 240px;min-width:0"><strong>${esc(r.title)}</strong><div style="color:#fde68a;font-size:13px;margin-top:4px">${esc(r.why)}</div></div>
             ${r.cid ? `<button type="button" data-a="client" data-id="${esc(r.cid)}" data-tab="ajustes" style="${T.btnGold}">Abrir su perfil</button>` : ''}</div>`).join('') : empty('Todo en orden ✨')}
           <h2 style="margin:10px 0 0;font-size:16px">Terminados hoy · ${done.length}</h2>
-          ${done.length ? done.slice(0, 12).map(r => `<div style="padding:12px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px"><span>${esc(r.title)}${r.who && !r.title.includes(r.who) ? ' · ' + esc(r.who) : ''}</span><span style="color:#6ee7b7">OK</span></div>`).join('') : empty('Todavía nada terminado hoy.')}
+          ${done.length ? done.slice(0, 12).map(r => `<div ${clk(r.cid)} style="cursor:${r.cid ? 'pointer' : 'default'};padding:12px 16px;border-radius:12px;background:#0b1228;border:1px solid rgba(255,255,255,0.08);display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px"><span>${esc(r.title)}${r.who && !r.title.includes(r.who) ? ' · ' + esc(r.who) : ''}</span><span style="color:#6ee7b7">OK</span></div>`).join('') : empty('Todavía nada terminado hoy.')}
           <button type="button" data-a="tech" style="align-self:flex-start;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#cbd5e1">Ver detalle técnico</button>
         </section>
       </div></main>`;
@@ -717,6 +717,11 @@
       if (!fn) return;
       if (el.tagName === 'A' && el.getAttribute('href') === '#') e.preventDefault();
       fn(el);
+    });
+    root.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
+      const el = e.target.closest('[role="link"][data-a]');
+      if (el) ACTIONS[el.dataset.a]?.(el);
     });
     root.addEventListener('input', (e) => {
       if (e.target.id === 'ksdSearch') { S.search = e.target.value; const b = $id('ksdClientsBody'); if (b) b.innerHTML = clientRows(); }
