@@ -975,9 +975,10 @@
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm">📤 Subir</button>
                 <button type="button" id="adminGPhotosMediaBtn" class="btn btn-outline btn-sm" title="Importar álbum compartido de Google Photos">📸 Google Photos</button>
                 <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 <span class="mobile-hide-compact">Producir </span>Reels</button>
-                <button type="button" id="analyzeSelectedBtn" class="btn btn-primary btn-sm hidden" disabled>👁️ Analizar<span class="mobile-hide-compact"> &amp; Copy</span></button>
+                <button type="button" id="createFromSelectedBtn" class="btn btn-primary btn-sm hidden" disabled title="Abre la publicación con la descripción escrita por la IA">✍️ Crear</button>
                 <button type="button" id="createCarouselFromSelectedBtn" class="btn btn-outline btn-sm hidden" disabled>🧩 Crear Carrusel</button>
-                <button type="button" id="useSelectedInComposerBtn" class="btn btn-outline btn-sm hidden" disabled>📥 Composer</button>
+                <button type="button" id="analyzeSelectedBtn" class="hidden" disabled hidden></button>
+                <button type="button" id="useSelectedInComposerBtn" class="hidden" disabled hidden></button>
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
               </div>
             </div>
@@ -1446,7 +1447,7 @@
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
       <h2 class="font-serif" style="margin:0; font-size:1.18rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">✍️ Crear Post</h2>
       <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
-        <button type="button" id="auroraGenerateBtn" class="btn btn-outline btn-sm">✦ IA Copy</button>
+        <button type="button" id="auroraGenerateBtn" class="btn btn-outline btn-sm">✦ Escribir con IA</button>
         <button type="button" class="btn btn-outline btn-icon" onclick="document.getElementById('composerModal').close()" aria-label="Cerrar">✕</button>
       </div>
     </div>
@@ -2244,7 +2245,8 @@
 
     function getAdminToken(forBridge = false) {
       if (forBridge && location.origin !== bridge()) {
-        return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || '';
+        // La PC acepta la sesión de la nube (se la confirma a Vercel y la recuerda 30 días)
+        return localStorage.getItem('karen_admin_token') || localStorage.getItem('karen_admin_bridge_token') || '';
       }
       return localStorage.getItem('karen_admin_token') || '';
     }
@@ -2453,7 +2455,7 @@
               if (cloudToken) localStorage.setItem('karen_admin_bridge_token', cloudToken);
               return retry.data;
             }
-            throw new Error('La PC no reconoce tu sesión. Abrí http://localhost:5680/admin e iniciá sesión una vez, o poné en .env.local de la PC el mismo ADMIN_SESSION_SECRET que tiene Vercel y reiniciá el puente.');
+            throw new Error('La PC no pudo confirmar tu sesión con la nube. Actualizá el puente de la PC (doble clic en "Actualizar" o git pull + reiniciar) y volvé a intentar.');
           }
         }
         localStorage.removeItem('karen_admin_token');
@@ -5067,8 +5069,10 @@
         $('createCarouselFromSelectedBtn').disabled = count < 2;
         $('createCarouselFromSelectedBtn').classList.toggle('hidden', count < 2);
       }
-      $('analyzeSelectedBtn').classList.toggle('hidden', count === 0);
-      $('useSelectedInComposerBtn').classList.toggle('hidden', count === 0);
+      if ($('createFromSelectedBtn')) {
+        $('createFromSelectedBtn').disabled = count === 0;
+        $('createFromSelectedBtn').classList.toggle('hidden', count === 0);
+      }
       $('clearSelectedUploadsBtn').classList.toggle('hidden', count === 0);
     }
 
@@ -5198,6 +5202,12 @@
       }
       openComposerModal();
       showToast(`📥 ${items.length} archivo(s) cargado(s) en el Composer${items.length > 1 ? ' (Carrusel)' : ''}`);
+    };
+
+    // "Crear": carga lo elegido en la publicación y la IA escribe la descripción según el tema
+    if ($('createFromSelectedBtn')) $('createFromSelectedBtn').onclick = async () => {
+      $('useSelectedInComposerBtn').onclick();
+      if (!$('postCaption').value.trim()) await writeCaptionWithAI();
     };
 
     $('analyzeSelectedBtn').onclick = async () => {
@@ -5630,22 +5640,26 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
-    $('auroraGenerateBtn').onclick = async () => {
+    $('auroraGenerateBtn').onclick = () => writeCaptionWithAI();
+    async function writeCaptionWithAI() {
       const c = currentClient();
       if (!c) return;
       const btn = $('auroraGenerateBtn');
-      const prevText = btn.textContent;
+      const prevText = '✦ Escribir con IA';
       btn.disabled = true;
-      btn.textContent = '✦ Generando con IA...';
+      btn.textContent = '✦ Escribiendo…';
+      $('visionSummaryTag').classList.remove('hidden');
+      $('visionSummaryTag').textContent = '✦ La IA está mirando el material y escribiendo la descripción…';
       try {
-        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/aurora-generate`, {
-          method: 'POST',
-          body: JSON.stringify({
-            format: $('postType').value,
-            topic: $('postTitle').value.trim() || c.niche || c.businessName,
-            imageUrl: $('postMediaUrl').value.trim()
-          })
+        // Siempre en la nube (tiene Gemini + IA gratuita de respaldo), aunque la PC esté prendida
+        const body = JSON.stringify({
+          format: $('postType').value,
+          topic: $('postTitle').value.trim() || c.niche || c.businessName,
+          brief: [c.niche && `Rubro: ${c.niche}`, c.city && `Ciudad: ${c.city}`].filter(Boolean).join('. '),
+          imageUrl: $('postMediaUrl').value.trim()
         });
+        const { resp, data: res } = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body }, getAdminToken(false));
+        if (!resp.ok) throw new Error(res?.error || `Error ${resp.status}`);
         if (!res.success) throw new Error(res.error);
         const cleanTitle = String(res.title || '').replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
         if (cleanTitle && !$('postTitle').value.trim()) {
@@ -5655,15 +5669,17 @@
         }
         $('postCaption').value = res.caption;
         $('visionSummaryTag').classList.remove('hidden');
-        $('visionSummaryTag').textContent = `✦ Copy + CTA generado por ${res.auroraEngine || 'Karen Studio AI'}`;
-        showToast('Copy + CTA a DM generado con IA');
+        $('visionSummaryTag').textContent = res.auroraEngine === 'Karen Studio CMO Engine'
+          ? '✦ La IA no respondió ahora: dejé una descripción base. Tocá "Escribir con IA" para reintentar.'
+          : '✦ Descripción escrita por la IA según el tema. Revisala y ajustá lo que quieras.';
+        showToast('Descripción lista');
       } catch (err) {
-        showToast(explainFetchError(err));
+        $('visionSummaryTag').textContent = '⚠️ ' + explainFetchError(err);
       } finally {
         btn.disabled = false;
         btn.textContent = prevText;
       }
-    };
+    }
 
     function setSchedulePresetTime(hhmm) {
       const [hh, mm] = String(hhmm || '18:30').split(':').map(Number);

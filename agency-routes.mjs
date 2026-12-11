@@ -105,7 +105,7 @@ function persistAdminSessions() {
   } catch {}
 }
 const adminLoginAttempts = new Map(); // client IP -> { count, resetAt }
-const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+const ADMIN_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 días: no cerrar la sesión de la PC a cada rato
 const ADMIN_SECRET = () => String(process.env.ADMIN_SESSION_SECRET || '');
 
 function appendLog(key, line) {
@@ -161,10 +161,40 @@ function issueAdminToken() {
   return token;
 }
 
-function requireAdmin(req, res, next) {
+// Si la PC no conoce la sesión, le pregunta a la nube (Vercel) si es válida.
+// Si la nube dice que sí, la PC la recuerda 30 días (en disco): no hay que volver a iniciar sesión en la PC.
+const CLOUD_TRUST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const cloudRejected = new Map(); // token -> hasta cuándo no volver a preguntar
+function cloudCandidates(req) {
+  const allowed = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app').split(',').map(s => s.trim()).filter(s => /^https:\/\//.test(s));
+  const origin = String(req.headers.origin || '');
+  return [...new Set([process.env.KS_CLOUD_URL, allowed.includes(origin) ? origin : '', ...allowed].filter(Boolean))].slice(0, 3);
+}
+async function verifyTokenWithCloud(token, req) {
+  if (!token || token.length < 20 || token.length > 2000) return false;
+  if ((cloudRejected.get(token) || 0) > Date.now()) return false;
+  for (const base of cloudCandidates(req)) {
+    try {
+      const r = await fetch(`${base.replace(/\/$/, '')}/api/agency/admin/ig-cred/public-key`, {
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(8000)
+      });
+      if (r.ok) {
+        adminSessions.set(token, Date.now() + CLOUD_TRUST_TTL_MS);
+        persistAdminSessions();
+        return true;
+      }
+    } catch {}
+  }
+  cloudRejected.set(token, Date.now() + 60_000);
+  return false;
+}
+
+async function requireAdmin(req, res, next) {
   // Login must remain reachable without a session.
   if (req.path === '/login') return next();
-  if (!isAdminToken(getClientTokenFromReq(req))) {
+  const token = getClientTokenFromReq(req);
+  if (!isAdminToken(token) && !(await verifyTokenWithCloud(token, req))) {
     return res.status(401).json({ success: false, error: 'Admin authentication required' });
   }
   next();
@@ -283,8 +313,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       period: summarizeBotActivity({ days })
     });
   });
-  app.use('/api/agency/sync', (req, res, next) => {
-    if (!isAdminToken(getClientTokenFromReq(req))) {
+  app.use('/api/agency/sync', async (req, res, next) => {
+    const t = getClientTokenFromReq(req);
+    if (!isAdminToken(t) && !(await verifyTokenWithCloud(t, req))) {
       return res.status(401).json({ success: false, error: 'Admin authentication required' });
     }
     next();

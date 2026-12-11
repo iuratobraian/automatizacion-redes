@@ -90,3 +90,8 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - `playwriter-helper.mjs`: con varios perfiles conectados elige el que tiene abierta la cuenta (`findExtensionForAccount`, cache `.agent/playwriter-accounts.json`).
 - Cliente elige compartir en Facebook / Threads (`client.crossPost`); el publicador ajusta esos interruptores (`--share-facebook/--share-threads`).
 - Menú ⚡ Acciones en computadora: flota sobre la página (posición fija) y no se corta.
+
+## 2026-12-11 (madrugada) — Sesión de la PC que no se cae, historias en modo celular, botón Crear con IA
+- Puente: si no conoce el token del admin, lo confirma con la nube (`GET /api/agency/admin/ig-cred/public-key` en Vercel) y lo recuerda 30 días en `.agent/admin-sessions.json`. Sesiones locales también 30 días. El admin manda a la PC la sesión de la nube.
+- `ig-publisher.mjs` `enableMobileModeInMyChrome`: tamaño iPhone, emulación CDP (agente, pantalla, táctil), cabeceras de iPhone y navegador "iPhone" dentro de la página; confirma que quedó en modo celular antes de seguir. Probado con un Chrome conectado por CDP.
+- Admin: "Analizar & Copy" y "Composer" reemplazados por "✍️ Crear" (abre la publicación y la IA escribe la descripción). `callGeminiAI`: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash → IA gratuita Pollinations → plantilla; videos de Cloudinary usan su portada .jpg.

@@ -2307,37 +2307,63 @@ app.post('/api/agency/admin/clients/:id/calendar-audit/resolve', async (req, res
 });
 
 async function callGeminiAI({ promptText, imageUrl = '', jsonMode = false }) {
+  // 1) Gemini (gratis con clave) probando varios modelos · 2) IA gratuita sin clave (Pollinations) · 3) null → plantilla
   const apiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
-  if (!apiKey) return null;
-  try {
-    const parts = [{ text: promptText }];
-    if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
-      try {
-        const imgRes = await fetch(imageUrl);
-        if (imgRes.ok) {
-          const mime = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0];
+  let image = null;
+  if (imageUrl && /^https?:\/\//i.test(imageUrl)) {
+    try {
+      // Videos de Cloudinary: se usa su cuadro de portada (.jpg) para que la IA "vea" el tema
+      let url = imageUrl;
+      if (/res\.cloudinary\.com\/.+\/video\/upload\//.test(url)) url = url.replace(/\.(mp4|mov|webm|m4v)(\?.*)?$/i, '.jpg');
+      if (!/\.(mp4|mov|webm|m4v)(\?|$)/i.test(url)) {
+        const imgRes = await fetch(url);
+        const mime = (imgRes.headers.get('content-type') || 'image/jpeg').split(';')[0];
+        if (imgRes.ok && /^image\//.test(mime)) {
           const b64 = Buffer.from(await imgRes.arrayBuffer()).toString('base64');
-          if (b64.length < 6_000_000) parts.push({ inline_data: { mime_type: mime, data: b64 } });
+          if (b64.length < 6_000_000) image = { mime_type: mime, data: b64 };
         }
+      }
+    } catch {}
+  }
+  if (apiKey) {
+    const parts = [{ text: promptText }];
+    if (image) parts.push({ inline_data: image });
+    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+      try {
+        const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { temperature: 0.8, maxOutputTokens: 900, ...(jsonMode ? { responseMimeType: 'application/json' } : {}) }
+          })
+        });
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const txt = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        if (txt.trim()) return txt;
       } catch {}
     }
-    const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
+  }
+  try {
+    const resp = await fetch('https://text.pollinations.ai/openai', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        contents: [{ parts }],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 550,
-          ...(jsonMode ? { responseMimeType: 'application/json' } : {})
-        }
-      })
+        model: 'openai',
+        messages: [{ role: 'user', content: promptText + (jsonMode ? '\nRespondé SOLO con el JSON, sin texto extra.' : '') }],
+        ...(jsonMode ? { response_format: { type: 'json_object' } } : {})
+      }),
+      signal: AbortSignal.timeout(25_000)
     });
-    const data = await resp.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text || null;
-  } catch {
-    return null;
-  }
+    if (resp.ok) {
+      const data = await resp.json();
+      let txt = String(data?.choices?.[0]?.message?.content || '').trim();
+      if (jsonMode) { const m = txt.match(/\{[\s\S]*\}/); txt = m ? m[0] : ''; }
+      if (txt) return txt;
+    }
+  } catch {}
+  return null;
 }
 
 app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
@@ -2353,7 +2379,7 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"copy persuasivo listo para publicar en Instagram con espaciado limpio y CTA fuerte al final hacia DM","ctaDm":"frase CTA directa a DM"}`,
+    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"descripción lista para publicar en Instagram, relacionada con lo que se ve en la imagen y con el tema, con primera línea gancho, 2-4 párrafos cortos con espaciado limpio, emojis con moderación, CTA al final hacia DM y 4-6 hashtags relevantes del rubro y la ciudad","ctaDm":"frase CTA directa a DM"}. No inventes precios, promociones ni datos que no estén en el brief.`,
     imageUrl,
     jsonMode: true
   });
@@ -2364,7 +2390,7 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
       if (parsed?.caption) {
         return res.json({
           success: true,
-          auroraEngine: 'Gemini 2.0 Flash · Karen Studio AI',
+          auroraEngine: 'IA de Karen Studio',
           title: String(parsed.title || targetTopic).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').slice(0, 80),
           hook: parsed.hook || '',
           ctaDm: parsed.ctaDm || '',

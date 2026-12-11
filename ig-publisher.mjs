@@ -293,6 +293,61 @@ async function verifyChromeAccount(page) {
   console.log(`👤 Cuenta confirmada en tu Chrome: @${detected}`);
 }
 
+/**
+ * Pone UNA pestaña de tu Chrome en "modo celular" (lo mismo que Inspeccionar → modo dispositivo).
+ * Usa varias capas porque Playwriter no siempre deja pasar todas las órdenes de Chrome:
+ *  1) órdenes de emulación de Chrome (CDP), 2) tamaño de pantalla de iPhone,
+ *  3) cabeceras de iPhone en cada pedido, 4) el navegador "dice" ser iPhone y táctil en la página.
+ * Después confirma que Instagram realmente cargó la versión de celular.
+ */
+async function enableMobileModeInMyChrome(context, page) {
+  const UA = IPHONE_DEVICE.userAgent;
+  const { width, height } = IPHONE_DEVICE.viewport;
+  const done = [];
+  // Primero el tamaño (Playwright lo pone como "computadora"); después la emulación de celular lo pisa
+  await page.setViewportSize({ width, height }).catch(() => {});
+  try {
+    const cdp = await context.newCDPSession(page);
+    const tryCdp = async (m, p) => { try { await cdp.send(m, p); done.push(m.split('.')[1]); } catch {} };
+    await tryCdp('Emulation.setUserAgentOverride', { userAgent: UA, platform: 'iPhone', userAgentMetadata: { platform: 'iOS', platformVersion: '17.0', architecture: '', model: 'iPhone', mobile: true, brands: [] } });
+    await tryCdp('Network.setUserAgentOverride', { userAgent: UA, platform: 'iPhone' });
+    await tryCdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: IPHONE_DEVICE.deviceScaleFactor || 3, mobile: true, screenWidth: width, screenHeight: height });
+    await tryCdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+    await tryCdp('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
+  } catch {}
+  await page.setExtraHTTPHeaders({ 'User-Agent': UA, 'sec-ch-ua-mobile': '?1', 'sec-ch-ua-platform': '"iOS"' }).catch(() => {});
+  await page.addInitScript((ua) => {
+    const def = (obj, key, val) => { try { Object.defineProperty(obj, key, { get: () => val, configurable: true }); } catch {} };
+    def(Navigator.prototype, 'userAgent', ua);
+    def(Navigator.prototype, 'appVersion', ua.replace(/^Mozilla\//, ''));
+    def(Navigator.prototype, 'platform', 'iPhone');
+    def(Navigator.prototype, 'vendor', 'Apple Computer, Inc.');
+    def(Navigator.prototype, 'maxTouchPoints', 5);
+    def(Navigator.prototype, 'userAgentData', undefined);
+    if (!('ontouchstart' in window)) window.ontouchstart = null;
+    const mm = window.matchMedia.bind(window);
+    window.matchMedia = (q) => {
+      if (/pointer:\s*coarse|hover:\s*none/.test(q)) return { matches: true, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } };
+      if (/pointer:\s*fine|hover:\s*hover/.test(q)) return { matches: false, media: q, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent() { return false; } };
+      return mm(q);
+    };
+  }, UA).catch(() => {});
+  // Sin "pantalla táctil" real, los toques se hacen con clic en el mismo punto
+  const realTap = page.touchscreen.tap.bind(page.touchscreen);
+  page.touchscreen.tap = async (x, y) => { try { await realTap(x, y); } catch { await page.mouse.click(x, y); } };
+
+  await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+  await page.waitForTimeout(4000);
+  const check = await page.evaluate(() => ({
+    ua: navigator.userAgent, w: Math.min(screen.width, innerWidth), coarse: matchMedia('(pointer: coarse)').matches,
+    storyEntry: !!document.querySelector('a[href*="/create/story"], svg[aria-label*="historia" i], svg[aria-label*="story" i]') || /Tu historia|Your story/.test(document.body?.innerText || '')
+  })).catch(() => ({}));
+  console.log(`📱 Modo celular en tu Chrome: ${done.length ? done.join(', ') : 'capas de página'} · ancho ${check.w}px · ${/iPhone/.test(check.ua || '') ? 'se presenta como iPhone' : '⚠️ NO se presenta como iPhone'} · ${check.storyEntry ? 'Instagram muestra "Tu historia" ✅' : 'todavía no veo "Tu historia"'}`);
+  if (!/iPhone/.test(check.ua || '') || (check.w || 999) > 600) {
+    throw new Error('No pude poner tu Chrome en modo celular para la historia. Actualizá la extensión Playwriter y reintentá.');
+  }
+}
+
 async function createMobileBrowser(sessionPath, headless) {
   let browser;
   let context;
@@ -308,12 +363,7 @@ async function createMobileBrowser(sessionPath, headless) {
     context = browser.contexts()[0];
     page = await context.newPage();
     await verifyChromeAccount(page);
-    const cdp = await context.newCDPSession(page);
-    await cdp.send('Emulation.setUserAgentOverride', { userAgent: IPHONE_DEVICE.userAgent, platform: 'iPhone' });
-    await cdp.send('Emulation.setDeviceMetricsOverride', { width: IPHONE_DEVICE.viewport.width, height: IPHONE_DEVICE.viewport.height, deviceScaleFactor: IPHONE_DEVICE.deviceScaleFactor, mobile: true });
-    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
-    await page.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    console.log('📱 Pestaña de tu Chrome en modo celular para la historia.');
+    await enableMobileModeInMyChrome(context, page);
     return { browser, context, page };
   }
   console.log('📱 Levantando Chromium local dedicado en modo MOBILE (iPhone 14 Pro Max)...');
