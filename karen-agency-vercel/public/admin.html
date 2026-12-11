@@ -6519,23 +6519,26 @@
       };
       $('igApiKeySave').onclick = async () => {
         const k = $('igApiKeyInput').value.trim();
-        if (!k) return;
+        if (!k) return setStatus('⚠️ Pegá primero la clave en el cuadro y volvé a tocar "Guardar clave".', false);
+        setStatus('Guardando la clave…');
         try {
           await apiAdmin('/api/agency/admin/composio/config', { method: 'PUT', body: JSON.stringify({ composioApiKey: k }) });
           if (bridgeOnline) await apiAdmin('/api/agency/admin/composio/config', { method: 'PUT', body: JSON.stringify({ composioApiKey: k }) }, true).catch(() => {});
-          showToast('Clave de Composio guardada');
-          refresh();
-        } catch (err) { showToast(err.message); }
+          $('igApiKeyInput').value = '';
+          setStatus('✅ Clave guardada. Revisando con Composio…', true);
+          await refresh();
+        } catch (err) { setStatus(`⚠️ No se pudo guardar la clave: ${escapeHtml(err.message)}`, false); }
       };
       $('igApiConnect').onclick = async () => {
+        setStatus('Pidiendo el enlace de autorización a Composio…');
         try {
           const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/composio/connect`, { method: 'POST', body: JSON.stringify({ callbackUrl: `${location.origin}/admin` }) });
-          if (!r.redirectUrl) return showToast('Composio no devolvió el enlace de autorización.');
-          window.open(r.redirectUrl, '_blank', 'noopener');
-          setStatus('🔐 Se abrió la autorización en otra pestaña. Entrá con la cuenta de Instagram del cliente, aceptá y volvé acá a "Ya autoricé · verificar".');
-        } catch (err) { showToast(err.message); }
+          if (!r.redirectUrl) return setStatus('⚠️ Composio no devolvió el enlace de autorización. Revisá que la clave sea la correcta.', false);
+          const w = window.open(r.redirectUrl, '_blank', 'noopener');
+          setStatus(`🔐 ${w ? 'Se abrió la autorización en otra pestaña.' : 'El navegador bloqueó la pestaña nueva: <a href="' + escapeHtml(r.redirectUrl) + '" target="_blank" rel="noopener">tocá acá para autorizar</a>.'} Entrá con la cuenta de Instagram del cliente, aceptá y volvé a "Ya autoricé · verificar".`);
+        } catch (err) { setStatus(`⚠️ No se pudo conectar: ${escapeHtml(err.message)}`, false); }
       };
-      $('igApiCheck').onclick = refresh;
+      $('igApiCheck').onclick = () => { setStatus('Verificando…'); refresh(); };
       $('igApiSaveMode').onclick = async () => {
         const m = dlg.querySelector('input[name="igMode"]:checked')?.value || 'auto';
         try {
@@ -6545,7 +6548,7 @@
           c.igPublishModeUpdatedAt = new Date().toISOString();
           showToast(`Listo: @${c.igHandle} publica con "${IG_MODES.find(x => x[0] === m)[1]}"`);
           dlg.close();
-        } catch (err) { showToast(err.message); }
+        } catch (err) { setStatus(`⚠️ No se pudo guardar: ${escapeHtml(err.message)}`, false); }
       };
       dlg.showModal();
       refresh();

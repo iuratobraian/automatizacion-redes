@@ -3654,6 +3654,7 @@ details > summary { outline-offset: 4px; }
 .ig-api-status.is-ok { border-color: rgba(16,185,129,.45); background: rgba(16,185,129,.1); }
 .ig-api-status.is-bad { border-color: rgba(245,158,11,.45); background: rgba(245,158,11,.08); }
 .ig-api-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.ig-api-row[hidden] { display: none; }
 .ig-api-row input { flex: 1; min-width: 220px; }
 .ig-api-label { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: #8f98b3; margin-top: 4px; }
 .ig-api-modes { display: grid; gap: 6px; }
