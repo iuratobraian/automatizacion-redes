@@ -1,19 +1,19 @@
 // Portal del cliente en el celular — pantalla 7 del diseño aprobado (11/12/2026).
-// Solo se activa en pantallas angostas (celular). En la computadora el portal sigue como siempre.
+// Se ve igual en el celular y en la computadora (en la compu, centrado como una columna).
 //   Inicio: saludo, aviso «para aprobar», cómo se ve el perfil, «Subir material» y «Calendario»
 //   Barra de abajo: Inicio · Contenido · Números · Mi cuenta (cada una muestra las secciones de siempre)
 (function () {
   'use strict';
   const $id = (id) => document.getElementById(id);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
-  const mq = window.matchMedia('(max-width: 760px)');
+  const mq = { matches: true, addEventListener() {} };
   const data = () => { try { return typeof clientData !== 'undefined' ? clientData : null; } catch { return null; } };
   const pad = (n) => String(n).padStart(2, '0');
   const dayOf = (iso) => { if (!iso) return ''; const d = new Date(iso); return isNaN(d) ? '' : `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
   const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
   const typeLabel = (p) => p.type === 'reel' ? 'Reel' : p.type === 'story' ? 'Historia' : (Array.isArray(p.mediaUrls) && p.mediaUrls.length > 1) ? 'Carrusel' : 'Publicación';
   const TAB_FOR = { gallery: 'contenido', calendar: 'contenido', stats: 'numeros', objectives: 'numeros', extras: 'cuenta', ig: 'inicio', all: 'inicio' };
-  const S = { tab: 'inicio', feed: 'feed', menu: false };
+  const S = { tab: 'inicio', feed: 'feed', menu: false, ring: 'neon_azul', ringImg: null, ringTried: false, ringMsg: '' };
   const ring = 'border-radius:50%;padding:2px;background:linear-gradient(135deg,#e11d89,#f5b942);flex:0 0 auto';
 
   function thumb(p) {
@@ -58,7 +58,67 @@
         <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px">${cells.join('')}</div></div>
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         <button type="button" data-k="upload" style="height:48px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700">Subir material</button>
-        <button type="button" data-k="calendar" style="height:48px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600">Calendario</button></div></div>`;
+        <button type="button" data-k="calendar" style="height:48px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600">Calendario</button></div>
+      ${ringCard()}
+      ${brandingCard()}</div>`;
+  }
+
+  // ── Foto de perfil con aro de color (oferta automática) ──
+  function ringCard() {
+    const T = window.KSTemplates;
+    if (!T) return '';
+    return `<section class="ksc-card" style="padding:14px;border-radius:16px;background:rgba(14,21,46,0.6);border:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:10px">
+      <div><strong style="font-size:15px">✨ Mejorá tu foto de perfil</strong><div style="color:#94a3b8;font-size:12px">Le sumamos un aro de color para que tu perfil resalte. Gratis.</div></div>
+      <div style="display:flex;gap:12px;align-items:center">
+        <canvas id="kscRing" width="1080" height="1080" style="width:120px;height:120px;border-radius:50%;flex:0 0 auto;background:#05060d"></canvas>
+        <div style="display:flex;flex-wrap:wrap;gap:6px">${T.rings.map(r => `<button type="button" data-k="ring:${r.id}" style="padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid ${S.ring === r.id ? '#f5b942' : 'rgba(255,255,255,0.14)'};background:${S.ring === r.id ? 'rgba(245,185,66,0.15)' : 'transparent'};color:#f8fafc">${r.name}</button>`).join('')}</div></div>
+      ${S.ringMsg ? `<div style="font-size:12px;color:#fde68a">${esc(S.ringMsg)}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
+        <label style="height:40px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer">📷 Otra foto<input id="kscRingFile" type="file" accept="image/*" hidden></label>
+        <button type="button" data-k="ringDownload" style="height:40px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px">Descargar</button>
+        <button type="button" data-k="ringAsk" style="height:40px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#f8fafc;font-size:12px">Que me la pongan</button></div></section>`;
+  }
+  async function drawRing() {
+    const T = window.KSTemplates, cv = $id('kscRing'), c = data();
+    if (!T || !cv || !c) return;
+    if (!S.ringImg && !S.ringTried) {
+      S.ringTried = true;
+      const pic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
+      try { S.ringImg = pic ? await T.loadImage(pic) : null; } catch { S.ringImg = null; }
+      if (!S.ringImg) { S.ringMsg = 'Elegí tu foto con «Otra foto» para verla con el aro.'; render(); return; }
+    }
+    await T.ring(S.ringImg, S.ring, null, { canvas: cv });
+  }
+  function ringDownload() {
+    const cv = $id('kscRing');
+    if (!S.ringImg) { S.ringMsg = 'Primero elegí tu foto con «Otra foto».'; render(); return; }
+    try {
+      const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'foto-de-perfil.png'; a.click();
+      S.ringMsg = 'Listo. En Instagram: Editar perfil → Cambiar foto → elegí la que bajaste.'; render();
+    } catch { S.ringMsg = 'Tu foto actual no se puede descargar desde acá: tocá «Otra foto» y elegila de tu celular.'; render(); }
+  }
+  async function sendRequest(topic, description) {
+    const tk = (() => { try { return typeof getToken === 'function' ? getToken() : localStorage.getItem('karen_client_token'); } catch { return ''; } })();
+    const res = await fetch('/api/agency/client/content-requests', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ topic, format: 'cambio', description }) }).then(r => r.json()).catch(() => ({}));
+    if (!res.success) throw new Error(res.error || 'No se pudo enviar. Probá de nuevo.');
+  }
+  // ── Logo y branding personalizado ──
+  const BRANDING_RANGE = 'USD 200 – 600';
+  function brandingCard() {
+    return `<section style="padding:14px;border-radius:16px;background:linear-gradient(135deg,rgba(139,61,255,0.18),rgba(14,21,46,0.6));border:1px solid rgba(139,61,255,0.4);display:flex;flex-direction:column;gap:8px">
+      <strong style="font-size:15px">🎨 Logo y branding personalizado</strong>
+      <div style="color:#cbd5e1;font-size:13px">Logo, colores, tipografías y plantillas con tu marca para todas tus publicaciones.</div>
+      <div style="font-size:12px;color:#94a3b8">Valor de mercado de referencia: <strong style="color:#fde68a">${BRANDING_RANGE}</strong> (diseñadores freelance, según lo que incluya)</div>
+      <button type="button" data-k="branding" style="height:44px;border-radius:10px;border:0;background:linear-gradient(135deg,#8b3dff,#c084fc);color:#fff;font-weight:700">Pedir mi presupuesto</button></section>`;
+  }
+  async function askBranding() {
+    if (!confirm('¿Querés que te pasemos un presupuesto de logo y branding personalizado? Te escribimos sin compromiso.')) return;
+    try { await sendRequest('Pedido: logo y branding personalizado', `El cliente pidió presupuesto de logo y branding (valor de mercado de referencia ${BRANDING_RANGE}).`); alert('¡Listo! Te escribimos con el presupuesto.'); }
+    catch (e) { alert(e.message); }
+  }
+  async function askRing() {
+    try { await sendRequest('Pedido: foto de perfil con aro', `El cliente quiere su foto de perfil con el aro «${(window.KSTemplates?.rings.find(r => r.id === S.ring) || {}).name || S.ring}».`); S.ringMsg = '¡Pedido enviado! La cambiamos por vos.'; render(); }
+    catch (e) { S.ringMsg = e.message; render(); }
   }
 
   function account() {
@@ -67,6 +127,7 @@
     return `<div style="padding:12px 16px 0;display:flex;flex-direction:column;gap:8px">
       ${needsConnect ? row('igconnect', '🔗 Conectar Instagram', 'Un toque y listo: así podemos publicar por vos') : ''}
       ${row('igaccess', '🔒 Mi Instagram', 'Tu acceso va cifrado y solo se usa para gestionar tu cuenta')}
+      ${row('branding', '🎨 Logo y branding personalizado', 'Valor de mercado de referencia: ' + BRANDING_RANGE + ' · pedí tu presupuesto')}
       ${row('support', '🛟 Soporte', 'Escribinos si necesitás ayuda')}
       ${$id('logoutBtn') && !$id('logoutBtn').classList.contains('hidden') ? row('logout', $id('logoutBtn').textContent || 'Salir', 'Cerrar la sesión en este celular') : ''}</div>`;
   }
@@ -76,7 +137,7 @@
     const connected = Boolean(c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
     return `<div style="height:3px;background:linear-gradient(90deg,#e11d89,#f5b942)"></div>
       <header style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.08)">
-        <div style="width:34px;height:34px;border-radius:10px;border:1px solid rgba(245,185,66,0.4);color:#f5b942;font-family:'Playfair Display',serif;font-weight:700;display:flex;align-items:center;justify-content:center">KS</div>
+        <img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:38px;width:auto;display:block">
         <strong style="font-size:15px">Hola, ${esc(first)}</strong>
         <span data-k="${connected ? 'noop' : 'igconnect'}" style="margin-left:auto;padding:5px 10px;border-radius:999px;font-size:12px;${connected ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af;cursor:pointer'}">${connected ? 'Instagram ✓' : 'Conectar Instagram'}</span>
       </header>`;
@@ -98,6 +159,7 @@
     if (!on) { app.innerHTML = ''; return; }
     if (dash) { dash.dataset.mobileTab = 'all'; dash.dataset.ksc = S.tab; }
     app.innerHTML = `${header(c)}<div id="kscBody">${S.tab === 'inicio' ? home(c) : S.tab === 'cuenta' ? account() : ''}</div><div id="kscNav">${nav()}</div>`;
+    if (S.tab === 'inicio') drawRing();
   }
 
   function setTab(k, then) {
@@ -117,6 +179,10 @@
     igaccess: () => $id('igAccessChip')?.click(),
     support: () => { location.href = '/soporte'; },
     logout: () => $id('logoutBtn')?.click(),
+    ring: (v) => { S.ring = v; render(); },
+    ringDownload: () => ringDownload(),
+    ringAsk: () => askRing(),
+    branding: () => askBranding(),
     noop: () => {}
   };
 
@@ -132,6 +198,10 @@
         e.preventDefault();
         const [a, ...rest] = el.dataset.k.split(':');
         ACTIONS[a]?.(rest.join(':'));
+      });
+      app.addEventListener('change', async (e) => {
+        if (e.target.id !== 'kscRingFile' || !e.target.files?.[0]) return;
+        try { S.ringImg = await window.KSTemplates.loadImage(e.target.files[0]); S.ringMsg = ''; render(); } catch { S.ringMsg = 'No se pudo abrir esa foto.'; render(); }
       });
     }
     // Los atajos viejos del portal llevan a la pestaña nueva que corresponde

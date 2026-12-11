@@ -1,0 +1,614 @@
+/* ks-templates.js — Plantillas de feed con el estilo Karen Studio (negro + violeta con brillo).
+ * Dibuja en Canvas 2D, sin servidor, láminas de 1080 × 1350 (4:5, feed) listas para publicar.
+ * La marca (KS · KAREN STUDIO · frase) es de cada cliente: se pasa en `brand`, nada está fijo.
+ *
+ * Tipografías: Títulos Montserrat ExtraBold · Subtítulos Poppins Medium · Textos DM Sans ·
+ *              Manuscrita Caveat · Palabra destacada Montserrat Bold Italic.
+ *
+ * API:
+ *   KSTemplates.list                         → [{ id, name, photo, fields }]
+ *   KSTemplates.render(slide, brand, opts)   → Promise<canvas>   (slide: { template, img, title, highlight, ... })
+ *   KSTemplates.ring(img, styleId, brand)    → Promise<canvas>   (foto de perfil con aro de color, 1080 × 1080)
+ *   KSTemplates.rings                        → [{ id, name }]
+ *   KSTemplates.defaultBrand                 → marca de la agencia (se puede cambiar por cliente)
+ *   KSTemplates.loadImage(url|File)          → Promise<HTMLImageElement>
+ */
+(() => {
+  'use strict';
+  const W = 1080, H = 1350;
+  const F = {
+    title: '"Montserrat", "Plus Jakarta Sans", sans-serif',
+    sub: '"Poppins", "Plus Jakarta Sans", sans-serif',
+    body: '"DM Sans", "Plus Jakarta Sans", sans-serif',
+    script: '"Caveat", "Segoe Script", cursive'
+  };
+  const defaultBrand = { mono: 'KS', name: 'KAREN STUDIO', tagline: 'MARKETING · TECNOLOGÍA · CREATIVIDAD', accent: '#8b3dff', accent2: '#c084fc', logoUrl: '', signature: 'En Karen Studio te ayudamos', cta: 'Hablemos de tu proyecto' };
+
+  // ── Fuentes ──
+  let fontsReady = null;
+  function loadFonts() {
+    if (fontsReady) return fontsReady;
+    if (!document.getElementById('ksTplFonts')) {
+      const l = document.createElement('link');
+      l.id = 'ksTplFonts'; l.rel = 'stylesheet';
+      l.href = 'https://fonts.googleapis.com/css2?family=Montserrat:ital,wght@0,300;0,500;0,700;0,800;0,900;1,700;1,800&family=Poppins:wght@400;500;600&family=DM+Sans:wght@400;500;700&family=Caveat:wght@600;700&display=swap';
+      document.head.appendChild(l);
+    }
+    const want = ['800 40px Montserrat', 'italic 700 40px Montserrat', '300 40px Montserrat', '500 40px Montserrat', '500 40px Poppins', '400 40px "DM Sans"', '700 40px Caveat'];
+    fontsReady = Promise.race([
+      Promise.all(want.map(f => document.fonts.load(f).catch(() => null))),
+      new Promise(r => setTimeout(r, 4000))
+    ]);
+    return fontsReady;
+  }
+
+  // ── Íconos de línea (24 × 24) ──
+  const ICONS = {
+    chart: 'M3 21h18 M6 17v-3 M10 17V11 M14 17V8 M18 17V5 M14 5h4v4',
+    web: 'M3 4h18v12H3z M8 20h8 M12 16v4 M12 6.5a3.5 3.5 0 1 0 0.01 0 M8.5 10h7 M12 6.5c-1.2 1-1.2 6 0 7 M12 6.5c1.2 1 1.2 6 0 7',
+    cart: 'M2 4h3l2.5 11h11l2.2-8H6.3 M9 20.2a1.2 1.2 0 1 0 0.01 0 M17 20.2a1.2 1.2 0 1 0 0.01 0',
+    megaphone: 'M3 10v4h3l6 4V6L6 10z M15 9.5a3 3 0 0 1 0 5 M17.5 7a6.5 6.5 0 0 1 0 10 M7 14l1 5h2.5',
+    code: 'M3 5h18v14H3z M3 9h18 M6 7h.01 M8 7h.01 M10.5 13l-2 2 2 2 M13.5 13l2 2-2 2',
+    bag: 'M5 8h14l-1.2 12H6.2z M9 8V6.5a3 3 0 0 1 6 0V8',
+    check: 'M12 3a9 9 0 1 0 0.01 0 M8 12.3l2.8 2.8L16.5 9',
+    bulb: 'M9 18h6 M10 21h4 M12 3a6 6 0 0 0-3.8 10.6c.7.6 1 1.4 1 2.4h5.6c0-1 .3-1.8 1-2.4A6 6 0 0 0 12 3z',
+    heart: 'M12 20s-7.5-4.6-9.2-9.3A4.6 4.6 0 0 1 12 7.4a4.6 4.6 0 0 1 9.2 3.3C19.5 15.4 12 20 12 20z',
+    users: 'M9 11.5a3.2 3.2 0 1 0 0.01 0 M3 20a6 6 0 0 1 12 0 M17 11a2.6 2.6 0 1 0 0.01 0 M16 14.2a5 5 0 0 1 5.5 5.3',
+    target: 'M12 3a9 9 0 1 0 0.01 0 M12 7.5a4.5 4.5 0 1 0 0.01 0 M12 11a1 1 0 1 0 0.01 0',
+    chat: 'M4 4h16v11H9l-5 4z M8 9h8 M8 12h5',
+    ai: 'M7 7h10v10H7z M10 3v4 M14 3v4 M10 17v4 M14 17v4 M3 10h4 M3 14h4 M17 10h4 M17 14h4',
+    whatsapp: 'M12 3a9 9 0 0 0-7.8 13.4L3 21l4.7-1.2A9 9 0 1 0 12 3z M9.2 8.3c-.4.5-.6 1.3-.2 2.4 1 2.6 3.1 4.4 5.5 5 1 .3 1.8 0 2.2-.5l.3-1-2-1-.9 1c-1.4-.5-2.6-1.7-3.1-3.1l1-.9-1-2z',
+    star: 'M12 3l2.7 5.6 6.1.8-4.4 4.2 1.1 6-5.5-3-5.5 3 1.1-6L3.2 9.4l6.1-.8z',
+    arrow: 'M5 12h14 M13 6l6 6-6 6',
+    cursor: 'M5 3l13 6.5-5.5 1.8L10.7 17z M13 13l5 5'
+  };
+  const ICON_LIST = Object.keys(ICONS);
+  const iconPath = {};
+  function icon(ctx, name, x, y, size, color, lw = 1.7) {
+    if (!ICONS[name]) return;
+    iconPath[name] = iconPath[name] || new Path2D(ICONS[name]);
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(size / 24, size / 24);
+    ctx.strokeStyle = color; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.stroke(iconPath[name]);
+    ctx.restore();
+  }
+
+  // ── Utilidades ──
+  const hexOk = v => /^#[0-9a-f]{6}$/i.test(String(v || ''));
+  function rgba(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+  function brandOf(b) {
+    const x = { ...defaultBrand, ...(b || {}) };
+    if (!hexOk(x.accent)) x.accent = defaultBrand.accent;
+    if (!hexOk(x.accent2)) x.accent2 = defaultBrand.accent2;
+    return x;
+  }
+  function loadImage(src) {
+    return new Promise((resolve, reject) => {
+      if (!src) return resolve(null);
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error('No se pudo cargar la imagen'));
+      img.src = src instanceof Blob ? URL.createObjectURL(src) : src;
+    });
+  }
+  function roundPoly(ctx, pts, r) {
+    ctx.beginPath();
+    const n = pts.length;
+    for (let i = 0; i < n; i++) {
+      const p0 = pts[(i - 1 + n) % n], p1 = pts[i], p2 = pts[(i + 1) % n];
+      const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      if (i === 0) ctx.moveTo(mid[0], mid[1]);
+      ctx.arcTo(p1[0], p1[1], (p1[0] + p2[0]) / 2, (p1[1] + p2[1]) / 2, r);
+    }
+    ctx.closePath();
+  }
+  function wrap(ctx, text, maxW) {
+    const out = [];
+    String(text || '').split('\n').forEach(par => {
+      let cur = '';
+      par.split(/\s+/).filter(Boolean).forEach(w => {
+        const t = cur ? `${cur} ${w}` : w;
+        if (ctx.measureText(t).width > maxW && cur) { out.push(cur); cur = w; } else cur = t;
+      });
+      if (cur) out.push(cur);
+    });
+    return out;
+  }
+  // Ajusta el tamaño de letra para que entre en `maxW` y no supere `maxLines`.
+  function fit(ctx, text, font, size, maxW, maxLines, min = 28) {
+    let s = size, lines;
+    for (; s >= min; s -= 4) {
+      ctx.font = font(s);
+      lines = wrap(ctx, text, maxW);
+      if (lines.length <= maxLines && lines.every(l => ctx.measureText(l).width <= maxW)) break;
+    }
+    return { size: Math.max(s, min), lines: lines || [] };
+  }
+
+  // ── Fondo: negro con brillos violetas y trazos de luz ──
+  function background(ctx, b, seed = 1) {
+    ctx.fillStyle = '#07060c'; ctx.fillRect(0, 0, W, H);
+    const g1 = ctx.createRadialGradient(W * 0.95, -40, 10, W * 0.95, -40, 700);
+    g1.addColorStop(0, rgba(b.accent, 0.42)); g1.addColorStop(1, rgba(b.accent, 0));
+    ctx.fillStyle = g1; ctx.fillRect(0, 0, W, H);
+    const g2 = ctx.createRadialGradient(-60, H + 40, 10, -60, H + 40, 760);
+    g2.addColorStop(0, rgba(b.accent, 0.38)); g2.addColorStop(1, rgba(b.accent, 0));
+    ctx.fillStyle = g2; ctx.fillRect(0, 0, W, H);
+    streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4);
+    streak(ctx, b, [[-30, H - 260], [W * 0.18, H - 90], [W * 0.42, H + 30]], 5);
+    if (seed % 2) streak(ctx, b, [[W * 0.7, H + 20], [W * 0.9, H - 120], [W + 40, H - 160]], 3);
+  }
+  function streak(ctx, b, [p0, c, p1], width) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.shadowColor = b.accent; ctx.shadowBlur = 30;
+    ctx.strokeStyle = rgba(b.accent2, 0.9); ctx.lineWidth = width;
+    ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.quadraticCurveTo(c[0], c[1], p1[0], p1[1]); ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = Math.max(1, width / 3);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // ── Foto dentro de una forma, con ajustes (zoom, encuadre, brillo, contraste, color, calidez) ──
+  function adjFilter(a = {}) {
+    const f = [];
+    if (a.bright != null && a.bright !== 100) f.push(`brightness(${a.bright}%)`);
+    if (a.contrast != null && a.contrast !== 100) f.push(`contrast(${a.contrast}%)`);
+    if (a.sat != null && a.sat !== 100) f.push(`saturate(${a.sat}%)`);
+    if (a.bw) f.push('grayscale(100%)');
+    if (a.blur) f.push(`blur(${a.blur}px)`);
+    return f.join(' ') || 'none';
+  }
+  function drawPhoto(ctx, img, x, y, w, h, a = {}) {
+    if (!img) {
+      ctx.fillStyle = '#16131f'; ctx.fillRect(x, y, w, h);
+      icon(ctx, 'web', x + w / 2 - 40, y + h / 2 - 40, 80, 'rgba(255,255,255,0.25)', 1.2);
+      return;
+    }
+    const zoom = Math.max(1, (a.zoom || 100) / 100);
+    const s = Math.max(w / img.width, h / img.height) * zoom;
+    const dw = img.width * s, dh = img.height * s;
+    const ox = (dw - w) * (0.5 + (a.x || 0) / 200), oy = (dh - h) * (0.5 + (a.y || 0) / 200);
+    ctx.save();
+    ctx.filter = adjFilter(a);
+    ctx.drawImage(img, x - ox, y - oy, dw, dh);
+    ctx.filter = 'none';
+    if (a.warm) {
+      ctx.globalCompositeOperation = 'soft-light';
+      ctx.fillStyle = a.warm > 0 ? `rgba(255,150,40,${Math.min(0.6, a.warm / 100)})` : `rgba(40,120,255,${Math.min(0.6, -a.warm / 100)})`;
+      ctx.fillRect(x, y, w, h);
+    }
+    ctx.restore();
+  }
+  function framedPhoto(ctx, b, img, pts, a, r = 60) {
+    const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]);
+    const bx = Math.min(...xs), by = Math.min(...ys), bw = Math.max(...xs) - bx, bh = Math.max(...ys) - by;
+    ctx.save();
+    roundPoly(ctx, pts, r); ctx.clip();
+    drawPhoto(ctx, img, bx, by, bw, bh, a);
+    ctx.restore();
+    ctx.save();
+    roundPoly(ctx, pts, r);
+    ctx.shadowColor = b.accent; ctx.shadowBlur = 40;
+    ctx.strokeStyle = b.accent; ctx.lineWidth = 8; ctx.stroke();
+    ctx.shadowBlur = 0; ctx.strokeStyle = rgba(b.accent2, 0.9); ctx.lineWidth = 3; ctx.stroke();
+    ctx.restore();
+  }
+  function circlePhoto(ctx, b, img, cx, cy, r, a, arc = true) {
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+    drawPhoto(ctx, img, cx - r, cy - r, r * 2, r * 2, a); ctx.restore();
+    ctx.save(); ctx.shadowColor = b.accent; ctx.shadowBlur = 40; ctx.strokeStyle = b.accent; ctx.lineWidth = 8;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+    if (arc) {
+      ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,0.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+      ctx.shadowColor = '#fff'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(cx, cy, r + 26, 0.05 * Math.PI, 0.55 * Math.PI); ctx.stroke(); ctx.restore();
+    }
+  }
+
+  // ── Bloques de texto ──
+  async function brandBlock(ctx, b, x, y, align = 'left', scale = 1) {
+    ctx.save();
+    ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+    let top = y;
+    if (b._logo) {
+      const h = 110 * scale, w = b._logo.width * (h / b._logo.height);
+      const lx = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+      ctx.drawImage(b._logo, lx, top, w, h); top += h + 18 * scale;
+    } else if (b.mono) {
+      ctx.font = `300 ${110 * scale}px ${F.title}`;
+      ctx.fillText(b.mono, x, top + 95 * scale); top += 120 * scale;
+    }
+    if (b.name) {
+      ctx.font = `500 ${30 * scale}px ${F.title}`;
+      ctx.letterSpacing = `${9 * scale}px`;
+      ctx.fillText(b.name, x, top + 26 * scale); top += 44 * scale;
+    }
+    if (b.tagline) {
+      ctx.font = `600 ${15 * scale}px ${F.title}`;
+      ctx.letterSpacing = `${2.5 * scale}px`; ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.fillText(b.tagline, x, top + 12 * scale); top += 26 * scale;
+    }
+    ctx.restore();
+    return top;
+  }
+  // Título blanco + palabra destacada en violeta (Montserrat Bold Italic). Devuelve el y final.
+  function titleBlock(ctx, b, title, highlight, x, y, maxW, align = 'left', size = 104) {
+    ctx.save(); ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+    let cy = y;
+    if (title) {
+      const t = fit(ctx, title, s => `800 ${s}px ${F.title}`, size, maxW, 3, 44);
+      ctx.font = `800 ${t.size}px ${F.title}`; ctx.fillStyle = '#fff';
+      ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 18;
+      t.lines.forEach(l => { cy += t.size * 1.02; ctx.fillText(l, x, cy); });
+      size = t.size;
+    }
+    if (highlight) {
+      const t = fit(ctx, highlight, s => `italic 800 ${s}px ${F.title}`, size * 1.05, maxW, 2, 44);
+      ctx.font = `italic 800 ${t.size}px ${F.title}`;
+      t.lines.forEach(l => {
+        cy += t.size * 1.02;
+        const w = ctx.measureText(l).width;
+        const x0 = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+        const g = ctx.createLinearGradient(x0, 0, x0 + w, 0);
+        g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2);
+        ctx.fillStyle = g; ctx.shadowColor = rgba(b.accent, 0.6); ctx.shadowBlur = 24;
+        ctx.fillText(l, x, cy);
+      });
+    }
+    ctx.restore();
+    return cy;
+  }
+  function textBlock(ctx, text, x, y, maxW, { size = 38, font = F.body, weight = 400, color = 'rgba(255,255,255,0.88)', align = 'left', lh = 1.3, maxLines = 4 } = {}) {
+    if (!text) return y;
+    ctx.save(); ctx.textAlign = align; ctx.fillStyle = color;
+    const t = fit(ctx, text, s => `${weight} ${s}px ${font}`, size, maxW, maxLines, 22);
+    ctx.font = `${weight} ${t.size}px ${font}`;
+    let cy = y;
+    t.lines.forEach(l => { cy += t.size * lh; ctx.fillText(l, x, cy); });
+    ctx.restore();
+    return cy;
+  }
+  function scriptText(ctx, b, text, x, y, align = 'left', size = 64, heart = false) {
+    if (!text) return y;
+    ctx.save(); ctx.textAlign = align; ctx.fillStyle = '#fff'; ctx.font = `700 ${size}px ${F.script}`;
+    ctx.translate(x, y); ctx.rotate(-0.05);
+    const lines = wrap(ctx, text, 620);
+    lines.forEach((l, i) => ctx.fillText(l, 0, i * size * 0.95));
+    if (heart) {
+      const last = lines[lines.length - 1] || '';
+      const w = ctx.measureText(last).width;
+      const hx = align === 'center' ? w / 2 + 16 : w + 16;
+      ctx.fillStyle = b.accent2;
+      ctx.save(); ctx.translate(hx, (lines.length - 1) * size * 0.95 - size * 0.62); ctx.scale(size / 34, size / 34);
+      ctx.fill(new Path2D(ICONS.heart)); ctx.restore();
+    }
+    ctx.restore();
+    return y + lines.length * size * 0.95;
+  }
+  function underline(ctx, b, x, y, w) {
+    ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.shadowColor = b.accent; ctx.shadowBlur = 16;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + w, y); ctx.stroke(); ctx.restore();
+  }
+  function pill(ctx, b, text, x, y, { filled = false, size = 34, arrow = false, align = 'left', white = false } = {}) {
+    if (!text) return;
+    ctx.save(); ctx.font = `600 ${size}px ${F.sub}`;
+    const w = ctx.measureText(text).width + size * 1.6 + (arrow ? size : 0), h = size * 2;
+    const x0 = align === 'center' ? x - w / 2 : x;
+    ctx.beginPath(); ctx.roundRect(x0, y, w, h, h / 2);
+    if (white) { ctx.fillStyle = '#fff'; ctx.shadowColor = b.accent; ctx.shadowBlur = 40; ctx.fill(); }
+    else if (filled) { const g = ctx.createLinearGradient(x0, 0, x0 + w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2); ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); }
+    else { ctx.fillStyle = 'rgba(10,8,18,0.6)'; ctx.fill(); ctx.shadowColor = b.accent; ctx.shadowBlur = 18; ctx.strokeStyle = b.accent; ctx.lineWidth = 4; ctx.stroke(); }
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = white ? '#0b0712' : '#fff'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, x0 + size * 0.8, y + h / 2 + 1);
+    if (arrow) icon(ctx, 'arrow', x0 + w - size * 1.55, y + h / 2 - size * 0.4, size * 0.8, '#fff', 2.4);
+    ctx.restore();
+    return w;
+  }
+  function brush(ctx, b, x, y, w, h) {
+    ctx.save();
+    const g = ctx.createLinearGradient(x, 0, x + w, 0);
+    g.addColorStop(0, rgba(b.accent, 0.95)); g.addColorStop(0.8, rgba(b.accent, 0.85)); g.addColorStop(1, rgba(b.accent, 0));
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.moveTo(x + 20, y + 10);
+    for (let i = 0; i <= 10; i++) ctx.lineTo(x + (w * i) / 10, y + (i % 2 ? 0 : 14) - 4);
+    ctx.lineTo(x + w * 0.96, y + h * 0.5);
+    for (let i = 10; i >= 0; i--) ctx.lineTo(x + (w * i) / 10 - 10, y + h - (i % 2 ? 0 : 16));
+    ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 0.35;
+    for (let k = 0; k < 6; k++) { ctx.fillRect(x + w * (0.7 + k * 0.04), y + 18 + k * 12, w * 0.12, 4); }
+    ctx.restore();
+  }
+  function sparks(ctx, b, x, y, s = 1) {
+    ctx.save(); ctx.strokeStyle = b.accent2; ctx.lineWidth = 9 * s; ctx.lineCap = 'round'; ctx.shadowColor = b.accent; ctx.shadowBlur = 14;
+    [[0, 0, -8, 40], [40, 22, 24, 62], [58, 70, 20, 82]].forEach(([a, c, d, e]) => { ctx.beginPath(); ctx.moveTo(x + a * s, y + c * s); ctx.lineTo(x + d * s, y + e * s); ctx.stroke(); });
+    ctx.restore();
+  }
+  function checks(ctx, b, items, x, y, size = 36) {
+    let cy = y;
+    (items || []).filter(Boolean).slice(0, 4).forEach(t => {
+      icon(ctx, 'check', x, cy - size * 0.95, size * 1.25, b.accent2, 2.2);
+      ctx.save(); ctx.font = `500 ${size}px ${F.body}`; ctx.fillStyle = '#fff'; ctx.fillText(t, x + size * 1.7, cy); ctx.restore();
+      cy += size * 1.9;
+    });
+    return cy;
+  }
+  function serviceRow(ctx, b, items, y) {
+    const list = (items || []).filter(x => x && x.label).slice(0, 4);
+    if (!list.length) return;
+    const colW = (W - 160) / list.length;
+    list.forEach((it, i) => {
+      const cx = 80 + colW * i + colW / 2;
+      icon(ctx, it.icon || ICON_LIST[i], cx - 34, y, 68, '#fff', 1.4);
+      ctx.save(); ctx.font = `500 26px ${F.body}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+      wrap(ctx, it.label, colW - 20).slice(0, 2).forEach((l, k) => ctx.fillText(l, cx, y + 110 + k * 32));
+      ctx.restore();
+      if (i) { ctx.save(); ctx.strokeStyle = rgba(b.accent2, 0.6); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(80 + colW * i, y - 6); ctx.lineTo(80 + colW * i, y + 150); ctx.stroke(); ctx.restore(); }
+    });
+  }
+  function neonIcon(ctx, b, name, cx, cy, r, square = false) {
+    ctx.save();
+    ctx.beginPath(); square ? ctx.roundRect(cx - r, cy - r, r * 2, r * 2, r * 0.35) : ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(14,8,28,0.75)'; ctx.fill();
+    const g = ctx.createLinearGradient(cx - r, cy - r, cx + r, cy + r); g.addColorStop(0, b.accent); g.addColorStop(1, '#22d3ee');
+    ctx.strokeStyle = g; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.stroke();
+    ctx.restore();
+    icon(ctx, name, cx - r * 0.55, cy - r * 0.55, r * 1.1, b.accent2, 1.8);
+  }
+  function darken(ctx, from = 0.15, to = 0.85, dir = 'v') {
+    const g = dir === 'v' ? ctx.createLinearGradient(0, 0, 0, H) : ctx.createLinearGradient(0, 0, W, 0);
+    g.addColorStop(0, `rgba(5,4,10,${from})`); g.addColorStop(0.5, `rgba(5,4,10,${(from + to) / 3})`); g.addColorStop(1, `rgba(5,4,10,${to})`);
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+
+  // ── Las plantillas ──
+  // fields: qué textos usa cada una (para que el editor muestre solo esos campos)
+  const T = {
+    foto_izquierda: { name: 'Foto a la izquierda', photo: true, fields: ['title', 'highlight', 'subtitle', 'script'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 1);
+        framedPhoto(ctx, b, s.img, [[-60, 150], [430, 210], [560, 1010], [-60, 1100]], s.adjust, 70);
+        await brandBlock(ctx, b, W - 70, 80, 'right', 0.9);
+        const y = titleBlock(ctx, b, s.title, s.highlight, W - 70, 520, 470, 'right', 100);
+        underline(ctx, b, W - 230, y + 50, 160);
+        textBlock(ctx, s.subtitle, W - 70, y + 70, 420, { size: 34, align: 'right', font: F.sub, weight: 500 });
+        scriptText(ctx, b, s.script ?? b.signature, 330, 1180, 'left', 60, true);
+      } },
+    titulo_arriba: { name: 'Título arriba, foto abajo', photo: true, fields: ['title', 'highlight', 'subtitle'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 2);
+        await brandBlock(ctx, b, W / 2, 50, 'center', 0.8);
+        const y = titleBlock(ctx, b, s.title, s.highlight, W / 2, 300, 900, 'center', 92);
+        const y2 = textBlock(ctx, s.subtitle, W / 2, y + 20, 760, { size: 36, align: 'center', font: F.sub, weight: 500, maxLines: 2 });
+        underline(ctx, b, W / 2 - 90, y2 + 44, 180);
+        framedPhoto(ctx, b, s.img, [[110, y2 + 110], [W - 110, y2 + 110], [W - 110, H - 70], [110, H - 70]], s.adjust, 70);
+      } },
+    nuevo_derecha: { name: 'Nuevo · foto a la derecha', photo: true, fields: ['badge', 'title', 'highlight', 'subtitle', 'cta'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 3);
+        framedPhoto(ctx, b, s.img, [[700, 40], [W + 60, 40], [W + 60, H - 40], [560, 1010]], s.adjust, 80);
+        pill(ctx, b, s.badge || 'NUEVO', 80, 210, { size: 32 });
+        const y = titleBlock(ctx, b, s.title, s.highlight, 80, 330, 560, 'left', 104);
+        const y2 = textBlock(ctx, s.subtitle, 80, y + 30, 480, { size: 36, maxLines: 3 });
+        pill(ctx, b, s.cta || 'Descubrí más', 80, y2 + 80, { size: 32, arrow: true });
+        await brandBlock(ctx, b, W - 220, H - 230, 'center', 0.55);
+      } },
+    circulo_marca: { name: 'Círculo · nombre o marca', photo: true, fields: ['title', 'highlight', 'subtitle', 'services'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 4);
+        sparks(ctx, b, W - 230, 110, 1.2);
+        circlePhoto(ctx, b, s.img, W / 2, 470, 300, s.adjust);
+        const y = titleBlock(ctx, b, s.title || 'Tu nombre', s.highlight || 'o marca', W / 2, 800, 900, 'center', 84);
+        textBlock(ctx, s.subtitle, W / 2, y + 10, 860, { size: 36, align: 'center', maxLines: 2 });
+        serviceRow(ctx, b, s.services, H - 260);
+      } },
+    foto_derecha_firma: { name: 'Foto a la derecha · frase', photo: true, fields: ['title', 'highlight', 'subtitle', 'script'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 5);
+        framedPhoto(ctx, b, s.img, [[620, 60], [W + 60, 60], [W + 60, 1180], [520, 1090]], s.adjust, 80);
+        const yb = await brandBlock(ctx, b, 80, 90, 'left', 0.9);
+        const y = titleBlock(ctx, b, s.title, s.highlight, 80, Math.max(yb + 120, 420), 440, 'left', 100);
+        const y2 = textBlock(ctx, s.subtitle, 80, y + 30, 420, { size: 36, maxLines: 4 });
+        underline(ctx, b, 80, y2 + 50, 120);
+        scriptText(ctx, b, s.script ?? 'Creá, Conectá, Crecé', 90, 1170, 'left', 60);
+      } },
+    pincelada_beneficios: { name: 'Pincelada · beneficios', photo: true, fields: ['title', 'highlight', 'subtitle', 'bullets'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 6);
+        sparks(ctx, b, W - 160, 90, 1);
+        brush(ctx, b, 40, 160, 760, 300);
+        titleBlock(ctx, b, s.title, s.highlight, 110, 170, 640, 'left', 104);
+        const y = textBlock(ctx, s.subtitle, 110, 500, 560, { size: 40, maxLines: 3 });
+        checks(ctx, b, s.bullets, 110, y + 120, 36);
+        circlePhoto(ctx, b, s.img, W + 60, H - 300, 400, s.adjust, false);
+      } },
+    tip: { name: 'Tip', photo: true, fields: ['badge', 'title', 'highlight', 'subtitle'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 7);
+        framedPhoto(ctx, b, s.img, [[-60, 60], [440, 60], [560, 1160], [-60, 1230]], s.adjust, 80);
+        const bx = 620;
+        ctx.save(); ctx.font = `700 38px ${F.title}`;
+        const bw = ctx.measureText(s.badge || 'TIPS').width + 130; ctx.restore();
+        ctx.save(); ctx.beginPath(); ctx.roundRect(bx, 230, bw, 84, 42); ctx.strokeStyle = b.accent; ctx.lineWidth = 4; ctx.shadowColor = b.accent; ctx.shadowBlur = 18; ctx.stroke();
+        ctx.fillStyle = b.accent2; ctx.font = `700 38px ${F.title}`; ctx.textBaseline = 'middle'; ctx.fillText(s.badge || 'TIPS', bx + 96, 273); ctx.restore();
+        icon(ctx, 'bulb', bx + 26, 245, 56, b.accent2, 2);
+        const y = titleBlock(ctx, b, s.title, s.highlight, 620, 380, 400, 'left', 110);
+        textBlock(ctx, s.subtitle, 620, y + 30, 390, { size: 36, maxLines: 4 });
+        ctx.save(); ctx.strokeStyle = '#fff'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(640, 1180); ctx.quadraticCurveTo(820, 1180, 860, 1020); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(830, 1040); ctx.lineTo(862, 1012); ctx.lineTo(880, 1052); ctx.stroke(); ctx.restore();
+      } },
+    frase: { name: 'Frase inspiradora', photo: true, fields: ['script', 'highlight', 'subtitle'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 8);
+        sparks(ctx, b, W - 230, 110, 1);
+        ctx.save(); ctx.textAlign = 'center'; ctx.font = `700 96px ${F.script}`; ctx.fillStyle = '#fff';
+        const lines = wrap(ctx, s.script || 'Tu mensaje inspirador', 860).slice(0, 2);
+        lines.forEach((l, i) => ctx.fillText(l, W / 2, 210 + i * 100));
+        if (s.highlight) { ctx.fillStyle = b.accent2; ctx.shadowColor = b.accent; ctx.shadowBlur = 24; ctx.fillText(s.highlight, W / 2, 210 + lines.length * 100); }
+        ctx.restore();
+        const y = textBlock(ctx, s.subtitle, W / 2, 250 + (lines.length + (s.highlight ? 1 : 0)) * 100 - 60, 760, { size: 36, align: 'center', maxLines: 2 });
+        framedPhoto(ctx, b, s.img, [[110, y + 70], [W - 90, y + 110], [W - 110, H - 230], [130, H - 260]], s.adjust, 60);
+        await brandBlock(ctx, b, W / 2, H - 200, 'center', 0.55);
+      } },
+    gracias: { name: 'Gracias (sin foto)', photo: false, fields: ['title', 'highlight', 'script'],
+      async draw(ctx, s, b) {
+        background(ctx, b, 9);
+        await brandBlock(ctx, b, W / 2, 140, 'center', 0.9);
+        const y = titleBlock(ctx, b, s.title || 'Gracias', s.highlight || 'por ser parte', W / 2, 560, 920, 'center', 130);
+        ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 5; ctx.shadowColor = b.accent; ctx.shadowBlur = 16;
+        ctx.beginPath(); ctx.moveTo(W / 2 - 220, y + 110); ctx.lineTo(W / 2 - 60, y + 100); ctx.moveTo(W / 2 + 60, y + 100); ctx.lineTo(W / 2 + 220, y + 110); ctx.stroke();
+        ctx.translate(W / 2 - 44, y + 52); ctx.scale(3.7, 3.7); ctx.lineWidth = 1.8; ctx.stroke(new Path2D(ICONS.heart)); ctx.restore();
+        scriptText(ctx, b, s.script || 'Seguimos creando juntos', W / 2, y + 290, 'center', 70);
+      } },
+    neon_servicios: { name: 'Foto completa · neón', photo: true, fields: ['title', 'highlight', 'subtitle', 'services', 'cta'],
+      async draw(ctx, s, b) {
+        drawPhoto(ctx, s.img, 0, 0, W, H, s.adjust);
+        darken(ctx, 0.45, 0.55);
+        titleBlock(ctx, b, s.title, s.highlight, W / 2, 120, 940, 'center', 112);
+        textBlock(ctx, s.subtitle, W / 2, 380, 880, { size: 44, align: 'center', font: F.sub, weight: 500, color: '#fff', maxLines: 2 });
+        const list = (s.services || []).filter(x => x && x.label).slice(0, 3);
+        list.forEach((it, i) => {
+          const cy = 600 + i * 190;
+          neonIcon(ctx, b, it.icon || 'megaphone', 190, cy, 68, i === 1);
+          ctx.save(); ctx.font = `italic 800 52px ${F.title}`; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 12;
+          wrap(ctx, it.label, 600).slice(0, 2).forEach((l, k, arr) => ctx.fillText(l, 300, cy + 18 - (arr.length - 1) * 26 + k * 54)); ctx.restore();
+        });
+        const cta = s.cta || b.cta || '¡Hablemos de tu proyecto!';
+        ctx.save(); ctx.font = `italic 800 52px ${F.title}`;
+        const lines = wrap(ctx, cta.toUpperCase(), 520).slice(0, 2);
+        const bw = 640, bh = 70 + lines.length * 58, bx = W / 2 - bw / 2, by = H - 90 - bh;
+        ctx.beginPath(); ctx.roundRect(bx, by, bw, bh, 34); ctx.fillStyle = 'rgba(14,8,28,0.82)'; ctx.fill();
+        const g = ctx.createLinearGradient(bx, 0, bx + bw, 0); g.addColorStop(0, b.accent); g.addColorStop(1, '#22d3ee');
+        ctx.strokeStyle = g; ctx.lineWidth = 7; ctx.shadowColor = b.accent; ctx.shadowBlur = 40; ctx.stroke(); ctx.shadowBlur = 0;
+        ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+        lines.forEach((l, i) => ctx.fillText(l, W / 2 - 30, by + 82 + i * 58)); ctx.restore();
+        icon(ctx, 'whatsapp', bx + bw - 110, by + bh / 2 - 34, 68, '#fff', 1.8);
+      } },
+    clasica_servicios: { name: 'Foto completa · clásica', photo: true, fields: ['title', 'highlight', 'subtitle', 'services', 'cta'],
+      async draw(ctx, s, b) {
+        drawPhoto(ctx, s.img, 0, 0, W, H, s.adjust);
+        darken(ctx, 0.4, 0.6);
+        titleBlock(ctx, b, s.title, s.highlight, W / 2, 110, 960, 'center', 116);
+        textBlock(ctx, s.subtitle, W / 2, 360, 900, { size: 44, align: 'center', font: F.sub, weight: 500, color: '#fff', maxLines: 2 });
+        (s.services || []).filter(x => x && x.label).slice(0, 4).forEach((it, i) => {
+          const cy = 820 + i * 120;
+          icon(ctx, it.icon || 'chat', 110, cy - 50, 80, b.accent2, 1.8);
+          ctx.save(); ctx.font = `600 50px ${F.sub}`; ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.7)'; ctx.shadowBlur = 14; ctx.fillText(it.label, 230, cy + 8); ctx.restore();
+        });
+        pill(ctx, b, (s.cta || b.cta || '¡Hablemos de tu proyecto!').toUpperCase(), W / 2, H - 200, { white: true, size: 40, align: 'center' });
+      } },
+    retrato_tips: { name: 'Retrato · tips y servicios', photo: true, fields: ['title', 'highlight', 'bullets', 'cta', 'script', 'services'],
+      async draw(ctx, s, b) {
+        drawPhoto(ctx, s.img, 0, 0, W, H, s.adjust);
+        const g = ctx.createLinearGradient(W * 0.3, 0, W, 0); g.addColorStop(0, 'rgba(10,8,16,0)'); g.addColorStop(0.55, 'rgba(10,8,16,0.82)'); g.addColorStop(1, 'rgba(10,8,16,0.95)');
+        ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+        darken(ctx, 0, 0.6);
+        await brandBlock(ctx, b, W - 70, 50, 'right', 0.75);
+        brush(ctx, b, W - 480, 300, 440, 150);
+        ctx.save(); ctx.font = `700 120px ${F.script}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'right'; ctx.fillText(s.title || 'Tips', W - 120, 410); ctx.restore();
+        textBlock(ctx, s.highlight, W - 70, 450, 520, { size: 52, align: 'right', font: F.title, weight: 700, color: b.accent2, maxLines: 2 });
+        checks(ctx, b, s.bullets, W - 450, 690, 32);
+        if (s.cta) {
+          ctx.save(); ctx.beginPath(); ctx.roundRect(W - 520, 930, 460, 160, 26); ctx.fillStyle = 'rgba(10,8,16,0.75)'; ctx.fill(); ctx.strokeStyle = b.accent; ctx.lineWidth = 4; ctx.shadowColor = b.accent; ctx.shadowBlur = 20; ctx.stroke(); ctx.restore();
+          textBlock(ctx, s.cta, W - 290, 930, 400, { size: 38, align: 'center', font: F.sub, weight: 500, color: '#fff', maxLines: 3, lh: 1.2 });
+        }
+        if (s.script) {
+          ctx.save(); ctx.translate(W - 290, 1170); ctx.rotate(-0.04); ctx.beginPath(); ctx.roundRect(-240, -70, 480, 130, 18); ctx.fillStyle = '#f4f1f8'; ctx.fill(); ctx.restore();
+          ctx.save(); ctx.font = `700 52px ${F.script}`; ctx.fillStyle = '#16121f'; ctx.textAlign = 'center';
+          wrap(ctx, s.script, 440).slice(0, 2).forEach((l, i, arr) => ctx.fillText(l, W - 290, 1165 - (arr.length - 1) * 24 + i * 48)); ctx.restore();
+        }
+        const list = (s.services || []).filter(x => x && x.label).slice(0, 4);
+        list.forEach((it, i) => {
+          const cx = 90 + i * 120;
+          icon(ctx, it.icon || ICON_LIST[i], cx - 28, H - 200, 56, '#fff', 1.4);
+          ctx.save(); ctx.font = `600 17px ${F.body}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center';
+          wrap(ctx, it.label.toUpperCase(), 110).slice(0, 2).forEach((l, k) => ctx.fillText(l, cx, H - 110 + k * 22)); ctx.restore();
+        });
+      } }
+  };
+
+  const DEFAULTS = {
+    title: 'Tu título', highlight: 'aquí', subtitle: 'Tu mensaje clave en una frase corta y atractiva.',
+    bullets: ['Beneficio clave', 'Otro beneficio', 'Más ventajas'],
+    services: [{ icon: 'chart', label: 'Marketing Digital' }, { icon: 'web', label: 'Diseño Web' }, { icon: 'cart', label: 'Tiendas Online' }],
+    badge: '', cta: '', script: undefined
+  };
+
+  async function render(slide, brand, opts = {}) {
+    await loadFonts();
+    const b = brandOf(brand);
+    if (b.logoUrl && !b._logo) { try { b._logo = await loadImage(b.logoUrl); } catch { b._logo = null; } }
+    const s = { ...DEFAULTS, ...slide };
+    const tpl = T[s.template] || T.foto_izquierda;
+    const c = opts.canvas || document.createElement('canvas');
+    c.width = W; c.height = H;
+    const ctx = c.getContext('2d');
+    ctx.save();
+    await tpl.draw(ctx, s, b);
+    ctx.restore();
+    if (opts.index != null && opts.total > 1) {
+      ctx.save(); ctx.font = `600 24px ${F.body}`; ctx.fillStyle = 'rgba(255,255,255,0.55)'; ctx.textAlign = 'right';
+      ctx.fillText(`${opts.index + 1}/${opts.total}`, W - 34, H - 30); ctx.restore();
+    }
+    return c;
+  }
+
+  // ── Aro para la foto de perfil (1080 × 1080; Instagram la muestra en círculo) ──
+  const RINGS = {
+    neon_azul: { name: 'Neón azul', colors: ['#1e90ff', '#38bdf8'], glow: '#1e90ff', inner: '#ffffff' },
+    neon_violeta: { name: 'Neón violeta', colors: ['#8b3dff', '#c084fc'], glow: '#8b3dff', inner: '#ffffff' },
+    instagram: { name: 'Degradé Instagram', colors: ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5'], glow: '#d62976', inner: '#ffffff' },
+    dorado: { name: 'Dorado elegante', colors: ['#fde68a', '#f5b942', '#b7791f', '#fde68a'], glow: '#f5b942', inner: '#1a1206' },
+    rosa_coral: { name: 'Rosa y coral', colors: ['#ff8fcb', '#e11d89', '#ff7a59'], glow: '#e11d89', inner: '#ffffff' },
+    arcoiris: { name: 'Arcoíris', colors: ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6', '#ef4444'], glow: '#8b5cf6', inner: '#ffffff' },
+    doble: { name: 'Doble aro', colors: ['#8b3dff', '#22d3ee'], glow: '#22d3ee', inner: '#ffffff', double: true },
+    verde: { name: 'Verde menta', colors: ['#6ee7b7', '#10b981'], glow: '#10b981', inner: '#ffffff' }
+  };
+  async function ring(img, styleId = 'neon_azul', brand, opts = {}) {
+    await loadFonts();
+    const S = 1080, r = RINGS[styleId] || RINGS.neon_azul, b = brandOf(brand);
+    const c = opts.canvas || document.createElement('canvas'); c.width = S; c.height = S;
+    const ctx = c.getContext('2d');
+    ctx.clearRect(0, 0, S, S);
+    ctx.fillStyle = '#05060d'; ctx.fillRect(0, 0, S, S);
+    const cx = S / 2, cy = S / 2, R = 455;
+    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R - 40, 0, Math.PI * 2); ctx.clip();
+    drawPhoto(ctx, img, cx - R + 40, cy - R + 40, (R - 40) * 2, (R - 40) * 2, opts.adjust || {});
+    ctx.restore();
+    const grad = ctx.createConicGradient ? ctx.createConicGradient(-Math.PI / 2, cx, cy) : ctx.createLinearGradient(0, 0, S, S);
+    r.colors.forEach((col, i) => grad.addColorStop(i / Math.max(1, r.colors.length - 1), col));
+    ctx.save();
+    ctx.shadowColor = r.glow; ctx.shadowBlur = 60;
+    ctx.strokeStyle = grad; ctx.lineWidth = 46;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, Math.PI * 2); ctx.stroke();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = r.inner; ctx.lineWidth = 9;
+    ctx.beginPath(); ctx.arc(cx, cy, R - 34, 0, Math.PI * 2); ctx.stroke();
+    if (r.double) { ctx.strokeStyle = grad; ctx.lineWidth = 12; ctx.shadowColor = r.glow; ctx.shadowBlur = 30; ctx.beginPath(); ctx.arc(cx, cy, R + 40, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.restore();
+    // Firma chiquita de la agencia sobre el aro (se puede apagar)
+    if (opts.signature !== false && b.mono) {
+      const a = Math.PI * 0.75, bx = cx + Math.cos(a) * (R - 4), by = cy + Math.sin(a) * (R - 4);
+      ctx.save(); ctx.beginPath(); ctx.arc(bx, by, 42, 0, Math.PI * 2); ctx.fillStyle = '#0b0712'; ctx.fill();
+      ctx.strokeStyle = r.colors[0]; ctx.lineWidth = 5; ctx.stroke();
+      ctx.fillStyle = '#fff'; ctx.font = `700 30px ${F.title}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(b.mono).slice(0, 3), bx, by + 1); ctx.restore();
+    }
+    return c;
+  }
+
+  window.KSTemplates = Object.freeze({
+    list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields })),
+    rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
+    icons: ICON_LIST,
+    defaults: DEFAULTS,
+    defaultBrand,
+    size: { width: W, height: H },
+    render, ring, loadImage, loadFonts
+  });
+})();

@@ -234,6 +234,14 @@
   }
 
   // ── Tabla de clientes (Inicio y Clientes) ─────────────────────────────────
+  const picOf = (c) => c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || c.igAnalytics?.account?.profilePicUrl || '';
+  function miniAvatar(c, size = 42) {
+    const ini = esc((nameOf(c) || '?').trim().charAt(0).toUpperCase());
+    const inner = picOf(c)
+      ? `<img src="${esc(picOf(c))}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.replaceWith(Object.assign(document.createElement('span'),{textContent:'${ini}'}))" style="width:100%;height:100%;border-radius:50%;object-fit:cover;display:block">`
+      : `<span>${ini}</span>`;
+    return `<div class="ksd-av" style="width:${size}px;height:${size}px;flex:0 0 auto;border-radius:50%;padding:2px;background:linear-gradient(135deg,#e11d89,#f5b942)"><div style="width:100%;height:100%;border-radius:50%;background:#0b1228;border:2px solid #040712;box-sizing:border-box;overflow:hidden;display:flex;align-items:center;justify-content:center;font-weight:700;color:#fde68a">${inner}</div></div>`;
+  }
   function clientRows() {
     const q = S.search.trim().toLowerCase();
     const list = clients().filter(c => !q || (nameOf(c) + ' ' + handleOf(c)).toLowerCase().includes(q));
@@ -241,7 +249,7 @@
     return list.map(c => {
       const [chipStyle, chipText] = connChip(c), [next, nextColor] = nextPostLabel(c), w = weekStats(c), b = billingInfo(c);
       return `<tr ${clk(c.id)} style="border-top:1px solid rgba(255,255,255,0.06);cursor:pointer">
-        <td style="padding:12px 8px"><strong>${esc(nameOf(c))}</strong><div style="color:#94a3b8;font-size:12px">${esc(handleOf(c))}</div></td>
+        <td style="padding:12px 8px"><div style="display:flex;align-items:center;gap:12px">${miniAvatar(c)}<div><strong>${esc(nameOf(c))}</strong><div style="color:#94a3b8;font-size:12px">${esc(handleOf(c))}</div></div></div></td>
         <td style="padding:12px 8px"><span style="${chipStyle}">${chipText}</span></td>
         <td style="padding:12px 8px;${nextColor ? 'color:' + nextColor : ''}">${esc(next)}</td>
         <td style="padding:12px 8px">${w.total ? `${w.done} de ${w.total}<div class="ksd-track" style="margin-top:5px;width:90px;height:5px"><div class="ksd-fill" style="width:${Math.round(w.done / w.total * 100)}%"></div></div>` : '—'}</td>
@@ -271,7 +279,7 @@
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
-    const av = c.profilePicUrl ? `<img src="${esc(c.profilePicUrl)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #040712;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #040712;box-sizing:border-box"></div>`;
+    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #040712;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #040712;box-sizing:border-box"></div>`;
     const pend = (c.posts || []).filter(p => PENDING.includes(p.status)).length;
     const msgs = unreadDms(c).length + pendingComments(c);
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:24px 32px 0;display:flex;flex-direction:column;gap:18px">
@@ -328,7 +336,7 @@
     filt.slice().sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).slice(0, 6 - cells.length).forEach(p => cells.push(phoneCell(postThumb(p), cells.length, false)));
     while (cells.length < 6) cells.push(phoneCell('', cells.length, false));
     const tabBtn = (k, l) => `<div data-a="phoneTab" data-k="${k}" style="flex:1;padding:8px;cursor:pointer;${S.phoneTab === k ? 'border-bottom:2px solid #fff;font-weight:700' : 'color:#94a3b8'}">${l}</div>`;
-    const av = c.profilePicUrl ? `<img src="${esc(c.profilePicUrl)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #000;box-sizing:border-box"></div>`;
+    const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #000;box-sizing:border-box"></div>`;
     return `<aside aria-label="Vista previa en el celular" class="ksd-phone" style="flex:1 1 330px;max-width:360px;min-width:0;display:flex;flex-direction:column;gap:10px">
       <div style="border-radius:38px;padding:10px;background:#0b1228;border:1px solid rgba(245,185,66,0.45);box-shadow:0 24px 60px rgba(0,0,0,0.65)">
         <div style="border-radius:30px;background:#000;overflow:hidden">
@@ -355,7 +363,7 @@
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
             ${chip('all', 'Todo', all.length)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}${chip('unused', 'Sin usar')}
             <div style="margin-left:auto;display:flex;gap:8px">
-              <button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
+              <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
             </div>
           </div>
@@ -492,6 +500,7 @@
   const PAGES = {
     contenido: { title: 'Contenido', sub: 'Las herramientas para producir, para cualquier cliente.', tiles: [
       ['click', 'openFabricaReelsBtn', '🎬 Fábrica de Reels', 'Plantillas, filtros, velocidad y VoxStudio (voces en off)'],
+      ['photos', '', '🖼 Carrusel de fotos (feed)', 'Plantillas con la marca de cada cliente, listo para aprobar'],
       ['click', 'topMetaBtn', '🎥 Videos con Meta AI', 'Ronda diaria y régimen de cada cliente'],
       ['click', 'topQueueBtn', '🏭 Cola de creación', 'Cada video nuevo se convierte en reel solo']] },
     prospectos: { title: 'Prospectos', sub: 'Buscar clientes nuevos para la agencia.', tiles: [] },
@@ -663,7 +672,17 @@
     if (!saved) throw err || new Error('No se pudo guardar');
   }
 
+  // Abre la Fábrica y, adentro, el Estudio de fotos (carrusel de feed)
+  function openPhotoStudio() {
+    document.getElementById('openFabricaReelsBtn')?.click();
+    let n = 0;
+    const t = setInterval(() => {
+      const w = document.getElementById('fabricaReelsFrame')?.contentWindow;
+      if (w?.PhotoStudio) { clearInterval(t); w.PhotoStudio.open(); } else if (++n > 60) clearInterval(t);
+    }, 300);
+  }
   const ACTIONS = {
+    photos: () => openPhotoStudio(),
     nav: (el) => go(el.dataset.k),
     client: (el) => openClient(el.dataset.id, el.dataset.tab),
     tab: (el) => setTab(el.dataset.k),

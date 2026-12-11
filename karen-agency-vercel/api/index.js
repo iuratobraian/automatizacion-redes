@@ -3216,6 +3216,35 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   res.json({ success: true, post });
 });
 
+// Kit de marca de cada cliente para las plantillas de feed (sigla, nombre, frase, colores, logo).
+// Vacío = se usa la marca de la agencia. Se edita desde el Estudio de fotos de la Fábrica.
+function cleanBrandKit(body = {}) {
+  const txt = (v, n) => String(v ?? '').replace(/[<>]/g, '').trim().slice(0, n);
+  const hex = v => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? String(v) : '');
+  const url = v => (/^https:\/\/[^\s"'<>]+$/i.test(String(v || '')) ? String(v).slice(0, 500) : '');
+  return {
+    mono: txt(body.mono, 4), name: txt(body.name, 40), tagline: txt(body.tagline, 60),
+    signature: txt(body.signature, 60), cta: txt(body.cta, 60),
+    accent: hex(body.accent), accent2: hex(body.accent2), logoUrl: url(body.logoUrl),
+    updatedAt: new Date().toISOString()
+  };
+}
+app.get('/api/agency/admin/clients/:id/brand-kit', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  res.json({ success: true, brandKit: client.brandKit || null, agencyBrandKit: db.agencyBrandKit || null });
+});
+app.put('/api/agency/admin/clients/:id/brand-kit', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const kit = cleanBrandKit(req.body || {});
+  if (req.body?.asAgencyDefault) db.agencyBrandKit = kit; else client.brandKit = kit;
+  await saveDB(db);
+  res.json({ success: true, brandKit: kit });
+});
+
 app.put('/api/agency/admin/clients/:id/posts/:postId/ad-status', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);

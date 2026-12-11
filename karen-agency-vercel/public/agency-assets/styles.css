@@ -3756,9 +3756,9 @@ body.ksd #floatingBridgeWrap { top: 74px !important; right: 24px !important; lef
   .ksd-main h1 { font-size: 26px !important; }
 }
 
-/* ── Portal del cliente en el celular, con el diseño aprobado (client-design.js) ── */
+/* ── Portal del cliente con el diseño aprobado (client-design.js): celular y computadora ── */
 #kscApp { display: none; }
-@media (max-width: 760px) {
+
   body.ksc-on { background: #040712 !important; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; }
   body.ksc-on #kscApp { display: block; }
   body.ksc-on .topbar.ks-top, body.ksc-on #clientMobileSectionBar, body.ksc-on .scroll-progress, body.ksc-on .site-footer { display: none !important; }
@@ -3775,6 +3775,11 @@ body.ksd #floatingBridgeWrap { top: 74px !important; right: 24px !important; lef
   body.ksc-on #dashSection:not([data-ksc="cuenta"]) #clientSocialLinksForm,
   body.ksc-on #dashSection:not([data-ksc="cuenta"]) #clientRecommendationsBanner,
   body.ksc-on #dashSection[data-ksc="cuenta"] .panel-grid > div:first-child > :not([data-client-sec="extras"]) { display: none !important; }
+
+@media (min-width: 761px) {
+  body.ksc-on #kscApp { max-width: 560px; margin: 0 auto; }
+  body.ksc-on #kscNav { left: 50%; right: auto; width: 560px; transform: translateX(-50%); border-radius: 16px 16px 0 0; overflow: hidden; }
+  body.ksc-on #dashSection:not([data-ksc="inicio"]) { max-width: 1100px; margin: 0 auto; }
 }
 
 body.ksd #ksdRoot [role="link"]:hover { background-color: #0f1836 !important; }
@@ -3811,3 +3816,5 @@ body.ksd #ksdRoot [role="link"]:hover { background-color: #0f1836 !important; }
   .ksd-hdr-row .ksd-hdr-right { order: 1; flex-wrap: wrap !important; justify-content: center !important; }
   .ksd-hdr-right [data-a="newClient"] { flex: 0 0 auto !important; padding: 0 14px !important; }
 }
+
+body.ksc-on #kscBody { padding-bottom: 84px; }

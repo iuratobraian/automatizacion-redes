@@ -124,3 +124,10 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - Ficha del cliente: la pestaña "Todo" es la primera y la que abre por defecto, después Contenido, Calendario, etc.
 - Encabezado centrado (logo, nombre, secciones y botones), fijo arriba con efecto vidrio.
 - Inicio: franja de progreso de la semana, tarjetas con ícono y barra, mini barras por cliente, punto con pulso si la PC está conectada. Estilos en `styles.css` (bloque "Vidrio, barras y efectos"); respetan "reducir movimiento".
+
+## 2026-12-11 (19:30) — Plantillas de feed, Estudio de fotos, aro de perfil y branding
+- `agency-assets/ks-templates.js` (nuevo): motor de 12 plantillas de feed 1080×1350 con el estilo negro + violeta (copiadas de los ejemplos que pasó el usuario) y aros para foto de perfil. Fuentes: Montserrat ExtraBold (títulos), Poppins Medium (subtítulos), DM Sans (textos), Caveat (manuscrita), Montserrat Bold Italic (destacado). La marca (sigla, nombre, frase, colores, logo, firma) es de cada cliente.
+- `api/index.js`: `GET/PUT /api/agency/admin/clients/:id/brand-kit` (kit de marca por cliente; `asAgencyDefault` guarda la de la agencia en `db.agencyBrandKit`).
+- `fabrica-de-reels/photo-studio.js` (nuevo): "🖼 Carrusel de fotos (feed)" en la Fábrica (también se abre con `?mode=fotos` y desde el admin: Contenido y ficha del cliente). Fotos del cliente o de la compu → plantilla, textos, ajustes de foto (zoom, encuadre, brillo, contraste, color, calidez, B/N, filtros) → descargar ZIP o "Enviar al cliente para aprobar" (sube a Cloudinary y crea post `feed` con `mediaUrls`, estado `pending_approval`).
+- Admin: foto de perfil de Instagram en la lista de clientes (`picOf`: profilePicUrl o instagramSnapshot).
+- Portal del cliente: el diseño nuevo se ve también en la computadora (columna centrada). Inicio suma "Mejorá tu foto de perfil" (aros de color con la sigla KS; descargar o pedir que la cambiemos) y "Logo y branding personalizado" (valor de mercado de referencia USD 200–600, según Fiverr/Behance; el pedido llega como content-request formato `cambio`).
