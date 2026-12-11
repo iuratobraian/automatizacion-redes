@@ -6,6 +6,8 @@ import { spawn, execFile } from 'child_process';
 import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { generateVoiceWithFallback, geminiCoolingDown } from './free-tts.mjs';
+import { getCredentialPublicKey, decryptCredential } from './ig-credentials.mjs';
+import { openClientChromeProfile, loginClientInChrome, chromeProfileNameFor } from './chrome-profiles.mjs';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import {
@@ -3414,6 +3416,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
       // "Mi Chrome": publica en tu Chrome real (extensión Playwriter) en vez del navegador robot
       ...(client.igPublishMode === 'chrome' ? ['--use-chrome=1'] : []),
+      // Lo que eligió el cliente: compartir también en Facebook / Threads
+      ...(client.crossPost ? [`--share-facebook=${client.crossPost.facebook ? 1 : 0}`, `--share-threads=${client.crossPost.threads ? 1 : 0}`] : []),
       `--caption=${post.caption || ''}`,
       `--media=${post.mediaUrl || ''}`,
       ...(post.aiGenerated ? ['--ai-label=1'] : []),
@@ -4335,6 +4339,55 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.igPublishModeUpdatedAt = new Date().toISOString();
     saveAgencyDB(db);
     res.json({ success: true, mode, viaApi: shouldPublishViaApi(client, 'reel') });
+  });
+
+  // ── CLAVE CIFRADA + PERFIL DE CHROME POR CLIENTE ────────────────────────
+  app.get('/api/agency/admin/ig-cred/public-key', (req, res) => {
+    try { res.json({ success: true, ...getCredentialPublicKey() }); }
+    catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  });
+
+  const chromeLoginJobs = new Map(); // clientId -> { state, log[], error }
+  app.post('/api/agency/admin/clients/:id/chrome-profile/open', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const r = openClientChromeProfile(client);
+      client.chromeProfile = { ...(client.chromeProfile || {}), name: r.profile, createdAt: client.chromeProfile?.createdAt || new Date().toISOString() };
+      saveAgencyDB(db);
+      res.json({ success: true, profile: r.profile });
+    } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/clients/:id/chrome-profile/login', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const enc = req.body?.enc?.data ? req.body.enc : client.igCredential;
+    let cred;
+    try { cred = decryptCredential(enc); } catch (err) { return res.status(400).json({ success: false, error: err.message }); }
+    const running = chromeLoginJobs.get(client.id);
+    if (running?.state === 'running') return res.json({ success: true, state: 'running' });
+    const job = { state: 'running', log: [], error: '' };
+    chromeLoginJobs.set(client.id, job);
+    const onLog = m => { job.log.push(m); if (job.log.length > 30) job.log.shift(); };
+    loginClientInChrome(client, cred, onLog).then(() => {
+      job.state = 'done';
+      const d = readAgencyDB();
+      const c = d.clients.find(x => x.id === client.id);
+      if (c) {
+        c.chromeProfile = { ...(c.chromeProfile || { name: chromeProfileNameFor(c) }), loggedInAt: new Date().toISOString() };
+        if (!c.igPublishMode || c.igPublishMode === 'browser') { c.igPublishMode = 'chrome'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
+        saveAgencyDB(d);
+      }
+    }).catch(err => { job.state = 'error'; job.error = err.message; });
+    res.json({ success: true, state: 'running' });
+  });
+
+  app.get('/api/agency/admin/clients/:id/chrome-profile/login', (req, res) => {
+    const job = chromeLoginJobs.get(req.params.id);
+    res.json({ success: true, ...(job || { state: 'idle', log: [] }) });
   });
 
   // ── ESTADÍSTICAS DIARIAS (BOT SCRAPER + CRM) ────────────────────────────

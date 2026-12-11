@@ -237,6 +237,7 @@ async function runPublisher() {
 
   selectedAccount = args.account || config.selectedAccount || process.env.IG_ACCOUNT || 'braiurato';
   useMyChrome = args['use-chrome'] === '1' || args['use-chrome'] === true;
+  crossPost = { facebook: args['share-facebook'] === '1', threads: args['share-threads'] === '1', set: args['share-facebook'] !== undefined || args['share-threads'] !== undefined };
   activeProfileDir = useMyChrome ? '' : (args['profile-dir'] || '');
   activeProfileName = args['profile-name'] || '';
   activeExecutablePath = args['executable-path'] || '';
@@ -268,6 +269,7 @@ async function runPublisher() {
 
 let isPlaywriterUsed = false;
 let useMyChrome = false;
+let crossPost = { facebook: false, threads: false, set: false };
 
 // En "Mi Chrome" puede estar abierta OTRA cuenta: antes de publicar se confirma que sea la del cliente
 async function verifyChromeAccount(page) {
@@ -300,7 +302,7 @@ async function createMobileBrowser(sessionPath, headless) {
   if (useMyChrome) {
     // Tu Chrome real, con una pestaña que se hace pasar por celular (como "Inspeccionar → modo dispositivo")
     await ensurePlaywriterReady();
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
+    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     context = browser.contexts()[0];
@@ -382,7 +384,7 @@ async function createDesktopBrowser(sessionPath, headless) {
   try {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
     if (useMyChrome) await ensurePlaywriterReady();
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
+    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     console.log('✅ ¡Conectado a Playwriter en modo DESKTOP!');
@@ -557,7 +559,40 @@ async function shareConfirmed(page) {
   return outcome === 'shared' || outcome === 'closed_after_sharing' || outcome === 'closed';
 }
 
+// Interruptores "Compartir también en Facebook / Threads" del último paso, según lo que eligió el cliente
+async function applyCrossPostToggles(page) {
+  if (!crossPost.set) return;
+  try {
+    for (const label of ['Compartir en', 'Share to', 'Configuración avanzada', 'Advanced settings']) {
+      const head = page.locator(`div[role="dialog"] :text-is("${label}")`).first();
+      if (await head.isVisible().catch(() => false)) {
+        const already = await page.locator('div[role="dialog"] :text("Facebook"), div[role="dialog"] :text("Threads")').first().isVisible().catch(() => false);
+        if (!already) { await head.click().catch(() => {}); await page.waitForTimeout(800); }
+      }
+    }
+    const result = await page.evaluate((want) => {
+      const out = [];
+      const dialog = [...document.querySelectorAll('div[role="dialog"]')].pop() || document;
+      for (const [name, on] of [['Facebook', want.facebook], ['Threads', want.threads]]) {
+        const switches = [...dialog.querySelectorAll('input[type="checkbox"], [role="switch"], [role="checkbox"]')];
+        const sw = switches.find(el => {
+          let n = el; for (let i = 0; i < 6 && n; i++, n = n.parentElement) { if ((n.textContent || '').includes(name)) return true; }
+          return false;
+        });
+        if (!sw) { out.push(`${name}: sin interruptor`); continue; }
+        const isOn = sw.checked === true || sw.getAttribute('aria-checked') === 'true';
+        if (isOn !== on) sw.click();
+        out.push(`${name}: ${on ? 'sí' : 'no'}`);
+      }
+      return out.join(' · ');
+    }, crossPost);
+    console.log(`  🔁 Compartir también → ${result}`);
+    await page.waitForTimeout(600);
+  } catch (e) { console.log(`  ⚠️ No pude ajustar Facebook/Threads: ${e.message}`); }
+}
+
 async function clickShareButton(page, expectedTabs = 15) {
+  await applyCrossPostToggles(page);
   console.log('🚀 Publicando — buscando botón "Compartir"...');
   
   const MAX_RETRIES = 3;

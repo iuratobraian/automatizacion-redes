@@ -1,0 +1,108 @@
+// Un perfil de Chrome por cliente: se crea solo y el bot inicia sesión con la clave cifrada del cliente.
+import fs from 'fs';
+import os from 'os';
+import path from 'path';
+import { spawn } from 'child_process';
+
+export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
+
+function findChrome() {
+  const list = process.platform === 'darwin'
+    ? ['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome']
+    : process.platform === 'win32'
+      ? [path.join(process.env['PROGRAMFILES'] || 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
+         path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
+         path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe')]
+      : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+  return list.find(p => p && fs.existsSync(p)) || '';
+}
+
+export function chromeProfileNameFor(client) {
+  const slug = String(client.igHandle || client.name || client.id).replace(/^@/, '').replace(/[^A-Za-z0-9._-]/g, '').slice(0, 30) || client.id;
+  return `KS-${slug}`;
+}
+
+/** Abre Chrome con el perfil del cliente (si no existe, Chrome lo crea) en la tienda de Playwriter e Instagram. */
+export function openClientChromeProfile(client) {
+  const exe = findChrome();
+  if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
+  const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
+  const child = spawn(exe, [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', PLAYWRITER_STORE_URL, 'https://www.instagram.com/accounts/login/'], { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+  return { profile, chrome: exe, home: os.homedir() };
+}
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/**
+ * Inicia sesión en Instagram dentro del perfil del cliente (conectado por Playwriter).
+ * Si Instagram pide aprobar desde el celular o un código, espera hasta 5 minutos.
+ */
+export async function loginClientInChrome(client, { username, password }, onLog = () => {}) {
+  const { chromium } = await import('playwright');
+  const { ensurePlaywriterReady, getPlaywriterCdpUrl, findExtensionForAccount, detectChromeInstagramAccount } = await import('./playwriter-helper.mjs');
+  const handle = String(client.igHandle || username).replace(/^@/, '');
+  await ensurePlaywriterReady({ log: onLog });
+  onLog('🔎 Buscando el perfil de Chrome del cliente…');
+  let extId = await findExtensionForAccount(handle, { loggedOut: true });
+  if (!extId) throw new Error('No encuentro el perfil nuevo conectado. En la ventana del cliente tocá el ícono de Playwriter (que quede verde) y reintentá.');
+  const { getCdpUrl } = await import('playwriter');
+  const browser = await chromium.connectOverCDP(getCdpUrl({ port: 19988, host: '127.0.0.1', extensionId: extId }));
+  const ctx = browser.contexts()[0];
+  const page = await ctx.newPage();
+  try {
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await sleep(3500);
+    let current = await detectChromeInstagramAccount(page);
+    if (current && current.toLowerCase() === handle.toLowerCase()) { onLog(`✅ @${handle} ya estaba conectada en su perfil.`); return { ok: true, already: true }; }
+    if (current) throw new Error(`Ese perfil de Chrome ya tiene abierta otra cuenta (@${current}). Usá un perfil vacío.`);
+
+    await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
+    await sleep(2500);
+    for (const t of ['Permitir todas las cookies', 'Allow all cookies', 'Aceptar todo']) {
+      const b = page.getByRole('button', { name: t }).first();
+      if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); break; }
+    }
+    const user = page.locator('input[name="username"]').first();
+    await user.waitFor({ timeout: 30_000 });
+    onLog('⌨️ Escribiendo usuario y contraseña…');
+    await user.click();
+    await user.pressSequentially(username || handle, { delay: 70 + Math.floor(Math.random() * 60) });
+    await sleep(600 + Math.random() * 800);
+    const pass = page.locator('input[name="password"]').first();
+    await pass.click();
+    await pass.pressSequentially(password, { delay: 70 + Math.floor(Math.random() * 60) });
+    await sleep(800 + Math.random() * 900);
+    await page.keyboard.press('Enter');
+
+    const until = Date.now() + 5 * 60_000;
+    let warned = false;
+    while (Date.now() < until) {
+      await sleep(3000);
+      const url = page.url();
+      const wrong = await page.locator('text=/contraseña.*incorrecta|password.*incorrect|was incorrect/i').first().isVisible().catch(() => false);
+      if (wrong) throw new Error('Instagram dice que la contraseña es incorrecta. Pedile al cliente que la vuelva a cargar en su panel.');
+      if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
+        if (!warned) { onLog('📱 Instagram pide confirmar: el cliente tiene que aprobar el inicio de sesión desde su celular o pasarte el código. Espero hasta 5 minutos…'); warned = true; }
+        continue;
+      }
+      if (/onetap|accounts\/login\/?$/.test(url) === false || /onetap/.test(url)) {
+        for (const t of ['Guardar información', 'Save info', 'Guardar']) {
+          const b = page.getByRole('button', { name: t }).first();
+          if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(2000); break; }
+        }
+        current = await detectChromeInstagramAccount(page);
+        if (current && current.toLowerCase() === handle.toLowerCase()) {
+          onLog(`✅ Sesión iniciada: @${handle} quedó conectada en su perfil de Chrome.`);
+          await findExtensionForAccount(handle).catch(() => {}); // guarda qué perfil es de quién
+          return { ok: true };
+        }
+      }
+    }
+    throw new Error('Pasaron 5 minutos sin poder entrar. Si Instagram pidió un código o aprobación, que el cliente lo confirme y reintentá.');
+  } finally {
+    await page.close().catch(() => {});
+    await browser.close().catch(() => {});
+  }
+}

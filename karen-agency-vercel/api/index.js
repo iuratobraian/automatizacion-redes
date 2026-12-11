@@ -661,7 +661,9 @@ async function saveDB(db) {
 
 function sanitizeClient(c) {
   if (!c) return null;
-  const { passwordHash, driveRefreshToken, ...safe } = c;
+  const { passwordHash, driveRefreshToken, igCredential, ...safe } = c;
+  safe.igCredentialSaved = Boolean(igCredential?.data);
+  safe.igCredentialSavedAt = igCredential?.savedAt || null;
   safe.enabledPanels = computeClientEnabledPanels(c);
   safe.botConfig = computeClientBotConfig(c);
   safe.driveConnected = Boolean(driveRefreshToken);
@@ -1141,6 +1143,73 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
+});
+
+// ── Clave de Instagram del cliente: llega YA cifrada desde su navegador. Acá no se puede leer. ──
+app.get('/api/agency/client/instagram/credential-key', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const k = db.settings?.igCredKey;
+  res.json({
+    success: true,
+    available: Boolean(k?.spki),
+    spki: k?.spki || '',
+    keyId: k?.keyId || '',
+    saved: Boolean(client.igCredential?.data),
+    savedAt: client.igCredential?.savedAt || null,
+    crossPost: client.crossPost || null
+  });
+});
+
+app.post('/api/agency/client/instagram/credential', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const data = String(req.body?.enc?.data || '');
+  const keyId = String(req.body?.enc?.keyId || '');
+  if (!/^[A-Za-z0-9+/=]{200,1200}$/.test(data)) return res.status(400).json({ success: false, error: 'Dato cifrado inválido.' });
+  if (keyId !== db.settings?.igCredKey?.keyId) return res.status(409).json({ success: false, error: 'La llave de seguridad cambió. Recargá la página y volvé a intentar.' });
+  client.igCredential = { data, keyId, savedAt: new Date().toISOString() };
+  await saveDB(db);
+  res.json({ success: true, savedAt: client.igCredential.savedAt });
+});
+
+app.post('/api/agency/client/instagram/preferences', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  client.crossPost = {
+    facebook: req.body?.facebook === true,
+    threads: req.body?.threads === true,
+    answeredAt: new Date().toISOString()
+  };
+  await saveDB(db);
+  res.json({ success: true, crossPost: client.crossPost });
+});
+
+app.put('/api/agency/admin/ig-cred/public-key', async (req, res) => {
+  const spki = String(req.body?.spki || '');
+  const keyId = String(req.body?.keyId || '');
+  if (!/^[A-Za-z0-9+/=]{300,800}$/.test(spki) || !/^[a-f0-9]{12}$/.test(keyId)) return res.status(400).json({ success: false, error: 'Llave inválida' });
+  const db = await readDB();
+  db.settings = db.settings || {};
+  db.settings.igCredKey = { spki, keyId, updatedAt: new Date().toISOString() };
+  await saveDB(db);
+  res.json({ success: true, keyId });
+});
+
+app.get('/api/agency/admin/ig-cred/public-key', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, keyId: db.settings?.igCredKey?.keyId || '' });
+});
+
+// Solo el texto cifrado: la PC de la agencia es la única que lo puede abrir
+app.get('/api/agency/admin/clients/:id/ig-credential', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  res.json({ success: true, enc: client.igCredential || null, crossPost: client.crossPost || null });
 });
 
 function buildDriveAuthorizationUrl(req, db, clientToken) {

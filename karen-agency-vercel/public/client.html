@@ -226,6 +226,7 @@
         </nav>
         <div class="ks-top-group ks-top-right">
           <button type="button" class="ks-chip" id="igConnectChip" hidden title="Conectar Instagram">🔗 Conectar Instagram</button>
+          <button type="button" class="ks-chip" id="igAccessChip" hidden title="Acceso de Instagram">🔒 Mi Instagram</button>
           <button type="button" class="ks-chip" data-install-app hidden title="Instalar como app">📲 App</button>
           <a href="/soporte" class="ks-icon-btn" title="Soporte">🛟</a>
           <button type="button" id="logoutBtn" class="ks-chip hidden">Salir</button>
@@ -4149,6 +4150,82 @@
     if (chip) chip.onclick = connect;
     window.addEventListener('focus', check);
     setTimeout(check, 1500);
+  })();
+  </script>
+  <script>
+  // Acceso a Instagram: la contraseña se cifra en ESTE dispositivo con la llave pública de la agencia.
+  // El servidor solo guarda texto cifrado; únicamente la PC de la agencia puede abrirlo.
+  (function () {
+    const tok = () => { try { return getToken(); } catch { return ''; } };
+    const chip = document.getElementById('igAccessChip');
+    let info = null;
+    const b64 = buf => btoa(String.fromCharCode(...new Uint8Array(buf)));
+    const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    async function load() {
+      if (!tok() || !chip) return;
+      try {
+        const r = await fetch('/api/agency/client/instagram/credential-key', { headers: { Authorization: `Bearer ${tok()}` } });
+        info = await r.json();
+        if (!info.success || !info.available) return;
+        chip.hidden = false;
+        chip.textContent = info.saved ? '🔒 Mi Instagram ✓' : '🔒 Mi Instagram';
+        if (!info.saved || !info.crossPost) chip.classList.add('ks-chip-attn');
+        else chip.classList.remove('ks-chip-attn');
+      } catch {}
+    }
+    function open() {
+      let dlg = document.getElementById('igAccessDlg');
+      if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'igAccessDlg'; dlg.className = 'ig-access-dlg'; document.body.appendChild(dlg); }
+      const cp = info?.crossPost || {};
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-access-box">
+          <header><b>🔒 Acceso a tu Instagram</b><button value="x" class="ks-chip" aria-label="Cerrar">✕</button></header>
+          <p class="ig-access-help">Para gestionar tu cuenta desde nuestra plataforma necesitamos tu usuario y contraseña de Instagram.</p>
+          <ul class="ig-access-list">
+            <li>🔐 Tu contraseña <b>se cifra en tu propio dispositivo</b> antes de enviarse.</li>
+            <li>🗄️ Nuestro servidor guarda solo un texto cifrado que <b>no puede leer</b>. Solo la computadora de la agencia puede abrirlo.</li>
+            <li>🎯 Se usa únicamente para iniciar sesión y gestionar tu cuenta. Nunca se muestra ni se comparte.</li>
+            <li>📱 Si Instagram te pide aprobar el inicio de sesión desde tu celular, aceptalo.</li>
+          </ul>
+          ${info?.saved ? `<div class="ig-access-ok">✅ Clave guardada el ${new Date(info.savedAt).toLocaleDateString()}. Si cambiás tu contraseña en Instagram, cargala de nuevo acá.</div>` : ''}
+          <label>Usuario de Instagram<input id="igAccUser" autocomplete="username" placeholder="tu_usuario" /></label>
+          <label>Contraseña<input id="igAccPass" type="password" autocomplete="current-password" maxlength="120" /></label>
+          <div class="ig-access-q">
+            <b>Cuando publiquemos en tu Instagram, ¿querés que también salga en…?</b>
+            <label class="ig-access-check"><input type="checkbox" id="igAccFb" ${cp.facebook ? 'checked' : ''}> Facebook (tu página vinculada)</label>
+            <label class="ig-access-check"><input type="checkbox" id="igAccTh" ${cp.threads ? 'checked' : ''}> Threads</label>
+          </div>
+          <div id="igAccMsg" class="ig-access-msg"></div>
+          <footer><button type="button" id="igAccSave" class="ks-chip ks-chip-gold">Guardar de forma segura</button></footer>
+        </form>`;
+      dlg.querySelector('#igAccSave').onclick = save;
+      dlg.showModal();
+    }
+    async function save() {
+      const msg = document.getElementById('igAccMsg');
+      const user = document.getElementById('igAccUser').value.trim().replace(/^@/, '');
+      const pass = document.getElementById('igAccPass').value;
+      const facebook = document.getElementById('igAccFb').checked, threads = document.getElementById('igAccTh').checked;
+      try {
+        msg.textContent = 'Guardando…';
+        await fetch('/api/agency/client/instagram/preferences', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` }, body: JSON.stringify({ facebook, threads }) });
+        if (user || pass) {
+          if (!user || !pass) throw new Error('Completá usuario y contraseña.');
+          if (!window.crypto?.subtle) throw new Error('Tu navegador no permite cifrar. Abrí la página en Chrome o Safari actualizados.');
+          const key = await crypto.subtle.importKey('spki', unb64(info.spki), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+          const data = b64(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(JSON.stringify({ username: user, password: pass }))));
+          document.getElementById('igAccPass').value = '';
+          const r = await fetch('/api/agency/client/instagram/credential', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok()}` }, body: JSON.stringify({ username: user, enc: { data, keyId: info.keyId } }) });
+          const d = await r.json();
+          if (!d.success) throw new Error(d.error || 'No se pudo guardar');
+        }
+        msg.textContent = '✅ Listo, guardado de forma segura.';
+        await load();
+        setTimeout(() => document.getElementById('igAccessDlg')?.close(), 1200);
+      } catch (err) { msg.textContent = '⚠️ ' + err.message; }
+    }
+    if (chip) chip.onclick = open;
+    setTimeout(load, 1500);
   })();
   </script>
 </body>

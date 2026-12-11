@@ -83,3 +83,10 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - `ig-publisher.mjs`: historias en modo "Mi Chrome" con pestaña emulando iPhone por CDP (stickers y música). `shouldPublishViaApi`: modo chrome no usa API.
 - Ritmo de escritura humano (45–95 ms por letra + 1,5–3,5 s antes de enviar) en `ig-dm`, `dm-monitor`, `ig-comments-bot`.
 - Nube: `GET/POST /api/agency/client/instagram/status|connect`; `client.html` chip y aviso "Conectar Instagram" (la clave de Composio es de la agencia; el cliente no ve claves).
+
+## 2026-12-11 — Clave cifrada del cliente, perfil de Chrome por cliente, Facebook/Threads, menú Acciones
+- `ig-credentials.mjs`: par de llaves RSA en `.agent/ig-credentials-private.pem` (nunca se sube). El admin publica la llave pública en la nube (`PUT /api/agency/admin/ig-cred/public-key`). El cliente cifra usuario+contraseña en su navegador (RSA-OAEP SHA-256) desde "🔒 Mi Instagram"; la nube guarda solo `client.igCredential` cifrado (`sanitizeClient` lo oculta).
+- `chrome-profiles.mjs` + rutas del puente `chrome-profile/open|login`: crea el perfil `KS-<cuenta>` en Chrome, abre la tienda de Playwriter e inicia sesión sola con la clave (espera aprobación hasta 5 min). Admin: ⚡ Acciones → 🧩 Perfil de Chrome.
+- `playwriter-helper.mjs`: con varios perfiles conectados elige el que tiene abierta la cuenta (`findExtensionForAccount`, cache `.agent/playwriter-accounts.json`).
+- Cliente elige compartir en Facebook / Threads (`client.crossPost`); el publicador ajusta esos interruptores (`--share-facebook/--share-threads`).
+- Menú ⚡ Acciones en computadora: flota sobre la página (posición fija) y no se corta.

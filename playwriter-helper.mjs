@@ -1,5 +1,7 @@
 import { getCdpUrl } from 'playwriter';
 import axios from 'axios';
+import fs from 'fs';
+import path from 'path';
 
 /**
  * Resuelve dinámicamente la URL CDP correcta consultando las extensiones activas en el daemon.
@@ -49,9 +51,65 @@ export async function detectChromeInstagramAccount(page) {
   }).catch(() => null);
 }
 
+const ACCOUNT_MAP_FILE = () => path.join(process.cwd(), '.agent', 'playwriter-accounts.json');
+function readAccountMap() { try { return JSON.parse(fs.readFileSync(ACCOUNT_MAP_FILE(), 'utf8')); } catch { return {}; } }
+function saveAccountMap(map) { try { fs.mkdirSync(path.dirname(ACCOUNT_MAP_FILE()), { recursive: true }); fs.writeFileSync(ACCOUNT_MAP_FILE(), JSON.stringify(map, null, 2)); } catch {} }
+
+/** Abre cada perfil de Chrome conectado y mira qué cuenta de Instagram tiene. */
+export async function scanPlaywriterAccounts({ host = '127.0.0.1', port = 19988 } = {}) {
+  const { chromium } = await import('playwright');
+  const st = await daemonStatus(host, port);
+  const out = [];
+  for (const ext of st.extensions) {
+    let browser = null, page = null, created = false;
+    try {
+      browser = await chromium.connectOverCDP(getCdpUrl({ port, host, extensionId: ext.extensionId }));
+      const ctx = browser.contexts()[0];
+      page = ctx.pages().find(p => /instagram\.com/.test(p.url()));
+      if (!page) {
+        page = await ctx.newPage(); created = true;
+        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
+        await page.waitForTimeout(3500);
+      }
+      out.push({ extensionId: ext.extensionId, account: await detectChromeInstagramAccount(page) });
+    } catch (err) {
+      out.push({ extensionId: ext.extensionId, account: null, error: err.message });
+    } finally {
+      if (created && page) await page.close().catch(() => {});
+      if (browser) await browser.close().catch(() => {});
+    }
+  }
+  const map = readAccountMap();
+  for (const r of out) if (r.account) map[r.account.toLowerCase()] = r.extensionId;
+  saveAccountMap(map);
+  return out;
+}
+
+/** extensionId del perfil de Chrome que tiene abierta esa cuenta (o, con loggedOut, uno sin sesión). */
+export async function findExtensionForAccount(account, { host = '127.0.0.1', port = 19988, loggedOut = false } = {}) {
+  const want = String(account || '').replace(/^@/, '').toLowerCase();
+  const st = await daemonStatus(host, port);
+  const ids = st.extensions.map(e => e.extensionId);
+  const cached = readAccountMap()[want];
+  if (want && cached && ids.includes(cached)) return cached;
+  const scan = await scanPlaywriterAccounts({ host, port });
+  const hit = scan.find(r => r.account && r.account.toLowerCase() === want);
+  if (hit) return hit.extensionId;
+  if (loggedOut) { const free = scan.find(r => !r.account && !r.error); if (free) return free.extensionId; }
+  return null;
+}
+
 export async function getPlaywriterCdpUrl(options = {}) {
   const port = options.port || 19988;
   const host = options.host || '127.0.0.1';
+  if (options.account) {
+    const st = await daemonStatus(host, port);
+    if (st.extensions.length > 1) {
+      const id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
+      if (id) return getCdpUrl({ port, host, extensionId: id });
+      throw new Error(`Ningún perfil de Chrome conectado tiene abierta @${String(options.account).replace(/^@/, '')}. Abrí su perfil, tocá el ícono de Playwriter (verde) y reintentá.`);
+    }
+  }
   try {
     const res = await axios.get(`http://${host}:${port}/extensions/status`, { timeout: 3000 });
     const extensions = res.data.extensions;

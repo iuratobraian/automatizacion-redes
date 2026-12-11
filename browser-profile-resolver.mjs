@@ -128,7 +128,7 @@ export function resolveClientBrowserConfig(client, overrides = {}) {
 async function openInMyChrome(handle) {
   const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount } = await import('./playwriter-helper.mjs');
   await ensurePlaywriterReady();
-  const browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' }));
+  const browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle }));
   const context = browser.contexts()[0];
   const page = await context.newPage();
   if (handle) {

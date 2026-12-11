@@ -878,6 +878,7 @@
                 <div class="menu-grid">
                   <section class="menu-group">
                     <h5 class="menu-group-title">📸 Instagram <span id="menuIgState" class="menu-state">—</span></h5>
+                    <button type="button" id="chromeProfileBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🧩</span><span class="mi-txt"><b>Perfil de Chrome</b><small>Crear perfil del cliente e iniciar sesión solo</small></span></button>
                     <button type="button" id="igApiBtn" class="menu-item"><span class="mi-ico">🔗</span><span class="mi-txt"><b>Publicar por API oficial</b><small>Sin navegador ni bloqueos · elegir cómo publica</small></span></button>
                     <button type="button" id="connectIgBotBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🤖</span><span class="mi-txt"><b>Conectar Instagram</b><small>Abre el bot observador e inicia sesión</small></span></button>
                     <button type="button" id="launchBrowserBtn" class="menu-item" data-needs-bridge><span class="mi-ico">🌐</span><span class="mi-txt"><b>Abrir perfil de Instagram</b><small>Ventana del cliente en tu PC</small></span></button>
@@ -2300,6 +2301,9 @@
         igConnected: Boolean(cloudC.igConnected || localC.igConnected),
         composioConnected: Boolean(cloudC.composioConnected || localC.composioConnected),
         composioUserId: cloudC.composioUserId || localC.composioUserId,
+        igCredential: [cloudC.igCredential, localC.igCredential].filter(x => x?.data).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0] || undefined,
+        crossPost: [cloudC.crossPost, localC.crossPost].filter(Boolean).sort((a, b) => String(b.answeredAt || '').localeCompare(String(a.answeredAt || '')))[0] || undefined,
+        chromeProfile: localC.chromeProfile || cloudC.chromeProfile,
         // Cómo publica en Instagram: gana el último cambio
         igPublishMode: (Date.parse(localC.igPublishModeUpdatedAt || 0) || 0) >= (Date.parse(cloudC.igPublishModeUpdatedAt || 0) || 0)
           ? (localC.igPublishMode || cloudC.igPublishMode) : (cloudC.igPublishMode || localC.igPublishMode),
@@ -2571,6 +2575,7 @@
           $('bridgeStatusBadge').className = 'badge badge-success';
           if ($('floatingBridgeDot')) $('floatingBridgeDot').textContent = '🟢';
           if ($('floatingBridgeText')) $('floatingBridgeText').textContent = `PC Local (${res.port || 5680})`;
+          publishCredentialKey();
           return true;
         }
       } catch {}
@@ -6448,8 +6453,23 @@
       const panel = $('actionsMenuPanel');
       const willOpen = panel.classList.contains('hidden');
       panel.classList.toggle('hidden');
-      if (willOpen) refreshActionsMenuState();
+      if (willOpen) { placeActionsMenu(); refreshActionsMenuState(); }
     };
+    // En computadora el menú flota sobre la página (no lo corta la tarjeta) y se ajusta al alto de la pantalla
+    function placeActionsMenu() {
+      const panel = $('actionsMenuPanel'), btn = $('actionsMenuBtn');
+      if (!panel || !btn) return;
+      if (window.matchMedia('(max-width: 768px)').matches) { panel.style.cssText = ''; return; }
+      const r = btn.getBoundingClientRect();
+      const w = Math.min(600, innerWidth - 24);
+      const left = Math.max(12, Math.min(r.right - w, innerWidth - w - 12));
+      const spaceBelow = innerHeight - r.bottom - 16, spaceAbove = r.top - 16;
+      const below = spaceBelow >= 360 || spaceBelow >= spaceAbove;
+      const maxH = Math.max(240, Math.min(680, below ? spaceBelow : spaceAbove));
+      panel.style.cssText = `position:fixed;left:${left}px;width:${w}px;max-height:${maxH}px;right:auto;` + (below ? `top:${r.bottom + 8}px;bottom:auto;` : `bottom:${innerHeight - r.top + 8}px;top:auto;`);
+    }
+    window.addEventListener('resize', () => { if (!$('actionsMenuPanel')?.classList.contains('hidden')) placeActionsMenu(); });
+    window.addEventListener('scroll', () => { if (!$('actionsMenuPanel')?.classList.contains('hidden')) placeActionsMenu(); }, true);
 
     // Accesos a secciones: en celular primero muestra la pestaña correcta y después baja hasta la sección
     document.querySelectorAll('#actionsMenuPanel [data-goto-id]').forEach(btn => {
@@ -6560,6 +6580,64 @@
       dlg.showModal();
       refresh();
     }
+    // ── Llave pública de la PC → nube (para que los clientes cifren su clave de Instagram) ──
+    let credKeyPushed = false;
+    async function publishCredentialKey() {
+      if (credKeyPushed || location.origin === bridge()) return;
+      credKeyPushed = true;
+      try {
+        const local = await apiAdmin('/api/agency/admin/ig-cred/public-key', {}, true);
+        const cloud = await fetchAdminEndpoint('', '/api/agency/admin/ig-cred/public-key', {}, getAdminToken(false));
+        if (local?.spki && cloud.data?.keyId !== local.keyId) {
+          await fetchAdminEndpoint('', '/api/agency/admin/ig-cred/public-key', { method: 'PUT', body: JSON.stringify({ spki: local.spki, keyId: local.keyId }) }, getAdminToken(false));
+        }
+      } catch { credKeyPushed = false; }
+    }
+
+    // ── Perfil de Chrome del cliente: crear + iniciar sesión con su clave cifrada ──
+    async function openChromeProfileDialog() {
+      const c = currentClient();
+      if (!c) return showToast('Elegí un cliente primero.');
+      if (!bridgeOnline && !(await checkBridge())) return showToast('Prendé el puente de tu PC para esto.');
+      let dlg = $('chromeProfileDlg');
+      if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'chromeProfileDlg'; dlg.className = 'ig-api-dlg'; document.body.appendChild(dlg); }
+      let cred = null, cp = null;
+      try { const r = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/ig-credential`, {}, getAdminToken(false)); cred = r.data?.enc; cp = r.data?.crossPost; } catch {}
+      cred = cred || c.igCredential; cp = cp || c.crossPost;
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-api-box">
+          <header><b>🧩 Perfil de Chrome de @${escapeHtml(c.igHandle || '')}</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
+          <div class="ig-api-status ${cred?.data ? 'is-ok' : 'is-bad'}">${cred?.data ? '🔒 El cliente cargó su clave (cifrada).' : '⚠️ El cliente todavía no cargó su clave. Pedile que toque "🔒 Mi Instagram" en su panel.'}
+            ${cp ? `<br>Compartir también en: ${[cp.facebook && 'Facebook', cp.threads && 'Threads'].filter(Boolean).join(' y ') || 'solo Instagram'}` : '<br>Todavía no respondió si quiere Facebook / Threads.'}</div>
+          <ol class="cp-steps">
+            <li><button type="button" id="cpOpen" class="btn btn-outline btn-sm">1 · Abrir su perfil de Chrome</button><small>Se crea solo (${escapeHtml(c.chromeProfile?.name || 'KS-' + (c.igHandle || ''))}) y abre la tienda de Playwriter.</small></li>
+            <li><small><b>2 ·</b> En esa ventana: "Agregar a Chrome" a Playwriter, fijalo y tocá su ícono en la pestaña de Instagram (verde). Solo la primera vez.</small></li>
+            <li><button type="button" id="cpLogin" class="btn btn-gold btn-sm" ${cred?.data ? '' : 'disabled'}>3 · Iniciar sesión sola</button><small>El bot escribe usuario y contraseña. Si Instagram pide aprobar, el cliente lo acepta en su celular.</small></li>
+          </ol>
+          <pre id="cpLog" class="cp-log">${c.chromeProfile?.loggedInAt ? '✅ Ya tenía sesión iniciada (' + new Date(c.chromeProfile.loggedInAt).toLocaleString() + ').' : ''}</pre>
+        </form>`;
+      const logEl = $('cpLog');
+      $('cpOpen').onclick = async () => {
+        try { const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/chrome-profile/open`, { method: 'POST' }, true); logEl.textContent = `🪟 Abrí Chrome con el perfil ${r.profile}. Hacé el paso 2 y después el 3.`; }
+        catch (err) { logEl.textContent = '⚠️ ' + err.message; }
+      };
+      $('cpLogin').onclick = async () => {
+        try {
+          await apiAdmin(`/api/agency/admin/clients/${c.id}/chrome-profile/login`, { method: 'POST', body: JSON.stringify({ enc: cred }) }, true);
+          logEl.textContent = '⏳ Iniciando sesión…';
+          const t = setInterval(async () => {
+            try {
+              const j = await apiAdmin(`/api/agency/admin/clients/${c.id}/chrome-profile/login`, {}, true);
+              logEl.textContent = (j.log || []).join('\n') + (j.state === 'error' ? `\n❌ ${j.error}` : '');
+              if (j.state !== 'running') { clearInterval(t); if (j.state === 'done') { c.chromeProfile = { ...(c.chromeProfile || {}), loggedInAt: new Date().toISOString() }; showToast(`@${c.igHandle} conectada en su perfil de Chrome`); } }
+              if (!dlg.open) clearInterval(t);
+            } catch {}
+          }, 2500);
+        } catch (err) { logEl.textContent = '⚠️ ' + err.message; }
+      };
+      dlg.showModal();
+    }
+    if ($('chromeProfileBtn')) $('chromeProfileBtn').onclick = () => { $('actionsMenuPanel')?.classList.add('hidden'); openChromeProfileDialog(); };
     if ($('igApiBtn')) $('igApiBtn').onclick = () => { $('actionsMenuPanel')?.classList.add('hidden'); openIgApiDialog(); };
 
     $('launchTikTokBtn').onclick = () => runMenuAction($('launchTikTokBtn'), async () => {
