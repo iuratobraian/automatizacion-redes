@@ -104,8 +104,14 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 
 ## 2026-12-11 (04:30) — Panel ordenado (diseño aprobado)
 - Diseño: https://claude.ai/artifact/Y4a11Ndx711FCpVhPsiqaX (7 pantallas).
-- `agency-assets/admin-layout.js` (se carga al final de admin.html): capa de organización, no cambia la lógica.
+- (REEMPLAZADO por `admin-design.js`, ver entrada de más abajo) `admin-layout.js` solo reorganizaba menús y fue eliminado.
   - Arriba 6 secciones: Inicio · Clientes · Contenido · Prospectos · Bots · Agencia (`#overviewView[data-ov-mode]` + `data-ov-sec` en cada bloque). Los chips viejos quedan ocultos (`.ks-legacy-hidden`) pero siguen en el DOM.
   - Ficha del cliente con pestañas Contenido · Calendario · Mensajes · Estadísticas · Tienda · Ajustes · Todo (`#workspaceView[data-ws-tab]` + `data-ws-sec` derivado de `data-admin-sec`). `setAdminMobileTab` viejo redirige a la pestaña nueva.
   - Ajustes del cliente (`#ksSettingsPanel`): conexión (API, clave cifrada, perfil de Chrome), modo de publicar, Facebook/Threads (`PUT /api/agency/admin/clients/:id/cross-post` en nube y puente) y todas las acciones del viejo menú ⚡ Acciones (oculto).
   - Sección Bots (`#ksBotsView`): trabajando / esperando turno / salteados o con error / terminados, desde `overviewData.bots`. El monitor flotante ya no salta solo: "Ver detalle técnico".
+
+## 2026-12-11 (06:00) — Pantallas tal cual los dibujos aprobados
+- Pedido del usuario: el panel real debe verse EXACTAMENTE como los 7 dibujos aprobados (antes solo se habían cambiado los menús).
+- `agency-assets/admin-design.js` (reemplaza a `admin-layout.js`): dibuja con el mismo marcado de los dibujos Inicio, Clientes, ficha (Contenido con material numerado + celular, Calendario, Ajustes), Bots, y las páginas Contenido / Prospectos / Agencia, con datos reales (`overviewData`). Los botones llaman a las funciones y botones de siempre (no se duplicó lógica). Mensajes, Estadísticas, Tienda, Todo y Prospectos no tienen dibujo: muestran los bloques viejos, con el estilo oscuro nuevo.
+- `agency-assets/client-design.js`: portal del cliente en celular (pantalla 7): "Hola, Karen", aviso de publicaciones para aprobar (abre el detalle de siempre), perfil con Feed/Reels/Historias, Subir material y Calendario, y barra de abajo Inicio · Contenido · Números · Mi cuenta. En computadora el portal no cambia.
+- `styles.css`: bloques nuevos "Panel de administración con el diseño aprobado" y "Portal del cliente en el celular".
