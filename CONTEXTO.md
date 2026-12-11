@@ -119,3 +119,8 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 ## 2026-12-11 (07:00) — Ajustes pedidos sobre el panel nuevo
 - Filas clicables en el panel (decisiones, agenda, clientes, bots) → abren la ficha del cliente en la pestaña que corresponde (`clk()` en `admin-design.js`; también con Enter).
 - Vuelve el logo de la marca (`karen-ks-logo.webp`) en el encabezado; se quitan el degradado de fondo y la franja de color de arriba.
+
+## 2026-12-11 (08:00) — Más vida y efecto vidrio en el panel
+- Ficha del cliente: la pestaña "Todo" es la primera y la que abre por defecto, después Contenido, Calendario, etc.
+- Encabezado centrado (logo, nombre, secciones y botones), fijo arriba con efecto vidrio.
+- Inicio: franja de progreso de la semana, tarjetas con ícono y barra, mini barras por cliente, punto con pulso si la PC está conectada. Estilos en `styles.css` (bloque "Vidrio, barras y efectos"); respetan "reducir movimiento".

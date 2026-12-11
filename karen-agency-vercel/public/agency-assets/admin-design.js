@@ -35,7 +35,7 @@
   // ── Estado de la pantalla ─────────────────────────────────────────────────
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['agencia', 'Agencia']];
   const S = {
-    section: 'inicio', clientId: '', tab: 'contenido',
+    section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'all', matLimit: 40, phoneTab: 'feed',
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false
@@ -45,14 +45,14 @@
 
   // ── Estilos del diseño (valores tal cual los dibujos) ─────────────────────
   const T = {
-    card: 'padding:20px;border-radius:18px;background:#0b1228;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:10px',
+    card: 'padding:20px;border-radius:18px;background:rgba(14,21,46,0.55);border:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:10px',
     row: 'display:flex;align-items:center;gap:12px;padding:12px;border-radius:12px;background:#090f24',
     h2: "margin:0;font-family:'Playfair Display',serif;font-size:20px",
     muted: 'color:#94a3b8;font-size:13px',
     btnGold: 'height:44px;padding:0 16px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700',
     btnGhost: 'height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#f8fafc',
     btnBox: 'height:44px;padding:0 16px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600',
-    btnGrad: 'height:44px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:14px',
+    btnGrad: 'height:44px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:14px;box-shadow:0 6px 20px rgba(225,29,137,0.28)',
     ok: 'padding:4px 10px;border-radius:999px;background:rgba(16,185,129,0.12);color:#6ee7b7;font-size:12px',
     bad: 'padding:4px 10px;border-radius:999px;background:rgba(251,113,133,0.14);color:#fda4af;font-size:12px',
     ring: 'border-radius:50%;padding:2px;background:linear-gradient(135deg,#e11d89,#f5b942);flex:0 0 auto'
@@ -116,42 +116,51 @@
     const n = runningBots();
     const unread = Number(g('overviewData')?.unreadCount || 0);
     el.innerHTML = `
-            <header class="ksd-hdr" style="display:flex;flex-wrap:wrap;align-items:center;gap:20px;padding:14px 32px;border-bottom:1px solid rgba(255,255,255,0.08);background:rgba(9,15,36,0.85)">
-        <div data-a="nav" data-k="inicio" style="display:flex;align-items:center;gap:12px;cursor:pointer">
-          <img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:44px;width:auto;display:block">
-          <div><div style="font-size:10px;letter-spacing:0.18em;color:#f5b942;font-weight:700">CENTRO DE MANDO</div><strong style="font-size:16px">Karen Studio</strong></div>
+            <header class="ksd-hdr" style="display:flex;flex-direction:column;align-items:center;gap:12px;padding:16px 24px 12px;text-align:center">
+        <div data-a="nav" data-k="inicio" style="display:flex;align-items:center;justify-content:center;gap:14px;cursor:pointer">
+          <img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:54px;width:auto;display:block">
+          <div style="text-align:left"><div style="font-size:11px;letter-spacing:0.2em;color:#f5b942;font-weight:700">CENTRO DE MANDO</div><strong style="font-size:20px;font-family:'Playfair Display',serif">Karen Studio</strong></div>
         </div>
-        <nav class="ksd-nav" aria-label="Secciones" style="display:flex;gap:4px;flex-wrap:wrap">
+        <div class="ksd-hdr-row" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:14px 22px"><nav class="ksd-nav" aria-label="Secciones" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">
           ${SECTIONS.map(([k, l]) => `<a href="#" data-a="nav" data-k="${k}" style="padding:10px 16px;border-radius:10px;text-decoration:none;white-space:nowrap;${k === active ? 'background:rgba(245,185,66,0.14);color:#fde68a;font-weight:700' : 'color:#cbd5e1;font-weight:500'}">${l}${k === 'bots' && n ? ` <span style="margin-left:4px;padding:2px 8px;border-radius:999px;background:rgba(225,29,137,0.2);color:#ff8fcb;font-size:12px">${n}</span>` : ''}</a>`).join('')}
         </nav>
-        <div class="ksd-hdr-right" style="margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap;position:relative">
-          <span data-a="click" data-id="topBridgePill" title="Conexión con la PC" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;${online ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af'};font-size:13px"><span style="width:8px;height:8px;border-radius:50%;background:${online ? '#10b981' : '#fb7185'}"></span>${online ? 'PC conectada' : 'PC apagada'}</span>
+        <div class="ksd-hdr-right" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;position:relative">
+          <span data-a="click" data-id="topBridgePill" title="Conexión con la PC" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;${online ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af'};font-size:13px"><span class="${online ? 'ksd-pulse' : ''}" style="width:8px;height:8px;border-radius:50%;background:${online ? '#10b981' : '#fb7185'}"></span>${online ? 'PC conectada' : 'PC apagada'}</span>
           <button type="button" data-a="click" data-id="notifsBtn" aria-label="Notificaciones" style="position:relative;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-size:16px">🔔${unread ? `<span style="position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#e11d89;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px">${unread}</span>` : ''}</button>
           <button type="button" data-a="newClient" style="${T.btnGrad}">+ Nuevo cliente</button>
           <button type="button" data-a="menu" aria-label="Más opciones" style="width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-size:18px">⋯</button>
-          ${S.menuOpen ? `<div style="position:absolute;top:52px;right:0;z-index:50;min-width:230px;padding:8px;border-radius:14px;background:#0b1228;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:2px">
+          ${S.menuOpen ? `<div style="position:absolute;top:52px;right:0;z-index:60;min-width:230px;padding:8px;border-radius:14px;background:#0b1228;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:2px">
             ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', '/client?admin=1', '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
               ? `<button type="button" data-a="click" data-id="${v}" style="text-align:left;padding:11px 12px;border-radius:8px;border:0;background:transparent;color:#f8fafc">${l}</button>`
               : `<a href="${v}" style="padding:11px 12px;border-radius:8px;color:#f8fafc;text-decoration:none">${l}</a>`).join('')}
             <button type="button" data-a="click" data-id="adminLogoutBtn" style="text-align:left;padding:11px 12px;border-radius:8px;border:0;background:transparent;color:#fda4af">🚪 Salir</button>
           </div>` : ''}
         </div>
-      </header>`;
+      </div></header>`;
   }
 
   // ── 1 · Inicio ────────────────────────────────────────────────────────────
   const clk = (cid, tab) => cid ? `data-a="client" data-id="${esc(cid)}"${tab ? ` data-tab="${tab}"` : ''} role="link" tabindex="0" title="Abrir"` : '';
-  function kpiCard(label, value, sub, valueColor, gold) {
-    return `<div style="padding:18px;border-radius:16px;background:#0b1228;border:1px solid ${gold ? 'rgba(245,185,66,0.22)' : 'rgba(255,255,255,0.08)'}">
-      <div style="${T.muted}">${label}</div>
-      <div style="font-family:'Playfair Display',serif;font-size:34px;font-weight:700;${valueColor ? 'color:' + valueColor : ''}">${value}</div>
-      <div style="${T.muted}">${sub}</div></div>`;
+  function kpiCard(label, value, sub, valueColor, gold, icon, pct) {
+    const bar = pct == null ? '' : `<div class="ksd-track" style="margin-top:6px"><div class="ksd-fill" style="width:${Math.round(pct * 100)}%"></div></div>`;
+    return `<div class="ksd-glass ksd-lift ksd-in" style="padding:18px;border-radius:16px;border:1px solid ${gold ? 'rgba(245,185,66,0.35)' : 'rgba(255,255,255,0.1)'}${gold ? ';box-shadow:0 0 28px rgba(245,185,66,0.10)' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:center"><span style="${T.muted}">${label}</span><span style="font-size:18px" aria-hidden="true">${icon || ''}</span></div>
+      <div style="font-family:'Playfair Display',serif;font-size:36px;font-weight:700;${valueColor ? 'color:' + valueColor : ''}">${value}</div>
+      <div style="${T.muted}">${sub}</div>${bar}</div>`;
+  }
+  function weekBanner(done, total) {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    return `<section aria-label="Progreso de la semana" class="ksd-glass ksd-in" style="padding:16px 20px;border-radius:16px;border:1px solid rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px">
+      <div style="min-width:180px"><div style="${T.muted}">Esta semana en todas las cuentas</div><div style="font-size:20px;font-weight:700"><span style="color:#6ee7b7">${done}</span> de ${total} publicaciones hechas</div></div>
+      <div style="flex:1 1 260px;min-width:0"><div class="ksd-track" style="height:12px"><div class="ksd-fill" style="width:${pct}%"></div></div></div>
+      <strong style="font-size:22px;color:#fde68a">${pct}%</strong></section>`;
   }
   function renderInicio() {
     const cs = clients(), today = todayStr();
     const approvals = [], todayPosts = [];
-    let published = 0, msgs = 0, dueSoon = 0;
+    let published = 0, msgs = 0, dueSoon = 0, wDone = 0, wTotal = 0;
     cs.forEach(c => {
+      const ws0 = weekStats(c); wDone += ws0.done; wTotal += ws0.total;
       (c.posts || []).forEach(p => {
         if (p.status === 'pending_approval') approvals.push({ c, p });
         if (p.status === 'published' && dayOf(p.publishedAt) === today) published++;
@@ -190,11 +199,12 @@
     <main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:28px 32px;display:flex;flex-direction:column;gap:24px">
       <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${greeting()}. Esto es lo de hoy.</h1>
         <p style="margin:6px 0 0;color:#94a3b8;font-size:15px">Primero lo que necesita una decisión tuya. Lo demás lo hacen los bots solos.</p></div>
+      ${weekBanner(wDone, wTotal)}
       <section aria-label="Resumen" class="ksd-g4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
-        ${kpiCard('Para aprobar', approvals.length, 'publicaciones esperan tu OK', '#fde68a', true)}
-        ${kpiCard('Publicadas hoy', published, 'en todas las cuentas')}
-        ${kpiCard('Mensajes sin responder', msgs, 'comentarios y directos', '#ff8fcb')}
-        ${kpiCard('Cobros por vencer', dueSoon, 'en los próximos 7 días')}
+        ${kpiCard('Para aprobar', approvals.length, 'publicaciones esperan tu OK', '#fde68a', true, '📝')}
+        ${kpiCard('Publicadas hoy', published, 'en todas las cuentas', '#6ee7b7', false, '🚀', published + todayPosts.length ? published / (published + todayPosts.length) : null)}
+        ${kpiCard('Mensajes sin responder', msgs, 'comentarios y directos', '#ff8fcb', false, '💬')}
+        ${kpiCard('Cobros por vencer', dueSoon, 'en los próximos 7 días', '#fcd34d', false, '💳')}
       </section>
       <div style="display:flex;flex-wrap:wrap;gap:20px;align-items:flex-start">
         <section aria-label="Necesita tu decisión" style="${T.card};flex:1 1 400px;min-width:0">
@@ -234,7 +244,7 @@
         <td style="padding:12px 8px"><strong>${esc(nameOf(c))}</strong><div style="color:#94a3b8;font-size:12px">${esc(handleOf(c))}</div></td>
         <td style="padding:12px 8px"><span style="${chipStyle}">${chipText}</span></td>
         <td style="padding:12px 8px;${nextColor ? 'color:' + nextColor : ''}">${esc(next)}</td>
-        <td style="padding:12px 8px">${w.total ? `${w.done} de ${w.total}` : '—'}</td>
+        <td style="padding:12px 8px">${w.total ? `${w.done} de ${w.total}<div class="ksd-track" style="margin-top:5px;width:90px;height:5px"><div class="ksd-fill" style="width:${Math.round(w.done / w.total * 100)}%"></div></div>` : '—'}</td>
         <td style="padding:12px 8px;color:${b.color}">${b.text}</td>
         <td style="padding:12px 8px;text-align:right"><a href="#" data-a="client" data-id="${esc(c.id)}" style="font-weight:700;color:#fde68a">Abrir</a></td></tr>`;
     }).join('');
@@ -257,7 +267,7 @@
   }
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes'], ['todo', 'Todo']];
+  const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
@@ -614,7 +624,7 @@
   let inside = false; // evita que nuestras llamadas a las funciones viejas vuelvan a pasar por los enganches
   function callOrig(fn, ...args) { inside = true; try { return fn(...args); } finally { inside = false; } }
   const TAB_MAP = { material: 'contenido', ig: 'contenido', pending: 'calendario', calendar: 'calendario', dms: 'mensajes', comments: 'mensajes', tiendacloud: 'tienda', stats: 'estadisticas', recommendations: 'estadisticas', all: 'todo' };
-  const mapTab = (t) => TAB_MAP[t] || (TABS.some(x => x[0] === t) ? t : 'contenido');
+  const mapTab = (t) => TAB_MAP[t] || (TABS.some(x => x[0] === t) ? t : 'todo');
 
   function go(section) {
     S.menuOpen = false;
@@ -810,7 +820,7 @@
     }
     tagOverview(); tagWorkspace(); bind(); hook();
     const inClient = !$id('workspaceView')?.classList.contains('hidden') && g('currentClient')?.();
-    if (inClient) { S.section = 'clientes'; S.clientId = g('currentClient')().id; S.tab = 'contenido'; }
+    if (inClient) { S.section = 'clientes'; S.clientId = g('currentClient')().id; S.tab = 'todo'; }
     renderAll();
   }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', init) : init();
