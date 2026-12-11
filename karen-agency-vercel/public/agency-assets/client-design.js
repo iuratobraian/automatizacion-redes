@@ -159,7 +159,9 @@
         <div style="width:48px;height:48px;border-radius:10px;overflow:hidden;position:relative;flex:0 0 auto;background:#1e2a52">${thumb(p)}</div>
         <div style="flex:1;min-width:0"><strong>${esc(typeLabel(p))}${p.title ? ` «${esc(String(p.title).slice(0, 40))}»` : ''}</strong><div style="color:#94a3b8;font-size:13px">${p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha'}</div></div>
         <button type="button" data-k="approve:${esc(p.id)}" style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700">Ver y aprobar</button></div>`).join('');
-    return card(h2('Necesita tu aprobación') + (rows ? `<div style="display:flex;flex-direction:column;gap:8px">${rows}</div>` : '<p style="margin:0;color:#94a3b8">Nada pendiente. 🎉</p>'));
+    const open = window.__kscDec ?? list.length > 0;
+    return card(`<details ${open ? 'open' : ''} ontoggle="window.__kscDec=this.open"><summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px"><h2 style="margin:0;font-family:'Playfair Display',serif;font-size:21px;flex:1">Necesita tu aprobación${list.length ? ` <span style="font-family:inherit;font-size:14px;padding:2px 10px;border-radius:999px;background:rgba(245,185,66,0.15);color:#fde68a">${list.length}</span>` : ''}</h2><span style="color:#94a3b8">▾</span></summary>
+      <div style="margin-top:12px">${rows ? `<div style="display:flex;flex-direction:column;gap:8px">${rows}</div>` : '<p style="margin:0;color:#94a3b8">Nada pendiente. 🎉</p>'}</div></details>`);
   }
   function agenda(c) {
     const now = Date.now();
@@ -187,9 +189,25 @@
   }
   function deskTop(c) {
     if (S.tab !== 'todo') return '';
-    return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start">
-      <div style="display:flex;flex-direction:column;gap:20px">${decisions(c)}${agenda(c)}</div>
-      <div style="display:flex;flex-direction:column;gap:20px">${ringCard()}${brandingCard()}</div></div>`;
+    return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start">
+      <div>${decisions(c)}</div></div>`;
+  }
+
+  function placeDeskExtras(on) {
+    const dash = $id('dashSection');
+    let ringHost = $id('kscRingHost'), brandHost = $id('kscBrandHost');
+    if (!on) { ringHost?.remove(); brandHost?.remove(); return; }
+    const phone = dash?.querySelector('.phone-wrap');
+    if (phone) {
+      if (!ringHost) { ringHost = document.createElement('div'); ringHost.id = 'kscRingHost'; ringHost.style.cssText = 'margin-top:16px;width:min(340px,100%)'; }
+      if (ringHost.parentElement !== phone) phone.appendChild(ringHost);
+      ringHost.innerHTML = ringCard();
+    }
+    if (dash) {
+      if (!brandHost) { brandHost = document.createElement('div'); brandHost.id = 'kscBrandHost'; brandHost.style.cssText = 'margin-top:20px'; }
+      if (brandHost.parentElement !== dash || dash.lastElementChild !== brandHost) dash.appendChild(brandHost);
+      brandHost.innerHTML = brandingCard();
+    }
   }
 
   function render() {
@@ -208,6 +226,7 @@
     app.innerHTML = desk
       ? `${deskHeader(c)}<div id="kscBody">${deskTop(c)}${S.tab === 'cuenta' ? `<div style="max-width:1360px;margin:0 auto;padding:18px 32px 0">${account()}</div>` : ''}</div>`
       : `${header(c)}<div id="kscBody">${S.tab === 'inicio' ? home(c) : S.tab === 'cuenta' ? account() : ''}</div><div id="kscNav">${nav()}</div>`;
+    placeDeskExtras(desk && S.tab === 'todo');
     if (S.tab === 'inicio' || S.tab === 'todo') drawRing();
   }
 
@@ -241,14 +260,15 @@
       const app = document.createElement('div');
       app.id = 'kscApp';
       document.body.prepend(app);
-      app.addEventListener('click', (e) => {
+      document.addEventListener('click', (e) => {
+        if (!e.target.closest('#kscApp, #kscRingHost, #kscBrandHost')) return;
         const el = e.target.closest('[data-k]');
         if (!el) return;
         e.preventDefault();
         const [a, ...rest] = el.dataset.k.split(':');
         ACTIONS[a]?.(rest.join(':'));
       });
-      app.addEventListener('change', async (e) => {
+      document.addEventListener('change', async (e) => {
         if (e.target.id !== 'kscRingFile' || !e.target.files?.[0]) return;
         try { S.ringImg = await window.KSTemplates.loadImage(e.target.files[0]); S.ringMsg = ''; render(); } catch { S.ringMsg = 'No se pudo abrir esa foto.'; render(); }
       });

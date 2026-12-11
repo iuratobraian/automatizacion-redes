@@ -138,3 +138,7 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - Fábrica: interruptor arriba «🎬 Reels 9:16 / 🖼 Feed · fotos 4:5». En Feed se usa el mismo material (Subir medios / Material del cliente): cada foto entra sola como lámina; la fábrica automática de reels se pausa mientras tanto. Detecta el cliente por la dirección o por el cliente abierto en el admin (`window.ksAdminClients` para elegir otro).
 - `ks-templates.js`: la marca por defecto quedó VACÍA (nada dice Karen Studio; solo el aro de perfil lleva la sigla KS). Nuevas plantillas LIBRES (neón con servicios, clásica con íconos, oferta, tips, en blanco): foto del cliente de fondo + elementos que se arrastran (textos con las 5 fuentes, destacado con degradé, botones, etiquetas, íconos, íconos neón, líneas, logo/sigla).
 - Portal del cliente en computadora: mismo formato que la ficha del admin (encabezado centrado con logo, «Hola», pestañas Todo · Contenido · Calendario · Números · Mi cuenta). El celular queda igual.
+
+## 2026-12-11 (20:00) — Portal en compu ordenado y cargador KS
+- Portal del cliente (compu): sin «Próximas publicaciones»; «Necesita tu aprobación» se puede plegar; «Mejorá tu foto de perfil» va debajo del celular; «Logo y branding» al final de todo.
+- `agency-assets/ks-boot.js` (en el <head> de admin.html y client.html): pantalla de carga con el logo KS que tapa la página hasta que la pantalla nueva está lista (o aparece el login, o 10 s), para que no se vea la versión vieja al abrir.
