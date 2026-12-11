@@ -126,25 +126,28 @@ export function resolveClientBrowserConfig(client, overrides = {}) {
 }
 
 async function openInMyChrome(handle) {
-  const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount } = await import('./playwriter-helper.mjs');
+  const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
+  const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
   await ensurePlaywriterReady();
   const browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle }));
   const context = browser.contexts()[0];
+  const tabs = trackOpenedTabs(context);
   const page = await context.newPage();
   if (handle) {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
     await page.waitForTimeout(4000);
     const detected = await detectChromeInstagramAccount(page);
     if (!detected || detected.toLowerCase() !== handle.toLowerCase()) {
-      await page.close().catch(() => {});
+      await tabs.closeAll();
       await browser.close().catch(() => {});
+      releaseTurn();
       throw new Error(detected
-        ? `Tu Chrome está con @${detected}, no con @${handle}. Cambiá de cuenta en instagram.com y reintentá (no trabajo en la cuenta equivocada).`
+        ? `⏸ Salteado: tu Chrome tiene abierta @${detected}, no @${handle}. No se hizo nada en ninguna cuenta (no trabajo en la cuenta equivocada). Se hará cuando @${handle} esté abierta en su perfil de Chrome.`
         : `No pude confirmar la cuenta abierta en tu Chrome. Entrá a instagram.com con @${handle} y reintentá.`);
     }
   }
   // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
-  context.close = async () => { await page.close().catch(() => {}); await browser.close().catch(() => {}); };
+  context.close = async () => { releaseTurn(); await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); };
   return { context, page, config: { myChrome: true, igHandle: handle } };
 }
 

@@ -2,6 +2,7 @@ import { getCdpUrl } from 'playwriter';
 import axios from 'axios';
 import fs from 'fs';
 import path from 'path';
+import { DATA_DIR } from './agency-manager.mjs';
 
 /**
  * Resuelve dinámicamente la URL CDP correcta consultando las extensiones activas en el daemon.
@@ -37,6 +38,58 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
   throw new Error('Playwriter está prendido pero tu Chrome no está conectado: abrí Chrome, entrá a instagram.com y tocá el ícono de Playwriter en esa pestaña (tiene que quedar verde). Después probá de nuevo.');
 }
 
+/**
+ * Turno para usar tu Chrome: los bots trabajan de a uno, así no se pisan (por ejemplo
+ * leer números de una cuenta mientras otro bot publica en otra). Espera hasta 15 minutos.
+ */
+export async function acquireChromeTurn(label = 'bot', { waitMs = 15 * 60_000, log = console.log } = {}) {
+  const file = path.join(DATA_DIR, 'playwriter-turn.json');
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  const until = Date.now() + waitMs;
+  let told = false;
+  while (true) {
+    let cur = null;
+    try { cur = JSON.parse(fs.readFileSync(file, 'utf8')); } catch {}
+    const stale = !cur || !alive(cur.pid) || Date.now() - cur.at > 20 * 60_000 || cur.pid === process.pid;
+    if (stale) {
+      try {
+        fs.writeFileSync(file, JSON.stringify({ pid: process.pid, label, at: Date.now() }));
+        const check = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (check.pid === process.pid) break;
+      } catch {}
+    }
+    if (Date.now() > until) throw new Error(`Tu Chrome estuvo ocupado mucho tiempo (${cur?.label || 'otro bot'}). Reintentá en un rato.`);
+    if (!told) { log(`⏳ Tu Chrome está ocupado (${cur?.label || 'otro bot'}). Espero mi turno…`); told = true; }
+    await new Promise(r => setTimeout(r, 3000));
+  }
+  const release = () => { try { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (c.pid === process.pid) fs.unlinkSync(file); } catch {} };
+  process.once('exit', release);
+  return release;
+}
+
+/**
+ * Anota cada pestaña que el bot abre en tu Chrome y las cierra todas al terminar,
+ * también si el bot se corta, falla o lo detienen desde el panel. Tus pestañas propias no se tocan.
+ */
+export function trackOpenedTabs(context) {
+  const opened = new Set();
+  const onPage = (p) => { opened.add(p); p.once('close', () => opened.delete(p)); };
+  context.on('page', onPage);
+  const closeAll = async () => {
+    context.off?.('page', onPage);
+    await Promise.all([...opened].map(p => p.close().catch(() => {})));
+    opened.clear();
+  };
+  const onSignal = async (sig) => {
+    await Promise.race([closeAll(), new Promise(r => setTimeout(r, 3000))]);
+    process.exit(sig === 'SIGINT' ? 130 : 143);
+  };
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.once(sig, () => onSignal(sig));
+  process.once('beforeExit', () => { closeAll(); });
+  return { closeAll, opened };
+}
+
 /** Qué @cuenta de Instagram está abierta en la pestaña (null si no se puede saber). */
 export async function detectChromeInstagramAccount(page) {
   return page.evaluate(async () => {
@@ -51,7 +104,7 @@ export async function detectChromeInstagramAccount(page) {
   }).catch(() => null);
 }
 
-const ACCOUNT_MAP_FILE = () => path.join(process.cwd(), '.agent', 'playwriter-accounts.json');
+const ACCOUNT_MAP_FILE = () => path.join(DATA_DIR, 'playwriter-accounts.json');
 function readAccountMap() { try { return JSON.parse(fs.readFileSync(ACCOUNT_MAP_FILE(), 'utf8')); } catch { return {}; } }
 function saveAccountMap(map) { try { fs.mkdirSync(path.dirname(ACCOUNT_MAP_FILE()), { recursive: true }); fs.writeFileSync(ACCOUNT_MAP_FILE(), JSON.stringify(map, null, 2)); } catch {} }
 
@@ -107,7 +160,7 @@ export async function getPlaywriterCdpUrl(options = {}) {
     if (st.extensions.length > 1) {
       const id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
       if (id) return getCdpUrl({ port, host, extensionId: id });
-      throw new Error(`Ningún perfil de Chrome conectado tiene abierta @${String(options.account).replace(/^@/, '')}. Abrí su perfil, tocá el ícono de Playwriter (verde) y reintentá.`);
+      throw new Error(`⏸ Salteado: @${String(options.account).replace(/^@/, '')} no está abierta en ningún Chrome conectado. No se hizo nada en esa cuenta. Abrí su perfil de Chrome (Playwriter en verde) y se hará en la próxima vuelta.`);
     }
   }
   try {

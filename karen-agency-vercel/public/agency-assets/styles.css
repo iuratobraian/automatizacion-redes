@@ -3689,3 +3689,12 @@ details > summary { outline-offset: 4px; }
 .cp-steps li { display: grid; gap: 4px; }
 .cp-steps small { opacity: .8; font-size: 12px; }
 .cp-log { white-space: pre-wrap; font-size: 12px; background: rgba(0,0,0,.3); border-radius: 10px; padding: 8px 10px; min-height: 40px; max-height: 200px; overflow: auto; margin: 0; }
+
+/* ── Efectos de carga (ks-loading.js) ── */
+.ks-topbar { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 99999; pointer-events: none; opacity: 0; transition: opacity .2s; background: linear-gradient(90deg, transparent, #d4af37, #f5d77a, #d4af37, transparent); background-size: 50% 100%; background-repeat: no-repeat; }
+.ks-topbar.on { opacity: 1; animation: ks-topbar-move 1s linear infinite; }
+@keyframes ks-topbar-move { from { background-position: -50% 0; } to { background-position: 150% 0; } }
+.ks-busy { position: relative; pointer-events: none; cursor: progress; opacity: .8; }
+.ks-busy::after { content: ''; display: inline-block; width: 12px; height: 12px; margin-left: 8px; vertical-align: -2px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: ks-spin .7s linear infinite; flex: 0 0 auto; }
+.menu-item.ks-busy::after { margin-left: auto; }
+@keyframes ks-spin { to { transform: rotate(360deg); } }

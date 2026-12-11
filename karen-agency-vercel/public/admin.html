@@ -11,6 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(11, 18, 40, 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
     .sector-card:hover { border-color: rgba(245, 185, 66, 0.28); }
@@ -2435,7 +2436,11 @@
     async function apiAdmin(path, opts = {}, forceBridge = false) {
       if (forceBridge) {
         if (!bridgeOnline) await checkBridge();
-        if (bridgeOnline && location.origin !== bridge()) await syncCloudAndBridge();
+        // Sincronizar toda la base es pesado: como mucho una vez por minuto (antes se hacía en cada botón y congelaba)
+        if (bridgeOnline && location.origin !== bridge() && Date.now() - (window.__ksLastSync || 0) > 60_000) {
+          window.__ksLastSync = Date.now();
+          await syncCloudAndBridge();
+        }
       }
       const useBridge = Boolean(forceBridge || bridgeOnline);
       const isRemoteBridge = useBridge && location.origin !== bridge();

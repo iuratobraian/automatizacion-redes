@@ -95,3 +95,9 @@ Desde 2026-12-10 el proyecto de Vercel tiene como carpeta raíz `karen-agency-ve
 - Puente: si no conoce el token del admin, lo confirma con la nube (`GET /api/agency/admin/ig-cred/public-key` en Vercel) y lo recuerda 30 días en `.agent/admin-sessions.json`. Sesiones locales también 30 días. El admin manda a la PC la sesión de la nube.
 - `ig-publisher.mjs` `enableMobileModeInMyChrome`: tamaño iPhone, emulación CDP (agente, pantalla, táctil), cabeceras de iPhone y navegador "iPhone" dentro de la página; confirma que quedó en modo celular antes de seguir. Probado con un Chrome conectado por CDP.
 - Admin: "Analizar & Copy" y "Composer" reemplazados por "✍️ Crear" (abre la publicación y la IA escribe la descripción). `callGeminiAI`: gemini-2.5-flash → 2.5-flash-lite → 2.0-flash → IA gratuita Pollinations → plantilla; videos de Cloudinary usan su portada .jpg.
+
+## 2026-12-11 (04:00) — Pestañas, turnos en Chrome, efectos de carga
+- `playwriter-helper.mjs`: `trackOpenedTabs` (cierra todas las pestañas que abrió el bot, también si lo cortan) y `acquireChromeTurn` (los bots usan tu Chrome de a uno; archivo `.agent/playwriter-turn.json`). Cuenta no abierta → "⏸ Salteado", no se hace nada en ninguna cuenta.
+- `playwriter` agregado a package.json (antes faltaba; funcionaba solo porque estaba instalado a mano).
+- `agency-assets/ks-loading.js` en admin y cliente: botón con ruedita mientras trabaja (y no se puede tocar dos veces) + barra dorada arriba al cargar o cambiar de sección.
+- Admin: la sincronización completa nube↔PC ahora es como mucho 1 vez por minuto (antes en cada botón → el panel se congelaba al publicar).

@@ -1,6 +1,6 @@
 import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getCdpUrl } from 'playwriter';
-import { getPlaywriterCdpUrl, ensurePlaywriterReady } from './playwriter-helper.mjs';
+import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
@@ -268,6 +268,7 @@ async function runPublisher() {
 }
 
 let isPlaywriterUsed = false;
+let tabTracker = null; // pestañas que el bot abrió en tu Chrome (se cierran todas al final)
 let useMyChrome = false;
 let crossPost = { facebook: false, threads: false, set: false };
 
@@ -356,11 +357,13 @@ async function createMobileBrowser(sessionPath, headless) {
   isPlaywriterUsed = false;
   if (useMyChrome) {
     // Tu Chrome real, con una pestaña que se hace pasar por celular (como "Inspeccionar → modo dispositivo")
+    await acquireChromeTurn(`historia en @${selectedAccount}`);
     await ensurePlaywriterReady();
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     context = browser.contexts()[0];
+    tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
     await verifyChromeAccount(page);
     await enableMobileModeInMyChrome(context, page);
@@ -433,12 +436,13 @@ async function createDesktopBrowser(sessionPath, headless) {
 
   try {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
-    if (useMyChrome) await ensurePlaywriterReady();
+    if (useMyChrome) { await acquireChromeTurn(`publicar en @${selectedAccount}`); await ensurePlaywriterReady(); }
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     console.log('✅ ¡Conectado a Playwriter en modo DESKTOP!');
     context = browser.contexts()[0];
+    tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
     if (useMyChrome) await verifyChromeAccount(page);
   } catch (e) {
@@ -1364,6 +1368,7 @@ async function publishFeed(sessionPath, headless) {
     }
     if (browser) {
       console.log('🔌 Desconectando de Playwriter / Cerrando navegador...');
+      if (tabTracker) await tabTracker.closeAll();
       await browser.close().catch(() => {});
     }
   }
@@ -1506,6 +1511,7 @@ async function publishReel(sessionPath, headless) {
     throw err;
   } finally {
     if (page) await page.close().catch(() => {});
+    if (tabTracker) await tabTracker.closeAll();
     if (browser) await browser.close().catch(() => {});
   }
 }
@@ -1791,6 +1797,7 @@ async function publishStory(sessionPath, headless) {
     }
     if (browser) {
       console.log('🔌 Desconectando de Playwriter / Cerrando navegador...');
+      if (tabTracker) await tabTracker.closeAll();
       await browser.close().catch(() => {});
     }
   }
