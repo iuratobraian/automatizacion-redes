@@ -22,7 +22,10 @@
     body: '"DM Sans", "Plus Jakarta Sans", sans-serif',
     script: '"Caveat", "Segoe Script", cursive'
   };
-  const defaultBrand = { mono: 'KS', name: 'KAREN STUDIO', tagline: 'MARKETING · TECNOLOGÍA · CREATIVIDAD', accent: '#8b3dff', accent2: '#c084fc', logoUrl: '', signature: 'En Karen Studio te ayudamos', cta: 'Hablemos de tu proyecto' };
+  // Sin marca fija: cada cliente pone la suya (sigla, nombre, frase, logo). Vacío = no se dibuja.
+  const defaultBrand = { mono: '', name: '', tagline: '', accent: '#8b3dff', accent2: '#c084fc', logoUrl: '', signature: '', cta: 'Hablemos de tu proyecto' };
+  // Firma de la agencia: solo para el aro de la foto de perfil
+  const agencyBrand = { ...defaultBrand, mono: 'KS', name: 'KAREN STUDIO' };
 
   // ── Fuentes ──
   let fontsReady = null;
@@ -532,6 +535,122 @@
       } }
   };
 
+  // ── Plantillas LIBRES: foto del cliente de fondo + elementos que se mueven (textos, íconos, botones…) ──
+  // Cada elemento: { kind, x, y (0..1), size, color, text, font, icon, rot, align }
+  const FONTS = {
+    titulo: s => `800 ${s}px ${F.title}`, destacado: s => `italic 800 ${s}px ${F.title}`, subtitulo: s => `500 ${s}px ${F.sub}`,
+    texto: s => `400 ${s}px ${F.body}`, manuscrita: s => `700 ${s}px ${F.script}`
+  };
+  function elBox(ctx, el) {
+    const x = el.x * W, y = el.y * H, s = el.size || 60;
+    if (el.kind === 'icon' || el.kind === 'iconRing') { const d = el.kind === 'iconRing' ? s * 1.6 : s; return { x: x - d / 2, y: y - d / 2, w: d, h: d }; }
+    if (el.kind === 'glowline') return { x: x - s * 3, y: y - 12, w: s * 6, h: 24 };
+    if (el.kind === 'logo') { const img = el._img; const h = s * 2; const w = img ? img.width * (h / img.height) : h; return { x: x - w / 2, y: y - h / 2, w, h }; }
+    ctx.save(); ctx.font = (FONTS[el.font] || FONTS.titulo)(s);
+    const lines = String(el.text || '').split('\n');
+    const w = Math.max(...lines.map(l => ctx.measureText(l).width), 10) + (el.kind === 'button' || el.kind === 'badge' ? s * 1.6 : 0);
+    const h = lines.length * s * 1.1 + (el.kind === 'button' || el.kind === 'badge' ? s * 0.9 : 0);
+    ctx.restore();
+    const x0 = el.align === 'left' ? x : el.align === 'right' ? x - w : x - w / 2;
+    return { x: x0, y: y - h / 2, w, h };
+  }
+  function drawElement(ctx, b, el) {
+    const box = elBox(ctx, el), s = el.size || 60, color = el.color || '#ffffff';
+    ctx.save();
+    const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
+    if (el.rot) { ctx.translate(cx, cy); ctx.rotate(el.rot * Math.PI / 180); ctx.translate(-cx, -cy); }
+    if (el.kind === 'text') {
+      ctx.font = (FONTS[el.font] || FONTS.titulo)(s); ctx.textBaseline = 'middle';
+      ctx.textAlign = el.align === 'left' ? 'left' : el.align === 'right' ? 'right' : 'center';
+      const tx = el.align === 'left' ? box.x : el.align === 'right' ? box.x + box.w : cx;
+      const lines = String(el.text || '').split('\n');
+      lines.forEach((l, i) => {
+        const ly = box.y + s * 0.55 + i * s * 1.1;
+        if (el.gradient) { const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(0.5, b.accent2); g.addColorStop(1, '#22d3ee'); ctx.fillStyle = g; }
+        else ctx.fillStyle = color;
+        ctx.shadowColor = el.glow ? (el.gradient ? b.accent : color) : 'rgba(0,0,0,0.55)'; ctx.shadowBlur = el.glow ? 30 : 16;
+        ctx.fillText(l, tx, ly);
+      });
+    } else if (el.kind === 'button' || el.kind === 'badge') {
+      ctx.font = (FONTS[el.font] || FONTS.subtitulo)(s);
+      ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, el.kind === 'badge' ? box.h / 2 : Math.min(box.h / 2, s * 0.7));
+      if (el.style === 'white') { ctx.fillStyle = '#fff'; ctx.shadowColor = b.accent; ctx.shadowBlur = 36; ctx.fill(); }
+      else if (el.style === 'filled') { const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2); ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); }
+      else { ctx.fillStyle = 'rgba(12,8,24,0.78)'; ctx.fill(); const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, '#22d3ee'); ctx.strokeStyle = g; ctx.lineWidth = Math.max(3, s / 9); ctx.shadowColor = b.accent; ctx.shadowBlur = 34; ctx.stroke(); }
+      ctx.shadowBlur = 0; ctx.fillStyle = el.style === 'white' ? '#0b0712' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      String(el.text || '').split('\n').forEach((l, i, arr) => ctx.fillText(l, cx, cy - (arr.length - 1) * s * 0.55 + i * s * 1.1));
+    } else if (el.kind === 'icon') {
+      ctx.shadowColor = el.glow ? color : 'transparent'; ctx.shadowBlur = el.glow ? 18 : 0;
+      icon(ctx, el.icon || 'star', box.x, box.y, box.w, color, 1.8);
+    } else if (el.kind === 'iconRing') {
+      ctx.restore(); ctx.save();
+      neonIcon(ctx, b, el.icon || 'megaphone', cx, cy, box.w / 2, el.square);
+    } else if (el.kind === 'glowline') {
+      ctx.strokeStyle = color === '#ffffff' ? b.accent2 : color; ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.shadowColor = b.accent; ctx.shadowBlur = 20;
+      ctx.beginPath(); ctx.moveTo(box.x, cy); ctx.lineTo(box.x + box.w, cy); ctx.stroke();
+    } else if (el.kind === 'logo') {
+      if (el._img) ctx.drawImage(el._img, box.x, box.y, box.w, box.h);
+      else if (b._logo) ctx.drawImage(b._logo, box.x, box.y, b._logo.width * (box.h / b._logo.height), box.h);
+      else if (b.mono) { ctx.font = `300 ${s * 1.6}px ${F.title}`; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(b.mono, cx, cy); }
+    }
+    ctx.restore();
+  }
+  function drawFree(ctx, s, b) {
+    if (s.img) { drawPhoto(ctx, s.img, 0, 0, W, H, s.adjust); darken(ctx, (s.shade ?? 40) / 100 * 0.8, (s.shade ?? 40) / 100 * 1.4); }
+    else background(ctx, b, 1);
+    if (s.frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, H - 72, 40); ctx.stroke(); ctx.restore(); }
+    if (s.streaks) { streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4); streak(ctx, b, [[-30, H - 260], [W * 0.18, H - 90], [W * 0.42, H + 30]], 5); }
+    (s.elements || []).forEach(el => drawElement(ctx, b, el));
+  }
+  const E = (kind, x, y, size, extra = {}) => ({ kind, x, y, size, ...extra });
+  const FREE_PRESETS = {
+    libre_neon: { name: 'Libre · neón con servicios', shade: 45, elements: [
+      E('text', 0.5, 0.1, 104, { text: 'TU NEGOCIO', font: 'destacado' }),
+      E('text', 0.5, 0.19, 110, { text: 'MERECE CRECER', font: 'destacado', gradient: true, glow: true }),
+      E('text', 0.5, 0.265, 46, { text: 'Potenciamos tu presencia digital.', font: 'subtitulo' }),
+      E('iconRing', 0.17, 0.44, 82, { icon: 'megaphone' }), E('text', 0.3, 0.44, 54, { text: 'Community\nManager', font: 'destacado', align: 'left' }),
+      E('iconRing', 0.17, 0.58, 82, { icon: 'code', square: true }), E('text', 0.3, 0.58, 54, { text: 'Landing\nPages', font: 'destacado', align: 'left' }),
+      E('iconRing', 0.17, 0.72, 82, { icon: 'bag' }), E('text', 0.3, 0.72, 54, { text: 'Tiendas Online', font: 'destacado', align: 'left' }),
+      E('button', 0.5, 0.89, 54, { text: '¡HABLEMOS DE\nTU PROYECTO!', font: 'destacado' }), E('icon', 0.75, 0.89, 64, { icon: 'whatsapp' })] },
+    libre_clasica: { name: 'Libre · clásica con íconos', shade: 40, elements: [
+      E('text', 0.5, 0.11, 112, { text: 'TU NEGOCIO', font: 'titulo' }),
+      E('text', 0.5, 0.2, 112, { text: 'MERECE ', font: 'titulo' }),
+      E('text', 0.5, 0.29, 48, { text: 'Potenciamos tu presencia digital.', font: 'subtitulo' }),
+      E('icon', 0.14, 0.58, 86, { icon: 'chat', color: '#c084fc' }), E('text', 0.22, 0.58, 50, { text: 'Community Manager', font: 'subtitulo', align: 'left' }),
+      E('icon', 0.14, 0.67, 86, { icon: 'web', color: '#c084fc' }), E('text', 0.22, 0.67, 50, { text: 'Landing Pages', font: 'subtitulo', align: 'left' }),
+      E('icon', 0.14, 0.76, 86, { icon: 'cart', color: '#c084fc' }), E('text', 0.22, 0.76, 50, { text: 'Tiendas Online', font: 'subtitulo', align: 'left' }),
+      E('button', 0.5, 0.9, 42, { text: '¡HABLEMOS DE TU PROYECTO!', style: 'white', font: 'subtitulo' })] },
+    libre_oferta: { name: 'Libre · oferta / promo', shade: 50, frame: true, elements: [
+      E('badge', 0.5, 0.1, 40, { text: 'PROMO', style: 'filled' }),
+      E('text', 0.5, 0.25, 130, { text: '-30%', font: 'titulo', gradient: true, glow: true }),
+      E('text', 0.5, 0.36, 60, { text: 'en toda la tienda', font: 'manuscrita' }),
+      E('text', 0.5, 0.8, 44, { text: 'Solo por esta semana', font: 'subtitulo' }),
+      E('button', 0.5, 0.89, 44, { text: 'Comprá ahora', style: 'filled' })] },
+    libre_tips: { name: 'Libre · tips con checks', shade: 55, streaks: true, elements: [
+      E('text', 0.66, 0.16, 120, { text: 'Tips', font: 'manuscrita' }),
+      E('text', 0.66, 0.26, 52, { text: 'para potenciar tu negocio', font: 'subtitulo', color: '#c084fc' }),
+      E('icon', 0.48, 0.42, 54, { icon: 'check', color: '#c084fc' }), E('text', 0.53, 0.42, 40, { text: 'Primer consejo', font: 'texto', align: 'left' }),
+      E('icon', 0.48, 0.5, 54, { icon: 'check', color: '#c084fc' }), E('text', 0.53, 0.5, 40, { text: 'Segundo consejo', font: 'texto', align: 'left' }),
+      E('icon', 0.48, 0.58, 54, { icon: 'check', color: '#c084fc' }), E('text', 0.53, 0.58, 40, { text: 'Tercer consejo', font: 'texto', align: 'left' }),
+      E('button', 0.7, 0.8, 40, { text: '¿Querés saber más?' })] },
+    libre_vacia: { name: 'Libre · en blanco', shade: 25, elements: [E('text', 0.5, 0.5, 90, { text: 'Tu texto', font: 'titulo' })] }
+  };
+  Object.entries(FREE_PRESETS).forEach(([id, p]) => {
+    T[id] = { name: p.name, photo: true, free: true, fields: [], draw: async (ctx, s, b) => drawFree(ctx, s, b) };
+  });
+  function freePreset(id) { const p = FREE_PRESETS[id]; return p ? { shade: p.shade, frame: !!p.frame, streaks: !!p.streaks, elements: JSON.parse(JSON.stringify(p.elements)) } : null; }
+  // Qué elemento hay en un punto (para tocar y arrastrar en el editor). Devuelve el índice o -1.
+  function hit(slide, brand, px, py) {
+    const c = document.createElement('canvas').getContext('2d');
+    const els = slide.elements || [];
+    for (let i = els.length - 1; i >= 0; i--) {
+      const b = elBox(c, els[i]);
+      if (px >= b.x - 12 && px <= b.x + b.w + 12 && py >= b.y - 12 && py <= b.y + b.h + 12) return i;
+    }
+    return -1;
+  }
+  function boxOf(el) { return elBox(document.createElement('canvas').getContext('2d'), el); }
+
   const DEFAULTS = {
     title: 'Tu título', highlight: 'aquí', subtitle: 'Tu mensaje clave en una frase corta y atractiva.',
     bullets: ['Beneficio clave', 'Otro beneficio', 'Más ventajas'],
@@ -571,7 +690,7 @@
   };
   async function ring(img, styleId = 'neon_azul', brand, opts = {}) {
     await loadFonts();
-    const S = 1080, r = RINGS[styleId] || RINGS.neon_azul, b = brandOf(brand);
+    const S = 1080, r = RINGS[styleId] || RINGS.neon_azul, b = brandOf(brand || agencyBrand);
     const c = opts.canvas || document.createElement('canvas'); c.width = S; c.height = S;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, S, S);
@@ -603,7 +722,8 @@
   }
 
   window.KSTemplates = Object.freeze({
-    list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields })),
+    list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields, free: !!t.free })),
+    fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand,
     rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
     icons: ICON_LIST,
     defaults: DEFAULTS,

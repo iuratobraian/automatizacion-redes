@@ -3385,3 +3385,21 @@ dialog.modal code {
 .ps-pitem.is-sel { border-color: #8b3dff; }
 .ps-pitem.is-sel span { display: flex; }
 @media (max-width: 900px) { .ps-body { grid-template-columns: 1fr; overflow-y: auto; } .ps-left .ps-thumbs { flex-direction: row; overflow-x: auto; } .ps-thumb { flex: 0 0 110px; } #psCanvas { max-height: 60vh; } }
+/* Modo Feed dentro de la Fábrica */
+.ps-switch { display: inline-flex; padding: 3px; border-radius: 12px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); gap: 2px; }
+.ps-switch button { min-height: 34px; padding: 0 12px; border: 0; border-radius: 9px; background: transparent; color: #d9d2ef; font: 600 13px "Poppins", sans-serif; cursor: pointer; white-space: nowrap; }
+.ps-switch button.is-on { background: linear-gradient(135deg, #8b3dff, #c084fc); color: #fff; box-shadow: 0 4px 14px rgba(139,61,255,.4); }
+body.ps-feed .workspace > :not(#videoDropZone):not(#psRoot) { display: none !important; }
+body.ps-feed #videoDropZone .factory-bar { display: none; }
+.ps-inline { display: flex; flex-direction: column; min-height: 640px; height: calc(100vh - 230px); margin-top: 12px; border: 1px solid rgba(139,61,255,.45); border-radius: 18px; background: #0a0812; color: #f4f1fb; overflow: hidden; font-family: "DM Sans", "Plus Jakarta Sans", sans-serif; box-shadow: 0 0 40px rgba(139,61,255,.15); }
+.ps-inline[hidden] { display: none; }
+.ps-head select { margin-left: 6px; padding: 5px 8px; border-radius: 8px; border: 1px solid rgba(255,255,255,.18); background: #120e1e; color: #fff; }
+.ps-ellist { display: flex; flex-wrap: wrap; gap: 5px; }
+.ps-elitem { padding: 5px 9px; border-radius: 8px; border: 1px solid rgba(255,255,255,.14); background: rgba(255,255,255,.04); color: #ddd5f5; font-size: 11px; cursor: pointer; }
+.ps-elitem.is-on { border-color: #fde68a; color: #fde68a; }
+.ps-elprops { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(255,255,255,.04); border: 1px solid rgba(253,230,138,.25); }
+.ps-field select { padding: 9px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.14); background: #120e1e; color: #fff; }
+#psCanvas { touch-action: none; cursor: grab; }
+@media (max-width: 900px) { .ps-inline { height: auto; } }
+body.ps-feed .layout { grid-template-columns: minmax(0, 1fr); }
+body.ps-feed .preview-col, body.ps-feed #imageRequirementBanner { display: none !important; }

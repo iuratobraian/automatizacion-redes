@@ -25,7 +25,7 @@
   }
   const cell = (inner, i, badge) => `<div style="aspect-ratio:4/5;background:${i % 2 ? '#1e2a52' : '#2a1d3f'};position:relative;overflow:hidden">${inner || ''}${badge ? `<span style="position:absolute;top:6px;right:6px;padding:1px 6px;border-radius:6px;background:#f5b942;color:#040712;font-size:10px;font-weight:700;z-index:2">${badge}</span>` : ''}</div>`;
 
-  function home(c) {
+  function home(c, extras = true) {
     const posts = c.posts || [], today = dayOf(new Date());
     const published = posts.filter(p => p.status === 'published');
     const approvals = posts.filter(p => p.status === 'pending_approval').sort((a, b) => String(a.scheduledAt || '9999').localeCompare(String(b.scheduledAt || '9999')));
@@ -59,8 +59,7 @@
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         <button type="button" data-k="upload" style="height:48px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700">Subir material</button>
         <button type="button" data-k="calendar" style="height:48px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600">Calendario</button></div>
-      ${ringCard()}
-      ${brandingCard()}</div>`;
+      ${extras ? ringCard() + brandingCard() : ''}</div>`;
   }
 
   // ── Foto de perfil con aro de color (oferta automática) ──
@@ -149,6 +148,50 @@
       ${items.map(([k, l]) => `<a href="#" data-k="tab:${k}" style="flex:1;padding:12px 4px;text-decoration:none;${S.tab === k ? 'color:#fde68a;font-weight:700' : 'color:#94a3b8'}">${l}</a>`).join('')}</nav>`;
   }
 
+  // ── Computadora: mismo formato que la ficha del cliente en el admin (encabezado centrado, ficha y pestañas) ──
+  const isDesk = () => window.innerWidth > 900;
+  const DTABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['numeros', 'Números'], ['cuenta', 'Mi cuenta']];
+  const card = (inner, extra = '') => `<section style="padding:20px;border-radius:18px;background:rgba(14,21,46,0.55);border:1px solid rgba(255,255,255,0.1);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);${extra}">${inner}</section>`;
+  const h2 = t => `<h2 style="margin:0 0 12px;font-family:'Playfair Display',serif;font-size:21px">${t}</h2>`;
+  function decisions(c) {
+    const list = (c.posts || []).filter(p => p.status === 'pending_approval').sort((a, b) => String(a.scheduledAt || '9999').localeCompare(String(b.scheduledAt || '9999')));
+    const rows = list.slice(0, 5).map(p => `<div data-k="approve:${esc(p.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#090f24;cursor:pointer">
+        <div style="width:48px;height:48px;border-radius:10px;overflow:hidden;position:relative;flex:0 0 auto;background:#1e2a52">${thumb(p)}</div>
+        <div style="flex:1;min-width:0"><strong>${esc(typeLabel(p))}${p.title ? ` «${esc(String(p.title).slice(0, 40))}»` : ''}</strong><div style="color:#94a3b8;font-size:13px">${p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha'}</div></div>
+        <button type="button" data-k="approve:${esc(p.id)}" style="height:40px;padding:0 16px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700">Ver y aprobar</button></div>`).join('');
+    return card(h2('Necesita tu aprobación') + (rows ? `<div style="display:flex;flex-direction:column;gap:8px">${rows}</div>` : '<p style="margin:0;color:#94a3b8">Nada pendiente. 🎉</p>'));
+  }
+  function agenda(c) {
+    const now = Date.now();
+    const next = (c.posts || []).filter(p => p.scheduledAt && p.status !== 'published' && new Date(p.scheduledAt).getTime() >= now - 3600e3)
+      .sort((a, b) => String(a.scheduledAt).localeCompare(String(b.scheduledAt))).slice(0, 6);
+    const rows = next.map(p => `<div style="display:flex;gap:12px;font-size:14px;padding:8px 10px;border-radius:10px;background:#090f24"><span style="color:#f5b942;font-weight:700;width:170px;white-space:nowrap">${new Date(p.scheduledAt).toLocaleString('es-AR', { weekday: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span><span>${esc(typeLabel(p))}</span></div>`).join('');
+    return card(h2('Próximas publicaciones') + (rows ? `<div style="display:flex;flex-direction:column;gap:6px">${rows}</div>` : '<p style="margin:0;color:#94a3b8">Todavía no hay publicaciones programadas.</p>') + `<a href="#" data-k="tab:calendario" style="display:inline-block;margin-top:12px;color:#fde68a;font-weight:700">Ver calendario completo</a>`);
+  }
+  function deskHeader(c) {
+    const first = String(c.name || c.contactName || c.businessName || '').trim().split(/\s+/)[0] || '';
+    const connected = Boolean(c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
+    const pend = (c.posts || []).filter(p => p.status === 'pending_approval').length;
+    const pic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
+    return `<header class="ksc-dhead" style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 24px 12px">
+        <div style="display:flex;align-items:center;gap:14px"><img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:54px;width:auto"><div><div style="font-size:11px;letter-spacing:0.2em;color:#f5b942;font-weight:700">TU PANEL</div><strong style="font-size:20px;font-family:'Playfair Display',serif">Karen Studio</strong></div></div>
+        <div style="display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:12px 20px">
+          <nav aria-label="Secciones" style="display:flex;gap:4px;flex-wrap:wrap;justify-content:center">${DTABS.map(([k, l]) => `<a href="#" data-k="tab:${k}" style="padding:10px 16px;border-radius:10px;text-decoration:none;${S.tab === k ? 'background:rgba(245,185,66,0.14);color:#fde68a;font-weight:700' : 'color:#cbd5e1'}">${l}${k === 'todo' && pend ? ` <span style="margin-left:4px;padding:2px 8px;border-radius:999px;background:rgba(225,29,137,0.2);color:#ff8fcb;font-size:12px">${pend}</span>` : ''}</a>`).join('')}</nav>
+          <span data-k="${connected ? 'noop' : 'igconnect'}" style="padding:8px 12px;border-radius:999px;font-size:13px;${connected ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af;cursor:pointer'}">${connected ? 'Instagram ✓' : 'Conectar Instagram'}</span>
+          <button type="button" data-k="upload" style="height:44px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(225,29,137,0.28)">↑ Subir material</button>
+        </div></header>
+      <div style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+        <div style="width:64px;height:64px;${ring}">${pic ? `<img src="${esc(pic)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #040712;box-sizing:border-box">` : '<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #040712;box-sizing:border-box"></div>'}</div>
+        <div style="flex:1;min-width:0"><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:30px">${first ? `Hola, ${esc(first)}` : 'Hola'}</h1><div style="color:#94a3b8;font-size:14px">@${esc(String(c.igHandle || '').replace(/^@/, ''))}${c.plan?.name ? ` · Plan ${esc(c.plan.name)}` : ''}</div></div>
+      </div>`;
+  }
+  function deskTop(c) {
+    if (S.tab !== 'todo') return '';
+    return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start">
+      <div style="display:flex;flex-direction:column;gap:20px">${decisions(c)}${agenda(c)}</div>
+      <div style="display:flex;flex-direction:column;gap:20px">${ringCard()}${brandingCard()}</div></div>`;
+  }
+
   function render() {
     const app = $id('kscApp');
     const dash = $id('dashSection');
@@ -157,9 +200,15 @@
     document.body.classList.toggle('ksc-on', Boolean(on));
     if (!app) return;
     if (!on) { app.innerHTML = ''; return; }
-    if (dash) { dash.dataset.mobileTab = 'all'; dash.dataset.ksc = S.tab; }
-    app.innerHTML = `${header(c)}<div id="kscBody">${S.tab === 'inicio' ? home(c) : S.tab === 'cuenta' ? account() : ''}</div><div id="kscNav">${nav()}</div>`;
-    if (S.tab === 'inicio') drawRing();
+    const desk = isDesk();
+    document.body.classList.toggle('ksc-desk', desk);
+    if (desk && !DTABS.some(t => t[0] === S.tab)) S.tab = S.tab === 'numeros' || S.tab === 'cuenta' || S.tab === 'contenido' ? S.tab : 'todo';
+    if (!desk && !['inicio', 'contenido', 'numeros', 'cuenta'].includes(S.tab)) S.tab = S.tab === 'calendario' ? 'contenido' : 'inicio';
+    if (dash) { dash.dataset.mobileTab = 'all'; dash.dataset.ksc = desk ? 'd-' + S.tab : S.tab; }
+    app.innerHTML = desk
+      ? `${deskHeader(c)}<div id="kscBody">${deskTop(c)}${S.tab === 'cuenta' ? `<div style="max-width:1360px;margin:0 auto;padding:18px 32px 0">${account()}</div>` : ''}</div>`
+      : `${header(c)}<div id="kscBody">${S.tab === 'inicio' ? home(c) : S.tab === 'cuenta' ? account() : ''}</div><div id="kscNav">${nav()}</div>`;
+    if (S.tab === 'inicio' || S.tab === 'todo') drawRing();
   }
 
   function setTab(k, then) {
@@ -173,7 +222,7 @@
     tab: (v) => setTab(v),
     feed: (v) => { S.feed = v; render(); },
     upload: () => $id('openClientUploadBtn')?.click(),
-    calendar: () => setTab('contenido', () => $id('clientCalendarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })),
+    calendar: () => isDesk() ? setTab('calendario') : setTab('contenido', () => $id('clientCalendarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' })),
     approve: (v) => { if (typeof window.openClientPostDetail === 'function') window.openClientPostDetail(v); },
     igconnect: () => $id('igConnectChip')?.click(),
     igaccess: () => $id('igAccessChip')?.click(),
@@ -212,6 +261,7 @@
       w.__ksc = true; window.renderDashboard = w;
     }
     mq.addEventListener?.('change', render);
+    let wasDesk = isDesk(); window.addEventListener('resize', () => { if (isDesk() !== wasDesk) { wasDesk = isDesk(); render(); } });
     // Por si algo cambia sin pasar por renderDashboard (entrar, salir, chips de Instagram)
     setInterval(() => { const dash = $id('dashSection'); const on = mq.matches && data() && dash && !dash.classList.contains('hidden'); if (Boolean(on) !== document.body.classList.contains('ksc-on') || (on && !$id('kscBody'))) render(); }, 1000);
     render();

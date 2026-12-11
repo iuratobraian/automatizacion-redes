@@ -130,7 +130,7 @@
           <button type="button" data-a="newClient" style="${T.btnGrad}">+ Nuevo cliente</button>
           <button type="button" data-a="menu" aria-label="Más opciones" style="width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-size:18px">⋯</button>
           ${S.menuOpen ? `<div style="position:absolute;top:52px;right:0;z-index:60;min-width:230px;padding:8px;border-radius:14px;background:#0b1228;border:1px solid rgba(255,255,255,0.14);box-shadow:0 24px 60px rgba(0,0,0,0.65);display:flex;flex-direction:column;gap:2px">
-            ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', '/client?admin=1', '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
+            ${[['click', 'openGlobalConfigBtn', '⚙️ Configuración'], ['link', '/soporte?tab=admin', '🛟 Soporte y reclamos'], ['link', portalHref(), '👤 Ver panel del cliente'], ['link', '/agency', '🌐 Portal público']].map(([t, v, l]) => t === 'click'
               ? `<button type="button" data-a="click" data-id="${v}" style="text-align:left;padding:11px 12px;border-radius:8px;border:0;background:transparent;color:#f8fafc">${l}</button>`
               : `<a href="${v}" style="padding:11px 12px;border-radius:8px;color:#f8fafc;text-decoration:none">${l}</a>`).join('')}
             <button type="button" data-a="click" data-id="adminLogoutBtn" style="text-align:left;padding:11px 12px;border-radius:8px;border:0;background:transparent;color:#fda4af">🚪 Salir</button>
@@ -197,6 +197,7 @@
     const agendaCs = todayPosts[0]?.c || cs[0];
     return `
     <main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:28px 32px;display:flex;flex-direction:column;gap:24px">
+      ${window.__ksOverviewState === 'error' ? `<div role="alert" style="padding:14px 18px;border-radius:14px;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px"><span style="flex:1 1 260px">⚠️ No se pudieron traer los datos de tus clientes (ni de la PC ni de la nube). Por eso todo aparece en 0.</span><button type="button" data-a="reload" style="${T.btnGold}">Reintentar</button></div>` : !window.__ksOverviewState ? `<div style="padding:12px 16px;border-radius:12px;background:rgba(245,185,66,0.08);color:#fde68a">Cargando tus clientes…</div>` : ''}
       <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${greeting()}. Esto es lo de hoy.</h1>
         <p style="margin:6px 0 0;color:#94a3b8;font-size:15px">Primero lo que necesita una decisión tuya. Lo demás lo hacen los bots solos.</p></div>
       ${weekBanner(wDone, wTotal)}
@@ -219,6 +220,10 @@
       </div>
       ${clientsSection()}
     </main>`;
+  }
+  function portalHref(id) {
+    const cid = id || S.clientId || (clients()[0] || {}).id || '';
+    return cid ? `/client?admin=1&client=${encodeURIComponent(cid)}` : '/client?admin=1';
   }
   const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'; };
   function whenLabel(iso) {
@@ -287,6 +292,7 @@
         <div style="width:60px;height:60px;${T.ring}">${av}</div>
         <div style="flex:1 1 300px;min-width:0"><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:30px">${esc(nameOf(c))}</h1>
           <div style="color:#94a3b8;font-size:14px;margin-top:2px">${esc(handleOf(c))} · Plan ${esc(c.plan?.name || 'Mensual')} · cobro ${b.text.toLowerCase()}</div></div>
+        <a href="${portalHref(c.id)}" target="_blank" rel="noopener" style="padding:9px 14px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);color:#f8fafc;text-decoration:none;font-size:13px;font-weight:600">👤 Ver su portal</a>
         <span style="padding:8px 12px;border-radius:999px;font-size:13px;${conn ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af'}">${conn ? 'Instagram conectado' : 'Instagram sin conectar'}</span>
       </div>
       <nav aria-label="Pestañas del cliente" class="ksd-tabs" style="display:flex;gap:2px;border-bottom:1px solid rgba(255,255,255,0.08);flex-wrap:wrap">
@@ -510,7 +516,7 @@
       ['click', 'openGlobalConfigBtn', '🌐 Servicios y precios, sitio y landing', 'Textos y servicios (Google Maps incluido)'],
       ['dialog', 'portalMusicDialog', '🎵 Música del portal', 'Audio ambiente del portal'],
       ['dialog', 'quickNotesDialog', '📝 Bitácora interna', 'Recordatorios y seguimiento'],
-      ['link', '/client?admin=1', '👤 Ver el portal del cliente', 'Cómo lo ve tu cliente']] }
+      ['portal', '', '👤 Ver el portal del cliente', 'Cómo lo ve tu cliente']] }
   };
   function renderPage(k) {
     const p = PAGES[k];
@@ -683,6 +689,8 @@
   }
   const ACTIONS = {
     photos: () => openPhotoStudio(),
+    portal: () => window.open(portalHref(), '_blank', 'noopener'),
+    reload: () => { window.__ksOverviewState = ''; renderAll(); g('loadOverview')?.(true); },
     nav: (el) => go(el.dataset.k),
     client: (el) => openClient(el.dataset.id, el.dataset.tab),
     tab: (el) => setTab(el.dataset.k),
@@ -838,6 +846,8 @@
       shell.prepend(root);
     }
     tagOverview(); tagWorkspace(); bind(); hook();
+    window.ksAdminClients = () => clients();
+    window.addEventListener('ks-overview', () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') renderAll(); });
     const inClient = !$id('workspaceView')?.classList.contains('hidden') && g('currentClient')?.();
     if (inClient) { S.section = 'clientes'; S.clientId = g('currentClient')().id; S.tab = 'todo'; }
     renderAll();

@@ -2778,10 +2778,21 @@
       if (bridgeOnline && !skipSync) {
         await syncCloudAndBridge();
       }
+      // Si la PC (puente) no responde bien, se piden los datos a la nube: nunca dejar el panel en 0 sin avisar
+      let loaded = false;
       try {
         const res = await apiAdmin('/api/agency/admin/overview');
-        if (res.success) overviewData = res;
-      } catch { return; }
+        if (res?.success && Array.isArray(res.clients)) { overviewData = res; loaded = true; }
+      } catch (err) { console.warn('[overview]', err?.message); }
+      if (!loaded && bridgeOnline) {
+        try {
+          const cloud = await fetchAdminEndpoint('', '/api/agency/admin/overview', {}, getAdminToken(false));
+          if (cloud?.data?.success && Array.isArray(cloud.data.clients)) { overviewData = cloud.data; loaded = true; }
+        } catch (err) { console.warn('[overview nube]', err?.message); }
+      }
+      window.__ksOverviewState = loaded ? 'ok' : 'error';
+      if (!loaded) { window.dispatchEvent(new Event('ks-overview')); return; }
+      window.dispatchEvent(new Event('ks-overview'));
 
       if (overviewData.auroraAvailable) $('auroraBadge').classList.remove('hidden');
       const s = overviewData.settings || {};

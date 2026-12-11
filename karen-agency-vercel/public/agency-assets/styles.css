@@ -3776,11 +3776,19 @@ body.ksd #floatingBridgeWrap { top: 74px !important; right: 24px !important; lef
   body.ksc-on #dashSection:not([data-ksc="cuenta"]) #clientRecommendationsBanner,
   body.ksc-on #dashSection[data-ksc="cuenta"] .panel-grid > div:first-child > :not([data-client-sec="extras"]) { display: none !important; }
 
-@media (min-width: 761px) {
-  body.ksc-on #kscApp { max-width: 560px; margin: 0 auto; }
-  body.ksc-on #kscNav { left: 50%; right: auto; width: 560px; transform: translateX(-50%); border-radius: 16px 16px 0 0; overflow: hidden; }
-  body.ksc-on #dashSection:not([data-ksc="inicio"]) { max-width: 1100px; margin: 0 auto; }
-}
+/* Computadora: igual que la ficha del cliente en el admin */
+body.ksc-desk #kscBody { padding-bottom: 0; }
+body.ksc-desk .ksc-dhead { position: sticky; top: 0; z-index: 40; background: rgba(9,15,36,0.6); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255,255,255,0.1); }
+body.ksc-desk #kscApp button, body.ksc-desk #kscApp [data-k] { cursor: pointer; transition: transform .18s, filter .18s; }
+body.ksc-desk #kscApp button:hover { transform: translateY(-1px); filter: brightness(1.12); }
+body.ksc-desk #dashSection { max-width: 1360px; margin: 0 auto; padding: 18px 32px 60px !important; }
+body.ksc-desk #dashSection .glass-card, body.ksc-desk #dashSection .sector-card { background: rgba(14,21,46,0.55) !important; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: 18px; color: #f8fafc; }
+body.ksc-desk #dashSection[data-ksc="d-contenido"] [data-client-sec]:not([data-client-sec="gallery"]),
+body.ksc-desk #dashSection[data-ksc="d-calendario"] [data-client-sec]:not([data-client-sec="calendar"]),
+body.ksc-desk #dashSection[data-ksc="d-numeros"] [data-client-sec]:not([data-client-sec="stats"]):not([data-client-sec="objectives"]),
+body.ksc-desk #dashSection[data-ksc="d-cuenta"] [data-client-sec]:not([data-client-sec="extras"]):not([data-client-sec="ig"]) { display: none !important; }
+body.ksc-desk #dashSection:not([data-ksc="d-cuenta"]) #clientSocialLinksForm { display: none !important; }
+@media (max-width: 1100px) { body.ksc-desk .ksc-dgrid { grid-template-columns: 1fr !important; } }
 
 body.ksd #ksdRoot [role="link"]:hover { background-color: #0f1836 !important; }
 
