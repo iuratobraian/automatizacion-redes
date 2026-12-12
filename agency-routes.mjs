@@ -4393,7 +4393,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const db = readAgencyDB();
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-      const r = openClientChromeProfile(client);
+      const r = openClientChromeProfile(client, { force: true });
       client.chromeProfile = { ...(client.chromeProfile || {}), name: r.profile, createdAt: client.chromeProfile?.createdAt || new Date().toISOString() };
       saveAgencyDB(db);
       res.json({ success: true, profile: r.profile });

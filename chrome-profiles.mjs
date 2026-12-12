@@ -33,12 +33,31 @@ export function chromeProfileNameFor(client) {
   return `KS-${slug}`;
 }
 
-/** Abre Chrome con el perfil del cliente (si no existe, Chrome lo crea) en la tienda de Playwriter e Instagram. */
-export function openClientChromeProfile(client) {
+const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventanas/pestañas si ya se abrió hace poco
+
+/**
+ * Abre Chrome con el perfil del cliente (si no existe, Chrome lo crea).
+ * La primera vez abre la tienda de Playwriter + Instagram; después solo instagram.com, y como máximo 1 vez cada 15 min
+ * (antes abría pestañas de login una y otra vez en cada reintento del bot).
+ */
+export function openClientChromeProfile(client, { force = false } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
-  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', PLAYWRITER_STORE_URL, 'https://www.instagram.com/accounts/login/'];
+  const recent = Date.now() - (lastOpened.get(client.id) || 0) < 15 * 60_000;
+  if (recent && !force) return { profile, chrome: exe, home: os.homedir(), skipped: true };
+  lastOpened.set(client.id, Date.now());
+  let urls = ['https://www.instagram.com/'];
+  try {
+    const db = readAgencyDB();
+    const c = db.clients.find(x => x.id === client.id);
+    if (c && !c.chromeProfile?.firstOpenedAt) {
+      urls = [PLAYWRITER_STORE_URL, 'https://www.instagram.com/'];
+      c.chromeProfile = { ...(c.chromeProfile || {}), name: profile, firstOpenedAt: new Date().toISOString() };
+      saveAgencyDB(db);
+    }
+  } catch {}
+  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', ...urls];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
