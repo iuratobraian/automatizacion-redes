@@ -4,6 +4,7 @@ import os from 'os';
 import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { detectChromeInstagramAccount } from './playwriter-helper.mjs';
+import { readAgencyDB, saveAgencyDB, addAdminNotification } from './agency-manager.mjs';
 
 export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
 
@@ -44,6 +45,32 @@ export function openClientChromeProfile(client) {
   child.on('error', () => {});
   child.unref();
   return { profile, chrome: exe, home: os.homedir() };
+}
+
+/** Avisa en el panel admin que hay que tocar el ícono de Playwriter en el perfil del cliente (una sola notificación sin leer por cliente). */
+export function notifyPlaywriterSetup(client) {
+  try {
+    const db = readAgencyDB();
+    db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
+    if (db.notifications.some(n => n.type === 'playwriter_setup' && n.clientId === client.id && !n.read)) return;
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName || client.name || client.igHandle,
+      type: 'playwriter_setup',
+      message: `🧩 Acción tuya: en el perfil de Chrome "${client.chromeProfile?.name || chromeProfileNameFor(client)}" tocá el ícono de Playwriter en la pestaña de Instagram (que quede verde). Sin eso el bot no puede trabajar con @${String(client.igHandle || '').replace(/^@/, '')}.`
+    });
+    saveAgencyDB(db);
+  } catch {}
+}
+
+/** Marca como resueltos los avisos de Playwriter de ese cliente (ya se conectó). */
+export function resolvePlaywriterSetup(client) {
+  try {
+    const db = readAgencyDB();
+    let changed = false;
+    for (const n of db.notifications || []) if (n.type === 'playwriter_setup' && n.clientId === client.id && !n.read) { n.read = true; changed = true; }
+    if (changed) saveAgencyDB(db);
+  } catch {}
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -146,6 +173,7 @@ export async function loginClientInChrome(client, { username, password }, onLog 
     try { await ensurePlaywriterReady({ log: onLog, waitMs: 8000 }); extId = await findExtensionForAccount(handle, { loggedOut: true }); } catch (e) { if (!told) { onLog('⏳ Esperando que agregues Playwriter en la ventana del cliente y toques su ícono (verde)…'); told = true; } }
     if (!extId) await sleep(4000);
   }
+  if (!extId) notifyPlaywriterSetup(client);
   if (!extId) throw new Error('No encuentro el perfil nuevo conectado. En la ventana del cliente tocá el ícono de Playwriter (que quede verde) y reintentá.');
   const { getCdpUrl } = await import('playwriter');
   const browser = await chromium.connectOverCDP(getCdpUrl({ port: 19988, host: '127.0.0.1', extensionId: extId }));
@@ -153,6 +181,7 @@ export async function loginClientInChrome(client, { username, password }, onLog 
   const page = await ctx.newPage();
   try {
     const r = await loginInstagramOnPage(page, handle, { username, password }, onLog);
+    resolvePlaywriterSetup(client);
     await findExtensionForAccount(handle).catch(() => {}); // guarda qué perfil es de quién
     return r;
   } finally {
@@ -169,14 +198,15 @@ export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = 
   const { findExtensionForAccount } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
   let id = await findExtensionForAccount(handle).catch(() => null);
-  if (id) return id;
+  if (id) { resolvePlaywriterSetup(client); return id; }
   onLog(`🪟 Abriendo el perfil de Chrome de @${handle}…`);
   openClientChromeProfile(client);
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await sleep(5000);
     id = await findExtensionForAccount(handle).catch(() => null);
-    if (id) return id;
+    if (id) { resolvePlaywriterSetup(client); return id; }
   }
+  notifyPlaywriterSetup(client);
   return null;
 }

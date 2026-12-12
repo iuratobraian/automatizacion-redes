@@ -7372,6 +7372,7 @@
     let activeNotifCategory = 'all';
     function getNotifMeta(n) {
       const t = String(n.type || '').toLowerCase();
+      if (t.includes('playwriter_setup')) return { cat: 'requests', icon: '🧩', label: 'Acción tuya', badgeClass: 'badge-danger' };
       if (t.includes('billing_overdue')) return { cat: 'billing', icon: '🔴', label: 'Cuenta Vencida', badgeClass: 'badge-danger' };
       if (t.includes('billing')) return { cat: 'billing', icon: '💳', label: 'Vencimiento', badgeClass: 'badge-pending' };
       if (t.includes('rescheduled')) return { cat: 'requests', icon: '⚠️', label: 'Cambio de Fecha', badgeClass: 'badge-danger' };
