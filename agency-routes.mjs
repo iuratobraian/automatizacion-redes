@@ -2886,6 +2886,30 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, entry, monthlyStats: client.monthlyStats, client: sanitizeClientForPublic(client) });
   });
 
+  app.post('/api/agency/admin/clients/:id/uploads/group', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const ids = Array.isArray(req.body?.uploadIds) ? req.body.uploadIds.filter(Boolean) : [];
+    if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 fotos para crear un carrusel.' });
+
+    const matched = (client.uploads || []).filter(u => ids.includes(u.id));
+    if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
+
+    const gid = `grp_${Date.now().toString(36)}`;
+    const cleanName = String(req.body?.groupName || `Carrusel ${matched.length} fotos`).trim().slice(0, 80) || `Carrusel ${matched.length} fotos`;
+    for (const u of matched) {
+      u.groupId = gid;
+      u.groupName = cleanName;
+      if (req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(req.body.targetFormat)) {
+        u.targetFormat = req.body.targetFormat;
+      }
+    }
+    saveAgencyDB(db);
+    res.json({ success: true, groupId: gid, groupName: cleanName, count: matched.length, client: sanitizeClientForPublic(client) });
+  });
+
   app.put('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
