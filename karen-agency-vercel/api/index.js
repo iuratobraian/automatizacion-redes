@@ -1669,13 +1669,17 @@ app.post('/api/agency/demo-access', async (req, res) => {
 });
 
 app.get('/api/agency/auth/google-config', async (req, res) => {
+  let db = null;
   try {
-    const db = await readDB();
-    res.json({ success: true, clientId: GOOGLE_CLIENT_ID(db) });
+    db = await readDB();
   } catch (err) {
-    console.error('[AUTH] Error cargando configuración de Google:', err);
-    res.status(503).json({ success: false, error: 'La configuración de Google no está disponible temporalmente.' });
+    console.warn('[AUTH] readDB no disponible para google-config, usando fallback:', err?.message || err);
   }
+  const clientId = GOOGLE_CLIENT_ID(db);
+  if (!clientId) {
+    return res.status(503).json({ success: false, error: 'Falta configurar GOOGLE_CLIENT_ID en el servidor.' });
+  }
+  res.json({ success: true, clientId });
 });
 
 app.post('/api/agency/auth/google', async (req, res) => {

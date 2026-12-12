@@ -640,15 +640,22 @@
     return gsiScriptPromise;
   }
 
+  let lastGoogleConfigError = '';
+
   async function fetchGoogleClientId() {
     if (cachedGoogleClientId) return cachedGoogleClientId;
+    lastGoogleConfigError = '';
     try {
-      const res = await readJsonResponse(await fetch('/api/agency/auth/google-config', { cache: 'no-store' }), 'la configuración de Google');
+      const resp = await fetch('/api/agency/auth/google-config', { cache: 'no-store' });
+      const res = await readJsonResponse(resp, 'la configuración de Google');
       if (res?.clientId) {
         cachedGoogleClientId = res.clientId;
         return cachedGoogleClientId;
       }
-    } catch {}
+      if (res?.error) lastGoogleConfigError = res.error;
+    } catch (err) {
+      lastGoogleConfigError = err?.message || '';
+    }
     return '';
   }
 
@@ -695,7 +702,7 @@
     }
     if (!clientId) {
       host.innerHTML = '';
-      reportError('Falta configurar GOOGLE_CLIENT_ID en el servidor.');
+      reportError(lastGoogleConfigError || 'Falta configurar GOOGLE_CLIENT_ID en el servidor.');
       return;
     }
     try {
