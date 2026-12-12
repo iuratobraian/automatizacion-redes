@@ -2,7 +2,7 @@
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
 import { detectChromeInstagramAccount } from './playwriter-helper.mjs';
 
 export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
@@ -15,7 +15,16 @@ function findChrome() {
          path.join(process.env['PROGRAMFILES(X86)'] || 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
          path.join(process.env.LOCALAPPDATA || '', 'Google/Chrome/Application/chrome.exe')]
       : ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/opt/google/chrome/chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
-  return list.find(p => p && fs.existsSync(p)) || '';
+  const found = list.find(p => p && fs.existsSync(p));
+  if (found) return found;
+  // Chrome instalado como Flatpak (com.google.Chrome) — se abre con "flatpak run".
+  if (process.platform === 'linux') {
+    try {
+      const r = spawnSync('flatpak', ['info', 'com.google.Chrome'], { stdio: 'ignore' });
+      if (r.status === 0) return 'flatpak:com.google.Chrome';
+    } catch {}
+  }
+  return '';
 }
 
 export function chromeProfileNameFor(client) {
@@ -28,7 +37,10 @@ export function openClientChromeProfile(client) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
-  const child = spawn(exe, [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', PLAYWRITER_STORE_URL, 'https://www.instagram.com/accounts/login/'], { detached: true, stdio: 'ignore' });
+  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', PLAYWRITER_STORE_URL, 'https://www.instagram.com/accounts/login/'];
+  const child = exe.startsWith('flatpak:')
+    ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
+    : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
   child.on('error', () => {});
   child.unref();
   return { profile, chrome: exe, home: os.homedir() };
