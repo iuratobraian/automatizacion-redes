@@ -7281,9 +7281,15 @@ export function mountAgencyRoutes(app, orchestrator) {
       try {
         const today = new Date().toISOString().slice(0, 10);
         const ids = (readAgencyDB().clients || [])
-          .filter(c => c.igHandle && (c.igConnected || c.chromeProfile?.loggedInAt || c.igCredential?.data))
+          .filter(c => c.igHandle && (c.chromeProfile?.loggedInAt || c.igCredential?.data))
           .filter(c => !(c.statsHistory || []).some(s => s.date === today && /Scraper/i.test(s.source || '') && c.instagramSnapshot?.scrapedAt?.slice(0, 10) === today))
           .map(c => c.id);
+        if (!ids.length) return;
+        const pwRes = await fetch('http://127.0.0.1:19988/extensions/status', { signal: AbortSignal.timeout(2000) }).then(r => r.json()).catch(() => null);
+        if (!pwRes || !Array.isArray(pwRes.extensions) || pwRes.extensions.length === 0) {
+          console.log(`📊 [Stats diarias] En espera (${ids.length} cliente(s)): abrí Chrome en instagram.com y tocá el ícono de Playwriter (verde) para conectar.`);
+          return;
+        }
         console.log(`📊 [Stats diarias] En cola: ${ids.length} cliente(s).`);
         for (const id of ids) {
           try {
