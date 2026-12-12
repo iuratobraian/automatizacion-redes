@@ -33,6 +33,36 @@ export function chromeProfileNameFor(client) {
   return `KS-${slug}`;
 }
 
+
+/**
+ * Chrome les pone "Persona 1/2/3" a los perfiles nuevos. Si Chrome está cerrado, les devuelve el nombre KS-usuario
+ * (en Preferences y Local State). Con Chrome abierto no se puede tocar: lo pisaría al cerrar.
+ */
+export function fixKsProfileNames() {
+  try {
+    const roots = [path.join(os.homedir(), '.var/app/com.google.Chrome/config/google-chrome'), path.join(os.homedir(), '.config/google-chrome')];
+    const running = spawnSync('pgrep', ['-f', '(/app/chrome/chrome|google-chrome|com\\.google\\.Chrome)'], { encoding: 'utf8' }).stdout.trim();
+    if (running) return false;
+    for (const root of roots) {
+      const statePath = path.join(root, 'Local State');
+      if (!fs.existsSync(statePath)) continue;
+      const state = JSON.parse(fs.readFileSync(statePath, 'utf8'));
+      const cache = state.profile?.info_cache || {};
+      let changed = false;
+      for (const dir of fs.readdirSync(root).filter(d => /^KS-/.test(d))) {
+        const prefPath = path.join(root, dir, 'Preferences');
+        if (fs.existsSync(prefPath)) {
+          const pref = JSON.parse(fs.readFileSync(prefPath, 'utf8'));
+          if (pref.profile?.name !== dir) { pref.profile = { ...(pref.profile || {}), name: dir }; fs.writeFileSync(prefPath, JSON.stringify(pref)); }
+        }
+        if (cache[dir] && (cache[dir].name !== dir || cache[dir].is_using_default_name !== false)) { cache[dir].name = dir; cache[dir].is_using_default_name = false; changed = true; }
+      }
+      if (changed) fs.writeFileSync(statePath, JSON.stringify(state));
+    }
+    return true;
+  } catch { return false; }
+}
+
 const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventanas/pestañas si ya se abrió hace poco
 
 /**
@@ -47,6 +77,7 @@ export function openClientChromeProfile(client, { force = false } = {}) {
   const recent = Date.now() - (lastOpened.get(client.id) || 0) < 15 * 60_000;
   if (recent && !force) return { profile, chrome: exe, home: os.homedir(), skipped: true };
   lastOpened.set(client.id, Date.now());
+  fixKsProfileNames();
   let urls = ['https://www.instagram.com/'];
   try {
     const db = readAgencyDB();

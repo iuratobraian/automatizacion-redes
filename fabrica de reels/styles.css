@@ -3323,3 +3323,34 @@ dialog.modal code {
 .speed-presets button.is-on { border-color: #fbbf24; color: #fde68a; background: rgba(251, 191, 36, .14); }
 
 .vox-grid .vox-voice small { white-space: normal; line-height: 1.25; }
+
+/* ── Diseños KS dentro de la Fábrica (ks-layer.js) ── */
+.ksl-tabbtn { background: linear-gradient(135deg, rgba(139,61,255,.25), rgba(192,132,252,.12)) !important; }
+.ksl { display: flex; flex-direction: column; gap: 12px; }
+.ksl-block { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 14px; background: rgba(139,61,255,.06); border: 1px solid rgba(139,61,255,.25); }
+.ksl-title { font-weight: 700; font-size: 13px; letter-spacing: .02em; cursor: default; }
+details.ksl-block > summary { cursor: pointer; }
+.ksl-hint { margin: 0; font-size: 12px; opacity: .75; }
+.ksl-segs { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,.25); }
+.ksl-seg { min-height: 36px; border: 0; border-radius: 9px; background: transparent; color: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.ksl-seg.is-on { background: linear-gradient(135deg, #8b3dff, #c084fc); color: #fff; }
+.ksl-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; }
+.ksl-tpl { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 5px; border-radius: 10px; border: 2px solid transparent; background: rgba(255,255,255,.04); color: inherit; font-size: 11px; cursor: pointer; text-align: center; }
+.ksl-tpl canvas { width: 100%; height: auto; border-radius: 6px; }
+.ksl-tpl.is-on { border-color: #8b3dff; box-shadow: 0 0 14px rgba(139,61,255,.45); }
+.ksl-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ksl-client select, .ksl-field select, .ksl-field input, .ksl-field textarea { padding: 8px 10px; border-radius: 9px; border: 1px solid rgba(255,255,255,.16); background: rgba(0,0,0,.3); color: inherit; font: inherit; font-size: 13px; }
+.ksl-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; flex: 1 1 140px; }
+.ksl-num input { width: 100%; }
+.ksl-btn { min-height: 38px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: inherit; font-weight: 600; font-size: 12.5px; cursor: pointer; }
+.ksl-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ksl-grad { border: 0; background: linear-gradient(135deg, #8b3dff, #c084fc); color: #fff; }
+.ksl-wide { width: 100%; }
+.ksl-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ksl-chip { padding: 7px 11px; border-radius: 999px; border: 1px solid rgba(139,61,255,.5); background: rgba(139,61,255,.12); color: inherit; font-size: 12px; cursor: pointer; }
+.ksl-props { display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: rgba(0,0,0,.2); border: 1px solid rgba(253,230,138,.3); }
+.ksl-range { display: flex; align-items: center; gap: 8px; font-size: 12px; flex: 1; }
+.ksl-range input { flex: 1; accent-color: #8b3dff; }
+.ksl-check { display: flex; gap: 6px; align-items: center; font-size: 12.5px; }
+.ksl-color { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.ksl-color input { width: 42px; height: 30px; border: 0; background: none; }
