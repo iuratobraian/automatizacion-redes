@@ -374,6 +374,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     const job = req.body?.job;
     if (!job?.id || !job.clientId) return res.status(400).json({ success: false, error: 'Trabajo inválido.' });
     try {
+      if (job.kind === 'voiceover_generate') {
+        const port = await findVoxstudioPort();
+        const out = await generateVoiceWithFallback(job.body || {}, port, { forceFree: job.body?.provider === 'free' });
+        if (out.status >= 400) return res.status(out.status).json({ success: false, error: out.data?.error || 'No se pudo generar la voz.', result: out.data });
+        return res.json({ success: true, result: out.data });
+      }
       const db = readAgencyDB();
       const client = (db.clients || []).find(item => item.id === job.clientId);
       if (!client) throw new Error('Cliente no encontrado');

@@ -74,10 +74,21 @@
       method: 'POST', headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ text, voice, style: style || undefined, provider: engineFree() ? 'free' : undefined })
     }).catch(err => { throw netError(err, 'puente'); });
-    const data = await res.json().catch(() => ({}));
+    let responseOk = res.ok;
+    let data = await res.json().catch(() => ({}));
+    if (data.queued && data.jobId) {
+      let last = data;
+      for (let attempt = 0; attempt < 120; attempt++) {
+        await sleep(1500);
+        const polled = await api(`/api/voiceover/jobs/${encodeURIComponent(data.jobId)}`).catch(err => { throw netError(err, 'puente'); });
+        last = await polled.res.json().catch(() => ({}));
+        if (polled.res.status !== 202) { data = last; responseOk = polled.res.ok; break; }
+      }
+      if (data.queued) throw new Error(last.message || 'El puente local todavía está procesando la voz.');
+    }
     lastNote = data.fallback ? (data.note || 'Se usó la voz gratis de respaldo (Microsoft).') : '';
     if (data.fallback) markFallback(data.note);
-    if (!res.ok) {
+    if (!responseOk) {
       const err = new Error(data.error || 'VoxStudio no respondió. ¿Está abierto en esta PC?');
       err.retry = res.status === 429 || res.status >= 500 || /quota|rate|exhausted|overloaded|demasiad|saturad|unavailable/i.test(err.message);
       throw err;

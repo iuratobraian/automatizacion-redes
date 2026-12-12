@@ -2016,7 +2016,7 @@ app.use('/api/agency/admin', (req, res, next) => {
 app.post('/api/agency/admin/automation-requests', async (req, res) => {
   if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'La cola remota no está configurada en Vercel. Definí AGENCY_REMOTE_QUEUE_SECRET (o ADMIN_SESSION_SECRET) y redeployá.' });
   const { kind, clientId, path: requestPath, body = {} } = req.body || {};
-  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish']);
+  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish', 'voiceover_generate']);
   if (!allowed.has(String(kind)) || !clientId || !requestPath) {
     return res.status(400).json({ success: false, error: 'Solicitud de automatización inválida.' });
   }
@@ -2036,6 +2036,35 @@ app.post('/api/agency/admin/automation-requests', async (req, res) => {
   db.remoteAutomationQueue = db.remoteAutomationQueue.slice(-300);
   await saveDB(db);
   res.status(202).json({ success: true, queued: true, jobId: job.id, job, message: 'Solicitud encolada para ejecutarse en la PC de automatización.' });
+});
+
+// Relay para herramientas locales cuando la Fábrica se abre desde otra PC.
+app.post('/api/voiceover/generate', async (req, res) => {
+  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Iniciá sesión como administrador para usar VoxStudio remoto.' });
+  if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'El relay remoto no está configurado.' });
+  const body = { text: String(req.body?.text || '').slice(0, 1200), voice: String(req.body?.voice || 'Kore').slice(0, 40), style: String(req.body?.style || '').slice(0, 500), provider: req.body?.provider === 'free' ? 'free' : undefined };
+  if (!body.text.trim()) return res.status(400).json({ success: false, error: 'Texto requerido.' });
+  const db = await readDB();
+  db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
+  const idempotencyKey = `voiceover:${crypto.createHash('sha256').update(JSON.stringify(body)).digest('hex').slice(0, 32)}`;
+  const now = new Date().toISOString();
+  const existing = db.remoteAutomationQueue.find(j => j.idempotencyKey === idempotencyKey && ['queued', 'running'].includes(j.status));
+  if (existing) return res.status(202).json({ success: true, queued: true, jobId: existing.id, message: 'Voz encolada en el puente local.' });
+  const job = { id: `remote_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`, kind: 'voiceover_generate', clientId: 'system', path: '/api/voiceover/generate', body, status: 'queued', idempotencyKey, createdAt: now, updatedAt: now, attempts: 0 };
+  db.remoteAutomationQueue.push(job);
+  db.remoteAutomationQueue = db.remoteAutomationQueue.slice(-300);
+  await saveDB(db);
+  res.status(202).json({ success: true, queued: true, jobId: job.id, message: 'Voz enviada al puente local.' });
+});
+
+app.get('/api/voiceover/jobs/:id', async (req, res) => {
+  if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Sesión de administrador requerida.' });
+  const db = await readDB();
+  const job = (db.remoteAutomationQueue || []).find(j => j.id === req.params.id && j.kind === 'voiceover_generate');
+  if (!job) return res.status(404).json({ success: false, error: 'Trabajo de voz no encontrado.' });
+  if (job.status === 'failed') return res.status(502).json({ success: false, error: job.error || 'El puente no pudo crear la voz.' });
+  if (job.status !== 'completed') return res.status(202).json({ success: true, queued: true, status: job.status, jobId: job.id });
+  res.json({ success: true, ...(job.result || {}) });
 });
 
 app.post('/api/agency/bridge/automation/claim', async (req, res) => {

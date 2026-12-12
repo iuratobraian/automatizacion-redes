@@ -61,12 +61,14 @@
         ? [pathname, `${AGENCY_LOCAL_ORIGIN}${pathname}`]
         : [pathname, `${AGENCY_LOCAL_ORIGIN}${pathname}`];
 
+    const authToken = (() => { try { return localStorage.getItem('karen_admin_token') || localStorage.getItem('karen_admin_bridge_token') || ''; } catch { return ''; } })();
+    const requestInit = { ...init, headers: { ...(init.headers || {}), ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) } };
     let lastRes = null;
     let lastErr = null;
     for (let idx = 0; idx < urls.length; idx++) {
       const target = urls[idx];
       try {
-        const res = await fetch(target, init);
+        const res = await fetch(target, requestInit);
         if (res.ok) return { res, baseUrl: target.startsWith('http') ? AGENCY_LOCAL_ORIGIN : '' };
         const cloneText = await res.clone().text().catch(() => '');
         const shouldFallback = idx === 0 && urls.length > 1 && (res.status === 404 || res.status === 503 || /vercel|no configurada/i.test(cloneText));
