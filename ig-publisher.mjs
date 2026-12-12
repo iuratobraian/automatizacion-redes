@@ -9,6 +9,7 @@ import { promisify } from 'util';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
+import { applyStealthToContext, STEALTH_BROWSER_ARGS } from './browser-profile-resolver.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -373,11 +374,12 @@ async function createMobileBrowser(sessionPath, headless) {
 
   if (activeProfileDir) {
     if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
-    const pArgs = ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage'];
+    const pArgs = [...STEALTH_BROWSER_ARGS];
     if (activeProfileName) pArgs.push(`--profile-directory=${activeProfileName}`);
-    const pOpts = { ...IPHONE_DEVICE, headless: headless === true, locale: 'es-AR', permissions: ['geolocation'], args: pArgs };
+    const pOpts = { ...IPHONE_DEVICE, headless: headless === true, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', permissions: ['geolocation'], ignoreDefaultArgs: ['--enable-automation'], args: pArgs };
     if (activeExecutablePath && fs.existsSync(activeExecutablePath)) pOpts.executablePath = activeExecutablePath;
     context = await localChromium.launchPersistentContext(activeProfileDir, pOpts);
+    await applyStealthToContext(context);
     if (sessionPath && fs.existsSync(sessionPath)) {
       try {
         const existing = await context.cookies('https://www.instagram.com/');
@@ -394,14 +396,17 @@ async function createMobileBrowser(sessionPath, headless) {
 
   browser = await localChromium.launch({
     headless: headless === true,
-    args: ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage']
+    ignoreDefaultArgs: ['--enable-automation'],
+    args: [...STEALTH_BROWSER_ARGS]
   });
   context = await browser.newContext({
     ...IPHONE_DEVICE,
     storageState: sessionPath,
     locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
     permissions: ['geolocation']
   });
+  await applyStealthToContext(context);
   page = await context.newPage();
 
   return { browser, context, page };
@@ -415,11 +420,12 @@ async function createDesktopBrowser(sessionPath, headless) {
   if (activeProfileDir) {
     if (!fs.existsSync(activeProfileDir)) fs.mkdirSync(activeProfileDir, { recursive: true });
     console.log(`🌐 Levantando perfil del cliente en modo DESKTOP (${activeProfileDir}${activeProfileName ? ` / ${activeProfileName}` : ''})...`);
-    const pArgs = ['--disable-blink-features=AutomationControlled', '--no-sandbox', '--disable-dev-shm-usage'];
+    const pArgs = [...STEALTH_BROWSER_ARGS, '--window-size=1365,900'];
     if (activeProfileName) pArgs.push(`--profile-directory=${activeProfileName}`);
-    const pOpts = { ...DESKTOP_DEVICE, headless: headless === true, locale: 'es-AR', permissions: ['geolocation'], args: pArgs };
+    const pOpts = { ...DESKTOP_DEVICE, headless: headless === true, locale: 'es-AR', timezoneId: 'America/Argentina/Buenos_Aires', permissions: ['geolocation'], ignoreDefaultArgs: ['--enable-automation'], args: pArgs };
     if (activeExecutablePath && fs.existsSync(activeExecutablePath)) pOpts.executablePath = activeExecutablePath;
     context = await localChromium.launchPersistentContext(activeProfileDir, pOpts);
+    await applyStealthToContext(context);
     if (sessionPath && fs.existsSync(sessionPath)) {
       try {
         const existing = await context.cookies('https://www.instagram.com/');
@@ -431,6 +437,25 @@ async function createDesktopBrowser(sessionPath, headless) {
     }
     browser = context;
     page = context.pages()[0] || await context.newPage();
+    return { browser, context, page };
+  }
+
+  if (!useMyChrome) {
+    console.log('🤖 Levantando navegador robot stealth en modo DESKTOP...');
+    browser = await localChromium.launch({
+      headless: headless === true,
+      ignoreDefaultArgs: ['--enable-automation'],
+      args: [...STEALTH_BROWSER_ARGS, '--window-size=1365,900']
+    });
+    context = await browser.newContext({
+      ...DESKTOP_DEVICE,
+      storageState: sessionPath || undefined,
+      locale: 'es-AR',
+      timezoneId: 'America/Argentina/Buenos_Aires',
+      permissions: ['geolocation']
+    });
+    await applyStealthToContext(context);
+    page = await context.newPage();
     return { browser, context, page };
   }
 
@@ -453,14 +478,17 @@ async function createDesktopBrowser(sessionPath, headless) {
     console.warn(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium con sesión de respaldo...`);
     browser = await localChromium.launch({
       headless: headless === true,
-      args: ['--disable-blink-features=AutomationControlled', '--no-sandbox']
+      ignoreDefaultArgs: ['--enable-automation'],
+      args: [...STEALTH_BROWSER_ARGS, '--window-size=1365,900']
     });
     context = await browser.newContext({
       ...DESKTOP_DEVICE,
       storageState: sessionPath,
       locale: 'es-AR',
+      timezoneId: 'America/Argentina/Buenos_Aires',
       permissions: ['geolocation']
     });
+    await applyStealthToContext(context);
     page = await context.newPage();
   }
 

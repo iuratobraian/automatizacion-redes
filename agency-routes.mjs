@@ -3470,7 +3470,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
       // "Mi Chrome": publica en tu Chrome real (extensión Playwriter) en vez del navegador robot
-      ...(client.igPublishMode === 'chrome' ? ['--use-chrome=1'] : []),
+      ...(process.env.KS_USE_PLAYWRITER_PUBLISH === '1' && client.igPublishMode === 'chrome' ? ['--use-chrome=1'] : []),
       // Lo que eligió el cliente: compartir también en Facebook / Threads
       ...(client.crossPost ? [`--share-facebook=${client.crossPost.facebook ? 1 : 0}`, `--share-threads=${client.crossPost.threads ? 1 : 0}`] : []),
       `--caption=${post.caption || ''}`,
@@ -4453,7 +4453,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (c) {
           c.chromeProfile = { ...(c.chromeProfile || {}), name: c.chromeProfile?.name || chromeProfileNameFor(c), loggedInAt: new Date().toISOString(), credSavedAt: savedAt, lastError: '', lastAttemptAt: new Date().toISOString() };
           c.igConnected = true;
-          if (!c.igPublishMode || c.igPublishMode === 'browser') { c.igPublishMode = 'chrome'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
+          if (!c.igPublishMode) { c.igPublishMode = 'browser'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
           if (c.status === 'pending_setup') c.status = 'active';
           saveAgencyDB(d);
         }

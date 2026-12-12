@@ -151,11 +151,19 @@ async function openInMyChrome(handle) {
   return { context, page, config: { myChrome: true, igHandle: handle } };
 }
 
+export const STEALTH_BROWSER_ARGS = [
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+  '--disable-dev-shm-usage',
+  '--disable-blink-features=AutomationControlled',
+  '--disable-infobars'
+];
+
 /**
  * Inyecta parches anti-detección (stealth) en el contexto del navegador robot
  * para que Instagram/Meta lo vea como un Chrome de escritorio normal.
  */
-async function applyStealthToContext(context) {
+export async function applyStealthToContext(context) {
   await context.addInitScript(() => {
     try {
       Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
@@ -166,6 +174,26 @@ async function applyStealthToContext(context) {
       if (!window.chrome.loadTimes) window.chrome.loadTimes = () => ({});
       if (!window.chrome.csi) window.chrome.csi = () => ({});
       if (!window.chrome.app) window.chrome.app = { isInstalled: false };
+    } catch {}
+    try {
+      if (window.outerWidth === 0) Object.defineProperty(window, 'outerWidth', { get: () => window.innerWidth || 1365, configurable: true });
+      if (window.outerHeight === 0) Object.defineProperty(window, 'outerHeight', { get: () => (window.innerHeight || 900) + 85, configurable: true });
+    } catch {}
+    try {
+      if (navigator.userAgentData && Array.isArray(navigator.userAgentData.brands)) {
+        const cleanBrands = navigator.userAgentData.brands.map(b => (
+          /Headless/i.test(b.brand) ? { brand: 'Google Chrome', version: b.version || '131' } : b
+        ));
+        Object.defineProperty(navigator, 'userAgentData', {
+          get: () => ({
+            brands: cleanBrands,
+            mobile: navigator.userAgentData.mobile || false,
+            platform: navigator.userAgentData.platform || 'Linux',
+            getHighEntropyValues: (hints) => navigator.userAgentData.getHighEntropyValues(hints).catch(() => ({}))
+          }),
+          configurable: true
+        });
+      }
     } catch {}
     try {
       Object.defineProperty(navigator, 'languages', { get: () => ['es-AR', 'es', 'en-US', 'en'], configurable: true });
@@ -184,6 +212,19 @@ async function applyStealthToContext(context) {
         },
         configurable: true
       });
+      Object.defineProperty(navigator, 'mimeTypes', {
+        get: () => {
+          const m = [{ type: 'application/pdf', suffixes: 'pdf', description: 'Portable Document Format' }];
+          m.item = i => m[i] || null;
+          m.namedItem = n => m.find(x => x.type === n) || null;
+          return m;
+        },
+        configurable: true
+      });
+    } catch {}
+    try {
+      if (screen.colorDepth < 24) Object.defineProperty(screen, 'colorDepth', { get: () => 24, configurable: true });
+      if (screen.pixelDepth < 24) Object.defineProperty(screen, 'pixelDepth', { get: () => 24, configurable: true });
     } catch {}
     try {
       const origQuery = window.navigator.permissions?.query;
