@@ -3240,7 +3240,7 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, alsoTikTok } = req.body || {};
+  const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceUploadIds, sourceRequestId, groupId, groupName, alsoTikTok } = req.body || {};
   const now = new Date().toISOString();
   const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
   const primaryMedia = urlsArr[0] || mediaUrl || 'https://res.cloudinary.com/dpm4bnral/image/upload/v1796347541/mjnrwzeix6rkn7u5ljp1.jpg';
@@ -3253,6 +3253,8 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
     mediaUrl: primaryMedia,
     mediaUrls: urlsArr.length > 0 ? urlsArr : [primaryMedia],
     sourceUploadId: sourceUploadId || null,
+    groupId: groupId || null,
+    groupName: groupName || null,
     scheduledAt: scheduledAt || now,
     autoPublish: Boolean(autoPublish),
     // TikTok sólo admite video: lo publica el bot del puente local cuando llega la hora
@@ -3268,9 +3270,10 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
     const obj = client.objectives.find(o => o.unit === 'posts');
     if (obj) obj.current = (obj.current || 0) + 1;
   }
-  if (sourceUploadId) {
-    const up = (client.uploads || []).find(u => u.id === sourceUploadId);
-    if (up) {
+  const usedIds = new Set([...(Array.isArray(sourceUploadIds) ? sourceUploadIds : []), ...(sourceUploadId ? [sourceUploadId] : [])]);
+  const usedUrls = new Set(urlsArr);
+  for (const up of (client.uploads || [])) {
+    if (usedIds.has(up.id) || (up.url && usedUrls.has(up.url))) {
       up.status = 'used';
       up.usedAt = now;
       up.usedInPostId = post.id;
@@ -4230,6 +4233,56 @@ app.post('/api/agency/admin/clients/:id/uploads/group', async (req, res) => {
     }
     await saveDB(db);
     res.json({ success: true, groupId: gid, groupName: cleanName, count: matched.length, client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const gid = req.params.groupId;
+    const uploads = client.uploads || [];
+    const existing = uploads.filter(u => u.groupId === gid);
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Carrusel no encontrado.' });
+
+    const rawName = req.body?.groupName;
+    const nextName = rawName != null && String(rawName).trim()
+      ? String(rawName).trim().slice(0, 80)
+      : (existing[0].groupName || `Carrusel ${existing.length} fotos`);
+
+    for (const u of existing) {
+      u.groupName = nextName;
+    }
+
+    const addIds = Array.isArray(req.body?.addUploadIds) ? req.body.addUploadIds.filter(Boolean) : [];
+    if (addIds.length) {
+      const targetFmt = existing[0].targetFormat || 'feed';
+      for (const u of uploads) {
+        if (addIds.includes(u.id)) {
+          u.groupId = gid;
+          u.groupName = nextName;
+          if (!u.targetFormat || u.targetFormat === 'photo_bank') u.targetFormat = targetFmt;
+        }
+      }
+    }
+
+    const removeIds = Array.isArray(req.body?.removeUploadIds) ? req.body.removeUploadIds.filter(Boolean) : [];
+    if (removeIds.length) {
+      for (const u of uploads) {
+        if (u.groupId === gid && removeIds.includes(u.id)) {
+          u.groupId = null;
+          u.groupName = null;
+        }
+      }
+    }
+
+    await saveDB(db);
+    const count = uploads.filter(u => u.groupId === gid).length;
+    res.json({ success: true, groupId: gid, groupName: nextName, count, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }

@@ -2910,6 +2910,52 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, groupId: gid, groupName: cleanName, count: matched.length, client: sanitizeClientForPublic(client) });
   });
 
+  app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const gid = req.params.groupId;
+    const uploads = client.uploads || [];
+    const existing = uploads.filter(u => u.groupId === gid);
+    if (!existing.length) return res.status(404).json({ success: false, error: 'Carrusel no encontrado.' });
+
+    const rawName = req.body?.groupName;
+    const nextName = rawName != null && String(rawName).trim()
+      ? String(rawName).trim().slice(0, 80)
+      : (existing[0].groupName || `Carrusel ${existing.length} fotos`);
+
+    for (const u of existing) {
+      u.groupName = nextName;
+    }
+
+    const addIds = Array.isArray(req.body?.addUploadIds) ? req.body.addUploadIds.filter(Boolean) : [];
+    if (addIds.length) {
+      const targetFmt = existing[0].targetFormat || 'feed';
+      for (const u of uploads) {
+        if (addIds.includes(u.id)) {
+          u.groupId = gid;
+          u.groupName = nextName;
+          if (!u.targetFormat || u.targetFormat === 'photo_bank') u.targetFormat = targetFmt;
+        }
+      }
+    }
+
+    const removeIds = Array.isArray(req.body?.removeUploadIds) ? req.body.removeUploadIds.filter(Boolean) : [];
+    if (removeIds.length) {
+      for (const u of uploads) {
+        if (u.groupId === gid && removeIds.includes(u.id)) {
+          u.groupId = null;
+          u.groupName = null;
+        }
+      }
+    }
+
+    saveAgencyDB(db);
+    const count = uploads.filter(u => u.groupId === gid).length;
+    res.json({ success: true, groupId: gid, groupName: nextName, count, client: sanitizeClientForPublic(client) });
+  });
+
   app.put('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
@@ -3581,7 +3627,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-    const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceRequestId, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
+    const { type, title, caption, cta, mediaUrl, mediaUrls, scheduledAt, autoPublish, publishNow, status: reqStatus, sourceUploadId, sourceUploadIds, sourceRequestId, groupId, groupName, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
     const now = new Date().toISOString();
     const postStatus = publishNow ? 'published' : (reqStatus || 'pending_publish');
     const urlsArr = Array.isArray(mediaUrls) && mediaUrls.length > 0 ? mediaUrls.filter(Boolean) : (mediaUrl ? [mediaUrl] : []);
@@ -3595,6 +3641,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       mediaUrl: primaryMedia,
       mediaUrls: urlsArr.length > 0 ? urlsArr : [primaryMedia],
       sourceUploadId: sourceUploadId || null,
+      groupId: groupId || null,
+      groupName: groupName || null,
       scheduledAt: scheduledAt || now,
       autoPublish: Boolean(autoPublish),
       storyText: storyText ? String(storyText).slice(0, 140) : '',
@@ -3615,9 +3663,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (postObj) postObj.current = (postObj.current || 0) + 1;
     }
 
-    if (sourceUploadId) {
-      const up = (client.uploads || []).find(u => u.id === sourceUploadId);
-      if (up) {
+    const usedIds = new Set([...(Array.isArray(sourceUploadIds) ? sourceUploadIds : []), ...(sourceUploadId ? [sourceUploadId] : [])]);
+    const usedUrls = new Set(urlsArr);
+    for (const up of (client.uploads || [])) {
+      if (usedIds.has(up.id) || (up.url && usedUrls.has(up.url))) {
         up.status = 'used';
         up.usedAt = now;
         up.usedInPostId = post.id;

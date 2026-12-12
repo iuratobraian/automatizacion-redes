@@ -36,7 +36,7 @@
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
-    search: '', matFilter: 'all', matLimit: 40, phoneTab: 'feed',
+    search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed',
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false
   };
@@ -306,26 +306,92 @@
   }
 
   // Contenido: material + celular
+  function uploadStatusInfo(c, u) {
+    const posts = c.posts || [];
+    const matching = posts.filter(p =>
+      p.sourceUploadId === u.id ||
+      (Array.isArray(p.sourceUploadIds) && p.sourceUploadIds.includes(u.id)) ||
+      (u.url && (p.mediaUrl === u.url || (Array.isArray(p.mediaUrls) && p.mediaUrls.includes(u.url)))) ||
+      (u.groupId && p.groupId === u.groupId)
+    );
+    const pub = matching.find(p => p.status === 'published');
+    if (pub) return { state: 'published', post: pub };
+    const sched = matching.find(p => ['pending_publish', 'scheduled', 'pending_approval'].includes(p.status));
+    if (sched) return { state: 'scheduled', post: sched };
+    if (u.status === 'used' || (u.usageCount || 0) > 0) return { state: 'published', post: null };
+    return { state: 'available', post: null };
+  }
   function matList(c) {
     const sel = g('selectedUploadIds');
-    let list = (c.uploads || []).filter(u => (u.targetFormat || 'feed') !== 'photo_bank');
-    const used = (u) => (u.usageCount || 0) > 0 || u.status === 'used';
-    return { all: list, list: list.filter(u => S.matFilter === 'photo' ? u.type !== 'video' : S.matFilter === 'video' ? u.type === 'video' : S.matFilter === 'unused' ? !used(u) : true), sel };
+    const raw = (c.uploads || []).filter(u => (u.targetFormat || 'feed') !== 'photo_bank');
+    const infoMap = new Map();
+    const groupState = new Map();
+    raw.forEach(u => {
+      const info = uploadStatusInfo(c, u);
+      infoMap.set(u.id, info);
+      if (u.groupId) {
+        const prev = groupState.get(u.groupId);
+        if (!prev || (info.state === 'published') || (info.state === 'scheduled' && prev.state === 'available')) {
+          groupState.set(u.groupId, info);
+        }
+      }
+    });
+    const stateOf = (u) => u.groupId ? (groupState.get(u.groupId) || infoMap.get(u.id)) : infoMap.get(u.id);
+    const counts = { available: 0, scheduled: 0, published: 0 };
+    raw.forEach(u => { counts[stateOf(u).state]++; });
+    const list = raw.filter(u => {
+      const st = stateOf(u).state;
+      if (S.matFilter === 'scheduled') return st === 'scheduled';
+      if (S.matFilter === 'published') return st === 'published';
+      if (st !== 'available') return false;
+      if (S.matFilter === 'photo') return u.type !== 'video';
+      if (S.matFilter === 'video') return u.type === 'video';
+      return true;
+    });
+    return { all: raw, list, counts, stateOf, sel };
   }
   function durLabel(u) {
     const s = Number(u.durationSec || u.duration || 0);
     return s > 0 ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '▶';
   }
-  function matCell(u, i, sel) {
+  function matCell(u, i, sel, inFolder = false) {
     const order = [...sel].indexOf(u.id);
     const on = order >= 0;
     const bg = i % 2 ? '#1e2a52' : '#2a1d3f';
     const src = u.thumbnailUrl || (u.type !== 'video' ? u.url : '');
     const media = src ? `<img src="${esc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="this.remove()">`
       : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
+    const rmBtn = inFolder ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(4,7,18,0.82);color:#fda4af;font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
     return `<div data-a="pick" data-id="${esc(u.id)}" title="${esc(u.notes || u.filename || 'Material')}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
       ${media}${on ? `<span style="position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:7px;background:#f5b942;color:#040712;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2">${order + 1}</span>` : ''}
+      ${rmBtn}
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
+  }
+  function carouselFolderCard(gid, items, info, idx) {
+    const cover = items[0];
+    const name = cover.groupName || `Carrusel ${items.length} fotos`;
+    const bg = idx % 2 ? '#1e2a52' : '#2a1d3f';
+    const src = cover.thumbnailUrl || (cover.type !== 'video' ? cover.url : '');
+    const media = src ? `<img src="${esc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+      : cover.type === 'video' && cover.url ? `<video src="${esc(cover.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>` : '';
+    const statusBadge = info?.state === 'scheduled'
+      ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">⏰ ${info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado'}</span>`
+      : info?.state === 'published'
+        ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.9);color:#040712;font-size:10.5px;font-weight:800;z-index:2">✓ Publicado</span>`
+        : '';
+    return `<div data-a="openFolder" data-gid="${esc(gid)}" style="border-radius:14px;background:#0b1228;border:1px solid rgba(245,185,66,0.35);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
+      <div style="aspect-ratio:1/1;background:${bg};position:relative;overflow:hidden">
+        ${media}
+        <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(4,7,18,0.82);color:#fde68a;font-size:11px;font-weight:700;z-index:2">🧩 ${items.length} fotos</span>
+        ${statusBadge}
+      </div>
+      <div style="padding:8px 10px;display:flex;align-items:center;gap:4px">
+        <div style="flex:1;min-width:0;font-size:12px;font-weight:700;color:#fde68a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="${esc(name)}">${esc(name)}</div>
+        <button type="button" data-a="carRename" data-gid="${esc(gid)}" title="Cambiar nombre" style="width:26px;height:26px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#cbd5e1;font-size:12px;cursor:pointer;flex:0 0 auto">✏️</button>
+        <button type="button" data-a="carAdd" data-gid="${esc(gid)}" title="Agregar fotos" style="width:26px;height:26px;border-radius:7px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#cbd5e1;font-size:13px;font-weight:700;cursor:pointer;flex:0 0 auto">+</button>
+        <button type="button" data-a="carPublish" data-gid="${esc(gid)}" title="${info?.state === 'available' ? 'Publicar o programar' : 'Volver a usar'}" style="width:26px;height:26px;border-radius:7px;border:0;background:rgba(245,185,66,0.2);color:#fde68a;font-size:12px;cursor:pointer;flex:0 0 auto">🚀</button>
+      </div>
+    </div>`;
   }
   function phoneCell(html, i, nuevo) {
     return `<div style="aspect-ratio:4/5;background:${i % 2 ? '#1e2a52' : '#2a1d3f'};position:relative;overflow:hidden;${nuevo ? 'outline:2px solid #f5b942;outline-offset:-2px' : ''}">${html || ''}${nuevo ? '<span style="position:absolute;top:5px;right:5px;padding:1px 5px;border-radius:5px;background:#f5b942;color:#040712;font-size:9px;font-weight:800;z-index:2">NUEVO</span>' : ''}</div>`;
@@ -358,27 +424,74 @@
       <p style="margin:0;color:#94a3b8;font-size:13px;text-align:center">El celular muestra cómo queda el perfil con lo que vas eligiendo.</p></aside>`;
   }
   function renderContenido(c) {
-    const { all, list, sel } = matList(c);
-    const shown = list.slice(0, S.matLimit);
+    const { all, list, counts, stateOf, sel } = matList(c);
     const chip = (k, l, n) => { const on = S.matFilter === k; return `<button type="button" data-a="matFilter" data-k="${k}" style="height:38px;padding:0 14px;border-radius:999px;${on ? 'border:0;background:rgba(245,185,66,0.14);color:#fde68a;font-weight:700' : 'border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1'}">${l}${n != null ? ' · ' + n : ''}</button>`; };
     const n = sel.size;
+    let bodyHtml = '';
+    let hasMore = false;
+    let moreCount = 0;
+
+    const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder) : [];
+    if (S.matFolder && folderItems.length) {
+      const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
+      const fInfo = stateOf(folderItems[0]);
+      bodyHtml = `
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.3)">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:#fde68a;font-size:15px">🧩 ${esc(fName)}</strong>
+          <span style="color:#94a3b8;font-size:13px">(${folderItems.length} fotos)</span>
+          <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
+            <button type="button" data-a="carRename" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">✏️ Cambiar nombre</button>
+            <button type="button" data-a="carAdd" data-gid="${esc(S.matFolder)}" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">+ Agregar fotos</button>
+            <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
+          </div>
+        </div>
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderItems.map((u, i) => matCell(u, i, sel, true)).join('')}</div>`;
+    } else {
+      if (S.matFolder) S.matFolder = '';
+      const folders = new Map();
+      const loose = [];
+      list.forEach(u => {
+        if (u.groupId) {
+          if (!folders.has(u.groupId)) folders.set(u.groupId, []);
+          folders.get(u.groupId).push(u);
+        } else {
+          loose.push(u);
+        }
+      });
+      const shownLoose = loose.slice(0, S.matLimit);
+      hasMore = loose.length > shownLoose.length;
+      moreCount = loose.length - shownLoose.length;
+      const folderCards = [...folders.entries()].map(([gid, items], idx) => carouselFolderCard(gid, items, stateOf(items[0]), idx)).join('');
+      const looseCards = shownLoose.map((u, i) => matCell(u, i, sel, false)).join('');
+      const emptyMsg = S.matFilter === 'scheduled'
+        ? 'No hay carruseles ni material programado todavía.'
+        : S.matFilter === 'published'
+          ? 'Todavía no hay material publicado.'
+          : all.length
+            ? 'Todo el material disponible ya fue programado o publicado. Revisá «Programados» o «Publicados».'
+            : 'Todavía no hay material. Tocá «Subir» o «Google Photos».';
+      bodyHtml = (folderCards || looseCards)
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderCards}${looseCards}</div>`
+        : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(255,255,255,0.12);border-radius:14px;color:#94a3b8">${emptyMsg}</div>`;
+    }
+
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
       <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
         <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('all', 'Todo', all.length)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}${chip('unused', 'Sin usar')}
+            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}
             <div style="margin-left:auto;display:flex;gap:8px">
               <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
             </div>
           </div>
-          ${shown.length ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${shown.map((u, i) => matCell(u, i, sel)).join('')}</div>`
-            : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(255,255,255,0.12);border-radius:14px;color:#94a3b8">${all.length ? 'No hay material con este filtro.' : 'Todavía no hay material. Tocá «Subir» o «Google Photos».'}</div>`}
-          ${list.length > shown.length ? `<button type="button" data-a="matMore" style="${T.btnGhost};align-self:center">Ver más (${list.length - shown.length})</button>` : ''}
+          ${bodyHtml}
+          ${hasMore ? `<button type="button" data-a="matMore" style="${T.btnGhost};align-self:center">Ver más (${moreCount})</button>` : ''}
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-radius:16px;background:#0b1228;border:1px solid rgba(245,185,66,0.35)">
             <strong>${n ? `${n} elegido${n === 1 ? '' : 's'}` : 'Elegí material'}</strong>
-            <span style="color:#94a3b8;font-size:14px">${n ? 'La IA escribe la descripción mirando las fotos.' : 'Tocá fotos o videos para armar una publicación.'}</span>
+            <span style="color:#94a3b8;font-size:14px">${n ? 'La IA escribe la descripción mirando las fotos.' : 'Tocá fotos o videos para armar una publicación o carrusel.'}</span>
             <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" data-a="click" data-id="createFromSelectedBtn" ${n ? '' : 'disabled'} style="${T.btnGrad};${n ? '' : 'opacity:.45;cursor:not-allowed'}">Crear publicación</button>
               <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel</button>
@@ -701,8 +814,119 @@
     dialog: (el) => $id(el.dataset.id)?.showModal?.(),
     fn: (el) => { const f = g(el.dataset.id); if (typeof f === 'function') f(); },
     tech: () => { techOpen = true; $id('botMonitorDialog')?.classList.remove('hidden'); },
-    matFilter: (el) => { S.matFilter = el.dataset.k; S.matLimit = 40; renderScreen(); },
+    matFilter: (el) => { S.matFilter = el.dataset.k; S.matFolder = ''; S.matLimit = 40; renderScreen(); },
     matMore: () => { S.matLimit += 40; renderScreen(); },
+    openFolder: (el) => { S.matFolder = el.dataset.gid || ''; renderScreen(); },
+    closeFolder: () => { S.matFolder = ''; renderScreen(); },
+    carRename: async (el) => {
+      const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
+      const items = (c.uploads || []).filter(u => u.groupId === gid);
+      const cur = items[0]?.groupName || `Carrusel ${items.length} fotos`;
+      const next = prompt('Nuevo nombre para el carrusel:', cur);
+      if (next === null || !next.trim() || next.trim() === cur) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ groupName: next.trim() })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo renombrar');
+        toast(`✏️ Carrusel renombrado a "${res.groupName}"`);
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    carRemove: async (el) => {
+      const c = clientById(S.clientId), gid = el.dataset.gid, uid = el.dataset.id; if (!c || !gid || !uid) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ removeUploadIds: [uid] })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo quitar');
+        toast('Foto quitada del carrusel');
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    carPublish: (el) => {
+      const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
+      const items = (c.uploads || []).filter(u => u.groupId === gid);
+      if (!items.length) return;
+      window.openComposerWithItems?.(items, { groupId: gid, groupName: items[0].groupName || 'Carrusel' });
+    },
+    carAdd: (el) => {
+      const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
+      const items = (c.uploads || []).filter(u => u.groupId === gid);
+      const carName = items[0]?.groupName || 'Carrusel';
+      const loose = (c.uploads || []).filter(u => !u.groupId && (u.targetFormat || 'feed') !== 'photo_bank' && uploadStatusInfo(c, u).state === 'available');
+      let dlg = $id('ksdAddPhotosDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'ksdAddPhotosDialog';
+        dlg.setAttribute('closedby', 'any');
+        dlg.setAttribute('aria-labelledby', 'ksdAddPhotosTitle');
+        dlg.className = 'premium-dialog';
+        dlg.style.cssText = 'max-width:720px;width:95vw;background:rgba(9,15,36,0.96);border:1px solid rgba(245,185,66,0.28);padding:18px;';
+        document.body.appendChild(dlg);
+      }
+      const picked = new Set();
+      dlg.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;">
+          <h2 id="ksdAddPhotosTitle" style="margin:0;font-family:'Playfair Display',serif;font-size:19px;">➕ Agregar fotos a «${esc(carName)}»</h2>
+          <button type="button" id="ksdAddCloseBtn" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+        </div>
+        <div id="ksdAddGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:8px;max-height:55vh;overflow-y:auto;padding:4px;">
+          ${loose.length ? loose.map(u => {
+            const src = u.thumbnailUrl || (u.type !== 'video' ? u.url : '');
+            const media = src ? `<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
+              : `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>`;
+            return `<button type="button" data-pick-id="${esc(u.id)}" style="aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,0.14);background:#090f24;padding:0;position:relative;cursor:pointer;">${media}<span class="ksd-add-chk" style="display:none;position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:#f5b942;color:#040712;font-weight:800;font-size:12px;align-items:center;justify-content:center;">✓</span></button>`;
+          }).join('') : '<div style="grid-column:1/-1;color:#94a3b8;padding:24px;text-align:center;">No hay fotos sueltas disponibles en el material. Subí nuevas fotos primero con «Subir».</div>'}
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+          <button type="button" id="ksdAddCancelBtn" class="btn btn-outline btn-sm">Cancelar</button>
+          <button type="button" id="ksdAddConfirmBtn" class="btn btn-primary btn-sm" disabled>Agregar seleccionadas (0)</button>
+        </div>`;
+      const confirmBtn = dlg.querySelector('#ksdAddConfirmBtn');
+      dlg.querySelector('#ksdAddCloseBtn').onclick = () => dlg.close();
+      dlg.querySelector('#ksdAddCancelBtn').onclick = () => dlg.close();
+      dlg.querySelector('#ksdAddGrid').onclick = (ev) => {
+        const b = ev.target.closest('[data-pick-id]');
+        if (!b) return;
+        const id = b.dataset.pickId;
+        const chk = b.querySelector('.ksd-add-chk');
+        if (picked.has(id)) {
+          picked.delete(id);
+          b.style.borderColor = 'rgba(255,255,255,0.14)';
+          if (chk) chk.style.display = 'none';
+        } else {
+          picked.add(id);
+          b.style.borderColor = '#f5b942';
+          if (chk) chk.style.display = 'flex';
+        }
+        confirmBtn.disabled = picked.size === 0;
+        confirmBtn.textContent = `Agregar seleccionadas (${picked.size})`;
+      };
+      confirmBtn.onclick = async () => {
+        if (!picked.size) return;
+        confirmBtn.disabled = true;
+        try {
+          const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ addUploadIds: [...picked] })
+          });
+          if (!res?.success) throw new Error(res?.error || 'No se pudieron agregar');
+          dlg.close();
+          toast(`➕ ${picked.size} foto(s) agregada(s) a "${res.groupName}"`);
+          await g('loadOverview')?.(true);
+        } catch (err) {
+          toast(String(err.message || err));
+          confirmBtn.disabled = false;
+        }
+      };
+      dlg.showModal();
+    },
     phoneTab: (el) => { S.phoneTab = el.dataset.k; renderScreen(); },
     pick: (el) => { window.toggleUploadSelection?.(el.dataset.id); renderScreen(); },
     clearSel: () => { $id('clearSelectedUploadsBtn')?.click(); renderScreen(); },
