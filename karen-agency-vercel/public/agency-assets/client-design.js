@@ -39,7 +39,8 @@
     const acc = (c.igAnalytics || c.instagramSnapshot?.insights || {}).account || {};
     const followers = Number(acc.followers ?? c.metrics?.followers ?? c.instagramSnapshot?.followers ?? 0);
     const following = Number(acc.following ?? c.instagramSnapshot?.following ?? 0);
-    const av = c.profilePicUrl ? `<img src="${esc(c.profilePicUrl)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #000;box-sizing:border-box"></div>`;
+    const profilePic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
+    const av = profilePic ? `<img src="${esc(profilePic)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #000;box-sizing:border-box"></div>`;
     const tabBtn = (k, l) => `<div data-k="feed:${k}" style="flex:1;padding:8px;cursor:pointer;${S.feed === k ? 'border-bottom:2px solid #f8fafc;font-weight:700' : 'color:#94a3b8'}">${l}</div>`;
     const first = approvals[0];
     return `<div style="padding:12px 16px;display:flex;flex-direction:column;gap:12px">
@@ -154,6 +155,7 @@
   const card = (inner, extra = '') => `<section style="padding:20px;border-radius:18px;background:rgba(14,21,46,0.55);border:1px solid rgba(255,255,255,0.1);box-shadow:inset 0 1px 0 rgba(255,255,255,0.06);${extra}">${inner}</section>`;
   const h2 = t => `<h2 style="margin:0 0 12px;font-family:'Playfair Display',serif;font-size:21px">${t}</h2>`;
   function decisions(c) {
+    if (c.requireApproval !== true) return '';
     const list = (c.posts || []).filter(p => p.status === 'pending_approval').sort((a, b) => String(a.scheduledAt || '9999').localeCompare(String(b.scheduledAt || '9999')));
     const rows = list.slice(0, 5).map(p => `<div data-k="approve:${esc(p.id)}" style="display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#090f24;cursor:pointer">
         <div style="width:48px;height:48px;border-radius:10px;overflow:hidden;position:relative;flex:0 0 auto;background:#1e2a52">${thumb(p)}</div>

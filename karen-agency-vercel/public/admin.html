@@ -1610,6 +1610,33 @@
       </label>
       <button type="submit" class="btn btn-outline btn-sm" style="grid-column:1/-1;">Guardar Redes &amp; Preferencias</button>
     </form>
+    <form id="clientAiProfileForm" class="admin-mobile-stack" style="display:flex; flex-direction:column; gap:8px; margin:12px 0; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
+      <strong style="font-size:12.5px; color:var(--gold-light);">🎯 Categoría y voz personalizada para la IA</strong>
+      <span style="font-size:11.5px; color:var(--text-muted);">Estos datos se incluyen en cada descripción, caption, idea y recomendación generada para este cliente.</span>
+      <div style="display:grid; grid-template-columns:1fr 1.5fr; gap:8px;">
+        <select id="clientCategory" aria-label="Categoría del cliente">
+          <option value="Belleza y bienestar">Belleza y bienestar</option>
+          <option value="Comercio y productos">Comercio y productos</option>
+          <option value="Gastronomía">Gastronomía</option>
+          <option value="Fitness y deporte">Fitness y deporte</option>
+          <option value="Servicios profesionales">Servicios profesionales</option>
+          <option value="Educación">Educación</option>
+          <option value="Inmobiliaria">Inmobiliaria</option>
+          <option value="Trading y finanzas">Trading y finanzas</option>
+          <option value="Marca personal">Marca personal</option>
+          <option value="Otro">Otro</option>
+        </select>
+        <input id="clientNiche" placeholder="Rubro específico / subcategoría" />
+      </div>
+      <input id="clientBrandTone" placeholder="Tono: cálido, directo, premium, divertido..." />
+      <input id="clientTargetAudience" placeholder="Público ideal: quién compra y qué busca" />
+      <textarea id="clientAiContentBrief" rows="3" maxlength="1000" placeholder="Instrucciones permanentes para la IA: palabras que usar, palabras prohibidas, servicios, CTA, diferenciales, ubicación, estilo..."></textarea>
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;padding:9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);cursor:pointer;">
+        <input type="checkbox" id="clientRequireApproval" />
+        <span><b>Solicitar aprobación de todas las publicaciones</b><small style="display:block;color:var(--text-muted);margin-top:2px;">Si queda desactivado, el contenido se programa automáticamente.</small></span>
+      </label>
+      <button type="submit" class="btn btn-gold btn-sm">💾 Guardar Personalización IA</button>
+    </form>
     <form id="clientPasswordForm" style="display:flex; flex-direction:column; gap:8px; margin-top:14px; padding:12px; border:1px solid rgba(245,185,66,.22); border-radius:12px; background:rgba(245,185,66,.05);">
       <strong style="font-size:12.5px; color:var(--gold-light);">🔐 Acceso del cliente</strong>
       <span style="font-size:11.5px; color:var(--text-muted);">Las contraseñas nunca se muestran. Podés establecer una nueva para cuentas que no usan Google.</span>
@@ -2345,6 +2372,7 @@
           ? (localC.igPublishMode || cloudC.igPublishMode) : (cloudC.igPublishMode || localC.igPublishMode),
         igPublishModeUpdatedAt: [localC.igPublishModeUpdatedAt, cloudC.igPublishModeUpdatedAt].filter(Boolean).sort().pop(),
         instagramSnapshot: localSnapAt >= cloudSnapAt ? (localC.instagramSnapshot || cloudC.instagramSnapshot) : (cloudC.instagramSnapshot || localC.instagramSnapshot),
+        profilePicUrl: localC.profilePicUrl || cloudC.profilePicUrl || localC.instagramSnapshot?.profilePicUrl || cloudC.instagramSnapshot?.profilePicUrl || '',
         metrics: {
           ...(cloudC.metrics || {}),
           ...(localC.metrics || {}),
@@ -3028,8 +3056,9 @@
         .sort((a, b) => b.urgencyScore - a.urgencyScore || String(a.c.businessName || '').localeCompare(String(b.c.businessName || '')));
 
       $('portfolioCardsGrid').innerHTML = filtered.length ? filtered.map(({ c, unreadDms, pendingTotal, b, isPaid, isOverdue }) => {
-        const avatarInner = c.profilePicUrl
-          ? `<img src="${escapeHtml(c.profilePicUrl)}" alt="" loading="lazy" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
+        const profilePic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
+        const avatarInner = profilePic
+          ? `<img src="${escapeHtml(profilePic)}" alt="" loading="lazy" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
           : `<div style="width:100%; height:100%; border-radius:50%; background:#090f24; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:14px;">${escapeHtml((c.businessName || 'C')[0].toUpperCase())}</div>`;
         const avatarHtml = `<div class="client-avatar-ring ${c.igConnected ? 'is-connected' : ''}">${avatarInner}</div>`;
         const amountLabel = `US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}`;
@@ -4928,7 +4957,7 @@
       $('prevFormatBadge').textContent = (post.type || 'feed').toUpperCase();
       $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
-      $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
+      $('prevAvatarImg').src = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
       prevSlideVideos = rawSlides.map(u => post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u) ? u : '');
       prevSlides = rawSlides.map(u => {
@@ -5135,8 +5164,9 @@
       $('adminMockBiz').textContent = c.businessName;
       $('adminMockNiche').textContent = c.instagramSnapshot?.bio || c.currentBio || c.originalBio || c.recommendedBio || c.growthAudit?.recommendedBio || c.niche || '';
       if ($('adminMockAvatar')) {
-        if (c.profilePicUrl) {
-          $('adminMockAvatar').src = c.profilePicUrl;
+        const profilePic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
+        if (profilePic) {
+          $('adminMockAvatar').src = profilePic;
           $('adminMockAvatar').style.padding = '0';
           $('adminMockAvatar').style.objectFit = 'cover';
         } else {
@@ -7301,6 +7331,12 @@
       $('socX').value = sa.x?.handle || '';
       $('socYt').value = sa.youtube?.handle || '';
       if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays !== false;
+      if ($('clientCategory')) $('clientCategory').value = c.category || 'Otro';
+      if ($('clientNiche')) $('clientNiche').value = c.niche || '';
+      if ($('clientBrandTone')) $('clientBrandTone').value = c.brandTone || '';
+      if ($('clientTargetAudience')) $('clientTargetAudience').value = c.targetAudience || '';
+      if ($('clientAiContentBrief')) $('clientAiContentBrief').value = c.aiContentBrief || '';
+      if ($('clientRequireApproval')) $('clientRequireApproval').checked = c.requireApproval === true;
       const b = c.billing || {};
       $('billStart').value = b.startDate || '';
       $('billDue').value = b.dueDate || '';
@@ -7672,6 +7708,29 @@
       loadOverview();
     };
 
+    $('clientAiProfileForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const c = currentClient();
+      if (!c) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/profile`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            category: $('clientCategory').value,
+            niche: $('clientNiche').value,
+            brandTone: $('clientBrandTone').value,
+            targetAudience: $('clientTargetAudience').value,
+            aiContentBrief: $('clientAiContentBrief').value,
+            requireApproval: $('clientRequireApproval').checked
+          })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo guardar la personalización.');
+        Object.assign(c, res.client || {});
+        showToast('🎯 Personalización de IA guardada para este cliente');
+        loadOverview(true);
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
     $('billingForm').onsubmit = async (e) => {
       e.preventDefault();
       const c = currentClient();
@@ -7798,7 +7857,7 @@
       const storyMusic = ($('storyMusicInput')?.value || '').trim();
 
       if ($('composerMockHandle')) $('composerMockHandle').textContent = c?.igHandle ? `@${c.igHandle}` : '@marca';
-      if ($('composerMockAvatar')) $('composerMockAvatar').src = c?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
+      if ($('composerMockAvatar')) $('composerMockAvatar').src = c?.profilePicUrl || c?.instagramSnapshot?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const typeLabels = { feed: urls.length > 1 ? '⊞ CARRUSEL' : '⊞ FEED', reel: '▶ REEL', story: '◎ HISTORIA' };
       if ($('composerMockTypeBadge')) $('composerMockTypeBadge').textContent = typeLabels[type] || '⊞ FEED';
 

@@ -64,7 +64,7 @@ async function runDailyStatsBot() {
       if (!fs.existsSync(profileDir) && !fs.existsSync(sessionFile)) continue;
       if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
       try {
-        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
+        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile, useMyChrome: client.igPublishMode === 'chrome' });
         const freshDb = readAgencyDB();
         const target = freshDb.clients.find(c => c.id === client.id);
         if (target && snapshot) {
@@ -132,30 +132,39 @@ app.listen(PORT, '0.0.0.0', () => {
 });
 
 let remoteWorkerBusy = false;
+let remoteWorkerRetryAt = 0;
 async function startRemoteAutomationWorker() {
   if (!REMOTE_QUEUE_SECRET) {
-    console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET.');
+    console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET y ADMIN_SESSION_SECRET.');
     return;
   }
   const tick = async () => {
+    if (Date.now() < remoteWorkerRetryAt) return;
     if (remoteWorkerBusy) return;
     remoteWorkerBusy = true;
     try {
-      const claim = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/claim`, {
-        method: 'POST', headers: { 'x-agency-queue-secret': REMOTE_QUEUE_SECRET }
-      }).then(r => r.json());
-      if (!claim?.job) return;
-      const result = await fetch(`http://127.0.0.1:${PORT}/api/agency/bridge/automation/execute`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
-        body: JSON.stringify({ job: claim.job })
-      }).then(r => r.json());
-      await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/complete`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
-        body: JSON.stringify({ jobId: claim.job.id, ok: result?.success !== false, result: result?.result, error: result?.error })
+      const claimResponse = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/claim`, {
+        method: 'POST', headers: { 'x-agency-queue-secret': REMOTE_QUEUE_SECRET }, signal: AbortSignal.timeout(12_000)
       });
+      const claim = await claimResponse.json().catch(() => ({}));
+      if (!claimResponse.ok) throw new Error(`claim HTTP ${claimResponse.status}: ${claim.error || 'respuesta inválida'}`);
+      if (claim?.error && !claim?.job) console.warn(`📬 Cola remota no autorizada: ${claim.error}`);
+      if (!claim?.job) return;
+      const resultResponse = await fetch(`http://127.0.0.1:${PORT}/api/agency/bridge/automation/execute`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
+        body: JSON.stringify({ job: claim.job }), signal: AbortSignal.timeout(15 * 60_000)
+      });
+      const result = await resultResponse.json().catch(() => ({}));
+      if (!resultResponse.ok) throw new Error(`execute HTTP ${resultResponse.status}: ${result.error || 'respuesta inválida'}`);
+      const completeResponse = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/complete`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
+        body: JSON.stringify({ jobId: claim.job.id, ok: result?.success !== false, result: result?.result, error: result?.error }), signal: AbortSignal.timeout(12_000)
+      });
+      if (!completeResponse.ok) throw new Error(`complete HTTP ${completeResponse.status}`);
       console.log(`📬 Cola remota ${claim.job.id}: ${result?.success === false ? 'error' : 'completada'}`);
     } catch (error) {
-      console.warn('📬 Cola remota:', error.message);
+      remoteWorkerRetryAt = Date.now() + 30_000;
+      console.warn(`📬 Cola remota (${REMOTE_QUEUE_CLOUD_URL}): ${error.message}. Reintento en 30s.`);
     } finally {
       remoteWorkerBusy = false;
     }

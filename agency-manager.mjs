@@ -1025,7 +1025,9 @@ export function saveAgencyDB(db) {
 
 export function sanitizeClientForPublic(client) {
   if (!client) return null;
-  const { passwordHash, ...safe } = client;
+  const { passwordHash, igCredential, ...safe } = client;
+  safe.igCredentialSaved = Boolean(igCredential?.data);
+  safe.igCredentialSavedAt = igCredential?.savedAt || null;
   safe.enabledPanels = computeClientEnabledPanels(client);
   safe.botConfig = computeClientBotConfig(client);
   return safe;
@@ -1554,15 +1556,17 @@ export async function analyzeImageAndDraftCopy({ imageUrl, client, format = 'fee
 
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
   const biz = client?.businessName || 'nuestra marca';
+  const category = client?.category || client?.niche || 'servicios';
   const niche = client?.niche || 'servicios';
   const tone = client?.brandTone || 'cercano, elegante y profesional';
   const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
 
   let result = null;
   if (geminiKey) {
     try {
       const img = await resolveImageToBase64(imageUrl);
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Analizá la imagen adjunta para el cliente "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${notes ? `Indicaciones: ${notes}.` : ''} Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"copy persuasivo de 3 párrafos breves acorde a lo que muestra la foto + CTA directo a DM","ctaDm":"frase CTA a DM"}`;
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Analizá la imagen adjunta para el cliente "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${notes ? `Indicaciones: ${notes}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"visualSummary":"qué se ve en la foto en 1 frase","title":"título corto","caption":"copy persuasivo de 3 párrafos breves acorde a lo que muestra la foto + CTA directo a DM","ctaDm":"frase CTA a DM"}`;
 
       const parts = [{ text: promptText }];
       if (img?.base64) parts.push({ inline_data: { mime_type: img.mime, data: img.base64 } });
@@ -1614,13 +1618,15 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
 
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
   const biz = client?.businessName || 'la marca';
+  const category = client?.category || client?.niche || 'marketing y ventas';
   const niche = client?.niche || 'marketing y ventas';
   const tone = client?.brandTone || 'estratégico, elegante y cercano';
   const audience = client?.targetAudience || 'clientes ideales';
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
 
   if (geminiKey) {
     try {
-      const sysPrompt = `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}. Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
+      const sysPrompt = `Sos el Agente Especialista en Marketing & Community Management de Karen Studio (entrenado bajo reglas anti-humo de Aurora OS). Cliente actual: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Público: ${audience} | Formato foco: ${format}.${aiBrief} Sé conciso, accionable y enfocado en conversión a DM y crecimiento real. Pedido del admin: ${cleanPrompt}`;
       const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(geminiKey)}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -1647,14 +1653,16 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
 export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'feed', brief = '', imageUrl = '' }) {
   const geminiKey = loadAuroraEnvKey('GEMINI_API_KEY');
   const biz = client?.businessName || 'nuestra marca';
+  const category = client?.category || client?.niche || 'servicios';
   const niche = client?.niche || 'servicios';
   const tone = client?.brandTone || 'estratégico, elegante y cercano';
   const lang = client?.language === 'pt' ? 'portugués' : client?.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+  const aiBrief = client?.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
   const targetTopic = String(topic || niche || biz).replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
 
   if (geminiKey) {
     try {
-      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}
+      const promptText = `Sos el Director Creativo de Marketing de Karen Studio. Mirá la imagen adjunta (si la hay) y redactá una descripción única para Instagram de "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${targetTopic && !/\.(jpg|jpeg|png|webp|mp4|mov)$/i.test(targetTopic) ? `Contexto: "${targetTopic}".` : ''} ${brief ? `Indicaciones: ${brief}.` : ''}${aiBrief}
 Reglas obligatorias:
 - Describí o conectá directamente con lo que se ve en la imagen.
 - Incluí una pregunta natural al final para hacer participar a los seguidores en los comentarios.

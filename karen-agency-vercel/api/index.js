@@ -14,6 +14,7 @@ import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyRe
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
 
 const app = express();
+const approvalStatus = (client, fallback = 'scheduled') => client?.requireApproval === true ? 'pending_approval' : fallback;
 const adminLoginAttempts = new Map();
 const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -1184,7 +1185,7 @@ app.get('/api/agency/client/instagram/status', async (req, res) => {
     const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
     const apiKey = resolveComposioApiKey(db.settings);
-    if (!apiKey) return res.json({ success: true, available: false, connected: false });
+    if (!apiKey) return res.json({ success: true, available: false, connected: false, publishMode: client.igPublishMode || 'auto' });
     const st = await getClientInstagramConnection({ apiKey, userId: client.composioUserId || client.id });
     if (client.composioConnected !== st.connected) {
       client.composioConnected = st.connected;
@@ -1192,7 +1193,7 @@ app.get('/api/agency/client/instagram/status', async (req, res) => {
       if (st.connected) client.composioConnectedAt = new Date().toISOString();
       await saveDB(db);
     }
-    res.json({ success: true, available: true, connected: Boolean(st.connected) });
+    res.json({ success: true, available: true, connected: Boolean(st.connected), publishMode: client.igPublishMode || 'auto' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1537,7 +1538,7 @@ Reglas:
         requestedPublishDate: cleanReqDate,
         scheduledAt: smartSlot,
         autoPublish: true,
-        status: 'pending_approval',
+        status: approvalStatus(client),
         createdByAgent: generatedCaption ? 'Gemini 2.5 Flash + Aurora OS' : 'Aurora OS + Karen AI',
         likes: 0,
         comments: 0
@@ -1599,7 +1600,7 @@ app.post('/api/agency/client/uploads/group', async (req, res) => {
     requestedPublishDate: cleanDate,
     scheduledAt: cleanDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
     autoPublish: true,
-    status: 'pending_approval',
+    status: approvalStatus(client),
     createdByAgent: 'Aurora OS + Karen AI',
     likes: 0,
     comments: 0
@@ -2013,6 +2014,7 @@ app.use('/api/agency/admin', (req, res, next) => {
 // únicamente el puente de la PC que tiene las sesiones/bots. Así el panel puede
 // usarse desde cualquier computadora sin abrir localhost en todas ellas.
 app.post('/api/agency/admin/automation-requests', async (req, res) => {
+  if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'La cola remota no está configurada en Vercel. Definí AGENCY_REMOTE_QUEUE_SECRET (o ADMIN_SESSION_SECRET) y redeployá.' });
   const { kind, clientId, path: requestPath, body = {} } = req.body || {};
   const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish']);
   if (!allowed.has(String(kind)) || !clientId || !requestPath) {
@@ -2047,6 +2049,16 @@ app.post('/api/agency/bridge/automation/claim', async (req, res) => {
   res.json({ success: true, job });
 });
 
+app.get('/api/agency/bridge/status', (req, res) => {
+  res.json({
+    success: true,
+    connected: true,
+    mode: 'cloud-queue',
+    queueAuthConfigured: Boolean(REMOTE_QUEUE_SECRET()),
+    queueAuthMode: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : 'missing')
+  });
+});
+
 app.post('/api/agency/bridge/automation/complete', async (req, res) => {
   if (!isValidRemoteQueueRequest(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
   const db = await readDB();
@@ -2056,7 +2068,7 @@ app.post('/api/agency/bridge/automation/complete', async (req, res) => {
   if (req.body?.ok !== false && result?.client) {
     const target = (db.clients || []).find(c => c.id === job.clientId);
     if (target) {
-      for (const key of ['metrics', 'instagramSnapshot', 'igAnalytics', 'statsHistory', 'monthlyStats', 'posts', 'dms', 'comments', 'igConnected']) {
+      for (const key of ['metrics', 'instagramSnapshot', 'profilePicUrl', 'igAnalytics', 'statsHistory', 'monthlyStats', 'posts', 'dms', 'comments', 'igConnected']) {
         if (result.client[key] !== undefined) target[key] = result.client[key];
       }
     }
@@ -2518,12 +2530,14 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
   const { topic, format = 'feed', brief = '', imageUrl = '' } = req.body || {};
   const targetTopic = String(topic || client.niche || client.businessName).replace(/^(REEL|FEED|STORY):\s*/i, '').trim();
   const biz = client.businessName || 'nuestra marca';
+  const category = client.category || client.niche || 'servicios';
   const niche = client.niche || 'servicios';
   const tone = client.brandTone || 'cercano, elegante y persuasivo';
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español rioplatense/neutro';
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"descripción lista para publicar en Instagram, relacionada con lo que se ve en la imagen y con el tema, con primera línea gancho, 2-4 párrafos cortos con espaciado limpio, emojis con moderación, CTA al final hacia DM y 4-6 hashtags relevantes del rubro y la ciudad","ctaDm":"frase CTA directa a DM"}. No inventes precios, promociones ni datos que no estén en el brief.`,
+    promptText: `Sos el Director Creativo de Marketing de Karen Studio. Generá una pieza para "${biz}" (categoría: ${category}, rubro específico: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). Tema: "${targetTopic}". ${brief ? `Brief: ${brief}.` : ''}${aiBrief} Respondé SOLO JSON válido: {"title":"título corto atractivo","hook":"primera frase gancho","caption":"descripción lista para publicar en Instagram, relacionada con lo que se ve en la imagen y con el tema, con primera línea gancho, 2-4 párrafos cortos con espaciado limpio, emojis con moderación, CTA al final hacia DM y 4-6 hashtags relevantes del rubro y la ciudad","ctaDm":"frase CTA directa a DM"}. No inventes precios, promociones ni datos que no estén en el brief.`,
     imageUrl,
     jsonMode: true
   });
@@ -2556,12 +2570,14 @@ app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
   const targetUrl = upload?.url || imageUrl;
   const finalNotes = notes || upload?.notes || '';
   const biz = client.businessName || 'nuestra marca';
+  const category = client.category || client.niche || 'marca';
   const niche = client.niche || 'marca';
   const tone = client.brandTone || 'elegante y cercano';
   const lang = client.language === 'pt' ? 'portugués' : client.language === 'en' ? 'inglés' : 'español';
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
 
   const aiRaw = await callGeminiAI({
-    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''} No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto atractivo del post","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
+    promptText: `Sos el Director Creativo de Karen Studio. Analizá la imagen adjunta para "${biz}" (categoría: ${category}, rubro: ${niche}, tono: ${tone}, idioma: ${lang}, formato: ${format}). ${finalNotes ? `Indicaciones: ${finalNotes}.` : ''}${aiBrief} No pongas prefijos como "FEED:" o "REEL:" en el título. Respondé SOLO JSON válido: {"visualSummary":"qué muestra la imagen en 1 frase","title":"título corto atractivo del post","caption":"copy persuasivo en 3 párrafos breves acorde a la imagen + CTA directo a DM","ctaDm":"CTA a DM"}`,
     imageUrl: targetUrl,
     jsonMode: true
   });
@@ -2594,11 +2610,13 @@ app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   const { prompt = '', format = 'feed' } = req.body || {};
   const biz = client.businessName || 'la marca';
+  const category = client.category || client.niche || 'marca';
   const niche = client.niche || 'marca';
   const tone = client.brandTone || 'cercano y profesional';
+  const aiBrief = client.aiContentBrief ? ` Instrucciones permanentes de la marca: ${client.aiContentBrief}.` : '';
 
   const aiAnswer = await callGeminiAI({
-    promptText: `Sos el Agente Especialista en Marketing de Karen Studio. Cliente: ${biz} | Rubro: ${niche} | Tono: ${tone} | Formato: ${format}. Pedido del admin: ${prompt}. Respondé de forma concisa, accionable y orientada a conversión por DM.`
+    promptText: `Sos el Agente Especialista en Marketing de Karen Studio. Cliente: ${biz} | Categoría: ${category} | Rubro: ${niche} | Tono: ${tone} | Formato: ${format}.${aiBrief} Pedido del admin: ${prompt}. Respondé de forma concisa, accionable y orientada a conversión por DM.`
   });
 
   if (aiAnswer) {
@@ -2659,7 +2677,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
       sourceUploadId: uploadItem.id,
       scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
       autoPublish: true,
-      status: 'pending_approval',
+      status: approvalStatus(client),
       createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
       likes: 0,
       comments: 0
@@ -2825,7 +2843,7 @@ async function collectCloudClientStats(clientId) {
       client.metrics.followers = snap.followers;
     }
     if (Number.isFinite(snap.postsTotal)) client.metrics.igPostsTotal = snap.postsTotal;
-    if (snap.profilePicUrl && !client.profilePicUrl) client.profilePicUrl = snap.profilePicUrl;
+    if (snap.profilePicUrl && /^https?:\/\//i.test(String(snap.profilePicUrl))) client.profilePicUrl = snap.profilePicUrl;
     if (snap.handle && !client.igHandle) client.igHandle = snap.handle;
     if (snap.isLoggedIn || snap.followers !== null || snap.postsTotal !== null) {
       client.igConnected = true;
@@ -2997,6 +3015,7 @@ app.post('/api/agency/client/stats/refresh', async (req, res) => {
     const db = await readDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Sesión inválida. Volvé a iniciar sesión.' });
+    if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'La cola remota todavía no está configurada en Vercel.' });
     db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
     const idempotencyKey = `stats_collect:${client.id}:${new Date().toISOString().slice(0, 16)}`;
     const existing = db.remoteAutomationQueue.find(j => j.idempotencyKey === idempotencyKey && ['queued', 'running'].includes(j.status));
@@ -3908,6 +3927,22 @@ app.put('/api/agency/admin/clients/:id/social-accounts', async (req, res) => {
   if (req.body?.igHandle !== undefined) client.igHandle = String(req.body.igHandle).replace(/^@/, '').trim();
   if (typeof req.body?.storyAutoOverlays === 'boolean') client.storyAutoOverlays = req.body.storyAutoOverlays;
   if (req.body?.socialAccounts) client.socialAccounts = { ...(client.socialAccounts || {}), ...req.body.socialAccounts };
+  await saveDB(db);
+  res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/profile', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const { category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+  if (category !== undefined) client.category = String(category).trim().slice(0, 80);
+  if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
+  if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);
+  if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
+  if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
+  if (requireApproval !== undefined) client.requireApproval = Boolean(requireApproval);
+  client.profileUpdatedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });
 });
@@ -5020,7 +5055,7 @@ app.post('/api/agency/admin/tiendacloud/clients/:clientId/promote-product', asyn
       mediaUrl: Array.isArray(product.images) && product.images[0] ? product.images[0] : '',
       mediaUrls: Array.isArray(product.images) ? product.images.filter(Boolean) : [],
       scheduledAt: scheduledAt || new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
-      status: 'pending_approval',
+      status: approvalStatus(client),
       autoPublish: false,
       sourceTiendaCloudProductId: product.id || '',
       createdAt: now

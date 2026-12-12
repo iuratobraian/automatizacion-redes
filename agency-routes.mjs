@@ -226,6 +226,7 @@ function resolveClientSessionFile(client) {
 }
 
 export function mountAgencyRoutes(app, orchestrator) {
+  const approvalStatus = (client, fallback = 'scheduled') => client?.requireApproval === true ? 'pending_approval' : fallback;
   // Fuente única del portal: la misma carpeta que publica Vercel (karen-agency-vercel/public).
   // Si no existe, se usa la copia antigua public/agency como respaldo.
   const vercelPublicDir = path.join(__dirname, 'karen-agency-vercel', 'public');
@@ -357,6 +358,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       botsAvailable: true,
       activeBrowsers: activeBrowsers.size,
       activeBots: Array.from(activeProcesses.entries()).filter(([, v]) => v.status === 'running').length,
+      remoteQueueWorkerAuth: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : 'missing'),
       publisherJobs: publisherQueue?.snapshot?.() || [],
       automationJobs: publisherQueue?.snapshot?.() || []
     });
@@ -942,6 +944,41 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, ...auth });
   });
 
+  app.get('/api/agency/client/instagram/credential-key', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    try {
+      const key = getCredentialPublicKey();
+      res.json({ success: true, available: Boolean(key.spki), ...key, saved: Boolean(client.igCredential?.data), savedAt: client.igCredential?.savedAt || null, crossPost: client.crossPost || null, publishMode: client.igPublishMode || 'auto' });
+    } catch (err) { res.status(500).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/client/instagram/credential', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const data = String(req.body?.enc?.data || '');
+    const keyId = String(req.body?.enc?.keyId || '');
+    const key = getCredentialPublicKey();
+    if (!/^[A-Za-z0-9+/=]{200,1200}$/.test(data) || keyId !== key.keyId) return res.status(400).json({ success: false, error: 'Dato cifrado inválido o llave desactualizada.' });
+    client.igCredential = { data, keyId, savedAt: new Date().toISOString() };
+    saveAgencyDB(db);
+    res.json({ success: true, savedAt: client.igCredential.savedAt });
+  });
+
+  app.post('/api/agency/client/instagram/preferences', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    client.crossPost = { facebook: req.body?.facebook === true, threads: req.body?.threads === true, answeredAt: new Date().toISOString() };
+    saveAgencyDB(db);
+    res.json({ success: true, crossPost: client.crossPost });
+  });
+
   app.get('/api/agency/client/me', (req, res) => {
     const token = getClientTokenFromReq(req);
     const client = getClientByToken(token);
@@ -1186,7 +1223,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             requestedPublishDate: cleanReqDate,
             scheduledAt: computeSmartSlot(),
             autoPublish: true,
-            status: 'pending_approval',
+            status: approvalStatus(client),
             createdByAgent: 'Aurora OS + Karen AI',
             likes: 0,
             comments: 0
@@ -1269,7 +1306,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       requestedPublishDate: cleanDate,
       scheduledAt: cleanDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
       autoPublish: true,
-      status: 'pending_approval',
+      status: approvalStatus(client),
       createdByAgent: 'Aurora OS + Karen AI',
       likes: 0,
       comments: 0
@@ -1371,7 +1408,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             requestedPublishDate,
             scheduledAt: requestedPublishDate || new Date(Date.now() + 2 * 3600_000).toISOString(),
             autoPublish: true,
-            status: 'pending_approval',
+            status: approvalStatus(client),
             createdByAgent: 'Aurora OS + Karen AI',
             likes: 0,
             comments: 0
@@ -1757,7 +1794,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           const snapshot = await scrapeInstagramAccount({
             handle: client.igHandle,
             ...cfg,
-            useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+            useMyChrome: client.igPublishMode === 'chrome' || Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
           });
           if (snapshot) {
             client.instagramSnapshot = snapshot;
@@ -2811,7 +2848,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const snapshot = await scrapeInstagramAccount({
         handle: client.igHandle,
         ...cfg,
-        useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+        useMyChrome: client.igPublishMode === 'chrome' || Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
       });
       const freshDb = readAgencyDB();
       const target = freshDb.clients.find(c => c.id === client.id);
@@ -3211,7 +3248,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         sourceUploadId: uploadItem.id,
         scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
         autoPublish: true,
-        status: 'pending_approval',
+        status: approvalStatus(client),
         createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
         likes: 0,
         comments: 0
@@ -4327,7 +4364,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             ...cfg,
             // Las credenciales provisionadas se guardan en el perfil KS-* de Chrome.
             // Leer ese mismo Chrome evita consultar el perfil aislado equivocado.
-            useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+            useMyChrome: client.igPublishMode === 'chrome' || Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
           });
         }
       } catch (e) {
@@ -4731,6 +4768,22 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, client: sanitizeClientForPublic(client) });
   });
 
+  app.put('/api/agency/admin/clients/:id/profile', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const { category, niche, brandTone, targetAudience, aiContentBrief, requireApproval } = req.body || {};
+    if (category !== undefined) client.category = String(category).trim().slice(0, 80);
+    if (niche !== undefined) client.niche = String(niche).trim().slice(0, 120);
+    if (brandTone !== undefined) client.brandTone = String(brandTone).trim().slice(0, 240);
+    if (targetAudience !== undefined) client.targetAudience = String(targetAudience).trim().slice(0, 240);
+    if (aiContentBrief !== undefined) client.aiContentBrief = String(aiContentBrief).trim().slice(0, 1000);
+    if (requireApproval !== undefined) client.requireApproval = Boolean(requireApproval);
+    client.profileUpdatedAt = new Date().toISOString();
+    saveAgencyDB(db);
+    res.json({ success: true, client: sanitizeClientForPublic(client) });
+  });
+
   app.put('/api/agency/admin/clients/:id/billing', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
@@ -5103,7 +5156,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             const snapshot = await scrapeInstagramAccount({
               handle: target.igHandle,
               ...cfg,
-              useMyChrome: Boolean(target.chromeProfile?.loggedInAt && !target.botBrowserProfile?.loggedInAt)
+              useMyChrome: target.igPublishMode === 'chrome' || Boolean(target.chromeProfile?.loggedInAt && !target.botBrowserProfile?.loggedInAt)
             });
             const db2 = readAgencyDB();
             const t2 = db2.clients.find(c => c.id === client.id);
@@ -6193,7 +6246,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           const post = client.posts.find(p => p.id === s.postId);
           if (!post) continue;
           post.createdByAgent = 'Cola de contenido · Fábrica de Reels';
-          post.status = 'pending_approval';
+          post.status = approvalStatus(client);
           post.autoPublish = true;
           if (s.templateId && !post.templateId) post.templateId = s.templateId;
         }
@@ -6981,7 +7034,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           type: 'reel',
           scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
           autoPublish: true,
-          status: 'pending_approval',
+          status: approvalStatus(client),
           likes: 0,
           comments: 0
         };
@@ -6996,7 +7049,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       post.localFilePath = outAbs;
       post.producedReelId = prodItem.id;
       post.sourceUploadId = uploadId;
-      post.status = 'pending_approval';
+      post.status = approvalStatus(client);
       post.createdByAgent = 'Bot Fábrica de Reels + Aurora AI';
       prodItem.postId = post.id;
 

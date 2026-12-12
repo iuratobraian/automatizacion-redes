@@ -8,7 +8,9 @@
  */
 (() => {
   'use strict';
-  const MAX_SIDE = 4096;
+  // La mejora no debe achicar la foto. El límite de Cloudinary se resuelve
+  // después, únicamente si el archivo pesa demasiado para subirlo.
+  const MAX_SIDE = 8192;
 
   // Matrices de color 3x3 + desplazamiento (r,g,b en 0..255)
   const FILTERS = {
@@ -122,9 +124,10 @@
 
   const toFile = (canvas, name) => new Promise((resolve, reject) => canvas.toBlob(b => b
     ? resolve(new File([b], name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, '') + '.jpg', { type: 'image/jpeg' }))
-    : reject(new Error('No se pudo guardar la foto mejorada.')), 'image/jpeg', 0.92));
+    : reject(new Error('No se pudo guardar la foto mejorada.')), 'image/jpeg', 0.98));
 
   async function apply(file, opts) {
+    if (opts?.enhance === false && (!opts?.filter || opts.filter === 'none')) return file;
     const base = await loadBitmap(file);
     const out = await toFile(render(base, opts), file.name);
     out.__ksPhotoEnhancement = { enhanced: opts?.enhance !== false, filter: opts?.filter || 'none', processedAt: new Date().toISOString() };

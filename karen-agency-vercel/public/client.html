@@ -290,6 +290,7 @@
           <button type="button" id="toggleClientLinksBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 10px; height:32px;">🔗 Redes &amp; Tienda</button>
         </div>
         <div id="clientDriveStatus" class="client-drive-status is-pending">☁️ Drive pendiente · <button type="button" id="clientDriveReconnectBtn">conectar ahora</button></div>
+        <button type="button" class="btn btn-gold btn-sm" style="font-size:11px;" onclick="document.getElementById('igAccessChip')?.click()">🔒 Ingresar datos de mi Instagram</button>
       </div>
     </div>
     <form id="clientSocialLinksForm" class="glass-card hidden" style="margin-bottom:14px; padding:12px 16px; display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:8px; align-items:center;">
@@ -4130,6 +4131,11 @@
         const r = await fetch('/api/agency/client/instagram/status', { headers: { Authorization: `Bearer ${tok()}` } });
         const d = await r.json();
         if (!d.success || !d.available) return;
+        if (d.publishMode === 'chrome') {
+          chip.hidden = true;
+          if (banner) banner.remove(), banner = null;
+          return;
+        }
         chip.hidden = false;
         if (d.connected) {
           chip.textContent = '✅ Instagram conectado';
