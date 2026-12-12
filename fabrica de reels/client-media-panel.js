@@ -121,6 +121,8 @@
     $('cmGrid').onclick = e => {
       const del = e.target.closest('[data-del]');
       if (del) { e.stopPropagation(); return removeAudio(del.dataset.del); }
+      const edit = e.target.closest('[data-edit-photo]');
+      if (edit) { e.stopPropagation(); return editPhoto(edit.dataset.editPhoto); }
       const card = e.target.closest('[data-id]');
       if (!card) return;
       const id = card.dataset.id;
@@ -148,12 +150,36 @@
     else if (it.kind === 'video') media = `<video src="${esc(it.url)}#t=0.5" muted preload="metadata" playsinline></video><span class="cm-badge">🎬</span>`;
     else media = `<div class="cm-audio"><span>${it.role === 'music' ? '🎵' : '🎙'}</span><audio src="${esc(it.url)}" controls preload="none"></audio></div>`;
     const label = it.kind === 'audio' ? (it.text || it.filename) : (it.notes || it.filename);
+    const photoState = it.photoEnhancement;
     return `<div class="cm-card${sel}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
       <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${it.status === 'used' ? ' · usado' : ''}${it.aiGenerated ? ' · IA' : ''}</small></div>
+      ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}
       <span class="cm-check">✓</span>
     </div>`;
+  }
+
+  async function editPhoto(id) {
+    const item = state.items.find(x => x.id === id);
+    if (!item || item.kind !== 'image' || !window.KSPhotoEnhance) return;
+    try {
+      $('cmStatus').textContent = '⏳ Abriendo editor…';
+      const response = await fetch(item.url);
+      if (!response.ok) throw new Error('No se pudo leer la foto.');
+      const blob = await response.blob();
+      const source = new File([blob], item.filename || 'foto.jpg', { type: blob.type || 'image/jpeg' });
+      const result = await window.KSPhotoEnhance.compare(source, { enhance: item.photoEnhancement?.enhanced !== false, filter: item.photoEnhancement?.filter || 'none' });
+      if (!result?.file || result.file === source) return;
+      $('cmStatus').textContent = '☁️ Guardando foto editada…';
+      const uploaded = await window.KSDirectUpload.upload(result.file, { folder: `clientes/${CLIENT_ID}` });
+      const saved = await api(`/api/agency/admin/clients/${encodeURIComponent(CLIENT_ID)}/uploads/${encodeURIComponent(item.id)}`, {
+        method: 'PUT', body: JSON.stringify({ url: uploaded.url, filename: result.file.name, photoEnhancement: result.enhancement || result.file.__ksPhotoEnhancement })
+      });
+      state.items = state.items.map(x => x.id === id ? { ...x, ...saved.upload } : x);
+      render();
+      $('cmStatus').textContent = '✅ Foto actualizada';
+    } catch (err) { $('cmStatus').textContent = `❌ ${err.message}`; }
   }
 
   function render() {

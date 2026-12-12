@@ -1095,7 +1095,7 @@
             <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta</button>
           </div>
         </div>
-        <div id="pendingPostsBox" class="carousel-track-modern" style="min-height:90px;"></div>
+        <div id="pendingPostsBox" class="pending-posts-grid" style="min-height:90px;"></div>
         <div id="publishedAdsDrawer" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle);">
           <strong style="font-size:11px; text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
           <div id="publishedPostsBox" class="scroll-box" style="max-height:170px;"></div>
@@ -1782,6 +1782,7 @@
           </div>
           <div style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
             <img loading="lazy" decoding="async" id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
+            <video id="prevMediaVideo" controls playsinline preload="metadata" style="display:none;width:100%;height:100%;object-fit:cover;"></video>
             <button type="button" id="prevSlidePrevBtn" class="hidden" style="position:absolute; left:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">‹</button>
             <button type="button" id="prevSlideNextBtn" class="hidden" style="position:absolute; right:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">›</button>
             <span id="prevSlideCounter" class="hidden" style="position:absolute; top:8px; right:8px; background:rgba(0,0,0,.68); padding:2px 7px; border-radius:999px; font-size:10px;">1/1</span>
@@ -2070,7 +2071,7 @@
       <div id="adminDropzone" class="dropzone-xl" tabindex="0" role="button">
         <div style="font-size:36px; line-height:1;">☁️📸</div>
         <strong style="font-size:15px; color:#fff;">Arrastrá fotos o videos aquí, o hacé clic para elegir</strong>
-        <span style="font-size:12px; color:var(--text-muted); max-width:44ch;">Se suben en calidad original. Si subís un video, se crea el Reel automático en Pendiente.</span>
+        <span style="font-size:12px; color:var(--text-muted); max-width:44ch;">Se suben en calidad original. Podés decidir si el video se convierte ahora en Reel o queda solo en Material.</span>
         <span class="btn btn-gold btn-sm" style="margin-top:6px;">Seleccionar Archivos</span>
       </div>
 
@@ -2084,6 +2085,10 @@
       <label class="admin-photo-filter-opt" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
         <input id="adminPhotoFilterToggle" type="checkbox" checked />
         ✨ Mejorar calidad y elegir filtro de cada foto antes de subirla <span style="color:var(--text-muted)">(ves la original al lado de la mejorada)</span>
+      </label>
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+        <input id="adminAutoCreateReelCheck" type="checkbox" checked /> 🎬 Crear Reel automáticamente al subir videos
+        <span style="color:var(--text-muted)">(si lo apagás, queda disponible en Material)</span>
       </label>
       <input id="adminUploadNotes" placeholder="Indicaciones o copy base opcional (ej: promo del viernes)..." style="margin-top:14px; font-size:12.5px; width:100%;" />
       <div id="adminUpDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
@@ -3526,6 +3531,8 @@
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
+      const photoState = u.type !== 'video' && u.photoEnhancement;
+      const photoStateLabel = photoState ? `Foto procesada: ${photoState.enhanced ? 'mejora de calidad' : ''}${photoState.enhanced && photoState.filter && photoState.filter !== 'none' ? ' · ' : ''}${photoState.filter && photoState.filter !== 'none' ? (window.KSPhotoEnhance?.FILTERS?.[photoState.filter]?.label || photoState.filter) : ''}` : '';
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
       const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
@@ -3537,8 +3544,10 @@
           ${media}
           <div class="gallery-card-scrim"></div>
           <input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />
+          ${u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:36px; z-index:4; border:1px solid rgba(255,255,255,.24); border-radius:8px; padding:4px 7px; background:rgba(5,8,18,.82); color:#fff; cursor:pointer;">✏️</button>` : ''}
           <div class="gallery-card-meta">
             <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
+            ${photoState ? `<span class="badge badge-gold" title="${escapeHtml(photoStateLabel)}" style="font-size:9px; padding:1px 5px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
             ${u.isUrgent ? '<span class="badge badge-danger" style="font-size:9px; padding:1px 5px;">⚡</span>' : (isUsed ? '<span class="gallery-used-dot" title="Ya utilizado"></span>' : '')}
           </div>
         </div>`;
@@ -4373,6 +4382,7 @@
         xhr.setRequestHeader('X-Filename', encodeURIComponent(file.name));
         xhr.setRequestHeader('X-Target-Format', 'reel');
         xhr.setRequestHeader('X-Media-Type', 'video');
+        xhr.setRequestHeader('X-Auto-Create-Reel', '0');
         xhr.upload.onprogress = ev => {
           if (ev.lengthComputable && typeof onProgress === 'function') {
             onProgress(Math.round((ev.loaded / ev.total) * 100));
@@ -4840,10 +4850,22 @@
     });
 
     let prevSlides = [];
+    let prevSlideVideos = [];
     let prevSlideIdx = 0;
     function renderPreviewSlide() {
       if (!prevSlides.length) return;
-      $('prevMediaImg').src = prevSlides[prevSlideIdx] || '';
+      const videoUrl = prevSlideVideos[prevSlideIdx] || '';
+      const img = $('prevMediaImg'), video = $('prevMediaVideo');
+      if (videoUrl && video) {
+        img.style.display = 'none';
+        video.style.display = 'block';
+        video.src = videoUrl;
+        video.load();
+      } else {
+        if (video) { video.pause(); video.removeAttribute('src'); video.style.display = 'none'; }
+        img.style.display = 'block';
+        img.src = prevSlides[prevSlideIdx] || '';
+      }
       const hasMulti = prevSlides.length > 1;
       $('prevSlidePrevBtn')?.classList.toggle('hidden', !hasMulti);
       $('prevSlideNextBtn')?.classList.toggle('hidden', !hasMulti);
@@ -4868,6 +4890,7 @@
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
       $('prevAvatarImg').src = c.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
+      prevSlideVideos = rawSlides.map(u => post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u) ? u : '');
       prevSlides = rawSlides.map(u => {
         const isVid = post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u);
         if (!isVid) return u;
@@ -5201,6 +5224,7 @@
     }
 
     let composerMediaUrls = [];
+    let composerMediaItems = [];
     let composerSourceUploadIds = [];
     let composerGroupMeta = null;
     let composerPreviewIdx = 0;
@@ -5221,6 +5245,8 @@
       if (countLbl) countLbl.textContent = composerMediaUrls.length ? `${composerMediaUrls.length} foto${composerMediaUrls.length === 1 ? '' : 's'}` : '';
       if (composerPreviewIdx >= composerMediaUrls.length) composerPreviewIdx = Math.max(0, composerMediaUrls.length - 1);
       box.innerHTML = composerMediaUrls.map((u, idx) => {
+        const sourceItem = composerMediaItems.find(i => i.url === u) || currentClient()?.uploads?.find(i => i.url === u);
+        const photoState = sourceItem?.photoEnhancement;
         const isVid = /\.(mp4|mov|webm)(\?|$)/i.test(u);
         const isActive = idx === composerPreviewIdx;
         const mediaEl = isVid
@@ -5231,6 +5257,7 @@
           <div style="position:relative; width:74px; height:92px; border-radius:10px; overflow:hidden; border:2px solid ${isActive ? '#f5b942' : 'rgba(255,255,255,.2)'}; background:#090f24;" onclick="openComposerLightbox(${idx})" title="Tocá para ver en grande">
             ${mediaEl}
             <span style="position:absolute; top:4px; left:4px; min-width:18px; height:18px; padding:0 4px; border-radius:6px; background:rgba(4,7,18,.82); color:#fde68a; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center;">${idx + 1}</span>
+            ${photoState ? `<span title="Foto ya mejorada${photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : ''}" style="position:absolute; left:4px; bottom:4px; padding:2px 4px; border-radius:5px; background:rgba(5,8,18,.86); font-size:11px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
             <button type="button" onclick="event.stopPropagation(); removeComposerMedia(${idx})" aria-label="Quitar foto ${idx + 1}" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,.8); color:#fda4af; font-size:11px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${composerMediaUrls.length > 1 ? `
@@ -5329,6 +5356,7 @@
       if (!items.length) return;
       selectedUploadId = items[0].id || null;
       composerSourceUploadIds = items.map(i => i.id).filter(Boolean);
+      composerMediaItems = items.slice();
       composerGroupMeta = opts.groupId ? { groupId: opts.groupId, groupName: opts.groupName || items[0].groupName || '' } : null;
       composerMediaUrls = items.map(i => i.url).filter(Boolean);
       composerPreviewIdx = 0;
@@ -5396,10 +5424,11 @@
           const uploads = c.uploads || [];
           picker.innerHTML = uploads.length ? uploads.map(u => {
             const active = composerMediaUrls.includes(u.url);
+            const state = u.photoEnhancement;
             const media = u.type === 'video'
               ? `<video src="${u.url}" preload="metadata" style="width:100%; height:62px; object-fit:cover;"></video>`
               : `<img loading="lazy" decoding="async" src="${u.url}" alt="" style="width:100%; height:62px; object-fit:cover;" />`;
-            return `<div onclick="togglePickerMediaUrl('${u.url}')" style="cursor:pointer; border-radius:8px; overflow:hidden; border:2px solid ${active ? '#ec4899' : 'transparent'};">${media}</div>`;
+            return `<div onclick="togglePickerMediaUrl('${u.url}')" title="${state ? 'Foto ya mejorada' + (state.filter && state.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}" style="position:relative; cursor:pointer; border-radius:8px; overflow:hidden; border:2px solid ${active ? '#ec4899' : 'transparent'};">${media}${state ? `<span style="position:absolute;left:3px;bottom:3px;padding:2px 4px;border-radius:5px;background:rgba(0,0,0,.78);font-size:11px;">${state.enhanced ? '✨' : ''}${state.filter && state.filter !== 'none' ? '🎨' : ''}</span>` : ''}</div>`;
           }).join('') : '<div style="grid-column:1/-1; font-size:11.5px; color:var(--text-muted);">Sin material subido todavía.</div>';
         }
       };
@@ -5458,11 +5487,49 @@
     async function adminPreparePhoto(file, client, batch) {
       if (!window.KSPhotoEnhance || !adminPhotoFilterOn() || !/^image\//.test(file.type || '')) return file;
       const ps = client?.photoSettings || {};
-      return window.KSPhotoEnhance.prepare(file, {
+      const out = await window.KSPhotoEnhance.prepare(file, {
         settings: { mode: 'ask', enhance: ps.enhance !== false, filter: ps.filter || 'none' },
         batch
       });
+      return out;
     }
+
+    function photoEnhancementOf(file) {
+      return file?.__ksPhotoEnhancement || null;
+    }
+
+    window.editAdminPhoto = async (uploadId) => {
+      const c = currentClient();
+      const item = c?.uploads?.find(u => u.id === uploadId);
+      if (!c || !item || item.type === 'video') return;
+      try {
+        showToast('⏳ Abriendo editor de foto...');
+        const response = await fetch(item.url, { mode: 'cors' });
+        if (!response.ok) throw new Error('No se pudo leer la foto original.');
+        const blob = await response.blob();
+        const source = new File([blob], item.filename || 'foto.jpg', { type: blob.type || 'image/jpeg' });
+        const result = await window.KSPhotoEnhance.compare(source, {
+          enhance: item.photoEnhancement?.enhanced !== false,
+          filter: item.photoEnhancement?.filter || 'none'
+        });
+        if (!result?.file || result.file === source) return;
+        showToast('☁️ Guardando la foto editada...');
+        const nextUrl = await uploadAdminFileDirectToCloudinary(result.file, false);
+        const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${item.id}`, {
+          method: 'PUT',
+          body: JSON.stringify({ url: nextUrl, filename: result.file.name, photoEnhancement: result.enhancement || photoEnhancementOf(result.file) || { enhanced: true, filter: 'none' } })
+        });
+        if (!saved?.success) throw new Error(saved?.error || 'No se pudo guardar la foto editada.');
+        const idx = c.uploads.findIndex(u => u.id === item.id);
+        if (idx >= 0) c.uploads[idx] = { ...c.uploads[idx], ...saved.upload };
+        renderCarouselByFormat(c);
+        renderComposerMediaUrls();
+        if (typeof updateComposerLivePreview === 'function') updateComposerLivePreview();
+        showToast('✅ Foto actualizada. Ya figura como mejorada/filtro aplicado.');
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
 
     async function uploadAdminFileDirectToCloudinary(file, isVideo) {
       // Ayudante común (configuración correcta y subida por partes para archivos grandes)
@@ -5539,7 +5606,9 @@
             targetFormat: fmt,
             groupId,
             groupName,
-            notes
+            notes,
+            photoEnhancement: photoEnhancementOf(file),
+            autoCreateReel: $('adminAutoCreateReelCheck')?.checked !== false
           };
           if (isVideo || file.size > 2.5 * 1024 * 1024) {
             const st = tile.querySelector('.up-preview-status');
@@ -5681,7 +5750,8 @@
         for (let file of files) {
           try { file = await adminPreparePhoto(file, c, composerBatch); } catch { /* original */ }
           const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
-          const payload = { filename: file.name, type: isVideo ? 'video' : 'image' };
+          const payload = { filename: file.name, type: isVideo ? 'video' : 'image', autoCreateReel: false };
+          payload.photoEnhancement = photoEnhancementOf(file);
           if (isVideo || file.size > 2.5 * 1024 * 1024) {
             payload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo);
           } else {
@@ -5699,6 +5769,7 @@
           if (!resp.success) throw new Error(resp.error || 'Error subiendo archivo');
           if (!selectedUploadId) selectedUploadId = resp.upload.id;
           if (!composerMediaUrls.includes(resp.upload.url)) composerMediaUrls.push(resp.upload.url);
+          composerMediaItems.push(resp.upload);
         }
         if (composerMediaUrls[0]) $('postMediaUrl').value = composerMediaUrls[0];
         renderComposerMediaUrls();
@@ -5945,6 +6016,7 @@
         composerSourceUploadIds = [];
         composerGroupMeta = null;
         composerMediaUrls = [];
+        composerMediaItems = [];
         composerPreviewIdx = 0;
         renderComposerMediaUrls();
         if ($('composerModal')?.open) $('composerModal').close();

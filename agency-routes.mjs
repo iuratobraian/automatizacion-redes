@@ -7,7 +7,7 @@ import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { generateVoiceWithFallback, geminiCoolingDown } from './free-tts.mjs';
 import { getCredentialPublicKey, decryptCredential } from './ig-credentials.mjs';
-import { openClientChromeProfile, loginClientInChrome, chromeProfileNameFor } from './chrome-profiles.mjs';
+import { openClientChromeProfile, chromeProfileNameFor } from './chrome-profiles.mjs';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import {
@@ -66,8 +66,10 @@ import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import {
   listAvailableBrowserProfiles,
   resolveClientBrowserConfig,
+  resolveBotBrowserConfig,
   verifyInstagramSessionInProfile,
-  connectInstagramWithObserverBot
+  connectInstagramWithObserverBot,
+  loginInstagramInBotBrowser
 } from './browser-profile-resolver.mjs';
 import {
   resolveComposioApiKey,
@@ -244,7 +246,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Client-Token, X-Filename, X-Processing-Mode, X-Target-Format, X-Notes, X-Media-Type, X-Group-Id, X-Group-Name, X-Urgent, X-Requested-Date, X-Auto-Create-Reel, X-Hook, X-Reveal, X-Caption, X-Hashtags, X-Source-Upload-Id, X-Auto-Publish, X-Schedule-At, X-Publish-Now');
     if (req.headers['access-control-request-private-network']) {
       res.setHeader('Access-Control-Allow-Private-Network', 'true');
     }
@@ -1015,6 +1017,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
       const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate } = req.body || {};
+      const autoCreateReel = req.body?.autoCreateReel !== false;
       let finalUrl = url || '';
       let finalName = filename || 'material_cliente.jpg';
       let provider = 'external';
@@ -1084,6 +1087,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         isUrgent: Boolean(isUrgent),
         requestedPublishDate: cleanReqDate,
         notes: String(notes || '').slice(0, 500),
+        autoCreateReel: type === 'video' ? autoCreateReel : undefined,
         status: 'pending',
         uploadedAt: new Date().toISOString()
       };
@@ -1092,7 +1096,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       // Cada imagen/video subido (excepto logo_business) crea automáticamente 1 publicación en Lista de Espera de Aprobación
       let autoDraftPost = null;
-      if (validFormat !== 'logo_business') {
+      if (validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel)) {
         const aiCopy = await generateCopyAndCtaWithAI({
           client,
           topic: notes || finalName.replace(/\.[^.]+$/, ''),
@@ -1145,7 +1149,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       });
 
       saveAgencyDB(db);
-      const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+      const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel;
       if (autoReelTriggered && autoDraftPost) {
         setImmediate(() => {
           enqueueOrAutoReel({
@@ -1242,6 +1246,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const groupName = req.headers['x-group-name'] ? decodeURIComponent(String(req.headers['x-group-name'])).slice(0, 80) : null;
       const isUrgent = req.headers['x-urgent'] === '1' || req.headers['x-urgent'] === 'true';
       const requestedPublishDate = req.headers['x-requested-date'] ? decodeURIComponent(String(req.headers['x-requested-date'])).slice(0, 40) : null;
+      const autoCreateReel = req.headers['x-auto-create-reel'] !== '0';
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
 
       if (!buffer.length) {
@@ -1263,6 +1268,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         isUrgent,
         requestedPublishDate,
         notes,
+        autoCreateReel,
         sizeBytes: saved.sizeBytes,
         status: 'pending',
         usageCount: 0,
@@ -1274,7 +1280,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.uploads.unshift(uploadItem);
 
       let autoDraftPost = null;
-      if (mode === 'as_is' && validFormat !== 'logo_business') {
+      if (mode === 'as_is' && validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel)) {
         const aiCopy = await generateCopyAndCtaWithAI({
           client,
           topic: notes || rawName.replace(/\.[^.]+$/, ''),
@@ -1690,7 +1696,11 @@ export function mountAgencyRoutes(app, orchestrator) {
         const cfg = resolveClientBrowserConfig(client);
         if (fs.existsSync(cfg.profileDir) || fs.existsSync(cfg.sessionFile)) {
           if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
-          const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
+          const snapshot = await scrapeInstagramAccount({
+            handle: client.igHandle,
+            ...cfg,
+            useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+          });
           if (snapshot) {
             client.instagramSnapshot = snapshot;
             client.metrics = client.metrics || {};
@@ -2740,7 +2750,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     activeProcesses.set(scrapeKey, procInfo);
     activeScrapes.add(client.id);
     try {
-      const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
+      const snapshot = await scrapeInstagramAccount({
+        handle: client.igHandle,
+        ...cfg,
+        useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+      });
       const freshDb = readAgencyDB();
       const target = freshDb.clients.find(c => c.id === client.id);
       if (!target) return res.status(404).json({ success: false, error: 'El cliente ya no existe.' });
@@ -2973,6 +2987,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
     if (req.body.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
     if (req.body.adminNotes !== undefined) up.adminNotes = req.body.adminNotes;
+    if (req.body.photoEnhancement && up.type !== 'video') up.photoEnhancement = {
+      enhanced: Boolean(req.body.photoEnhancement.enhanced),
+      filter: String(req.body.photoEnhancement.filter || 'none').slice(0, 20),
+      processedAt: String(req.body.photoEnhancement.processedAt || new Date().toISOString())
+    };
+    if (req.body.url) up.url = String(req.body.url).slice(0, 2000);
+    if (req.body.filename) up.filename = String(req.body.filename).slice(0, 240);
     saveAgencyDB(db);
     res.json({ success: true, upload: up });
   });
@@ -3080,7 +3101,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     groupId = null,
     groupName = null,
     sizeBytes = null,
-    provider = null
+    provider = null,
+    photoEnhancement = null,
+    autoCreateReel = true
   }) {
     const validFormat = ['feed', 'story', 'reel', 'logo_business'].includes(targetFormat) ? targetFormat : (isVideo ? 'reel' : 'feed');
     const uploadItem = {
@@ -3094,6 +3117,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       groupId: groupId || null,
       groupName: groupName || null,
       processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
+      ...(photoEnhancement && !isVideo ? { photoEnhancement } : {}),
+      ...(isVideo ? { autoCreateReel: Boolean(autoCreateReel) } : {}),
       notes: String(notes || '').slice(0, 500),
       status: 'pending',
       uploadedAt: new Date().toISOString()
@@ -3102,7 +3127,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.uploads.unshift(uploadItem);
 
     let autoDraftPost = null;
-    const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+    const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel;
     if (autoReelTriggered) {
       autoDraftPost = {
         id: `post_${Date.now().toString(36)}`,
@@ -3154,6 +3179,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const processingMode = req.headers['x-processing-mode'] === 'as_is' ? 'as_is' : 'edit';
       const groupId = req.headers['x-group-id'] ? String(req.headers['x-group-id']).slice(0, 64) : null;
       const groupName = req.headers['x-group-name'] ? decodeURIComponent(String(req.headers['x-group-name'])).slice(0, 80) : null;
+      const autoCreateReel = req.headers['x-auto-create-reel'] !== '0';
       const isVideo = /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(rawName) || String(req.headers['x-media-type'] || '').includes('video');
 
       const saved = saveRawClientUploadFile(client.id, rawName, buffer);
@@ -3168,6 +3194,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         targetFormat,
         groupId,
         groupName,
+        autoCreateReel,
         sizeBytes: saved.sizeBytes,
         provider: 'local-lossless'
       });
@@ -3182,7 +3209,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   function clientMediaPayload(client) {
     const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
       id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated)
+      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null
     }));
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
     return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -3236,7 +3263,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName } = req.body || {};
+      const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel } = req.body || {};
       let finalUrl = String(mediaUrl || url || '').trim();
       const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
       if (!finalUrl && base64Data) {
@@ -3260,7 +3287,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         processingMode,
         targetFormat,
         groupId,
-        groupName
+        groupName,
+        photoEnhancement,
+        autoCreateReel: autoCreateReel !== false
       });
       res.json({ success: true, ...result });
     } catch (err) {
@@ -4222,7 +4251,13 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (activeBrowsers.has(client.id)) {
           scrapeError = 'Cerrá la ventana de 🌐 Perfil IG antes de recolectar estadísticas.';
         } else {
-          snapshot = await scrapeInstagramAccount({ handle: client.igHandle, ...cfg });
+          snapshot = await scrapeInstagramAccount({
+            handle: client.igHandle,
+            ...cfg,
+            // Las credenciales provisionadas se guardan en el perfil KS-* de Chrome.
+            // Leer ese mismo Chrome evita consultar el perfil aislado equivocado.
+            useMyChrome: Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+          });
         }
       } catch (e) {
         scrapeError = e.message;
@@ -4476,13 +4511,13 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Abre el perfil de Chrome del cliente (KS-usuario, se crea solo) e inicia sesión con su clave cifrada, usando tu Chrome real con Playwriter.
   // Un solo perfil a la vez; si falla no insiste más de 1 vez cada 6 h (salvo que el cliente cargue una clave nueva).
   const provisionChain = { p: Promise.resolve() };
-  function startProvision(clientId, { force = false } = {}) {
+  function startProvision(clientId, { force = false, onLog = null } = {}) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === clientId);
     if (!client?.igCredential?.data) return { started: false, reason: 'sin clave' };
     const running = chromeLoginJobs.get(clientId);
     if (running?.state === 'running') return { started: false, reason: 'en curso', job: running };
-    const cp = client.chromeProfile || {};
+    const cp = client.botBrowserProfile || client.chromeProfile || {};
     const sameCred = cp.credSavedAt && cp.credSavedAt === client.igCredential.savedAt;
     if (!force) {
       if (cp.loggedInAt && sameCred) return { started: false, reason: 'ya conectado' };
@@ -4492,25 +4527,34 @@ export function mountAgencyRoutes(app, orchestrator) {
     try { cred = decryptCredential(client.igCredential); } catch (err) { return { started: false, reason: err.message }; }
     const job = { state: 'running', log: [], error: '' };
     chromeLoginJobs.set(clientId, job);
-    const onLog = m => { job.log.push(m); if (job.log.length > 30) job.log.shift(); console.log(`[PERFIL ${client.igHandle}] ${m}`); };
+    const writeLog = m => {
+      job.log.push(m);
+      if (job.log.length > 30) job.log.shift();
+      if (typeof onLog === 'function') onLog(m);
+      console.log(`[PERFIL ${client.igHandle}] ${m}`);
+    };
     const savedAt = client.igCredential.savedAt;
-    job.promise = provisionChain.p = provisionChain.p.catch(() => {}).then(() => (async () => { openClientChromeProfile(client); return loginClientInChrome(client, cred, onLog); })())
-      .then(() => {
+    job.promise = provisionChain.p = provisionChain.p.catch(() => {}).then(() => loginInstagramInBotBrowser(client, cred, writeLog))
+      .then((result) => {
         job.state = 'done';
         const d = readAgencyDB();
         const c = d.clients.find(x => x.id === clientId);
         if (c) {
-          c.chromeProfile = { ...(c.chromeProfile || {}), name: c.chromeProfile?.name || chromeProfileNameFor(c), loggedInAt: new Date().toISOString(), credSavedAt: savedAt, lastError: '', lastAttemptAt: new Date().toISOString() };
+          const botDir = result?.profileDir || resolveBotBrowserConfig(c).profileDir;
+          c.botBrowserProfile = { ...(c.botBrowserProfile || {}), dir: botDir, loggedInAt: new Date().toISOString(), credSavedAt: savedAt, lastError: '', lastAttemptAt: new Date().toISOString() };
+          c.browserProfileDir = botDir;
+          c.browserProfileName = '';
+          c.browserExecutable = '';
           c.igConnected = true;
           if (!c.igPublishMode) { c.igPublishMode = 'browser'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
           if (c.status === 'pending_setup') c.status = 'active';
           saveAgencyDB(d);
         }
       }).catch(err => {
-        job.state = 'error'; job.error = err.message; onLog('❌ ' + err.message);
+        job.state = 'error'; job.error = err.message; writeLog('❌ ' + err.message);
         const d = readAgencyDB();
         const c = d.clients.find(x => x.id === clientId);
-        if (c) { c.chromeProfile = { ...(c.chromeProfile || {}), lastError: err.message, lastAttemptAt: new Date().toISOString(), credSavedAt: savedAt }; saveAgencyDB(d); }
+        if (c) { c.botBrowserProfile = { ...(c.botBrowserProfile || {}), lastError: err.message, lastAttemptAt: new Date().toISOString(), credSavedAt: savedAt }; saveAgencyDB(d); }
       });
     return { started: true, job };
   }
@@ -4910,6 +4954,46 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     const key = `${client.id}:connect_ig`;
+
+    // El botón de conexión debe aprovechar la credencial cifrada ya cargada por
+    // el cliente. El Bot Observador queda como fallback únicamente cuando no hay
+    // credencial disponible (por ejemplo, primera configuración manual).
+    if (client.igCredential?.data) {
+      const procInfo = {
+        pid: process.pid,
+        status: 'running',
+        startedAt: new Date().toISOString(),
+        logs: [`🤖 Iniciando sesión automática de @${client.igHandle || client.businessName} con la clave cifrada guardada...`]
+      };
+      activeProcesses.set(key, procInfo);
+      const appendProvisionLog = msg => appendLog(key, msg);
+      const started = startProvision(client.id, { force: true, onLog: appendProvisionLog });
+      if (!started.started) {
+        procInfo.status = started.reason === 'en curso' ? 'running' : 'error';
+        appendLog(key, `⚠️ No se pudo iniciar la conexión automática: ${started.reason}`);
+        return res.json({ success: started.reason === 'en curso', started: started.reason === 'en curso', key, message: started.reason });
+      }
+      res.json({ success: true, started: true, key, message: 'El bot está iniciando sesión con la clave guardada.' });
+      started.job.promise.then(async () => {
+        if (started.job.state !== 'done') {
+          procInfo.status = 'error';
+          procInfo.endedAt = new Date().toISOString();
+          appendLog(key, `❌ La conexión automática no terminó correctamente: ${started.job.error || 'error desconocido'}`);
+          return;
+        }
+        procInfo.status = 'done';
+        procInfo.endedAt = new Date().toISOString();
+        appendLog(key, '✅ Sesión de Instagram conectada automáticamente.');
+        try {
+          const result = await collectRobustClientInstagramStats(client.id, { preferComposio: false });
+          appendLog(key, `✅ Estadísticas guardadas: ${result.entry?.followers ?? '?'} seguidores.`);
+        } catch (err) {
+          appendLog(key, `⚠️ Sesión conectada, pero no se pudieron recolectar estadísticas: ${err.message}`);
+        }
+      }).catch(() => {});
+      return;
+    }
+
     activeBrowsers.set(client.id, { status: 'connecting', startedAt: new Date().toISOString() });
     activeProcesses.set(key, {
       pid: process.pid,
@@ -4945,7 +5029,11 @@ export function mountAgencyRoutes(app, orchestrator) {
           try {
             appendLog(key, `🔍 Recolectando automáticamente perfil, bio original y stats de @${client.igHandle}...`);
             const cfg = resolveClientBrowserConfig(target);
-            const snapshot = await scrapeInstagramAccount({ handle: target.igHandle, ...cfg });
+            const snapshot = await scrapeInstagramAccount({
+              handle: target.igHandle,
+              ...cfg,
+              useMyChrome: Boolean(target.chromeProfile?.loggedInAt && !target.botBrowserProfile?.loggedInAt)
+            });
             const db2 = readAgencyDB();
             const t2 = db2.clients.find(c => c.id === client.id);
             if (t2 && snapshot) {
@@ -7330,7 +7418,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       try {
         const today = new Date().toISOString().slice(0, 10);
         const ids = (readAgencyDB().clients || [])
-          .filter(c => c.igHandle && (c.chromeProfile?.loggedInAt || c.igCredential?.data))
+          .filter(c => c.igHandle && (c.botBrowserProfile?.loggedInAt || c.chromeProfile?.loggedInAt || c.igCredential?.data))
           .filter(c => !(c.statsHistory || []).some(s => s.date === today && /Scraper/i.test(s.source || '') && c.instagramSnapshot?.scrapedAt?.slice(0, 10) === today))
           .map(c => c.id);
         if (!ids.length) return;

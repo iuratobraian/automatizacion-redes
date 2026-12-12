@@ -281,7 +281,7 @@
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
   const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
-  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
+  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
     const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #040712;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #040712;box-sizing:border-box"></div>`;
@@ -362,9 +362,13 @@
     const media = src ? `<img src="${esc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="this.remove()">`
       : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
     const rmBtn = inFolder ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(4,7,18,0.82);color:#fda4af;font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
+    const editBtn = u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fff;cursor:pointer">✏️</button>` : '';
+    const photoState = u.photoEnhancement;
+    const photoBadge = photoState ? `<span title="Foto procesada" style="position:absolute;left:7px;bottom:7px;z-index:3;padding:3px 5px;border-radius:6px;background:rgba(3,6,14,.84);font-size:11px">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : '';
     return `<div data-a="pick" data-id="${esc(u.id)}" title="${esc(u.notes || u.filename || 'Material')}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
       ${media}${on ? `<span style="position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:7px;background:#f5b942;color:#040712;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2">${order + 1}</span>` : ''}
       ${rmBtn}
+      ${photoBadge}${editBtn}
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
   }
   function carouselFolderCard(gid, items, info, idx) {
@@ -711,7 +715,8 @@
     let html = '';
     if (S.clientId && c) {
       html = fichaHead(c);
-      if (S.tab === 'contenido') html += renderContenido(c);
+      if (S.tab === 'todo') html += renderContenido(c);
+      else if (S.tab === 'contenido') html += renderContenido(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
     } else if (S.section === 'inicio') html = renderInicio();
@@ -853,6 +858,10 @@
       const items = (c.uploads || []).filter(u => u.groupId === gid);
       if (!items.length) return;
       window.openComposerWithItems?.(items, { groupId: gid, groupName: items[0].groupName || 'Carrusel' });
+    },
+    editPhoto: (el) => {
+      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      if (item) window.editAdminPhoto?.(item.id);
     },
     carAdd: (el) => {
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;

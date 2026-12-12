@@ -125,6 +125,15 @@ export function resolveClientBrowserConfig(client, overrides = {}) {
   };
 }
 
+/** Configuración exclusiva del navegador bot; nunca usa el Chrome personal. */
+export function resolveBotBrowserConfig(client) {
+  return resolveClientBrowserConfig(client, {
+    profileDir: path.join(BROWSER_PROFILES_DIR, client?.id || 'default'),
+    profileName: '',
+    executablePath: ''
+  });
+}
+
 async function openInMyChrome(handle) {
   const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
@@ -403,6 +412,102 @@ export async function verifyInstagramSessionInProfile(client) {
  * Abre el navegador visible en el perfil asignado al cliente y observa hasta detectar
  * el inicio de sesión en Instagram, el @usuario conectado y si coincide con la cuenta esperada.
  */
+export async function loginInstagramInBotBrowser(client, { username, password }, onLog = () => {}) {
+  const config = resolveBotBrowserConfig(client);
+  const { context, page } = await launchClientBrowserContext(config, {
+    headless: false,
+    viewport: { width: 1280, height: 820 },
+    locale: 'es-AR',
+    myChrome: false
+  });
+  const handle = String(client?.igHandle || username || '').replace(/^@+/, '').trim();
+  const userSelector = 'input[name="username"], input[name="email"], input[autocomplete="username"], input[aria-label*="usuario" i], input[aria-label*="username" i], input[aria-label*="correo" i], input[aria-label*="email" i]';
+  const passSelector = 'input[name="password"], input[name="pass"], input[type="password"], input[autocomplete="current-password"]';
+  try {
+    onLog(`🌐 Navegador bot abierto en ${config.profileDir}.`);
+    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    const hasSession = async () => (await context.cookies('https://www.instagram.com/').catch(() => [])).some(c => c.name === 'sessionid' && c.value);
+    const hasLoggedInUi = async () => Boolean(await page.locator('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]').first().isVisible().catch(() => false));
+    if (await hasSession() && !/accounts\/(login|challenge|checkpoint)/i.test(page.url()) && await hasLoggedInUi()) {
+      onLog(`✅ @${handle} ya estaba conectada en el navegador bot.`);
+      if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
+      return { ok: true, already: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
+    }
+    await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+    // Instagram suele mostrar primero una cuenta precargada con “Continuar”.
+    // La cookie existe, pero todavía no hay sesión usable hasta confirmar este botón.
+    const continueCandidates = [
+      page.getByRole('button', { name: /^(continuar|continue)(\s+como.*)?$/i }).first(),
+      page.locator('button, [role="button"]').filter({ hasText: /^(continuar|continue)(\s+como.*)?$/i }).first(),
+      page.locator('button, [role="button"], a, div').filter({ hasText: /^(continuar|continue)(\s+como.*)?$/i }).first(),
+      page.getByText(/^(continuar|continue)(\s+como.*)?$/i).first()
+    ];
+    for (const button of continueCandidates) {
+      if (!(await button.isVisible().catch(() => false))) continue;
+      onLog('▶️ Confirmando “Continuar” en Instagram…');
+      await button.scrollIntoViewIfNeeded().catch(() => {});
+      await button.click({ force: true }).catch(async () => {
+        await button.evaluate(el => el.click()).catch(() => {});
+      });
+      await page.waitForTimeout(3500);
+      break;
+    }
+    // Fallback para el layout donde Instagram pinta el control como un div sin
+    // rol accesible: elegimos el nodo visible con el texto exacto más corto.
+    if (!(await hasLoggedInUi()) && await page.locator(passSelector).first().isVisible().catch(() => false) === false) {
+      const clickedTextControl = await page.evaluate(() => {
+        const re = /^(continuar|continue)(\s+como.*)?$/i;
+        const nodes = [...document.querySelectorAll('button, [role="button"], a, div')]
+          .filter(el => re.test((el.textContent || '').trim()))
+          .sort((a, b) => (a.textContent || '').trim().length - (b.textContent || '').trim().length);
+        const target = nodes.find(el => {
+          const r = el.getBoundingClientRect();
+          return r.width > 0 && r.height > 0;
+        });
+        if (!target) return false;
+        target.click();
+        return true;
+      }).catch(() => false);
+      if (clickedTextControl) {
+        onLog('▶️ Confirmando “Continuar” en Instagram…');
+        await page.waitForTimeout(3500);
+      }
+    }
+    if (await hasLoggedInUi()) {
+      if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
+      onLog(`✅ Sesión de @${handle} conectada en el navegador bot.`);
+      return { ok: true, already: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
+    }
+    const user = page.locator(userSelector).first();
+    const pass = page.locator(passSelector).first();
+    if (await user.isVisible().catch(() => false)) await user.fill(String(username || handle));
+    await pass.waitFor({ state: 'visible', timeout: 30_000 });
+    await pass.fill(String(password || ''));
+    onLog('⌨️ El bot está escribiendo la credencial guardada…');
+    await page.keyboard.press('Enter');
+    const until = Date.now() + 5 * 60_000;
+    while (Date.now() < until) {
+      await page.waitForTimeout(3000);
+      const url = page.url();
+      if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
+        onLog('📱 Instagram requiere una aprobación o código de seguridad. Esperando…');
+        continue;
+      }
+      const wrong = await page.locator('text=/contraseña.*incorrecta|password.*incorrect|was incorrect/i').first().isVisible().catch(() => false);
+      if (wrong) throw new Error('Instagram rechazó la contraseña guardada. Actualizala desde el panel del cliente.');
+      if (await hasSession() && !/accounts\/login/i.test(url)) {
+        if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
+        onLog(`✅ Sesión de @${handle} conectada en el navegador bot.`);
+        return { ok: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
+      }
+    }
+    throw new Error('El navegador bot agotó el tiempo esperando la sesión de Instagram.');
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
 export async function connectInstagramWithObserverBot(client, { onLog = () => {}, timeoutMs = 180_000 } = {}) {
   const expectedHandle = String(client?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
   const { context, page, config } = await launchClientBrowserContext(client, { headless: false, myChrome: false });

@@ -1406,7 +1406,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
-  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId } = req.body || {};
+  const { filename, base64Data, url, type, notes, processingMode, targetFormat, groupId, groupName, isUrgent, requestedPublishDate, driveFileId, driveFolderId, autoCreateReel } = req.body || {};
   let finalUrl = url || '';
   // Subida directa desde el navegador: el archivo ya está en Cloudinary (o en el Drive del cliente)
   let provider = /^https:\/\/res\.cloudinary\.com\//.test(finalUrl) ? 'cloudinary'
@@ -1437,6 +1437,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
     isUrgent: Boolean(isUrgent),
     requestedPublishDate: cleanReqDate,
     notes: String(notes || '').slice(0, 500),
+    ...((type === 'video' || /\.(mp4|mov|webm|m4v|avi|mkv)$/i.test(filename || '')) ? { autoCreateReel: autoCreateReel !== false } : {}),
     status: 'pending',
     uploadedAt: new Date().toISOString()
   };
@@ -1444,7 +1445,7 @@ app.post('/api/agency/client/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  if (validFormat !== 'logo_business') {
+  if (validFormat !== 'logo_business' && (uploadItem.type !== 'video' || autoCreateReel !== false)) {
     const postsPerDay = Math.max(1, Number(client.plan?.postsPerDay || 1));
     const objPosts = (client.objectives || []).find(o => o.unit === 'posts')?.target;
     const postsPerMonth = Math.max(1, Number(client.plan?.postsPerMonth || objPosts || 12));
@@ -2570,7 +2571,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
-  const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName } = req.body || {};
+  const { filename, base64Data, url, mediaUrl, type, notes, processingMode, targetFormat, groupId, groupName, photoEnhancement, autoCreateReel } = req.body || {};
   let finalUrl = String(mediaUrl || url || '').trim();
   const isVideo = type === 'video' || /\.(mp4|mov|webm|mkv|m4v|avi)(\?.*)?$/i.test(filename || finalUrl || '');
   if (!finalUrl && base64Data) {
@@ -2593,6 +2594,8 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
     groupId: groupId || null,
     groupName: groupName || null,
     processingMode: processingMode === 'as_is' ? 'as_is' : 'edit',
+    ...(photoEnhancement && !isVideo ? { photoEnhancement } : {}),
+    ...(isVideo ? { autoCreateReel: autoCreateReel !== false } : {}),
     notes: String(notes || '').slice(0, 500),
     status: 'pending',
     uploadedAt: new Date().toISOString()
@@ -2601,7 +2604,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business';
+  const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel !== false;
   if (autoReelTriggered) {
     autoDraftPost = {
       id: generateId('post'),
@@ -2631,7 +2634,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
 function clientMediaPayload(client) {
   const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
     id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-    status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated)
+    status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null
   }));
   const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
   return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -2974,6 +2977,13 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
     }
   }
   if (req.body?.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
+  if (req.body?.photoEnhancement && up.type !== 'video') up.photoEnhancement = {
+    enhanced: Boolean(req.body.photoEnhancement.enhanced),
+    filter: String(req.body.photoEnhancement.filter || 'none').slice(0, 20),
+    processedAt: String(req.body.photoEnhancement.processedAt || new Date().toISOString())
+  };
+  if (req.body?.url) up.url = String(req.body.url).slice(0, 2000);
+  if (req.body?.filename) up.filename = String(req.body.filename).slice(0, 240);
   await saveDB(db);
   res.json({ success: true, upload: up });
 });

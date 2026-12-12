@@ -126,7 +126,9 @@
 
   async function apply(file, opts) {
     const base = await loadBitmap(file);
-    return toFile(render(base, opts), file.name);
+    const out = await toFile(render(base, opts), file.name);
+    out.__ksPhotoEnhancement = { enhanced: opts?.enhance !== false, filter: opts?.filter || 'none', processedAt: new Date().toISOString() };
+    return out;
   }
 
   // ── Diálogos ──
@@ -254,8 +256,11 @@
       const finish = async useEnhanced => {
         const remember = d.querySelector('[data-all]')?.checked ? { ...opts, original: !useEnhanced } : null;
         const out = useEnhanced ? await toFile(afterCanvas, file.name) : file;
+        out.__ksPhotoEnhancement = useEnhanced
+          ? { enhanced: opts.enhance !== false, filter: opts.filter || 'none', processedAt: new Date().toISOString() }
+          : { enhanced: false, filter: 'none', processedAt: new Date().toISOString() };
         d.close(); d.remove();
-        resolve({ file: out, remember });
+        resolve({ file: out, remember, enhancement: out.__ksPhotoEnhancement });
       };
       d.querySelector('[data-orig]').onclick = () => finish(false);
       d.querySelector('[data-use]').onclick = () => finish(true);

@@ -718,6 +718,10 @@
             <div id="uploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
             <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo (ej: destacar promo del viernes)..." style="margin-top:14px; font-size:12.5px;" />
+            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+              <input id="clientAutoCreateReelCheck" type="checkbox" checked /> 🎬 Crear Reel automáticamente al subir videos
+              <span style="color:var(--text-muted)">(desactivá para dejarlo solo en Material)</span>
+            </label>
             <div id="upDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
               <button type="button" class="btn btn-primary btn-sm" onclick="document.getElementById('clientUploadDialog').close()">✅ Listo, ver en mi Galería</button>
             </div>
@@ -3398,6 +3402,7 @@
               type: kind === 'video' ? 'video' : 'image',
               groupId: groupId || null, groupName: groupName || null,
               isUrgent, requestedPublishDate: requestedPublishDate || null,
+              autoCreateReel: $('clientAutoCreateReelCheck')?.checked !== false,
               ...payload
             })
           }).then(r => r.json()).catch(() => ({ success: false, error: 'Sin conexión con el servidor.' }));
@@ -3438,6 +3443,7 @@
           xhr.setRequestHeader('X-Target-Format', targetFormat);
           xhr.setRequestHeader('X-Notes', encodeURIComponent(notes));
           xhr.setRequestHeader('X-Media-Type', file.type || 'application/octet-stream');
+          xhr.setRequestHeader('X-Auto-Create-Reel', $('clientAutoCreateReelCheck')?.checked === false ? '0' : '1');
           if (groupId) xhr.setRequestHeader('X-Group-Id', groupId);
           if (groupName) xhr.setRequestHeader('X-Group-Name', encodeURIComponent(groupName));
           if (isUrgent) xhr.setRequestHeader('X-Urgent', '1');
