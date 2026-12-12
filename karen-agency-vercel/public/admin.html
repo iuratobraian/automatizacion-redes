@@ -6627,6 +6627,29 @@
       } catch { credKeyPushed = false; }
     }
 
+    // ── Claves cifradas de la nube → PC: el perfil de cada cliente se crea solo al cargar sus datos ──
+    const credSynced = new Map(); // clientId -> savedAt ya enviado
+    let credSyncBusy = false;
+    async function syncClientCredentials() {
+      if (credSyncBusy || !bridgeOnline || location.origin === bridge()) return;
+      credSyncBusy = true;
+      try {
+        for (const c of (overviewData.clients || [])) {
+          if (!c.igCredentialSaved) continue;
+          const mark = `${c.igCredentialSavedAt}|${c.chromeProfile?.loggedInAt || ''}`;
+          if (credSynced.get(c.id) === mark) continue;
+          try {
+            const r = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/ig-credential`, {}, getAdminToken(false));
+            if (!r.data?.enc?.data) continue;
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/ig-credential-sync`, { method: 'POST', body: JSON.stringify({ enc: r.data.enc }) }, true);
+            credSynced.set(c.id, mark);
+          } catch {}
+        }
+      } finally { credSyncBusy = false; }
+    }
+    setInterval(syncClientCredentials, 60_000);
+    setTimeout(syncClientCredentials, 8000);
+
     // ── Perfil de Chrome del cliente: crear + iniciar sesión con su clave cifrada ──
     async function openChromeProfileDialog() {
       const c = currentClient();
@@ -6643,15 +6666,16 @@
           <div class="ig-api-status ${cred?.data ? 'is-ok' : 'is-bad'}">${cred?.data ? '🔒 El cliente cargó su clave (cifrada).' : '⚠️ El cliente todavía no cargó su clave. Pedile que toque "🔒 Mi Instagram" en su panel.'}
             ${cp ? `<br>Compartir también en: ${[cp.facebook && 'Facebook', cp.threads && 'Threads'].filter(Boolean).join(' y ') || 'solo Instagram'}` : '<br>Todavía no respondió si quiere Facebook / Threads.'}</div>
           <ol class="cp-steps">
-            <li><button type="button" id="cpOpen" class="btn btn-outline btn-sm">1 · Abrir su perfil de Chrome</button><small>Se crea solo (${escapeHtml(c.chromeProfile?.name || 'KS-' + (c.igHandle || ''))}) y abre la tienda de Playwriter.</small></li>
-            <li><small><b>2 ·</b> En esa ventana: "Agregar a Chrome" a Playwriter, fijalo y tocá su ícono en la pestaña de Instagram (verde). Solo la primera vez.</small></li>
-            <li><button type="button" id="cpLogin" class="btn btn-gold btn-sm" ${cred?.data ? '' : 'disabled'}>3 · Iniciar sesión sola</button><small>El bot escribe usuario y contraseña. Si Instagram pide aprobar, el cliente lo acepta en su celular.</small></li>
+            <li><button type="button" id="cpOpen" class="btn btn-outline btn-sm">1 · Abrir su perfil de Chrome</button><small>Se crea y se abre solo cuando el cliente carga su clave; este botón es opcional.</small></li>
+            <li><small><b>2 ·</b> Solo la primera vez en ese perfil: "Agregar a Chrome" a Playwriter y tocá su ícono en la pestaña de Instagram (verde). Después el bot abre y cambia de perfil solo.</small></li>
+            <li><button type="button" id="cpLogin" class="btn btn-gold btn-sm" ${cred?.data ? '' : 'disabled'}>3 · Reintentar inicio de sesión</button><small>El bot escribe usuario y contraseña. Si Instagram pide aprobar, el cliente lo acepta en su celular.</small></li>
           </ol>
           <pre id="cpLog" class="cp-log">${c.chromeProfile?.loggedInAt ? '✅ Ya tenía sesión iniciada (' + new Date(c.chromeProfile.loggedInAt).toLocaleString() + ').' : ''}</pre>
         </form>`;
       const logEl = $('cpLog');
       $('cpOpen').onclick = async () => {
-        try { const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/chrome-profile/open`, { method: 'POST' }, true); logEl.textContent = `🪟 Abrí Chrome con el perfil ${r.profile}. Hacé el paso 2 y después el 3.`; }
+        if (cred?.data) { $('cpLogin').click(); return; }
+        try { const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/chrome-profile/open`, { method: 'POST' }, true); logEl.textContent = `🪟 Abrí Chrome con el perfil ${r.profile}. Hacé el paso 2.`; }
         catch (err) { logEl.textContent = '⚠️ ' + err.message; }
       };
       $('cpLogin').onclick = async () => {

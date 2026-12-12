@@ -3,6 +3,7 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import { spawn } from 'child_process';
+import { detectChromeInstagramAccount } from './playwriter-helper.mjs';
 
 export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
 
@@ -39,18 +40,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
  * Inicia sesión en Instagram dentro del perfil del cliente (conectado por Playwriter).
  * Si Instagram pide aprobar desde el celular o un código, espera hasta 5 minutos.
  */
-export async function loginClientInChrome(client, { username, password }, onLog = () => {}) {
-  const { chromium } = await import('playwright');
-  const { ensurePlaywriterReady, getPlaywriterCdpUrl, findExtensionForAccount, detectChromeInstagramAccount } = await import('./playwriter-helper.mjs');
-  const handle = String(client.igHandle || username).replace(/^@/, '');
-  await ensurePlaywriterReady({ log: onLog });
-  onLog('🔎 Buscando el perfil de Chrome del cliente…');
-  let extId = await findExtensionForAccount(handle, { loggedOut: true });
-  if (!extId) throw new Error('No encuentro el perfil nuevo conectado. En la ventana del cliente tocá el ícono de Playwriter (que quede verde) y reintentá.');
-  const { getCdpUrl } = await import('playwriter');
-  const browser = await chromium.connectOverCDP(getCdpUrl({ port: 19988, host: '127.0.0.1', extensionId: extId }));
-  const ctx = browser.contexts()[0];
-  const page = await ctx.newPage();
+/** Inicia sesión en Instagram en una pestaña ya abierta. Devuelve { ok } o lanza error claro. */
+export async function loginInstagramOnPage(page, handle, { username, password }, onLog = () => {}) {
   try {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
     await sleep(3500);
@@ -58,19 +49,47 @@ export async function loginClientInChrome(client, { username, password }, onLog 
     if (current && current.toLowerCase() === handle.toLowerCase()) { onLog(`✅ @${handle} ya estaba conectada en su perfil.`); return { ok: true, already: true }; }
     if (current) throw new Error(`Ese perfil de Chrome ya tiene abierta otra cuenta (@${current}). Usá un perfil vacío.`);
 
-    await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 });
-    await sleep(2500);
-    for (const t of ['Permitir todas las cookies', 'Allow all cookies', 'Aceptar todo']) {
-      const b = page.getByRole('button', { name: t }).first();
-      if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); break; }
+    const USER_SEL = 'input[name="username"], input[name="email"], input[autocomplete="username"], input[aria-label*="usuario" i], input[aria-label*="username" i], input[aria-label*="correo" i], input[aria-label*="email" i], input[aria-label*="teléfono" i], input[aria-label*="phone" i]';
+    const PASS_SEL = 'input[name="password"], input[name="pass"], input[type="password"], input[autocomplete="current-password"]';
+    const dismissPopups = async () => {
+      for (const t of ['Permitir todas las cookies', 'Permitir cookies esenciales y opcionales', 'Allow all cookies', 'Allow essential and optional cookies', 'Aceptar todo', 'Accept all', 'Rechazar cookies opcionales', 'Decline optional cookies']) {
+        const b = page.getByRole('button', { name: t }).first();
+        if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(800); break; }
+      }
+    };
+    // El formulario puede tardar o no aparecer (pestaña en segundo plano, cookies, página en blanco): hasta 4 intentos.
+    let user = null;
+    for (let attempt = 1; attempt <= 4 && !user; attempt++) {
+      await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      await page.bringToFront().catch(() => {});
+      await sleep(2500);
+      await dismissPopups();
+      // Si Instagram muestra "Continuar como…" / "Usar otro perfil", pasar al formulario normal.
+      for (const t of ['Usar otro perfil', 'Switch accounts', 'Use another profile', 'Iniciar sesión', 'Log in', 'Log into another account']) {
+        if (await page.locator(USER_SEL).first().isVisible().catch(() => false)) break;
+        const b = page.getByRole('button', { name: t }).first();
+        const l = page.getByRole('link', { name: t }).first();
+        if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(1500); }
+        else if (await l.isVisible().catch(() => false)) { await l.click().catch(() => {}); await sleep(1500); }
+      }
+      const cand = page.locator(USER_SEL).first();
+      try { await cand.waitFor({ state: 'visible', timeout: 20_000 }); user = cand; }
+      catch {
+        onLog(`⚠️ El formulario de Instagram no apareció (intento ${attempt}/4). Reintento…`);
+        try {
+          const dir = path.join(os.tmpdir(), 'ks-chrome-login'); fs.mkdirSync(dir, { recursive: true });
+          await page.screenshot({ path: path.join(dir, `${handle}-intento${attempt}.png`) });
+        } catch {}
+      }
     }
-    const user = page.locator('input[name="username"]').first();
-    await user.waitFor({ timeout: 30_000 });
+    if (!user) throw new Error('Instagram no mostró el formulario de inicio de sesión en el perfil del cliente. Mirá la ventana de Chrome del cliente: si hay un aviso o verificación, resolvelo y reintentá (captura en ' + path.join(os.tmpdir(), 'ks-chrome-login') + ').');
     onLog('⌨️ Escribiendo usuario y contraseña…');
     await user.click();
+    await user.fill('').catch(() => {});
     await user.pressSequentially(username || handle, { delay: 70 + Math.floor(Math.random() * 60) });
     await sleep(600 + Math.random() * 800);
-    const pass = page.locator('input[name="password"]').first();
+    const pass = page.locator(PASS_SEL).first();
+    await pass.waitFor({ state: 'visible', timeout: 15_000 });
     await pass.click();
     await pass.pressSequentially(password, { delay: 70 + Math.floor(Math.random() * 60) });
     await sleep(800 + Math.random() * 900);
@@ -95,14 +114,57 @@ export async function loginClientInChrome(client, { username, password }, onLog 
         current = await detectChromeInstagramAccount(page);
         if (current && current.toLowerCase() === handle.toLowerCase()) {
           onLog(`✅ Sesión iniciada: @${handle} quedó conectada en su perfil de Chrome.`);
-          await findExtensionForAccount(handle).catch(() => {}); // guarda qué perfil es de quién
           return { ok: true };
         }
       }
     }
     throw new Error('Pasaron 5 minutos sin poder entrar. Si Instagram pidió un código o aprobación, que el cliente lo confirme y reintentá.');
+  } finally {}
+}
+
+export async function loginClientInChrome(client, { username, password }, onLog = () => {}) {
+  const { chromium } = await import('playwright');
+  const { ensurePlaywriterReady, getPlaywriterCdpUrl, findExtensionForAccount } = await import('./playwriter-helper.mjs');
+  const handle = String(client.igHandle || username).replace(/^@/, '');
+  onLog('🔎 Buscando el perfil de Chrome del cliente…');
+  let extId = null;
+  const extUntil = Date.now() + 4 * 60_000;
+  let told = false;
+  while (!extId && Date.now() < extUntil) {
+    try { await ensurePlaywriterReady({ log: onLog, waitMs: 8000 }); extId = await findExtensionForAccount(handle, { loggedOut: true }); } catch (e) { if (!told) { onLog('⏳ Esperando que agregues Playwriter en la ventana del cliente y toques su ícono (verde)…'); told = true; } }
+    if (!extId) await sleep(4000);
+  }
+  if (!extId) throw new Error('No encuentro el perfil nuevo conectado. En la ventana del cliente tocá el ícono de Playwriter (que quede verde) y reintentá.');
+  const { getCdpUrl } = await import('playwriter');
+  const browser = await chromium.connectOverCDP(getCdpUrl({ port: 19988, host: '127.0.0.1', extensionId: extId }));
+  const ctx = browser.contexts()[0];
+  const page = await ctx.newPage();
+  try {
+    const r = await loginInstagramOnPage(page, handle, { username, password }, onLog);
+    await findExtensionForAccount(handle).catch(() => {}); // guarda qué perfil es de quién
+    return r;
   } finally {
     await page.close().catch(() => {});
     await browser.close().catch(() => {});
   }
+}
+
+/**
+ * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
+ * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
+ */
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {} } = {}) {
+  const { findExtensionForAccount } = await import('./playwriter-helper.mjs');
+  const handle = String(client.igHandle || '').replace(/^@/, '');
+  let id = await findExtensionForAccount(handle).catch(() => null);
+  if (id) return id;
+  onLog(`🪟 Abriendo el perfil de Chrome de @${handle}…`);
+  openClientChromeProfile(client);
+  const until = Date.now() + waitMs;
+  while (Date.now() < until) {
+    await sleep(5000);
+    id = await findExtensionForAccount(handle).catch(() => null);
+    if (id) return id;
+  }
+  return null;
 }

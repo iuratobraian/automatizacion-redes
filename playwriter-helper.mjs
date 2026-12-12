@@ -152,13 +152,26 @@ export async function findExtensionForAccount(account, { host = '127.0.0.1', por
   return null;
 }
 
+/** Abre sola la ventana de Chrome del perfil del cliente (según su @) y espera a que Playwriter se conecte ahí. */
+async function openClientProfileForAccount(account) {
+  try {
+    const { readAgencyDB } = await import('./agency-manager.mjs');
+    const want = String(account || '').replace(/^@/, '').toLowerCase();
+    const client = (readAgencyDB().clients || []).find(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase() === want);
+    if (!client) return null;
+    const { ensureClientChromeOpen } = await import('./chrome-profiles.mjs');
+    return await ensureClientChromeOpen(client, { waitMs: 90_000, onLog: m => console.log(m) });
+  } catch { return null; }
+}
+
 export async function getPlaywriterCdpUrl(options = {}) {
   const port = options.port || 19988;
   const host = options.host || '127.0.0.1';
   if (options.account) {
     const st = await daemonStatus(host, port);
-    if (st.extensions.length > 1) {
-      const id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
+    if (st.extensions.length >= 1) {
+      let id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
+      if (!id && !options.loggedOut) id = await openClientProfileForAccount(options.account);
       if (id) return getCdpUrl({ port, host, extensionId: id });
       throw new Error(`⏸ Salteado: @${String(options.account).replace(/^@/, '')} no está abierta en ningún Chrome conectado. No se hizo nada en esa cuenta. Abrí su perfil de Chrome (Playwriter en verde) y se hará en la próxima vuelta.`);
     }

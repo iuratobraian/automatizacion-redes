@@ -125,6 +125,5 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`   - Admin:            http://localhost:${PORT}/admin`);
   console.log(`   - Fábrica de Reels: http://localhost:${PORT}/fabrica-de-reels/ (Gemini + HyperFrames MP4 integrados)`);
   // Ejecutar bot de estadísticas diarias cada 24 horas (y primera pasada tras 30s)
-  setTimeout(runDailyStatsBot, 30_000);
-  setInterval(runDailyStatsBot, 24 * 60 * 60 * 1000);
+  // Las estadísticas diarias ahora corren en cola desde agency-routes.mjs (al encender y cada 24 h).
 });

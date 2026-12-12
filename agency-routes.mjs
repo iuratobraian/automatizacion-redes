@@ -4400,29 +4400,71 @@ export function mountAgencyRoutes(app, orchestrator) {
     } catch (err) { res.status(500).json({ success: false, error: err.message }); }
   });
 
+  // Abre el perfil de Chrome del cliente (KS-usuario, se crea solo) e inicia sesión con su clave cifrada, usando tu Chrome real con Playwriter.
+  // Un solo perfil a la vez; si falla no insiste más de 1 vez cada 6 h (salvo que el cliente cargue una clave nueva).
+  const provisionChain = { p: Promise.resolve() };
+  function startProvision(clientId, { force = false } = {}) {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === clientId);
+    if (!client?.igCredential?.data) return { started: false, reason: 'sin clave' };
+    const running = chromeLoginJobs.get(clientId);
+    if (running?.state === 'running') return { started: false, reason: 'en curso', job: running };
+    const cp = client.chromeProfile || {};
+    const sameCred = cp.credSavedAt && cp.credSavedAt === client.igCredential.savedAt;
+    if (!force) {
+      if (cp.loggedInAt && sameCred) return { started: false, reason: 'ya conectado' };
+      if (cp.lastError && sameCred && Date.now() - Date.parse(cp.lastAttemptAt || 0) < 6 * 3600_000) return { started: false, reason: 'falló hace poco' };
+    }
+    let cred;
+    try { cred = decryptCredential(client.igCredential); } catch (err) { return { started: false, reason: err.message }; }
+    const job = { state: 'running', log: [], error: '' };
+    chromeLoginJobs.set(clientId, job);
+    const onLog = m => { job.log.push(m); if (job.log.length > 30) job.log.shift(); console.log(`[PERFIL ${client.igHandle}] ${m}`); };
+    const savedAt = client.igCredential.savedAt;
+    job.promise = provisionChain.p = provisionChain.p.catch(() => {}).then(() => (async () => { openClientChromeProfile(client); return loginClientInChrome(client, cred, onLog); })())
+      .then(() => {
+        job.state = 'done';
+        const d = readAgencyDB();
+        const c = d.clients.find(x => x.id === clientId);
+        if (c) {
+          c.chromeProfile = { ...(c.chromeProfile || {}), name: c.chromeProfile?.name || chromeProfileNameFor(c), loggedInAt: new Date().toISOString(), credSavedAt: savedAt, lastError: '', lastAttemptAt: new Date().toISOString() };
+          c.igConnected = true;
+          if (!c.igPublishMode || c.igPublishMode === 'browser') { c.igPublishMode = 'chrome'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
+          if (c.status === 'pending_setup') c.status = 'active';
+          saveAgencyDB(d);
+        }
+      }).catch(err => {
+        job.state = 'error'; job.error = err.message; onLog('❌ ' + err.message);
+        const d = readAgencyDB();
+        const c = d.clients.find(x => x.id === clientId);
+        if (c) { c.chromeProfile = { ...(c.chromeProfile || {}), lastError: err.message, lastAttemptAt: new Date().toISOString(), credSavedAt: savedAt }; saveAgencyDB(d); }
+      });
+    return { started: true, job };
+  }
+
+  // El panel de admin pasa acá la clave cifrada que cargó el cliente en la nube → se crea el perfil solo.
+  app.post('/api/agency/admin/clients/:id/ig-credential-sync', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const enc = req.body?.enc;
+    if (!enc?.data) return res.json({ success: true, state: 'sin clave' });
+    if (client.igCredential?.savedAt !== enc.savedAt || client.igCredential?.data !== enc.data) {
+      client.igCredential = enc;
+      saveAgencyDB(db);
+    }
+    const r = startProvision(client.id);
+    res.json({ success: true, state: r.started ? 'running' : r.reason });
+  });
+
   app.post('/api/agency/admin/clients/:id/chrome-profile/login', (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const enc = req.body?.enc?.data ? req.body.enc : client.igCredential;
-    let cred;
-    try { cred = decryptCredential(enc); } catch (err) { return res.status(400).json({ success: false, error: err.message }); }
-    const running = chromeLoginJobs.get(client.id);
-    if (running?.state === 'running') return res.json({ success: true, state: 'running' });
-    const job = { state: 'running', log: [], error: '' };
-    chromeLoginJobs.set(client.id, job);
-    const onLog = m => { job.log.push(m); if (job.log.length > 30) job.log.shift(); };
-    loginClientInChrome(client, cred, onLog).then(() => {
-      job.state = 'done';
-      const d = readAgencyDB();
-      const c = d.clients.find(x => x.id === client.id);
-      if (c) {
-        c.chromeProfile = { ...(c.chromeProfile || { name: chromeProfileNameFor(c) }), loggedInAt: new Date().toISOString() };
-        if (!c.igPublishMode || c.igPublishMode === 'browser') { c.igPublishMode = 'chrome'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
-        saveAgencyDB(d);
-      }
-    }).catch(err => { job.state = 'error'; job.error = err.message; });
-    res.json({ success: true, state: 'running' });
+    if (req.body?.enc?.data) { client.igCredential = req.body.enc; saveAgencyDB(db); }
+    if (!client.igCredential?.data) return res.status(400).json({ success: false, error: 'El cliente todavía no cargó su clave de Instagram.' });
+    const r = startProvision(client.id, { force: true });
+    res.json({ success: true, state: r.started || r.reason === 'en curso' ? 'running' : r.reason });
   });
 
   app.get('/api/agency/admin/clients/:id/chrome-profile/login', (req, res) => {
@@ -7206,6 +7248,36 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (recovered) console.log(`[COLA] ${recovered} tanda(s) quedaron a medias al reiniciar; vuelven a la cola.`);
     setTimeout(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 20_000).unref();
     setInterval(() => runContentQueueTick().catch(e => console.warn('[COLA]', e.message)), 30_000).unref();
+
+    // 9. Estadísticas diarias: al encender el servidor y cada 24 h, en cola (un cliente a la vez), de todos los clientes conectados
+    let statsQueueRunning = false;
+    const runDailyStatsQueue = async () => {
+      if (statsQueueRunning) return;
+      statsQueueRunning = true;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const ids = (readAgencyDB().clients || [])
+          .filter(c => c.igHandle && (c.igConnected || c.chromeProfile?.loggedInAt || c.igCredential?.data))
+          .filter(c => !(c.statsHistory || []).some(s => s.date === today && /Scraper/i.test(s.source || '') && c.instagramSnapshot?.scrapedAt?.slice(0, 10) === today))
+          .map(c => c.id);
+        console.log(`📊 [Stats diarias] En cola: ${ids.length} cliente(s).`);
+        for (const id of ids) {
+          try {
+            const pre = startProvision(id);
+            if (pre.started) await pre.job.promise;
+            else if (pre.reason === 'en curso') await chromeLoginJobs.get(id)?.promise;
+            let r = await collectRobustClientInstagramStats(id, { preferComposio: false });
+            if (r.scrapeError && /sesión no está iniciada|verificación|login/i.test(r.scrapeError)) {
+              const again = startProvision(id, { force: true });
+              if (again.started) { await again.job.promise; r = await collectRobustClientInstagramStats(id, { preferComposio: false }); }
+            }
+            console.log(`📊 [Stats diarias] OK ${id}: ${r.entry?.followers ?? '?'} seguidores${r.scrapeError ? ' (⚠️ ' + r.scrapeError + ')' : ''}`);
+          } catch (e) { console.warn(`📊 [Stats diarias] Falló ${id}: ${e.message}`); }
+        }
+      } finally { statsQueueRunning = false; }
+    };
+    setTimeout(() => runDailyStatsQueue().catch(() => {}), 60_000).unref();
+    setInterval(() => runDailyStatsQueue().catch(() => {}), 24 * 60 * 60_000).unref();
 
     // 8. Ronda de Meta AI (cada 10 min elige al próximo cliente) y régimen de publicación (cada 30 min)
     setTimeout(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 90_000).unref();
