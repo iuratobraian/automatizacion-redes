@@ -155,6 +155,14 @@
   .kspe-opts{display:grid;gap:8px}
   .kspe-opt{display:flex;gap:10px;align-items:flex-start;padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);cursor:pointer;background:rgba(255,255,255,.03)}
   .kspe-opt b{display:block;font-size:14px}.kspe-opt small{color:#9aa3bd}
+  .kspe-bulk-dlg{width:min(1120px,96vw)}
+  .kspe-bulk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;max-height:54vh;overflow:auto;padding:2px}
+  .kspe-bulk-card{padding:8px;border-radius:12px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);min-width:0}
+  .kspe-bulk-card>small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#cbd5e1;margin-bottom:7px}
+  .kspe-bulk-pair{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .kspe-bulk-pair>div{position:relative;min-width:0;aspect-ratio:1/1;background:#050816;border-radius:8px;overflow:hidden}
+  .kspe-bulk-canvas{width:100%;height:100%;object-fit:contain;display:block}
+  .kspe-bulk-pair span{position:absolute;left:4px;bottom:4px;padding:2px 5px;border-radius:5px;background:rgba(0,0,0,.7);font-size:10px;color:#fff}
   .kspe-muted{font-size:12px;color:#9aa3bd}`;
   function ensureStyle() {
     if (document.getElementById('kspe-style')) return;
@@ -269,6 +277,63 @@
     });
   }
 
+  /** Editor masivo: muestra todas las fotos originales y sus previsualizaciones juntas. */
+  async function compareBatch(files, defaults = {}) {
+    ensureStyle();
+    const entries = await Promise.all((files || []).map(async file => ({ file, base: await loadBitmap(file) })));
+    if (!entries.length) return null;
+    let opts = { enhance: defaults.enhance !== false, filter: defaults.filter || 'none' };
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.className = 'kspe-dlg kspe-bulk-dlg';
+      d.innerHTML = `<div class="kspe-body">
+        <div class="kspe-head"><div><h3>✨ Editar ${entries.length} fotos juntas</h3><small>El mismo ajuste se aplicará a todas las fotos seleccionadas.</small></div><button type="button" class="kspe-btn" data-close>Cancelar</button></div>
+        <label class="kspe-toggle"><input type="checkbox" data-enh ${opts.enhance ? 'checked' : ''}> Mejorar calidad (luz, color y nitidez)</label>
+        <div class="kspe-row" data-filters>${Object.entries(FILTERS).map(([k, f]) => `<button type="button" class="kspe-chip${k === opts.filter ? ' on' : ''}" data-f="${k}">${f.label}</button>`).join('')}</div>
+        <div class="kspe-bulk-grid" data-grid></div>
+        <div class="kspe-actions"><button type="button" class="kspe-btn" data-close>Cancelar</button><button type="button" class="kspe-btn main" data-apply>Aplicar a ${entries.length} fotos</button></div>
+      </div>`;
+      document.body.appendChild(d);
+      const grid = d.querySelector('[data-grid]');
+      const close = value => { d.close(); d.remove(); resolve(value); };
+      const redraw = () => {
+        grid.replaceChildren(...entries.map(({ file, base }) => {
+          const card = document.createElement('div');
+          card.className = 'kspe-bulk-card';
+          const before = base;
+          before.className = 'kspe-bulk-canvas';
+          const after = render(base, opts);
+          after.className = 'kspe-bulk-canvas';
+          const label = document.createElement('small'); label.textContent = file.name;
+          const pair = document.createElement('div'); pair.className = 'kspe-bulk-pair';
+          const beforeBox = document.createElement('div'); beforeBox.append(before, Object.assign(document.createElement('span'), { textContent: 'Original' }));
+          const afterBox = document.createElement('div'); afterBox.append(after, Object.assign(document.createElement('span'), { textContent: 'Vista editada' }));
+          pair.append(beforeBox, afterBox); card.append(label, pair); return card;
+        }));
+      };
+      d.querySelector('[data-enh]').onchange = e => { opts = { ...opts, enhance: e.target.checked }; redraw(); };
+      d.querySelector('[data-filters]').onclick = e => {
+        const b = e.target.closest('[data-f]'); if (!b) return;
+        opts = { ...opts, filter: b.dataset.f };
+        d.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === b)); redraw();
+      };
+      d.querySelectorAll('[data-close]').forEach(b => { b.onclick = () => close(null); });
+      d.querySelector('[data-apply]').onclick = async () => {
+        const btn = d.querySelector('[data-apply]'); btn.disabled = true; btn.textContent = 'Procesando…';
+        try {
+          const result = await Promise.all(entries.map(async ({ file, base }) => {
+            const out = await toFile(render(base, opts), file.name);
+            out.__ksPhotoEnhancement = { enhanced: opts.enhance !== false, filter: opts.filter || 'none', processedAt: new Date().toISOString() };
+            return { file: out, enhancement: out.__ksPhotoEnhancement };
+          }));
+          close(result);
+        } catch (err) { btn.disabled = false; btn.textContent = 'Reintentar'; window.dispatchEvent(new CustomEvent('ks-photo-error', { detail: err })); }
+      };
+      d.addEventListener('cancel', e => { e.preventDefault(); close(null); }, { once: true });
+      redraw(); d.showModal();
+    });
+  }
+
   /**
    * Punto de entrada al subir una foto.
    * settings: { mode: 'auto'|'ask'|'off', enhance, filter } (null = todavía no eligió)
@@ -294,6 +359,6 @@
     }
   }
 
-  window.KSPhotoEnhance = Object.freeze({ prepare, apply, render, compare, askPreference, FILTERS });
+  window.KSPhotoEnhance = Object.freeze({ prepare, apply, render, compare, compareBatch, askPreference, FILTERS });
   window.__ksSettingsCache = window.__ksSettingsCache || {};
 })();

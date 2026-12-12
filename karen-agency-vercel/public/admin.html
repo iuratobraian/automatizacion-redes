@@ -1459,13 +1459,12 @@
     </div>
     <div id="composerSplitGrid" class="composer-split" data-mobile-mode="edit">
       <div class="composer-form-col" style="display:flex; flex-direction:column; gap:10px;">
-        <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr 2fr; gap:10px;">
+        <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1fr; gap:10px;">
           <select id="postType">
             <option value="feed">⊞ Feed</option>
             <option value="reel">▶ Reel</option>
             <option value="story">◎ Historia</option>
           </select>
-          <input type="text" id="postTitle" placeholder="Título / Tema" />
         </div>
         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
           <input type="text" id="postMediaUrl" placeholder="Pegá URL de imagen/video o elegí de tu PC..." style="flex:1; min-width:180px;" />
@@ -1482,7 +1481,13 @@
           </div>
           <div id="composerMediaUrlsList" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-start;"></div>
         </div>
-        <textarea id="postCaption" rows="4" placeholder="Copy + CTA a DM (o usá Analizar Imagen / ✦ Autogenerar Copy + CTA)..."></textarea>
+        <div style="position:relative;">
+          <textarea id="postCaption" rows="5" placeholder="Descripción para Instagram + CTA a DM..."></textarea>
+          <div style="display:flex; justify-content:flex-end; margin-top:5px;">
+            <button type="button" id="toggleCaptionEmojiBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="captionEmojiPicker">😊 Emojis</button>
+          </div>
+          <div id="captionEmojiPicker" class="hidden" role="dialog" aria-label="Selector de emojis" style="display:grid; grid-template-columns:repeat(10,1fr); gap:3px; padding:8px; margin-top:6px; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:rgba(8,13,30,.98); box-shadow:0 14px 35px rgba(0,0,0,.35);"></div>
+        </div>
 
         <!-- Opciones extra para Historia (Texto, Caja de Preguntas, Música) -->
         <div id="storyExtraBox" class="hidden admin-mobile-stack" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
@@ -1530,7 +1535,7 @@
 
         <hr style="border:0; border-top:1px solid var(--border-subtle); margin:4px 0;" />
         <div>
-          <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Agente de Marketing Entrenado (IA)</strong>
+          <strong style="font-size:12.5px; color:var(--gold-light); display:block; margin-bottom:6px;">🧠 Consultor de Marketing IA · Gemini</strong>
           <div style="display:flex; gap:6px;">
             <input type="text" id="mktAgentPrompt" placeholder="Pedile ganchos, ángulo de venta o estrategia..." style="font-size:12.5px;" />
             <button type="button" id="askMktAgentBtn" class="btn btn-outline btn-sm">Consultar</button>
@@ -1780,7 +1785,7 @@
             </div>
             <span style="font-size:14px; color:#cbd5e1;">•••</span>
           </div>
-          <div style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+          <div id="prevPhoneMediaBox" style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
             <img loading="lazy" decoding="async" id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
             <video id="prevMediaVideo" controls playsinline preload="metadata" style="display:none;width:100%;height:100%;object-fit:cover;"></video>
             <button type="button" id="prevSlidePrevBtn" class="hidden" style="position:absolute; left:6px; top:50%; transform:translateY(-50%); background:rgba(0,0,0,.6); color:#fff; border:none; border-radius:50%; width:24px; height:24px; cursor:pointer;">‹</button>
@@ -1795,7 +1800,6 @@
             <div style="font-weight:600; margin-bottom:3px;">Le gusta a 128 personas</div>
             <div>
               <strong id="prevCaptionHandle" style="margin-right:4px;">cuenta</strong>
-              <b id="prevTitleText" style="color:#f472b6;"></b>
               <span id="prevCaptionText" style="color:#e2e8f0; white-space:pre-line;"></span>
             </div>
             <div style="font-size:9.5px; color:#64748b; margin-top:4px;">Hace unos segundos</div>
@@ -1805,10 +1809,6 @@
       <div class="pending-form-col" style="display:flex; flex-direction:column; gap:10px;">
         <div id="prevRescheduleWarning" class="cal-audit-alert hidden"></div>
         <input type="hidden" id="prevPostId" />
-        <div>
-          <label style="font-size:11.5px; color:var(--text-muted);">Título / Tema</label>
-          <input id="prevEditTitle" placeholder="Título del post" />
-        </div>
         <div>
           <label style="font-size:11.5px; color:var(--text-muted);">Copy / Descripción</label>
           <textarea id="prevEditCaption" rows="5" placeholder="Copy completo para Instagram..."></textarea>
@@ -2466,9 +2466,35 @@
       return { resp, data };
     }
 
+    async function queueRemoteBotRequest(path, opts = {}) {
+      const match = String(path).match(/^\/api\/agency\/admin\/clients\/([^/]+)\/(stats\/collect|instagram-scrape|dms\/round|dms\/send|posts\/([^/]+)\/publish-bot|tiktok\/publish)/);
+      if (!match) return null;
+      const clientId = decodeURIComponent(match[1]);
+      const operation = match[2];
+      const kind = operation === 'stats/collect' ? 'stats_collect'
+        : operation === 'instagram-scrape' ? 'instagram_scrape'
+        : operation === 'dms/round' ? 'dm_round'
+        : operation === 'dms/send' ? 'send_dm'
+        : operation.includes('/publish-bot') ? 'publish_post' : 'tiktok_publish';
+      let body = {};
+      try { body = opts.body ? JSON.parse(opts.body) : {}; } catch {}
+      if (operation.includes('/publish-bot')) body.postId = decodeURIComponent(match[3]);
+      const queued = await fetchAdminEndpoint('', '/api/agency/admin/automation-requests', {
+        method: 'POST',
+        body: JSON.stringify({ kind, clientId, path, body, idempotencyKey: `${kind}:${clientId}:${body.postId || new Date().toISOString().slice(0, 16)}` })
+      }, getAdminToken(false));
+      if (!queued.resp.ok || !queued.data?.success) throw new Error(queued.data?.error || 'No se pudo encolar la solicitud.');
+      showToast(`📬 Solicitud encolada · la ejecutará la PC de automatización cuando esté disponible (ID ${queued.data.jobId})`);
+      return queued.data;
+    }
+
     async function apiAdmin(path, opts = {}, forceBridge = false) {
       if (forceBridge) {
         if (!bridgeOnline) await checkBridge();
+        if (!bridgeOnline) {
+          const queued = await queueRemoteBotRequest(path, opts);
+          if (queued) return queued;
+        }
         // Sincronizar toda la base es pesado: como mucho una vez por minuto (antes se hacía en cada botón y congelaba)
         if (bridgeOnline && location.origin !== bridge() && Date.now() - (window.__ksLastSync || 0) > 60_000) {
           window.__ksLastSync = Date.now();
@@ -3246,7 +3272,13 @@
     window.authorizePayment = async (sourceType, clientId, paymentId, orderId, action) => {
       let rejectionReason = '';
       if (action === 'reject') {
-        rejectionReason = prompt('Motivo del rechazo (opcional):', 'El comprobante no coincide o no se acreditó todavía') || '';
+        rejectionReason = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+          title: 'Motivo del rechazo',
+          message: 'Podés dejar una explicación para registrar por qué se rechazó el comprobante.',
+          input: true,
+          value: 'El comprobante no coincide o no se acreditó todavía',
+          confirmText: 'Rechazar'
+        }) : '') || '';
       }
       try {
         const res = await apiAdmin('/api/agency/admin/payments/authorize', {
@@ -3662,7 +3694,10 @@
     window.deleteClientPost = async function(postId) {
       const c = currentClient();
       if (!c) return;
-      if (!confirm('¿Eliminar esta publicación? No se publicará.')) return;
+      const canDelete = await (window.ksInAppQuestion
+        ? window.ksInAppQuestion({ title: 'Eliminar publicación', message: '¿Querés eliminar esta publicación? No se publicará.', confirmText: 'Eliminar' })
+        : true);
+      if (canDelete === null || canDelete === false) return;
       const prevPosts = Array.isArray(c.posts) ? [...c.posts] : [];
       c.posts = prevPosts.filter(p => p.id !== postId);
       renderClientWorkspace();
@@ -4825,6 +4860,10 @@
     }
 
     window.addEventListener('message', async (ev) => {
+      if (ev.data?.type === 'karen:media-updated') {
+        await loadOverview(true);
+        return;
+      }
       if (!ev.data || ev.data.type !== 'karen:reels-exported') return;
       const c = currentClient();
       if (!c || !ev.data.blob) return;
@@ -4885,6 +4924,7 @@
       const post = (c.posts || []).find(p => p.id === postId);
       if (!post) return;
       $('prevPostId').value = post.id;
+      document.querySelector('.pending-phone-col')?.classList.toggle('is-reel', post.type === 'reel');
       $('prevFormatBadge').textContent = (post.type || 'feed').toUpperCase();
       $('prevIgHandle').textContent = `@${c.igHandle || 'cuenta'}`;
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
@@ -4899,12 +4939,10 @@
       if (!prevSlides.length && post.thumbnailUrl) prevSlides = [post.thumbnailUrl];
       prevSlideIdx = 0;
       renderPreviewSlide();
-      $('prevEditTitle').value = post.title || '';
       $('prevEditCaption').value = post.caption || '';
       $('prevEditCta').value = post.cta || '';
       $('prevEditScheduledAt').value = post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : '';
       $('prevEditAutoPublish').checked = Boolean(post.autoPublish);
-      $('prevTitleText').textContent = post.title || '';
       $('prevCaptionText').textContent = ` ${post.caption || ''}${post.cta ? `\n\n👉 ${post.cta}` : ''}`;
 
       const warnBox = $('prevRescheduleWarning');
@@ -4960,10 +4998,9 @@
       };
     }
 
-    ['prevEditTitle', 'prevEditCaption', 'prevEditCta'].forEach(id => {
+    ['prevEditCaption', 'prevEditCta'].forEach(id => {
       if ($(id)) {
         $(id).oninput = () => {
-          $('prevTitleText').textContent = $('prevEditTitle').value;
           const cta = $('prevEditCta').value.trim();
           $('prevCaptionText').textContent = `${$('prevEditCaption').value}${cta ? `\n\n👉 ${cta}` : ''}`;
         };
@@ -4979,7 +5016,7 @@
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'PUT',
             body: JSON.stringify({
-              title: $('prevEditTitle').value.trim(),
+              title: ($('prevEditCaption').value.trim().split('\n')[0] || 'Publicación').slice(0, 80),
               caption: $('prevEditCaption').value.trim(),
               cta: $('prevEditCta').value.trim(),
               scheduledAt: $('prevEditScheduledAt').value ? new Date($('prevEditScheduledAt').value).toISOString() : null,
@@ -5169,8 +5206,11 @@
       $('createCarouselFromSelectedBtn').onclick = async () => {
         const c = currentClient();
         if (!c || selectedUploadIds.size < 2) return showToast('Seleccioná al menos 2 fotos para armar un carrusel.');
+        if (selectedUploadIds.size > 20) return showToast('Instagram permite como máximo 20 fotos por carrusel.');
         const defaultName = `Carrusel ${selectedUploadIds.size} fotos`;
-        const groupName = prompt('Nombre para esta carpeta / carrusel:', defaultName);
+        const groupName = await (window.ksInAppQuestion
+          ? window.ksInAppQuestion({ title: 'Crear carrusel', message: 'Elegí un nombre para este carrusel.', input: true, value: defaultName, confirmText: 'Crear carrusel' })
+          : defaultName);
         if (groupName === null) return;
         const btn = $('createCarouselFromSelectedBtn');
         btn.disabled = true;
@@ -5370,16 +5410,16 @@
         }
         $('postType').dispatchEvent(new Event('change'));
       }
-      if ($('postTitle') && !$('postTitle').value.trim()) {
-        $('postTitle').value = (opts.groupName || items[0].groupName || items[0].notes || '').slice(0, 60);
-      }
       openComposerModal();
     };
     if ($('addCarouselMediaBtn')) {
-      $('addCarouselMediaBtn').onclick = () => {
+      $('addCarouselMediaBtn').onclick = async () => {
         const u = ($('postMediaUrl')?.value || '').trim();
         if (u && !composerMediaUrls.includes(u)) composerMediaUrls.push(u);
-        const extra = prompt('Pegá la URL de la siguiente imagen del carrusel:');
+        if (composerMediaUrls.length >= 20) return showToast('Instagram permite como máximo 20 fotos por carrusel.');
+        const extra = await (window.ksInAppQuestion
+          ? window.ksInAppQuestion({ title: 'Agregar foto al carrusel', message: 'Pegá la URL de la siguiente imagen.', input: true, confirmText: 'Agregar' })
+          : '');
         if (extra && extra.trim()) {
           composerMediaUrls.push(extra.trim());
           if (!$('postMediaUrl').value.trim()) $('postMediaUrl').value = composerMediaUrls[0];
@@ -5525,7 +5565,52 @@
         renderCarouselByFormat(c);
         renderComposerMediaUrls();
         if (typeof updateComposerLivePreview === 'function') updateComposerLivePreview();
+        window.dispatchEvent(new CustomEvent('ks-overview'));
         showToast('✅ Foto actualizada. Ya figura como mejorada/filtro aplicado.');
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
+    window.editAdminPhotosBulk = async (uploadIds = []) => {
+      const c = currentClient();
+      const items = (c?.uploads || []).filter(u => uploadIds.includes(u.id) && u.type !== 'video');
+      if (!c || !items.length) return showToast('Seleccioná al menos una foto para editar.');
+      if (!window.KSPhotoEnhance?.compareBatch) return showToast('El editor masivo todavía no está disponible.');
+      try {
+        showToast(`⏳ Preparando ${items.length} foto(s) para edición masiva...`);
+        const files = [];
+        for (const item of items) {
+          const response = await fetch(item.url, { mode: 'cors' });
+          if (!response.ok) throw new Error(`No se pudo leer ${item.filename || 'una foto'}.`);
+          const blob = await response.blob();
+          files.push(new File([blob], item.filename || `${item.id}.jpg`, { type: blob.type || 'image/jpeg' }));
+        }
+        const defaults = {
+          enhance: items.every(item => item.photoEnhancement?.enhanced !== false),
+          filter: items.every(item => item.photoEnhancement?.filter === (items[0].photoEnhancement?.filter || 'none')) ? (items[0].photoEnhancement?.filter || 'none') : 'none'
+        };
+        const results = await window.KSPhotoEnhance.compareBatch(files, defaults);
+        if (!results) return;
+        let savedCount = 0;
+        for (let i = 0; i < results.length; i++) {
+          const item = items[i], result = results[i];
+          const nextUrl = await uploadAdminFileDirectToCloudinary(result.file, false);
+          const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${item.id}`, {
+            method: 'PUT',
+            body: JSON.stringify({ url: nextUrl, filename: result.file.name, photoEnhancement: result.enhancement })
+          });
+          if (!saved?.success) throw new Error(saved?.error || `No se pudo guardar ${item.filename || 'la foto'}.`);
+          const idx = c.uploads.findIndex(u => u.id === item.id);
+          if (idx >= 0) c.uploads[idx] = { ...c.uploads[idx], ...saved.upload };
+          savedCount++;
+        }
+        selectedUploadIds.clear();
+        renderCarouselByFormat(c);
+        renderComposerMediaUrls();
+        if (typeof updateComposerLivePreview === 'function') updateComposerLivePreview();
+        window.dispatchEvent(new CustomEvent('ks-overview', { detail: { type: 'photo-bulk-updated', ids: items.map(x => x.id) } }));
+        showToast(`✅ ${savedCount} foto(s) actualizadas. Los indicadores se reflejan ahora.`);
       } catch (err) {
         showToast(explainFetchError(err));
       }
@@ -5851,7 +5936,6 @@
         });
         if (!res.success) throw new Error(res.error);
         const a = res.analysis;
-        $('postTitle').value = a.title || '';
         $('postCaption').value = a.caption || '';
         $('visionSummaryTag').textContent = `👁️ ${a.visualSummary} (${a.engine}${a.cached ? ' · caché' : ''})`;
         showToast('Imagen analizada y copy creado');
@@ -5890,24 +5974,17 @@
         // Siempre en la nube (tiene Gemini + IA gratuita de respaldo), aunque la PC esté prendida
         const body = JSON.stringify({
           format: $('postType').value,
-          topic: $('postTitle').value.trim() || c.niche || c.businessName,
+          topic: c.niche || c.businessName,
           brief: [c.niche && `Rubro: ${c.niche}`, c.city && `Ciudad: ${c.city}`].filter(Boolean).join('. '),
           imageUrl: $('postMediaUrl').value.trim()
         });
         const { resp, data: res } = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body }, getAdminToken(false));
         if (!resp.ok) throw new Error(res?.error || `Error ${resp.status}`);
         if (!res.success) throw new Error(res.error);
-        const cleanTitle = String(res.title || '').replace(/^(REEL|FEED|STORY|HISTORIA):\s*/i, '').trim();
-        if (cleanTitle && !$('postTitle').value.trim()) {
-          $('postTitle').value = cleanTitle;
-        } else if (cleanTitle && cleanTitle.toLowerCase() !== (c.businessName || '').toLowerCase()) {
-          $('postTitle').value = cleanTitle;
-        }
         $('postCaption').value = res.caption;
+        $('postCaption').dispatchEvent(new Event('input', { bubbles: true }));
         $('visionSummaryTag').classList.remove('hidden');
-        $('visionSummaryTag').textContent = res.auroraEngine === 'Karen Studio CMO Engine'
-          ? '✦ La IA no respondió ahora: dejé una descripción base. Tocá "Escribir con IA" para reintentar.'
-          : '✦ Descripción escrita por la IA según el tema. Revisala y ajustá lo que quieras.';
+        $('visionSummaryTag').textContent = '✦ Descripción escrita por IA real según el material. Revisala y ajustá lo que quieras.';
         showToast('Descripción lista');
       } catch (err) {
         $('visionSummaryTag').textContent = '⚠️ ' + explainFetchError(err);
@@ -5992,7 +6069,7 @@
           method: 'POST',
           body: JSON.stringify({
             type: $('postType').value,
-            title: $('postTitle').value.trim() || 'Publicación',
+            title: ($('postCaption').value.trim().split('\n')[0] || 'Publicación').slice(0, 80),
             caption: $('postCaption').value.trim(),
             mediaUrl: allUrls[0] || primaryUrl || undefined,
             mediaUrls: allUrls.length > 0 ? allUrls : undefined,
@@ -6035,6 +6112,7 @@
       try {
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/publish-bot`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
+        if (res.queued) return;
         await pushBridgeToCloud();
         showToast(`🤖 Bot ${res.botType} lanzado`);
         loadOverview(true);
@@ -6054,6 +6132,7 @@
         showToast('🔄 Iniciando Ronda DM y escaneo de bandeja...');
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/dms/round`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
+        if (res.queued) return;
         await pushBridgeToCloud();
         showToast(`🔄 Ronda DM lanzada (${res.sentCount} en cola, ${res.draftedCount} borradores IA)`);
         loadOverview(true);
@@ -6082,6 +6161,7 @@
           method: 'POST', body: JSON.stringify({ username, message: msg, triggerLocalBot: true })
         }, true);
         if (!res.success) throw new Error(res.error);
+        if (res.queued) return;
         await pushBridgeToCloud();
         loadOverview(true);
         showToast(`📨 Enviado a @${username}`);
@@ -6095,6 +6175,7 @@
         showToast(`🔍 Recolectando perfil @${c.igHandle}...`);
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/instagram-scrape`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
+        if (res.queued) return;
         await pushBridgeToCloud();
         const seg = res.snapshot?.followers ?? '?';
         const posts = res.snapshot?.postsTotal ?? '?';
@@ -6110,6 +6191,7 @@
         showToast(`📊 Recolectando estadísticas de @${c.igHandle}...`);
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }, true);
         if (!res.success) throw new Error(res.error);
+        if (res.queued) return;
         await pushBridgeToCloud();
         if (res.scrapeError && !res.igAnalytics?.source?.includes('Composio')) {
           showToast(`⚠️ Stats locales guardadas, pero IG falló: ${res.scrapeError}`);
@@ -6486,7 +6568,12 @@
     };
     $('apDmBtn').onclick = async () => {
       const approved = (apState.data?.prospects || []).filter(p => p.status === 'approved').length;
-      if (!confirm(`Se enviarán DMs a ${approved} prospectos aprobados con la cuenta de la agencia, con pausas de 2 a 5 minutos entre cada uno. ¿Continuar?`)) return;
+      const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Enviar DMs',
+        message: `Se enviarán DMs a ${approved} prospectos aprobados con la cuenta de la agencia, con pausas de 2 a 5 minutos entre cada uno. ¿Continuar?`,
+        confirmText: 'Enviar DMs'
+      }) : false);
+      if (!proceed) return;
       try {
         const res = await apiAdmin('/api/agency/admin/agency-prospects/dm-round', { method: 'POST', body: '{}' }, true);
         showToast(res.message);
@@ -6684,6 +6771,7 @@
         try {
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/stats/collect`, { method: 'POST' }, true);
           if (!res.success) throw new Error(res.error || 'Error actualizando estadísticas');
+          if (res.queued) return;
           await pushBridgeToCloud();
           showToast(res.scrapeError && !res.snapshot
             ? `ℹ️ ${res.scrapeError}`
@@ -6964,7 +7052,12 @@
     $('publishTikTokBtn').onclick = () => runMenuAction($('publishTikTokBtn'), async () => {
       const c = currentClient();
       if (!c || !requireBridge('Publicar en TikTok')) return;
-      if (!confirm('¿Publicar AHORA el reel más reciente de esta cuenta en TikTok?')) return;
+      const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Publicar en TikTok',
+        message: '¿Publicar AHORA el reel más reciente de esta cuenta en TikTok?',
+        confirmText: 'Publicar ahora'
+      }) : false);
+      if (!proceed) return;
       const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/tiktok/publish`, { method: 'POST', body: '{}' }, true);
       if (!res.success) throw new Error(res.error);
       showToast(`🚀 ${res.message}`);
@@ -7529,7 +7622,12 @@
       const c = currentClient();
       if (!c) return;
       const handle = String(c.igHandle || c.businessName || '').replace(/^@/, '');
-      const typed = prompt(`Para eliminar definitivamente la cuenta escribí su usuario:\n\n${handle}`);
+      const typed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Eliminar cuenta definitivamente',
+        message: `Para confirmar, escribí el usuario de la cuenta:\n\n${handle}`,
+        input: true,
+        confirmText: 'Eliminar cuenta'
+      }) : null);
       if (typed === null) return;
       if (typed.trim().replace(/^@/, '').toLowerCase() !== handle.toLowerCase()) return showToast('El usuario no coincide. No se eliminó nada.');
       const path = `/api/agency/admin/clients/${encodeURIComponent(c.id)}`;
@@ -7594,7 +7692,12 @@
       const c = currentClient();
       const ids = String(dmIdOrList || '').split(',').map(s => s.trim()).filter(Boolean);
       if (!c || !ids.length) return;
-      if (!confirm(ids.length > 1 ? `¿Eliminar los ${ids.length} mensajes agrupados de este usuario de la cola de envío?` : '¿Eliminar este mensaje de la cola de envío?')) return;
+      const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Eliminar de la cola',
+        message: ids.length > 1 ? `¿Eliminar los ${ids.length} mensajes agrupados de este usuario de la cola de envío?` : '¿Eliminar este mensaje de la cola de envío?',
+        confirmText: 'Eliminar'
+      }) : false);
+      if (!proceed) return;
       const idSet = new Set(ids);
       const prevDms = Array.isArray(c.dms) ? [...c.dms] : [];
       c.dms = prevDms.filter(d => !idSet.has(d.id));
@@ -7690,7 +7793,6 @@
       if (composerPreviewIdx >= urls.length) composerPreviewIdx = Math.max(0, urls.length - 1);
       const url = urls[composerPreviewIdx] || ($('postMediaUrl')?.value || '').trim() || '';
       const caption = ($('postCaption')?.value || '').trim();
-      const title = ($('postTitle')?.value || '').trim();
       const storyText = ($('storyTextInput')?.value || '').trim();
       const storyQuestion = ($('storyQuestionInput')?.value || '').trim();
       const storyMusic = ($('storyMusicInput')?.value || '').trim();
@@ -7736,20 +7838,38 @@
         const displayHandle = escapeHtml(c?.igHandle ? `@${c.igHandle}` : '@marca');
         if (caption) {
           $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> ${escapeHtml(caption)}`;
-        } else if (title) {
-          $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> <span style="color:#94a3b8;">${escapeHtml(title)}</span>`;
         } else {
           $('composerMockCaption').innerHTML = '<span style="color:#64748b;">Tu copy y CTA aparecerán acá en tiempo real...</span>';
         }
       }
     }
 
-    ['postType', 'postTitle', 'postMediaUrl', 'postCaption', 'storyTextInput', 'storyQuestionInput', 'storyMusicInput'].forEach(id => {
+    ['postType', 'postMediaUrl', 'postCaption', 'storyTextInput', 'storyQuestionInput', 'storyMusicInput'].forEach(id => {
       const el = $(id);
       if (el) {
         el.addEventListener('input', updateComposerLivePreview);
         el.addEventListener('change', updateComposerLivePreview);
       }
+    });
+    const CAPTION_EMOJIS = ['😊','😂','😍','🥰','😎','🔥','✨','💫','🌟','💡','🚀','💪','🎯','📈','📊','💰','💬','📩','🙌','👏','❤️','🤍','💛','💚','💙','💜','🖤','✅','👉','👇','🤝','🎉','☀️','🌙','🍀','🌱','🛍️','📣','⭐','🔑','⚡','🏆','🧠','📌','⏰','🎥','📸','🧡','💎'];
+    const emojiPicker = $('captionEmojiPicker');
+    if (emojiPicker) {
+      emojiPicker.innerHTML = CAPTION_EMOJIS.map(emoji => `<button type="button" class="btn btn-outline btn-sm" data-caption-emoji="${emoji}" aria-label="Agregar ${emoji}" style="padding:4px 0; font-size:18px; line-height:1;">${emoji}</button>`).join('');
+      emojiPicker.addEventListener('click', (event) => {
+        const button = event.target.closest('[data-caption-emoji]');
+        if (!button) return;
+        const field = $('postCaption');
+        const start = field.selectionStart ?? field.value.length;
+        const end = field.selectionEnd ?? field.value.length;
+        field.value = `${field.value.slice(0, start)}${button.dataset.captionEmoji}${field.value.slice(end)}`;
+        field.focus();
+        field.setSelectionRange(start + button.dataset.captionEmoji.length, start + button.dataset.captionEmoji.length);
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+    }
+    $('toggleCaptionEmojiBtn')?.addEventListener('click', () => {
+      const open = emojiPicker?.classList.toggle('hidden') === false;
+      $('toggleCaptionEmojiBtn').setAttribute('aria-expanded', String(open));
     });
     if ($('composerModal')) {
       const obs = new MutationObserver(() => {
@@ -8206,7 +8326,13 @@
 
     window.deleteTcProduct = async (productId) => {
       const slug = currentClient()?.tiendacloudSlug;
-      if (!slug || !confirm('¿Eliminar este producto de la tienda online?')) return;
+      if (!slug) return;
+      const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Eliminar producto',
+        message: '¿Eliminar este producto de la tienda online?',
+        confirmText: 'Eliminar'
+      }) : false);
+      if (!proceed) return;
       try {
         await apiAdmin(`/api/agency/admin/tiendacloud/store/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`, { method: 'DELETE' });
         showToast('🗑️ Producto eliminado de TiendaCloud');

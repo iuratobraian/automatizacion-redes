@@ -36,7 +36,7 @@
   const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
-    search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed',
+    search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
     calY: new Date().getFullYear(), calM: new Date().getMonth(), calDay: '',
     draft: null, menuOpen: false
   };
@@ -281,7 +281,7 @@
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
   const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
-  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
+  const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
     const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #040712;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:#1e2a52;border:2px solid #040712;box-sizing:border-box"></div>`;
@@ -359,16 +359,18 @@
     const on = order >= 0;
     const bg = i % 2 ? '#1e2a52' : '#2a1d3f';
     const src = u.thumbnailUrl || (u.type !== 'video' ? u.url : '');
-    const media = src ? `<img src="${esc(src)}" alt="" loading="lazy" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="this.remove()">`
+    const media = src ? `<img src="${esc(src)}" alt="" loading="eager" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="window.karenShowVideoPlaceholder ? window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible') : this.remove()">`
       : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
     const rmBtn = inFolder ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(4,7,18,0.82);color:#fda4af;font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
     const editBtn = u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fff;cursor:pointer">✏️</button>` : '';
+    const deleteBtn = `<button type="button" data-a="deletePhoto" data-id="${esc(u.id)}" title="Eliminar material" style="position:absolute;top:7px;left:7px;z-index:4;border:1px solid rgba(251,113,133,.42);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fda4af;cursor:pointer">🗑️</button>`;
     const photoState = u.photoEnhancement;
     const photoBadge = photoState ? `<span title="Foto procesada" style="position:absolute;left:7px;bottom:7px;z-index:3;padding:3px 5px;border-radius:6px;background:rgba(3,6,14,.84);font-size:11px">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : '';
-    return `<div data-a="pick" data-id="${esc(u.id)}" title="${esc(u.notes || u.filename || 'Material')}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
+    const action = S.selectMode ? 'pick' : 'viewMedia';
+    return `<div data-a="${action}" data-id="${esc(u.id)}" title="${esc(S.selectMode ? 'Seleccionar material' : 'Abrir y reproducir')}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
       ${media}${on ? `<span style="position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:7px;background:#f5b942;color:#040712;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2">${order + 1}</span>` : ''}
       ${rmBtn}
-      ${photoBadge}${editBtn}
+      ${photoBadge}${editBtn}${deleteBtn}
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
   }
   function carouselFolderCard(gid, items, info, idx) {
@@ -493,12 +495,14 @@
           </div>
           ${bodyHtml}
           ${hasMore ? `<button type="button" data-a="matMore" style="${T.btnGhost};align-self:center">Ver más (${moreCount})</button>` : ''}
-          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-radius:16px;background:#0b1228;border:1px solid rgba(245,185,66,0.35)">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:14px 16px;border-radius:16px;background:#0b1228;border:1px solid rgba(245,185,66,0.35)">
             <strong>${n ? `${n} elegido${n === 1 ? '' : 's'}` : 'Elegí material'}</strong>
             <span style="color:#94a3b8;font-size:14px">${n ? 'La IA escribe la descripción mirando las fotos.' : 'Tocá fotos o videos para armar una publicación o carrusel.'}</span>
             <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" data-a="toggleSelectMode" style="${T.btnGhost};border-color:${S.selectMode ? '#f5b942' : 'rgba(255,255,255,0.14)'}">${S.selectMode ? '✅ Terminar selección' : '☑️ Seleccionar'}</button>
+              <button type="button" data-a="bulkEditSelected" ${n ? '' : 'disabled'} style="${T.btnGhost};${n ? '' : 'opacity:.45;cursor:not-allowed'}">✨ Mejorar selección</button>
               <button type="button" data-a="click" data-id="createFromSelectedBtn" ${n ? '' : 'disabled'} style="${T.btnGrad};${n ? '' : 'opacity:.45;cursor:not-allowed'}">Crear publicación</button>
-              <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel</button>
+              <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 && n <= 20 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 && n <= 20 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel${n > 20 ? ' · máx. 20' : ''}</button>
               <button type="button" data-a="click" data-id="clientQuickReelsBtn" style="${T.btnGhost}">Hacer reel</button>
               ${n ? `<button type="button" data-a="clearSel" style="${T.btnGhost}">Quitar</button>` : ''}
             </div>
@@ -715,8 +719,7 @@
     let html = '';
     if (S.clientId && c) {
       html = fichaHead(c);
-      if (S.tab === 'todo') html += renderContenido(c);
-      else if (S.tab === 'contenido') html += renderContenido(c);
+      if (S.tab === 'contenido') html += renderContenido(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
     } else if (S.section === 'inicio') html = renderInicio();
@@ -805,6 +808,19 @@
       if (w?.KSLayer) { clearInterval(t); w.KSLayer.open('feed'); } else if (++n > 60) clearInterval(t);
     }, 300);
   }
+  function inAppQuestion({ title = 'Confirmar acción', message = '', input = false, value = '', confirmText = 'Aceptar' } = {}) {
+    return new Promise(resolve => {
+      const d = document.createElement('dialog');
+      d.className = 'premium-dialog';
+      d.style.cssText = 'max-width:460px;width:92vw;padding:20px;background:#0b1228;color:#f8fafc;border:1px solid rgba(245,185,66,.3);border-radius:16px;';
+      d.innerHTML = `<form method="dialog" style="display:flex;flex-direction:column;gap:12px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:#fde68a">${esc(title)}</h3><p style="margin:0;color:#cbd5e1;font-size:14px;line-height:1.45">${esc(message)}</p>${input ? `<input id="ksQuestionInput" value="${esc(value)}" style="width:100%" autofocus>` : ''}<div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" data-cancel style="${T.btnGhost};height:38px">Cancelar</button><button type="submit" style="${T.btnGold};height:38px">${esc(confirmText)}</button></div></form>`;
+      document.body.appendChild(d);
+      d.querySelector('[data-cancel]').onclick = () => { d.close('cancel'); };
+      d.addEventListener('close', () => { const ok = d.returnValue !== 'cancel'; const val = d.querySelector('#ksQuestionInput')?.value ?? true; d.remove(); resolve(ok ? val : null); }, { once: true });
+      d.showModal();
+    });
+  }
+  window.ksInAppQuestion = inAppQuestion;
   const ACTIONS = {
     photos: () => openPhotoStudio(),
     portal: () => window.open(portalHref(), '_blank', 'noopener'),
@@ -827,7 +843,7 @@
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
       const items = (c.uploads || []).filter(u => u.groupId === gid);
       const cur = items[0]?.groupName || `Carrusel ${items.length} fotos`;
-      const next = prompt('Nuevo nombre para el carrusel:', cur);
+      const next = await inAppQuestion({ title: 'Renombrar carrusel', message: 'Elegí un nombre para identificarlo fácilmente.', input: true, value: cur, confirmText: 'Guardar' });
       if (next === null || !next.trim() || next.trim() === cur) return;
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
@@ -863,11 +879,31 @@
       const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
       if (item) window.editAdminPhoto?.(item.id);
     },
+    deletePhoto: async (el) => {
+      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      if (!c || !item) return;
+      const ok = await inAppQuestion({ title: 'Eliminar material', message: `¿Querés eliminar “${item.filename || 'este archivo'}” del material del cliente?`, confirmText: 'Eliminar' });
+      if (ok === null) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo eliminar');
+        toast('🗑️ Material eliminado');
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    viewMedia: (el) => {
+      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      if (!item) return;
+      window.openAdminLightbox?.(item.url, item.filename || 'Material', item.notes || '', item.type || 'image');
+    },
+    toggleSelectMode: () => { S.selectMode = !S.selectMode; if (!S.selectMode) g('selectedUploadIds')?.clear?.(); renderScreen(); },
+    bulkEditSelected: () => window.editAdminPhotosBulk?.([...g('selectedUploadIds')]),
     carAdd: (el) => {
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
       const items = (c.uploads || []).filter(u => u.groupId === gid);
       const carName = items[0]?.groupName || 'Carrusel';
-      const loose = (c.uploads || []).filter(u => !u.groupId && (u.targetFormat || 'feed') !== 'photo_bank' && uploadStatusInfo(c, u).state === 'available');
+      const availableSlots = Math.max(0, 20 - items.length);
+      const loose = (c.uploads || []).filter(u => !u.groupId && (u.targetFormat || 'feed') !== 'photo_bank' && uploadStatusInfo(c, u).state === 'available').slice(0, availableSlots);
       let dlg = $id('ksdAddPhotosDialog');
       if (!dlg) {
         dlg = document.createElement('dialog');
@@ -890,7 +926,7 @@
             const media = src ? `<img src="${esc(src)}" alt="" style="width:100%;height:100%;object-fit:cover;display:block">`
               : `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="width:100%;height:100%;object-fit:cover;display:block"></video>`;
             return `<button type="button" data-pick-id="${esc(u.id)}" style="aspect-ratio:1/1;border-radius:10px;overflow:hidden;border:2px solid rgba(255,255,255,0.14);background:#090f24;padding:0;position:relative;cursor:pointer;">${media}<span class="ksd-add-chk" style="display:none;position:absolute;top:6px;right:6px;width:22px;height:22px;border-radius:50%;background:#f5b942;color:#040712;font-weight:800;font-size:12px;align-items:center;justify-content:center;">✓</span></button>`;
-          }).join('') : '<div style="grid-column:1/-1;color:#94a3b8;padding:24px;text-align:center;">No hay fotos sueltas disponibles en el material. Subí nuevas fotos primero con «Subir».</div>'}
+          }).join('') : `<div style="grid-column:1/-1;color:#94a3b8;padding:24px;text-align:center;">${availableSlots ? 'No hay fotos sueltas disponibles en el material. Subí nuevas fotos primero con «Subir».' : 'Este carrusel ya tiene 20 fotos, el máximo permitido por Instagram.'}</div>`}
         </div>
         <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
           <button type="button" id="ksdAddCancelBtn" class="btn btn-outline btn-sm">Cancelar</button>

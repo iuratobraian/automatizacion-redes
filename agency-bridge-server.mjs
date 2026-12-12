@@ -11,6 +11,8 @@ import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.AGENCY_PORT || 5680;
+const REMOTE_QUEUE_CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
+const REMOTE_QUEUE_SECRET = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
 
 const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -126,4 +128,39 @@ app.listen(PORT, '0.0.0.0', () => {
   console.log(`   - Fábrica de Reels: http://localhost:${PORT}/fabrica-de-reels/ (Gemini + HyperFrames MP4 integrados)`);
   // Ejecutar bot de estadísticas diarias cada 24 horas (y primera pasada tras 30s)
   // Las estadísticas diarias ahora corren en cola desde agency-routes.mjs (al encender y cada 24 h).
+  startRemoteAutomationWorker();
 });
+
+let remoteWorkerBusy = false;
+async function startRemoteAutomationWorker() {
+  if (!REMOTE_QUEUE_SECRET) {
+    console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET.');
+    return;
+  }
+  const tick = async () => {
+    if (remoteWorkerBusy) return;
+    remoteWorkerBusy = true;
+    try {
+      const claim = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/claim`, {
+        method: 'POST', headers: { 'x-agency-queue-secret': REMOTE_QUEUE_SECRET }
+      }).then(r => r.json());
+      if (!claim?.job) return;
+      const result = await fetch(`http://127.0.0.1:${PORT}/api/agency/bridge/automation/execute`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
+        body: JSON.stringify({ job: claim.job })
+      }).then(r => r.json());
+      await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/complete`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
+        body: JSON.stringify({ jobId: claim.job.id, ok: result?.success !== false, result: result?.result, error: result?.error })
+      });
+      console.log(`📬 Cola remota ${claim.job.id}: ${result?.success === false ? 'error' : 'completada'}`);
+    } catch (error) {
+      console.warn('📬 Cola remota:', error.message);
+    } finally {
+      remoteWorkerBusy = false;
+    }
+  };
+  await tick();
+  const timer = setInterval(tick, 5000);
+  timer.unref?.();
+}

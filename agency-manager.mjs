@@ -1641,12 +1641,7 @@ export async function runTrainedMarketingAgent({ client, prompt, format = 'feed'
       console.warn('[MARKETING-AGENT] Fallback:', e.message);
     }
   }
-
-  return {
-    answer: `Estrategia recomendada para ${biz} (${niche}):\n1. Gancho inicial directo al problema de ${audience}.\n2. Desarrollo breve en 3 puntos con prueba visual real.\n3. Cierre con CTA claro a DM ("Escribinos INFO para coordinar").`,
-    engine: 'Aurora Playbook Local',
-    cached: false
-  };
+  throw new Error('La IA de marketing no está disponible. Configurá GEMINI_API_KEY para usar este consultor.');
 }
 
 export async function generateCopyAndCtaWithAI({ client, topic = '', format = 'feed', brief = '', imageUrl = '' }) {

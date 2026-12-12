@@ -178,6 +178,7 @@
       });
       state.items = state.items.map(x => x.id === id ? { ...x, ...saved.upload } : x);
       render();
+      window.parent?.postMessage({ type: 'karen:media-updated', clientId: CLIENT_ID, uploadId: id }, '*');
       $('cmStatus').textContent = '✅ Foto actualizada';
     } catch (err) { $('cmStatus').textContent = `❌ ${err.message}`; }
   }

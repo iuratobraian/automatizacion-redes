@@ -589,7 +589,7 @@
     if (isVideo) {
       const thumb = window.karenVideoThumbUrl(mediaUrl, explicitThumb);
       if (thumb) {
-        return `<img src="${escAttr(thumb)}" alt="${alt}" loading="lazy" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
+      return `<img src="${escAttr(thumb)}" alt="${alt}" loading="eager" referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenHandleBrokenVideoThumb(this, '${escAttr(mediaUrl)}')" />`;
       }
       if (mediaUrl) {
         const srcWithT = mediaUrl.includes('#') ? mediaUrl : `${mediaUrl}#t=0.5`;
@@ -599,7 +599,7 @@
     }
 
     if (mediaUrl) {
-      return `<img src="${escAttr(mediaUrl)}" alt="${alt}" loading="lazy" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+      return `<img src="${escAttr(mediaUrl)}" alt="${alt}" loading="eager" referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible')" />`;
     }
     return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:14px;">🖼️</div>`;
   };

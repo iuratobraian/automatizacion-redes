@@ -2,6 +2,10 @@
 ADMIN_PASSWORD=replace-with-a-long-unique-password
 ADMIN_SESSION_SECRET=replace-with-a-different-long-random-secret
 AGENCY_ALLOWED_ORIGINS=https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680
+# Mismo secreto largo en Vercel y en la PC que ejecuta los bots.
+AGENCY_REMOTE_QUEUE_SECRET=replace-with-a-long-random-queue-secret
+# URL pública del panel; el puente local retira de aquí las solicitudes pendientes.
+AGENCY_CLOUD_URL=https://karen-agency-vercel.vercel.app
 MAX_CONCURRENT_RENDERS=2
 AGENCY_BANK_NAME=
 AGENCY_BANK_HOLDER=

@@ -362,6 +362,63 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
   });
 
+  // Ejecutor reservado al worker del puente local. La nube sólo conserva la
+  // cola; las sesiones de Instagram y Playwright permanecen en esta PC.
+  app.post('/api/agency/bridge/automation/execute', async (req, res) => {
+    const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
+    if (!secret || String(req.headers['x-agency-queue-secret'] || '') !== secret) {
+      return res.status(401).json({ success: false, error: 'Worker no autorizado.' });
+    }
+    const job = req.body?.job;
+    if (!job?.id || !job.clientId) return res.status(400).json({ success: false, error: 'Trabajo inválido.' });
+    try {
+      const db = readAgencyDB();
+      const client = (db.clients || []).find(item => item.id === job.clientId);
+      if (!client) throw new Error('Cliente no encontrado');
+      let result = { clientId: client.id };
+      if (job.kind === 'stats_collect' || job.kind === 'instagram_scrape') {
+        result = await collectRobustClientInstagramStats(client.id, { preferComposio: false });
+      } else if (job.kind === 'publish_post') {
+        const post = (client.posts || []).find(item => item.id === job.body?.postId);
+        if (!post) throw new Error('Publicación no encontrada');
+        const spawned = spawnPublisherBotForPost(client, post);
+        if (!spawned) throw new Error('El publicador ya está ocupado o no está disponible.');
+        post.status = post.status === 'published' ? post.status : 'published';
+        post.publishedAt = post.publishedAt || new Date().toISOString();
+        saveAgencyDB(db);
+        result = { botType: spawned.botType, pid: spawned.pid || null, client: sanitizeClientForPublic(client) };
+      } else if (job.kind === 'dm_round') {
+        const spawned = launchDmMonitorForClient(client, 'solicitud remota en cola');
+        if (!spawned) throw new Error('La ronda DM ya está ejecutándose.');
+        result = { ...spawned, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
+      } else if (job.kind === 'send_dm') {
+        const username = String(job.body?.username || '').replace(/^@/, '').trim();
+        const message = String(job.body?.message || '').trim();
+        if (!username || !message) throw new Error('Faltan destinatario o mensaje.');
+        const cfg = resolveClientBrowserConfig(client);
+        if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+        const key = `${client.id}:ig_dm`;
+        const child = spawn('node', [path.join(__dirname, 'ig-dm.mjs'), `--user=${username}`, `--message=${message}`, `--account=${client.igHandle}`, `--client-id=${client.id}`, `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`, ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []), ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+        activeProcesses.set(key, { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`📨 DM remoto en cola para @${username} desde @${client.igHandle}...`] });
+        child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+        child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+        child.on('close', code => { const proc = activeProcesses.get(key); if (proc) proc.status = code === 0 ? 'completed' : 'error'; });
+        result = { pid: child.pid, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
+      } else if (job.kind === 'tiktok_publish') {
+        const post = (client.posts || []).find(item => item.id === job.body?.postId) || (client.posts || []).find(item => item.type === 'reel' && item.mediaUrl);
+        if (!post) throw new Error('Reel no encontrado');
+        const spawned = spawnTikTokPublisherForPost(client, post);
+        if (!spawned) throw new Error('TikTok ya está ocupado o no está disponible.');
+        result = { ...spawned, client: sanitizeClientForPublic(client) };
+      } else {
+        throw new Error(`Tipo de automatización no soportado: ${job.kind}`);
+      }
+      res.json({ success: true, result });
+    } catch (error) {
+      res.status(500).json({ success: false, error: error.message });
+    }
+  });
+
   app.get('/api/agency/sync/export', (req, res) => {
     const db = readAgencyDB();
     res.json({ success: true, db });
@@ -1174,6 +1231,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const { uploadIds, groupName, isUrgent, requestedPublishDate, notes } = req.body || {};
     const ids = Array.isArray(uploadIds) ? uploadIds.filter(Boolean) : [];
+    if (ids.length > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
     if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 imágenes para agrupar.' });
 
     const matched = (client.uploads || []).filter(u => ids.includes(u.id));
@@ -2907,6 +2965,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     const ids = Array.isArray(req.body?.uploadIds) ? req.body.uploadIds.filter(Boolean) : [];
     if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 fotos para crear un carrusel.' });
+    if (ids.length > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
 
     const matched = (client.uploads || []).filter(u => ids.includes(u.id));
     if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
@@ -2944,6 +3003,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     const addIds = Array.isArray(req.body?.addUploadIds) ? req.body.addUploadIds.filter(Boolean) : [];
+    if (existing.length + addIds.filter(id => !existing.some(u => u.id === id)).length > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
     if (addIds.length) {
       const targetFmt = existing[0].targetFormat || 'feed';
       for (const u of uploads) {
@@ -2996,6 +3056,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (req.body.filename) up.filename = String(req.body.filename).slice(0, 240);
     saveAgencyDB(db);
     res.json({ success: true, upload: up });
+  });
+
+  app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const before = (client.uploads || []).length;
+    client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
+    if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+    saveAgencyDB(db);
+    res.json({ success: true });
   });
 
   app.put('/api/agency/admin/clients/:id/content-requests/:reqId', (req, res) => {

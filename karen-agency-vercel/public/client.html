@@ -2508,6 +2508,10 @@
             throw new Error(`El servidor respondió con un formato inesperado (HTTP ${resp.status}).`);
           }
           if (!resp.ok || !res?.success) throw new Error(res?.error || 'No se pudieron actualizar las estadísticas');
+          if (res.queued) {
+            showToast(`📬 ${res.message || 'Solicitud encolada para la PC de automatización.'}`);
+            return;
+          }
           if (res.client) clientData = res.client;
           renderClientAccountStats();
           renderMockup();

@@ -897,6 +897,12 @@ function isValidAdminToken(token) {
   try { return JSON.parse(Buffer.from(payload, 'base64url').toString()).exp > Date.now(); } catch { return false; }
 }
 
+const REMOTE_QUEUE_SECRET = () => String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
+function isValidRemoteQueueRequest(req) {
+  const secret = REMOTE_QUEUE_SECRET();
+  return Boolean(secret && String(req.headers['x-agency-queue-secret'] || '') === secret);
+}
+
 const DEFAULT_LANDING_CONTENT = {
   heroBadge: '01 · ESTRATEGIA Y DEDICACIÓN HUMANA',
   heroTitle: 'Construimos el crecimiento de tu marca con un equipo real enfocado en tus objetivos',
@@ -1563,6 +1569,7 @@ app.post('/api/agency/client/uploads/group', async (req, res) => {
 
   const { uploadIds, groupName, isUrgent, requestedPublishDate, notes } = req.body || {};
   const ids = Array.isArray(uploadIds) ? uploadIds.filter(Boolean) : [];
+  if (ids.length > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
   if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 imágenes para agrupar.' });
 
   const matched = (client.uploads || []).filter(u => ids.includes(u.id));
@@ -2000,6 +2007,63 @@ app.post('/api/agency/admin/login', (req, res) => {
 app.use('/api/agency/admin', (req, res, next) => {
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
   next();
+});
+
+// Las solicitudes que necesitan Playwright se guardan en la nube y las retira
+// únicamente el puente de la PC que tiene las sesiones/bots. Así el panel puede
+// usarse desde cualquier computadora sin abrir localhost en todas ellas.
+app.post('/api/agency/admin/automation-requests', async (req, res) => {
+  const { kind, clientId, path: requestPath, body = {} } = req.body || {};
+  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish']);
+  if (!allowed.has(String(kind)) || !clientId || !requestPath) {
+    return res.status(400).json({ success: false, error: 'Solicitud de automatización inválida.' });
+  }
+  const db = await readDB();
+  if (!(db.clients || []).some(c => c.id === clientId)) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
+  const now = new Date().toISOString();
+  db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
+  const idempotencyKey = String(req.body.idempotencyKey || `${kind}:${clientId}:${requestPath}:${JSON.stringify(body)}`).slice(0, 500);
+  const existing = db.remoteAutomationQueue.find(j => j.idempotencyKey === idempotencyKey && ['queued', 'running'].includes(j.status));
+  if (existing) return res.json({ success: true, queued: true, jobId: existing.id, job: existing, duplicate: true });
+  const job = {
+    id: `remote_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`,
+    kind: String(kind), clientId: String(clientId), path: String(requestPath), body,
+    status: 'queued', idempotencyKey, createdAt: now, updatedAt: now, attempts: 0
+  };
+  db.remoteAutomationQueue.push(job);
+  db.remoteAutomationQueue = db.remoteAutomationQueue.slice(-300);
+  await saveDB(db);
+  res.status(202).json({ success: true, queued: true, jobId: job.id, job, message: 'Solicitud encolada para ejecutarse en la PC de automatización.' });
+});
+
+app.post('/api/agency/bridge/automation/claim', async (req, res) => {
+  if (!isValidRemoteQueueRequest(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
+  const db = await readDB();
+  db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
+  const job = db.remoteAutomationQueue.find(item => item.status === 'queued');
+  if (!job) return res.json({ success: true, job: null });
+  job.status = 'running'; job.attempts = (Number(job.attempts) || 0) + 1; job.updatedAt = new Date().toISOString(); job.claimedAt = job.updatedAt;
+  await saveDB(db);
+  res.json({ success: true, job });
+});
+
+app.post('/api/agency/bridge/automation/complete', async (req, res) => {
+  if (!isValidRemoteQueueRequest(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
+  const db = await readDB();
+  const job = (db.remoteAutomationQueue || []).find(item => item.id === req.body?.jobId);
+  if (!job) return res.status(404).json({ success: false, error: 'Trabajo no encontrado.' });
+  const result = req.body?.result || null;
+  if (req.body?.ok !== false && result?.client) {
+    const target = (db.clients || []).find(c => c.id === job.clientId);
+    if (target) {
+      for (const key of ['metrics', 'instagramSnapshot', 'igAnalytics', 'statsHistory', 'monthlyStats', 'posts', 'dms', 'comments', 'igConnected']) {
+        if (result.client[key] !== undefined) target[key] = result.client[key];
+      }
+    }
+  }
+  job.status = req.body?.ok === false ? 'failed' : 'completed'; job.result = result; job.error = String(req.body?.error || '').slice(0, 500); job.updatedAt = new Date().toISOString();
+  await saveDB(db);
+  res.json({ success: true, job });
 });
 app.use('/api/agency/sync', (req, res, next) => {
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Admin authentication required' });
@@ -2480,25 +2544,7 @@ app.post('/api/agency/admin/clients/:id/aurora-generate', async (req, res) => {
     } catch {}
   }
 
-  const hooks = [
-    `3 errores comunes con ${targetTopic} (y cómo resolverlos hoy)`,
-    `Lo que casi nadie te cuenta sobre ${targetTopic} en ${niche}`,
-    `Si buscás resultados reales en ${targetTopic}, guardá esto ✨`
-  ];
-  const bestHook = hooks[Math.floor(Math.random() * hooks.length)];
-  const keyword = (targetTopic.split(/\s+/)[0] || 'INFO').toUpperCase().replace(/[^A-Z0-9]/g, '') || 'INFO';
-  const ctaDm = `💬 Escribinos "${keyword}" por DM y te asesoramos personalmente.`;
-  const cleanTitle = targetTopic.toLowerCase() === biz.toLowerCase()
-    ? `Claves de ${niche} que marcan la diferencia`.slice(0, 80)
-    : targetTopic.slice(0, 80);
-  res.json({
-    success: true,
-    auroraEngine: 'Karen Studio CMO Engine',
-    title: cleanTitle,
-    hook: bestHook,
-    ctaDm,
-    caption: `${bestHook}\n\nEn ${biz} cuidamos cada detalle para que tu experiencia en ${niche} marque la diferencia con un enfoque ${tone}.\n\n${ctaDm}`
-  });
+  res.status(503).json({ success: false, error: 'La IA de contenidos no respondió. Configurá GEMINI_API_KEY o reintentá en unos segundos.' });
 });
 
 app.post('/api/agency/admin/clients/:id/analyze-image', async (req, res) => {
@@ -2559,11 +2605,7 @@ app.post('/api/agency/admin/clients/:id/marketing-agent', async (req, res) => {
     return res.json({ success: true, answer: aiAnswer, engine: 'Gemini 2.0 Marketing AI' });
   }
 
-  res.json({
-    success: true,
-    answer: `Recomendación para ${biz} (${niche}):\n1. Gancho claro enfocado en el deseo/problema real de tu audiencia.\n2. Desarrollo directo con prueba visual (${format.toUpperCase()}).\n3. CTA específico a DM ("Escribinos INFO para coordinar").`,
-    engine: 'Cloud Playbook'
-  });
+  res.status(503).json({ success: false, error: 'La IA de marketing no está disponible en este momento. Configurá GEMINI_API_KEY para habilitar el consultor real.' });
 });
 
 app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
@@ -2955,8 +2997,16 @@ app.post('/api/agency/client/stats/refresh', async (req, res) => {
     const db = await readDB();
     const client = db.clients.find(c => c.token === token);
     if (!client) return res.status(401).json({ success: false, error: 'Sesión inválida. Volvé a iniciar sesión.' });
-    const result = await collectCloudClientStats(client.id, { preferComposio: true });
-    res.json({ success: true, ...result });
+    db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
+    const idempotencyKey = `stats_collect:${client.id}:${new Date().toISOString().slice(0, 16)}`;
+    const existing = db.remoteAutomationQueue.find(j => j.idempotencyKey === idempotencyKey && ['queued', 'running'].includes(j.status));
+    if (existing) return res.json({ success: true, queued: true, jobId: existing.id, message: 'Tu solicitud ya está en la cola de la PC de automatización.' });
+    const now = new Date().toISOString();
+    const job = { id: `remote_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`, kind: 'stats_collect', clientId: client.id, path: '/api/agency/client/stats/refresh', body: {}, status: 'queued', idempotencyKey, createdAt: now, updatedAt: now, attempts: 0 };
+    db.remoteAutomationQueue.push(job);
+    db.remoteAutomationQueue = db.remoteAutomationQueue.slice(-300);
+    await saveDB(db);
+    res.status(202).json({ success: true, queued: true, jobId: job.id, message: 'Solicitud encolada; la PC de automatización actualizará tus estadísticas cuando esté disponible.' });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -2986,6 +3036,17 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
   if (req.body?.filename) up.filename = String(req.body.filename).slice(0, 240);
   await saveDB(db);
   res.json({ success: true, upload: up });
+});
+
+app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const before = (client.uploads || []).length;
+  client.uploads = (client.uploads || []).filter(u => u.id !== req.params.uploadId);
+  if (client.uploads.length === before) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+  await saveDB(db);
+  res.json({ success: true });
 });
 
 app.get('/api/agency/admin/settings', async (req, res) => {
@@ -4062,7 +4123,13 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     throw new Error(`No se pudo abrir el álbum de Google Photos (HTTP ${resp.status}). Verificá que sea público.`);
   }
   const html = await resp.text();
-  const baseUrls = [...new Set(html.match(/https:\/\/lh3\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+/g) || [])];
+  // Google cambia el formato del HTML y puede usar lh3/lh4/lh5/lh6, con o sin /pw/.
+  // Extraemos las URLs de todas las variantes y quitamos el tamaño (=w1600, =s0, etc.)
+  // para no depender de la primera tanda de miniaturas que entrega el álbum.
+  const googlePhotoMatches = html
+    .replaceAll('\\/', '/')
+    .match(/https:\/\/lh[3-6]\.googleusercontent\.com\/(?:pw\/)?[A-Za-z0-9_\/-]+/g) || [];
+  const baseUrls = [...new Set(googlePhotoMatches.map(url => url.replace(/=.*$/, '')))];
   if (baseUrls.length === 0) {
     throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum compartido sea público y tenga fotos.');
   }
@@ -4228,6 +4295,7 @@ app.post('/api/agency/admin/clients/:id/uploads/group', async (req, res) => {
 
     const ids = Array.isArray(req.body?.uploadIds) ? req.body.uploadIds.filter(Boolean) : [];
     if (ids.length < 2) return res.status(400).json({ success: false, error: 'Seleccioná al menos 2 fotos para crear un carrusel.' });
+    if (ids.length > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
 
     const matched = (client.uploads || []).filter(u => ids.includes(u.id));
     if (matched.length < 2) return res.status(404).json({ success: false, error: 'Archivos no encontrados.' });
@@ -4269,6 +4337,7 @@ app.put('/api/agency/admin/clients/:id/uploads/group/:groupId', async (req, res)
     }
 
     const addIds = Array.isArray(req.body?.addUploadIds) ? req.body.addUploadIds.filter(Boolean) : [];
+    if (existing.length + addIds.filter(id => !existing.some(u => u.id === id)).length > 20) throw new Error('Instagram permite como máximo 20 fotos por carrusel.');
     if (addIds.length) {
       const targetFmt = existing[0].targetFormat || 'feed';
       for (const u of uploads) {
