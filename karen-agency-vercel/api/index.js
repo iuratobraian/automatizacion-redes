@@ -3,6 +3,7 @@ import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
   getClientInstagramConnection,
@@ -40,10 +41,15 @@ const DB_FILE = '/tmp/karen-agency-db.json';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
 const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
 
+function getPostgresUrl() {
+  return String(process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim();
+}
+
 function hasPersistentStorage() {
   return Boolean(
-    (process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) &&
-    (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN)
+    getPostgresUrl() ||
+    ((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) &&
+     (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN))
   );
 }
 
@@ -599,12 +605,53 @@ function normalizeDbClients(db) {
   return db;
 }
 
+let pgSchemaReady = false;
+let dbCache = null;
+let dbCacheAt = 0;
+const DB_CACHE_TTL_MS = 4000;
+
+async function ensurePgSchema(sql) {
+  if (pgSchemaReady) return;
+  await sql`
+    CREATE TABLE IF NOT EXISTS agency_kv (
+      key TEXT PRIMARY KEY,
+      value JSONB NOT NULL,
+      updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `;
+  pgSchemaReady = true;
+}
+
 async function readDB() {
+  if (dbCache && (Date.now() - dbCacheAt) < DB_CACHE_TTL_MS) {
+    return dbCache;
+  }
+
+  const pgUrl = getPostgresUrl();
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   const production = process.env.NODE_ENV === 'production';
+
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgSchema(sql);
+    const rows = await sql`SELECT value FROM agency_kv WHERE key = 'karen_agency_db' LIMIT 1`;
+    if (rows?.[0]?.value) {
+      const parsed = typeof rows[0].value === 'string' ? JSON.parse(rows[0].value) : rows[0].value;
+      const normalized = normalizeDbClients(parsed);
+      dbCache = normalized;
+      dbCacheAt = Date.now();
+      return normalized;
+    }
+    if (production) {
+      const seed = normalizeDbClients(createInitialSeed());
+      await saveDB(seed);
+      return seed;
+    }
+  }
+
   if (production && (!kvUrl || !kvToken)) {
-    throw new Error('Persistencia no disponible: configura KV_REST_API_URL y KV_REST_API_TOKEN.');
+    throw new Error('Persistencia no disponible: configura DATABASE_URL (Neon Postgres).');
   }
   if (kvUrl && kvToken) {
     const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
@@ -616,7 +663,10 @@ async function readDB() {
     if (data?.error) throw new Error(`Error leyendo KV: ${data.error}`);
     if (data && data.result) {
       const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
-      return normalizeDbClients(parsed);
+      const normalized = normalizeDbClients(parsed);
+      dbCache = normalized;
+      dbCacheAt = Date.now();
+      return normalized;
     }
     if (production) {
       const seed = normalizeDbClients(createInitialSeed());
@@ -639,7 +689,22 @@ async function readDB() {
 
 async function saveDB(db) {
   memoryDB = db;
+  dbCache = db;
+  dbCacheAt = Date.now();
   try { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); } catch {}
+
+  const pgUrl = getPostgresUrl();
+  if (pgUrl) {
+    const sql = neon(pgUrl);
+    await ensurePgSchema(sql);
+    const payload = JSON.stringify(db);
+    await sql`
+      INSERT INTO agency_kv (key, value, updated_at)
+      VALUES ('karen_agency_db', ${payload}::jsonb, NOW())
+      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()
+    `;
+    return;
+  }
 
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
