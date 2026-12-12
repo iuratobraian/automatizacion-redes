@@ -55,7 +55,7 @@ async function runCommentsRound() {
   try {
     const launched = await launchClientBrowserContext(
       { profileDir, profileName, executablePath, sessionFile },
-      { headless: RUN_HEADLESS, viewport: { width: 1280, height: 840 }, locale: 'es-AR' }
+      { headless: RUN_HEADLESS, viewport: { width: 1280, height: 840 }, locale: 'es-AR', myChrome: false }
     );
     ctx = launched.context;
     const pg = launched.page;

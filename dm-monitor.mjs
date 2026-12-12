@@ -529,7 +529,7 @@ async function runAgencyDmRound() {
   try {
     const launched = await launchClientBrowserContext(
       { profileDir, profileName, executablePath, sessionFile },
-      { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
+      { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR', myChrome: false }
     );
     ctx = launched.context;
     const pg = launched.page;

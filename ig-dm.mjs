@@ -108,7 +108,7 @@ async function sendIGDM(username, message) {
     log(`🌐 Abriendo perfil del cliente en ${cliProfileDir}${cliProfileName ? ` (${cliProfileName})` : ''}...`);
     const launched = await launchClientBrowserContext(
       { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutablePath, sessionFile: AUTH_FILE },
-      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
+      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR', myChrome: false }
     );
     context = launched.context;
     browser = context;

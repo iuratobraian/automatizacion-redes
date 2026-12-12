@@ -50,7 +50,7 @@ async function run(opts) {
   const { context, page } = await launchClientBrowserContext({
     profileDir: opts['profile-dir'], profileName: opts['profile-name'] || '',
     executablePath: opts['executable-path'] || '', sessionFile: opts['session-file'] || ''
-  }, { headless: opts.headless !== '0' });
+  }, { headless: opts.headless !== '0', myChrome: false });
   try {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await sleep(3500);

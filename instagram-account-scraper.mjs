@@ -31,7 +31,7 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
 
   const { context, page } = await launchClientBrowserContext(
     { profileDir, profileName, executablePath, sessionFile },
-    { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR' }
+    { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR', myChrome: false }
   );
 
   let apiUser = null;

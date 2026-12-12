@@ -152,6 +152,66 @@ async function openInMyChrome(handle) {
 }
 
 /**
+ * Inyecta parches anti-detección (stealth) en el contexto del navegador robot
+ * para que Instagram/Meta lo vea como un Chrome de escritorio normal.
+ */
+async function applyStealthToContext(context) {
+  await context.addInitScript(() => {
+    try {
+      Object.defineProperty(navigator, 'webdriver', { get: () => undefined, configurable: true });
+    } catch {}
+    try {
+      if (!window.chrome) window.chrome = {};
+      if (!window.chrome.runtime) window.chrome.runtime = {};
+      if (!window.chrome.loadTimes) window.chrome.loadTimes = () => ({});
+      if (!window.chrome.csi) window.chrome.csi = () => ({});
+      if (!window.chrome.app) window.chrome.app = { isInstalled: false };
+    } catch {}
+    try {
+      Object.defineProperty(navigator, 'languages', { get: () => ['es-AR', 'es', 'en-US', 'en'], configurable: true });
+      Object.defineProperty(navigator, 'hardwareConcurrency', { get: () => 8, configurable: true });
+      Object.defineProperty(navigator, 'deviceMemory', { get: () => 8, configurable: true });
+      Object.defineProperty(navigator, 'plugins', {
+        get: () => {
+          const arr = [
+            { name: 'PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+            { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+            { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' }
+          ];
+          arr.item = i => arr[i] || null;
+          arr.namedItem = n => arr.find(p => p.name === n) || null;
+          return arr;
+        },
+        configurable: true
+      });
+    } catch {}
+    try {
+      const origQuery = window.navigator.permissions?.query;
+      if (origQuery) {
+        window.navigator.permissions.query = (params) => (
+          params?.name === 'notifications'
+            ? Promise.resolve({ state: Notification.permission })
+            : origQuery.call(window.navigator.permissions, params)
+        );
+      }
+    } catch {}
+    try {
+      const patchWebGL = (Proto) => {
+        if (!Proto?.prototype?.getParameter) return;
+        const orig = Proto.prototype.getParameter;
+        Proto.prototype.getParameter = function (param) {
+          if (param === 37445) return 'Intel Inc.';
+          if (param === 37446) return 'Intel Iris OpenGL Engine';
+          return orig.call(this, param);
+        };
+      };
+      if (typeof WebGLRenderingContext !== 'undefined') patchWebGL(WebGLRenderingContext);
+      if (typeof WebGL2RenderingContext !== 'undefined') patchWebGL(WebGL2RenderingContext);
+    } catch {}
+  });
+}
+
+/**
  * Lanza un BrowserContext persistente usando exactamente el perfil configurado para el cliente.
  */
 export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true } = {}) {
@@ -175,6 +235,8 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
     '--disable-setuid-sandbox',
     '--disable-dev-shm-usage',
     '--disable-blink-features=AutomationControlled',
+    '--disable-infobars',
+    `--window-size=${viewport?.width || 1365},${viewport?.height || 900}`,
     ...extraArgs
   ];
 
@@ -182,10 +244,17 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
     args.push(`--profile-directory=${cfg.profileName}`);
   }
 
+  const defaultUA = process.platform === 'win32'
+    ? 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
+    : 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
   const launchOpts = {
     headless,
     viewport,
     locale,
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    userAgent: defaultUA,
+    ignoreDefaultArgs: ['--enable-automation'],
     args,
     timeout: 45_000
   };
@@ -203,6 +272,8 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
     }
     throw err;
   }
+
+  await applyStealthToContext(context);
 
   // Sembrar cookies de respaldo si es un perfil aislado recién creado sin sessionid
   if (cfg.sessionFile && fs.existsSync(cfg.sessionFile)) {
