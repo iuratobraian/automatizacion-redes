@@ -12,7 +12,11 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.AGENCY_PORT || 5680;
 const REMOTE_QUEUE_CLOUD_URL = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
-const REMOTE_QUEUE_SECRET = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
+const REMOTE_QUEUE_SECRET = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
+const REMOTE_QUEUE_AUTH_FILE = path.join(DATA_DIR, 'remote-queue-auth.json');
+function readCloudQueueToken() {
+  try { return String(JSON.parse(fs.readFileSync(REMOTE_QUEUE_AUTH_FILE, 'utf8')).cloudToken || '').trim(); } catch { return ''; }
+}
 
 const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:5680,http://127.0.0.1:5680')
   .split(',').map(origin => origin.trim()).filter(Boolean);
@@ -135,7 +139,7 @@ let remoteWorkerBusy = false;
 let remoteWorkerRetryAt = 0;
 async function startRemoteAutomationWorker() {
   if (!REMOTE_QUEUE_SECRET) {
-    console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET y ADMIN_SESSION_SECRET.');
+    console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET, ADMIN_SESSION_SECRET y ADMIN_PASSWORD.');
     return;
   }
   const tick = async () => {
@@ -143,8 +147,12 @@ async function startRemoteAutomationWorker() {
     if (remoteWorkerBusy) return;
     remoteWorkerBusy = true;
     try {
+      const cloudToken = readCloudQueueToken();
+      const cloudAuth = cloudToken
+        ? { Authorization: `Bearer ${cloudToken}` }
+        : { 'x-agency-queue-secret': REMOTE_QUEUE_SECRET };
       const claimResponse = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/claim`, {
-        method: 'POST', headers: { 'x-agency-queue-secret': REMOTE_QUEUE_SECRET }, signal: AbortSignal.timeout(12_000)
+        method: 'POST', headers: cloudAuth, signal: AbortSignal.timeout(12_000)
       });
       const claim = await claimResponse.json().catch(() => ({}));
       if (!claimResponse.ok) throw new Error(`claim HTTP ${claimResponse.status}: ${claim.error || 'respuesta inválida'}`);
@@ -157,7 +165,7 @@ async function startRemoteAutomationWorker() {
       const result = await resultResponse.json().catch(() => ({}));
       if (!resultResponse.ok) throw new Error(`execute HTTP ${resultResponse.status}: ${result.error || 'respuesta inválida'}`);
       const completeResponse = await fetch(`${REMOTE_QUEUE_CLOUD_URL}/api/agency/bridge/automation/complete`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': REMOTE_QUEUE_SECRET },
+        method: 'POST', headers: { 'Content-Type': 'application/json', ...cloudAuth },
         body: JSON.stringify({ jobId: claim.job.id, ok: result?.success !== false, result: result?.result, error: result?.error }), signal: AbortSignal.timeout(12_000)
       });
       if (!completeResponse.ok) throw new Error(`complete HTTP ${completeResponse.status}`);

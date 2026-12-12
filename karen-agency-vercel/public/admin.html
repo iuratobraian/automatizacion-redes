@@ -2680,6 +2680,15 @@
           $('bridgeStatusBadge').className = 'badge badge-success';
           if ($('floatingBridgeDot')) $('floatingBridgeDot').textContent = '🟢';
           if ($('floatingBridgeText')) $('floatingBridgeText').textContent = `PC Local (${res.port || 5680})`;
+          const cloudToken = getAdminToken(false);
+          const localToken = getAdminToken(true);
+          if (cloudToken && localToken) {
+            fetch(`${bridge()}/api/agency/bridge/configure-remote-queue`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${localToken}` },
+              body: JSON.stringify({ cloudToken })
+            }).catch(() => {});
+          }
           publishCredentialKey();
           return true;
         }

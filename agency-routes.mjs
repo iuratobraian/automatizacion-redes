@@ -358,16 +358,28 @@ export function mountAgencyRoutes(app, orchestrator) {
       botsAvailable: true,
       activeBrowsers: activeBrowsers.size,
       activeBots: Array.from(activeProcesses.entries()).filter(([, v]) => v.status === 'running').length,
-      remoteQueueWorkerAuth: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : 'missing'),
+      remoteQueueWorkerAuth: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : (process.env.ADMIN_PASSWORD ? 'ADMIN_PASSWORD (fallback)' : 'missing')),
       publisherJobs: publisherQueue?.snapshot?.() || [],
       automationJobs: publisherQueue?.snapshot?.() || []
     });
   });
 
+  app.post('/api/agency/bridge/configure-remote-queue', (req, res) => {
+    if (!isAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Sesión local no autorizada.' });
+    const cloudToken = String(req.body?.cloudToken || '').trim();
+    if (!cloudToken || cloudToken.length > 600) return res.status(400).json({ success: false, error: 'Falta el token cloud.' });
+    try {
+      fs.writeFileSync(path.join(DATA_DIR, 'remote-queue-auth.json'), JSON.stringify({ cloudToken, updatedAt: new Date().toISOString() }, null, 2), { mode: 0o600 });
+      res.json({ success: true, message: 'Puente emparejado con la cola cloud.' });
+    } catch (error) {
+      res.status(500).json({ success: false, error: `No se pudo guardar el emparejamiento: ${error.message}` });
+    }
+  });
+
   // Ejecutor reservado al worker del puente local. La nube sólo conserva la
   // cola; las sesiones de Instagram y Playwright permanecen en esta PC.
   app.post('/api/agency/bridge/automation/execute', async (req, res) => {
-    const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
+    const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
     if (!secret || String(req.headers['x-agency-queue-secret'] || '') !== secret) {
       return res.status(401).json({ success: false, error: 'Worker no autorizado.' });
     }
@@ -4359,7 +4371,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     let snapshot = null;
     let scrapeError = null;
     if (client.igHandle) {
-      const cfg = resolveClientBrowserConfig(client);
+      // Las estadísticas automáticas usan siempre el perfil aislado del bot.
+      // No deben depender de Playwriter ni de que haya una pestaña de Chrome personal conectada.
+      const cfg = resolveBotBrowserConfig(client);
       if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       try {
         if (activeBrowsers.has(client.id)) {
@@ -4368,9 +4382,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           snapshot = await scrapeInstagramAccount({
             handle: client.igHandle,
             ...cfg,
-            // Las credenciales provisionadas se guardan en el perfil KS-* de Chrome.
-            // Leer ese mismo Chrome evita consultar el perfil aislado equivocado.
-            useMyChrome: client.igPublishMode === 'chrome' || Boolean(client.chromeProfile?.loggedInAt && !client.botBrowserProfile?.loggedInAt)
+            useMyChrome: false
           });
         }
       } catch (e) {

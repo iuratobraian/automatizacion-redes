@@ -898,10 +898,13 @@ function isValidAdminToken(token) {
   try { return JSON.parse(Buffer.from(payload, 'base64url').toString()).exp > Date.now(); } catch { return false; }
 }
 
-const REMOTE_QUEUE_SECRET = () => String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || '').trim();
+const REMOTE_QUEUE_SECRET = () => String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
 function isValidRemoteQueueRequest(req) {
   const secret = REMOTE_QUEUE_SECRET();
   return Boolean(secret && String(req.headers['x-agency-queue-secret'] || '') === secret);
+}
+function isAuthorizedQueueWorker(req) {
+  return isValidRemoteQueueRequest(req) || isValidAdminToken(getClientTokenFromReq(req));
 }
 
 const DEFAULT_LANDING_CONTENT = {
@@ -2068,7 +2071,7 @@ app.get('/api/voiceover/jobs/:id', async (req, res) => {
 });
 
 app.post('/api/agency/bridge/automation/claim', async (req, res) => {
-  if (!isValidRemoteQueueRequest(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
+  if (!isAuthorizedQueueWorker(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
   const db = await readDB();
   db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
   const job = db.remoteAutomationQueue.find(item => item.status === 'queued');
@@ -2084,12 +2087,12 @@ app.get('/api/agency/bridge/status', (req, res) => {
     connected: true,
     mode: 'cloud-queue',
     queueAuthConfigured: Boolean(REMOTE_QUEUE_SECRET()),
-    queueAuthMode: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : 'missing')
+    queueAuthMode: process.env.AGENCY_REMOTE_QUEUE_SECRET ? 'AGENCY_REMOTE_QUEUE_SECRET' : (process.env.ADMIN_SESSION_SECRET ? 'ADMIN_SESSION_SECRET (fallback)' : (process.env.ADMIN_PASSWORD ? 'ADMIN_PASSWORD (fallback)' : 'missing'))
   });
 });
 
 app.post('/api/agency/bridge/automation/complete', async (req, res) => {
-  if (!isValidRemoteQueueRequest(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
+  if (!isAuthorizedQueueWorker(req)) return res.status(401).json({ success: false, error: 'Puente no autorizado.' });
   const db = await readDB();
   const job = (db.remoteAutomationQueue || []).find(item => item.id === req.body?.jobId);
   if (!job) return res.status(404).json({ success: false, error: 'Trabajo no encontrado.' });
