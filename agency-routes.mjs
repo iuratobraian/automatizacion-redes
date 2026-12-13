@@ -225,6 +225,19 @@ function resolveClientSessionFile(client) {
   return primary;
 }
 
+// El worker remoto vive en otro callback de rutas y no puede depender del
+// helper local declarado dentro del bloque de VoxStudio.
+async function findAvailableVoxstudioPort() {
+  const candidates = [Number(process.env.VOXSTUDIO_PORT) || 0, 3000, 3001, 3002, 3003, 3004, 3005, 3006].filter(Boolean);
+  for (const port of candidates) {
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/health`, { signal: AbortSignal.timeout(1500) });
+      if (response.ok) return port;
+    } catch {}
+  }
+  return null;
+}
+
 export function mountAgencyRoutes(app, orchestrator) {
   const approvalStatus = (client, fallback = 'scheduled') => client?.requireApproval === true ? 'pending_approval' : fallback;
   // Fuente única del portal: la misma carpeta que publica Vercel (karen-agency-vercel/public).
@@ -387,7 +400,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!job?.id || !job.clientId) return res.status(400).json({ success: false, error: 'Trabajo inválido.' });
     try {
       if (job.kind === 'voiceover_generate') {
-        const port = await findVoxstudioPort();
+        const port = await findAvailableVoxstudioPort();
         const out = await generateVoiceWithFallback(job.body || {}, port, { forceFree: job.body?.provider === 'free' });
         if (out.status >= 400) return res.status(out.status).json({ success: false, error: out.data?.error || 'No se pudo generar la voz.', result: out.data });
         return res.json({ success: true, result: out.data });
