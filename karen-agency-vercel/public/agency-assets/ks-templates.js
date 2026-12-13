@@ -212,9 +212,9 @@
   }
 
   // ── Bloques de texto ──
-  async function brandBlock(ctx, b, x, y, align = 'left', scale = 1) {
+  function brandBlock(ctx, b, x, y, align = 'left', scale = 1, textColor = null) {
     ctx.save();
-    ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff';
+    ctx.textAlign = align; ctx.textBaseline = 'alphabetic'; ctx.fillStyle = textColor || '#fff';
     let top = y;
     if (b._logo) {
       const h = 110 * scale, w = b._logo.width * (h / b._logo.height);
@@ -231,7 +231,7 @@
     }
     if (b.tagline) {
       ctx.font = `600 ${15 * scale}px ${F.title}`;
-      ctx.letterSpacing = `${2.5 * scale}px`; ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.letterSpacing = `${2.5 * scale}px`; ctx.fillStyle = textColor || 'rgba(255,255,255,0.75)';
       ctx.fillText(b.tagline, x, top + 12 * scale); top += 26 * scale;
     }
     ctx.restore();
@@ -557,7 +557,11 @@
     if (el.kind === 'background') return { x: 0, y: 0, w: 0, h: 0 };
     if (el.kind === 'photo' || el.kind === 'brush') { const k = Number(el.scale) || 1; const w = (el.w || 0.5) * W * k, h = (el.h || 0.4) * HH * k; return { x: x - w / 2, y: y - h / 2, w, h }; }
     if (el.kind === 'sparks') return { x: x - s * 0.4, y: y - s * 0.4, w: s * 0.9, h: s * 0.9 };
-    if (el.kind === 'brandBlock') { const k = s / 100, w = 420 * k, h = 230 * k; const x0 = el.align === 'right' ? x - w : el.align === 'left' ? x : x - w / 2; return { x: x0, y, w, h }; }
+    if (el.kind === 'brandBlock') {
+      const k = s / 100, w = 420 * k, h = 230 * k;
+      const x0 = el.align === 'right' ? x - w : el.align === 'left' ? x : x - w / 2;
+      return { x: x0, y, w, h };
+    }
     if (el.kind === 'logo') { const img = el._img; const h = s * 2; const w = img ? img.width * (h / img.height) : h; return { x: x - w / 2, y: y - h / 2, w, h }; }
     ctx.save(); ctx.font = (FONTS[el.font] || FONTS.titulo)(s);
     const lines = String(el.text || '').split('\n');
@@ -567,12 +571,29 @@
     const x0 = el.align === 'left' ? x : el.align === 'right' ? x - w : x - w / 2;
     return { x: x0, y: y - h / 2, w, h };
   }
+  const BACKDROP_KINDS = new Set(['background', 'photo', 'brush']);
   function drawElement(ctx, b, el, HH = H) {
+    if (el.hidden) return;
     const box = elBox(ctx, el, HH), s = (el.size || 60) * (Number(el.scale) || 1), color = el.color || '#ffffff';
     ctx.save();
     const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
     if (el.rot) { ctx.translate(cx, cy); ctx.rotate(el.rot * Math.PI / 180); ctx.translate(-cx, -cy); }
-    if (el.kind === 'background') { ctx.restore(); ctx.save(); background(ctx, b, el.seed || 1, HH); }
+    if (el.kind === 'background') {
+      ctx.restore(); ctx.save();
+      const op = el.opacity != null ? Math.max(0, Math.min(1, Number(el.opacity))) : 1;
+      if (op <= 0) { ctx.restore(); return; }
+      ctx.globalAlpha *= op;
+      if (el.bgColor) {
+        if (el.bgColor2 && el.bgColor2 !== el.bgColor) {
+          const g = ctx.createLinearGradient(0, 0, 0, HH);
+          g.addColorStop(0, el.bgColor); g.addColorStop(1, el.bgColor2);
+          ctx.fillStyle = g;
+        } else ctx.fillStyle = el.bgColor;
+        ctx.fillRect(0, 0, W, HH);
+      } else {
+        background(ctx, b, el.seed || 1, HH);
+      }
+    }
     else if (el.kind === 'photo') {
       const img = b._media || null;
       if (el.shape === 'circle') { ctx.restore(); ctx.save(); circlePhoto(ctx, b, img, cx, cy, Math.min(box.w, box.h) / 2, el.adjust || {}, el.arc !== false); }
@@ -582,9 +603,23 @@
         framedPhoto(ctx, b, img, rel.map(([u, v]) => [box.x + u * box.w, box.y + v * box.h]), el.adjust || {}, Math.min(80, box.w * 0.12));
       }
     }
-    else if (el.kind === 'brush') brush(ctx, b, box.x, box.y, box.w, box.h);
-    else if (el.kind === 'sparks') sparks(ctx, b, box.x + box.w * 0.4, box.y + box.h * 0.1, s / 100);
-    else if (el.kind === 'brandBlock') brandBlock(ctx, b, el.align === 'right' ? box.x + box.w : el.align === 'left' ? box.x : cx, box.y, el.align || 'center', s / 100);
+    else if (el.kind === 'brush') {
+      const effB = el.color ? { ...b, accent: el.color, accent2: el.color } : b;
+      brush(ctx, effB, box.x, box.y, box.w, box.h);
+    }
+    else if (el.kind === 'sparks') {
+      const effB = el.color ? { ...b, accent: el.color, accent2: el.color } : b;
+      sparks(ctx, effB, box.x + box.w * 0.4, box.y + box.h * 0.1, s / 100);
+    }
+    else if (el.kind === 'brandBlock') {
+      let effB = b;
+      if (typeof el.text === 'string' && el.text.trim()) {
+        const parts = el.text.split('\n');
+        effB = { ...b, mono: parts[0] || '', name: parts[1] ?? '', tagline: parts[2] ?? '', _logo: parts[0] && parts[0] !== b.mono ? null : b._logo };
+      }
+      const textColor = el.color && /^#[0-9a-f]{6}$/i.test(el.color) && el.color.toLowerCase() !== '#ffffff' ? el.color : null;
+      brandBlock(ctx, effB, el.align === 'right' ? box.x + box.w : el.align === 'left' ? box.x : cx, box.y, el.align || 'center', s / 100, textColor);
+    }
     else if (el.kind === 'text') {
       ctx.font = (FONTS[el.font] || FONTS.titulo)(s); ctx.textBaseline = 'middle';
       ctx.textAlign = el.align === 'left' ? 'left' : el.align === 'right' ? 'right' : 'center';
@@ -630,13 +665,19 @@
   }
   // Capa para la Fábrica: dibuja los elementos en un espacio virtual de 1080 × HH, con entrada animada según el tiempo.
   // Devuelve las cajas de cada elemento (en el mismo espacio) para poder tocarlos y arrastrarlos.
-  function drawLayer(ctx, elements, brand, { height = 1920, t = 99, shade = 0, frame = false, streaks = false, settle = false, media = null } = {}) {
+  function drawLayer(ctx, elements, brand, { height = 1920, t = 99, shade = 0, frame = false, streaks = false, settle = false, media = null, pass = 'all' } = {}) {
     const b = brandOf(brand); if (brand?._logo) b._logo = brand._logo; b._media = media;
     const HH = height, boxes = [];
-    if (shade) { const g = ctx.createLinearGradient(0, 0, 0, HH); g.addColorStop(0, `rgba(5,4,10,${shade / 100 * 0.8})`); g.addColorStop(1, `rgba(5,4,10,${Math.min(0.95, shade / 100 * 1.4)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, HH); }
-    if (frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, HH - 72, 40); ctx.stroke(); ctx.restore(); }
-    if (streaks) { streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4); streak(ctx, b, [[-30, HH - 260], [W * 0.18, HH - 90], [W * 0.42, HH + 30]], 5); }
+    if (pass !== 'foreground') {
+      if (shade) { const g = ctx.createLinearGradient(0, 0, 0, HH); g.addColorStop(0, `rgba(5,4,10,${shade / 100 * 0.8})`); g.addColorStop(1, `rgba(5,4,10,${Math.min(0.95, shade / 100 * 1.4)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, HH); }
+      if (frame) { ctx.save(); ctx.strokeStyle = b.accent; ctx.lineWidth = 6; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.beginPath(); ctx.roundRect(36, 36, W - 72, HH - 72, 40); ctx.stroke(); ctx.restore(); }
+      if (streaks) { streak(ctx, b, [[W * 0.55, -20], [W * 0.82, 60], [W + 30, 230]], 4); streak(ctx, b, [[-30, HH - 260], [W * 0.18, HH - 90], [W * 0.42, HH + 30]], 5); }
+    }
     (elements || []).forEach(el => {
+      const isBackdrop = BACKDROP_KINDS.has(el.kind);
+      if (pass === 'backdrop' && !isBackdrop) return;
+      if (pass === 'foreground' && isBackdrop) return;
+      if (el.hidden) return;
       const start = Number(el.start) || 0, dur = Number(el.dur) || 0;
       const box = elBox(ctx, el, HH);
       boxes.push({ id: el.id, box });
@@ -821,7 +862,7 @@
 
   window.KSTemplates = Object.freeze({
     list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields, free: !!t.free })),
-    fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand, drawLayer,
+    fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand, drawLayer, isBackdropKind: kind => BACKDROP_KINDS.has(kind),
     presets: Object.entries(FREE_PRESETS).map(([id, p]) => ({ id, name: p.name.replace(/^Libre · /, '') })),
     rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
     icons: ICON_LIST,

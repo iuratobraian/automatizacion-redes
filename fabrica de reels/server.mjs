@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
+import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
@@ -113,12 +114,13 @@ function parseModelJson(text) {
 
 async function generateIdeas(req, res) {
   const apiKey = getGeminiKey();
-  if (!apiKey) return send(res, 503, { error: 'No encontré GEMINI_API_KEY en el entorno local ni en /home/biurato/Documentos/tradeshare/trade-share/.' });
   let input;
   try { input = await readJson(req); }
   catch (err) { return send(res, err.status || 400, { error: err.message }); }
 
   const topicId = String(input.topic || 'marketing');
+  const providerPref = ['gemini', 'chatgpt'].includes(String(input.provider || '').toLowerCase()) ? String(input.provider).toLowerCase() : 'auto';
+  const ksMode = Boolean(input.ksMode) || topicId === 'ks-disenos';
   const greetingSlot = getCurrentTimeSlotLabel();
   const customTopic = String(input.customTopic || '').trim().slice(0, 120);
   const topic = customTopic
@@ -126,23 +128,18 @@ async function generateIdeas(req, res) {
       ? 'Marketing, trading, dinero, IA, negocios, productividad, creadores, finanzas, hábitos y rubros comerciales'
       : topicId === 'saludo-hora'
         ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
-        : (THEMES[topicId] || topicId));
+        : (REEL_TOPICS[topicId] || THEMES[topicId] || topicId));
   const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
   const brief = String(input.brief || '').trim().slice(0, 260);
-  const prompt = `Actúa como estratega viral y copywriter de Reels/TikTok en español latino, con tono humano, directo y orientado a generar COMENTARIOS, REACCIONES y MENSAJES DIRECTOS (leads).
-Crea exactamente ${count} guiones originales de reels sobre: ${topic}.${brief ? ` Enfoque o cliente: ${brief}.` : ''}${topicId === 'saludo-hora' || topicId.startsWith('buen') ? ` Franja horaria actual: ${greetingSlot}. Empieza con un saludo natural acorde a esa franja horaria.` : ''}
-Entrega SOLO un array JSON válido. Cada objeto debe tener exactamente estas claves de texto: "gancho", "gancho2", "revelacion", "cta", "vozEnOff", "descripcion", "hashtags".
-Requisitos obligatorios:
-1. "gancho": titular corto, potente y directo (6 a 13 palabras) que ataque un dolor real, un error frecuente o haga una pregunta imposible de ignorar.
-2. "gancho2": segundo gancho de 4 a 9 palabras que aparece unos segundos después, sumando intriga sobre el mismo tema sin repetir la forma del primero.
-3. "revelacion": 2 o 3 frases (160 a 320 caracteres) con una respuesta concreta de alto valor, nombrando algo específico y real del rubro.
-4. "cta": 1 frase corta con el llamado a la acción exacto (comentar palabra clave, reaccionar, responder encuesta, etc.).
-5. "vozEnOff": el guion completo (gancho + gancho2 + revelación + cta) reescrito para ser LEÍDO en voz alta por un locutor: frases cortas y naturales, sin emojis ni símbolos.
-6. "descripcion": caption listo para publicar que invite a interactuar y responder.
-7. "hashtags": 4 a 5 hashtags relevantes separados por espacios.
-No repitas ideas ni hagas promesas falsas o de dinero asegurado.
-PROHIBIDO escribir frases de relleno vacías de contenido como "hay una lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo" o similares: si no tenés un dato concreto, nombrá un paso, un número o un detalle real en su lugar.`;
-  try {
+  const prompt = buildReelScriptPrompt({
+    count,
+    topicLabel: topic,
+    brief,
+    ksMode,
+    greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : ''
+  });
+  const tryGemini = async () => {
+    if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local.');
     const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -153,35 +150,29 @@ PROHIBIDO escribir frases de relleno vacías de contenido como "hay una lluvia d
       signal: AbortSignal.timeout(60_000)
     });
     const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      const detail = payload?.error?.message || `Gemini respondió ${response.status}.`;
-      const message = response.status === 429
-        ? 'Se alcanzó el límite gratuito o la cuota momentánea de Gemini. Espera un poco o carga ideas de la biblioteca local.'
-        : response.status === 403
-          ? 'Gemini rechazó la clave o no tiene habilitada la API. Revisa la configuración de Google AI Studio.'
-          : detail;
-      return send(res, response.status === 429 ? 429 : 502, { error: message });
-    }
+    if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
     const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-    const parsed = parseModelJson(text);
-    const list = Array.isArray(parsed) ? parsed : parsed.ideas;
-    if (!Array.isArray(list)) throw new Error('Gemini devolvió un formato de ideas inesperado.');
-    const ideas = list.slice(0, count).map(item => ({
-      hook: String(item.gancho || item.hook || '').trim(),
-      hook2: String(item.gancho2 || item.hook2 || '').trim(),
-      reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
-      cta: String(item.cta || '').trim(),
-      voiceover: String(item.vozEnOff || item.voiceover || '').trim(),
-      description: String(item.descripcion || item.descripción || item.description || '').trim(),
-      hashtags: String(item.hashtags || '').trim(),
-      topic
-    }))
-      .filter(item => item.hook && item.reveal)
-      .filter(item => !GENERIC_FILLER_RE.some(re => re.test(item.hook) || re.test(item.reveal) || re.test(item.hook2)));
-    if (!ideas.length) throw new Error('Gemini no devolvió ideas completas. Intenta de nuevo.');
-    return send(res, 200, { success: true, model: MODEL, provider: 'Aurora / Gemini API', ideas });
+    const ideas = parseReelScripts(text, count, topic);
+    if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
+    return { model: MODEL, provider: 'Gemini 2.5 Flash', ideas };
+  };
+  const tryChatGPT = async () => {
+    const out = await callChatGPTForIdeas({ prompt, openAiKey: process.env.OPENAI_API_KEY || '' });
+    const ideas = parseReelScripts(out.text, count, topic);
+    if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
+    return { model: out.model, provider: out.provider, ideas };
+  };
+  try {
+    let out;
+    if (providerPref === 'chatgpt') out = await tryChatGPT();
+    else if (providerPref === 'gemini') out = await tryGemini();
+    else {
+      try { out = await tryGemini(); }
+      catch { out = await tryChatGPT(); }
+    }
+    return send(res, 200, { success: true, ...out });
   } catch (err) {
-    return send(res, 502, { error: err.name === 'TimeoutError' ? 'Gemini tardó demasiado en responder.' : err.message || 'Falló la generación con Gemini.' });
+    return send(res, 502, { error: err.name === 'TimeoutError' ? 'La IA tardó demasiado en responder.' : err.message || 'Falló la generación con IA.' });
   }
 }
 

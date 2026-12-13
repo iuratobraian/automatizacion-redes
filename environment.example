@@ -16,8 +16,10 @@ AGENCY_USDT_ERC20=
 AGENCY_USDT_TRC20=
 AGENCY_USDT_BEP20=
 
-# Vercel: activar almacenamiento persistente (Upstash/Vercel KV)
+# Vercel: activar almacenamiento persistente (Supabase recomendado, o Upstash/Postgres)
 REQUIRE_PERSISTENT_KV=true
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
 KV_REST_API_URL=
 KV_REST_API_TOKEN=
 

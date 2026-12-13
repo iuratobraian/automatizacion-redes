@@ -54,11 +54,12 @@ import { PersistentJobQueue } from './persistent-job-queue.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
-import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts } from './reel-scripts.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
+import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt } from './avatar-hooks.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -750,13 +751,10 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     app.post('/api/generate-ideas', async (req, res) => {
       const apiKey = getReelsGeminiKey();
-      if (!apiKey) {
-        return res.status(503).json({
-          error: 'No encontré GEMINI_API_KEY en el entorno ni en /home/biurato/Documentos/tradeshare/trade-share/.'
-        });
-      }
       const input = req.body || {};
       const topicId = String(input.topic || 'marketing');
+      const providerPref = ['gemini', 'chatgpt'].includes(String(input.provider || '').toLowerCase()) ? String(input.provider).toLowerCase() : 'auto';
+      const ksMode = Boolean(input.ksMode) || topicId === 'ks-disenos';
       const hour = new Date().getHours();
       const greetingSlot = hour >= 5 && hour < 13 ? 'Buenos días (mañana)' : hour >= 13 && hour < 20 ? 'Buenas tardes (tarde)' : 'Buenas noches (noche)';
       const customTopic = String(input.customTopic || '').trim().slice(0, 120);
@@ -765,16 +763,18 @@ export function mountAgencyRoutes(app, orchestrator) {
           ? 'Marketing, trading, dinero, IA, negocios, productividad, creadores, finanzas, hábitos y rubros comerciales'
           : topicId === 'saludo-hora'
             ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
-            : (REELS_THEMES_MAP[topicId] || topicId));
+            : (REEL_TOPICS[topicId] || REELS_THEMES_MAP[topicId] || topicId));
       const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
       const brief = String(input.brief || '').trim().slice(0, 260);
       const prompt = buildReelScriptPrompt({
         count,
         topicLabel: topic,
         brief,
+        ksMode,
         greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : ''
       });
-      try {
+      const tryGemini = async () => {
+        if (!apiKey) throw new Error('Falta GEMINI_API_KEY.');
         const model = 'gemini-2.5-flash';
         const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
@@ -786,16 +786,29 @@ export function mountAgencyRoutes(app, orchestrator) {
           signal: AbortSignal.timeout(60_000)
         });
         const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          const detail = payload?.error?.message || `Gemini respondió ${response.status}.`;
-          return res.status(response.status === 429 ? 429 : 502).json({ error: detail });
-        }
+        if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
         const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
         const ideas = parseReelScripts(text, count, topic);
         if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
-        return res.json({ success: true, model, provider: 'Agencia Local / Gemini API', ideas });
+        return { model, provider: 'Gemini 2.5 Flash', ideas };
+      };
+      const tryChatGPT = async () => {
+        const out = await callChatGPTForIdeas({ prompt, openAiKey: loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '' });
+        const ideas = parseReelScripts(out.text, count, topic);
+        if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
+        return { model: out.model, provider: out.provider, ideas };
+      };
+      try {
+        let out;
+        if (providerPref === 'chatgpt') out = await tryChatGPT();
+        else if (providerPref === 'gemini') out = await tryGemini();
+        else {
+          try { out = await tryGemini(); }
+          catch { out = await tryChatGPT(); }
+        }
+        return res.json({ success: true, ...out });
       } catch (err) {
-        return res.status(502).json({ error: err.name === 'TimeoutError' ? 'Gemini tardó demasiado en responder.' : err.message || 'Falló Gemini.' });
+        return res.status(502).json({ error: err.name === 'TimeoutError' ? 'La IA tardó demasiado en responder.' : err.message || 'Falló la generación con IA.' });
       }
     });
 
@@ -3348,11 +3361,57 @@ export function mountAgencyRoutes(app, orchestrator) {
   function clientMediaPayload(client) {
     const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
       id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null
+      status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
+      category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
+      isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''
     }));
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
     return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
   }
+
+  const MEDIA_PROXY_HOSTS = /(^|\.)(googleusercontent\.com|drive\.google\.com|cloudinary\.com|cdninstagram\.com|fbcdn\.net|unsplash\.com|pixabay\.com)$/i;
+
+  app.get('/api/agency/admin/media-proxy', async (req, res) => {
+    try {
+      const rawUrl = String(req.query.url || '').trim();
+      if (rawUrl.startsWith('/uploads/') || rawUrl.startsWith('/media/')) {
+        const base = rawUrl.startsWith('/uploads/')
+          ? path.resolve(CLIENT_UPLOADS_DIR, rawUrl.slice('/uploads/'.length))
+          : path.resolve(__dirname, 'media', rawUrl.slice('/media/'.length));
+        const root = rawUrl.startsWith('/uploads/') ? path.resolve(CLIENT_UPLOADS_DIR) : path.resolve(__dirname, 'media');
+        if (!base.startsWith(root + path.sep) || !fs.existsSync(base)) {
+          return res.status(404).json({ success: false, error: 'Archivo local no encontrado' });
+        }
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Cache-Control', 'private, max-age=300');
+        return res.sendFile(base);
+      }
+      let parsed;
+      try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ success: false, error: 'URL inválida' }); }
+      if (parsed.protocol !== 'https:' || !MEDIA_PROXY_HOSTS.test(parsed.hostname)) {
+        return res.status(403).json({ success: false, error: 'Dominio no permitido en el proxy de medios' });
+      }
+      const upstream = await fetch(parsed.toString(), {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenStudioProxy/1.0)' },
+        signal: AbortSignal.timeout(15000)
+      });
+      if (!upstream.ok) return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
+      const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
+      if (!/^(image|video)\//i.test(contentType)) {
+        return res.status(415).json({ success: false, error: 'Tipo de contenido no permitido' });
+      }
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      if (buf.length > 15 * 1024 * 1024) {
+        return res.status(413).json({ success: false, error: 'El archivo supera el máximo de 15 MB' });
+      }
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Cache-Control', 'private, max-age=300');
+      return res.send(buf);
+    } catch (err) {
+      return res.status(502).json({ success: false, error: err?.message || 'Error en proxy de medios' });
+    }
+  });
 
   app.get('/api/agency/admin/clients/:id/media', (req, res) => {
     const db = readAgencyDB();
@@ -5882,18 +5941,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     return regimeNextSlots(client, 'story', count);
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '', client = null }) {
+  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '', client = null, provider = 'auto', ksMode = false }) {
     const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
     const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
+    const isKs = Boolean(ksMode) || resolvedTopicId === 'ks-disenos';
     const topic = resolvedTopicId === 'all'
       ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness y tendencias 2026'
       : (REEL_TOPICS[resolvedTopicId] || REEL_FACTORY_THEMES[resolvedTopicId] || String(resolvedTopicId));
     const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
-    if (!apiKey) {
-      return { ok: false, status: 503, error: 'No encontré GEMINI_API_KEY en el entorno local ni en Aurora.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
-    }
-    const prompt = buildReelScriptPrompt({ count: safeCount, topicLabel: topic, brief: String(brief || '').trim().slice(0, 240), client });
-    try {
+    const openAiKey = loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '';
+    const prompt = buildReelScriptPrompt({ count: safeCount, topicLabel: topic, brief: String(brief || '').trim().slice(0, 240), client, ksMode: isKs });
+    const tryGemini = async () => {
+      if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local ni en Aurora.');
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -5904,30 +5963,42 @@ export function mountAgencyRoutes(app, orchestrator) {
         signal: AbortSignal.timeout(60_000)
       });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        return { ok: false, status: response.status === 429 ? 429 : 502, error: payload?.error?.message || `Gemini respondió ${response.status}`, fallback: client ? fallbackReelScripts(client, safeCount) : [] };
-      }
+      if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}`);
       const rawText = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
       const ideas = parseReelScripts(rawText, safeCount, topic);
       if (!ideas.length) throw new Error('Gemini no devolvió guiones completos.');
-      return { ok: true, model: 'gemini-2.5-flash', ideas };
+      return { ok: true, model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas };
+    };
+    const tryChatGPT = async () => {
+      const out = await callChatGPTForIdeas({ prompt, openAiKey });
+      const ideas = parseReelScripts(out.text, safeCount, topic);
+      if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
+      return { ok: true, model: out.model, provider: out.provider, ideas };
+    };
+    try {
+      if (provider === 'chatgpt') return await tryChatGPT();
+      if (provider === 'gemini') return await tryGemini();
+      try { return await tryGemini(); }
+      catch { return await tryChatGPT(); }
     } catch (err) {
-      return { ok: false, status: 502, error: err.message || 'Error generando ideas con Gemini.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
+      return { ok: false, status: 502, error: err.message || 'Error generando ideas con IA.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
     }
   }
 
   const handleFactoryStatus = (req, res) => {
     const key = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
-    res.json({ success: true, geminiReady: Boolean(key), model: 'gemini-2.5-flash' });
+    res.json({ success: true, geminiReady: Boolean(key), chatgptReady: true, model: 'gemini-2.5-flash' });
   };
   const handleFactoryIdeas = async (req, res) => {
     const out = await generateReelIdeasForFactory({
       topicId: req.body?.topic || 'marketing',
       count: req.body?.count || 12,
-      brief: req.body?.brief || ''
+      brief: req.body?.brief || '',
+      provider: req.body?.provider || 'auto',
+      ksMode: Boolean(req.body?.ksMode)
     });
     if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
-    res.json({ success: true, model: out.model, provider: 'Aurora / Gemini API', ideas: out.ideas });
+    res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas });
   };
 
   // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
@@ -6935,6 +7006,234 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (b.regime !== undefined) client.regime = REGIME_IDS.includes(b.regime) ? b.regime : '';
     saveAgencyDB(db);
     res.json({ success: true, metaAi: client.metaAi, regime: regimeFor(client).id, today: dayStatus(client) });
+  });
+
+  // ── AVATAR REAL (videos gancho de 3s con Gemini) ──────────────────────────
+  app.get('/api/agency/avatar-hooks', (req, res) => {
+    const niche = String(req.query.niche || 'general');
+    const normalized = normalizeAvatarNiche(niche);
+    res.json({
+      success: true,
+      niche: normalized,
+      hooks: getHooksForNiche(normalized),
+      niches: Object.keys(AVATAR_HOOKS_BY_NICHE)
+    });
+  });
+
+  function applyAvatarConfigPatch(client, body = {}) {
+    const cur = client.avatarConfig || {};
+    const nextNiche = body.niche !== undefined ? normalizeAvatarNiche(body.niche) : (cur.niche || normalizeAvatarNiche(client.niche || ''));
+    const nextHooks = Array.isArray(body.customHooks)
+      ? body.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15)
+      : (Array.isArray(cur.customHooks) ? cur.customHooks : []);
+    client.avatarConfig = {
+      enabled: body.enabled !== undefined ? Boolean(body.enabled) : (cur.enabled !== false),
+      photoUrl: body.photoUrl !== undefined ? String(body.photoUrl || '').trim() : (cur.photoUrl || ''),
+      niche: nextNiche,
+      customHooks: nextHooks,
+      style: body.style !== undefined ? String(body.style || '').trim().slice(0, 240) : (cur.style || ''),
+      updatedAt: new Date().toISOString()
+    };
+    return client.avatarConfig;
+  }
+
+  app.put('/api/agency/client/avatar-config', async (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const body = { ...(req.body || {}) };
+    if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
+      const up = await uploadBase64ToCloudinary(body.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
+      if (up?.url) body.photoUrl = up.url;
+    }
+    const avatarConfig = applyAvatarConfigPatch(client, body);
+    saveAgencyDB(db);
+    res.json({ success: true, avatarConfig, client: sanitizeClientForPublic(client) });
+  });
+
+  app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const body = { ...(req.body || {}) };
+    if (body.photoDataUrl && String(body.photoDataUrl).startsWith('data:image/')) {
+      const up = await uploadBase64ToCloudinary(body.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
+      if (up?.url) body.photoUrl = up.url;
+    }
+    const avatarConfig = applyAvatarConfigPatch(client, body);
+    saveAgencyDB(db);
+    res.json({ success: true, avatarConfig, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/avatar/generate', async (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const b = req.body || {};
+    const photoUrl = String(b.photoUrl || client.avatarConfig?.photoUrl || client.profilePicUrl || '').trim();
+    if (!photoUrl) {
+      return res.status(400).json({ success: false, error: 'Falta la foto de perfil del cliente para generar el Avatar.' });
+    }
+    const account = metaAccountFor(db, client);
+    if (!account) {
+      return res.status(409).json({ success: false, error: 'No hay perfil de navegador configurado para abrir Gemini.' });
+    }
+    if (activeBrowsers.has(account.ownerId)) {
+      return res.status(409).json({ success: false, error: 'Ese navegador está ocupado con otro bot. Probá en unos minutos.' });
+    }
+
+    const niche = normalizeAvatarNiche(b.niche || client.avatarConfig?.niche || client.niche || '');
+    const requestedHooks = Array.isArray(b.hooks) && b.hooks.length
+      ? b.hooks.map(h => String(h || '').trim()).filter(Boolean)
+      : (client.avatarConfig?.customHooks?.length ? client.avatarConfig.customHooks : getHooksForNiche(niche));
+    const maxVideos = Math.max(1, Math.min(8, Number(b.maxVideos) || 4));
+    const hooks = requestedHooks.slice(0, maxVideos).map(hook => ({
+      hook,
+      prompt: buildAvatarVideoPrompt({
+        hook,
+        businessName: client.businessName || client.name || '',
+        niche,
+        style: b.style || client.avatarConfig?.style || ''
+      })
+    }));
+
+    const outDir = path.join(DATA_DIR, 'avatar-tmp', client.id);
+    fs.mkdirSync(outDir, { recursive: true });
+    const photoPath = path.join(outDir, `ref-${Date.now().toString(36)}.jpg`);
+    try {
+      if (photoUrl.startsWith('data:image/')) {
+        const b64 = photoUrl.split(',')[1] || '';
+        fs.writeFileSync(photoPath, Buffer.from(b64, 'base64'));
+      } else if (/^https?:\/\//i.test(photoUrl)) {
+        const imgRes = await fetch(photoUrl, { signal: AbortSignal.timeout(15000) });
+        if (!imgRes.ok) throw new Error(`HTTP ${imgRes.status}`);
+        fs.writeFileSync(photoPath, Buffer.from(await imgRes.arrayBuffer()));
+      } else if (photoUrl.startsWith('/uploads/')) {
+        const localSrc = path.resolve(CLIENT_UPLOADS_DIR, photoUrl.slice('/uploads/'.length));
+        fs.copyFileSync(localSrc, photoPath);
+      } else {
+        throw new Error('Formato de foto no soportado');
+      }
+    } catch (err) {
+      return res.status(400).json({ success: false, error: `No se pudo descargar la foto del avatar: ${err.message}` });
+    }
+
+    const jobFile = path.join(DATA_DIR, `avatar-job-${Date.now().toString(36)}.json`);
+    fs.writeFileSync(jobFile, JSON.stringify({
+      outDir,
+      photoPath,
+      clientName: client.businessName || client.igHandle || '',
+      niche,
+      pauseMinSec: 15,
+      pauseMaxSec: 30,
+      hooks
+    }));
+
+    activeBrowsers.set(account.ownerId, { status: 'gemini_avatar', startedAt: new Date().toISOString() });
+    const key = `${client.id}:gemini_avatar`;
+    activeProcesses.set(key, {
+      status: 'running',
+      startedAt: new Date().toISOString(),
+      logs: [`🧑 Bot Gemini Avatar para ${client.businessName} (${hooks.length} gancho/s, perfil ${account.label})...`]
+    });
+
+    const args = [
+      path.join(__dirname, 'gemini-avatar-bot.mjs'),
+      `--job=${jobFile}`,
+      `--profile-dir=${account.cfgB.profileDir}`,
+      ...(account.cfgB.profileName ? [`--profile-name=${account.cfgB.profileName}`] : []),
+      ...(account.cfgB.executablePath ? [`--executable-path=${account.cfgB.executablePath}`] : [])
+    ];
+    const child = spawn('node', args, { cwd: __dirname, env: process.env });
+    const proc = activeProcesses.get(key);
+    if (proc) proc.pid = child.pid;
+    let got = 0;
+    let buf = '';
+    const onLine = async (line) => {
+      const v = line.match(/^VIDEO:(\{.*\})$/);
+      if (v) {
+        try {
+          const info = JSON.parse(v[1]);
+          const buffer = fs.readFileSync(info.file);
+          let finalUrl = '';
+          let provider = 'gemini-avatar';
+          try {
+            const cld = await uploadBase64ToCloudinary(buffer.toString('base64'), path.basename(info.file), 'video');
+            if (cld?.url) { finalUrl = cld.url; provider = 'cloudinary'; }
+          } catch {}
+          const fresh = readAgencyDB();
+          const fc = (fresh.clients || []).find(c => c.id === client.id);
+          if (fc) {
+            const savedFile = saveRawClientUploadFile(fc.id, path.basename(info.file), buffer);
+            if (!finalUrl) finalUrl = savedFile.url;
+            const result = registerAdminClientUpload({
+              db: fresh,
+              client: fc,
+              finalUrl,
+              filename: savedFile.filename,
+              isVideo: true,
+              notes: `Avatar Hook: ${info.hook}`.slice(0, 480),
+              processingMode: 'edit',
+              targetFormat: 'reel',
+              groupId: 'folder_avatar',
+              groupName: 'Avatar',
+              sizeBytes: savedFile.sizeBytes,
+              provider
+            });
+            const db2 = readAgencyDB();
+            const c2 = (db2.clients || []).find(c => c.id === client.id);
+            const up = (c2?.uploads || []).find(u => u.id === result.upload.id);
+            if (up) {
+              up.category = 'avatar';
+              up.isAvatarHook = true;
+              up.avatarHook = String(info.hook || '').slice(0, 200);
+              up.aiGenerated = true;
+              up.avatarPrompt = String(info.prompt || '').slice(0, 600);
+              saveAgencyDB(db2);
+            }
+          }
+          try { fs.unlinkSync(info.file); } catch {}
+          got++;
+          appendLog(key, `⬇️ Avatar ${got}/${hooks.length} guardado en carpeta Avatar ("${info.hook}").`);
+        } catch (e) {
+          appendLog(key, `⚠️ No se pudo guardar un video Avatar: ${e.message}`);
+        }
+        return;
+      }
+      appendLog(key, line);
+    };
+    child.stdout.on('data', d => { buf += d.toString(); const lines = buf.split('\n'); buf = lines.pop() || ''; lines.map(l => l.trim()).filter(Boolean).forEach(onLine); });
+    child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    child.on('close', code => {
+      activeBrowsers.delete(account.ownerId);
+      try { fs.unlinkSync(jobFile); } catch {}
+      try { fs.unlinkSync(photoPath); } catch {}
+      const p = activeProcesses.get(key);
+      if (p) p.status = code === 0 || code === 3 ? 'completed' : 'error';
+      const d3 = readAgencyDB();
+      const c3 = (d3.clients || []).find(c => c.id === client.id);
+      if (c3) {
+        addAdminNotification(d3, {
+          clientId: c3.id,
+          clientName: c3.businessName,
+          type: 'gemini_avatar',
+          message: code === 2
+            ? `🔐 ${c3.businessName}: iniciá sesión en gemini.google.com en el navegador del bot para generar Avatares.`
+            : `🧑 ${c3.businessName}: ${got} video(s) Avatar de 3s generados y guardados en la carpeta Avatar.`
+        });
+        saveAgencyDB(d3);
+      }
+    });
+
+    res.json({
+      success: true,
+      started: true,
+      hooksCount: hooks.length,
+      account: account.label,
+      message: `🤖 Bot de Gemini iniciado: generando ${hooks.length} video(s) Avatar de 3s para ${client.businessName}.`
+    });
   });
 
   app.get('/api/agency/admin/clients/:id/meta-ai', (req, res) => {

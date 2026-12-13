@@ -9,6 +9,7 @@
  */
 
 export const REEL_TOPICS = {
+  'ks-disenos': 'Diseños visuales KS+ (placas, carruseles, historias y reels de alto impacto visual)',
   marketing: 'Marketing digital y ventas',
   estetica: 'Estética, belleza y cuidado personal',
   gastronomia: 'Gastronomía y locales de comida',
@@ -118,29 +119,39 @@ export function planScriptMix(count, seed = Date.now()) {
   return Array.from({ length: count }, (_, i) => ({ framework: f[i % f.length], interaction: it[i % it.length] }));
 }
 
-export function buildReelScriptPrompt({ count = 6, topicLabel = '', brief = '', client = null, greeting = '', seed = Date.now() } = {}) {
+export function buildReelScriptPrompt({ count = 6, topicLabel = '', brief = '', client = null, greeting = '', seed = Date.now(), ksMode = false } = {}) {
   const mix = planScriptMix(count, seed);
   const who = client
     ? `Negocio: ${client.businessName || 'marca'}${client.niche ? ` (${client.niche})` : ''}${client.brandTone ? `, tono ${client.brandTone}` : ''}${client.city ? `, ${client.city}` : ''}.`
     : '';
+  const isKs = Boolean(ksMode) || /ks\+|diseñ|placa|carrusel/i.test(topicLabel);
+  const ksGuide = isKs
+    ? `\nMODO DISEÑOS KS+ ACTIVO:
+- Estas piezas se dibujan sobre plantillas visuales de alto impacto (placas 4:5, historias 9:16 y reels con tipografía protagonista).
+- "gancho": titular corto y directo de 3 a 7 palabras ideal para tipografía grande (sin relleno).
+- "destacado": 2 a 4 palabras clave para resaltar en degradé o color acento.
+- "etiqueta": 1 palabra o frase corta en mayúsculas para la píldora superior (ej.: "TIP", "NUEVO", "PROMO", "CLAVE", "SERVICIOS", "GUÍA", "ERROR", "CTA").
+- "revelacion": 80 a 180 caracteres claros y escaneables (puede ser una frase potente o 3 puntos cortos separados por " · ").
+- "cta": texto breve para botón (2 a 5 palabras, ej.: "¡Hablemos por DM!", "Comentá QUIERO", "Guardá este tip").`
+    : '';
   const plan = mix.map((m, i) => `${i + 1}. Gancho "${m.framework.label}" (${m.framework.guide}); cierre "${m.interaction.label}" (ej.: ${m.interaction.example}).`).join('\n');
-  return `Actuá como estratega de contenido para Reels y TikTok en español rioplatense neutro, con tono humano, cercano y concreto.
-Creá exactamente ${count} guiones originales sobre: ${topicLabel}. ${who}${brief ? ` Enfoque pedido: ${brief}.` : ''}${greeting ? ` Franja horaria: ${greeting}; podés abrir con un saludo natural.` : ''}
+  return `Actuá como estratega de contenido para Reels, Historias y Carruseles en español rioplatense neutro, con tono humano, cercano y concreto.
+Creá exactamente ${count} guiones originales sobre: ${topicLabel}. ${who}${brief ? ` Enfoque pedido: ${brief}.` : ''}${greeting ? ` Franja horaria: ${greeting}; podés abrir con un saludo natural.` : ''}${ksGuide}
 Cada guion debe usar esta fórmula de gancho y este tipo de cierre, en este orden:
 ${plan}
-Cada guion también necesita un SEGUNDO gancho corto ("gancho2": una frase de 4 a 9 palabras que aparece unos segundos después del primero, generando intriga o reforzando el problema, antes de pasar a la revelación) y un mensaje de revelación más largo, pensado para durar en pantalla y ser LEÍDO Y ESCUCHADO completo.
+Cada guion también necesita un SEGUNDO gancho corto ("gancho2": una frase de 4 a 9 palabras que aparece unos segundos después del primero, generando intriga o reforzando el problema, antes de pasar a la revelación) y un mensaje de revelación pensado para durar en pantalla y ser LEÍDO Y ESCUCHADO completo.
 Reglas:
-- "gancho": 5 a 12 palabras, específico del rubro, que frene el scroll en 2 segundos.
+- "gancho": ${isKs ? '3 a 7' : '5 a 12'} palabras, específico del rubro, que frene el scroll en 2 segundos.
 - "gancho2": 4 a 9 palabras, distinto en forma del primero (no repitas estructura), sigue construyendo intriga sobre el mismo problema.
-- "revelacion": 2 o 3 frases (no 1 sola) con un dato, paso o consejo útil, concreto y verificable, nombrando algo específico del rubro o del negocio (nunca una afirmación vacía). Cierra con la pregunta o llamado de interacción indicado. Entre 160 y 320 caracteres para que alcance el tiempo de lectura.
-- "cta": 1 frase corta y clara con la acción exacta que pedís (comentar palabra, responder encuesta, etc.), separada de "revelacion".
+- "revelacion": ${isKs ? '80 a 180' : '160 a 320'} caracteres con un dato, paso o consejo útil, concreto y verificable, nombrando algo específico del rubro o del negocio (nunca una afirmación vacía). Cierra con la pregunta o llamado de interacción indicado.
+- "cta": 1 frase corta y clara con la acción exacta que pedís (comentar palabra, responder encuesta, botón de contacto, etc.), separada de "revelacion".
 - "vozEnOff": el guion completo (gancho + gancho2 + revelación + cta) reescrito como si lo fuera a LEER una persona en voz alta: frases cortas, naturales, sin emojis ni símbolos, con las pausas marcadas por puntos.
 - "descripcion": caption de 2 a 4 líneas que amplíe el valor y repita la invitación a interactuar. Sin promesas de resultados garantizados, sin cifras ni testimonios inventados.
 - "hashtags": 4 o 5 hashtags del rubro y la zona, separados por espacios.
 - "formato" e "interaccion": copiá el nombre de la fórmula y del cierre usados.
 - No repitas palabras de apertura entre guiones.
 - PROHIBIDO usar frases genéricas de relleno sin contenido real, como por ejemplo: "hay una lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "el secreto que nadie te cuenta", "esto lo cambia todo", "explotó en las redes". Si no tenés un dato concreto, nombrá un paso, un número o un detalle real del rubro en su lugar.
-Entregá SOLO un array JSON válido con objetos de claves "gancho", "gancho2", "revelacion", "cta", "vozEnOff", "descripcion", "hashtags", "formato", "interaccion".`;
+Entregá SOLO un array JSON válido con objetos de claves "gancho", "destacado", "etiqueta", "gancho2", "revelacion", "cta", "vozEnOff", "descripcion", "hashtags", "formato", "interaccion".`;
 }
 
 export function parseReelScripts(rawText, count, topic) {
@@ -149,12 +160,14 @@ export function parseReelScripts(rawText, count, topic) {
   try { parsed = JSON.parse(clean); }
   catch {
     const a = clean.indexOf('['), b = clean.lastIndexOf(']');
-    if (a < 0 || b <= a) throw new Error('Gemini no devolvió una lista JSON válida.');
+    if (a < 0 || b <= a) throw new Error('La IA no devolvió una lista JSON válida.');
     parsed = JSON.parse(clean.slice(a, b + 1));
   }
   const list = Array.isArray(parsed) ? parsed : (parsed.ideas || []);
   return list.slice(0, count).map(item => ({
     hook: String(item.gancho || item.hook || '').trim(),
+    highlight: String(item.destacado || item.highlight || '').trim(),
+    badge: String(item.etiqueta || item.badge || '').trim().toUpperCase().slice(0, 22),
     hook2: String(item.gancho2 || item.hook2 || '').trim(),
     reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
     cta: String(item.cta || item.llamadoAccion || '').trim(),
@@ -167,6 +180,42 @@ export function parseReelScripts(rawText, count, topic) {
   }))
     .filter(x => x.hook && x.reveal)
     .filter(x => !looksGeneric(x.hook) && !looksGeneric(x.reveal) && !looksGeneric(x.hook2));
+}
+
+export async function callChatGPTForIdeas({ prompt, openAiKey = '' }) {
+  if (openAiKey) {
+    const resp = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${openAiKey}` },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        temperature: 0.85,
+        messages: [
+          { role: 'system', content: 'Responde SOLO con un array JSON válido, sin markdown ni texto adicional.' },
+          { role: 'user', content: prompt }
+        ]
+      }),
+      signal: AbortSignal.timeout(60_000)
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) throw new Error(data?.error?.message || `ChatGPT respondió ${resp.status}`);
+    return { text: data?.choices?.[0]?.message?.content || '', model: 'gpt-4o-mini', provider: 'ChatGPT (OpenAI)' };
+  }
+  const resp = await fetch('https://text.pollinations.ai/openai', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      model: 'openai',
+      messages: [
+        { role: 'system', content: 'Responde SOLO con un array JSON válido, sin markdown ni texto adicional.' },
+        { role: 'user', content: prompt }
+      ]
+    }),
+    signal: AbortSignal.timeout(45_000)
+  });
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok) throw new Error(data?.error?.message || `ChatGPT respondió ${resp.status}`);
+  return { text: data?.choices?.[0]?.message?.content || '', model: 'openai', provider: 'ChatGPT (Gratuito)' };
 }
 
 // ─── Guiones locales (sin IA) ──────────────────────────────────────────────

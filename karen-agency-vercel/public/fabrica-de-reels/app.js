@@ -189,6 +189,8 @@
     editingInlineField: null,
     // Timeline & Trimmer de clips
     selectedClipIdx: 0,
+    selectedClipIndices: new Set(),
+    selectedTimelineLayers: new Set(),
     trimPlayheadSec: 0,
     activeTimelineClipIdx: -1,
     activeVideoUrl: '',
@@ -559,6 +561,7 @@
     }
 
     const row = state.rows[state.current];
+    if (row.cfg?.ks) window.KSLayer?.clearFromRow?.(row);
     const prevVideo = row.cfg?.video;
     row.cfg = { ...(row.cfg || {}), ...signature };
     if (prevVideo !== undefined) row.cfg.video = prevVideo;
@@ -595,34 +598,48 @@
 
   function renderTemplateGrid() {
     const grid = $('templateGrid');
-    const activeStyle = state.rows.length ? value(state.current, 'style') : state.base.style;
+    const curRow = state.rows[state.current];
+    const activeKs = curRow?.cfg?.ks?.preset || '';
+    const activeStyle = activeKs ? `ks:${activeKs}` : (state.rows.length ? value(state.current, 'style') : state.base.style);
     const cleanCount = P.templates.filter(t => t.category === 'Letras Limpias').length;
     const canvaCount = P.templates.filter(t => t.category === 'Canva Pro').length;
+    const ksPresets = (window.KSTemplates?.presets || []).map(p => ({
+      id: `ks:${p.id}`,
+      ksId: p.id,
+      label: p.name,
+      category: 'KS+',
+      isKs: true
+    }));
 
-    $('filterAllTpl').textContent = `Todas (${P.templates.length})`;
+    $('filterAllTpl').textContent = `Todas (${P.templates.length + ksPresets.length})`;
     $('filterCleanTpl').textContent = `✒ Limpias (${cleanCount})`;
     $('filterCanvaTpl').textContent = `✨ Canva (${canvaCount})`;
     $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
     if ($('filterSimpleTpl')) $('filterSimpleTpl').textContent = `▫ Simples (${P.templates.filter(t => t.category === 'Simple').length})`;
     if ($('filterFiltrosTpl')) $('filterFiltrosTpl').textContent = `🎨 Con filtro (${P.templates.filter(t => t.category === 'Filtros').length})`;
+    if ($('filterKsTpl')) $('filterKsTpl').textContent = `✦ KS+ (${ksPresets.length})`;
     $('filterSimpleTpl')?.classList.toggle('active', state.tplFilter === 'simple');
     $('filterFiltrosTpl')?.classList.toggle('active', state.tplFilter === 'filtros');
+    $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
 
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
     $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
     $('filterCanvaTpl').classList.toggle('active', state.tplFilter === 'canva');
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
+    window.KSLayer?.renderQuickBar?.();
+
     grid.replaceChildren();
-    const visibleTemplates = state.tplFilter === 'simple' ? P.templates.filter(t => t.category === 'Simple')
+    const visibleTemplates = state.tplFilter === 'ks' ? ksPresets
+      : state.tplFilter === 'simple' ? P.templates.filter(t => t.category === 'Simple')
       : state.tplFilter === 'filtros' ? P.templates.filter(t => t.category === 'Filtros')
       : state.tplFilter === 'fav'
-      ? P.templates.filter(t => state.favorites.includes(t.id))
+      ? [...ksPresets.filter(k => state.favorites.includes(k.id)), ...P.templates.filter(t => state.favorites.includes(t.id))]
       : state.tplFilter === 'clean'
         ? P.templates.filter(t => t.category === 'Letras Limpias')
         : state.tplFilter === 'canva'
           ? P.templates.filter(t => t.category === 'Canva Pro')
-          : P.templates;
+          : [...P.templates, ...ksPresets];
 
     if (!visibleTemplates.length) {
       const empty = document.createElement('div');
@@ -634,7 +651,7 @@
 
     visibleTemplates.forEach(tpl => {
       const wrap = document.createElement('div');
-      wrap.className = 'tpl-card-wrap';
+      wrap.className = 'tpl-card-wrap' + (tpl.isKs ? ' is-ks-card' : '');
 
       const btn = document.createElement('button');
       btn.type = 'button';
@@ -643,28 +660,43 @@
 
       const swatch = document.createElement('div');
       swatch.className = 'tpl-swatch';
-      const [t0, t1] = tpl.tint || ['#161a24', '#232938'];
-      swatch.style.background = `linear-gradient(135deg, ${t0}, ${t1})`;
-      swatch.style.color = tpl.fg;
-      swatch.style.fontFamily = P.fontById[tpl.defaults?.font]?.stack || 'serif';
+      if (tpl.isKs) {
+        swatch.style.background = 'linear-gradient(135deg, #1b102d, #3a1968)';
+        swatch.style.color = '#f5e8ff';
+        const dot = document.createElement('span');
+        dot.style.cssText = 'width:9px;height:9px;border-radius:50%;background:#c084fc;display:inline-block;flex-shrink:0';
+        const sample = document.createElement('span');
+        sample.textContent = 'KS+';
+        sample.style.fontWeight = '800';
+        swatch.append(dot, sample);
+      } else {
+        const [t0, t1] = tpl.tint || ['#161a24', '#232938'];
+        swatch.style.background = `linear-gradient(135deg, ${t0}, ${t1})`;
+        swatch.style.color = tpl.fg;
+        swatch.style.fontFamily = P.fontById[tpl.defaults?.font]?.stack || 'serif';
 
-      const dot = document.createElement('span');
-      dot.style.cssText = `width:9px;height:9px;border-radius:50%;background:${tpl.accent};display:inline-block;flex-shrink:0`;
-      const sample = document.createElement('span');
-      sample.textContent = 'Aa';
-      swatch.append(dot, sample);
+        const dot = document.createElement('span');
+        dot.style.cssText = `width:9px;height:9px;border-radius:50%;background:${tpl.accent};display:inline-block;flex-shrink:0`;
+        const sample = document.createElement('span');
+        sample.textContent = 'Aa';
+        swatch.append(dot, sample);
+      }
 
       const name = document.createElement('span');
       name.className = 'tpl-name';
       name.textContent = tpl.label;
 
       const cat = document.createElement('span');
-      cat.className = 'tpl-cat';
-      const fontShort = (P.fontById[tpl.defaults?.font]?.label || '').split('(')[0].trim();
-      cat.textContent = `${tpl.category} · ${fontShort}`;
+      cat.className = 'tpl-cat' + (tpl.isKs ? ' tpl-cat-ks' : '');
+      if (tpl.isKs) {
+        cat.textContent = '✦ KS+ · Editable';
+      } else {
+        const fontShort = (P.fontById[tpl.defaults?.font]?.label || '').split('(')[0].trim();
+        cat.textContent = `${tpl.category} · ${fontShort}`;
+      }
 
       btn.append(swatch, name, cat);
-      btn.onclick = () => selectTemplateSignature(tpl);
+      btn.onclick = () => tpl.isKs ? window.KSLayer?.applyPresetToCurrent?.(tpl.ksId) : selectTemplateSignature(tpl);
 
       const isFav = state.favorites.includes(tpl.id);
       const star = document.createElement('button');
@@ -813,9 +845,12 @@
         media: 'Fondo'
       };
       const freeItem = window.StudioItems?.parseKey(state.selectedElement);
-      $('selectedElemLabel').textContent = freeItem
-        ? window.StudioItems.NAMES[freeItem.kind]
-        : names[state.selectedElement] || state.selectedElement;
+      const ksObj = freeItem?.kind === 'ks' ? window.StudioItems.find(state.selectedElement) : null;
+      $('selectedElemLabel').textContent = ksObj
+        ? `✦ ${ksObj.kind === 'brandBlock' ? 'Marca' : ksObj.kind === 'button' ? 'Botón' : ksObj.kind === 'badge' ? 'Etiqueta' : ksObj.kind === 'photo' ? 'Foto' : 'Diseño KS+'}`
+        : freeItem
+          ? window.StudioItems.NAMES[freeItem.kind]
+          : names[state.selectedElement] || state.selectedElement;
       $('selDelete').hidden = !freeItem;
       selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle';
       const ov = state.rows[state.current]?.cfg?.layoutOverrides?.[state.selectedElement] || {};
@@ -823,11 +858,12 @@
       const fallbackColor = state.selectedElement === 'reveal' ? (tpl?.secondary || '#dcdcdc')
         : state.selectedElement === 'badge' ? (tpl?.accent || '#d8b26e')
         : (tpl?.fg || '#ffffff');
-      if ($('selColor')) $('selColor').value = /^#[0-9a-f]{6}$/i.test(ov.color || '') ? ov.color : (/^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : '#ffffff');
+      const rawSelCol = ksObj?.color || ov.color || fallbackColor;
+      if ($('selColor')) $('selColor').value = /^#[0-9a-f]{6}$/i.test(rawSelCol) ? rawSelCol : '#ffffff';
       if ($('selFont')) fillSelect('selFont', isRev ? P.bodyFonts : P.fonts, curFont);
       if ($('selEffect')) fillSelect('selEffect', P.textEffects, value(i, 'textEffect'));
       if ($('selTransition')) fillSelect('selTransition', P.transitions, value(i, 'transition'));
-      if ($('selEditText')) $('selEditText').hidden = !['hook', 'reveal', 'badge'].includes(state.selectedElement);
+      if ($('selEditText')) $('selEditText').hidden = !isTextEditableKey(state.selectedElement);
       selBar.hidden = false;
     } else {
       selBar.hidden = true;
@@ -1548,46 +1584,88 @@
     $('createImageReelBtn').disabled = iCount < MIN_AUTO_IMAGES;
     $('createMultiVideoReelBtn').disabled = vCount < 2;
 
-    // Chips rápidos de videos
+    const makeMediaTile = (type, media, idx) => {
+      const tile = document.createElement('div');
+      tile.className = 'media-tile';
+      tile.draggable = true;
+      tile.title = `Arrastra a la línea de tiempo o pulsa + para sumar (${type === 'video' ? 'video' : 'foto'})`;
+      tile.ondragstart = e => {
+        tile.classList.add('is-dragging');
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = 'copy';
+          e.dataTransfer.setData('application/x-reels-media', JSON.stringify({ type, mediaIndex: idx }));
+        }
+      };
+      tile.ondragend = () => tile.classList.remove('is-dragging');
+
+      if (type === 'image') {
+        const img = document.createElement('img');
+        img.className = 'media-tile-preview';
+        img.src = media.url;
+        img.alt = '';
+        tile.append(img);
+      } else {
+        const vid = document.createElement('video');
+        vid.className = 'media-tile-preview';
+        vid.src = `${media.url}#t=0.1`;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.preload = 'metadata';
+        tile.append(vid);
+        if (media.duration) {
+          const dur = document.createElement('span');
+          dur.className = 'media-tile-dur';
+          dur.textContent = `${media.duration.toFixed(1)}s`;
+          tile.append(dur);
+        }
+      }
+
+      const addBtn = document.createElement('button');
+      addBtn.type = 'button';
+      addBtn.className = 'media-tile-add';
+      addBtn.textContent = '+';
+      addBtn.title = 'Agregar a la línea de tiempo';
+      addBtn.onclick = e => { e.stopPropagation(); addMediaToCurrentReel(type, idx); };
+
+      const rm = document.createElement('button');
+      rm.type = 'button';
+      rm.className = 'media-tile-rm';
+      rm.textContent = '×';
+      rm.title = type === 'video' ? 'Quitar video' : 'Quitar imagen';
+      rm.onclick = e => { e.stopPropagation(); if (type === 'video') removeVideo(idx); else removeImage(idx); };
+
+      tile.append(addBtn, rm);
+      return tile;
+    };
+
+    // Tarjetas visuales grandes de videos (sin nombre de archivo, arrastrables)
     const chipsWrap = $('quickVideoChips');
     chipsWrap.replaceChildren();
     chipsWrap.hidden = vCount === 0;
-    state.videos.forEach((v, idx) => {
-      const chip = document.createElement('span');
-      chip.className = 'video-chip';
-      const durTxt = v.duration ? ` (${v.duration.toFixed(1)}s)` : '';
-      const txt = document.createElement('span');
-      txt.textContent = `🎬 V${idx + 1}: ${v.name}${durTxt}`;
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.textContent = '×';
-      rm.title = 'Quitar video';
-      rm.onclick = () => removeVideo(idx);
-      chip.append(txt, rm);
-      chipsWrap.append(chip);
-    });
+    state.videos.forEach((v, idx) => chipsWrap.append(makeMediaTile('video', v, idx)));
 
-    // Chips rápidos de imágenes con miniatura
+    // Tarjetas visuales grandes de imágenes (sin nombre de archivo, arrastrables)
     const imgChipsWrap = $('quickImageChips');
     imgChipsWrap.replaceChildren();
     imgChipsWrap.hidden = iCount === 0;
-    state.images.forEach((im, idx) => {
-      const chip = document.createElement('span');
-      chip.className = 'video-chip img-chip';
-      const thumb = document.createElement('img');
-      thumb.className = 'chip-thumb';
-      thumb.src = im.url;
-      thumb.alt = im.name;
-      const txt = document.createElement('span');
-      txt.textContent = `F${idx + 1}: ${im.name}`;
-      const rm = document.createElement('button');
-      rm.type = 'button';
-      rm.textContent = '×';
-      rm.title = 'Quitar imagen';
-      rm.onclick = () => removeImage(idx);
-      chip.append(thumb, txt, rm);
-      imgChipsWrap.append(chip);
-    });
+    state.images.forEach((im, idx) => imgChipsWrap.append(makeMediaTile('image', im, idx)));
+
+    // Bandeja de medios dentro de Sección 3 (Clips y Audio) para arrastrar directo a la línea de tiempo
+    const tray = $('timelineMediaTray');
+    if (tray) {
+      tray.replaceChildren();
+      tray.hidden = (vCount + iCount) === 0;
+      if (!tray.hidden) {
+        const lbl = document.createElement('div');
+        lbl.className = 'timeline-media-tray-lbl';
+        lbl.textContent = '🎞 Arrastra tus medios a la línea de tiempo (o pulsa +):';
+        const row = document.createElement('div');
+        row.className = 'timeline-media-tray-row';
+        state.videos.forEach((v, idx) => row.append(makeMediaTile('video', v, idx)));
+        state.images.forEach((im, idx) => row.append(makeMediaTile('image', im, idx)));
+        tray.append(lbl, row);
+      }
+    }
 
     const select = $('videoSelect');
     const cur = select.value;
@@ -2101,11 +2179,74 @@
     }
   }
 
+  function addMediaToCurrentReel(type, mediaIndex, insertAtIdx = null) {
+    if (!state.rows.length) {
+      state.rows.push({
+        id: `reel-${Date.now().toString(36)}`,
+        badge: '',
+        hook: 'Tu título aquí',
+        reveal: 'Tu mensaje aquí',
+        description: '',
+        hashtags: '',
+        clips: [],
+        cfg: { clipTransition: 'none', clipSfx: 'none' }
+      });
+      state.current = 0;
+      if ($('to')) $('to').value = '1';
+    }
+    const clips = ensureRowClips(state.current);
+    const clip = type === 'image'
+      ? { type: 'image', mediaIndex, duration: 2.5 }
+      : { type: 'video', mediaIndex, trimStart: 0, trimEnd: Number((state.videos[mediaIndex]?.duration || 6).toFixed(2)) };
+    const at = (insertAtIdx !== null && insertAtIdx >= 0 && insertAtIdx <= clips.length) ? insertAtIdx : clips.length;
+    clips.splice(at, 0, clip);
+    state.selectedClipIdx = at;
+    state.selectedClipIndices.clear();
+    syncControls();
+    renderList();
+    loadVideo(state.current).then(() => drawCurrent(state.scrubT));
+    changed();
+    toast(type === 'image' ? '🖼 Foto agregada a la línea de tiempo' : '🎬 Video agregado a la línea de tiempo');
+  }
+
+  function readDroppedMediaPayload(e) {
+    const raw = e.dataTransfer?.getData('application/x-reels-media');
+    if (!raw) return null;
+    try {
+      const p = JSON.parse(raw);
+      return (p && (p.type === 'video' || p.type === 'image') && Number.isFinite(Number(p.mediaIndex)))
+        ? { type: p.type, mediaIndex: Number(p.mediaIndex) }
+        : null;
+    } catch { return null; }
+  }
+
+  function bindMediaDropTarget(el, getInsertIdx = null) {
+    if (!el || el.dataset.mediaDropBound) return;
+    el.dataset.mediaDropBound = '1';
+    el.addEventListener('dragover', e => {
+      if (!e.dataTransfer?.types?.includes('application/x-reels-media')) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'copy';
+      el.classList.add('media-drop-active');
+    });
+    el.addEventListener('dragleave', () => el.classList.remove('media-drop-active'));
+    el.addEventListener('drop', e => {
+      const payload = readDroppedMediaPayload(e);
+      if (!payload) return;
+      e.preventDefault();
+      e.stopPropagation();
+      el.classList.remove('media-drop-active');
+      const idx = typeof getInsertIdx === 'function' ? getInsertIdx(e) : null;
+      addMediaToCurrentReel(payload.type, payload.mediaIndex, idx);
+    });
+  }
+
   /* CapCut-Style Simple Clip Timeline & Video Trimmer UI */
   function renderClipTimeline() {
     const container = $('clipTimeline');
     const hint = $('timelineSummaryHint');
     if (!container) return;
+    bindMediaDropTarget(container);
     container.replaceChildren();
 
     if (!state.rows.length) {
@@ -2161,7 +2302,7 @@
       }
 
       const card = document.createElement('div');
-      card.className = 'clip-card' + (idx === state.selectedClipIdx ? ' active' : '');
+      card.className = 'clip-card' + (idx === state.selectedClipIdx ? ' active' : '') + (state.selectedClipIndices.has(idx) ? ' is-multi-selected' : '');
       card.draggable = clips.length > 1;
       card.ondragstart = e => {
         dragSrcClipIdx = idx;
@@ -2172,12 +2313,25 @@
         }
       };
       card.ondragover = e => {
+        if (e.dataTransfer?.types?.includes('application/x-reels-media')) {
+          e.preventDefault();
+          card.classList.add('drag-over');
+          return;
+        }
         if (dragSrcClipIdx < 0 || dragSrcClipIdx === idx) return;
         e.preventDefault();
         card.classList.add('drag-over');
       };
       card.ondragleave = () => card.classList.remove('drag-over');
       card.ondrop = e => {
+        const mediaPayload = readDroppedMediaPayload(e);
+        if (mediaPayload) {
+          e.preventDefault();
+          e.stopPropagation();
+          card.classList.remove('drag-over');
+          addMediaToCurrentReel(mediaPayload.type, mediaPayload.mediaIndex, idx + 1);
+          return;
+        }
         e.preventDefault();
         card.classList.remove('drag-over');
         const fromIdx = dragSrcClipIdx;
@@ -2198,7 +2352,17 @@
         container.querySelectorAll('.clip-card.drag-over').forEach(el => el.classList.remove('drag-over'));
       };
 
-      card.onclick = () => {
+      card.onclick = e => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey) {
+          if (state.selectedClipIndices.has(idx)) state.selectedClipIndices.delete(idx);
+          else {
+            if (!state.selectedClipIndices.size && state.selectedClipIdx >= 0) state.selectedClipIndices.add(state.selectedClipIdx);
+            state.selectedClipIndices.add(idx);
+          }
+          renderClipTimeline();
+          return;
+        }
+        state.selectedClipIndices.clear();
         state.selectedClipIdx = idx;
         // Saltar el scrubber al inicio de este clip para verlo en vivo
         let startAt = 0;
@@ -2379,12 +2543,78 @@
     pop.hidden = false;
   }
 
+  let renderedTimelineBars = new Map();
+
+  function adjustSelectedClipsDuration(delta) {
+    const clips = getClipsForRow(state.current);
+    const idxs = [...state.selectedClipIndices].filter(i => clips[i]);
+    if (!idxs.length) return;
+    idxs.forEach(i => {
+      const c = clips[i];
+      if (c.type === 'image') {
+        c.duration = Number(clamp((Number(c.duration) || 1.8) + delta, 0.4, 15).toFixed(2));
+      } else {
+        const full = Math.max(1, clipSourceDuration(c));
+        const st = clamp(Number(c.trimStart) || 0, 0, Math.max(0, full - 0.3));
+        const curEnd = clamp(Number(c.trimEnd) > 0 ? Number(c.trimEnd) : full, st + 0.3, full);
+        c.trimEnd = Number(clamp(curEnd + delta, st + 0.3, full).toFixed(2));
+      }
+    });
+    renderClipTimeline();
+    drawCurrent(state.scrubT);
+    changed();
+  }
+
+  function adjustSelectedLayersTiming(kind, delta) {
+    const row = state.rows[state.current];
+    if (!row) return;
+    const totalDur = Math.max(3, effectiveReelDuration(state.current));
+    const keys = [...state.selectedTimelineLayers];
+    if (!keys.length) return;
+    let maxEnd = 0;
+    if (kind === 'matchEnd') {
+      keys.forEach(k => {
+        const entry = renderedTimelineBars.get(k);
+        if (entry) maxEnd = Math.max(maxEnd, Math.min(totalDur, entry.tr.start + entry.tr.dur));
+      });
+    }
+    keys.forEach(k => {
+      const entry = renderedTimelineBars.get(k);
+      if (!entry) return;
+      let ns = entry.tr.start;
+      let nd = entry.tr.dur;
+      if (kind === 'dur') {
+        nd = clamp(Math.round((nd + delta) * 10) / 10, 0.3, Math.max(0.3, totalDur - ns));
+      } else if (kind === 'move') {
+        ns = clamp(Math.round((ns + delta) * 10) / 10, 0, Math.max(0, totalDur - nd));
+      } else if (kind === 'matchEnd' && maxEnd > ns + 0.3) {
+        nd = Math.round((maxEnd - ns) * 10) / 10;
+      }
+      entry.applyTiming(ns, nd, kind === 'move' ? 'move' : 'right');
+    });
+    renderLayersTimeline();
+    drawCurrent(state.scrubT);
+    changed();
+  }
+
   function setupLayerBarInteraction(bar, lane, tr, totalDur) {
     const row = state.rows[state.current];
     if (!row) return;
     row.cfg = row.cfg || {};
 
+    const applyTimingFor = (targetTr, nextStart, nextDur, mode) => {
+      if (typeof targetTr.onTimingChange === 'function') {
+        targetTr.onTimingChange(nextStart, nextDur, mode);
+      } else if (targetTr.key === 'hook' || targetTr.key === 'reveal') {
+        const startKey = targetTr.key === 'hook' ? 'hookStart' : 'revealStart';
+        const durKey = targetTr.key === 'hook' ? 'hookDuration' : 'revealDuration';
+        row.cfg[startKey] = nextStart;
+        row.cfg[durKey] = nextDur;
+      }
+    };
+
     const startDrag = (mode, downEvent) => {
+      if (downEvent.ctrlKey || downEvent.metaKey || downEvent.shiftKey) return;
       downEvent.preventDefault();
       downEvent.stopPropagation();
       if (state.playing) cancelPlay();
@@ -2397,62 +2627,66 @@
       const origEnd = Math.min(totalDur, origStart + origDur);
       let moved = false;
 
-      bar.classList.add('is-dragging');
-      const timeSpan = bar.querySelector('.layer-bar-time');
+      const isMulti = state.selectedTimelineLayers.has(tr.key) && state.selectedTimelineLayers.size > 1;
+      const targets = isMulti
+        ? [...state.selectedTimelineLayers].map(k => renderedTimelineBars.get(k)).filter(Boolean)
+        : [{ bar, tr, applyTiming: (ns, nd, m) => applyTimingFor(tr, ns, nd, m) }];
+      const snapshots = targets.map(t => ({
+        ...t,
+        origStart: t.tr.start,
+        origDur: t.tr.dur,
+        origEnd: Math.min(totalDur, t.tr.start + t.tr.dur),
+        timeSpan: t.bar.querySelector('.layer-bar-time')
+      }));
 
-      const applyTiming = (nextStart, nextDur) => {
-        if (typeof tr.onTimingChange === 'function') {
-          tr.onTimingChange(nextStart, nextDur, mode);
-        } else if (tr.key === 'hook' || tr.key === 'reveal') {
-          const startKey = tr.key === 'hook' ? 'hookStart' : 'revealStart';
-          const durKey = tr.key === 'hook' ? 'hookDuration' : 'revealDuration';
-          row.cfg[startKey] = nextStart;
-          row.cfg[durKey] = nextDur;
-        }
-      };
+      snapshots.forEach(s => s.bar.classList.add('is-dragging'));
 
       const onMove = moveEvent => {
         const dx = moveEvent.clientX - startX;
         if (Math.abs(dx) > 3) moved = true;
         const deltaSec = (dx / laneRect.width) * totalDur;
 
-        let nextStart = origStart;
-        let nextDur = origDur;
+        let leadStart = origStart;
+        snapshots.forEach(s => {
+          let nextStart = s.origStart;
+          let nextDur = s.origDur;
 
-        if (mode === 'move' && tr.freeMove) {
-          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - 0.3));
-          nextDur = Math.min(origDur, totalDur - nextStart);
-        } else if (mode === 'move') {
-          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - origDur));
-        } else if (mode === 'left') {
-          nextStart = clamp(Math.round((origStart + deltaSec) * 10) / 10, 0, Math.max(0, origEnd - 0.3));
-          nextDur = Math.max(0.3, Math.round((origEnd - nextStart) * 10) / 10);
-        } else if (mode === 'right') {
-          nextDur = clamp(Math.round((origDur + deltaSec) * 10) / 10, 0.3, Math.max(0.3, totalDur - origStart));
-        }
+          if (mode === 'move' && s.tr.freeMove) {
+            nextStart = clamp(Math.round((s.origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - 0.3));
+            nextDur = Math.min(s.origDur, totalDur - nextStart);
+          } else if (mode === 'move') {
+            nextStart = clamp(Math.round((s.origStart + deltaSec) * 10) / 10, 0, Math.max(0, totalDur - s.origDur));
+          } else if (mode === 'left') {
+            nextStart = clamp(Math.round((s.origStart + deltaSec) * 10) / 10, 0, Math.max(0, s.origEnd - 0.3));
+            nextDur = Math.max(0.3, Math.round((s.origEnd - nextStart) * 10) / 10);
+          } else if (mode === 'right') {
+            nextDur = clamp(Math.round((s.origDur + deltaSec) * 10) / 10, 0.3, Math.max(0.3, totalDur - s.origStart));
+          }
 
-        applyTiming(nextStart, nextDur);
+          s.applyTiming(nextStart, nextDur, mode);
+          if (s.tr.key === tr.key) leadStart = nextStart;
 
-        const leftPct = clamp((nextStart / totalDur) * 100, 0, 95);
-        const widthPct = clamp((nextDur / totalDur) * 100, 5, 100 - leftPct);
-        bar.style.left = `${leftPct}%`;
-        bar.style.width = `${widthPct}%`;
-        if (timeSpan && !tr.key.startsWith('audio:')) {
-          timeSpan.textContent = `${nextStart.toFixed(1)}s–${Math.min(totalDur, nextStart + nextDur).toFixed(1)}s`;
-        }
-        if (state.selectedTimelineLayer === tr.key) {
-          if ($('tlLayerStart')) $('tlLayerStart').value = String(nextStart);
-          if ($('tlLayerStartVal')) $('tlLayerStartVal').textContent = `${nextStart.toFixed(1)}s`;
-          if ($('tlLayerDuration')) $('tlLayerDuration').value = String(nextDur);
-          if ($('tlLayerDurVal')) $('tlLayerDurVal').textContent = `${nextDur.toFixed(1)}s`;
-        }
-        drawCurrent(clamp(nextStart + 0.12, 0, totalDur));
+          const leftPct = clamp((nextStart / totalDur) * 100, 0, 95);
+          const widthPct = clamp((nextDur / totalDur) * 100, 5, 100 - leftPct);
+          s.bar.style.left = `${leftPct}%`;
+          s.bar.style.width = `${widthPct}%`;
+          if (s.timeSpan && !s.tr.key.startsWith('audio:')) {
+            s.timeSpan.textContent = `${nextStart.toFixed(1)}s–${Math.min(totalDur, nextStart + nextDur).toFixed(1)}s`;
+          }
+          if (state.selectedTimelineLayer === s.tr.key) {
+            if ($('tlLayerStart')) $('tlLayerStart').value = String(nextStart);
+            if ($('tlLayerStartVal')) $('tlLayerStartVal').textContent = `${nextStart.toFixed(1)}s`;
+            if ($('tlLayerDuration')) $('tlLayerDuration').value = String(nextDur);
+            if ($('tlLayerDurVal')) $('tlLayerDurVal').textContent = `${nextDur.toFixed(1)}s`;
+          }
+        });
+        drawCurrent(clamp(leadStart + 0.12, 0, totalDur));
       };
 
       const onUp = () => {
         window.removeEventListener('pointermove', onMove);
         window.removeEventListener('pointerup', onUp);
-        bar.classList.remove('is-dragging');
+        snapshots.forEach(s => s.bar.classList.remove('is-dragging'));
         if (moved) {
           state.selectedTimelineLayer = tr.key;
           if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || window.StudioItems?.parseKey(tr.key)) {
@@ -2483,6 +2717,7 @@
     const hint = $('layersTlDurationHint');
     const insp = $('layerInspectorPanel');
     if (!container) return;
+    bindMediaDropTarget(container);
     container.replaceChildren();
     window.StudioAudio?.refreshPanel();
 
@@ -2545,6 +2780,38 @@
 
     const bodyWrap = document.createElement('div');
     bodyWrap.className = 'tl-tracks-body';
+    renderedTimelineBars = new Map();
+
+    if (state.selectedTimelineLayers.size > 1 || state.selectedClipIndices.size > 1) {
+      const multiBar = document.createElement('div');
+      multiBar.id = 'tlMultiBar';
+      multiBar.className = 'tl-multi-bar';
+      if (state.selectedTimelineLayers.size > 1) {
+        const lbl = document.createElement('span');
+        lbl.textContent = `✓ ${state.selectedTimelineLayers.size} capas seleccionadas:`;
+        const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini-btn'; b.textContent = txt; b.title = title; b.onclick = fn; return b; };
+        multiBar.append(
+          lbl,
+          mk('−0.5s', 'Acortar duración de todas', () => adjustSelectedLayersTiming('dur', -0.5)),
+          mk('+0.5s', 'Estirar duración de todas', () => adjustSelectedLayersTiming('dur', 0.5)),
+          mk('⇄ −0.5s', 'Mover todas antes', () => adjustSelectedLayersTiming('move', -0.5)),
+          mk('⇄ +0.5s', 'Mover todas después', () => adjustSelectedLayersTiming('move', 0.5)),
+          mk('Igualar fin', 'Estirar todas hasta el final de la más larga', () => adjustSelectedLayersTiming('matchEnd', 0)),
+          mk('✕', 'Deseleccionar', () => { state.selectedTimelineLayers.clear(); renderLayersTimeline(); })
+        );
+      } else {
+        const lbl = document.createElement('span');
+        lbl.textContent = `✓ ${state.selectedClipIndices.size} clips seleccionados:`;
+        const mk = (txt, title, fn) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'mini-btn'; b.textContent = txt; b.title = title; b.onclick = fn; return b; };
+        multiBar.append(
+          lbl,
+          mk('−0.5s', 'Acortar clips seleccionados', () => adjustSelectedClipsDuration(-0.5)),
+          mk('+0.5s', 'Estirar clips seleccionados', () => adjustSelectedClipsDuration(0.5)),
+          mk('✕', 'Deseleccionar clips', () => { state.selectedClipIndices.clear(); renderClipTimeline(); })
+        );
+      }
+      container.append(multiBar);
+    }
 
     const hookT = getLayerTiming(state.current, 'hook');
     const revT = getLayerTiming(state.current, 'reveal');
@@ -2568,18 +2835,28 @@
         if (idx > 0) cutTimestamps.push({ idx, t: acc, clip });
         const seg = document.createElement('button');
         seg.type = 'button';
-        seg.className = `layer-bar layer-clip-seg${idx === state.selectedClipIdx ? ' active' : ''}`;
+        seg.className = `layer-bar layer-clip-seg${idx === state.selectedClipIdx ? ' active' : ''}${state.selectedClipIndices.has(idx) ? ' is-multi-selected' : ''}`;
         const leftPct = clamp((acc / totalDur) * 100, 0, 98);
         const widthPct = clamp((eff / totalDur) * 100, 4, 100 - leftPct);
         seg.style.left = `${leftPct}%`;
         seg.style.width = `${widthPct}%`;
-        seg.title = `Clip #${idx + 1} (${eff.toFixed(1)}s) — Clic para ir al inicio`;
+        seg.title = `Clip #${idx + 1} (${eff.toFixed(1)}s) — Clic para ir al inicio · Ctrl+Clic para seleccionar varios`;
         const segTxt = document.createElement('span');
         segTxt.className = 'layer-bar-text';
         segTxt.textContent = `#${idx + 1} · ${eff.toFixed(1)}s`;
         seg.append(segTxt);
         const segStart = acc;
-        seg.onclick = () => {
+        seg.onclick = e => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            if (state.selectedClipIndices.has(idx)) state.selectedClipIndices.delete(idx);
+            else {
+              if (!state.selectedClipIndices.size && state.selectedClipIdx >= 0) state.selectedClipIndices.add(state.selectedClipIdx);
+              state.selectedClipIndices.add(idx);
+            }
+            renderClipTimeline();
+            return;
+          }
+          state.selectedClipIndices.clear();
           state.selectedClipIdx = idx;
           renderClipTimeline();
           drawCurrent(clamp(segStart + 0.05, 0, totalDur));
@@ -2666,7 +2943,21 @@
 
       const lbl = document.createElement('div');
       lbl.className = 'layer-track-label';
-      lbl.textContent = `${tr.icon} ${tr.label}`;
+      if (tr.draggable) {
+        const chk = document.createElement('input');
+        chk.type = 'checkbox';
+        chk.className = 'tl-multi-chk';
+        chk.checked = state.selectedTimelineLayers.has(tr.key);
+        chk.title = 'Seleccionar varios elementos para acortar o estirar juntos';
+        chk.onchange = () => {
+          if (chk.checked) state.selectedTimelineLayers.add(tr.key);
+          else state.selectedTimelineLayers.delete(tr.key);
+          renderLayersTimeline();
+        };
+        lbl.append(chk, document.createTextNode(`${tr.icon} ${tr.label}`));
+      } else {
+        lbl.textContent = `${tr.icon} ${tr.label}`;
+      }
 
       const lane = document.createElement('div');
       lane.className = 'layer-track-lane';
@@ -2674,13 +2965,14 @@
       const bar = document.createElement('div');
       bar.role = 'button';
       bar.tabIndex = 0;
-      bar.className = `layer-bar ${tr.cls}${tr.draggable ? ' is-draggable' : ''}${state.selectedTimelineLayer === tr.key ? ' active' : ''}`;
+      const isMultiSel = state.selectedTimelineLayers.has(tr.key);
+      bar.className = `layer-bar ${tr.cls}${tr.draggable ? ' is-draggable' : ''}${state.selectedTimelineLayer === tr.key ? ' active' : ''}${isMultiSel ? ' is-multi-selected' : ''}`;
       const leftPct = clamp((tr.start / totalDur) * 100, 0, 94);
       const widthPct = clamp((tr.dur / totalDur) * 100, 6, 100 - leftPct);
       bar.style.left = `${leftPct}%`;
       bar.style.width = `${widthPct}%`;
       bar.title = tr.draggable
-        ? `Arrastra para mover o usa los bordes para recortar ${tr.label} · Clic para editar estilo`
+        ? `Arrastra para mover o usa los bordes para recortar ${tr.label} · Ctrl+Clic o casilla para seleccionar varios`
         : `Clic para editar ${tr.label}`;
 
       if (tr.draggable) {
@@ -2704,10 +2996,31 @@
         hRight.className = 'layer-handle right';
         hRight.title = 'Arrastra para ajustar duración';
         bar.append(hRight);
+        renderedTimelineBars.set(tr.key, {
+          bar,
+          tr,
+          applyTiming: (ns, nd, m) => {
+            if (typeof tr.onTimingChange === 'function') tr.onTimingChange(ns, nd, m);
+            else if (tr.key === 'hook' || tr.key === 'reveal') {
+              row.cfg ??= {};
+              row.cfg[tr.key === 'hook' ? 'hookStart' : 'revealStart'] = ns;
+              row.cfg[tr.key === 'hook' ? 'hookDuration' : 'revealDuration'] = nd;
+            }
+          }
+        });
         setupLayerBarInteraction(bar, lane, tr, totalDur);
       }
 
-      bar.onclick = () => {
+      bar.onclick = e => {
+        if (tr.draggable && (e.ctrlKey || e.metaKey || e.shiftKey)) {
+          if (state.selectedTimelineLayers.has(tr.key)) state.selectedTimelineLayers.delete(tr.key);
+          else {
+            if (!state.selectedTimelineLayers.size && state.selectedTimelineLayer) state.selectedTimelineLayers.add(state.selectedTimelineLayer);
+            state.selectedTimelineLayers.add(tr.key);
+          }
+          renderLayersTimeline();
+          return;
+        }
         state.selectedTimelineLayer = tr.key;
         if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || window.StudioItems?.parseKey(tr.key)) {
           state.selectedElement = tr.key;
@@ -2858,6 +3171,8 @@
     }
 
     const totalDur = Math.max(3, effectiveReelDuration(state.current));
+    const isKs = key.startsWith('ks:');
+    const ksBlk = isKs ? (row.cfg?.ksElements || []).find(x => `ks:${x.id}` === key) : null;
     const isExtra = key.startsWith('extra:');
     const isEmoji = key.startsWith('emoji:');
     const isSfx = key.startsWith('sfx:');
@@ -2870,7 +3185,7 @@
     const isAudio = Boolean(audioSel);
     $('layerInspSrcWrap').hidden = !isAudio;
 
-    if ((key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isExtra && !extraBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk)) {
+    if ((isKs && !ksBlk) || (key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isExtra && !extraBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk)) {
       state.selectedTimelineLayer = null;
       panel.hidden = true;
       return;
@@ -2883,7 +3198,10 @@
       watermark: '@ Editando Marca de agua',
       logo: '🖼 Editando Logo cliente'
     };
-    if (isBeat) {
+    if (isKs) {
+      const ksKindLabel = { text: 'Texto KS+', button: 'Botón KS+', badge: 'Etiqueta KS+', brandBlock: 'Bloque Marca KS+', icon: 'Ícono KS+', iconRing: 'Ícono Neón KS+', glowline: 'Línea KS+', logo: 'Logo KS+', photo: 'Foto KS+', brush: 'Pincelada KS+', sparks: 'Chispas KS+', background: 'Fondo KS+' };
+      $('layerInspTitle').textContent = `✦ Editando ${ksKindLabel[ksBlk.kind] || 'Elemento KS+'}`;
+    } else if (isBeat) {
       $('layerInspTitle').textContent = `${beatBlk.emoji || '💬'} Editando Mensaje dinámico`;
     } else if (isAudio) {
       $('layerInspTitle').textContent = audioSel.kind === 'music' ? '🎵 Editando corte de música' : '🎙 Editando corte de voz en off';
@@ -2897,32 +3215,41 @@
       $('layerInspTitle').textContent = titles[key] || `Editando ${key}`;
     }
 
-    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isBeat;
-    const isTimed = ['hook', 'reveal'].includes(key) || isExtra || isEmoji || isBeat || isAudio;
+    const isKsText = isKs && ['text', 'button', 'badge', 'brandBlock'].includes(ksBlk.kind);
+    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isBeat || isKsText;
+    const isTimed = ['hook', 'reveal'].includes(key) || isExtra || isEmoji || isBeat || isAudio || isKs;
     const isStyledText = ['hook', 'reveal'].includes(key) || isExtra;
-    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat;
+    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat || (isKs && ksBlk.kind !== 'background');
 
     $('layerInspTextWrap').hidden = !isText;
     if ($('layerInspEmojiWrap')) $('layerInspEmojiWrap').hidden = !(isEmoji || isBeat);
     if ($('layerInspSfxWrap')) $('layerInspSfxWrap').hidden = !isSfx;
     if ($('layerInspAudioWrap')) $('layerInspAudioWrap').hidden = audioSel?.kind !== 'music';
-    $('layerInspFontWrap').hidden = !(['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra);
+    $('layerInspFontWrap').hidden = !(['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isKsText);
     $('layerInspEffectWrap').hidden = !isStyledText;
-    $('layerInspTxWrap').hidden = !(isStyledText || isEmoji);
-    $('layerInspColorWrap').hidden = !(['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra);
+    $('layerInspTxWrap').hidden = !(isStyledText || isEmoji || isKs);
+    $('layerInspColorWrap').hidden = !(['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || (isKs && !['photo', 'logo'].includes(ksBlk.kind)));
     $('layerInspScaleWrap').hidden = !isVisual;
     $('layerInspStartWrap').hidden = !(isTimed || isSfx);
     $('layerInspDurWrap').hidden = !isTimed;
     $('layerInspResetTiming').hidden = !['hook', 'reveal'].includes(key);
-    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isEmoji || isSfx || isBeat || isAudio);
+    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isEmoji || isSfx || isBeat || isAudio || isKs);
 
     if (isText) {
-      $('tlLayerText').value = isExtra || isBeat
-        ? ((extraBlk || beatBlk).text || '')
-        : key === 'watermark' ? (state.handle || '') : (row[key] || '');
+      $('tlLayerText').value = isKsText
+        ? (getEditableText(key) || '')
+        : isExtra || isBeat
+          ? ((extraBlk || beatBlk).text || '')
+          : key === 'watermark' ? (state.handle || '') : (row[key] || '');
     }
     if (isEmoji && $('tlLayerEmoji')) {
       $('tlLayerEmoji').value = emojiBlk.emoji || '✨';
+      if ($('tlLayerMotionPreset')) {
+        const cat = window.MotionStickers?.CATALOG || [];
+        $('tlLayerMotionPreset').hidden = false;
+        $('tlLayerMotionPreset').innerHTML = `<option value="">Emoji libre</option>` + cat.map(c => `<option value="${c.id}">${c.label}</option>`).join('');
+        $('tlLayerMotionPreset').value = emojiBlk.motionPreset || '';
+      }
       fillSelect('tlLayerTransition', [
         { id: 'pop', label: 'Pop elástico' },
         { id: 'fade', label: 'Desvanecer suave' },
@@ -2932,7 +3259,10 @@
         { id: 'spin', label: 'Giro suave' }
       ], emojiBlk.transition || 'pop');
     }
-    if (isBeat) $('tlLayerEmoji').value = beatBlk.emoji || '';
+    if (isBeat) {
+      $('tlLayerEmoji').value = beatBlk.emoji || '';
+      if ($('tlLayerMotionPreset')) $('tlLayerMotionPreset').hidden = true;
+    }
     if ($('layerInspBeatStyleWrap')) $('layerInspBeatStyleWrap').hidden = !isBeat;
     if (isBeat && window.ReelDynamics?.ALL_STYLES) {
       const RD = window.ReelDynamics;
@@ -2955,6 +3285,27 @@
       $('audioFade').checked = Boolean(state.audioFade);
     }
 
+    if (isKs && ksBlk) {
+      if (isKsText) {
+        const ksFonts = [
+          { id: 'titulo', label: 'KS+ Título (Montserrat ExtraBold)' },
+          { id: 'destacado', label: 'KS+ Destacado (Bold Italic)' },
+          { id: 'subtitulo', label: 'KS+ Subtítulo (Poppins Medium)' },
+          { id: 'texto', label: 'KS+ Texto (DM Sans)' },
+          { id: 'manuscrita', label: 'KS+ Manuscrita (Caveat)' }
+        ];
+        fillSelect('tlLayerFont', ksFonts, ksBlk.font || (ksBlk.kind === 'text' ? 'titulo' : 'subtitulo'));
+      }
+      fillSelect('tlLayerTransition', [
+        { id: 'pop', label: 'Pop' },
+        { id: 'fade', label: 'Aparecer' },
+        { id: 'slide-up', label: 'Subir' },
+        { id: 'slide-left', label: 'Entrar de costado' },
+        { id: 'zoom', label: 'Zoom' },
+        { id: 'none', label: 'Sin animación' }
+      ], ksBlk.anim || 'pop');
+    }
+
     if (['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra) {
       const isRev = isExtra ? extraBlk.kind === 'reveal' : key === 'reveal';
       const ownStyle = isExtra ? extraBlk : (key === 'hook' ? row.cfg?.hookStyle : key === 'reveal' ? row.cfg?.revealStyle : null);
@@ -2974,10 +3325,10 @@
       const fallbackColor = (key === 'reveal' || extraBlk?.kind === 'reveal') ? (tpl?.secondary || '#dcdcdc')
         : key === 'badge' ? (tpl?.accent || '#d8b26e')
         : (tpl?.fg || '#ffffff');
-      const rawCol = ownStyle?.color || ov.color || '';
+      const rawCol = (isKs ? ksBlk.color : null) || ownStyle?.color || ov.color || '';
       const col = /^#[0-9a-f]{6}$/i.test(rawCol) ? rawCol : (/^#[0-9a-f]{6}$/i.test(fallbackColor) ? fallbackColor : '#ffffff');
       $('tlLayerColor').value = col;
-      const sc = Number(ownStyle?.scale || ov.scale) || 1;
+      const sc = Number((isKs ? ksBlk.scale : null) || ownStyle?.scale || ov.scale) || 1;
       $('tlLayerScale').value = String(sc);
       $('tlLayerScaleVal').textContent = `${sc.toFixed(2)}×`;
     }
@@ -2985,7 +3336,10 @@
     if (isTimed || isSfx) {
       let tStart = 0;
       let tDur = 2;
-      if (key === 'hook' || key === 'reveal') {
+      if (isKs) {
+        tStart = Number(ksBlk.start) || 0;
+        tDur = Number(ksBlk.dur) > 0 ? Number(ksBlk.dur) : Math.max(0.5, totalDur - tStart);
+      } else if (key === 'hook' || key === 'reveal') {
         const timing = getLayerTiming(state.current, key);
         tStart = timing.start;
         tDur = timing.dur;
@@ -3212,7 +3566,10 @@
       showSafeZones: renderOpts.exporting ? false : state.safeZones,
       exporting: Boolean(renderOpts.exporting),
       interactive: false,
-      outHitBoxes: hitBoxes
+      outHitBoxes: hitBoxes,
+      onAfterMedia: (c, hb) => {
+        try { window.KSLayer?.drawBackdrop?.(c, row, t, hb, renderOpts); } catch (err) { console.warn('[KSLayer backdrop]', err); }
+      }
     });
     // Diseños KS (ks-layer.js): capa de textos, íconos y botones encima del reel
     try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
@@ -3221,6 +3578,11 @@
       ...(row?.cfg?.sticker?.emoji ? [row.cfg.sticker] : [])
     ];
     allStickers.forEach((stk, sIdx) => {
+      if (window.MotionStickers?.drawSticker) {
+        const box = window.MotionStickers.drawSticker(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
+        if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
+        return;
+      }
       if (!stk?.emoji) return;
       const sStart = Number(stk.start) || 0;
       const sDur = Math.max(0.2, Number(stk.duration) || 2);
@@ -3515,7 +3877,7 @@
     try {
       const savedFavs = JSON.parse(localStorage.getItem('reels-factory-favorites-v1') || 'null');
       if (Array.isArray(savedFavs)) {
-        state.favorites = savedFavs.filter(id => P.templateById[id]);
+        state.favorites = savedFavs.filter(id => P.templateById[id] || String(id).startsWith('ks:'));
       }
     } catch (_) {}
 
@@ -3532,7 +3894,7 @@
       state.mix = { ...state.mix, ...p.mix };
       state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
       if (Array.isArray(p.favorites) && p.favorites.length && !state.favorites.length) {
-        state.favorites = p.favorites.filter(id => P.templateById[id]);
+        state.favorites = p.favorites.filter(id => P.templateById[id] || String(id).startsWith('ks:'));
       }
       state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
       state.varietySeed = Number(p.varietySeed) || 0;
@@ -3729,14 +4091,69 @@
     state.editingInlineField = null;
   }
 
+  function isTextEditableKey(elKey) {
+    if (!elKey) return false;
+    if (['hook', 'reveal', 'badge', 'watermark'].includes(elKey)) return true;
+    if (elKey.startsWith('extra:') || elKey.startsWith('beat:')) return Boolean(window.StudioItems?.find(elKey));
+    if (elKey.startsWith('ks:')) {
+      const obj = window.StudioItems?.find(elKey);
+      return Boolean(obj && ['text', 'button', 'badge', 'brandBlock'].includes(obj.kind));
+    }
+    return false;
+  }
+
+  function getEditableText(elKey) {
+    const row = state.rows[state.current];
+    if (!row || !elKey) return '';
+    if (['hook', 'reveal', 'badge'].includes(elKey)) return row[elKey] || '';
+    if (elKey === 'watermark') return state.handle || '';
+    if (elKey.startsWith('extra:') || elKey.startsWith('beat:')) {
+      return window.StudioItems?.find(elKey)?.text || '';
+    }
+    if (elKey.startsWith('ks:')) {
+      const obj = window.StudioItems?.find(elKey);
+      if (!obj) return '';
+      if (obj.kind === 'brandBlock' && obj.text == null) {
+        const b = window.KSLayer?.brand?.() || {};
+        return [b.mono, b.name, b.tagline].filter(Boolean).join('\n');
+      }
+      return obj.text || '';
+    }
+    return '';
+  }
+
+  function setEditableText(elKey, val) {
+    const row = state.rows[state.current];
+    if (!row || !elKey) return false;
+    if (['hook', 'reveal', 'badge'].includes(elKey)) {
+      row[elKey] = val;
+      syncEditorFields();
+      renderList();
+      return true;
+    }
+    if (elKey === 'watermark') {
+      state.handle = val;
+      if ($('handle')) $('handle').value = val;
+      if ($('profileAvatar')) $('profileAvatar').textContent = (val.replace(/^@/, '')[0] || '@').toUpperCase();
+      return true;
+    }
+    if (elKey.startsWith('extra:') || elKey.startsWith('beat:') || elKey.startsWith('ks:')) {
+      const obj = window.StudioItems?.find(elKey);
+      if (!obj) return false;
+      obj.text = val;
+      return true;
+    }
+    return false;
+  }
+
   function openInlineTextEditor(elKey) {
     const row = state.rows[state.current];
     if (!row) return;
-    if (!['hook', 'reveal', 'badge'].includes(elKey)) return;
+    if (!isTextEditableKey(elKey)) return;
     state.editingInlineField = elKey;
     const box = $('inlineTextBox');
     const inp = $('inlineTextInput');
-    inp.value = row[elKey] || '';
+    inp.value = getEditableText(elKey);
     box.hidden = false;
     inp.focus();
     inp.select();
@@ -3766,8 +4183,12 @@
 
   function hitTestElement(pt) {
     const hb = state.lastHitBoxes || {};
-    const free = Object.keys(hb).filter(k => k.includes(':'));
-    const order = [...free.reverse(), 'subtitle', 'logo', 'badge', 'watermark', 'hook', 'reveal'];
+    const row = state.rows[state.current];
+    const ksEls = row?.cfg?.ksElements || [];
+    const backdropIds = new Set(ksEls.filter(e => window.KSTemplates?.isBackdropKind?.(e.kind) || ['background', 'photo', 'brush'].includes(e.kind)).map(e => `ks:${e.id}`));
+    const freeFront = Object.keys(hb).filter(k => k.includes(':') && !backdropIds.has(k));
+    const freeBack = Object.keys(hb).filter(k => backdropIds.has(k));
+    const order = [...freeFront.reverse(), 'subtitle', 'logo', 'badge', 'watermark', 'hook', 'reveal', ...freeBack.reverse()];
     for (const key of order) {
       const b = hb[key];
       if (b && pt.x >= b.x && pt.x <= b.x + b.w && pt.y >= b.y && pt.y <= b.y + b.h) {
@@ -3901,23 +4322,24 @@
       changed();
     }, { passive: false });
 
-    // Doble clic sobre Gancho, Revelación o Etiqueta para editar texto directamente en vista previa
+    // Doble clic sobre cualquier elemento con texto para editarlo directamente en vista previa
     canvas.addEventListener('dblclick', e => {
       if (!state.rows.length || state.exporting) return;
       const pt = canvasLogicalPoint(e);
       const hit = hitTestElement(pt);
+      if (isTextEditableKey(hit)) {
+        state.selectedElement = hit;
+        if (window.StudioItems?.parseKey(hit)) state.selectedTimelineLayer = hit;
+        syncQuickPreviewControls();
+        renderLayersTimeline();
+        openInlineTextEditor(hit);
+        return;
+      }
       if (window.StudioItems?.parseKey(hit)) {
         state.selectedElement = hit;
         state.selectedTimelineLayer = hit;
         activateWorkspaceStep('timelineCard');
         renderLayersTimeline();
-        $('tlLayerText').focus();
-        return;
-      }
-      if (['hook', 'reveal', 'badge'].includes(hit)) {
-        state.selectedElement = hit;
-        syncQuickPreviewControls();
-        openInlineTextEditor(hit);
       }
     });
 
@@ -3925,11 +4347,12 @@
       const r = state.rows[state.current];
       const field = state.editingInlineField;
       if (!r || !field) return;
-      r[field] = $('inlineTextInput').value;
-      syncEditorFields();
-      renderList();
-      drawCurrent(state.scrubT);
-      changed();
+      if (setEditableText(field, $('inlineTextInput').value)) {
+        if (state.selectedTimelineLayer === field && $('tlLayerText')) $('tlLayerText').value = $('inlineTextInput').value;
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      }
     });
     $('inlineTextDone').onclick = closeInlineTextEditor;
     $('inlineTextInput').addEventListener('keydown', e => {
@@ -3940,8 +4363,14 @@
     if ($('selColor')) {
       $('selColor').oninput = () => {
         if (!state.selectedElement) return;
-        const ov = getOrInitOverride(state.selectedElement);
-        ov.color = $('selColor').value;
+        const val = $('selColor').value;
+        if (state.selectedElement.startsWith('ks:') || state.selectedElement.startsWith('extra:') || state.selectedElement.startsWith('beat:')) {
+          const obj = window.StudioItems?.find(state.selectedElement);
+          if (obj) obj.color = val;
+        } else {
+          const ov = getOrInitOverride(state.selectedElement);
+          if (ov) ov.color = val;
+        }
         drawCurrent(state.scrubT);
         changed();
       };
@@ -3967,7 +4396,7 @@
     }
     if ($('selEditText')) {
       $('selEditText').onclick = () => {
-        if (['hook', 'reveal', 'badge'].includes(state.selectedElement)) {
+        if (isTextEditableKey(state.selectedElement)) {
           openInlineTextEditor(state.selectedElement);
         }
       };
@@ -4035,8 +4464,8 @@
         logo: '🖼 Logo cliente',
         media: '🎬 Fondo / Video'
       };
-      if ($('ctxTargetLabel')) $('ctxTargetLabel').textContent = names[el] || '✨ Vista previa';
-      if ($('ctxEditText')) $('ctxEditText').hidden = !['hook', 'reveal', 'badge'].includes(el);
+      if ($('ctxTargetLabel')) $('ctxTargetLabel').textContent = names[el] || (el.startsWith('ks:') ? '✦ Diseño KS+' : '✨ Vista previa');
+      if ($('ctxEditText')) $('ctxEditText').hidden = !isTextEditableKey(el);
       if ($('ctxFontLabel')) $('ctxFontLabel').textContent = isRev ? 'Fuente (Revelación)' : 'Fuente (Gancho)';
 
       fillSelect('ctxStyle', P.templates, state.rows.length ? value(i, 'style') : state.base.style);
@@ -4126,7 +4555,7 @@
       $('ctxEditText').onclick = () => {
         const el = state.selectedElement || 'hook';
         closePreviewContextMenu();
-        if (['hook', 'reveal', 'badge'].includes(el)) openInlineTextEditor(el);
+        if (isTextEditableKey(el)) openInlineTextEditor(el);
       };
     }
     if ($('ctxShuffleStyle')) {
@@ -4312,6 +4741,21 @@
       };
     }
 
+    if ($('tlAutoMotionStickersBtn')) {
+      $('tlAutoMotionStickersBtn').onclick = () => {
+        const row = state.rows[state.current];
+        if (!row) return toast('Crea o selecciona un reel primero');
+        const totalDur = Math.max(3, effectiveReelDuration(state.current));
+        if (!window.MotionStickers?.autoGenerateForReel) return toast('Módulo de stickers animados no cargado');
+        const res = window.MotionStickers.autoGenerateForReel(row, totalDur);
+        state.selectedTimelineLayer = res.stickers?.[0]?.id ? `emoji:${res.stickers[0].id}` : null;
+        renderLayersTimeline();
+        drawCurrent(0.25);
+        changed();
+        toast('✨ Flechas señalando, cursor haciendo click y emojis animados agregados con SFX');
+      };
+    }
+
     if ($('tlAddSfxBtn')) {
       $('tlAddSfxBtn').onclick = () => addCustomSfxAt(Math.round(state.scrubT * 10) / 10);
     }
@@ -4352,6 +4796,7 @@
       const row = state.rows[state.current];
       if (!key || !row) return { key, row, type: null, obj: null };
       if (key.startsWith('audio:')) return { key, row, type: 'audio', obj: null };
+      if (key.startsWith('ks:')) return { key, row, type: 'ks', obj: (row.cfg?.ksElements || []).find(x => `ks:${x.id}` === key) };
       if (key.startsWith('beat:')) return { key, row, type: 'beat', obj: window.StudioItems.find(key) };
       if (key.startsWith('extra:')) return { key, row, type: 'extra', obj: (row.cfg?.extraTexts || []).find(x => `extra:${x.id}` === key) };
       if (key.startsWith('emoji:')) return { key, row, type: 'emoji', obj: (row.cfg?.stickers || []).find(x => `emoji:${x.id}` === key) };
@@ -4363,7 +4808,7 @@
       $('tlLayerText').oninput = () => {
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
-        if ((type === 'extra' || type === 'beat') && obj) {
+        if ((type === 'extra' || type === 'beat' || type === 'ks') && obj) {
           obj.text = $('tlLayerText').value;
         } else if (key === 'watermark') {
           state.handle = $('tlLayerText').value;
@@ -4373,6 +4818,24 @@
           row[key] = $('tlLayerText').value;
           syncEditorFields();
           renderList();
+        }
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+
+    if ($('tlLayerMotionPreset')) {
+      $('tlLayerMotionPreset').onchange = () => {
+        const { type, obj } = getActiveLayerObj();
+        if (type !== 'emoji' || !obj) return;
+        const presetId = $('tlLayerMotionPreset').value;
+        obj.motionPreset = presetId || '';
+        const item = window.MotionStickers?.byId?.[presetId];
+        if (item) {
+          obj.emoji = item.emoji || obj.emoji;
+          if (item.anim) obj.anim = item.anim;
+          if ($('tlLayerEmoji')) $('tlLayerEmoji').value = obj.emoji;
         }
         renderLayersTimeline();
         drawCurrent(state.scrubT);
@@ -4457,7 +4920,7 @@
       $('tlLayerFont').onchange = () => {
         const { key, row, type, obj } = getActiveLayerObj();
         const val = $('tlLayerFont').value;
-        if (type === 'extra' && obj) {
+        if ((type === 'extra' || type === 'ks') && obj) {
           obj.font = val;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
@@ -4497,6 +4960,8 @@
         const val = $('tlLayerTransition').value;
         if (type === 'extra' && obj) {
           obj.transition = val;
+        } else if (type === 'ks' && obj) {
+          obj.anim = val;
         } else if (type === 'emoji' && obj) {
           obj.transition = val;
         } else if (key === 'hook' || key === 'reveal') {
@@ -4516,7 +4981,7 @@
       $('tlLayerColor').oninput = () => {
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
-        if (type === 'extra' && obj) {
+        if ((type === 'extra' || type === 'ks') && obj) {
           obj.color = $('tlLayerColor').value;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
@@ -4536,9 +5001,7 @@
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
         const sc = Number($('tlLayerScale').value) || 1;
-        if (type === 'extra' && obj) {
-          obj.scale = sc;
-        } else if ((type === 'emoji' || type === 'beat') && obj) {
+        if ((type === 'extra' || type === 'emoji' || type === 'beat' || type === 'ks') && obj) {
           obj.scale = sc;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
@@ -4560,9 +5023,7 @@
         const val = Number($('tlLayerStart').value) || 0;
         if (type === 'audio') {
           window.StudioAudio.editSelected('start', val);
-        } else if ((type === 'extra' || type === 'beat') && obj) {
-          obj.start = val;
-        } else if (type === 'emoji' && obj) {
+        } else if ((type === 'extra' || type === 'beat' || type === 'emoji' || type === 'ks') && obj) {
           obj.start = val;
         } else if (type === 'sfx' && obj) {
           obj.time = val;
@@ -4583,7 +5044,7 @@
         const val = Math.max(0.3, Number($('tlLayerDuration').value) || 2);
         if (type === 'audio') {
           window.StudioAudio.editSelected('dur', val);
-        } else if (type === 'beat' && obj) {
+        } else if ((type === 'beat' || type === 'ks') && obj) {
           obj.dur = val;
         } else if (type === 'extra' && obj) {
           obj.duration = val;
@@ -4987,6 +5448,7 @@
 
     if ($('filterSimpleTpl')) $('filterSimpleTpl').onclick = () => { state.tplFilter = 'simple'; renderTemplateGrid(); };
     if ($('filterFiltrosTpl')) $('filterFiltrosTpl').onclick = () => { state.tplFilter = 'filtros'; renderTemplateGrid(); };
+    if ($('filterKsTpl')) $('filterKsTpl').onclick = () => { state.tplFilter = 'ks'; renderTemplateGrid(); };
     $('filterCanvaTpl').onclick = () => {
       state.tplFilter = 'canva';
       renderTemplateGrid();
@@ -5159,7 +5621,7 @@
         state.watermarkSize = clamp(Number(p.watermarkSize) || 14, 8, 36);
         state.rotate = p.rotateStyles !== undefined ? Boolean(p.rotateStyles) : true;
         if (Array.isArray(p.favorites)) {
-          state.favorites = p.favorites.filter(id => P.templateById[id]);
+          state.favorites = p.favorites.filter(id => P.templateById[id] || String(id).startsWith('ks:'));
           persistFavorites();
         }
         state.onlyFavorites = Boolean(p.onlyFavorites) && state.favorites.length > 0;
@@ -5826,10 +6288,16 @@
       download(new Blob([window.ReelsIdeaLibrary.csv()], { type: 'text/csv;charset=utf-8' }), 'biblioteca-ideas-interactivas.csv');
     };
 
+    const getAiOpts = () => ({
+      provider: $('aiProvider')?.value || 'auto',
+      ksMode: Boolean($('ideaKsMode')?.checked) || ideaTopic.value === 'ks-disenos'
+    });
+
     $('generateAI').onclick = async () => {
       const count = clamp(Number(ideaCount.value) || 6, 1, 25);
+      const { provider, ksMode } = getAiOpts();
       $('generateAI').disabled = true;
-      ideaStatus.textContent = `Gemini está creando exactamente ${count} guion(es)…`;
+      ideaStatus.textContent = `${provider === 'chatgpt' ? 'ChatGPT' : provider === 'gemini' ? 'Gemini' : 'La IA (Gemini / ChatGPT)'} está creando exactamente ${count} guion(es)…`;
       try {
         const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
@@ -5837,14 +6305,16 @@
           body: JSON.stringify({
             topic: ideaTopic.value,
             count,
+            provider,
+            ksMode,
             brief: $('ideaBrief').value.trim() || state.clientContext?.name || ''
           })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-        setIdeasBatchInProject(data.ideas || [], `Gemini 2.5 Flash (${data.provider || 'Agencia Local'})`, count);
+        setIdeasBatchInProject(data.ideas || [], `${data.provider || 'IA'}`, count);
       } catch (err) {
-        ideaStatus.textContent = `No se pudo conectar con Gemini: ${err.message}. Inicia el servidor local de la agencia (./start-agency-bridge.sh).`;
+        ideaStatus.textContent = `No se pudo conectar con la IA: ${err.message}. Inicia el servidor local de la agencia (./start-agency-bridge.sh).`;
       } finally {
         $('generateAI').disabled = false;
       }
@@ -5866,29 +6336,40 @@
       'Enfoque: objeciones de precio y por qué conviene invertir, sin prometer resultados.',
       'Enfoque: humor cotidiano del rubro (situaciones con las que la audiencia se identifica).'
     ];
+    const KS_HARVEST_ANGLES = [
+      'Enfoque KS+: placa de servicios / beneficios con titular corto de 3-6 palabras y 3 puntos escaneables.',
+      'Enfoque KS+: tip práctico de alto impacto visual con etiqueta "TIP" y consejo accionable en 1-2 frases.',
+      'Enfoque KS+: oferta / cupos / llamado directo a WhatsApp o DM con botón claro.',
+      'Enfoque KS+: error frecuente que frena ventas y cómo corregirlo en una lámina limpia.',
+      'Enfoque KS+: frase de autoridad o marca personal que conecte emocionalmente y genere guardados.',
+      'Enfoque KS+: antes y después visual del negocio o perfil, cerrando con palabra clave en comentarios.'
+    ];
     let harvestCursor = Math.floor(Math.random() * HARVEST_ANGLES.length);
     if ($('harvestScriptsBtn')) {
       $('harvestScriptsBtn').onclick = async () => {
         const topic = ideaTopic.value || 'all';
         const rounds = clamp(Number($('harvestRounds')?.value) || 1, 1, 5);
+        const { provider, ksMode } = getAiOpts();
         const themeLabel = (window.ReelsIdeaLibrary.themes.find(t => t.id === topic)?.label || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
-        const listId = `ia-${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 30) || 'variados'}`;
+        const listId = `ia-${ksMode ? 'ks-' : ''}${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
         const btn = $('harvestScriptsBtn');
         btn.disabled = true;
         let added = 0;
+        const anglesPool = ksMode ? KS_HARVEST_ANGLES : HARVEST_ANGLES;
         try {
           for (let r = 0; r < rounds; r++) {
-            const angle = HARVEST_ANGLES[harvestCursor++ % HARVEST_ANGLES.length];
-            ideaStatus.textContent = `🤖 Ronda ${r + 1}/${rounds}: pidiendo guiones nuevos… (${angle.split('.')[0]})`;
+            const angle = anglesPool[harvestCursor++ % anglesPool.length];
+            const roundProvider = provider === 'auto' ? (r % 2 === 0 ? 'gemini' : 'chatgpt') : provider;
+            ideaStatus.textContent = `🤖 Ronda ${r + 1}/${rounds} (${roundProvider === 'chatgpt' ? 'ChatGPT' : 'Gemini'}): pidiendo guiones nuevos… (${angle.split('.')[0]})`;
             const brief = `${$('ideaBrief').value.trim() || state.clientContext?.name || ''} ${angle}`.trim().slice(0, 240);
             const { res } = await localApiFetch('/api/generate-ideas', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ topic, count: 12, brief })
+              body: JSON.stringify({ topic, count: 12, brief, provider: roundProvider, ksMode })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA · ${themeLabel}`, items: data.ideas || [] });
+            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, items: data.ideas || [] });
           }
           refreshIdeaTopicsUI(listId);
           ideaStatus.textContent = `✅ ${added} guiones nuevos guardados en "🤖 IA · ${themeLabel}" (los repetidos se descartan).`;
@@ -5949,6 +6430,7 @@
       r.description = script.description || '';
       r.hashtags = script.hashtags || '';
       if (script.badge) r.badge = script.badge;
+      if (r.cfg?.ksElements?.length) window.KSLayer?.syncFromRowTexts?.(r);
 
       syncEditorFields();
       renderList();
@@ -6255,18 +6737,21 @@
       }
     }
 
-    // Selector "Qué generar": reels, historias o ambos (se recuerda)
+    // Selector "Qué generar": reels, feed 4:5, historias o ambos (se recuerda)
     try { state.outKind = localStorage.getItem('reels-factory-out-kind') || 'reel'; } catch { state.outKind = 'reel'; }
     const syncOutKind = () => {
       document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === state.outKind));
-      if ($('export')) $('export').textContent = state.outKind === 'story' ? '● Exportar historias' : state.outKind === 'both' ? '● Exportar reels + historias' : '● Exportar reels';
+      if ($('export')) $('export').textContent = state.outKind === 'story' ? '● Exportar historias' : state.outKind === 'both' ? '● Exportar reels + historias' : state.outKind === 'feed' ? '● Exportar video 4:5' : '● Exportar reels';
     };
     document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => {
       b.onclick = () => {
         state.outKind = b.dataset.kind;
         try { localStorage.setItem('reels-factory-out-kind', state.outKind); } catch {}
         syncOutKind();
-        toast(state.outKind === 'story' ? '📱 Se generarán historias (máx. 15 s)' : state.outKind === 'both' ? '✨ Se generará el reel y su versión historia' : '🎬 Se generarán reels');
+        if (['reel', 'story', 'feed'].includes(state.outKind)) {
+          window.KSLayer?.setFormat?.(state.outKind, { silent: true });
+        }
+        toast(state.outKind === 'story' ? '📱 Formato: Historias 9:16' : state.outKind === 'feed' ? '🖼 Formato: Feed 4:5' : state.outKind === 'both' ? '✨ Se generará el reel y su versión historia' : '🎬 Formato: Reels 9:16');
       };
     });
     syncOutKind();

@@ -2386,6 +2386,7 @@
         deletedAudioIds: [...new Set([...(cloudC.deletedAudioIds || []), ...(localC.deletedAudioIds || [])])],
         // Preferencia de fotos: gana la guardada más recientemente (el cliente suele cambiarla en la nube)
         photoSettings: String(cloudC.photoSettings?.updatedAt || '') >= String(localC.photoSettings?.updatedAt || '') ? (cloudC.photoSettings || localC.photoSettings) : localC.photoSettings,
+        avatarConfig: String(cloudC.avatarConfig?.updatedAt || '') >= String(localC.avatarConfig?.updatedAt || '') ? (cloudC.avatarConfig || localC.avatarConfig) : localC.avatarConfig,
         deletedPostIds: [...new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])])],
         posts: (() => {
           const delSet = new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])].map(x => String(x || '').replace(/\/+$/, '')));
@@ -2673,7 +2674,7 @@
 
     async function checkBridge() {
       try {
-        const res = await fetch(`${bridge()}/api/agency/bridge/status`).then(r => r.json());
+        const res = await fetch(`${bridge()}/api/agency/bridge/status`, { signal: AbortSignal.timeout(3500) }).then(r => r.json());
         if (res.connected) {
           bridgeOnline = true;
           $('bridgeStatusBadge').textContent = `🟢 PC Local Conectada (${res.port || 5680})`;
@@ -2887,16 +2888,20 @@
       }
       // Si la PC (puente) no responde bien, se piden los datos a la nube: nunca dejar el panel en 0 sin avisar
       let loaded = false;
+      let loadError = '';
       try {
         const res = await apiAdmin('/api/agency/admin/overview');
         if (res?.success && Array.isArray(res.clients)) { overviewData = res; loaded = true; }
-      } catch (err) { console.warn('[overview]', err?.message); }
+        else if (res?.error) { loadError = res.error; }
+      } catch (err) { loadError = err?.message || 'Error de conexión'; console.warn('[overview]', err?.message); }
       if (!loaded && bridgeOnline) {
         try {
           const cloud = await fetchAdminEndpoint('', '/api/agency/admin/overview', {}, getAdminToken(false));
-          if (cloud?.data?.success && Array.isArray(cloud.data.clients)) { overviewData = cloud.data; loaded = true; }
-        } catch (err) { console.warn('[overview nube]', err?.message); }
+          if (cloud?.data?.success && Array.isArray(cloud.data.clients)) { overviewData = cloud.data; loaded = true; loadError = ''; }
+          else if (cloud?.data?.error && !loadError) { loadError = cloud.data.error; }
+        } catch (err) { if (!loadError) loadError = err?.message || ''; console.warn('[overview nube]', err?.message); }
       }
+      window.__ksOverviewError = loaded ? '' : loadError;
       window.__ksOverviewState = loaded ? 'ok' : 'error';
       if (!loaded) { window.dispatchEvent(new Event('ks-overview')); return; }
       window.dispatchEvent(new Event('ks-overview'));
@@ -5577,15 +5582,41 @@
       return file?.__ksPhotoEnhancement || null;
     }
 
+    async function fetchEditableImageBlob(url) {
+      const target = String(url || '').trim();
+      const blocksCors = /(googleusercontent\.com|drive\.google\.com|cdninstagram\.com|fbcdn\.net)/i.test(target);
+      if (!blocksCors) {
+        try {
+          const direct = await fetch(target, { mode: 'cors' });
+          if (direct.ok) return await direct.blob();
+        } catch {}
+      }
+      const proxyPath = `/api/agency/admin/media-proxy?url=${encodeURIComponent(target)}`;
+      if (bridgeOnline) {
+        try {
+          const rBridge = await fetch(`${bridge()}${proxyPath}`, {
+            headers: { Authorization: `Bearer ${getAdminToken(true)}` }
+          });
+          if (rBridge.ok) return await rBridge.blob();
+        } catch {}
+      }
+      const rCloud = await fetch(proxyPath, {
+        headers: { Authorization: `Bearer ${getAdminToken(false)}` }
+      });
+      if (!rCloud.ok) {
+        const errJson = await rCloud.json().catch(() => ({}));
+        throw new Error(errJson?.error || `No se pudo leer la foto (${rCloud.status}).`);
+      }
+      return await rCloud.blob();
+    }
+
     window.editAdminPhoto = async (uploadId) => {
       const c = currentClient();
       const item = c?.uploads?.find(u => u.id === uploadId);
       if (!c || !item || item.type === 'video') return;
       try {
         showToast('⏳ Abriendo editor de foto...');
-        const response = await fetch(item.url, { mode: 'cors' });
-        if (!response.ok) throw new Error('No se pudo leer la foto original.');
-        const blob = await response.blob();
+        const blob = await fetchEditableImageBlob(item.url);
         const source = new File([blob], item.filename || 'foto.jpg', { type: blob.type || 'image/jpeg' });
         const result = await window.KSPhotoEnhance.compare(source, {
           enhance: item.photoEnhancement?.enhanced !== false,
@@ -5620,9 +5651,7 @@
         showToast(`⏳ Preparando ${items.length} foto(s) para edición masiva...`);
         const files = [];
         for (const item of items) {
-          const response = await fetch(item.url, { mode: 'cors' });
-          if (!response.ok) throw new Error(`No se pudo leer ${item.filename || 'una foto'}.`);
-          const blob = await response.blob();
+          const blob = await fetchEditableImageBlob(item.url);
           files.push(new File([blob], item.filename || `${item.id}.jpg`, { type: blob.type || 'image/jpeg' }));
         }
         const defaults = {

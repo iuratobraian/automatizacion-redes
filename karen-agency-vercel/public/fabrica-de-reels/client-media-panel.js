@@ -30,10 +30,24 @@
     return api(`/api/agency/admin/clients/${encodeURIComponent(CLIENT_ID)}/audio`, { method: 'POST', body: JSON.stringify(payload) });
   }
 
+  async function fetchMediaBlob(url) {
+    const target = String(url || '').trim();
+    const blocksCors = /(googleusercontent\.com|drive\.google\.com|cdninstagram\.com|fbcdn\.net)/i.test(target);
+    if (!blocksCors) {
+      try {
+        const r = await fetch(target, { mode: 'cors' });
+        if (r.ok) return await r.blob();
+      } catch {}
+    }
+    const pr = await fetch(`/api/agency/admin/media-proxy?url=${encodeURIComponent(target)}`, {
+      headers: { Authorization: `Bearer ${token()}` }
+    });
+    if (!pr.ok) throw new Error('No se pudo leer el archivo desde el proxy.');
+    return await pr.blob();
+  }
+
   async function asFile(item) {
-    const r = await fetch(item.url);
-    if (!r.ok) throw new Error(`No se pudo traer "${item.filename || item.id}"`);
-    const blob = await r.blob();
+    const blob = await fetchMediaBlob(item.url);
     const ext = (item.filename || '').split('.').pop() || (item.kind === 'image' ? 'jpg' : item.kind === 'audio' ? 'wav' : 'mp4');
     const name = item.filename && item.filename.includes('.') ? item.filename : `${item.id}.${ext}`;
     return new File([blob], name, { type: blob.type || (item.kind === 'image' ? 'image/jpeg' : item.kind === 'audio' ? 'audio/wav' : 'video/mp4') });
@@ -80,8 +94,19 @@
     btn.textContent = CLIENT_ID ? '📁 Material del cliente' : '📁 Material (abrí un cliente)';
     btn.disabled = !CLIENT_ID;
     btn.title = CLIENT_ID ? `Fotos, videos y audios de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto no se muestra material';
-    btn.onclick = open;
+    btn.onclick = () => { state.filter = 'all'; open(); };
     host.querySelector('.upload-cta-btn')?.after(btn);
+    if (!$('cmAvatarQuickBtn')) {
+      const avBtn = document.createElement('button');
+      avBtn.id = 'cmAvatarQuickBtn';
+      avBtn.type = 'button';
+      avBtn.className = 'secondary-btn cm-open-btn';
+      avBtn.textContent = '🧑 Avatares';
+      avBtn.disabled = !CLIENT_ID;
+      avBtn.title = CLIENT_ID ? `Clips de Avatar Real (3s) de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto';
+      avBtn.onclick = () => { state.filter = 'avatar'; open(); };
+      btn.after(avBtn);
+    }
   }
 
   function buildDialog() {
@@ -96,6 +121,7 @@
       </div>
       <div class="cm-tabs" id="cmTabs">
         <button type="button" data-f="all" class="is-on">Todo</button>
+        <button type="button" data-f="avatar">🧑 Avatar</button>
         <button type="button" data-f="video">🎬 Videos</button>
         <button type="button" data-f="image">🖼 Fotos</button>
         <button type="button" data-f="voice">🎙 Voces</button>
@@ -133,13 +159,18 @@
     $('cmAdd').onclick = addSelected;
   }
 
+  function isAvatarItem(it) {
+    return Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook));
+  }
+
   function filtered() {
     const f = state.filter;
     return state.items.filter(it => f === 'all' ? true
-      : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
-        : f === 'music' ? it.kind === 'audio' && it.role === 'music'
-          : f === 'unused' ? it.kind !== 'audio' && it.status !== 'used'
-            : it.kind === f);
+      : f === 'avatar' ? isAvatarItem(it)
+        : f === 'voice' ? it.kind === 'audio' && it.role !== 'music'
+          : f === 'music' ? it.kind === 'audio' && it.role === 'music'
+            : f === 'unused' ? it.kind !== 'audio' && it.status !== 'used'
+              : it.kind === f);
   }
 
   function card(it) {
@@ -149,11 +180,11 @@
     if (it.kind === 'image') media = `<img loading="lazy" src="${esc(it.url)}" alt="">`;
     else if (it.kind === 'video') media = `<video src="${esc(it.url)}#t=0.5" muted preload="metadata" playsinline></video><span class="cm-badge">🎬</span>`;
     else media = `<div class="cm-audio"><span>${it.role === 'music' ? '🎵' : '🎙'}</span><audio src="${esc(it.url)}" controls preload="none"></audio></div>`;
-    const label = it.kind === 'audio' ? (it.text || it.filename) : (it.notes || it.filename);
+    const label = it.kind === 'audio' ? (it.text || it.filename) : (it.avatarHook ? `🧑 ${it.avatarHook}` : (it.notes || it.filename));
     const photoState = it.photoEnhancement;
     return `<div class="cm-card${sel}" data-id="${esc(it.id)}" title="${esc(label)}">
       ${media}
-      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${it.status === 'used' ? ' · usado' : ''}${it.aiGenerated ? ' · IA' : ''}</small></div>
+      <div class="cm-meta"><span>${esc(String(label || '').slice(0, 60))}</span><small>${esc(when)}${isAvatarItem(it) ? ' · Avatar 3s' : ''}${it.status === 'used' ? ' · usado' : ''}${it.aiGenerated ? ' · IA' : ''}</small></div>
       ${it.kind === 'image' ? `<span class="cm-photo-state" title="${photoState ? 'Foto ya mejorada' + (photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : '') : 'Foto sin mejorar'}">${photoState?.enhanced ? '✨' : ''}${photoState?.filter && photoState.filter !== 'none' ? '🎨' : ''}</span><button type="button" class="cm-edit-photo" data-edit-photo="${esc(it.id)}" title="Editar foto">✏️</button>` : ''}
       ${it.kind === 'audio' ? `<button type="button" class="cm-del" data-del="${esc(it.id)}" title="Borrar de la biblioteca">🗑</button>` : ''}
       <span class="cm-check">✓</span>
@@ -165,9 +196,7 @@
     if (!item || item.kind !== 'image' || !window.KSPhotoEnhance) return;
     try {
       $('cmStatus').textContent = '⏳ Abriendo editor…';
-      const response = await fetch(item.url);
-      if (!response.ok) throw new Error('No se pudo leer la foto.');
-      const blob = await response.blob();
+      const blob = await fetchMediaBlob(item.url);
       const source = new File([blob], item.filename || 'foto.jpg', { type: blob.type || 'image/jpeg' });
       const result = await window.KSPhotoEnhance.compare(source, { enhance: item.photoEnhancement?.enhanced !== false, filter: item.photoEnhancement?.filter || 'none' });
       if (!result?.file || result.file === source) return;
@@ -254,6 +283,8 @@
   function open() {
     if (!CLIENT_ID) return;
     buildDialog();
+    const tabs = $('cmTabs');
+    if (tabs) [...tabs.children].forEach(x => x.classList.toggle('is-on', x.dataset.f === state.filter));
     $('cmDialog').showModal();
     load();
   }

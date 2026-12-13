@@ -2348,6 +2348,9 @@
     const preset = window.ReelPresets.templateById[o.style] || window.ReelPresets.templates[0];
     const colors = resolveColors(preset, o.palette);
     const mediaBounds = paintBackground(ctx, t, preset, colors, o, video);
+    if (typeof renderOpts.onAfterMedia === 'function') {
+      renderOpts.onAfterMedia(ctx, renderOpts.outHitBoxes || {});
+    }
 
     const hookStyle = o.hookStyle && typeof o.hookStyle === 'object' ? o.hookStyle : {};
     const revealStyle = o.revealStyle && typeof o.revealStyle === 'object' ? o.revealStyle : {};

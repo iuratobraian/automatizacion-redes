@@ -60,7 +60,7 @@
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         <button type="button" data-k="upload" style="height:48px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700">Subir material</button>
         <button type="button" data-k="calendar" style="height:48px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600">Calendario</button></div>
-      ${extras ? ringCard() + brandingCard() : ''}</div>`;
+      ${extras ? ringCard() + avatarCard(c) + brandingCard() : ''}</div>`;
   }
 
   // ── Foto de perfil con aro de color (oferta automática) ──
@@ -102,6 +102,71 @@
     const res = await fetch('/api/agency/client/content-requests', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ topic, format: 'cambio', description }) }).then(r => r.json()).catch(() => ({}));
     if (!res.success) throw new Error(res.error || 'No se pudo enviar. Probá de nuevo.');
   }
+  // ── Avatar Real (videos gancho de 3s con Gemini) ──
+  function avatarCard(c) {
+    const cfg = c?.avatarConfig || {};
+    const photo = cfg.photoUrl || c?.profilePicUrl || c?.instagramSnapshot?.profilePicUrl || '';
+    const avatarCount = (c?.uploads || []).filter(u => u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook).length;
+    return `<section id="kscAvatarCard" class="ksc-card" style="padding:14px;border-radius:16px;background:linear-gradient(135deg,rgba(245,185,66,0.12),rgba(14,21,46,0.65));border:1px solid rgba(245,185,66,0.35);display:flex;flex-direction:column;gap:10px">
+      <div style="display:flex;align-items:center;gap:10px">
+        ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid #f5b942;flex:0 0 auto">` : `<div style="width:48px;height:48px;border-radius:50%;background:#1e2a52;border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto">🧑</div>`}
+        <div style="min-width:0;flex:1">
+          <strong style="font-size:15px">🎬 Tu Avatar Real (videos de 3s)</strong>
+          <div style="color:#cbd5e1;font-size:12px">Subí una foto tuya de frente y creamos clips de 3s con ganchos virales y fondo de estudio difuminado para tus Reels.</div>
+        </div>
+      </div>
+      ${avatarCount ? `<div style="font-size:12px;color:#6ee7b7">✅ Tenés ${avatarCount} video(s) Avatar listos en tu carpeta Avatar.</div>` : ''}
+      ${S.avatarMsg ? `<div style="font-size:12px;color:#fde68a">${esc(S.avatarMsg)}</div>` : ''}
+      <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
+        <label style="height:40px;border-radius:10px;border:1px solid rgba(255,255,255,0.16);background:#0b1228;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;cursor:pointer">📷 ${photo ? 'Cambiar foto' : 'Subir foto de frente'}<input id="kscAvatarFile" type="file" accept="image/*" hidden></label>
+        <button type="button" data-k="avatarAsk" style="height:40px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:12px">✨ Pedir mis Avatares</button>
+      </div>
+    </section>`;
+  }
+  async function saveAvatarPhoto(file) {
+    const tk = (() => { try { return typeof getToken === 'function' ? getToken() : localStorage.getItem('karen_client_token'); } catch { return ''; } })();
+    S.avatarMsg = '⏳ Subiendo tu foto para el Avatar...';
+    render();
+    try {
+      let photoUrl = '';
+      if (window.KSDirectUpload) {
+        const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
+        photoUrl = up.url;
+      }
+      const body = photoUrl ? { photoUrl, enabled: true } : {
+        enabled: true,
+        photoDataUrl: await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); })
+      };
+      const r = await fetch('/api/agency/client/avatar-config', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` },
+        body: JSON.stringify(body)
+      }).then(x => x.json());
+      if (!r.success) throw new Error(r.error || 'No se pudo guardar la foto.');
+      if (data()) data().avatarConfig = r.avatarConfig;
+      S.avatarMsg = '✅ Foto guardada. Tocá «Pedir mis Avatares» para que generemos tus clips de 3s.';
+    } catch (e) {
+      S.avatarMsg = `⚠️ ${e.message}`;
+    }
+    render();
+  }
+  async function askAvatar() {
+    const c = data();
+    const photo = c?.avatarConfig?.photoUrl || c?.profilePicUrl || '';
+    if (!photo) {
+      S.avatarMsg = 'Primero subí una foto tuya de frente con «Subir foto de frente».';
+      render();
+      return;
+    }
+    try {
+      await sendRequest('Pedido: videos Avatar Real (3s)', `El cliente quiere generar sus videos cortos de 3s con Avatar Real usando su foto configurada (${photo}).`);
+      S.avatarMsg = '🚀 ¡Pedido enviado! Vamos a generar tus videos Avatar de 3s.';
+    } catch (e) {
+      S.avatarMsg = e.message;
+    }
+    render();
+  }
+
   // ── Logo y branding personalizado ──
   const BRANDING_RANGE = 'USD 200 – 600';
   function brandingCard() {
@@ -206,9 +271,9 @@
       ringHost.innerHTML = ringCard();
     }
     if (dash) {
-      if (!brandHost) { brandHost = document.createElement('div'); brandHost.id = 'kscBrandHost'; brandHost.style.cssText = 'margin-top:20px'; }
+      if (!brandHost) { brandHost = document.createElement('div'); brandHost.id = 'kscBrandHost'; brandHost.style.cssText = 'margin-top:20px;display:flex;flex-direction:column;gap:14px'; }
       if (brandHost.parentElement !== dash || dash.lastElementChild !== brandHost) dash.appendChild(brandHost);
-      brandHost.innerHTML = brandingCard();
+      brandHost.innerHTML = avatarCard(data()) + brandingCard();
     }
   }
 
@@ -252,6 +317,7 @@
     ring: (v) => { S.ring = v; render(); },
     ringDownload: () => ringDownload(),
     ringAsk: () => askRing(),
+    avatarAsk: () => askAvatar(),
     branding: () => askBranding(),
     noop: () => {}
   };
@@ -271,6 +337,9 @@
         ACTIONS[a]?.(rest.join(':'));
       });
       document.addEventListener('change', async (e) => {
+        if (e.target.id === 'kscAvatarFile' && e.target.files?.[0]) {
+          return saveAvatarPhoto(e.target.files[0]);
+        }
         if (e.target.id !== 'kscRingFile' || !e.target.files?.[0]) return;
         try { S.ringImg = await window.KSTemplates.loadImage(e.target.files[0]); S.ringMsg = ''; render(); } catch { S.ringMsg = 'No se pudo abrir esa foto.'; render(); }
       });

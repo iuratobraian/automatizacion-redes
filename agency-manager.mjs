@@ -990,10 +990,55 @@ function backupAgencyDBHourly() {
   }
 }
 
+function cloudinaryVideoThumb(url) {
+  const s = String(url || '').trim();
+  if (!/^https:\/\/res\.cloudinary\.com\/.+\/video\/upload\//i.test(s)) return '';
+  let out = s.replace(/\.(mp4|mov|webm|m4v|mkv|avi)(\?.*)?$/i, '.jpg');
+  if (!out.endsWith('.jpg')) out += '.jpg';
+  if (!/\/video\/upload\/[^/]*so_/.test(out)) {
+    out = out.replace('/video/upload/', '/video/upload/so_1,w_480,q_auto/');
+  }
+  return out;
+}
+
+/**
+ * Compacta la base de la agencia para evitar saturar disco, red o base en la nube:
+ * - Elimina miniaturas base64 (`data:image/...`) de posts (reemplaza por URL liviana de Cloudinary o limpia)
+ * - Recorta historiales largos (DMs, comentarios, auditoría, estadísticas y notificaciones)
+ */
+export function compactAgencyDb(db) {
+  if (!db || typeof db !== 'object') return db;
+  if (Array.isArray(db.notifications) && db.notifications.length > 80) {
+    db.notifications = db.notifications.slice(0, 80);
+  }
+  for (const c of db.clients || []) {
+    if (!c || typeof c !== 'object') continue;
+    for (const p of c.posts || []) {
+      if (!p || typeof p !== 'object') continue;
+      if (typeof p.thumbnailUrl === 'string' && /^data:/i.test(p.thumbnailUrl)) {
+        const mediaStr = String(p.mediaUrl || '');
+        const thumb = cloudinaryVideoThumb(mediaStr) || (/^https?:\/\//i.test(mediaStr) && !/\.(mp4|mov|webm)$/i.test(mediaStr) ? mediaStr : '');
+        p.thumbnailUrl = thumb;
+      }
+      if (typeof p.mediaUrl === 'string' && /^data:/i.test(p.mediaUrl) && p.mediaUrl.length > 20000) {
+        const httpsAlt = Array.isArray(p.mediaUrls) ? p.mediaUrls.find(u => /^https?:\/\//i.test(String(u || ''))) : '';
+        if (httpsAlt) p.mediaUrl = httpsAlt;
+      }
+    }
+    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.slice(-150);
+    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.slice(-150);
+    if (Array.isArray(c.calendarAuditLog) && c.calendarAuditLog.length > 60) c.calendarAuditLog = c.calendarAuditLog.slice(0, 60);
+    if (Array.isArray(c.statsHistory) && c.statsHistory.length > 90) c.statsHistory = c.statsHistory.slice(-90);
+    if (Array.isArray(c.monthlyStats) && c.monthlyStats.length > 36) c.monthlyStats = c.monthlyStats.slice(0, 36);
+  }
+  return db;
+}
+
 export function saveAgencyDB(db) {
   if (db && db.__unsafeFallback) {
     throw new Error('Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.');
   }
+  compactAgencyDb(db);
   const serialized = JSON.stringify(db, null, 2);
   const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
   const lockPath = `${AGENCY_DB_PATH}.lock`;

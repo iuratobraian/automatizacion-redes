@@ -377,8 +377,82 @@
 
   loadCustomLists();
 
+  // 50 guiones optimizados para Diseños KS+ (placas, carruseles, historias y reels visuales)
+  const ksDesignBank = {
+    id: 'ks-disenos',
+    label: '✦ Diseños KS+ (50 guiones)',
+    tags: '#marketingdigital #emprendedores #contenido #diseñoks',
+    items: [
+      { badge: 'SERVICIOS', hook: 'Tu negocio merece crecer', reveal: 'Potenciamos tu presencia digital con estrategia, diseño y contenido que convierte.' },
+      { badge: 'TIPS', hook: '3 claves para vender más', reveal: '1. Gancho claro en 2 segundos · 2. Oferta simple · 3. Llamado a la acción directo.' },
+      { badge: 'NUEVO', hook: 'Dejá de publicar sin rumbo', reveal: 'Armamos tu sistema de contenido mensual para atraer clientes todos los días.' },
+      { badge: 'CLAVE', hook: 'No te falta alcance, te falta claridad', reveal: 'Si tu cliente no entiende qué vendés en 5 segundos, pasa de largo.' },
+      { badge: 'PROMO', hook: 'Cupos abiertos este mes', reveal: 'Reservá tu lugar hoy y llevate auditoría inicial de tu perfil sin cargo.' },
+      { badge: 'ERROR', hook: 'El fallo que frena tus consultas', reveal: 'Subir solo fotos de producto sin mostrar el problema real que resolvés.' },
+      { badge: 'GUÍA', hook: 'Cómo destacar frente a tu competencia', reveal: 'Mostrá tu proceso, respondé dudas reales y usá prueba social auténtica.' },
+      { badge: 'CTA', hook: '¿Querés más clientes por Instagram?', reveal: 'Escribinos "QUIERO" por mensaje directo y revisamos tu cuenta juntos.' },
+      { badge: 'FRASE', hook: 'Creá, conectá y crecé', reveal: 'La constancia con buena estética construye la confianza antes de la primera venta.' },
+      { badge: 'AUTORIDAD', hook: 'Elegí calidad antes que improvisar', reveal: 'Tu imagen digital es la primera impresión de tu marca. Hacela inolvidable.' },
+      { badge: 'ANTES/DESPUÉS', hook: 'De perfil invisible a marca que vende', reveal: 'Ordenamos tu biografía, tus destacados y tu estética visual en una semana.' },
+      { badge: 'TIPS', hook: 'Checklist antes de publicar', reveal: 'Título corto · Beneficio claro · Diseño limpio · CTA concreto al final.' },
+      { badge: 'OFERTA', hook: 'Pack completo para tu marca', reveal: 'Reels, placas de feed e historias listas para publicar sin perder horas editando.' },
+      { badge: 'SECRETO', hook: 'Lo que sí miran antes de comprarte', reveal: 'Tu coherencia visual, tus respuestas en comentarios y qué tan fácil es contactarte.' },
+      { badge: 'COMUNIDAD', hook: 'Guardá este diseño para hoy', reveal: 'Usalo de referencia cuando quieras armar una placa limpia que frene el scroll.' },
+      { badge: 'SERVICIOS', hook: 'Diseño web que convierte visitas', reveal: 'Landing pages rápidas, claras y pensadas para llevar clientes directo a tu WhatsApp.' },
+      { badge: 'SERVICIOS', hook: 'Tu tienda online abierta 24/7', reveal: 'Catalogo ordenado, pagos integrados y experiencia móvil impecable.' },
+      { badge: 'SERVICIOS', hook: 'Community Manager para tu negocio', reveal: 'Vos atendés tu negocio, nosotros nos encargamos de que tu marca brille cada día.' },
+      { badge: 'ERROR', hook: 'Bajar el precio no es la solución', reveal: 'Cuando comunicás mejor tu valor, dejás de competir por ser el más barato.' },
+      { badge: 'TIPS', hook: 'Menos texto, más impacto', reveal: 'Dejá respirar el diseño: una idea fuerte por lámina siempre rinde el doble.' },
+      { badge: 'CLAVE', hook: 'El primer segundo define todo', reveal: 'Usá tipografía protagonista y contraste alto para detener el dedo al instante.' },
+      { badge: 'HISTORIA', hook: 'Así duplicamos las consultas reales', reveal: 'Cambiamos publicaciones genéricas por respuestas directas a dudas de clientes.' },
+      { badge: 'RETO', hook: 'Probá esto en tu próximo carrusel', reveal: 'Portada con pregunta directa, 3 láminas de valor real y cierre con palabra clave.' },
+      { badge: 'DM', hook: 'Hablemos de tu próximo proyecto', reveal: 'Mandanos un mensaje con tu rubro y te mostramos ideas concretas para tu marca.' },
+      { badge: 'GRACIAS', hook: 'Gracias por ser parte', reveal: 'Cada mensaje, consulta y proyecto compartido nos impulsa a seguir creando juntos.' },
+      { badge: 'MITO', hook: 'No necesitás 100 mil seguidores', reveal: 'Necesitás 100 personas correctas que confíen en lo que hacés y te escriban.' },
+      { badge: 'TIPS', hook: 'Cómo usar tus historias para vender', reveal: 'Mostrá el detrás de escena, sumá encuesta simple y cerrá con link o DM.' },
+      { badge: 'ESTRATEGIA', hook: 'Contenido que educa y vende', reveal: 'Resolvé una duda chica gratis y el cliente te va a elegir para resolver el problema grande.' },
+      { badge: 'NUEVO', hook: 'Renová la estética de tu feed', reveal: 'Paleta coherente, tipografías legibles y piezas pensadas para cada formato.' },
+      { badge: 'CLAVE', hook: 'No vendas características, vendé alivio', reveal: 'Contale a tu cliente cuánto tiempo, estrés o dinero se ahorra al elegirte.' },
+      { badge: 'ERROR', hook: 'Publicar una vez al mes no alcanza', reveal: 'Sin presencia constante tu audiencia se olvida. Planificá por lotes y ganá tiempo.' },
+      { badge: 'GUÍA', hook: '3 formatos que hoy funcionan mejor', reveal: 'Reels cortos con gancho · Carruseles guardables · Historias cercanas de día a día.' },
+      { badge: 'CTA', hook: 'Comentá "DISEÑO" y te ayudamos', reveal: 'Te enviamos por privado una propuesta adaptada a la identidad de tu negocio.' },
+      { badge: 'FRASE', hook: 'Lo simple bien hecho siempre gana', reveal: 'No compliques tu mensaje: decí exactamente qué hacés, para quién y cómo empezar.' },
+      { badge: 'BENEFICIOS', hook: '¿Por qué trabajar con agencia?', reveal: 'Ahorrás horas · Mantenés calidad constante · Medís lo que realmente funciona.' },
+      { badge: 'TIPS', hook: 'Cuidá la lectura en celular', reveal: 'Si no se lee en un segundo sin hacer zoom, achicá el texto o subí el contraste.' },
+      { badge: 'AUTORIDAD', hook: 'Tu marca merece verse profesional', reveal: 'Un diseño cuidado transmite confianza inmediata incluso antes de hablar con vos.' },
+      { badge: 'OFERTA', hook: 'Lanzá tu campaña este mes', reveal: 'Piezas listas para pauta y orgánico con identidad visual consistente.' },
+      { badge: 'SECRETO', hook: 'El detalle que multiplica guardados', reveal: 'Resumí tu consejo en 3 puntos numerados fáciles de releer después.' },
+      { badge: 'COMUNIDAD', hook: '¿Qué te frena hoy en redes?', reveal: 'Elegí: 1) Falta de tiempo · 2) Qué publicar · 3) Diseño. Respondé abajo 👇' },
+      { badge: 'ANTES/DESPUÉS', hook: 'De ideas sueltas a calendario claro', reveal: 'Organizamos tus pilares de contenido para que cada semana tenga un objetivo.' },
+      { badge: 'SERVICIOS', hook: 'Automatizá tus respuestas sin perder calidez', reveal: 'Atendé consultas al instante y derivá cada lead listo para cerrar.' },
+      { badge: 'ERROR', hook: 'Copiar tendencias que no son de tu rubro', reveal: 'Las vistas vacías no pagan cuentas. Hablale directo a tu cliente ideal.' },
+      { badge: 'TIPS', hook: 'Usá un color acento estratégico', reveal: 'Destacá solo la palabra más importante para guiar la vista del lector.' },
+      { badge: 'CTA', hook: '¿Listo para dar el salto digital?', reveal: 'Tocá el enlace o escribinos por WhatsApp y coordinamos una charla rápida.' },
+      { badge: 'FRASE', hook: 'Cada pieza cuenta una historia', reveal: 'Hacé que cada publicación refleje la calidad real de tu trabajo.' },
+      { badge: 'GUÍA', hook: 'Fórmula rápida para placas virales', reveal: 'Dolor real arriba · Solución en 3 puntos al centro · Botón claro abajo.' },
+      { badge: 'RETO', hook: 'Esta semana mostrá tu proceso real', reveal: 'La gente confía en lo que ve hacerse paso a paso. Animate a mostrar el detrás.' },
+      { badge: 'DM', hook: 'Pedí tu diagnóstico de perfil', reveal: 'Comentá "PERFIL" y te marcamos 3 mejoras rápidas para aplicar hoy mismo.' },
+      { badge: 'GRACIAS', hook: 'Seguimos creando juntos', reveal: 'Lo mejor de tu marca está por verse. Gracias por confiar en nuestro equipo.' }
+    ]
+  };
+
+  ksDesignBank.items.forEach((item, idx) => {
+    all.push({
+      id: `ks-disenos-${String(idx + 1).padStart(3, '0')}`,
+      topicId: 'ks-disenos',
+      topic: ksDesignBank.label,
+      badge: item.badge,
+      hook: item.hook,
+      reveal: item.reveal,
+      description: `${item.hook}\n\n${item.reveal}`,
+      hashtags: ksDesignBank.tags,
+      v2: true
+    });
+  });
+
   const slotNow = getTimeGreetingSlot();
   const baseThemeList = [
+    { id: 'ks-disenos', label: ksDesignBank.label, count: ksDesignBank.items.length },
     { id: 'saludo-hora', label: `🕒 Saludo automático según la hora (Ahora: ${slotNow.label})`, count: 36 },
     { id: 'buenos-dias', label: greetingBanks['buenos-dias'].label, count: greetingBanks['buenos-dias'].items.length },
     { id: 'buenas-tardes', label: greetingBanks['buenas-tardes'].label, count: greetingBanks['buenas-tardes'].items.length },

@@ -197,7 +197,7 @@
     const agendaCs = todayPosts[0]?.c || cs[0];
     return `
     <main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:28px 32px;display:flex;flex-direction:column;gap:24px">
-      ${window.__ksOverviewState === 'error' ? `<div role="alert" style="padding:14px 18px;border-radius:14px;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px"><span style="flex:1 1 260px">⚠️ No se pudieron traer los datos de tus clientes (ni de la PC ni de la nube). Por eso todo aparece en 0.</span><button type="button" data-a="reload" style="${T.btnGold}">Reintentar</button></div>` : !window.__ksOverviewState ? `<div style="padding:12px 16px;border-radius:12px;background:rgba(245,185,66,0.08);color:#fde68a">Cargando tus clientes…</div>` : ''}
+      ${window.__ksOverviewState === 'error' ? `<div role="alert" style="padding:14px 18px;border-radius:14px;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px"><span style="flex:1 1 260px">⚠️ No se pudieron traer los datos de tus clientes (ni de la PC ni de la nube). Por eso todo aparece en 0.${window.__ksOverviewError ? `<br><small style="color:#fda4af">${esc(window.__ksOverviewError)}</small>` : ''}</span><button type="button" data-a="reload" style="${T.btnGold}">Reintentar</button></div>` : !window.__ksOverviewState ? `<div style="padding:12px 16px;border-radius:12px;background:rgba(245,185,66,0.08);color:#fde68a">Cargando tus clientes…</div>` : ''}
       <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${greeting()}. Esto es lo de hoy.</h1>
         <p style="margin:6px 0 0;color:#94a3b8;font-size:15px">Primero lo que necesita una decisión tuya. Lo demás lo hacen los bots solos.</p></div>
       ${weekBanner(wDone, wTotal)}
@@ -429,8 +429,60 @@
         </div></div>
       <p style="margin:0;color:#94a3b8;font-size:13px;text-align:center">El celular muestra cómo queda el perfil con lo que vas eligiendo.</p></aside>`;
   }
+  const isAvatarUpload = (u) => Boolean(u && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook));
+  const avatarHooksCache = new Map();
+  async function ensureAvatarHooks(c) {
+    const niche = c?.avatarConfig?.niche || c?.niche || 'general';
+    if (avatarHooksCache.has(niche)) return avatarHooksCache.get(niche);
+    try {
+      const r = await fetch(`/api/agency/avatar-hooks?niche=${encodeURIComponent(niche)}`).then(x => x.json());
+      if (r?.success && Array.isArray(r.hooks)) { avatarHooksCache.set(niche, r.hooks); return r.hooks; }
+    } catch {}
+    return ['¿Sabías que...?', 'Prestá mucha atención a esto', 'Nadie te está contando esto', 'El error que casi todos cometen'];
+  }
+  function renderAvatarFolderPanel(c, all, sel) {
+    const avatarItems = all.filter(isAvatarUpload);
+    const cfg = c.avatarConfig || {};
+    const photo = cfg.photoUrl || picOf(c);
+    const nicheKey = cfg.niche || c.niche || 'general';
+    const hooks = (cfg.customHooks && cfg.customHooks.length) ? cfg.customHooks : (avatarHooksCache.get(nicheKey) || []);
+    if (!hooks.length && !avatarHooksCache.has(nicheKey)) {
+      ensureAvatarHooks(c).then(() => { if (S.matFolder === 'folder_avatar') renderScreen(); });
+    }
+    return `
+      <div style="display:flex;flex-direction:column;gap:12px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(245,185,66,0.1),rgba(14,21,46,0.75));border:1px solid rgba(245,185,66,0.38)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:#fde68a;font-size:16px">🧑 Carpeta Avatar (${avatarItems.length} clips)</strong>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            <label style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px;display:inline-flex;align-items:center;cursor:pointer">📷 ${photo ? 'Cambiar foto avatar' : 'Subir foto avatar'}<input id="ksdAvatarPhotoInput" type="file" accept="image/*" hidden></label>
+            <button type="button" data-a="avatarGenerate" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">🤖 Generar videos con Gemini</button>
+            <button type="button" data-a="openFabrica" style="${T.btnGold};height:36px;padding:0 14px;font-size:13px">🎬 Abrir en Fábrica</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:center">
+          ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid #f5b942">` : `<div style="width:62px;height:62px;border-radius:50%;background:#1e2a52;border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:22px">🧑</div>`}
+          <div style="flex:1;min-width:220px">
+            <div style="font-size:13px;font-weight:700;color:#f8fafc">Ganchos fuertes de 3s (nicho: ${esc(nicheKey)})</div>
+            <div style="color:#94a3b8;font-size:12px;margin-top:2px">Estilo cuadro con vida · poco movimiento · estudio difuminado · listos para unir en Fábrica de Reels.</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
+              ${hooks.map((h, idx) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:#0b1228;border:1px solid rgba(255,255,255,0.14);font-size:12px;color:#fde68a">${esc(h)}<button type="button" data-a="avatarRemoveHook" data-idx="${idx}" style="border:0;background:transparent;color:#fda4af;cursor:pointer;padding:0;font-weight:700">×</button></span>`).join('')}
+            </div>
+            <div style="display:flex;gap:6px;margin-top:8px;max-width:460px">
+              <input id="ksdAvatarNewHook" type="text" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(255,255,255,0.16);background:#090f24;color:#fff;font-size:13px">
+              <button type="button" data-a="avatarAddHook" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Gancho</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      ${avatarItems.length
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarItems.map((u, i) => matCell(u, i, sel, false)).join('')}</div>`
+        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:#cbd5e1">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}`;
+  }
+
   function renderContenido(c) {
     const { all, list, counts, stateOf, sel } = matList(c);
+    const avatarCount = all.filter(isAvatarUpload).length;
     const chip = (k, l, n) => { const on = S.matFilter === k; return `<button type="button" data-a="matFilter" data-k="${k}" style="height:38px;padding:0 14px;border-radius:999px;${on ? 'border:0;background:rgba(245,185,66,0.14);color:#fde68a;font-weight:700' : 'border:1px solid rgba(255,255,255,0.12);background:transparent;color:#cbd5e1'}">${l}${n != null ? ' · ' + n : ''}</button>`; };
     const n = sel.size;
     let bodyHtml = '';
@@ -438,7 +490,9 @@
     let moreCount = 0;
 
     const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder) : [];
-    if (S.matFolder && folderItems.length) {
+    if (S.matFolder === 'folder_avatar') {
+      bodyHtml = renderAvatarFolderPanel(c, all, sel);
+    } else if (S.matFolder && folderItems.length) {
       const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
       const fInfo = stateOf(folderItems[0]);
       bodyHtml = `
@@ -477,8 +531,19 @@
           : all.length
             ? 'Todo el material disponible ya fue programado o publicado. Revisá «Programados» o «Publicados».'
             : 'Todavía no hay material. Tocá «Subir» o «Google Photos».';
-      bodyHtml = (folderCards || looseCards)
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderCards}${looseCards}</div>`
+      const avatarFolderCard = (S.matFilter === 'available' || S.matFilter === 'video') ? `
+        <div data-a="openFolder" data-gid="folder_avatar" style="border-radius:14px;background:linear-gradient(135deg,rgba(245,185,66,0.16),#0b1228);border:1px solid rgba(245,185,66,0.5);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
+          <div style="aspect-ratio:1/1;background:#131b3a;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
+            ${(c.avatarConfig?.photoUrl || picOf(c)) ? `<img src="${esc(c.avatarConfig?.photoUrl || picOf(c))}" alt="Avatar" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.75">` : `<span style="font-size:44px">🧑</span>`}
+            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(4,7,18,0.88);color:#fde68a;font-size:11px;font-weight:700;z-index:2">🧑 Avatar · ${avatarCount}</span>
+          </div>
+          <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <div style="font-size:12px;font-weight:700;color:#fde68a">Carpeta Avatar (3s)</div>
+            <span style="font-size:11px;color:#cbd5e1">🤖 Gemini</span>
+          </div>
+        </div>` : '';
+      bodyHtml = (avatarFolderCard || folderCards || looseCards)
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarFolderCard}${folderCards}${looseCards}</div>`
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(255,255,255,0.12);border-radius:14px;color:#94a3b8">${emptyMsg}</div>`;
     }
 
@@ -487,7 +552,7 @@
         <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}
+            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:#fde68a;font-weight:700">🧑 Avatar · ${avatarCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}
             <div style="margin-left:auto;display:flex;gap:8px">
               <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
@@ -839,6 +904,47 @@
     matMore: () => { S.matLimit += 40; renderScreen(); },
     openFolder: (el) => { S.matFolder = el.dataset.gid || ''; renderScreen(); },
     closeFolder: () => { S.matFolder = ''; renderScreen(); },
+    avatarAddHook: async () => {
+      const c = clientById(S.clientId), inp = $id('ksdAvatarNewHook');
+      const val = inp?.value.trim();
+      if (!c || !val) return;
+      const base = (c.avatarConfig?.customHooks?.length ? c.avatarConfig.customHooks : await ensureAvatarHooks(c));
+      const next = [...base, val].slice(0, 15);
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ customHooks: next }) });
+        if (res?.success) { c.avatarConfig = res.avatarConfig; inp.value = ''; renderScreen(); }
+      } catch (err) { toast(err.message); }
+    },
+    avatarRemoveHook: async (el) => {
+      const c = clientById(S.clientId), idx = Number(el.dataset.idx);
+      if (!c || !Number.isInteger(idx)) return;
+      const base = (c.avatarConfig?.customHooks?.length ? [...c.avatarConfig.customHooks] : [...(await ensureAvatarHooks(c))]);
+      base.splice(idx, 1);
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ customHooks: base }) });
+        if (res?.success) { c.avatarConfig = res.avatarConfig; renderScreen(); }
+      } catch (err) { toast(err.message); }
+    },
+    avatarGenerate: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
+      const hooks = c.avatarConfig?.customHooks?.length ? c.avatarConfig.customHooks : await ensureAvatarHooks(c);
+      try {
+        toast('🤖 Iniciando bot de Gemini para generar Avatares...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST',
+          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 4), maxVideos: 4 })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        toast(res.message || '🤖 Bot de Gemini Avatar iniciado');
+      } catch (err) { toast(err.message); }
+    },
+    openFabrica: () => {
+      const c = clientById(S.clientId);
+      if (c && typeof window.openFabricaReelsView === 'function') window.openFabricaReelsView(c.id);
+      else $id('openFabricaReelsBtn')?.click();
+    },
     carRename: async (el) => {
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
       const items = (c.uploads || []).filter(u => u.groupId === gid);
@@ -1032,7 +1138,27 @@
     root.addEventListener('input', (e) => {
       if (e.target.id === 'ksdSearch') { S.search = e.target.value; const b = $id('ksdClientsBody'); if (b) b.innerHTML = clientRows(); }
     });
-    root.addEventListener('change', (e) => {
+    root.addEventListener('change', async (e) => {
+      if (e.target.id === 'ksdAvatarPhotoInput' && e.target.files?.[0]) {
+        const c = clientById(S.clientId);
+        const file = e.target.files[0];
+        if (!c) return;
+        try {
+          toast('⏳ Subiendo foto para el Avatar...');
+          let photoUrl = '';
+          if (window.KSDirectUpload) {
+            const up = await window.KSDirectUpload.upload(file, { folder: 'karen-studio/avatars' });
+            photoUrl = up.url;
+          }
+          const body = photoUrl ? { photoUrl, enabled: true } : {
+            enabled: true,
+            photoDataUrl: await new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(file); })
+          };
+          const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify(body) });
+          if (saved?.success) { c.avatarConfig = saved.avatarConfig; renderScreen(); toast('✅ Foto del avatar guardada'); }
+        } catch (err) { toast(err.message); }
+        return;
+      }
       const d = S.draft; if (!d) return;
       if (e.target.name === 'ksdMode') { d.mode = e.target.value; d.dirty = true; renderScreen(); }
       else if (e.target.id === 'ksdFb') { d.fb = e.target.checked; d.dirty = true; renderScreen(); }

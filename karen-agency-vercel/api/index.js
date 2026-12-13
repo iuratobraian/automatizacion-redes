@@ -3,6 +3,7 @@ import cors from 'cors';
 import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
+import zlib from 'zlib';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -14,6 +15,15 @@ import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyRe
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
 
 const app = express();
+// Express 4 no captura promesas rechazadas en rutas async; las enviamos al manejador de errores.
+for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
+  const orig = app[method].bind(app);
+  app[method] = (pathArg, ...handlers) => orig(pathArg, ...handlers.map(h => (
+    typeof h === 'function' && h.length < 4
+      ? (req, res, next) => Promise.resolve(h(req, res, next)).catch(next)
+      : h
+  )));
+}
 const approvalStatus = (client, fallback = 'scheduled') => client?.requireApproval === true ? 'pending_approval' : fallback;
 const adminLoginAttempts = new Map();
 const allowedOrigins = String(process.env.AGENCY_ALLOWED_ORIGINS || 'https://karen-agency-vercel.vercel.app,http://localhost:3000,http://localhost:5680,http://127.0.0.1:5680')
@@ -46,8 +56,15 @@ function getPostgresUrl() {
   return String(process.env.DATABASE_URL || process.env.POSTGRES_URL || '').trim();
 }
 
+function getSupabaseConfig() {
+  const url = String(process.env.SUPABASE_URL || '').replace(/\/+$/, '').trim();
+  const key = String(process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim();
+  return (url && key) ? { url, key } : null;
+}
+
 function hasPersistentStorage() {
   return Boolean(
+    getSupabaseConfig() ||
     getPostgresUrl() ||
     ((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) &&
      (process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN))
@@ -609,7 +626,7 @@ function normalizeDbClients(db) {
 let pgSchemaReady = false;
 let dbCache = null;
 let dbCacheAt = 0;
-const DB_CACHE_TTL_MS = 4000;
+const DB_CACHE_TTL_MS = 15000;
 
 async function ensurePgSchema(sql) {
   if (pgSchemaReady) return;
@@ -623,23 +640,96 @@ async function ensurePgSchema(sql) {
   pgSchemaReady = true;
 }
 
+function cloudinaryVideoThumb(url) {
+  const s = String(url || '').trim();
+  if (!/^https:\/\/res\.cloudinary\.com\/.+\/video\/upload\//i.test(s)) return '';
+  let out = s.replace(/\.(mp4|mov|webm|m4v|mkv|avi)(\?.*)?$/i, '.jpg');
+  if (!out.endsWith('.jpg')) out += '.jpg';
+  if (!/\/video\/upload\/[^/]*so_/.test(out)) {
+    out = out.replace('/video/upload/', '/video/upload/so_1,w_480,q_auto/');
+  }
+  return out;
+}
+
+function compactAgencyDb(db) {
+  if (!db || typeof db !== 'object') return db;
+  if (Array.isArray(db.notifications) && db.notifications.length > 80) {
+    db.notifications = db.notifications.slice(0, 80);
+  }
+  for (const c of db.clients || []) {
+    if (!c || typeof c !== 'object') continue;
+    for (const p of c.posts || []) {
+      if (!p || typeof p !== 'object') continue;
+      if (typeof p.thumbnailUrl === 'string' && /^data:/i.test(p.thumbnailUrl)) {
+        const mediaStr = String(p.mediaUrl || '');
+        const thumb = cloudinaryVideoThumb(mediaStr) || (/^https?:\/\//i.test(mediaStr) && !/\.(mp4|mov|webm)$/i.test(mediaStr) ? mediaStr : '');
+        p.thumbnailUrl = thumb;
+      }
+      if (typeof p.mediaUrl === 'string' && /^data:/i.test(p.mediaUrl) && p.mediaUrl.length > 20000) {
+        const httpsAlt = Array.isArray(p.mediaUrls) ? p.mediaUrls.find(u => /^https?:\/\//i.test(String(u || ''))) : '';
+        if (httpsAlt) p.mediaUrl = httpsAlt;
+      }
+    }
+    if (Array.isArray(c.dms) && c.dms.length > 150) c.dms = c.dms.slice(-150);
+    if (Array.isArray(c.comments) && c.comments.length > 150) c.comments = c.comments.slice(-150);
+    if (Array.isArray(c.calendarAuditLog) && c.calendarAuditLog.length > 60) c.calendarAuditLog = c.calendarAuditLog.slice(0, 60);
+    if (Array.isArray(c.statsHistory) && c.statsHistory.length > 90) c.statsHistory = c.statsHistory.slice(-90);
+    if (Array.isArray(c.monthlyStats) && c.monthlyStats.length > 36) c.monthlyStats = c.monthlyStats.slice(0, 36);
+  }
+  return db;
+}
+
+function encodeDbValue(db) {
+  const gz = zlib.gzipSync(Buffer.from(JSON.stringify(db), 'utf8')).toString('base64');
+  return { __encoding: 'gzip+base64', data: gz };
+}
+
+function decodeDbValue(val) {
+  if (val && val.__encoding === 'gzip+base64' && typeof val.data === 'string') {
+    return JSON.parse(zlib.gunzipSync(Buffer.from(val.data, 'base64')).toString('utf8'));
+  }
+  return typeof val === 'string' ? JSON.parse(val) : val;
+}
+
 async function readDB() {
   if (dbCache && (Date.now() - dbCacheAt) < DB_CACHE_TTL_MS) {
     return dbCache;
   }
 
+  const sb = getSupabaseConfig();
   const pgUrl = getPostgresUrl();
   const kvUrl = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
   const kvToken = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
   const production = process.env.NODE_ENV === 'production';
+
+  if (sb) {
+    const resp = await fetch(`${sb.url}/rest/v1/agency_kv?key=eq.karen_agency_db&select=value&limit=1`, {
+      headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (!resp.ok) throw new Error(`Error leyendo Supabase (${resp.status}).`);
+    const rows = await resp.json();
+    if (Array.isArray(rows) && rows[0]?.value) {
+      const parsed = decodeDbValue(rows[0].value);
+      const normalized = normalizeDbClients(compactAgencyDb(parsed));
+      dbCache = normalized;
+      dbCacheAt = Date.now();
+      return normalized;
+    }
+    if (production) {
+      const seed = normalizeDbClients(createInitialSeed());
+      await saveDB(seed);
+      return seed;
+    }
+  }
 
   if (pgUrl) {
     const sql = neon(pgUrl);
     await ensurePgSchema(sql);
     const rows = await sql`SELECT value FROM agency_kv WHERE key = 'karen_agency_db' LIMIT 1`;
     if (rows?.[0]?.value) {
-      const parsed = typeof rows[0].value === 'string' ? JSON.parse(rows[0].value) : rows[0].value;
-      const normalized = normalizeDbClients(parsed);
+      const parsed = decodeDbValue(rows[0].value);
+      const normalized = normalizeDbClients(compactAgencyDb(parsed));
       dbCache = normalized;
       dbCacheAt = Date.now();
       return normalized;
@@ -652,7 +742,7 @@ async function readDB() {
   }
 
   if (production && (!kvUrl || !kvToken)) {
-    throw new Error('Persistencia no disponible: configura DATABASE_URL (Neon Postgres).');
+    throw new Error('Persistencia no disponible: configurá SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Vercel.');
   }
   if (kvUrl && kvToken) {
     const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
@@ -663,8 +753,8 @@ async function readDB() {
     const data = await resp.json();
     if (data?.error) throw new Error(`Error leyendo KV: ${data.error}`);
     if (data && data.result) {
-      const parsed = typeof data.result === 'string' ? JSON.parse(data.result) : data.result;
-      const normalized = normalizeDbClients(parsed);
+      const parsed = decodeDbValue(data.result);
+      const normalized = normalizeDbClients(compactAgencyDb(parsed));
       dbCache = normalized;
       dbCacheAt = Date.now();
       return normalized;
@@ -689,16 +779,41 @@ async function readDB() {
 }
 
 async function saveDB(db) {
+  compactAgencyDb(db);
   memoryDB = db;
   dbCache = db;
   dbCacheAt = Date.now();
   try { fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2)); } catch {}
 
+  const sb = getSupabaseConfig();
+  if (sb) {
+    const resp = await fetch(`${sb.url}/rest/v1/agency_kv?on_conflict=key`, {
+      method: 'POST',
+      headers: {
+        apikey: sb.key,
+        Authorization: `Bearer ${sb.key}`,
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify([{
+        key: 'karen_agency_db',
+        value: encodeDbValue(db),
+        updated_at: new Date().toISOString()
+      }]),
+      signal: AbortSignal.timeout(10_000)
+    });
+    if (!resp.ok) {
+      const txt = await resp.text().catch(() => '');
+      throw new Error(`Error guardando en Supabase (${resp.status}): ${txt.slice(0, 180)}`);
+    }
+    return;
+  }
+
   const pgUrl = getPostgresUrl();
   if (pgUrl) {
     const sql = neon(pgUrl);
     await ensurePgSchema(sql);
-    const payload = JSON.stringify(db);
+    const payload = JSON.stringify(encodeDbValue(db));
     await sql`
       INSERT INTO agency_kv (key, value, updated_at)
       VALUES ('karen_agency_db', ${payload}::jsonb, NOW())
@@ -965,10 +1080,16 @@ function getEffectiveLandingContent(db = null) {
 // ── ROUTES ────────────────────────────────────────────────────────────────
 app.get('/api/health', (req, res) => {
   const persistentStorageConfigured = hasPersistentStorage();
+  const storageProvider = getSupabaseConfig()
+    ? 'supabase'
+    : (getPostgresUrl()
+      ? 'postgres'
+      : ((process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL) ? 'kv' : 'memory'));
   res.json({
     ok: true,
     service: 'karen-studio-vercel',
     timestamp: new Date().toISOString(),
+    storageProvider,
     capabilities: {
       persistentStorage: persistentStorageConfigured,
       adminLogin: Boolean(process.env.ADMIN_PASSWORD && process.env.ADMIN_SESSION_SECRET),
@@ -1648,6 +1769,83 @@ app.post('/api/agency/client/extras', async (req, res) => {
   });
   await saveDB(db);
   res.json({ success: true, extra: added, client: sanitizeClient(client) });
+});
+
+const VERCEL_AVATAR_HOOKS = {
+  trading: ['¿Sabías que el 90% pierde por esto?', 'Dejá de operar así hoy mismo', 'El error silencioso que vacía tu cuenta', 'Nadie te explica esto sobre el mercado', 'Mirá esto antes de abrir otra operación', '3 segundos para cambiar tu forma de operar'],
+  estetica: ['¿Sabías esto sobre tu piel?', 'El secreto que no te cuentan en estética', 'Dejá de cometer este error con tu rostro', 'Mirá el cambio real en solo minutos', 'Esto arruina tu rutina sin que lo notes', 'El tratamiento que todas están pidiendo'],
+  marketing: ['¿Sabías por qué tus reels no venden?', 'El error número 1 en tu Instagram hoy', 'Dejá de publicar sin estrategia', 'Así captás clientes todos los días', 'Nadie mira tus historias por esta razón', 'El gancho de 3 segundos que multiplica vistas'],
+  gastronomia: ['¿Sabías este secreto de nuestra cocina?', 'No vas a creer cómo queda esto', 'El plato más pedido de la semana', 'Si probás esto, no volvés atrás', 'Mirá lo que acaba de salir del horno', 'El detalle que cambia todo el sabor'],
+  fitness: ['¿Sabías que estás entrenando mal esto?', 'Dejá de perder tiempo en el gimnasio', 'El cambio empieza con estos 3 segundos', 'El error que frena tus resultados', 'Probá esto en tu próxima rutina', 'Nadie te dice la verdad sobre bajar grasa'],
+  inmobiliaria: ['¿Sabías esto antes de comprar tu propiedad?', 'El error que te cuesta miles al invertir', 'Mirá esta oportunidad antes que se venda', 'Lo que nadie revisa antes de firmar', 'Así elegís la mejor zona para invertir', '3 claves para no perder plata en ladrillos'],
+  ecommerce: ['¿Sabías que podés recibirlo hoy mismo?', 'Mirá por qué todos lo están comprando', 'Llegó lo más pedido del mes', 'Últimas unidades disponibles hoy', 'No compres sin ver esto primero', 'El producto que te soluciona el día'],
+  salud: ['¿Sabías qué pasa en tu cuerpo cuando hacés esto?', 'Prestá atención a esta señal hoy', 'El hábito simple que cambia tu bienestar', 'Dejá de creer este mito sobre tu salud', '3 segundos para cuidar tu salud hoy', 'Lo que tu cuerpo intenta decirte'],
+  coaching: ['¿Sabías qué te está frenando hoy?', 'Escuchá esto si sentís que no avanzás', 'El hábito que cambió mi mentalidad', 'Dejá de postergar tu propio proyecto', 'Una pregunta que te cambia el día', 'El primer paso dura solo 3 segundos'],
+  general: ['¿Sabías que...?', 'Prestá mucha atención a esto', 'Nadie te está contando esto', 'Mirá esto antes de seguir bajando', 'El error que casi todos cometen', '3 segundos que te van a servir hoy']
+};
+
+function normalizeVercelAvatarNiche(raw = '') {
+  const s = String(raw || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  if (/trad|cripto|crypto|bolsa|forex|finanz|inversion/.test(s)) return 'trading';
+  if (/estet|bellez|beauty|piel|facial|peluq|nail|spa|makeup/.test(s)) return 'estetica';
+  if (/market|agencia|redes|social|diseñ|content|creador/.test(s)) return 'marketing';
+  if (/gastro|restaur|comida|cafe|pastel|bar|cocina|food/.test(s)) return 'gastronomia';
+  if (/fit|gym|entren|deport|pilates|yoga|crossfit/.test(s)) return 'fitness';
+  if (/inmob|propied|casa|depto|real\s*estate|bienes/.test(s)) return 'inmobiliaria';
+  if (/tienda|ecom|ropa|indum|shop|venta|catalog|retail/.test(s)) return 'ecommerce';
+  if (/salud|medic|odonto|nutri|kine|psico|clinica/.test(s)) return 'salud';
+  if (/coach|mentor|curso|educ|desarroll|lider/.test(s)) return 'coaching';
+  return VERCEL_AVATAR_HOOKS[s] ? s : 'general';
+}
+
+app.get('/api/agency/avatar-hooks', (req, res) => {
+  const niche = normalizeVercelAvatarNiche(req.query.niche || 'general');
+  res.json({ success: true, niche, hooks: [...(VERCEL_AVATAR_HOOKS[niche] || VERCEL_AVATAR_HOOKS.general)], niches: Object.keys(VERCEL_AVATAR_HOOKS) });
+});
+
+app.put('/api/agency/client/avatar-config', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const b = { ...(req.body || {}) };
+  if (b.photoDataUrl && String(b.photoDataUrl).startsWith('data:image/')) {
+    const up = await uploadBase64ToCloudinary(b.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
+    if (up?.url) b.photoUrl = up.url;
+  }
+  const cur = client.avatarConfig || {};
+  client.avatarConfig = {
+    enabled: b.enabled !== undefined ? Boolean(b.enabled) : (cur.enabled !== false),
+    photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '').trim() : (cur.photoUrl || ''),
+    niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
+    customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
+    style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
+    updatedAt: new Date().toISOString()
+  };
+  await saveDB(db);
+  res.json({ success: true, avatarConfig: client.avatarConfig, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const b = { ...(req.body || {}) };
+  if (b.photoDataUrl && String(b.photoDataUrl).startsWith('data:image/')) {
+    const up = await uploadBase64ToCloudinary(b.photoDataUrl, `avatar-${client.id}.jpg`, 'image');
+    if (up?.url) b.photoUrl = up.url;
+  }
+  const cur = client.avatarConfig || {};
+  client.avatarConfig = {
+    enabled: b.enabled !== undefined ? Boolean(b.enabled) : (cur.enabled !== false),
+    photoUrl: b.photoUrl !== undefined ? String(b.photoUrl || '').trim() : (cur.photoUrl || ''),
+    niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
+    customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
+    style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
+    updatedAt: new Date().toISOString()
+  };
+  await saveDB(db);
+  res.json({ success: true, avatarConfig: client.avatarConfig, client: sanitizeClient(client) });
 });
 
 app.post('/api/agency/client/content-requests', async (req, res) => {
@@ -2733,11 +2931,41 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
 function clientMediaPayload(client) {
   const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
     id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
-    status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null
+    status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
+    category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
+    isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''
   }));
   const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
   return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
 }
+
+const MEDIA_PROXY_HOSTS = /(^|\.)(googleusercontent\.com|drive\.google\.com|cloudinary\.com|cdninstagram\.com|fbcdn\.net|unsplash\.com|pixabay\.com)$/i;
+
+app.get('/api/agency/admin/media-proxy', async (req, res) => {
+  const rawUrl = String(req.query.url || '').trim();
+  let parsed;
+  try { parsed = new URL(rawUrl); } catch { return res.status(400).json({ success: false, error: 'URL inválida' }); }
+  if (parsed.protocol !== 'https:' || !MEDIA_PROXY_HOSTS.test(parsed.hostname)) {
+    return res.status(403).json({ success: false, error: 'Dominio no permitido en el proxy de medios' });
+  }
+  const upstream = await fetch(parsed.toString(), {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenStudioProxy/1.0)' },
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!upstream.ok) return res.status(upstream.status).json({ success: false, error: `Error trayendo archivo (${upstream.status})` });
+  const contentType = String(upstream.headers.get('content-type') || 'application/octet-stream');
+  if (!/^(image|video)\//i.test(contentType)) {
+    return res.status(415).json({ success: false, error: 'Tipo de contenido no permitido' });
+  }
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  if (buf.length > 15 * 1024 * 1024) {
+    return res.status(413).json({ success: false, error: 'El archivo supera el máximo de 15 MB' });
+  }
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Content-Type', contentType);
+  res.setHeader('Cache-Control', 'private, max-age=300');
+  return res.send(buf);
+});
 
 app.get('/api/agency/admin/clients/:id/media', async (req, res) => {
   const db = await readDB();
@@ -4535,19 +4763,23 @@ function getClientProfileSlugVercel(client) {
 
 const handleVercelFactoryStatus = (req, res) => {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
-  res.json({ success: true, geminiReady: Boolean(key), model: 'gemini-2.5-flash' });
+  res.json({ success: true, geminiReady: Boolean(key), chatgptReady: true, model: 'gemini-2.5-flash' });
 };
 
 const handleVercelFactoryIdeas = async (req, res) => {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
-  if (!key) {
-    return res.status(503).json({ success: false, error: 'GEMINI_API_KEY no configurada en Vercel.' });
-  }
+  const openAiKey = process.env.OPENAI_API_KEY || '';
   const topic = String(req.body?.topic || 'marketing');
+  const providerPref = ['gemini', 'chatgpt'].includes(String(req.body?.provider || '').toLowerCase()) ? String(req.body.provider).toLowerCase() : 'auto';
+  const ksMode = Boolean(req.body?.ksMode) || topic === 'ks-disenos';
   const count = Math.max(1, Math.min(25, Math.trunc(Number(req.body?.count) || 10)));
   const brief = String(req.body?.brief || '').trim().slice(0, 240);
-  const prompt = `Eres un estratega de Reels virales en español. Genera exactamente ${count} ideas en JSON puro: {"ideas":[{"hook":"...","reveal":"...","description":"...","hashtags":"#tag1 #tag2 #tag3"}]}. Tema: ${topic}. ${brief ? `Brief: ${brief}.` : ''} Hook máximo 9 palabras con alto impacto, reveal máximo 22 palabras.`;
-  try {
+  const ksExtra = ksMode
+    ? ' MODO DISEÑOS KS+: hook corto de 3 a 7 palabras ideal para placa/reel visual, badge corto en mayúsculas ("TIP","NUEVO","PROMO","CLAVE","CTA"), reveal de 12 a 24 palabras escaneable o 3 beneficios separados por " · ".'
+    : ' Hook máximo 9 palabras con alto impacto, reveal máximo 22 palabras.';
+  const prompt = `Eres un estratega de Reels y diseños visuales virales en español. Genera exactamente ${count} ideas en JSON puro: {"ideas":[{"badge":"TIP","hook":"...","reveal":"...","description":"...","hashtags":"#tag1 #tag2 #tag3"}]}. Tema: ${topic}.${brief ? ` Brief: ${brief}.` : ''}${ksExtra}`;
+  const tryGemini = async () => {
+    if (!key) throw new Error('GEMINI_API_KEY no configurada en Vercel.');
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -4560,7 +4792,38 @@ const handleVercelFactoryIdeas = async (req, res) => {
     const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
     const parsed = JSON.parse(rawText);
     if (!Array.isArray(parsed?.ideas)) throw new Error('Respuesta IA inválida');
-    res.json({ success: true, model: 'gemini-2.5-flash', ideas: parsed.ideas.slice(0, count) });
+    return { model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas: parsed.ideas.slice(0, count) };
+  };
+  const tryChatGPT = async () => {
+    const endpoint = openAiKey ? 'https://api.openai.com/v1/chat/completions' : 'https://text.pollinations.ai/openai';
+    const headers = { 'Content-Type': 'application/json', ...(openAiKey ? { Authorization: `Bearer ${openAiKey}` } : {}) };
+    const r = await fetch(endpoint, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        model: openAiKey ? 'gpt-4o-mini' : 'openai',
+        messages: [{ role: 'user', content: prompt + '\nResponde SOLO con el JSON, sin texto extra.' }],
+        response_format: { type: 'json_object' }
+      }),
+      signal: AbortSignal.timeout(45_000)
+    });
+    const data = await r.json();
+    let txt = String(data?.choices?.[0]?.message?.content || '').trim();
+    const m = txt.match(/\{[\s\S]*\}/);
+    if (m) txt = m[0];
+    const parsed = JSON.parse(txt);
+    if (!Array.isArray(parsed?.ideas)) throw new Error('Respuesta ChatGPT inválida');
+    return { model: openAiKey ? 'gpt-4o-mini' : 'openai', provider: openAiKey ? 'ChatGPT (OpenAI)' : 'ChatGPT (Gratuito)', ideas: parsed.ideas.slice(0, count) };
+  };
+  try {
+    let out;
+    if (providerPref === 'chatgpt') out = await tryChatGPT();
+    else if (providerPref === 'gemini') out = await tryGemini();
+    else {
+      try { out = await tryGemini(); }
+      catch { out = await tryChatGPT(); }
+    }
+    res.json({ success: true, ...out });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -5126,6 +5389,20 @@ app.get('/api/agency/client/tiendacloud', async (req, res) => {
   } catch (err) {
     res.json({ success: true, linked: false, error: err.message, store: null });
   }
+});
+
+// Manejador final de errores (incluye cuota excedida en Neon HTTP 402 para no colgar la respuesta)
+app.use((err, req, res, _next) => {
+  const msg = String(err?.message || err || 'Error interno del servidor');
+  const isQuota = /\b402\b|quota|exceeded/i.test(msg);
+  if (isQuota) {
+    return res.status(503).json({
+      success: false,
+      code: 'DB_QUOTA_EXCEEDED',
+      error: 'La base de datos en la nube (Neon) excedió su cuota (HTTP 402). Actualizá el plan de Neon o cambiá DATABASE_URL en Vercel.'
+    });
+  }
+  return res.status(500).json({ success: false, error: msg });
 });
 
 // Local dev fallback

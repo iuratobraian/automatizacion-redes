@@ -222,6 +222,12 @@
       if (delta > 0 && delta < 12) resumeSec += delta;
     }
     const wantPlay = sameTrack ? saved.isPlaying !== false : true;
+    const startSectionSelector = document.body?.dataset?.musicStartSection || '';
+    const startSectionEl = startSectionSelector ? document.querySelector(startSectionSelector) : null;
+    const deferUntilSection = Boolean(startSectionEl);
+    let sectionTriggered = !deferUntilSection;
+    let userToggledMusic = false;
+    let gestureUnlockBound = false;
 
     if (titleEl) titleEl.textContent = musicCfg.title || 'Lounge Studio';
     if (volEl) volEl.value = savedVol;
@@ -245,6 +251,7 @@
     }
 
     const unlockOnGesture = () => {
+      if (!sectionTriggered) return;
       if (!ytPlayer || typeof ytPlayer.unMute !== 'function') return;
       if (!wantPlay && !isMusicPlaying) return;
       if (hasUnmuted) return;
@@ -259,13 +266,85 @@
       } catch {}
     };
 
-    ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(evt => {
-      window.addEventListener(evt, unlockOnGesture, { once: true, passive: true });
-    });
+    const bindGestureUnlock = () => {
+      if (gestureUnlockBound) return;
+      gestureUnlockBound = true;
+      ['click', 'touchstart', 'keydown', 'pointerdown'].forEach(evt => {
+        window.addEventListener(evt, unlockOnGesture, { once: true, passive: true });
+      });
+    };
+
+    if (!deferUntilSection) {
+      bindGestureUnlock();
+    }
+
+    const startAmbientPlayback = () => {
+      if (!ytPlayer || typeof ytPlayer.playVideo !== 'function') return;
+      if ((userToggledMusic && !isMusicPlaying) || isMusicPlaying) return;
+      try {
+        ytPlayer.unMute();
+        ytPlayer.setVolume(Number(volEl?.value || savedVol));
+        ytPlayer.playVideo();
+        setTimeout(() => {
+          try {
+            const st = ytPlayer.getPlayerState?.();
+            if (st === 1) {
+              hasUnmuted = true;
+              isMusicPlaying = true;
+              syncPlayerUI(true, ytPlayer.getCurrentTime?.() || resumeSec);
+            } else {
+              ytPlayer.mute();
+              ytPlayer.playVideo();
+              isMusicPlaying = true;
+              syncPlayerUI(true, resumeSec);
+              bindGestureUnlock();
+            }
+          } catch {}
+        }, 450);
+      } catch {
+        try {
+          ytPlayer.mute();
+          ytPlayer.playVideo();
+          isMusicPlaying = true;
+          syncPlayerUI(true, resumeSec);
+          bindGestureUnlock();
+        } catch {}
+      }
+    };
+
+    const triggerSectionMusic = () => {
+      if (sectionTriggered) return;
+      sectionTriggered = true;
+      if (wantPlay && !userToggledMusic) {
+        startAmbientPlayback();
+      }
+    };
+
+    if (deferUntilSection) {
+      const rect = startSectionEl.getBoundingClientRect();
+      if (rect.top <= window.innerHeight) {
+        sectionTriggered = true;
+      } else if ('IntersectionObserver' in window) {
+        const musicObserver = new IntersectionObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.isIntersecting || entry.boundingClientRect.top <= window.innerHeight) {
+              musicObserver.disconnect();
+              triggerSectionMusic();
+              break;
+            }
+          }
+        }, { threshold: 0.05 });
+        musicObserver.observe(startSectionEl);
+      } else {
+        sectionTriggered = true;
+      }
+    }
 
     if (toggleBtn) {
       toggleBtn.onclick = (e) => {
         e.stopPropagation();
+        userToggledMusic = true;
+        sectionTriggered = true;
         if (!ytPlayer || typeof ytPlayer.playVideo !== 'function') return;
         if (isMusicPlaying) {
           ytPlayer.pauseVideo();
@@ -308,7 +387,7 @@
         width: '200',
         videoId: musicCfg.videoId,
         playerVars: {
-          autoplay: wantPlay ? 1 : 0,
+          autoplay: wantPlay && sectionTriggered ? 1 : 0,
           mute: 1,
           playsinline: 1,
           loop: 1,
@@ -322,33 +401,9 @@
               try { ev.target.seekTo(resumeSec, true); } catch {}
             }
             ev.target.setVolume(savedVol);
-            if (wantPlay) {
-              try {
-                ev.target.unMute();
-                ev.target.playVideo();
-                setTimeout(() => {
-                  try {
-                    const st = ev.target.getPlayerState?.();
-                    if (st === 1) {
-                      hasUnmuted = true;
-                      isMusicPlaying = true;
-                      syncPlayerUI(true, ev.target.getCurrentTime?.() || resumeSec);
-                    } else {
-                      ev.target.mute();
-                      ev.target.playVideo();
-                      isMusicPlaying = true;
-                      syncPlayerUI(true, resumeSec);
-                    }
-                  } catch {}
-                }, 450);
-              } catch {
-                ev.target.mute();
-                ev.target.playVideo();
-                isMusicPlaying = true;
-                syncPlayerUI(true, resumeSec);
-              }
-            } else {
-              isMusicPlaying = false;
+            if (wantPlay && sectionTriggered && !userToggledMusic) {
+              startAmbientPlayback();
+            } else if (!isMusicPlaying) {
               syncPlayerUI(false, resumeSec);
             }
           },

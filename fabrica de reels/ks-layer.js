@@ -58,7 +58,7 @@
     if (!clip || clip.type !== 'image') clip = (row.clips || []).find(c => c.type === 'image') || null;
     return clip ? s.images[clip.mediaIndex]?.img || null : null;
   }
-  function draw(ctx, row, t, hitBoxes, renderOpts = {}) {
+  function drawPass(ctx, row, t, hitBoxes, renderOpts = {}, pass = 'all') {
     const els = row?.cfg?.ksElements;
     const ks = row?.cfg?.ks;
     if (!TPL() || (!els?.length && !ks)) return;
@@ -66,9 +66,19 @@
     ctx.save();
     ctx.translate(0, b.top);
     ctx.scale(k, k);
-    const boxes = TPL().drawLayer(ctx, els || [], K.brand, { height: b.h / k, t, shade: ks?.shade || 0, frame: ks?.frame, streaks: ks?.streaks, settle: !renderOpts.exporting && !st()?.playing, media: mediaFor(row, t) });
+    const boxes = TPL().drawLayer(ctx, els || [], K.brand, { height: b.h / k, t, shade: ks?.shade || 0, frame: ks?.frame, streaks: ks?.streaks, settle: !renderOpts.exporting && !st()?.playing, media: mediaFor(row, t), pass });
     ctx.restore();
-    boxes.forEach(({ id, box }) => { hitBoxes[`ks:${id}`] = { x: box.x * k, y: b.top + box.y * k, w: box.w * k, h: box.h * k }; });
+    if (hitBoxes) {
+      boxes.forEach(({ id, box }) => {
+        if (box.w > 0 && box.h > 0) hitBoxes[`ks:${id}`] = { x: box.x * k, y: b.top + box.y * k, w: box.w * k, h: box.h * k };
+      });
+    }
+  }
+  function drawBackdrop(ctx, row, t, hitBoxes, renderOpts = {}) {
+    drawPass(ctx, row, t, hitBoxes, renderOpts, 'backdrop');
+  }
+  function draw(ctx, row, t, hitBoxes, renderOpts = {}) {
+    drawPass(ctx, row, t, hitBoxes, renderOpts, 'foreground');
   }
   // Franja de Feed: en la vista previa se oscurece lo que queda afuera del 4:5
   function mask(ctx, renderOpts) {
@@ -96,9 +106,11 @@
     const els = fp.elements.map(e => ({ ...e, id: uid(), start: 0, dur: 0, anim: 'pop' }));
     // El texto del guion entra en el diseño: gancho en el primer título y revelación en el subtítulo
     const firstTitle = els.find(e => e.kind === 'text' && ['titulo', 'destacado'].includes(e.font || 'titulo'));
-    const sub = els.find(e => e.kind === 'text' && e.font === 'subtitulo');
+    const sub = els.find(e => e.kind === 'text' && (e.font === 'subtitulo' || e.font === 'texto'));
+    const badgeEl = els.find(e => e.kind === 'badge');
     if (bk.hook && firstTitle && K.format !== 'feed') firstTitle.text = bk.hook;
     if (bk.reveal && sub && K.format !== 'feed') sub.text = bk.reveal;
+    if (bk.badge && badgeEl && K.format !== 'feed') badgeEl.text = bk.badge;
     els.forEach((e, i) => { e.start = ['background', 'photo'].includes(e.kind) ? 0 : Math.min(2.4, i * 0.15); if (e.kind === 'background') e.anim = 'none'; if (e.kind === 'photo') e.anim = 'zoom'; });
     row.cfg.ksElements = els;
     row.cfg.ks = { preset: presetId, shade: fp.shade, frame: fp.frame, streaks: fp.streaks };
@@ -111,12 +123,34 @@
     if (bk) { row.hook = bk.hook; row.reveal = bk.reveal; row.badge = bk.badge; }
     delete row.cfg.ksElements; delete row.cfg.ks; delete row.cfg.ksBackup;
   }
+  function applyPresetToCurrent(presetId) {
+    const row = curRow();
+    if (!row) return RS().toast?.(K.format === 'reel' ? 'Creá o elegí un reel primero (1 · Guiones).' : 'Tocá «Una lámina por cada foto» o creá un reel primero.');
+    K.lastPreset = presetId;
+    applyPreset(row, presetId);
+    after('✦ Diseño KS+ aplicado: tocá cualquier texto en la vista previa para editarlo');
+  }
+  function syncFromRowTexts(row) {
+    if (!row?.cfg?.ksElements?.length) return;
+    const els = row.cfg.ksElements;
+    const firstTitle = els.find(e => e.kind === 'text' && ['titulo', 'destacado'].includes(e.font || 'titulo'));
+    const sub = els.find(e => e.kind === 'text' && (e.font === 'subtitulo' || e.font === 'texto'));
+    const badgeEl = els.find(e => e.kind === 'badge');
+    if (row.hook && firstTitle) firstTitle.text = row.hook;
+    if (row.reveal && sub) sub.text = row.reveal;
+    if (row.badge && badgeEl) badgeEl.text = row.badge;
+    row.cfg.ksBackup = { hook: row.hook || '', reveal: row.reveal || '', badge: row.badge || '' };
+    row.hook = ''; row.reveal = ''; row.badge = '';
+  }
+  function clearFromRow(row) {
+    removeDesign(row);
+  }
   function after(msg) {
     const s = st();
     s.selectedElement = null;
     RS().refreshAll?.();
     RS().changed?.();
-    redraw(); panel();
+    redraw(); panel(); renderQuickBar(); syncTimelineKsControls();
     if (msg) RS().toast?.(msg);
   }
 
@@ -137,9 +171,10 @@
     after(`🖼 ${s.images.length} láminas creadas (una por foto). Editalas en la vista previa.`);
   }
 
-  // ── Exportar imágenes (Feed 4:5 o Historia 9:16) y enviar al cliente ──
-  async function stills(rowsIdx) {
+  // ── Exportar imágenes (Feed 4:5, Historia 9:16 o Reel 9:16) y enviar al cliente ──
+  async function stills(rowsIdx, fmtOverride) {
     const s = st(), cv = $('canvas'), w0 = cv.width, h0 = cv.height, cur = s.current, t0 = s.scrubT || 0;
+    const fmt = fmtOverride || K.format || 'reel';
     const out = [];
     try {
       cv.width = 1080; cv.height = 1920;
@@ -149,10 +184,10 @@
         const t = Math.max(1.4, ...els.map(e => (Number(e.start) || 0) + 0.6));
         RS().drawCurrent(t, { exporting: true, still: true, pixelWidth: 1080, pixelHeight: 1920 });
         const c = document.createElement('canvas');
-        if (K.format === 'feed') { c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(cv, 0, 285, 1080, 1350, 0, 0, 1080, 1350); }
+        if (fmt === 'feed') { c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(cv, 0, 285, 1080, 1350, 0, 0, 1080, 1350); }
         else { c.width = 1080; c.height = 1920; c.getContext('2d').drawImage(cv, 0, 0); }
         const blob = await new Promise((res, rej) => { try { c.toBlob(b => b ? res(b) : rej(new Error('vacía')), 'image/jpeg', 0.93); } catch (e) { rej(e); } });
-        out.push(new File([blob], `${K.format}-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
+        out.push(new File([blob], `${fmt}-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
       }
     } finally {
       cv.width = w0; cv.height = h0; s.current = cur;
@@ -160,47 +195,67 @@
     }
     return out;
   }
+  const exportRangeIdx = () => {
+    const s = st();
+    if (!s?.rows?.length) return [];
+    const fromVal = Number($('from')?.value);
+    const toVal = Number($('to')?.value);
+    if (Number.isFinite(fromVal) && Number.isFinite(toVal) && fromVal >= 1 && toVal >= fromVal) {
+      const a = Math.max(0, fromVal - 1), b = Math.min(s.rows.length - 1, toVal - 1);
+      return Array.from({ length: b - a + 1 }, (_, k) => a + k);
+    }
+    return s.rows.map((_, i) => i);
+  };
   const which = () => {
     const s = st();
-    const sel = $('kslScope')?.value || 'design';
-    const all = s.rows.map((_, i) => i);
-    return sel === 'current' ? [s.current] : sel === 'all' ? all : all.filter(i => s.rows[i]?.cfg?.ksElements?.length);
+    const sel = $('kslScope')?.value;
+    if (sel) {
+      const all = s.rows.map((_, i) => i);
+      return sel === 'current' ? [s.current] : sel === 'all' ? all : all.filter(i => s.rows[i]?.cfg?.ksElements?.length);
+    }
+    return exportRangeIdx();
   };
-  const say = t => { if ($('kslStatus')) $('kslStatus').textContent = t || ''; };
+  const say = t => {
+    if ($('kslStatus')) $('kslStatus').textContent = t || '';
+    if ($('status') && t) $('status').textContent = t;
+  };
   const tainted = err => (String(err?.message).includes('Tainted') || err?.name === 'SecurityError') ? 'Una foto no permite exportarse (viene de otro sitio). Subila con «↑ Subir medios».' : err.message;
-  async function downloadStills() {
-    const idx = which();
-    if (!idx.length) return say('No hay láminas con diseño para exportar.');
-    say('Preparando imágenes…');
+  async function downloadStills(opts = {}) {
+    const idx = opts.rowsIdx || which();
+    const fmt = opts.format || (st()?.outKind && st().outKind !== 'both' ? st().outKind : K.format) || 'reel';
+    if (!idx.length) return say('No hay láminas o reels para exportar como imagen.');
+    say(`Preparando ${idx.length} imagen(es) en formato ${fmt === 'feed' ? 'Feed 4:5' : fmt === 'story' ? 'Historia 9:16' : 'Reel 9:16'}…`);
     try {
-      const files = await stills(idx);
+      const files = await stills(idx, fmt);
       if (window.PostDesigner?.zip && files.length > 1) {
         const blob = await window.PostDesigner.zip(files.map(f => ({ name: f.name, blob: f })));
-        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${K.format}-${(client()?.name || 'lote').replace(/[^\w-]+/g, '-')}.zip`; a.click();
+        const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${fmt}-${(client()?.name || 'lote').replace(/[^\w-]+/g, '-')}.zip`; a.click();
       } else files.forEach(f => { const a = document.createElement('a'); a.href = URL.createObjectURL(f); a.download = f.name; a.click(); });
-      say(`⬇ ${files.length} imagen(es) descargadas`);
+      say(`⬇ ${files.length} imagen(es) descargadas (${fmt})`);
     } catch (err) { say(`❌ ${tainted(err)}`); }
   }
-  async function sendToClient() {
+  async function sendToClient(opts = {}) {
     const c = client();
-    if (!c) return say('Elegí el cliente (arriba en esta pestaña) para poder enviárselo.');
-    const idx = which();
-    if (!idx.length) return say('No hay láminas con diseño para enviar.');
-    if (K.format === 'feed' && idx.length > 10) return say('Instagram admite hasta 10 láminas por carrusel: elegí menos.');
+    if (!c) return say('Elegí el cliente (en Diseño → KS+ o abriendo desde el panel) para poder enviárselo.');
+    const idx = opts.rowsIdx || which();
+    const fmt = opts.format || (st()?.outKind === 'feed' ? 'feed' : st()?.outKind === 'story' ? 'story' : K.format) || 'feed';
+    const postFmt = fmt === 'feed' ? 'feed' : 'story';
+    if (!idx.length) return say('No hay láminas para enviar.');
+    if (postFmt === 'feed' && idx.length > 10) return say('Instagram admite hasta 10 láminas por carrusel: elegí menos.');
     try {
       say('Preparando imágenes…');
-      const files = await stills(idx);
+      const files = await stills(idx, postFmt);
       const urls = [];
-      for (let i = 0; i < files.length; i++) { say(`Subiendo ${i + 1} de ${files.length}…`); urls.push((await window.KSDirectUpload.upload(files[i], { folder: `clientes/${c.id}/${K.format === 'feed' ? 'carruseles' : 'historias'}` })).url); }
+      for (let i = 0; i < files.length; i++) { say(`Subiendo ${i + 1} de ${files.length}…`); urls.push((await window.KSDirectUpload.upload(files[i], { folder: `clientes/${c.id}/${postFmt === 'feed' ? 'carruseles' : 'historias'}` })).url); }
       const when = $('kslWhen')?.value ? new Date($('kslWhen').value).toISOString() : undefined;
-      const first = st().rows[idx[0]]?.cfg?.ksElements?.find(e => e.kind === 'text')?.text || '';
-      const title = String(first || (K.format === 'feed' ? `Carrusel ${files.length} fotos` : 'Historia')).replace(/\s+/g, ' ').slice(0, 80);
-      if (K.format === 'feed') {
+      const first = st().rows[idx[0]]?.cfg?.ksElements?.find(e => e.kind === 'text')?.text || st().rows[idx[0]]?.hook || '';
+      const title = String(first || (postFmt === 'feed' ? `Carrusel ${files.length} fotos` : 'Historia')).replace(/\s+/g, ' ').slice(0, 80);
+      if (postFmt === 'feed') {
         await api(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/posts`, { method: 'POST', body: JSON.stringify({ type: 'feed', title, caption: $('kslCaption')?.value || '', mediaUrls: urls, scheduledAt: when, status: 'pending_approval' }) });
       } else {
         for (const u of urls) await api(`/api/agency/admin/clients/${encodeURIComponent(c.id)}/posts`, { method: 'POST', body: JSON.stringify({ type: 'story', title, caption: '', mediaUrl: u, scheduledAt: when, status: 'pending_approval' }) });
       }
-      say(`✅ Enviado a ${c.name} para aprobar (${files.length} ${K.format === 'feed' ? 'láminas en un carrusel' : 'historias'}).`);
+      say(`✅ Enviado a ${c.name} para aprobar (${files.length} ${postFmt === 'feed' ? 'láminas en un carrusel' : 'historias'}).`);
       RS().toast?.('📤 Enviado al cliente para aprobar');
       try { window.parent?.loadOverview?.(true); } catch {}
     } catch (err) { say(`❌ ${tainted(err)}`); }
@@ -218,89 +273,116 @@
   }
   const selected = () => { const key = st()?.selectedElement; if (!String(key || '').startsWith('ks:')) return null; const id = key.slice(3); return curRow()?.cfg?.ksElements?.find(e => e.id === id) || null; };
 
-  function build() {
-    if ($('panelKs')) return;
-    const tabs = document.querySelector('[aria-label="Categorías de diseño"]');
-    const effects = $('panelEffects');
-    if (!tabs || !effects) return;
-    const btn = document.createElement('button');
-    btn.id = 'tabBtnKs'; btn.type = 'button'; btn.className = 'tab-btn ksl-tabbtn'; btn.setAttribute('role', 'tab'); btn.setAttribute('aria-selected', 'false'); btn.setAttribute('aria-controls', 'panelKs');
-    btn.textContent = 'Diseños KS ✦';
-    tabs.prepend(btn);
-    const sec = document.createElement('section');
-    sec.id = 'panelKs'; sec.className = 'tab-panel ksl'; sec.setAttribute('role', 'tabpanel'); sec.hidden = true;
-    effects.after(sec);
-    btn.addEventListener('click', () => showTab(true));
-    tabs.querySelectorAll('.tab-btn').forEach(b => { if (b !== btn) b.addEventListener('click', () => showTab(false)); });
-    sec.addEventListener('click', onClick);
-    sec.addEventListener('input', onInput);
-    sec.addEventListener('change', onInput);
+  const FMT_ORDER = ['reel', 'story', 'feed'];
+  const FMT_LABEL = { reel: '🎬 Reel 9:16', story: '📱 Historia 9:16', feed: '🖼 Feed 4:5' };
+  function syncFormatBtn() {
+    const btn = $('batchFormatCycleBtn');
+    if (btn) btn.textContent = FMT_LABEL[K.format] || FMT_LABEL.reel;
   }
-  function showTab(on) {
-    const sec = $('panelKs'), btn = $('tabBtnKs');
-    if (!sec) return;
-    if (on) {
-      document.querySelectorAll('[aria-label="Categorías de diseño"] .tab-btn').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
-      sec.parentElement.querySelectorAll(':scope > .tab-panel').forEach(p => { p.hidden = p !== sec; });
-      panel();
-    } else { sec.hidden = true; btn.setAttribute('aria-selected', 'false'); }
+  function setFormat(fmt, { silent = false } = {}) {
+    if (!FMT_ORDER.includes(fmt)) return;
+    K.format = fmt;
+    const s = st();
+    if (s) s.ksFormat = fmt;
+    syncFormatBtn();
+    renderQuickBar();
+    redraw();
+    if (!silent) RS().toast?.(`Formato del lote: ${FMT_LABEL[fmt]}`);
+  }
+  function cycleFormat() {
+    const next = FMT_ORDER[(FMT_ORDER.indexOf(K.format) + 1) % FMT_ORDER.length];
+    setFormat(next);
+  }
+  function addElement(kind) {
+    const row = curRow(), s = st();
+    if (!row) return RS().toast?.('Creá o elegí un reel primero.');
+    row.cfg ??= {}; row.cfg.ksElements ??= []; row.cfg.ks ??= { shade: 0 };
+    const el = newElement(kind);
+    row.cfg.ksElements.push(el);
+    s.selectedElement = `ks:${el.id}`;
+    s.selectedTimelineLayer = `ks:${el.id}`;
+    RS().refreshSelection?.();
+    RS().changed?.();
+    redraw();
+    renderQuickBar();
+  }
+  function syncTimelineKsControls() {
+    const row = curRow();
+    if ($('tlKsShade')) $('tlKsShade').value = String(row?.cfg?.ks?.shade ?? 0);
+    if ($('tlKsFrame')) $('tlKsFrame').checked = Boolean(row?.cfg?.ks?.frame);
+    if ($('tlKsStreaks')) $('tlKsStreaks').checked = Boolean(row?.cfg?.ks?.streaks);
+  }
+  function renderQuickBar() {
+    const bar = $('ksQuickBar');
+    if (!bar) return;
+    const s = st(), row = curRow(), c = client(), list = parentClients();
+    const show = s?.tplFilter === 'ks' || Boolean(row?.cfg?.ks) || K.format !== 'reel';
+    bar.hidden = !show;
+    if (!show) return;
+    bar.innerHTML = `
+      <div class="ksl-row">
+        <button type="button" class="mini-btn accent-mini" data-k="applyAll" ${row?.cfg?.ks ? '' : 'disabled'}>✦ Usar este diseño en todos</button>
+        <button type="button" class="mini-btn" data-k="remove" ${row?.cfg?.ks ? '' : 'disabled'}>Quitar diseño KS+</button>
+        ${K.format !== 'reel' ? '<button type="button" class="mini-btn" data-k="slides">🖼 1 lámina por foto</button>' : ''}
+        <span class="ksl-client" style="font-size:12px;">${list.length ? `Cliente: <select data-k="client"><option value="">— elegir —</option>${list.map(x => `<option value="${esc(x.id)}" ${c?.id === x.id ? 'selected' : ''}>${esc(x.businessName || x.name || x.igHandle || x.id)}</option>`).join('')}</select>` : c ? `Cliente: <strong>${esc(c.name)}</strong>` : '<span class="ksl-hint">Sin cliente</span>'}</span>
+      </div>
+      <details class="ksl-brand-details">
+        <summary class="ksl-title" style="font-size:12px;">🎨 Marca del cliente (sigla, nombre, colores, logo)</summary>
+        <div class="ksl-row" style="margin-top:6px;">
+          ${[['mono', 'Sigla'], ['name', 'Nombre'], ['tagline', 'Frase corta'], ['cta', 'Botón']].map(([k, l]) => `<label class="ksl-field">${l}<input data-b="${k}" value="${esc(K.brand?.[k] || '')}"></label>`).join('')}
+          <label class="ksl-color">Principal<input type="color" data-b="accent" value="${esc(K.brand?.accent || '#8b3dff')}"></label>
+          <label class="ksl-color">Brillo<input type="color" data-b="accent2" value="${esc(K.brand?.accent2 || '#c084fc')}"></label>
+          <label class="ksl-field">Logo<input type="file" accept="image/*" data-k="logo"></label>
+          <button type="button" class="mini-btn accent-mini" data-k="brandSave" ${c ? '' : 'disabled'}>💾 Guardar marca</button>
+        </div>
+      </details>`;
   }
 
-  function panel() {
-    const sec = $('panelKs');
-    if (!sec || sec.hidden) return;
-    const row = curRow(), el = selected(), c = client(), list = parentClients();
-    const fmtBtn = (k, l) => `<button type="button" class="ksl-seg${K.format === k ? ' is-on' : ''}" data-k="fmt" data-v="${k}">${l}</button>`;
-    const presets = TPL().presets.map(p => `<button type="button" class="ksl-tpl${row?.cfg?.ks?.preset === p.id ? ' is-on' : ''}" data-k="preset" data-v="${p.id}"><canvas data-pv="${p.id}" width="90" height="${K.format === 'feed' ? 112 : 160}"></canvas><span>${esc(p.name)}</span></button>`).join('');
-    let props = '<p class="ksl-hint">Tocá un elemento en la vista previa para editarlo. Arrastralo para moverlo; agrandalo con las esquinas o la rueda del mouse.</p>';
-    if (el) {
-      const color = /^#[0-9a-f]{6}$/i.test(el.color || '') ? el.color : '#ffffff';
-      props = `<div class="ksl-props">
-        ${['text', 'button', 'badge'].includes(el.kind) ? `<label class="ksl-field">Texto (Enter = otro renglón)<textarea data-el="text" rows="2">${esc(el.text || '')}</textarea></label>
-          <label class="ksl-field">Tipografía<select data-el="font">${TPL().fonts.map(f => `<option value="${f}" ${(el.font || (el.kind === 'text' ? 'titulo' : 'subtitulo')) === f ? 'selected' : ''}>${FONT_LABEL[f]}</option>`).join('')}</select></label>` : ''}
-        ${['icon', 'iconRing'].includes(el.kind) ? `<label class="ksl-field">Ícono<select data-el="icon">${TPL().icons.map(i => `<option ${el.icon === i ? 'selected' : ''}>${i}</option>`).join('')}</select></label>` : ''}
-        ${['button', 'badge'].includes(el.kind) ? `<label class="ksl-field">Estilo<select data-el="style"><option value="neon" ${!el.style || el.style === 'neon' ? 'selected' : ''}>Neón</option><option value="filled" ${el.style === 'filled' ? 'selected' : ''}>Relleno de color</option><option value="white" ${el.style === 'white' ? 'selected' : ''}>Blanco</option></select></label>` : ''}
-        <div class="ksl-row">
-          ${el.kind !== 'logo' && el.kind !== 'iconRing' ? `<label class="ksl-color">Color<input type="color" data-el="color" value="${color}"></label>` : ''}
-          ${el.kind === 'text' ? `<label class="ksl-check"><input type="checkbox" data-el="gradient" ${el.gradient ? 'checked' : ''}> Degradé</label><label class="ksl-check"><input type="checkbox" data-el="glow" ${el.glow ? 'checked' : ''}> Brillo</label>` : ''}
-        </div>
-        <label class="ksl-field">Entrada<select data-el="anim">${ANIMS.map(([k, l]) => `<option value="${k}" ${(el.anim || 'pop') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
-        <div class="ksl-row"><label class="ksl-field ksl-num">Aparece (s)<input type="number" step="0.1" min="0" data-el="start" value="${Number(el.start) || 0}"></label><label class="ksl-field ksl-num">Dura (s, 0 = hasta el final)<input type="number" step="0.1" min="0" data-el="dur" value="${Number(el.dur) || 0}"></label></div>
-        <label class="ksl-range">Girar<input type="range" min="-30" max="30" data-el="rot" value="${el.rot || 0}"></label>
-        <div class="ksl-row"><button type="button" class="ksl-btn" data-k="elDup">⧉ Duplicar</button><button type="button" class="ksl-btn" data-k="elDel">🗑 Borrar</button></div>
-      </div>`;
+  function build() {
+    if ($('batchFormatCycleBtn') && !$('batchFormatCycleBtn').dataset.ksBound) {
+      $('batchFormatCycleBtn').dataset.ksBound = '1';
+      $('batchFormatCycleBtn').addEventListener('click', cycleFormat);
+      syncFormatBtn();
     }
-    sec.innerHTML = `
-      <div class="ksl-block"><div class="ksl-title">Formato de este lote</div>
-        <div class="ksl-segs">${fmtBtn('reel', '🎬 Reel 9:16')}${fmtBtn('story', '📱 Historia 9:16')}${fmtBtn('feed', '🖼 Feed 4:5')}</div>
-        <p class="ksl-hint">${K.format === 'feed' ? 'En la vista previa se marca la franja 4:5 que se publica en el feed.' : K.format === 'story' ? 'Historia: la vista previa es la pantalla completa del celular.' : 'Reel: se exporta como video en «4 · Exportar», con música y efectos.'}</p>
-        <div class="ksl-row ksl-client">${list.length ? `Cliente: <select data-k="client"><option value="">— elegir —</option>${list.map(x => `<option value="${esc(x.id)}" ${c?.id === x.id ? 'selected' : ''}>${esc(x.businessName || x.name || x.igHandle || x.id)}</option>`).join('')}</select>` : c ? `Cliente: <strong>${esc(c.name)}</strong>` : '<span class="ksl-hint">Sin cliente: el diseño sale sin marca. Abrí la Fábrica desde un cliente para usar la suya.</span>'}</div>
-      </div>
-      <div class="ksl-block"><div class="ksl-title">Diseños</div>
-        <div class="ksl-grid">${presets}</div>
-        <div class="ksl-row"><button type="button" class="ksl-btn ksl-grad" data-k="applyAll" ${row?.cfg?.ks ? '' : 'disabled'}>Usar este diseño en todos los reels</button><button type="button" class="ksl-btn" data-k="remove" ${row?.cfg?.ks ? '' : 'disabled'}>Quitar diseño de este</button></div>
-        ${K.format !== 'reel' ? '<button type="button" class="ksl-btn ksl-wide" data-k="slides">🖼 Una lámina por cada foto de la biblioteca</button>' : ''}
-      </div>
-      <div class="ksl-block"><div class="ksl-title">Agregar a la vista previa</div>
-        <div class="ksl-chips">${ADD.map(([k, l]) => `<button type="button" class="ksl-chip" data-k="add" data-v="${k}">${l}</button>`).join('')}</div>
-        <div class="ksl-row"><label class="ksl-range">Oscurecer foto<input type="range" min="0" max="90" data-ks="shade" value="${row?.cfg?.ks?.shade ?? 0}"></label></div>
-        <div class="ksl-row"><label class="ksl-check"><input type="checkbox" data-ks="frame" ${row?.cfg?.ks?.frame ? 'checked' : ''}> Marco brillante</label><label class="ksl-check"><input type="checkbox" data-ks="streaks" ${row?.cfg?.ks?.streaks ? 'checked' : ''}> Trazos de luz</label></div>
-        ${props}
-      </div>
-      <details class="ksl-block"><summary class="ksl-title">Marca del cliente (sigla, nombre, colores, logo)</summary>
-        ${[['mono', 'Sigla'], ['name', 'Nombre'], ['tagline', 'Frase corta'], ['cta', 'Botón por defecto']].map(([k, l]) => `<label class="ksl-field">${l}<input data-b="${k}" value="${esc(K.brand?.[k] || '')}"></label>`).join('')}
-        <div class="ksl-row"><label class="ksl-color">Principal<input type="color" data-b="accent" value="${esc(K.brand?.accent || '#8b3dff')}"></label><label class="ksl-color">Brillo<input type="color" data-b="accent2" value="${esc(K.brand?.accent2 || '#c084fc')}"></label></div>
-        <label class="ksl-field">Logo (reemplaza la sigla)<input type="file" accept="image/*" data-k="logo"></label>
-        <button type="button" class="ksl-btn ksl-grad" data-k="brandSave" ${c ? '' : 'disabled'}>💾 Guardar marca del cliente</button>
-      </details>
-      ${K.format !== 'reel' ? `<div class="ksl-block"><div class="ksl-title">${K.format === 'feed' ? 'Publicar en el feed' : 'Publicar como historia'}</div>
-        <label class="ksl-field">Qué láminas<select id="kslScope"><option value="design">Todas las que tienen diseño</option><option value="current">Solo la que estoy viendo</option><option value="all">Todas las del lote</option></select></label>
-        ${K.format === 'feed' ? '<label class="ksl-field">Texto de la publicación<textarea id="kslCaption" rows="2" placeholder="Caption (opcional)"></textarea></label>' : ''}
-        <label class="ksl-field">Programar (opcional)<input id="kslWhen" type="datetime-local"></label>
-        <div class="ksl-row"><button type="button" class="ksl-btn" data-k="download">⬇ Descargar imágenes</button><button type="button" class="ksl-btn ksl-grad" data-k="send">📤 Enviar al cliente para aprobar</button></div>
-        <span id="kslStatus" class="ksl-hint"></span></div>` : '<p class="ksl-hint">Para exportar el video andá a «4 · Exportar» como siempre.</p>'}`;
-    drawPreviews();
+    const qbar = $('ksQuickBar');
+    if (qbar && !qbar.dataset.ksBound) {
+      qbar.dataset.ksBound = '1';
+      qbar.addEventListener('click', onClick);
+      qbar.addEventListener('input', onInput);
+      qbar.addEventListener('change', onInput);
+    }
+    const tlBar = $('tlKsBar');
+    if (tlBar && !tlBar.dataset.ksBound) {
+      tlBar.dataset.ksBound = '1';
+      tlBar.addEventListener('click', e => {
+        const b = e.target.closest('[data-ks-add]');
+        if (b) addElement(b.dataset.ksAdd);
+      });
+      const onBackdropOpt = (ev, key, isCheck) => {
+        const row = curRow(); if (!row) return;
+        row.cfg ??= {}; row.cfg.ks ??= {};
+        row.cfg.ks[key] = isCheck ? ev.target.checked : Number(ev.target.value);
+        redraw();
+        if (ev.type === 'change') RS().changed?.();
+      };
+      $('tlKsShade')?.addEventListener('input', e => onBackdropOpt(e, 'shade', false));
+      $('tlKsShade')?.addEventListener('change', e => onBackdropOpt(e, 'shade', false));
+      $('tlKsFrame')?.addEventListener('change', e => onBackdropOpt(e, 'frame', true));
+      $('tlKsStreaks')?.addEventListener('change', e => onBackdropOpt(e, 'streaks', true));
+    }
+    if ($('exportImagesBtn') && !$('exportImagesBtn').dataset.ksBound) {
+      $('exportImagesBtn').dataset.ksBound = '1';
+      $('exportImagesBtn').addEventListener('click', () => downloadStills());
+    }
+    if ($('sendClientImagesBtn') && !$('sendClientImagesBtn').dataset.ksBound) {
+      $('sendClientImagesBtn').dataset.ksBound = '1';
+      $('sendClientImagesBtn').addEventListener('click', () => sendToClient());
+    }
+    renderQuickBar();
+    syncTimelineKsControls();
   }
+  function showTab() { renderQuickBar(); }
+  function panel() { renderQuickBar(); syncTimelineKsControls(); }
   async function drawPreviews() {
     const s = st(), row = curRow();
     const im = row?.clips?.find(c => c.type === 'image') ? s.images[row.clips.find(c => c.type === 'image').mediaIndex]?.img : s.images[0]?.img;
@@ -368,15 +450,8 @@
     }
   }
 
-  // Doble clic sobre un elemento de diseño: abre su edición en esta pestaña (en vez de la línea de tiempo)
+  // Sincronización periódica con selección, formato y cliente en el admin
   function bindPreview() {
-    const cv = $('canvas');
-    if (!cv) return;
-    cv.addEventListener('dblclick', e => {
-      if (!String(st()?.selectedElement || '').startsWith('ks:')) return;
-      e.stopImmediatePropagation();
-      open();
-    }, true);
     let last = '';
     setInterval(() => {
       const key = String(st()?.selectedElement || '') + '|' + (st()?.current ?? '');
@@ -387,10 +462,10 @@
   }
 
   function open(format) {
-    if (format) { K.format = format; if (st()) st().ksFormat = format; }
+    if (format) setFormat(format, { silent: true });
     RS()?.showStep?.('designCard');
-    showTab(true);
-    $('panelKs')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const ksBtn = $('filterKsTpl');
+    if (ksBtn) ksBtn.click();
     redraw();
   }
 
@@ -404,5 +479,9 @@
     if (m === 'fotos' || m === 'feed') setTimeout(() => open('feed'), 400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
-  window.KSLayer = Object.freeze({ draw, mask, open, format: () => K.format });
+  window.KSLayer = Object.freeze({
+    draw, drawBackdrop, mask, open, format: () => K.format, brand: () => K.brand,
+    setFormat, cycleFormat, applyPresetToCurrent, clearFromRow, syncFromRowTexts,
+    addElement, renderQuickBar, syncFormatBtn, downloadStills, sendToClient
+  });
 })();

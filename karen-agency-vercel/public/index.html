@@ -66,6 +66,18 @@
     .photo-frame img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .7s ease; }
     .photo-frame:hover img { transform:scale(1.03); }
     .photo-caption { position:absolute; bottom:14px; left:14px; right:14px; padding:13px 16px; border-radius:14px; background:rgba(4,7,18,.84); backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,.12); font-size:12.5px; }
+    .hero-video-card { width:100%; max-width:360px; margin-inline:auto; border-radius:24px; overflow:hidden; border:1px solid var(--border-gold); background:#060918; box-shadow:0 24px 64px rgba(0,0,0,0.6), 0 0 40px rgba(245,185,66,0.12); display:flex; flex-direction:column; }
+    .hero-video-stage { position:relative; width:100%; aspect-ratio:9 / 16; background:#040712; }
+    .hero-portrait-video { width:100%; height:100%; object-fit:contain; display:block; background:#040712; }
+    .hero-video-unmute { position:absolute; top:12px; right:12px; z-index:2; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:rgba(4,7,18,.8); color:#fff; border:1px solid rgba(245,185,66,.45); font-size:12px; font-weight:700; cursor:pointer; backdrop-filter:blur(8px); transition:background .2s ease, border-color .2s ease; }
+    .hero-video-unmute:hover { background:rgba(12,18,40,.94); border-color:var(--gold); }
+    .hero-video-unmute[hidden] { display:none; }
+    .hero-video-caption { padding:13px 16px; background:rgba(4,7,18,.92); border-top:1px solid rgba(255,255,255,.1); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .institutional-video-section { max-width:960px; margin:0 auto; }
+    .institutional-video-card { margin:0; border-radius:20px; overflow:hidden; border:1px solid var(--border-gold); background:#060918; box-shadow:0 18px 46px rgba(0,0,0,0.5); }
+    .institutional-video-header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 14px; background:rgba(255,255,255,.03); border-bottom:1px solid rgba(255,255,255,.08); font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--gold-light); }
+    .institutional-video-stage { position:relative; width:100%; aspect-ratio:16 / 9; background:#040712; }
+    .institutional-video { width:100%; height:100%; display:block; background:#040712; object-fit:contain; }
 
     .phones-stage { display:grid; grid-template-columns:1fr 1fr; gap:36px; max-width:820px; margin:24px auto 0; align-items:start; }
     @media (max-width: 820px) {
@@ -108,11 +120,12 @@
       .story-chapter { padding: 36px 0; }
       .hero-title { font-size: clamp(1.85rem, 7.6vw, 2.55rem); min-height: auto; margin: 8px 0 12px; }
       .hero-portrait-img { min-height: 290px !important; max-height: 360px !important; }
+      .hero-video-card { max-width: 320px; }
       .wizard-price-box { width: 100%; text-align: left !important; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
     }
   </style>
 </head>
-<body>
+<body data-music-start-section="#comparativa">
   <div class="scroll-progress" aria-hidden="true"></div>
 
   <header class="topbar" data-autohide="true">
@@ -183,14 +196,33 @@
           </div>
         </div>
 
-        <div class="photo-frame" style="max-height:520px; border:1px solid var(--border-gold); box-shadow:0 24px 64px rgba(0,0,0,0.6), 0 0 40px rgba(245,185,66,0.12);">
-          <img fetchpriority="high" decoding="async" id="heroPortraitImage" src="/agency-assets/karen-portrait.webp" data-site-image="heroPortraitUrl" class="hero-portrait-img" alt="Karen · Directora Creativa" style="object-position:center top; min-height:460px;" />
-          <div class="photo-caption" style="display:flex; justify-content:space-between; align-items:center; gap:12px;">
+        <div class="hero-video-card">
+          <div class="hero-video-stage">
+            <video id="heroPortraitVideo" class="hero-portrait-video" src="/agency-assets/bienvenidosaks.mp4" poster="/agency-assets/karen-portrait.webp" width="720" height="1280" autoplay muted playsinline controls preload="auto" aria-label="Bienvenidos a Karen Studio"></video>
+            <button type="button" id="heroVideoUnmuteBtn" class="hero-video-unmute" aria-label="Activar sonido del video">🔇 Activar sonido</button>
+          </div>
+          <div class="hero-video-caption">
             <div>
               <strong data-site-copy="heroCaptionTitle" style="display:block; color:var(--gold-light); font-size:14px;">Karen · Dirección Creativa</strong>
               <span data-site-copy="heroCaptionText" style="color:var(--text-soft); font-size:12px;">Estrategia, estética y acompañamiento real para tu marca</span>
             </div>
             <span data-site-copy="heroMetric" class="badge badge-success" style="flex-shrink:0;">+184% Alcance</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- VIDEO INSTITUCIONAL 16:9 -->
+    <section id="video-institucional" class="story-chapter reveal-section">
+      <div class="institutional-video-section">
+        <div class="institutional-video-card">
+          <div class="institutional-video-header">
+            <span>▶ Video Institucional</span>
+            <span>Karen Studio</span>
+          </div>
+          <div class="institutional-video-stage">
+            <video id="institutionalVideo" class="institutional-video" src="/agency-assets/karen-studio-promo-16x9.mp4" width="1920" height="1080" muted playsinline controls preload="metadata" loading="lazy" aria-label="Video institucional de Karen Studio"></video>
+            <button type="button" id="institutionalVideoUnmuteBtn" class="hero-video-unmute" aria-label="Activar sonido del video institucional">🔇 Activar sonido</button>
           </div>
         </div>
       </div>
@@ -1291,6 +1323,106 @@
         }
       };
       setTimeout(step, 120);
+    })();
+
+    (function initHeroVideos() {
+      const heroVideo = $('heroPortraitVideo');
+      const institutionalVideo = $('institutionalVideo');
+      const unmuteBtn = $('heroVideoUnmuteBtn');
+      const institutionalUnmuteBtn = $('institutionalVideoUnmuteBtn');
+      if (!heroVideo) return;
+
+      let heroVideoStage = 'welcome';
+      const reducedMotionQuery = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+      let prefersReducedMotion = Boolean(reducedMotionQuery && reducedMotionQuery.matches);
+
+      const syncReducedMotion = (prefersReduced) => {
+        prefersReducedMotion = Boolean(prefersReduced);
+        if (prefersReducedMotion) {
+          heroVideo.removeAttribute('autoplay');
+          heroVideo.pause();
+          if (institutionalVideo) {
+            institutionalVideo.removeAttribute('autoplay');
+            institutionalVideo.pause();
+          }
+        }
+      };
+      if (reducedMotionQuery) {
+        syncReducedMotion(reducedMotionQuery.matches);
+        reducedMotionQuery.addEventListener('change', (event) => syncReducedMotion(event.matches));
+      }
+
+      const bindVideoUnmute = (videoEl, btnEl) => {
+        if (!videoEl || !btnEl) return;
+        const sync = () => { btnEl.hidden = !videoEl.muted; };
+        sync();
+        btnEl.addEventListener('click', () => {
+          videoEl.muted = false;
+          videoEl.volume = 1;
+          if (videoEl.paused) videoEl.play().catch(() => {});
+          sync();
+        });
+        videoEl.addEventListener('volumechange', sync);
+      };
+
+      bindVideoUnmute(heroVideo, unmuteBtn);
+      bindVideoUnmute(institutionalVideo, institutionalUnmuteBtn);
+
+      heroVideo.addEventListener('ended', () => {
+        if (heroVideoStage !== 'welcome') return;
+        heroVideoStage = 'promo9x16';
+        const wasMuted = heroVideo.muted;
+        heroVideo.removeAttribute('poster');
+        heroVideo.src = '/agency-assets/karen-studio-promo-9x16.mp4';
+        heroVideo.width = 1080;
+        heroVideo.height = 1920;
+        heroVideo.setAttribute('aria-label', 'Video promocional de Karen Studio');
+        heroVideo.load();
+        heroVideo.muted = wasMuted;
+        heroVideo.play().catch(() => {});
+      });
+
+      if (institutionalVideo) {
+        let institutionalAutoPaused = false;
+        let institutionalUserPaused = false;
+        let institutionalEnded = false;
+
+        institutionalVideo.addEventListener('pause', () => {
+          if (!institutionalAutoPaused && !institutionalVideo.ended) {
+            institutionalUserPaused = true;
+          }
+          institutionalAutoPaused = false;
+        });
+
+        institutionalVideo.addEventListener('play', () => {
+          institutionalUserPaused = false;
+          if (!heroVideo.paused) heroVideo.pause();
+        });
+
+        institutionalVideo.addEventListener('ended', () => {
+          institutionalEnded = true;
+        });
+
+        heroVideo.addEventListener('play', () => {
+          if (!heroVideo.muted && !institutionalVideo.paused) institutionalVideo.pause();
+        });
+
+        if ('IntersectionObserver' in window) {
+          const institutionalObserver = new IntersectionObserver((entries) => {
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                if (!prefersReducedMotion && !institutionalUserPaused && !institutionalEnded && institutionalVideo.paused) {
+                  institutionalVideo.play().catch(() => {});
+                }
+              } else if (!institutionalVideo.paused) {
+                institutionalAutoPaused = true;
+                institutionalVideo.pause();
+              }
+            }
+          }, { threshold: 0.35 });
+          institutionalObserver.observe(institutionalVideo);
+        }
+      }
     })();
 
     window.setCompareMobileView = (mode) => {

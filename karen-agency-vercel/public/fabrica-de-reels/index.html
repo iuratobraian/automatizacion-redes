@@ -291,6 +291,7 @@
                 ↑ Subir medios
                 <input id="mediaFiles" type="file" accept="video/*,image/*" multiple>
               </label>
+              <button id="batchFormatCycleBtn" type="button" class="secondary-btn format-cycle-btn" title="Cambiar formato de este lote: Reel 9:16 → Historia 9:16 → Feed 4:5">🎬 Reel 9:16</button>
               <!-- Inputs ocultos preservados por compatibilidad -->
               <input id="videoFiles" type="file" accept="video/*" multiple hidden>
               <input id="imageFiles" type="file" accept="image/*" multiple hidden>
@@ -368,13 +369,22 @@
                     <input id="ideaCount" type="number" min="1" max="1200" value="6">
                   </div>
                   <div class="field api-key">
-                    <label for="ideaBrief">Enfoque opcional para Gemini</label>
+                    <label for="ideaBrief">Enfoque opcional para Gemini / ChatGPT</label>
                     <input id="ideaBrief" type="text" maxlength="240" placeholder="Ej.: tono directo, emprendedores, ejemplos reales">
+                  </div>
+                  <div class="field">
+                    <label for="aiProvider">Motor IA</label>
+                    <select id="aiProvider">
+                      <option value="auto" selected>🤖 Auto (Gemini + ChatGPT)</option>
+                      <option value="gemini">✨ Gemini 2.5 Flash</option>
+                      <option value="chatgpt">💬 ChatGPT</option>
+                    </select>
                   </div>
                 </div>
                 <div class="idea-actions">
+                  <label class="checkline" title="Genera titulares cortos de alto impacto, etiqueta y beneficios ideales para Diseños KS+"><input id="ideaKsMode" type="checkbox"> ✦ Estilo Diseños KS+</label>
                   <button id="useLibrary" type="button" class="bank-action">Crear lote exacto (cambia textos, conserva videos)</button>
-                  <button id="generateAI" type="button" class="ai-action">✨ Generar con Gemini (resetea)</button>
+                  <button id="generateAI" type="button" class="ai-action">✨ Generar con IA (resetea)</button>
                   <button id="harvestScriptsBtn" type="button" class="ai-action" title="Pide guiones nuevos a la IA con un enfoque distinto cada vez y los guarda en la base de datos (no toca el lote actual)">🤖 Traer guiones nuevos a la BD</button>
                   <select id="harvestRounds" title="Cuántas rondas (cada una usa otro enfoque)">
                     <option value="1">1 ronda</option><option value="3" selected>3 rondas</option><option value="5">5 rondas</option>
@@ -490,6 +500,7 @@
                   <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro</button>
                   <button id="filterSimpleTpl" type="button" class="filter-pill">▫ Simples</button>
                   <button id="filterFiltrosTpl" type="button" class="filter-pill">🎨 Con filtro</button>
+                  <button id="filterKsTpl" type="button" class="filter-pill">✦ KS+</button>
                   <button id="filterFavTpl" type="button" class="filter-pill">★ Favoritas</button>
                 </div>
                 <div class="segmented-group">
@@ -497,6 +508,8 @@
                   <button id="clearFavsBtn" type="button" class="seg-btn" title="Desmarcar favoritas">Limpiar</button>
                 </div>
               </div>
+
+              <div id="ksQuickBar" class="ks-quick-bar" hidden></div>
 
               <div id="templateGrid" class="template-grid" aria-label="Selector visual de plantillas"></div>
 
@@ -707,6 +720,7 @@
               <button id="addImagesToReelBtn" type="button" hidden></button>
             </div>
 
+            <div id="timelineMediaTray" class="timeline-media-tray" hidden></div>
             <div id="clipTimeline" class="clip-timeline" aria-label="Secuencia de clips del reel actual"></div>
 
             <!-- RECORTADOR / DIVISOR DE VIDEO -->
@@ -779,6 +793,7 @@
                   <button id="tlAddHookBtn" type="button" class="mini-btn" title="Agregar otro gancho en el cabezal">+ Gancho</button>
                   <button id="tlAddRevealBtn" type="button" class="mini-btn" title="Agregar otra revelación en el cabezal">+ Revelación</button>
                   <button id="tlAddEmojiBtn" type="button" class="mini-btn" title="Agregar emoji animado en el cabezal">+ Emoji</button>
+                  <button id="tlAutoMotionStickersBtn" type="button" class="mini-btn" title="Agregar flechas señalando, cursor haciendo click y emojis animados automáticamente">✨ Auto Flechas/Emojis</button>
                   <button id="tlAddSfxBtn" type="button" class="mini-btn" title="Agregar sonido SFX en el cabezal">+ SFX</button>
                   <button id="tlAddBeatBtn" type="button" class="mini-btn" title="Agregar un mensaje dinámico en el cabezal">+ Mensaje</button>
                   <button id="tlAutoBeatsBtn" type="button" class="mini-btn" title="Volver a los mensajes automáticos">↺ Mensajes</button>
@@ -786,6 +801,21 @@
                   <button id="tlSplitAtPlayheadBtn" type="button" class="mini-btn" title="Dividir el clip de video en la posición del cabezal">✂ Dividir</button>
                   <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
                 </div>
+              </div>
+              <div id="tlKsBar" class="tl-ks-bar" aria-label="Agregar elementos de diseño a la vista previa">
+                <span class="tl-ks-label">✦ Agregar a vista previa:</span>
+                <button type="button" class="mini-btn" data-ks-add="text">🔤 Texto</button>
+                <button type="button" class="mini-btn" data-ks-add="manuscrita">✍️ Frase</button>
+                <button type="button" class="mini-btn" data-ks-add="destacado">✨ Destacado</button>
+                <button type="button" class="mini-btn" data-ks-add="button">🔘 Botón</button>
+                <button type="button" class="mini-btn" data-ks-add="badge">🏷 Etiqueta</button>
+                <button type="button" class="mini-btn" data-ks-add="icon">⭐ Ícono</button>
+                <button type="button" class="mini-btn" data-ks-add="iconRing">💠 Ícono neón</button>
+                <button type="button" class="mini-btn" data-ks-add="glowline">➖ Línea</button>
+                <button type="button" class="mini-btn" data-ks-add="logo">🅺 Logo</button>
+                <label class="tl-ks-opt" title="Oscurecer foto o video de fondo">Oscurecer <input id="tlKsShade" type="range" min="0" max="90" value="0"></label>
+                <label class="tl-ks-opt"><input id="tlKsFrame" type="checkbox"> Marco</label>
+                <label class="tl-ks-opt"><input id="tlKsStreaks" type="checkbox"> Trazos</label>
               </div>
               <div id="cutTxPopover" class="cut-tx-popover" hidden>
                 <div class="cut-tx-head">
@@ -827,8 +857,11 @@
                     <textarea id="tlLayerText" rows="2" placeholder="Edita el texto aquí…"></textarea>
                   </div>
                   <div class="field full" id="layerInspEmojiWrap" hidden>
-                    <label for="tlLayerEmoji">Emoji en pantalla (ej: ✨ 🔥 🚀 💡 ❤️ 👇)</label>
+                    <label for="tlLayerEmoji">Emoji o gráfico animado (ej: ✨ 🔥 🚀 👇 o flecha/click)</label>
                     <div class="sfx-row">
+                      <select id="tlLayerMotionPreset" title="Gráfico animado o flecha" style="max-width:200px;">
+                        <option value="">Emoji libre</option>
+                      </select>
                       <input id="tlLayerEmoji" type="text" maxlength="8" value="✨" style="max-width:90px;text-align:center;font-size:18px;">
                       <div class="emoji-quick-pills" style="display:flex;gap:4px;flex-wrap:wrap;">
                         <button type="button" class="mini-btn emoji-pick-btn" data-emoji="✨">✨</button>
@@ -1007,12 +1040,15 @@
                 <label>Qué generar</label>
                 <div class="out-kind" id="outKindGroup" role="radiogroup" aria-label="Qué generar">
                   <button type="button" data-kind="reel" class="on">🎬 Reels</button>
+                  <button type="button" data-kind="feed">🖼 Feed 4:5</button>
                   <button type="button" data-kind="story">📱 Historias</button>
                   <button type="button" data-kind="both">✨ Ambos</button>
                 </div>
               </div>
               <div class="export-actions">
                 <button id="export" type="button" class="primary-btn">● Exportar WebM</button>
+                <button id="exportImagesBtn" type="button" class="secondary-btn" title="Descargar las láminas o cuadros en el formato elegido (Reels, Feed o Historia)">⬇ Descargar imágenes</button>
+                <button id="sendClientImagesBtn" type="button" class="secondary-btn" title="Enviar imágenes al cliente para aprobar">📤 Enviar al cliente</button>
                 <button id="stop" type="button" class="stop-btn" disabled>Detener</button>
               </div>
             </div>
@@ -1147,6 +1183,7 @@
   <script src="./ideas-library.js"></script>
   <script src="./render-presets.js"></script>
   <script src="./reel-dynamics.js"></script>
+  <script src="./motion-stickers.js"></script>
   <script src="./music-library.js"></script>
   <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>
