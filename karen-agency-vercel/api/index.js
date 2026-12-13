@@ -899,9 +899,16 @@ function isValidAdminToken(token) {
 }
 
 const REMOTE_QUEUE_SECRET = () => String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
+function remoteQueueSecrets() {
+  return [...new Set([
+    process.env.AGENCY_REMOTE_QUEUE_SECRET,
+    process.env.ADMIN_SESSION_SECRET,
+    process.env.ADMIN_PASSWORD
+  ].map(value => String(value || '').trim()).filter(Boolean))];
+}
 function isValidRemoteQueueRequest(req) {
-  const secret = REMOTE_QUEUE_SECRET();
-  return Boolean(secret && String(req.headers['x-agency-queue-secret'] || '') === secret);
+  const provided = String(req.headers['x-agency-queue-secret'] || '');
+  return Boolean(provided && remoteQueueSecrets().includes(provided));
 }
 function isAuthorizedQueueWorker(req) {
   return isValidRemoteQueueRequest(req) || isValidAdminToken(getClientTokenFromReq(req));
