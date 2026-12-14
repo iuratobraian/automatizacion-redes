@@ -189,12 +189,50 @@
     return out;
   }
 
+  const INTERACTION_EMOJI = {
+    'palabra-clave': '💬',
+    encuesta: '🗳️',
+    guardar: '🔖',
+    etiquetar: '📤',
+    opinion: '👇',
+    completar: '✍️',
+    experiencia: '💭',
+    reto: '⚡',
+    dm: '📩',
+    adivinar: '🤔'
+  };
+
+  const STYLE_BEAT_MAP = {
+    'impacto-viral': { skins: ['sticker', 'gradient', 'neon', 'pill'], buttons: ['btn-3d', 'btn-solid', 'btn-glow'] },
+    'editorial-lujo': { skins: ['glass', 'outline', 'tag'], buttons: ['btn-outline', 'btn-glow', 'btn-arrow'] },
+    'canva-dinamico': { skins: ['bubble', 'rounded', 'sticker', 'gradient'], buttons: ['btn-tap', 'btn-ig', 'btn-gradient'] },
+    'educativo-estructurado': { skins: ['rounded', 'tag', 'pill', 'glass'], buttons: ['btn-arrow', 'btn-solid', 'btn-3d'] },
+    'cine-storytelling': { skins: ['glass', 'rounded', 'outline'], buttons: ['btn-glow', 'btn-outline', 'btn-solid'] },
+    'tech-futuro': { skins: ['neon', 'glass', 'gradient'], buttons: ['btn-gradient', 'btn-glow', 'btn-3d'] },
+    'ks-alto-impacto': { skins: ['gradient', 'neon', 'glass'], buttons: ['btn-gradient', 'btn-tap', 'btn-ig'] },
+    'limpio-organico': { skins: ['pill', 'glass', 'rounded'], buttons: ['btn-solid', 'btn-tap', 'btn-arrow'] }
+  };
+
+  function resolveCtaBeat(row, index) {
+    const rawCta = String(row.cta || '').replace(/[📩👇✅❌💾📤🚀]/g, '').trim();
+    const interKey = String(row.interaction || '').toLowerCase();
+    let emoji = '👇';
+    for (const [k, em] of Object.entries(INTERACTION_EMOJI)) {
+      if (interKey.includes(k)) { emoji = em; break; }
+    }
+    if (rawCta) {
+      const short = rawCta.length > 46 ? `${rawCta.slice(0, 43).trim()}…` : rawCta;
+      return { e: emoji, t: short };
+    }
+    return CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
+  }
+
   function beatsFor(row, index = 0, duration = 8, topicId = '', seed = 0, opts = {}) {
     if (!row) return [];
     const D = clamp(Number(duration) || 8, 3, 90);
     const isLong = Number.isFinite(Number(opts.from)) && Number.isFinite(Number(opts.to));
     const msgs = Array.isArray(row.messages) ? row.messages.join('|') : '';
-    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.reveal}|${topicId}|${seed}|${isLong ? `${opts.from}-${opts.to}-${(opts.cuts || []).join(',')}` : ''}|${msgs}`;
+    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.hook2 || ''}|${row.cta || ''}|${row.reveal}|${row.visualStyle || ''}|${topicId}|${seed}|${isLong ? `${opts.from}-${opts.to}-${(opts.cuts || []).join(',')}` : ''}|${msgs}`;
     if (cache.has(key)) return cache.get(key);
     if (cache.size > 300) cache.clear();
 
@@ -202,8 +240,11 @@
     const emojis = TOPIC_EMOJI[topicId] || TOPIC_EMOJI.default;
     const beats = [];
     let n = 0;
-    // Cada reel tiene un estilo "principal" (70% de sus mensajes) para que se vea coherente pero distinto a otros reels
-    const reelSkin = pickFrom(SKINS, rnd).id;
+    const styleProfile = STYLE_BEAT_MAP[row.visualStyle] || null;
+    const skinsPool = styleProfile ? styleProfile.skins : SKINS.map(s => s.id);
+    const btnsPool = styleProfile ? styleProfile.buttons : BUTTONS.map(b => b.id);
+    // Cada reel tiene un estilo "principal" (70% de sus mensajes) alineado a su visualStyle
+    const reelSkin = row.beatSkin || pickFrom(skinsPool, rnd);
 
     const mk = (kind, e, text, start, dur, extra = {}) => {
       n += 1;
@@ -219,7 +260,7 @@
         align: pickFrom(ALIGNS, rnd),
         zone: Math.floor(rnd() * ZONES.length),
         variant: Math.floor(rnd() * 3),
-        skin: kind === 'cta' ? pickFrom(BUTTONS, rnd).id : (reelSkin && rnd() < 0.7 ? reelSkin : pickFrom(SKINS, rnd).id),
+        skin: kind === 'cta' ? pickFrom(btnsPool, rnd) : (reelSkin && rnd() < 0.72 ? reelSkin : pickFrom(skinsPool, rnd)),
         tilt: (rnd() - 0.5) * 0.12,
         rain: false,
         ...extra
@@ -227,30 +268,37 @@
     };
 
     if (isLong) {
-      // El gancho y la revelación del reel ya ocupan el principio y el final: acá va todo el medio + el CTA
-      beats.push(...longBeats(row, D, rnd, mk, emojis, opts));
-      const cta = CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
+      // El gancho y la revelación del reel ya ocupan el principio y el final: acá va hook2 + desarrollo + CTA
+      const longList = longBeats(row, D, rnd, mk, emojis, opts);
+      if (row.hook2 && longList.length && longList[0].kind === 'teaser') {
+        longList[0].kind = 'opener';
+        longList[0].text = String(row.hook2).slice(0, 58);
+      } else if (row.hook2 && (!longList.length || longList[0].start > 2.2)) {
+        longList.unshift(mk('opener', pickFrom(emojis, rnd), String(row.hook2).slice(0, 58), Math.max(1.2, (Number(opts.from) || 2.5) - 0.4), 1.8, { inAnim: 'zoom-punch' }));
+      }
+      beats.push(...longList);
+      const cta = resolveCtaBeat(row, index);
       const ctaDur = clamp(D * 0.12, 2, 3);
       beats.push(mk('cta', cta.e, cta.t, Math.max(D - ctaDur - 0.1, Number(opts.to) || 0), ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([6, 7, 8], rnd), align: 'center', variant: 0 }));
       cache.set(key, beats);
       return beats;
     }
 
-    // 1) Apertura: corta el scroll en el primer segundo
-    const op = pickFrom(OPENERS, rnd);
-    beats.push(mk('opener', op.e, op.t, 0.12, Math.min(1.5, D * 0.22), { inAnim: 'zoom-punch', rain: false }));
+    // 1) Apertura: prioriza hook2 real del guion para sostener la intriga en el primer tramo
+    const op = row.hook2 ? { e: pickFrom(emojis, rnd), t: String(row.hook2).slice(0, 58) } : pickFrom(OPENERS, rnd);
+    beats.push(mk('opener', op.e, op.t, 0.16, Math.min(1.85, D * 0.24), { inAnim: 'zoom-punch', rain: false }));
 
-    // 2) Mensajes intermedios con frases clave del propio guion + teasers
-    const ctaDur = clamp(D * 0.26, 1.8, 2.8);
-    const ctaStart = Math.max(D - ctaDur - 0.1, 2.2);
-    const phrases = keyPhrases(row.reveal);
+    // 2) Mensajes intermedios con frases reales (row.messages + revelación) + teasers
+    const ctaDur = clamp(D * 0.25, 1.8, 2.7);
+    const ctaStart = Math.max(D - ctaDur - 0.1, 2.3);
+    const phrases = storyPhrases(row);
     const teasers = TEASERS.slice().sort(() => rnd() - 0.5);
-    const gap = 1.75;
-    let cursor = 1.0 + Math.min(1.5, D * 0.22) + 0.15;
+    const gap = 1.65;
+    let cursor = 1.05 + Math.min(1.85, D * 0.24) + 0.15;
     let mi = 0;
-    while (cursor + 1.3 < ctaStart - 0.15 && mi < 5) {
-      const usePhrase = phrases.length && mi % 2 === 0;
-      const life = Math.min(1.7, ctaStart - cursor - 0.2);
+    while (cursor + 1.2 < ctaStart - 0.12 && mi < 5) {
+      const usePhrase = phrases.length && (mi % 3 !== 2);
+      const life = Math.min(1.65, ctaStart - cursor - 0.15);
       if (usePhrase) {
         beats.push(mk('phrase', pickFrom(emojis, rnd), phrases.shift(), cursor, life));
       } else {
@@ -261,9 +309,8 @@
       mi += 1;
     }
 
-    // 3) Llamado a la acción final que busca interacción
-    const cta = CTAS[(hashStr(row.hook || '') + index) % CTAS.length];
-    // El CTA va abajo o arriba (varía) y siempre como botón
+    // 3) Llamado a la acción final real del guion
+    const cta = resolveCtaBeat(row, index);
     beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([5, 6, 7, 8, 1], rnd), align: pickFrom(['center', 'center', 'left-in', 'right-in'], rnd), variant: 0 }));
 
     cache.set(key, beats);

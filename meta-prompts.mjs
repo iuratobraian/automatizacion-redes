@@ -96,21 +96,24 @@ export function clipPrompt({ character, scene, line, voice, brand }) {
 export function buildCampaignPrompt({ client, tpl, count, brief = '', insights = null, usedServices = [] }) {
   const brand = tpl.brand || client.businessName || 'la marca';
   const pool = tpl.services.filter(s => !usedServices.includes(s));
-  return `Sos director creativo y guionista de anuncios virales cortos para Instagram y TikTok.
+  return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo y productor audiovisual de campañas cortas de alta retención para Instagram, TikTok y Reels.
 Escribí ${count} campaña(s) de video para ${brand}${client.niche ? ` (${client.niche})` : ''}. Público: ${tpl.audience}.
 ${brief ? `Indicaciones de la marca: ${String(brief).slice(0, 1500)}` : ''}
 ${insights?.rules?.length ? `Lo que mejor funcionó en esta cuenta: ${insights.rules.slice(0, 5).join(' / ')}` : ''}
 Temas posibles (UNO por campaña, sin repetir): ${(pool.length ? pool : tpl.services).join('; ')}.
 Lugares posibles: ${tpl.settings.join('; ')}.
 
-Cada campaña cuenta una historia completa en 2 o 3 clips de 8 a 10 segundos que después se unen en un solo reel:
-- Clip 1 GANCHO: una situación cotidiana que haga pensar "eso me pasa a mí". Algo visual pasa en el primer segundo.
-- Clip 2 PROBLEMA Y SOLUCIÓN: qué cuesta no resolverlo y cómo lo resuelve ${brand}.
-- Clip 3 (opcional) RESULTADO: la tranquilidad u orden que se gana, e invitación a escribir a ${brand}.
-Reglas: frases cortas y fáciles de recordar (máx. 14 palabras por clip), español rioplatense con voseo, nombrar a ${brand} en el clip 2 o 3, sin URL, sin inventar resultados, cifras, clientes ni testimonios, sin prometer ventas, sin enumerar servicios, sin frases publicitarias vacías. La escena describe acción concreta y cámara (no texto en pantalla).
+Cada campaña cuenta una historia completa en 2 o 3 clips consecutivos de 8 a 10 segundos con continuidad visual, de vestuario y sonora:
+- Clip 1 GANCHO: una situación cotidiana real que detenga el scroll en el primer segundo ("eso me pasa a mí"), con acción concreta en cámara desde el cuadro 1 (sin introducciones vacías).
+- Clip 2 PROBLEMA Y SOLUCIÓN: qué cuesta no resolverlo y cómo lo resuelve ${brand} con un detalle verificable.
+- Clip 3 (opcional) RECOMPENSA Y CTA: la tranquilidad u orden que se gana e invitación directa a escribir o consultar a ${brand}.
+Reglas de producción audiovisual:
+- Cada escena ("scene") debe especificar: escenario concreto, acción visible, expresión facial/gestual, encuadre/movimiento de cámara (ej. plano medio con leve paneo o acercamiento) e iluminación natural coherente.
+- Frases cortas y naturales para hablar a cámara (máx. 14 palabras por clip), español rioplatense con voseo, nombrar a ${brand} en el clip 2 o 3.
+- Prohibido: sin URL, sin inventar resultados, cifras, clientes ni testimonios, sin prometer ventas, sin enumerar servicios, sin frases publicitarias vacías ni pedir textos/logos dentro de la imagen generada.
 
 Respondé SOLO este JSON:
-{"campaigns":[{"title":"","service":"","hook":"","clips":[{"scene":"qué pasa, dónde y cómo se mueve la cámara","line":"lo que dice la protagonista"}]}]}`;
+{"campaigns":[{"title":"","service":"","hook":"","clips":[{"scene":"qué pasa, dónde, expresión, iluminación y movimiento de cámara","line":"lo que dice la protagonista"}]}]}`;
 }
 
 /** Campañas listas para el bot: cada clip ya con su prompt final. */

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/shared/factory-library-store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
@@ -81,11 +82,50 @@ function send(res, status, value) {
   res.end(JSON.stringify(value));
 }
 
+const AGENCY_DB_CANDIDATES = [
+  path.resolve(ROOT, '../.agent/agency-db.json'),
+  path.resolve(ROOT, '../../.agent/agency-db.json')
+];
+const STANDALONE_LIB_PATH = path.join(ROOT, 'factory-library-db.json');
+
+function resolveAgencyDbPath() {
+  for (const p of AGENCY_DB_CANDIDATES) {
+    if (existsSync(p)) return p;
+  }
+  return '';
+}
+
+function readLocalFactoryLibrary() {
+  const dbPath = resolveAgencyDbPath();
+  if (dbPath) {
+    try {
+      const db = JSON.parse(readFileSync(dbPath, 'utf8'));
+      return db?.factoryLibrary || null;
+    } catch {}
+  }
+  if (existsSync(STANDALONE_LIB_PATH)) {
+    try { return JSON.parse(readFileSync(STANDALONE_LIB_PATH, 'utf8')); } catch {}
+  }
+  return null;
+}
+
+function saveLocalFactoryLibrary(nextLib) {
+  const dbPath = resolveAgencyDbPath();
+  if (dbPath) {
+    let db = {};
+    try { db = JSON.parse(readFileSync(dbPath, 'utf8')) || {}; } catch {}
+    db.factoryLibrary = nextLib;
+    writeFileSync(dbPath, JSON.stringify(db, null, 2), 'utf8');
+    return;
+  }
+  writeFileSync(STANDALONE_LIB_PATH, JSON.stringify(nextLib, null, 2), 'utf8');
+}
+
 async function readJson(req) {
   let body = '';
   for await (const chunk of req) {
     body += chunk;
-    if (body.length > 120_000) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
+    if (body.length > 2_000_000) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
   }
   try { return JSON.parse(body || '{}'); }
   catch { throw Object.assign(new Error('El cuerpo debe ser JSON válido.'), { status: 400 }); }
@@ -131,12 +171,15 @@ async function generateIdeas(req, res) {
         : (REEL_TOPICS[topicId] || THEMES[topicId] || topicId));
   const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
   const brief = String(input.brief || '').trim().slice(0, 260);
+  const existingHooks = extractExistingHooks(readLocalFactoryLibrary(), topicId, 25);
   const prompt = buildReelScriptPrompt({
     count,
     topicLabel: topic,
     brief,
     ksMode,
-    greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : ''
+    greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : '',
+    existingHooks,
+    platform: String(input.platform || 'instagram')
   });
   const tryGemini = async () => {
     if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local.');
@@ -152,13 +195,13 @@ async function generateIdeas(req, res) {
     const payload = await response.json().catch(() => ({}));
     if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
     const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-    const ideas = parseReelScripts(text, count, topic);
+    const ideas = parseReelScripts(text, count, topic, { ksMode });
     if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
     return { model: MODEL, provider: 'Gemini 2.5 Flash', ideas };
   };
   const tryChatGPT = async () => {
     const out = await callChatGPTForIdeas({ prompt, openAiKey: process.env.OPENAI_API_KEY || '' });
-    const ideas = parseReelScripts(out.text, count, topic);
+    const ideas = parseReelScripts(out.text, count, topic, { ksMode });
     if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
     return { model: out.model, provider: out.provider, ideas };
   };
@@ -170,7 +213,20 @@ async function generateIdeas(req, res) {
       try { out = await tryGemini(); }
       catch { out = await tryChatGPT(); }
     }
-    return send(res, 200, { success: true, ...out });
+    let dbSaved = { saved: false };
+    if (input.saveToDb !== false && Array.isArray(out.ideas) && out.ideas.length) {
+      try {
+        const cleanSlug = String(topicId).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados';
+        const listId = String(input.listId || `ia-${ksMode ? 'ks-' : ''}${cleanSlug}`);
+        const label = String(input.listLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${String(topic).split('(')[0].trim().slice(0, 48)}`);
+        const saved = appendScriptsToLibrary(readLocalFactoryLibrary(), { listId, label, source: 'ai', items: out.ideas });
+        saveLocalFactoryLibrary(saved.library);
+        dbSaved = { saved: true, listId: saved.listId, label: saved.label, addedCount: saved.addedCount, totalCustomScripts: saved.customScriptsCount };
+      } catch (e) {
+        dbSaved = { saved: false, error: e.message };
+      }
+    }
+    return send(res, 200, { success: true, ...out, dbSaved });
   } catch (err) {
     return send(res, 502, { error: err.name === 'TimeoutError' ? 'La IA tardó demasiado en responder.' : err.message || 'Falló la generación con IA.' });
   }
@@ -422,7 +478,48 @@ const server = createServer(async (req, res) => {
       model: MODEL
     });
   }
-  if (req.method === 'POST' && url.pathname === '/api/generate-ideas') return generateIdeas(req, res);
+  if (req.method === 'GET' && url.pathname === '/api/agency/admin/factory-library') {
+    const lib = readLocalFactoryLibrary();
+    return send(res, 200, { success: true, library: lib, stats: libraryStats(lib) });
+  }
+  if (req.method === 'PUT' && url.pathname === '/api/agency/admin/factory-library') {
+    let input;
+    try { input = await readJson(req); } catch (err) { return send(res, err.status || 400, { error: err.message }); }
+    const lib = input?.library;
+    if (!lib || typeof lib !== 'object') return send(res, 400, { success: false, error: 'Biblioteca inválida' });
+    const merged = mergeFactoryLibraries(readLocalFactoryLibrary(), lib);
+    saveLocalFactoryLibrary(merged);
+    return send(res, 200, { success: true, updatedAt: merged.updatedAt, stats: libraryStats(merged), library: merged });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/agency/admin/factory-library/scripts') {
+    let input;
+    try { input = await readJson(req); } catch (err) { return send(res, err.status || 400, { error: err.message }); }
+    const { listId, label, source, items } = input || {};
+    if (!Array.isArray(items) || !items.length) {
+      return send(res, 400, { success: false, error: 'Faltan guiones válidos para guardar en la base de datos.' });
+    }
+    const out = appendScriptsToLibrary(readLocalFactoryLibrary(), { listId, label, source: source || 'csv', items });
+    saveLocalFactoryLibrary(out.library);
+    return send(res, 200, {
+      success: true,
+      listId: out.listId,
+      label: out.label,
+      addedCount: out.addedCount,
+      updatedCount: out.updatedCount,
+      duplicateCount: out.duplicateCount,
+      totalCustomScripts: out.customScriptsCount,
+      totalLists: out.customListsCount,
+      updatedAt: out.updatedAt,
+      library: out.library
+    });
+  }
+  if (req.method === 'DELETE' && url.pathname.startsWith('/api/agency/admin/factory-library/lists/')) {
+    const listId = decodeURIComponent(url.pathname.slice('/api/agency/admin/factory-library/lists/'.length));
+    const out = deleteListFromLibrary(readLocalFactoryLibrary(), listId);
+    saveLocalFactoryLibrary(out.library);
+    return send(res, 200, { success: true, removed: out.removed, totalCustomScripts: out.customScriptsCount, totalLists: out.customListsCount, updatedAt: out.updatedAt });
+  }
+  if (req.method === 'POST' && (url.pathname === '/api/generate-ideas' || url.pathname === '/api/fabrica-reels/generate-ideas')) return generateIdeas(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/preview') return previewHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/render') return renderHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/add-audio') return addAudioToRender(req, res);

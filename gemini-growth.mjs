@@ -101,25 +101,28 @@ export function insightsBrief(insights) {
 
 // ── 1. Gemini ve el video y escribe el guion ────────────────────
 export function buildVideoPrompt({ client, notes = '', insights = null, format = 'reel' }) {
-  return `Sos el director creativo de una agencia de redes que hace crecer cuentas de Instagram de negocios reales.
-Mirá y escuchá el video adjunto (material crudo del cliente) y escribí UN ${format === 'story' ? 'texto para historia' : 'reel'} que hable de lo que realmente se ve.
+  return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo, estratega SEO social y copywriter audiovisual para cuentas de Instagram reales.
+Mirá y escuchá el video adjunto (material crudo del cliente) y escribí UN ${format === 'story' ? 'texto para historia' : 'reel'} de alta retención que hable de lo que realmente se ve.
 
 ${clientBrief(client)}
 ${notes ? `Nota del cliente sobre este video: ${clip(notes, 300)}` : ''}
 ${insightsBrief(insights)}
 
 Reglas:
-- El gancho (hook) tiene que tener relación directa con lo que se ve en el video. Máx. 70 caracteres, sin emojis, español rioplatense.
-- El reveal es la segunda línea en pantalla: una idea útil o una invitación a comentar/guardar. Máx. 90 caracteres, sin emojis.
+- El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos. Máx. 70 caracteres, sin emojis, español rioplatense.
+- hook2: segundo gancho corto (máx. 55 caracteres, sin emojis) que profundiza la intriga o el problema sin repetir el primero.
+- El reveal es la idea útil, solución o aprendizaje concreto que entrega valor. Máx. 95 caracteres, sin emojis.
+- cta: llamado a la acción concreto y específico (guardar, comentar palabra clave, escribir por DM o votar). Máx. 60 caracteres.
 - Prohibido inventar cifras, precios, porcentajes, testimonios, premios o resultados que no se vean o escuchen en el video ni estén en la nota.
-- Objetivo: que la gente lo mire hasta el final, lo guarde o lo comparta y siga la cuenta.
+- Objetivo: retención hasta el final, guardados, compartidos y consultas reales.
 - Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
-- La caption: 2 a 4 oraciones cortas + una pregunta o llamado a la acción; podés usar 1 o 2 emojis. Incluí palabras que la gente buscaría.
+- La caption: 2 a 4 oraciones cortas + pregunta o llamado a la acción; podés usar 1 o 2 emojis. Incluí palabras clave SEO que la gente buscaría.
 - hashtags: 4 a 8, específicos del rubro y la zona, en minúscula.
 - messages: frases cortas (máx. 45 caracteres, sin emojis) que van apareciendo en el medio del reel y cuentan la historia paso a paso, en el orden en que pasan las cosas en el video. Una cada 3 segundos aprox. del tramo elegido (entre 2 y 8). Sin repetir el gancho ni la revelación.
+- visualStyle: elegí el estilo visual que mejor potencia lo que se ve ("impacto-viral" | "editorial-lujo" | "canva-dinamico" | "educativo-estructurado" | "cine-storytelling" | "tech-futuro" | "limpio-organico").
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","hook":"","messages":["",""],"reveal":"","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
 export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
@@ -138,7 +141,10 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     trimEnd: end ? Number(end.toFixed(2)) : null,
     pillar: clip(raw.pillar, 40) || 'educar',
     hook: clip(noEmoji(raw.hook), 90),
+    hook2: clip(noEmoji(raw.hook2), 80),
     reveal: clip(noEmoji(raw.reveal), 120),
+    cta: clip(noEmoji(raw.cta), 80),
+    visualStyle: clip(raw.visualStyle, 40),
     caption: clip(raw.caption, 900),
     hashtags,
     messages: (Array.isArray(raw.messages) ? raw.messages : []).map(m => clip(noEmoji(m), 60)).filter(Boolean).slice(0, 8),
@@ -156,15 +162,16 @@ export async function analyzeClientVideo({ apiKey, filePath, client, notes = '',
 
 // ── 2. Control de calidad del reel terminado ────────────────────
 export function buildReviewPrompt({ client, hook = '', reveal = '', caption = '', format = 'reel' }) {
-  return `Sos el editor jefe de una agencia de Instagram. Revisá este ${format === 'story' ? 'historia' : 'reel'} YA EDITADO antes de publicarlo en la cuenta del cliente.
+  return `Sos el editor jefe de Studio KS Marketing (criterio Agente Master). Revisá este ${format === 'story' ? 'historia' : 'reel'} YA EDITADO antes de publicarlo en la cuenta del cliente.
 
 ${clientBrief(client)}
 Texto en pantalla: "${clip(hook, 120)}" / "${clip(reveal, 160)}"
 Caption: ${clip(caption, 900)}
 
-Puntuá de 0 a 100 qué tan publicable es y cuánto puede ayudar a crecer la cuenta. Bajá mucho el puntaje si:
+Evaluá de 0 a 100 qué tan publicable es (gancho, claridad, relevancia para el nicho, retención, ritmo visual, fidelidad a lo que se ve). Bajá mucho el puntaje si:
 - el texto no tiene que ver con lo que se ve, o el video se ve mal (negro, borroso, cortado, al revés);
-- el texto en pantalla se corta, se superpone con algo importante o no se puede leer;
+- el texto en pantalla se corta, se superpone con algo importante, tiene poco contraste o no se puede leer;
+- el ritmo es plano, genérico o usa clickbait vacío;
 - la caption inventa cifras, precios o testimonios, o tiene errores;
 - el contenido podría dañar la imagen de la marca.
 

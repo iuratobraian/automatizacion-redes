@@ -55,6 +55,7 @@ import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/shared/factory-library-store.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
@@ -500,7 +501,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
     });
     // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
-    saveAgencyDB({ ...existing, ...incoming });
+    // y se fusiona factoryLibrary sin perder guiones/plantillas de ningún lado.
+    const mergedFactoryLib = mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary);
+    saveAgencyDB({ ...existing, ...incoming, factoryLibrary: mergedFactoryLib });
     res.json({ success: true, clientsCount: incoming.clients.length });
   });
 
@@ -749,68 +752,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     });
 
-    app.post('/api/generate-ideas', async (req, res) => {
-      const apiKey = getReelsGeminiKey();
-      const input = req.body || {};
-      const topicId = String(input.topic || 'marketing');
-      const providerPref = ['gemini', 'chatgpt'].includes(String(input.provider || '').toLowerCase()) ? String(input.provider).toLowerCase() : 'auto';
-      const ksMode = Boolean(input.ksMode) || topicId === 'ks-disenos';
-      const hour = new Date().getHours();
-      const greetingSlot = hour >= 5 && hour < 13 ? 'Buenos días (mañana)' : hour >= 13 && hour < 20 ? 'Buenas tardes (tarde)' : 'Buenas noches (noche)';
-      const customTopic = String(input.customTopic || '').trim().slice(0, 120);
-      const topic = customTopic
-        || (topicId === 'all'
-          ? 'Marketing, trading, dinero, IA, negocios, productividad, creadores, finanzas, hábitos y rubros comerciales'
-          : topicId === 'saludo-hora'
-            ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
-            : (REEL_TOPICS[topicId] || REELS_THEMES_MAP[topicId] || topicId));
-      const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
-      const brief = String(input.brief || '').trim().slice(0, 260);
-      const prompt = buildReelScriptPrompt({
-        count,
-        topicLabel: topic,
-        brief,
-        ksMode,
-        greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : ''
-      });
-      const tryGemini = async () => {
-        if (!apiKey) throw new Error('Falta GEMINI_API_KEY.');
-        const model = 'gemini-2.5-flash';
-        const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({
-            contents: [{ parts: [{ text: prompt }] }],
-            generationConfig: { temperature: 0.85, maxOutputTokens: 8192, responseMimeType: 'application/json' }
-          }),
-          signal: AbortSignal.timeout(60_000)
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
-        const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-        const ideas = parseReelScripts(text, count, topic);
-        if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
-        return { model, provider: 'Gemini 2.5 Flash', ideas };
-      };
-      const tryChatGPT = async () => {
-        const out = await callChatGPTForIdeas({ prompt, openAiKey: loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '' });
-        const ideas = parseReelScripts(out.text, count, topic);
-        if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
-        return { model: out.model, provider: out.provider, ideas };
-      };
-      try {
-        let out;
-        if (providerPref === 'chatgpt') out = await tryChatGPT();
-        else if (providerPref === 'gemini') out = await tryGemini();
-        else {
-          try { out = await tryGemini(); }
-          catch { out = await tryChatGPT(); }
-        }
-        return res.json({ success: true, ...out });
-      } catch (err) {
-        return res.status(502).json({ error: err.name === 'TimeoutError' ? 'La IA tardó demasiado en responder.' : err.message || 'Falló la generación con IA.' });
-      }
-    });
+    // La ruta /api/generate-ideas se maneja abajo de forma unificada en handleFactoryIdeas.
 
     app.post('/api/hyperframes/preview', (req, res) => {
       try {
@@ -5941,16 +5883,32 @@ export function mountAgencyRoutes(app, orchestrator) {
     return regimeNextSlots(client, 'story', count);
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', count = 10, brief = '', client = null, provider = 'auto', ksMode = false }) {
+  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null }) {
     const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
     const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
     const isKs = Boolean(ksMode) || resolvedTopicId === 'ks-disenos';
-    const topic = resolvedTopicId === 'all'
-      ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness y tendencias 2026'
-      : (REEL_TOPICS[resolvedTopicId] || REEL_FACTORY_THEMES[resolvedTopicId] || String(resolvedTopicId));
+    const hour = new Date().getHours();
+    const greetingSlot = hour >= 5 && hour < 13 ? 'Buenos días (mañana)' : hour >= 13 && hour < 20 ? 'Buenas tardes (tarde)' : 'Buenas noches (noche)';
+    const customLabel = String(customTopic || '').trim().slice(0, 120);
+    const topic = customLabel
+      || (resolvedTopicId === 'all'
+        ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness, salud, servicios y tendencias actuales'
+        : resolvedTopicId === 'saludo-hora'
+          ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
+          : (REEL_TOPICS[resolvedTopicId] || REEL_FACTORY_THEMES[resolvedTopicId] || String(resolvedTopicId)));
     const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
     const openAiKey = loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '';
-    const prompt = buildReelScriptPrompt({ count: safeCount, topicLabel: topic, brief: String(brief || '').trim().slice(0, 240), client, ksMode: isKs });
+    const dedupHooks = Array.isArray(existingHooks) ? existingHooks : extractExistingHooks(readAgencyDB().factoryLibrary, resolvedTopicId, 25);
+    const prompt = buildReelScriptPrompt({
+      count: safeCount,
+      topicLabel: topic,
+      brief: String(brief || '').trim().slice(0, 260),
+      client,
+      ksMode: isKs,
+      greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
+      existingHooks: dedupHooks,
+      platform
+    });
     const tryGemini = async () => {
       if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local ni en Aurora.');
       const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
@@ -5965,13 +5923,13 @@ export function mountAgencyRoutes(app, orchestrator) {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}`);
       const rawText = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-      const ideas = parseReelScripts(rawText, safeCount, topic);
+      const ideas = parseReelScripts(rawText, safeCount, topic, { ksMode: isKs });
       if (!ideas.length) throw new Error('Gemini no devolvió guiones completos.');
       return { ok: true, model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas };
     };
     const tryChatGPT = async () => {
       const out = await callChatGPTForIdeas({ prompt, openAiKey });
-      const ideas = parseReelScripts(out.text, safeCount, topic);
+      const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs });
       if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
       return { ok: true, model: out.model, provider: out.provider, ideas };
     };
@@ -5990,15 +5948,50 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, geminiReady: Boolean(key), chatgptReady: true, model: 'gemini-2.5-flash' });
   };
   const handleFactoryIdeas = async (req, res) => {
+    const db = readAgencyDB();
+    const clientId = String(req.body?.clientId || '').trim();
+    const client = clientId ? (db.clients || []).find(c => c.id === clientId) || null : null;
+    const topicId = String(req.body?.topic || 'marketing');
+    const ksMode = Boolean(req.body?.ksMode) || topicId === 'ks-disenos';
     const out = await generateReelIdeasForFactory({
-      topicId: req.body?.topic || 'marketing',
+      topicId,
+      customTopic: req.body?.customTopic || '',
       count: req.body?.count || 12,
       brief: req.body?.brief || '',
+      client,
       provider: req.body?.provider || 'auto',
-      ksMode: Boolean(req.body?.ksMode)
+      ksMode,
+      platform: req.body?.platform || 'instagram',
+      existingHooks: extractExistingHooks(db.factoryLibrary, topicId, 25)
     });
     if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
-    res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas });
+
+    let dbSaved = { saved: false };
+    if (req.body?.saveToDb !== false && Array.isArray(out.ideas) && out.ideas.length) {
+      try {
+        const cleanSlug = String(topicId).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados';
+        const listId = String(req.body?.listId || `ia-${ksMode ? 'ks-' : ''}${cleanSlug}`);
+        const themeTitle = REEL_TOPICS[topicId] || REEL_FACTORY_THEMES[topicId] || topicId;
+        const label = String(req.body?.listLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${String(themeTitle).split('(')[0].trim().slice(0, 48)}`);
+        const latestDb = readAgencyDB();
+        const saved = appendScriptsToLibrary(latestDb.factoryLibrary, { listId, label, source: 'ai', items: out.ideas });
+        latestDb.factoryLibrary = saved.library;
+        saveAgencyDB(latestDb);
+        dbSaved = {
+          saved: true,
+          listId: saved.listId,
+          label: saved.label,
+          addedCount: saved.addedCount,
+          updatedCount: saved.updatedCount,
+          duplicateCount: saved.duplicateCount,
+          totalCustomScripts: saved.customScriptsCount
+        };
+      } catch (e) {
+        dbSaved = { saved: false, error: e.message };
+      }
+    }
+
+    res.json({ success: true, model: out.model, provider: out.provider || 'Aurora / IA', ideas: out.ideas, dbSaved });
   };
 
   // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
@@ -6029,15 +6022,44 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Biblioteca de la Fábrica (plantillas editadas/creadas/bloqueadas + guiones propios) guardada en el servidor
   app.get('/api/agency/admin/factory-library', (req, res) => {
     const db = readAgencyDB();
-    res.json({ success: true, library: db.factoryLibrary || null });
+    res.json({ success: true, library: db.factoryLibrary || null, stats: libraryStats(db.factoryLibrary) });
   });
   app.put('/api/agency/admin/factory-library', (req, res) => {
     const lib = req.body?.library;
     if (!lib || typeof lib !== 'object') return res.status(400).json({ success: false, error: 'Biblioteca inválida' });
     const db = readAgencyDB();
-    db.factoryLibrary = { templates: lib.templates || null, scripts: lib.scripts || null, updatedAt: lib.updatedAt || new Date().toISOString() };
+    db.factoryLibrary = mergeFactoryLibraries(db.factoryLibrary, lib);
     saveAgencyDB(db);
-    res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt });
+    res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt, stats: libraryStats(db.factoryLibrary), library: db.factoryLibrary });
+  });
+  app.post('/api/agency/admin/factory-library/scripts', (req, res) => {
+    const { listId, label, source, items } = req.body || {};
+    if (!Array.isArray(items) || !items.length) {
+      return res.status(400).json({ success: false, error: 'Faltan guiones válidos para guardar en la base de datos.' });
+    }
+    const db = readAgencyDB();
+    const out = appendScriptsToLibrary(db.factoryLibrary, { listId, label, source: source || 'csv', items });
+    db.factoryLibrary = out.library;
+    saveAgencyDB(db);
+    res.json({
+      success: true,
+      listId: out.listId,
+      label: out.label,
+      addedCount: out.addedCount,
+      updatedCount: out.updatedCount,
+      duplicateCount: out.duplicateCount,
+      totalCustomScripts: out.customScriptsCount,
+      totalLists: out.customListsCount,
+      updatedAt: out.updatedAt,
+      library: out.library
+    });
+  });
+  app.delete('/api/agency/admin/factory-library/lists/:listId', (req, res) => {
+    const db = readAgencyDB();
+    const out = deleteListFromLibrary(db.factoryLibrary, req.params.listId);
+    db.factoryLibrary = out.library;
+    saveAgencyDB(db);
+    res.json({ success: true, removed: out.removed, totalCustomScripts: out.customScriptsCount, totalLists: out.customListsCount, updatedAt: out.updatedAt });
   });
 
   app.get('/api/status', handleFactoryStatus);

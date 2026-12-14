@@ -13,6 +13,8 @@ import {
 } from './composio-instagram.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas } from './shared/reel-scripts.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './shared/factory-library-store.mjs';
 
 const app = express();
 // Express 4 no captura promesas rechazadas en rutas async; las enviamos al manejador de errores.
@@ -4703,15 +4705,44 @@ app.get('/api/agency/admin/pixabay/file', async (req, res) => {
 // Biblioteca de la Fábrica (plantillas editadas/creadas/bloqueadas + guiones propios)
 app.get('/api/agency/admin/factory-library', async (req, res) => {
   const db = await readDB();
-  res.json({ success: true, library: db.factoryLibrary || null });
+  res.json({ success: true, library: db.factoryLibrary || null, stats: libraryStats(db.factoryLibrary) });
 });
 app.put('/api/agency/admin/factory-library', async (req, res) => {
   const lib = req.body?.library;
   if (!lib || typeof lib !== 'object') return res.status(400).json({ success: false, error: 'Biblioteca inválida' });
   const db = await readDB();
-  db.factoryLibrary = { templates: lib.templates || null, scripts: lib.scripts || null, updatedAt: lib.updatedAt || new Date().toISOString() };
+  db.factoryLibrary = mergeFactoryLibraries(db.factoryLibrary, lib);
   await saveDB(db);
-  res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt });
+  res.json({ success: true, updatedAt: db.factoryLibrary.updatedAt, stats: libraryStats(db.factoryLibrary), library: db.factoryLibrary });
+});
+app.post('/api/agency/admin/factory-library/scripts', async (req, res) => {
+  const { listId, label, source, items } = req.body || {};
+  if (!Array.isArray(items) || !items.length) {
+    return res.status(400).json({ success: false, error: 'Faltan guiones válidos para guardar en la base de datos.' });
+  }
+  const db = await readDB();
+  const out = appendScriptsToLibrary(db.factoryLibrary, { listId, label, source: source || 'csv', items });
+  db.factoryLibrary = out.library;
+  await saveDB(db);
+  res.json({
+    success: true,
+    listId: out.listId,
+    label: out.label,
+    addedCount: out.addedCount,
+    updatedCount: out.updatedCount,
+    duplicateCount: out.duplicateCount,
+    totalCustomScripts: out.customScriptsCount,
+    totalLists: out.customListsCount,
+    updatedAt: out.updatedAt,
+    library: out.library
+  });
+});
+app.delete('/api/agency/admin/factory-library/lists/:listId', async (req, res) => {
+  const db = await readDB();
+  const out = deleteListFromLibrary(db.factoryLibrary, req.params.listId);
+  db.factoryLibrary = out.library;
+  await saveDB(db);
+  res.json({ success: true, removed: out.removed, totalCustomScripts: out.customScriptsCount, totalLists: out.customListsCount, updatedAt: out.updatedAt });
 });
 
 app.delete('/api/agency/admin/clients/:id', async (req, res) => {
@@ -4745,7 +4776,9 @@ app.post('/api/agency/sync/import', async (req, res) => {
     };
   });
   // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
-  await saveDB({ ...existing, ...incoming });
+  // y se fusiona factoryLibrary sin perder guiones/plantillas de ningún lado.
+  const mergedFactoryLib = mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary);
+  await saveDB({ ...existing, ...incoming, factoryLibrary: mergedFactoryLib });
   res.json({ success: true, clientsCount: incoming.clients.length });
 });
 
@@ -4769,15 +4802,40 @@ const handleVercelFactoryStatus = (req, res) => {
 const handleVercelFactoryIdeas = async (req, res) => {
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '';
   const openAiKey = process.env.OPENAI_API_KEY || '';
-  const topic = String(req.body?.topic || 'marketing');
+  const topicId = String(req.body?.topic || 'marketing');
   const providerPref = ['gemini', 'chatgpt'].includes(String(req.body?.provider || '').toLowerCase()) ? String(req.body.provider).toLowerCase() : 'auto';
-  const ksMode = Boolean(req.body?.ksMode) || topic === 'ks-disenos';
+  const ksMode = Boolean(req.body?.ksMode) || topicId === 'ks-disenos';
   const count = Math.max(1, Math.min(25, Math.trunc(Number(req.body?.count) || 10)));
-  const brief = String(req.body?.brief || '').trim().slice(0, 240);
-  const ksExtra = ksMode
-    ? ' MODO DISEÑOS KS+: hook corto de 3 a 7 palabras ideal para placa/reel visual, badge corto en mayúsculas ("TIP","NUEVO","PROMO","CLAVE","CTA"), reveal de 12 a 24 palabras escaneable o 3 beneficios separados por " · ".'
-    : ' Hook máximo 9 palabras con alto impacto, reveal máximo 22 palabras.';
-  const prompt = `Eres un estratega de Reels y diseños visuales virales en español. Genera exactamente ${count} ideas en JSON puro: {"ideas":[{"badge":"TIP","hook":"...","reveal":"...","description":"...","hashtags":"#tag1 #tag2 #tag3"}]}. Tema: ${topic}.${brief ? ` Brief: ${brief}.` : ''}${ksExtra}`;
+  const brief = String(req.body?.brief || '').trim().slice(0, 260);
+  const customTopic = String(req.body?.customTopic || '').trim().slice(0, 120);
+  const clientId = String(req.body?.clientId || '').trim();
+  const platform = String(req.body?.platform || 'instagram').trim();
+
+  let db = null;
+  try { db = await readDB(); } catch {}
+  const client = (clientId && db?.clients) ? db.clients.find(c => c.id === clientId) || null : null;
+  const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
+  const hour = new Date().getHours();
+  const greetingSlot = hour >= 5 && hour < 13 ? 'Buenos días (mañana)' : hour >= 13 && hour < 20 ? 'Buenas tardes (tarde)' : 'Buenas noches (noche)';
+  const topic = customTopic
+    || (resolvedTopicId === 'all'
+      ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness, salud, servicios y tendencias actuales'
+      : resolvedTopicId === 'saludo-hora'
+        ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
+        : (REEL_TOPICS[resolvedTopicId] || resolvedTopicId));
+
+  const existingHooks = extractExistingHooks(db?.factoryLibrary, resolvedTopicId, 25);
+  const prompt = buildReelScriptPrompt({
+    count,
+    topicLabel: topic,
+    brief,
+    client,
+    ksMode,
+    greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
+    existingHooks,
+    platform
+  });
+
   const tryGemini = async () => {
     if (!key) throw new Error('GEMINI_API_KEY no configurada en Vercel.');
     const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
@@ -4785,35 +4843,22 @@ const handleVercelFactoryIdeas = async (req, res) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.9, responseMimeType: 'application/json' }
-      })
+        generationConfig: { temperature: 0.9, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+      }),
+      signal: AbortSignal.timeout(55_000)
     });
-    const data = await r.json();
-    const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-    const parsed = JSON.parse(rawText);
-    if (!Array.isArray(parsed?.ideas)) throw new Error('Respuesta IA inválida');
-    return { model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas: parsed.ideas.slice(0, count) };
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(data?.error?.message || `Gemini respondió ${r.status}`);
+    const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
+    const ideas = parseReelScripts(rawText, count, topic, { ksMode });
+    if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
+    return { model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas };
   };
   const tryChatGPT = async () => {
-    const endpoint = openAiKey ? 'https://api.openai.com/v1/chat/completions' : 'https://text.pollinations.ai/openai';
-    const headers = { 'Content-Type': 'application/json', ...(openAiKey ? { Authorization: `Bearer ${openAiKey}` } : {}) };
-    const r = await fetch(endpoint, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        model: openAiKey ? 'gpt-4o-mini' : 'openai',
-        messages: [{ role: 'user', content: prompt + '\nResponde SOLO con el JSON, sin texto extra.' }],
-        response_format: { type: 'json_object' }
-      }),
-      signal: AbortSignal.timeout(45_000)
-    });
-    const data = await r.json();
-    let txt = String(data?.choices?.[0]?.message?.content || '').trim();
-    const m = txt.match(/\{[\s\S]*\}/);
-    if (m) txt = m[0];
-    const parsed = JSON.parse(txt);
-    if (!Array.isArray(parsed?.ideas)) throw new Error('Respuesta ChatGPT inválida');
-    return { model: openAiKey ? 'gpt-4o-mini' : 'openai', provider: openAiKey ? 'ChatGPT (OpenAI)' : 'ChatGPT (Gratuito)', ideas: parsed.ideas.slice(0, count) };
+    const out = await callChatGPTForIdeas({ prompt, openAiKey });
+    const ideas = parseReelScripts(out.text, count, topic, { ksMode });
+    if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
+    return { model: out.model, provider: out.provider, ideas };
   };
   try {
     let out;
@@ -4823,7 +4868,32 @@ const handleVercelFactoryIdeas = async (req, res) => {
       try { out = await tryGemini(); }
       catch { out = await tryChatGPT(); }
     }
-    res.json({ success: true, ...out });
+
+    let dbSaved = { saved: false };
+    const isAdmin = isValidAdminToken(getClientTokenFromReq(req));
+    if (req.body?.saveToDb !== false && isAdmin && db && Array.isArray(out.ideas) && out.ideas.length) {
+      try {
+        const cleanSlug = String(resolvedTopicId).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados';
+        const listId = String(req.body?.listId || `ia-${ksMode ? 'ks-' : ''}${cleanSlug}`);
+        const themeTitle = REEL_TOPICS[resolvedTopicId] || resolvedTopicId;
+        const label = String(req.body?.listLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${String(themeTitle).split('(')[0].trim().slice(0, 48)}`);
+        const saved = appendScriptsToLibrary(db.factoryLibrary, { listId, label, source: 'ai', items: out.ideas });
+        db.factoryLibrary = saved.library;
+        await saveDB(db);
+        dbSaved = {
+          saved: true,
+          listId: saved.listId,
+          label: saved.label,
+          addedCount: saved.addedCount,
+          updatedCount: saved.updatedCount,
+          duplicateCount: saved.duplicateCount,
+          totalCustomScripts: saved.customScriptsCount
+        };
+      } catch (e) {
+        dbSaved = { saved: false, error: e.message };
+      }
+    }
+    res.json({ success: true, ...out, dbSaved });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

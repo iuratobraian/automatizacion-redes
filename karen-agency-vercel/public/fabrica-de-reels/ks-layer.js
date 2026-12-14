@@ -97,49 +97,206 @@
   // ── Aplicar diseños ──
   const uid = () => `ks-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   function curRow() { const s = st(); return s?.rows?.[s.current] || null; }
+
+  function splitHookPair(hook, highlight) {
+    const clean = String(hook || '').trim();
+    if (!clean) return ['', ''];
+    const hl = String(highlight || '').trim();
+    if (hl && clean.toLowerCase().endsWith(hl.toLowerCase()) && clean.length > hl.length + 3) {
+      return [clean.slice(0, clean.length - hl.length).trim(), clean.slice(clean.length - hl.length).trim()];
+    }
+    const words = clean.split(/\s+/).filter(Boolean);
+    if (words.length <= 2) return [clean, ''];
+    const cut = Math.ceil(words.length * 0.56);
+    return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+  }
+
+  function buildBulletItems(bk) {
+    const msgs = Array.isArray(bk.messages) ? bk.messages.map(m => String(m || '').trim()).filter(Boolean) : [];
+    const fromReveal = String(bk.reveal || '')
+      .split(/(?<=[.!?])\s+|\s*·\s*|\s[—–-]\s/)
+      .map(s => s.replace(/^[¿¡"'\s]+|["'\s.]+$/g, '').trim())
+      .filter(s => s.length >= 6);
+    const pool = [...msgs, ...fromReveal];
+    const seen = new Set();
+    const out = [];
+    for (const p of pool) {
+      const short = p.length > 36 ? `${p.slice(0, 33).trim()}…` : p;
+      const k = short.toLowerCase();
+      if (!seen.has(k)) { seen.add(k); out.push(short); }
+      if (out.length >= 4) break;
+    }
+    return out;
+  }
+
+  function adaptScriptToElements(els, bk) {
+    if (!Array.isArray(els) || !els.length || !bk) return;
+    const isFeed = K.format === 'feed';
+    const hasScript = Boolean(bk.hook || bk.reveal || bk.cta || bk.badge);
+    if (!hasScript || isFeed) return;
+
+    const textEls = els.filter(e => e.kind === 'text');
+    // 1. Títulos principales (grandes >= 68px o titulo/destacado arriba/centro)
+    const headlineEls = textEls.filter(e =>
+      (Number(e.size) >= 68 || ['titulo', 'destacado'].includes(e.font))
+      && !els.some(ic => (ic.kind === 'icon' || ic.kind === 'iconRing') && Math.abs((ic.y || 0) - (e.y || 0)) < 0.05)
+    );
+    const primaryTitle = headlineEls.find(e => e.font === 'titulo' || e.font === 'manuscrita' || Number(e.size) >= 84) || headlineEls[0];
+    const accentTitle = headlineEls.find(e => e !== primaryTitle && (e.gradient || e.font === 'destacado' || Number(e.size) >= 72) && Math.abs((e.y || 0) - (primaryTitle?.y || 0)) < 0.16);
+
+    if (bk.hook && primaryTitle) {
+      if (accentTitle) {
+        const [part1, part2] = splitHookPair(bk.hook, bk.highlight);
+        primaryTitle.text = part1;
+        accentTitle.text = part2 || (bk.highlight || '');
+        if (!accentTitle.text) accentTitle.hidden = true;
+      } else {
+        primaryTitle.text = bk.hook;
+      }
+    }
+
+    // 2. Bullets / ítems junto a íconos (check o iconRing)
+    const bulletTextEls = textEls.filter(e =>
+      e !== primaryTitle && e !== accentTitle &&
+      els.some(ic => (ic.kind === 'icon' || ic.kind === 'iconRing') && Math.abs((ic.y || 0) - (e.y || 0)) < 0.045)
+    );
+    const bullets = buildBulletItems(bk);
+    bulletTextEls.forEach((el, idx) => {
+      if (bullets[idx]) el.text = bullets[idx];
+    });
+
+    // 3. Subtítulo / cuerpo principal (el primer texto chico/medio que no sea bullet ni firma final)
+    const subEl = textEls.find(e =>
+      e !== primaryTitle && e !== accentTitle && !bulletTextEls.includes(e)
+      && (e.font === 'subtitulo' || e.font === 'texto' || Number(e.size) <= 56)
+      && Number(e.y || 0) < 0.86
+    );
+    if (subEl) {
+      const subText = bulletTextEls.length && bk.hook2
+        ? bk.hook2
+        : (bk.reveal || bk.hook2 || '');
+      if (subText) subEl.text = subText.length > 135 ? `${subText.slice(0, 132).trim()}…` : subText;
+    }
+
+    // 4. Firma / frase inferior manuscrita si existe aparte
+    const footerScript = textEls.find(e =>
+      e !== primaryTitle && e !== accentTitle && e !== subEl && !bulletTextEls.includes(e)
+      && e.font === 'manuscrita' && Number(e.y || 0) >= 0.72
+    );
+    if (footerScript && bk.hook2 && bk.hook2 !== subEl?.text) {
+      footerScript.text = bk.hook2.length > 42 ? `${bk.hook2.slice(0, 39).trim()}…` : bk.hook2;
+    }
+
+    // 5. Badge y Botón CTA
+    const badgeEl = els.find(e => e.kind === 'badge');
+    if (badgeEl && bk.badge) badgeEl.text = String(bk.badge).slice(0, 18);
+
+    const btnEl = els.find(e => e.kind === 'button');
+    if (btnEl) {
+      const ctaRaw = String(bk.cta || '').trim();
+      if (ctaRaw) {
+        btnEl.text = ctaRaw.length > 34 ? `${ctaRaw.slice(0, 31).trim()}…` : ctaRaw;
+      } else if (bk.badge) {
+        btnEl.text = `Comentá ${String(bk.badge).slice(0, 12)}`;
+      }
+    }
+
+    // 6. Anti-colisión vertical simple entre bloques en la misma franja horizontal
+    const flowEls = els
+      .filter(e => !e.hidden && ['text', 'button', 'badge'].includes(e.kind) && !bulletTextEls.includes(e))
+      .sort((a, b) => (a.y || 0) - (b.y || 0));
+    for (let i = 1; i < flowEls.length; i++) {
+      const prev = flowEls[i - 1];
+      const cur = flowEls[i];
+      const sameCol = Math.abs((prev.x || 0.5) - (cur.x || 0.5)) < 0.35;
+      const minGap = ((Number(prev.size) || 40) + (Number(cur.size) || 40)) / 1920 * 0.9 + 0.035;
+      if (sameCol && (cur.y - prev.y) < minGap) {
+        cur.y = Math.min(0.93, prev.y + minGap);
+      }
+    }
+  }
+
   function applyPreset(row, presetId) {
     const fp = TPL().freePreset(presetId);
     if (!row || !fp) return;
     row.cfg ??= {};
-    if (!row.cfg.ksBackup) row.cfg.ksBackup = { hook: row.hook || '', reveal: row.reveal || '', badge: row.badge || '' };
+    if (!row.cfg.ksBackup || row.hook || row.reveal) {
+      row.cfg.ksBackup = {
+        hook: row.hook || row.cfg.ksBackup?.hook || '',
+        hook2: row.hook2 || row.cfg.ksBackup?.hook2 || '',
+        reveal: row.reveal || row.cfg.ksBackup?.reveal || '',
+        cta: row.cta || row.cfg.ksBackup?.cta || '',
+        highlight: row.highlight || row.cfg.ksBackup?.highlight || '',
+        badge: row.badge || row.cfg.ksBackup?.badge || '',
+        messages: Array.isArray(row.messages) && row.messages.length ? row.messages.slice() : (row.cfg.ksBackup?.messages || [])
+      };
+    }
     const bk = row.cfg.ksBackup;
     const els = fp.elements.map(e => ({ ...e, id: uid(), start: 0, dur: 0, anim: 'pop' }));
-    // El texto del guion entra en el diseño: gancho en el primer título y revelación en el subtítulo
-    const firstTitle = els.find(e => e.kind === 'text' && ['titulo', 'destacado'].includes(e.font || 'titulo'));
-    const sub = els.find(e => e.kind === 'text' && (e.font === 'subtitulo' || e.font === 'texto'));
-    const badgeEl = els.find(e => e.kind === 'badge');
-    if (bk.hook && firstTitle && K.format !== 'feed') firstTitle.text = bk.hook;
-    if (bk.reveal && sub && K.format !== 'feed') sub.text = bk.reveal;
-    if (bk.badge && badgeEl && K.format !== 'feed') badgeEl.text = bk.badge;
-    els.forEach((e, i) => { e.start = ['background', 'photo'].includes(e.kind) ? 0 : Math.min(2.4, i * 0.15); if (e.kind === 'background') e.anim = 'none'; if (e.kind === 'photo') e.anim = 'zoom'; });
+    adaptScriptToElements(els, bk);
+    els.forEach((e, i) => {
+      e.start = ['background', 'photo'].includes(e.kind) ? 0 : Math.min(2.4, i * 0.15);
+      if (e.kind === 'background') e.anim = 'none';
+      if (e.kind === 'photo') e.anim = 'zoom';
+    });
     row.cfg.ksElements = els;
     row.cfg.ks = { preset: presetId, shade: fp.shade, frame: fp.frame, streaks: fp.streaks };
+    // Aislamiento total: resetear herencia de plantilla previa para que arranque limpio,
+    // pero permitiendo que el usuario agregue efectos/textos/stickers luego desde la línea de tiempo.
+    row.cfg.beatsOn = false;
+    row.cfg.colorGrade = 'none';
+    row.cfg.bgEffect = 'none';
+    row.cfg.sceneTransition = 'none';
+    row.cfg.framing = 'full';
+    row.cfg.cameraMotion = 'still';
+    row.cfg.shade = 0;
+    if (Array.isArray(row.cfg.stickers)) row.cfg.stickers = row.cfg.stickers.filter(s => !s.auto);
+    if (Array.isArray(row.cfg.customSfx)) row.cfg.customSfx = row.cfg.customSfx.filter(s => !s.auto);
     // Los textos propios de la plantilla del reel se apagan (vuelven al quitar el diseño)
     row.hook = ''; row.reveal = ''; row.badge = '';
   }
   function removeDesign(row) {
     if (!row?.cfg) return;
     const bk = row.cfg.ksBackup;
-    if (bk) { row.hook = bk.hook; row.reveal = bk.reveal; row.badge = bk.badge; }
+    if (bk) {
+      row.hook = bk.hook || '';
+      if (bk.hook2 !== undefined) row.hook2 = bk.hook2;
+      row.reveal = bk.reveal || '';
+      if (bk.cta !== undefined) row.cta = bk.cta;
+      if (bk.highlight !== undefined) row.highlight = bk.highlight;
+      row.badge = bk.badge || '';
+      if (Array.isArray(bk.messages) && bk.messages.length) row.messages = bk.messages.slice();
+    }
     delete row.cfg.ksElements; delete row.cfg.ks; delete row.cfg.ksBackup;
+    if (row.cfg.beatsOn === false) delete row.cfg.beatsOn;
+    if (row.cfg.colorGrade === 'none') delete row.cfg.colorGrade;
+    if (row.cfg.bgEffect === 'none') delete row.cfg.bgEffect;
+    if (row.cfg.sceneTransition === 'none') delete row.cfg.sceneTransition;
+    if (row.cfg.framing === 'full') delete row.cfg.framing;
+    if (row.cfg.cameraMotion === 'still') delete row.cfg.cameraMotion;
+    if (row.cfg.shade === 0) delete row.cfg.shade;
   }
   function applyPresetToCurrent(presetId) {
     const row = curRow();
     if (!row) return RS().toast?.(K.format === 'reel' ? 'Creá o elegí un reel primero (1 · Guiones).' : 'Tocá «Una lámina por cada foto» o creá un reel primero.');
     K.lastPreset = presetId;
     applyPreset(row, presetId);
-    after('✦ Diseño KS+ aplicado: tocá cualquier texto en la vista previa para editarlo');
+    after('✦ Diseño KS+ aplicado: guion adaptado sin superposiciones');
   }
   function syncFromRowTexts(row) {
     if (!row?.cfg?.ksElements?.length) return;
-    const els = row.cfg.ksElements;
-    const firstTitle = els.find(e => e.kind === 'text' && ['titulo', 'destacado'].includes(e.font || 'titulo'));
-    const sub = els.find(e => e.kind === 'text' && (e.font === 'subtitulo' || e.font === 'texto'));
-    const badgeEl = els.find(e => e.kind === 'badge');
-    if (row.hook && firstTitle) firstTitle.text = row.hook;
-    if (row.reveal && sub) sub.text = row.reveal;
-    if (row.badge && badgeEl) badgeEl.text = row.badge;
-    row.cfg.ksBackup = { hook: row.hook || '', reveal: row.reveal || '', badge: row.badge || '' };
+    const prev = row.cfg.ksBackup || {};
+    const bk = {
+      hook: row.hook || prev.hook || '',
+      hook2: row.hook2 || prev.hook2 || '',
+      reveal: row.reveal || prev.reveal || '',
+      cta: row.cta || prev.cta || '',
+      highlight: row.highlight || prev.highlight || '',
+      badge: row.badge || prev.badge || '',
+      messages: Array.isArray(row.messages) && row.messages.length ? row.messages.slice() : (prev.messages || [])
+    };
+    adaptScriptToElements(row.cfg.ksElements, bk);
+    row.cfg.ksBackup = bk;
     row.hook = ''; row.reveal = ''; row.badge = '';
   }
   function clearFromRow(row) {
@@ -481,7 +638,7 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
   window.KSLayer = Object.freeze({
     draw, drawBackdrop, mask, open, format: () => K.format, brand: () => K.brand,
-    setFormat, cycleFormat, applyPresetToCurrent, clearFromRow, syncFromRowTexts,
+    setFormat, cycleFormat, applyPreset, applyPresetToCurrent, clearFromRow, syncFromRowTexts,
     addElement, renderQuickBar, syncFormatBtn, downloadStills, sendToClient
   });
 })();

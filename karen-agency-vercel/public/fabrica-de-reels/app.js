@@ -84,17 +84,26 @@
   window.__reelsLocalApiFetch = localApiFetch;
 
   /* Biblioteca en el servidor: plantillas (editadas, creadas, bloqueadas, eliminadas) y guiones propios.
-   * Se guarda en la PC (puente) y en la nube, así es igual en cualquier navegador. Gana la versión más nueva. */
+   * Se guarda en la PC (puente) y en la nube (Vercel/Supabase), con cola de reintentos y fusión segura. */
   (() => {
     const LIB_TS_KEY = 'reels-factory-library-updated-v1';
+    const PENDING_PUSH_KEY = 'reels-factory-pending-db-push-v1';
     const PATH = '/api/agency/admin/factory-library';
-    const tokenFor = local => { try { return (local ? localStorage.getItem('karen_admin_bridge_token') : localStorage.getItem('karen_admin_token')) || localStorage.getItem('karen_admin_token') || localStorage.getItem('karen_admin_bridge_token') || ''; } catch { return ''; } };
+    const SCRIPTS_PATH = '/api/agency/admin/factory-library/scripts';
+    const tokenFor = local => {
+      try {
+        return (local ? localStorage.getItem('karen_admin_bridge_token') : localStorage.getItem('karen_admin_token'))
+          || localStorage.getItem('karen_admin_token')
+          || localStorage.getItem('karen_admin_bridge_token')
+          || '';
+      } catch { return ''; }
+    };
     const isLocalPage = window.location.protocol === 'file:' || window.location.origin === AGENCY_LOCAL_ORIGIN;
     const targets = () => {
       const list = [];
-      if (window.location.protocol !== 'file:') list.push({ url: PATH, local: window.location.origin === AGENCY_LOCAL_ORIGIN });
-      if (!isLocalPage) list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, local: true });
-      else if (window.location.protocol === 'file:') list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, local: true });
+      if (window.location.protocol !== 'file:') list.push({ url: PATH, scriptsUrl: SCRIPTS_PATH, local: window.location.origin === AGENCY_LOCAL_ORIGIN, label: window.location.origin === AGENCY_LOCAL_ORIGIN ? 'PC' : 'Nube' });
+      if (!isLocalPage) list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, scriptsUrl: `${AGENCY_LOCAL_ORIGIN}${SCRIPTS_PATH}`, local: true, label: 'PC' });
+      else if (window.location.protocol === 'file:') list.push({ url: `${AGENCY_LOCAL_ORIGIN}${PATH}`, scriptsUrl: `${AGENCY_LOCAL_ORIGIN}${SCRIPTS_PATH}`, local: true, label: 'PC' });
       return list;
     };
     const authHeaders = local => {
@@ -105,34 +114,116 @@
       templates: window.ReelPresets?.exportLibrary?.() || null,
       scripts: window.ReelsIdeaLibrary?.exportScripts?.() || null
     });
+    const setSyncBadge = (text, ok = true) => {
+      for (const id of ['dbSyncBadge', 'dbSyncBadgeBrowser']) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        el.textContent = text;
+        el.style.color = ok ? '#86efac' : '#fde68a';
+      }
+    };
     let pushTimer = null;
     let applying = false;
+
+    function queuePendingPush(payload) {
+      try {
+        const q = JSON.parse(localStorage.getItem(PENDING_PUSH_KEY) || '[]');
+        q.push(payload);
+        localStorage.setItem(PENDING_PUSH_KEY, JSON.stringify(q.slice(-20)));
+      } catch {}
+    }
+
+    async function flushPendingPushes() {
+      let q = [];
+      try { q = JSON.parse(localStorage.getItem(PENDING_PUSH_KEY) || '[]'); } catch { q = []; }
+      if (!Array.isArray(q) || !q.length) return;
+      const remaining = [];
+      for (const item of q) {
+        const res = await pushScriptsToDb(item, { skipQueue: true });
+        if (!res.ok) remaining.push(item);
+      }
+      try { localStorage.setItem(PENDING_PUSH_KEY, JSON.stringify(remaining)); } catch {}
+    }
+
+    async function pushScriptsToDb(payload, { skipQueue = false } = {}) {
+      if (!payload || !Array.isArray(payload.items) || !payload.items.length) return { ok: false, savedTo: [] };
+      const body = JSON.stringify({
+        listId: payload.listId,
+        label: payload.label,
+        source: payload.source || 'csv',
+        items: payload.items
+      });
+      const results = await Promise.all(targets().map(async t => {
+        try {
+          const r = await fetch(t.scriptsUrl, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', ...authHeaders(t.local) },
+            body
+          });
+          if (!r.ok) return { ok: false, label: t.label, status: r.status };
+          const data = await r.json().catch(() => ({}));
+          if (data.updatedAt) { try { localStorage.setItem(LIB_TS_KEY, data.updatedAt); } catch {} }
+          return { ok: Boolean(data.success), label: t.label, data };
+        } catch {
+          return { ok: false, label: t.label, status: 0 };
+        }
+      }));
+      const savedTo = results.filter(x => x.ok).map(x => x.label);
+      if (savedTo.length) {
+        setSyncBadge(`🟢 Guardado en BD (${savedTo.join(' + ')})`, true);
+        return { ok: true, savedTo, results };
+      }
+      if (!skipQueue) queuePendingPush(payload);
+      const needsAuth = results.some(x => x.status === 401);
+      setSyncBadge(needsAuth ? '🟡 Guardado local · iniciá sesión admin para sincronizar' : '🟡 Guardado local · pendiente de sincronizar', false);
+      return { ok: false, savedTo: [], needsAuth, results };
+    }
+
+    async function pushLibrarySnapshot(ts = new Date().toISOString()) {
+      try { localStorage.setItem(LIB_TS_KEY, ts); } catch {}
+      const body = JSON.stringify({ library: { ...snapshot(), updatedAt: ts } });
+      const results = await Promise.all(targets().map(async t => {
+        try {
+          const r = await fetch(t.url, { method: 'PUT', headers: { 'content-type': 'application/json', ...authHeaders(t.local) }, body });
+          return r.ok ? t.label : null;
+        } catch { return null; }
+      }));
+      const okLabels = results.filter(Boolean);
+      if (okLabels.length) setSyncBadge(`🟢 BD sincronizada (${okLabels.join(' + ')})`, true);
+      return okLabels;
+    }
+
     function schedulePush() {
       if (applying) return;
       const ts = new Date().toISOString();
       try { localStorage.setItem(LIB_TS_KEY, ts); } catch {}
       clearTimeout(pushTimer);
-      pushTimer = setTimeout(() => {
-        const body = JSON.stringify({ library: { ...snapshot(), updatedAt: ts } });
-        for (const t of targets()) {
-          fetch(t.url, { method: 'PUT', headers: { 'content-type': 'application/json', ...authHeaders(t.local) }, body }).catch(() => {});
-        }
-      }, 1500);
+      pushTimer = setTimeout(() => { pushLibrarySnapshot(ts).catch(() => {}); }, 1200);
     }
+
     async function pull() {
+      await flushPendingPushes();
       const results = await Promise.all(targets().map(t =>
         fetch(t.url, { headers: authHeaders(t.local) }).then(r => (r.ok ? r.json() : null)).catch(() => null)));
-      const newest = results.map(r => r?.library).filter(l => l?.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+      const valid = results.map(r => r?.library).filter(l => l?.updatedAt);
+      const newest = valid.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
       let localTs = '';
       try { localTs = localStorage.getItem(LIB_TS_KEY) || ''; } catch {}
-      if (!newest) { if (localTs) schedulePush(); return; } // primera vez: subir lo que hay en este navegador
-      if (String(newest.updatedAt) <= localTs) { if (String(newest.updatedAt) < localTs) schedulePush(); return; }
+      const localLists = window.ReelsIdeaLibrary?.getCustomLists?.() || [];
+      if (!newest) {
+        if (localTs || localLists.length) await pushLibrarySnapshot();
+        return;
+      }
       applying = true;
       const changedTpl = window.ReelPresets?.importLibrary?.(newest.templates);
       const changedScripts = window.ReelsIdeaLibrary?.importScripts?.(newest.scripts);
       try { localStorage.setItem(LIB_TS_KEY, newest.updatedAt); } catch {}
       applying = false;
-      // Las plantillas se arman al cargar la página: si cambiaron, se recarga una sola vez
+      setSyncBadge('🟢 BD conectada', true);
+      // Si hay listas locales que el servidor todavía no tenía, subirlas sin perder nada
+      if (localLists.length && (!newest.scripts?.customLists?.length || String(localTs) > String(newest.updatedAt))) {
+        await pushLibrarySnapshot();
+      }
       if (changedTpl && !sessionStorage.getItem('reels-lib-reloaded')) {
         sessionStorage.setItem('reels-lib-reloaded', '1');
         location.reload();
@@ -140,9 +231,18 @@
         window.dispatchEvent(new CustomEvent('reels-scripts-library-refresh'));
       }
     }
+
+    async function deleteListFromDb(listId) {
+      if (!listId) return;
+      const suffix = `/lists/${encodeURIComponent(listId)}`;
+      await Promise.all(targets().map(t =>
+        fetch(`${t.url}${suffix}`, { method: 'DELETE', headers: authHeaders(t.local) }).catch(() => null)));
+    }
+
+    window.__reelsSyncDb = { pushScriptsToDb, pushLibrarySnapshot, deleteListFromDb, pull };
     window.addEventListener('reels-template-library-changed', schedulePush);
     window.addEventListener('reels-scripts-library-changed', schedulePush);
-    setTimeout(() => { pull().catch(() => {}); }, 800);
+    setTimeout(() => { pull().catch(() => {}); }, 700);
   })();
 
   const state = {
@@ -161,7 +261,8 @@
     favorites: [],
     tplFilter: 'all',
     varietySeed: 0,
-    dynamicBeats: false,
+    dynamicBeats: true,
+    autoMotionKit: true,
     // Modo fábrica: cada contenido nuevo genera reels solos y (opcional) se exportan solos.
     factoryMode: true,
     autoExport: true,
@@ -236,6 +337,10 @@
 
   function autoConfigFor(i) {
     if (!state.rotate && !(state.onlyFavorites && state.favorites.length > 0)) return {};
+    const row = state.rows[i] || null;
+    if (typeof P.configForScript === 'function') {
+      return P.configForScript(row, i, state.varietySeed, allowedTemplatePool());
+    }
     return P.curatedConfigForIndex(i, state.varietySeed, allowedTemplatePool());
   }
 
@@ -427,28 +532,53 @@
     const find = (...keys) => keys.map(k => rawFirst.indexOf(k)).find(i => i >= 0) ?? -1;
     const ix = {
       hook: find('gancho', 'hook', 'titulo', 'título', 'title', 'frase', 'idea', 'pregunta'),
+      hook2: find('gancho2', 'hook2', 'segundo_gancho', 'gancho_2'),
       reveal: find('revelacion', 'revelación', 'revelation', 'desarrollo', 'cuerpo', 'texto', 'text', 'respuesta', 'body'),
+      cta: find('cta', 'llamado', 'llamado_accion', 'accion'),
+      messages: find('mensajes', 'messages', 'beats'),
+      highlight: find('destacado', 'highlight'),
       description: find('descripcion', 'descripción', 'description', 'caption'),
       hashtags: find('hashtags', 'hash_tags', 'tags'),
       badge: find('etiqueta', 'badge', 'tag', 'tema', 'topic', 'categoria', 'categoría'),
+      pillar: find('pilar', 'pillar'),
+      visualStyle: find('estilo', 'estilo_visual', 'visual_style'),
+      suggestedTemplate: find('plantilla', 'template', 'plantilla_sugerida'),
+      pinnedComment: find('comentario_fijado', 'pinned_comment'),
+      coverText: find('portada', 'texto_portada', 'cover_text'),
+      voiceover: find('voz', 'voz_en_off', 'voiceover'),
       number: find('numero', 'número', 'number', 'id')
     };
 
+    const enrichRow = (obj, idx) => (window.ReelsIdeaLibrary?.enrichScript ? window.ReelsIdeaLibrary.enrichScript(obj, idx) : obj);
+
     if (ix.hook >= 0) {
       lines.shift();
-      return lines.map((r, i) => ({
-        id: String((ix.number >= 0 ? r[ix.number] : '') || i + 1),
-        hook: (r[ix.hook] || '').trim(),
-        reveal: ix.reveal >= 0 ? (r[ix.reveal] || '').trim() : '',
-        description: ix.description >= 0 ? (r[ix.description] || '').trim() : '',
-        hashtags: ix.hashtags >= 0 ? (r[ix.hashtags] || '').trim() : '',
-        badge: ix.badge >= 0 ? (r[ix.badge] || '').trim() : '',
-        cfg: {}
-      })).filter(x => x.hook);
+      return lines.map((r, i) => {
+        const rawMsgs = ix.messages >= 0 ? String(r[ix.messages] || '').split('|').map(x => x.trim()).filter(Boolean) : [];
+        return enrichRow({
+          id: String((ix.number >= 0 ? r[ix.number] : '') || i + 1),
+          hook: (r[ix.hook] || '').trim(),
+          hook2: ix.hook2 >= 0 ? (r[ix.hook2] || '').trim() : '',
+          reveal: ix.reveal >= 0 ? (r[ix.reveal] || '').trim() : '',
+          cta: ix.cta >= 0 ? (r[ix.cta] || '').trim() : '',
+          messages: rawMsgs,
+          highlight: ix.highlight >= 0 ? (r[ix.highlight] || '').trim() : '',
+          description: ix.description >= 0 ? (r[ix.description] || '').trim() : '',
+          hashtags: ix.hashtags >= 0 ? (r[ix.hashtags] || '').trim() : '',
+          badge: ix.badge >= 0 ? (r[ix.badge] || '').trim() : '',
+          pillar: ix.pillar >= 0 ? (r[ix.pillar] || '').trim() : '',
+          visualStyle: ix.visualStyle >= 0 ? (r[ix.visualStyle] || '').trim() : '',
+          suggestedTemplate: ix.suggestedTemplate >= 0 ? (r[ix.suggestedTemplate] || '').trim() : '',
+          pinnedComment: ix.pinnedComment >= 0 ? (r[ix.pinnedComment] || '').trim() : '',
+          coverText: ix.coverText >= 0 ? (r[ix.coverText] || '').trim() : '',
+          voiceover: ix.voiceover >= 0 ? (r[ix.voiceover] || '').trim() : '',
+          cfg: {}
+        }, i);
+      }).filter(x => x.hook);
     }
 
     // Fallback inteligente para CSV simples sin encabezados estándar (col 1 = gancho, col 2 = revelación)
-    return lines.map((r, i) => ({
+    return lines.map((r, i) => enrichRow({
       id: String(i + 1),
       hook: (r[0] || '').trim(),
       reveal: (r[1] || '').trim(),
@@ -456,7 +586,7 @@
       hashtags: (r[3] || '').trim(),
       badge: (r[4] || '').trim(),
       cfg: {}
-    })).filter(x => x.hook);
+    }, i)).filter(x => x.hook);
   }
 
   function exportCSV() {
@@ -465,8 +595,21 @@
       return;
     }
     const cell = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-    const header = '\uFEFFgancho,revelacion,descripcion,hashtags,etiqueta\r\n';
-    const body = state.rows.map(r => [r.hook, r.reveal, r.description, r.hashtags, r.badge || ''].map(cell).join(',')).join('\r\n');
+    const header = '\uFEFFgancho,gancho2,revelacion,cta,mensajes,destacado,descripcion,hashtags,etiqueta,pilar,estilo,plantilla\r\n';
+    const body = state.rows.map(r => [
+      r.hook,
+      r.hook2 || '',
+      r.reveal,
+      r.cta || '',
+      Array.isArray(r.messages) ? r.messages.join(' | ') : '',
+      r.highlight || '',
+      r.description,
+      r.hashtags,
+      r.badge || '',
+      r.pillar || '',
+      r.visualStyle || '',
+      r.suggestedTemplate || ''
+    ].map(cell).join(',')).join('\r\n');
     download(new Blob([header + body], { type: 'text/csv;charset=utf-8' }), `${state.projectName || 'reels'}.csv`);
     toast('CSV exportado');
   }
@@ -561,12 +704,40 @@
     }
 
     const row = state.rows[state.current];
-    if (row.cfg?.ks) window.KSLayer?.clearFromRow?.(row);
+    const hadKs = Boolean(row.cfg?.ks || row.cfg?.ksElements?.length);
+    if (hadKs) window.KSLayer?.clearFromRow?.(row);
     const prevVideo = row.cfg?.video;
     row.cfg = { ...(row.cfg || {}), ...signature };
     if (prevVideo !== undefined) row.cfg.video = prevVideo;
+
+    if (tpl.isZeroBase || tpl.id === 'simple-limpio') {
+      row.cfg.beatsOn = false;
+      row.cfg.beats = [];
+      row.cfg.stickers = [];
+      row.cfg.customSfx = [];
+      row.cfg.extraTexts = [];
+      row.cfg.shade = 0;
+      row.cfg.colorGrade = 'none';
+      row.cfg.bgEffect = 'none';
+      row.cfg.cameraMotion = 'still';
+      row.cfg.sceneTransition = 'none';
+      row.cfg.clipTransition = 'none';
+      row.cfg.textSfx = 'none';
+      row.cfg.clipSfx = 'none';
+      row.cfg.transition = 'none';
+      row.cfg.progressBar = false;
+      row.cfg.autoContrast = false;
+      row.cfg.grid = 0;
+      toast('▫ Simple · Limpio: lienzo en 0 (sin filtros, efectos ni extras)');
+    } else {
+      if (row.cfg.beatsOn === false) delete row.cfg.beatsOn;
+      if (row.cfg.shade === 0 && !Number.isFinite(d.shade)) delete row.cfg.shade;
+    }
+
+    if (hadKs) syncEditorFields();
     syncControls();
     renderList();
+    renderLayersTimeline();
     drawCurrent(state.scrubT);
     changed();
   }
@@ -891,7 +1062,9 @@
     $('editorTitle').textContent = `Editando Reel #${String(state.current + 1).padStart(2, '0')}`;
     $('editBadge').value = r.badge || '';
     $('editHook').value = r.hook || '';
+    if ($('editHook2')) $('editHook2').value = r.hook2 || '';
     $('editReveal').value = r.reveal || '';
+    if ($('editCta')) $('editCta').value = r.cta || '';
     $('editDescription').value = r.description || '';
     $('editHashtags').value = r.hashtags || '';
     $('hookChars').textContent = String((r.hook || '').length);
@@ -1931,12 +2104,22 @@
           body: JSON.stringify({
             topic,
             customTopic: choice.customTopic || '',
+            clientId: state.clientContext?.id || '',
+            saveToDb: true,
             count: Math.min(25, Math.max(1, count)),
             brief: choice.customTopic || state.clientContext?.name || ''
           })
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && Array.isArray(data.ideas) && data.ideas.length) ideas = data.ideas;
+        if (res.ok && Array.isArray(data.ideas) && data.ideas.length) {
+          ideas = data.ideas;
+          if (window.ReelsIdeaLibrary?.appendToList) {
+            const listId = `ia-${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
+            const label = `🤖 IA · ${choice.customTopic || topic}`;
+            window.ReelsIdeaLibrary.appendToList({ id: listId, label, source: 'ai', items: ideas });
+            window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label, source: 'ai', items: ideas }).catch(() => {});
+          }
+        }
       } catch (_) {}
     }
     let usedTopic = topic;
@@ -3560,19 +3743,26 @@
       });
     }
 
+    const ksActive = Boolean(row?.cfg?.ksElements?.length);
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
       pixelHeight: renderOpts.pixelHeight || 1920,
       showSafeZones: renderOpts.exporting ? false : state.safeZones,
       exporting: Boolean(renderOpts.exporting),
       interactive: false,
+      ksActive,
       outHitBoxes: hitBoxes,
       onAfterMedia: (c, hb) => {
         try { window.KSLayer?.drawBackdrop?.(c, row, t, hb, renderOpts); } catch (err) { console.warn('[KSLayer backdrop]', err); }
+      },
+      onDrawKsForeground: (c, hb) => {
+        try { window.KSLayer?.draw(c, row, t, hb, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       }
     });
-    // Diseños KS (ks-layer.js): capa de textos, íconos y botones encima del reel
-    try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
+    // Diseños KS (ks-layer.js): cuando no está aislado por ksActive, se dibuja encima del reel estándar
+    if (!ksActive) {
+      try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
+    }
     const allStickers = [
       ...(Array.isArray(row?.cfg?.stickers) ? row.cfg.stickers : []),
       ...(row?.cfg?.sticker?.emoji ? [row.cfg.sticker] : [])
@@ -3813,21 +4003,42 @@
     toast(`Guion variado: "${row.badge || 'Banco local'}"`);
   }
 
+  function applyAutoMotionKitToRow(row, idx = 0) {
+    if (!row || !state.autoMotionKit) return;
+    row.cfg ??= {};
+    if (row.cfg.free || row.cfg.style === 'simple-limpio' || row.cfg.ksElements?.length) return;
+    const hasManualStickers = Array.isArray(row.cfg.stickers) && row.cfg.stickers.some(s => !s.auto);
+    if (!hasManualStickers && window.MotionStickers?.autoGenerateForReel) {
+      const dur = effectiveReelDuration(idx) || 8;
+      window.MotionStickers.autoGenerateForReel(row, dur, { replaceAuto: true });
+    }
+    if (row.ksPreset && !row.cfg.ksElements?.length && window.KSLayer?.applyPreset && (row.visualStyle === 'ks-alto-impacto' || row.topicId === 'ks-disenos')) {
+      window.KSLayer.applyPreset(row, row.ksPreset);
+    }
+  }
+
   function remixEntireBatch() {
     if (!state.rows.length) {
       toast('Todavía no hay reels en el lote');
       return;
     }
     state.rotate = true;
+    state.dynamicBeats = true;
+    if ($('dynamicBeatsToggle')) $('dynamicBeatsToggle').checked = true;
     state.varietySeed++;
     clearAutoStyleOverrides();
+    state.rows.forEach((r, idx) => {
+      delete r.cfg?.beatsOn;
+      applyAutoMotionKitToRow(r, idx);
+    });
     syncControls();
     renderList();
+    renderLayersTimeline();
     drawCurrent(state.scrubT);
     changed();
     toast(state.onlyFavorites && state.favorites.length
-      ? `Lote re-mezclado usando tus ${state.favorites.length} favorita(s) ★`
-      : 'Lote re-mezclado con estilos premium variados');
+      ? `Lote combinado con tus ${state.favorites.length} favorita(s) ★ + dinamismo`
+      : '⚡ Lote combinado con estilos variados, beats y stickers');
   }
 
   /* Persistence & External API */
@@ -3935,14 +4146,34 @@
       id: String(r.id ?? i + 1),
       badge: String(r.badge ?? r.etiqueta ?? ''),
       hook: String(r.hook ?? r.gancho ?? ''),
+      hook2: String(r.hook2 ?? r.gancho2 ?? ''),
       reveal: String(r.reveal ?? r.revelacion ?? ''),
+      cta: String(r.cta ?? r.llamadoAccion ?? ''),
+      highlight: String(r.highlight ?? r.destacado ?? ''),
       description: String(r.description ?? r.descripcion ?? ''),
       hashtags: String(r.hashtags ?? ''),
+      pinnedComment: String(r.pinnedComment ?? r.comentarioFijado ?? ''),
+      coverText: String(r.coverText ?? r.textoPortada ?? ''),
+      voiceover: String(r.voiceover ?? r.vozEnOff ?? ''),
+      pillar: String(r.pillar ?? r.pilar ?? ''),
+      framework: String(r.framework ?? r.formato ?? ''),
+      interaction: String(r.interaction ?? r.interaccion ?? ''),
+      contentFormat: String(r.contentFormat ?? r.formatoAudiovisual ?? ''),
+      visualStyle: String(r.visualStyle ?? r.estiloVisual ?? ''),
+      suggestedTemplate: String(r.suggestedTemplate ?? r.plantillaSugerida ?? ''),
+      ksPreset: String(r.ksPreset ?? ''),
+      suggestedStickers: Array.isArray(r.suggestedStickers) ? r.suggestedStickers.slice() : undefined,
+      suggestedSfx: Array.isArray(r.suggestedSfx) ? r.suggestedSfx.slice() : undefined,
+      beatSkin: String(r.beatSkin ?? ''),
+      topicId: String(r.topicId ?? ''),
+      topic: String(r.topic ?? ''),
+      score: r.score || undefined,
       subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
       ...(Array.isArray(r.messages) && r.messages.length ? { messages: r.messages.map(String).slice(0, 10) } : {}),
       ...(Array.isArray(r.clips) && r.clips.length ? { clips: r.clips.map(c => ({ ...c })) } : {}),
       cfg: { ...(r.config ?? r.cfg ?? {}) }
     })).filter(r => r.hook || r.cfg.free);
+    state.rows.forEach((r, idx) => applyAutoMotionKitToRow(r, idx));
     state.current = 0;
     $('to').value = String(Math.max(1, state.rows.length));
     refreshAll();
@@ -4747,7 +4978,9 @@
         if (!row) return toast('Crea o selecciona un reel primero');
         const totalDur = Math.max(3, effectiveReelDuration(state.current));
         if (!window.MotionStickers?.autoGenerateForReel) return toast('Módulo de stickers animados no cargado');
-        const res = window.MotionStickers.autoGenerateForReel(row, totalDur);
+        const res = window.MotionStickers.autoGenerateForReel(row, totalDur, { replaceAuto: true });
+        (res.stickers || []).forEach(s => { s.auto = false; });
+        (res.sfx || []).forEach(s => { s.auto = false; });
         state.selectedTimelineLayer = res.stickers?.[0]?.id ? `emoji:${res.stickers[0].id}` : null;
         renderLayersTimeline();
         drawCurrent(0.25);
@@ -5539,9 +5772,31 @@
     };
     bindEditorField('editBadge', 'badge');
     bindEditorField('editHook', 'hook', 'hookChars');
+    if ($('editHook2')) bindEditorField('editHook2', 'hook2');
     bindEditorField('editReveal', 'reveal', 'revealChars');
+    if ($('editCta')) bindEditorField('editCta', 'cta');
     bindEditorField('editDescription', 'description');
     bindEditorField('editHashtags', 'hashtags');
+
+    if ($('saveScriptToDbBtn')) {
+      $('saveScriptToDbBtn').onclick = async () => {
+        const r = state.rows[state.current];
+        if (!r || !String(r.hook || '').trim()) return toast('Escribí un gancho antes de guardar en la BD');
+        const btn = $('saveScriptToDbBtn');
+        btn.disabled = true;
+        try {
+          const enriched = window.ReelsIdeaLibrary?.enrichScript ? window.ReelsIdeaLibrary.enrichScript({ ...r, source: 'manual' }) : { ...r, source: 'manual' };
+          const listId = 'manual-guiones-propios';
+          const label = '✍️ Guiones propios';
+          window.ReelsIdeaLibrary?.appendToList?.({ id: listId, label, source: 'manual', items: [enriched] });
+          const syncRes = await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label, source: 'manual', items: [enriched] });
+          state._refreshIdeaTopicsUI?.();
+          toast(syncRes?.ok ? `✅ Guardado en BD (${syncRes.savedTo.join(' + ')})` : '✅ Guardado localmente (pendiente de sincronizar)');
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
 
     $('copyCaptionBtn').onclick = async () => {
       const r = state.rows[state.current];
@@ -5587,8 +5842,9 @@
         if (!rows.length) throw Error('El CSV no contiene guiones válidos.');
         const listName = f.name.replace(/\.csv$/i, '');
         if (window.ReelsIdeaLibrary?.addCustomList) {
-          window.ReelsIdeaLibrary.addCustomList({ label: listName, items: rows });
+          const entry = window.ReelsIdeaLibrary.addCustomList({ label: listName, source: 'csv', items: rows });
           if (typeof state._refreshIdeaTopicsUI === 'function') state._refreshIdeaTopicsUI();
+          await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: entry.id, label: entry.label, source: 'csv', items: entry.items });
         }
         loadRows(rows, { keepMedia: true });
         state.projectName = listName;
@@ -5876,6 +6132,18 @@
       $('dynamicBeatsToggle').onchange = () => {
         state.dynamicBeats = $('dynamicBeatsToggle').checked;
         state.rows.forEach(r => { delete r.cfg?.beatsOn; });
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('autoMotionKitToggle')) {
+      $('autoMotionKitToggle').checked = state.autoMotionKit !== false;
+      $('autoMotionKitToggle').onchange = () => {
+        state.autoMotionKit = $('autoMotionKitToggle').checked;
+        if (state.autoMotionKit) {
+          state.rows.forEach((r, idx) => applyAutoMotionKitToRow(r, idx));
+        }
         renderLayersTimeline();
         drawCurrent(state.scrubT);
         changed();
@@ -6195,6 +6463,7 @@
         delBtn.title = `Eliminar listado "${list.label}" de la base de datos`;
         delBtn.onclick = () => {
           window.ReelsIdeaLibrary.removeCustomList(list.id);
+          window.__reelsSyncDb?.deleteListFromDb?.(list.id).catch(() => {});
           refreshIdeaTopicsUI();
           if ($('scriptsBrowserDialog')?.open) renderScriptsBrowser();
           toast(`Listado "${list.label}" eliminado de la BD`);
@@ -6296,6 +6565,7 @@
     $('generateAI').onclick = async () => {
       const count = clamp(Number(ideaCount.value) || 6, 1, 25);
       const { provider, ksMode } = getAiOpts();
+      const topic = ideaTopic.value;
       $('generateAI').disabled = true;
       ideaStatus.textContent = `${provider === 'chatgpt' ? 'ChatGPT' : provider === 'gemini' ? 'Gemini' : 'La IA (Gemini / ChatGPT)'} está creando exactamente ${count} guion(es)…`;
       try {
@@ -6303,16 +6573,27 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            topic: ideaTopic.value,
+            topic,
             count,
             provider,
             ksMode,
+            clientId: state.clientContext?.id || '',
+            saveToDb: true,
             brief: $('ideaBrief').value.trim() || state.clientContext?.name || ''
           })
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-        setIdeasBatchInProject(data.ideas || [], `${data.provider || 'IA'}`, count);
+        const ideas = data.ideas || [];
+        if (ideas.length && window.ReelsIdeaLibrary?.appendToList) {
+          const themeLabel = (window.ReelsIdeaLibrary.themes.find(t => t.id === topic)?.label || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
+          const listId = data.dbSaved?.listId || `ia-${ksMode ? 'ks-' : ''}${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
+          const listLabel = data.dbSaved?.label || `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`;
+          window.ReelsIdeaLibrary.appendToList({ id: listId, label: listLabel, source: 'ai', items: ideas });
+          refreshIdeaTopicsUI();
+          await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label: listLabel, source: 'ai', items: ideas });
+        }
+        setIdeasBatchInProject(ideas, `${data.provider || 'IA'}`, count);
       } catch (err) {
         ideaStatus.textContent = `No se pudo conectar con la IA: ${err.message}. Inicia el servidor local de la agencia (./start-agency-bridge.sh).`;
       } finally {
@@ -6365,11 +6646,25 @@
             const { res } = await localApiFetch('/api/generate-ideas', {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ topic, count: 12, brief, provider: roundProvider, ksMode })
+              body: JSON.stringify({
+                topic,
+                count: 12,
+                brief,
+                provider: roundProvider,
+                ksMode,
+                clientId: state.clientContext?.id || '',
+                saveToDb: true,
+                listId,
+                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`
+              })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
-            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, items: data.ideas || [] });
+            const roundIdeas = data.ideas || [];
+            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, source: 'ai', items: roundIdeas });
+            if (roundIdeas.length) {
+              await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, source: 'ai', items: roundIdeas });
+            }
           }
           refreshIdeaTopicsUI(listId);
           ideaStatus.textContent = `✅ ${added} guiones nuevos guardados en "🤖 IA · ${themeLabel}" (los repetidos se descartan).`;
@@ -6383,7 +6678,7 @@
       };
     }
 
-    // Cargar archivo CSV desde local e incorporarlo a nuestra base de datos persistente
+    // Cargar archivo CSV desde local e incorporarlo a nuestra base de datos persistente (local + nube + PC)
     async function handleImportCsvToDb(file) {
       if (!file) return;
       try {
@@ -6391,11 +6686,13 @@
         const parsed = parseCSV(text);
         if (!parsed.length) throw new Error('El CSV está vacío o no tiene guiones válidos.');
         const label = file.name.replace(/\.csv$/i, '').trim() || 'Listado CSV';
-        const added = window.ReelsIdeaLibrary.addCustomList({ label, items: parsed });
+        const added = window.ReelsIdeaLibrary.addCustomList({ label, source: 'csv', items: parsed });
+        const syncRes = await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: added.id, label: added.label, source: 'csv', items: added.items });
         refreshIdeaTopicsUI(added.id);
-        ideaStatus.textContent = `✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones).`;
-        status(`Listado CSV "${added.label}" guardado en BD (${added.items.length} guiones).`);
-        toast(`✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones)`);
+        const where = syncRes?.ok ? ` · BD: ${syncRes.savedTo.join(' + ')}` : ' · guardado local (pendiente sync)';
+        ideaStatus.textContent = `✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones${where}).`;
+        status(`Listado CSV "${added.label}" guardado en BD (${added.items.length} guiones${where}).`);
+        toast(`✅ "${added.label}" guardado en la BD (${added.items.length} guiones)`);
         openScriptsBrowser(added.id);
       } catch (err) {
         ideaStatus.textContent = err.message || 'Error al leer el archivo CSV.';
@@ -6426,7 +6723,11 @@
       }
       const r = state.rows[state.current];
       r.hook = script.hook || '';
+      r.hook2 = script.hook2 || '';
       r.reveal = script.reveal || '';
+      r.cta = script.cta || '';
+      r.highlight = script.highlight || '';
+      if (Array.isArray(script.messages) && script.messages.length) r.messages = script.messages.slice();
       r.description = script.description || '';
       r.hashtags = script.hashtags || '';
       if (script.badge) r.badge = script.badge;
@@ -6506,7 +6807,28 @@
         revEl.className = 'sb-item-reveal';
         revEl.textContent = script.reveal || '';
 
-        body.append(top, hookEl, revEl);
+        const badgesEl = document.createElement('div');
+        badgesEl.className = 'sb-item-badges';
+        if (script.pillar) {
+          const p = document.createElement('span');
+          p.className = 'sb-mini-pill';
+          p.textContent = `Pilar: ${script.pillar}`;
+          badgesEl.append(p);
+        }
+        if (script.suggestedTemplate || script.visualStyle) {
+          const t = document.createElement('span');
+          t.className = 'sb-mini-pill';
+          t.textContent = `Estilo: ${P.templateById[script.suggestedTemplate]?.label || script.suggestedTemplate || script.visualStyle}`;
+          badgesEl.append(t);
+        }
+        if (script.score?.average) {
+          const sc = document.createElement('span');
+          sc.className = 'sb-mini-pill score-pill';
+          sc.textContent = `⭐ ${script.score.average}/10`;
+          badgesEl.append(sc);
+        }
+
+        body.append(top, hookEl, revEl, badgesEl);
 
         const actions = document.createElement('div');
         actions.className = 'sb-item-actions';
@@ -6620,6 +6942,37 @@
     }
     if ($('sbLoadMoreBtn')) {
       $('sbLoadMoreBtn').onclick = () => { sbPageSize += 80; renderScriptsBrowser(); };
+    }
+    if ($('sbNewSaveBtn')) {
+      $('sbNewSaveBtn').onclick = async () => {
+        const hook = ($('sbNewHook')?.value || '').trim();
+        const hook2 = ($('sbNewHook2')?.value || '').trim();
+        const reveal = ($('sbNewReveal')?.value || '').trim();
+        const cta = ($('sbNewCta')?.value || '').trim();
+        const label = ($('sbNewListName')?.value || 'Ideas propias').trim() || 'Ideas propias';
+        const hashtags = ($('sbNewHashtags')?.value || '').trim();
+        if (!hook) return toast('Escribí al menos el gancho principal');
+        const btn = $('sbNewSaveBtn');
+        btn.disabled = true;
+        try {
+          const enriched = window.ReelsIdeaLibrary?.enrichScript
+            ? window.ReelsIdeaLibrary.enrichScript({ hook, hook2, reveal, cta, hashtags, source: 'manual' })
+            : { hook, hook2, reveal, cta, hashtags, source: 'manual' };
+          const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'propias';
+          const listId = `manual-${slug}`;
+          window.ReelsIdeaLibrary?.appendToList?.({ id: listId, label, source: 'manual', items: [enriched] });
+          const syncRes = await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label, source: 'manual', items: [enriched] });
+          if ($('sbNewHook')) $('sbNewHook').value = '';
+          if ($('sbNewHook2')) $('sbNewHook2').value = '';
+          if ($('sbNewReveal')) $('sbNewReveal').value = '';
+          if ($('sbNewCta')) $('sbNewCta').value = '';
+          refreshIdeaTopicsUI(listId);
+          renderScriptsBrowser();
+          toast(syncRes?.ok ? `✅ Idea guardada en BD (${syncRes.savedTo.join(' + ')})` : '✅ Idea guardada localmente');
+        } finally {
+          btn.disabled = false;
+        }
+      };
     }
 
     localApiFetch('/api/hyperframes/status', { cache: 'no-store' }).then(({ res }) => res.ok ? res.json() : null).then(info => {

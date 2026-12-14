@@ -3511,3 +3511,61 @@ details.ksl-block > summary { cursor: pointer; }
   outline: 2px dashed #a855f7 !important;
   background: rgba(139, 61, 255, .08) !important;
 }
+
+.sb-quick-add {
+  margin: 8px 0 10px;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.sb-quick-add summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--accent, #f5b942);
+}
+.sb-quick-grid {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.sb-quick-grid input,
+.sb-quick-grid textarea {
+  width: 100%;
+  background: #0d1016;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 7px 10px;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+}
+.sb-quick-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.sb-quick-row input {
+  flex: 1 1 150px;
+}
+.sb-item-badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.sb-mini-pill {
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #cbd5e1;
+}
+.sb-mini-pill.score-pill {
+  color: #fde68a;
+  border-color: rgba(245, 185, 66, 0.38);
+  background: rgba(245, 185, 66, 0.1);
+}

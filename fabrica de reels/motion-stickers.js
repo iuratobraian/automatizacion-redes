@@ -239,54 +239,97 @@
     return box;
   }
 
-  function autoGenerateForReel(row, totalDur = 8) {
+  function autoGenerateForReel(row, totalDur = 8, opts = {}) {
     if (!row) return { stickers: [], sfx: [] };
     const dur = Math.max(3, Number(totalDur) || 8);
     const uid = (p) => `${p}_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const style = String(row.visualStyle || '').toLowerCase();
+    const inter = String(row.interaction || '').toLowerCase();
+
+    const styleDefaults = {
+      'impacto-viral': ['fire-pulse', 'arrow-down', 'click-cursor'],
+      'editorial-lujo': ['sparkle-burst', 'arrow-curved', 'highlight-circle'],
+      'canva-dinamico': ['eyes-look', 'arrow-right', 'tap-finger'],
+      'educativo-estructurado': ['check-pop', 'arrow-right', 'tap-finger'],
+      'cine-storytelling': ['sparkle-burst', 'heart-pop', 'arrow-curved'],
+      'tech-futuro': ['lightning-zap', 'arrow-right', 'click-cursor'],
+      'ks-alto-impacto': ['tap-finger', 'sparkle-burst', 'click-cursor'],
+      'limpio-organico': ['eyes-look', 'check-pop', 'heart-pop']
+    };
+    const rawPool = Array.isArray(row.suggestedStickers) && row.suggestedStickers.length
+      ? row.suggestedStickers
+      : (styleDefaults[style] || ['fire-pulse', 'arrow-down', 'click-cursor']);
+
+    const firstId = byId[rawPool[0]] ? rawPool[0] : 'fire-pulse';
+    const secondId = byId[rawPool[1]] ? rawPool[1] : 'arrow-down';
+    const ctaPresetId = /dm|palabra|click|enlace/.test(inter) ? 'click-cursor'
+      : /guardar|etiquetar|encuesta|vota/.test(inter) ? 'tap-finger'
+      : (byId[rawPool[2]] ? rawPool[2] : 'tap-finger');
+
+    const p1 = byId[firstId];
+    const p2 = byId[secondId];
+    const p3 = byId[ctaPresetId];
+
     const stickers = [
       {
         id: uid('em'),
-        motionPreset: 'fire-pulse',
-        emoji: '🔥',
-        anim: 'pulse',
+        auto: true,
+        motionPreset: p1.id,
+        emoji: p1.emoji,
+        anim: p1.anim || 'pulse',
         start: 0.2,
+        duration: Math.min(2.1, dur * 0.26),
+        transition: 'pop',
+        x: p1.defaultX ?? 0.84,
+        y: Math.min(0.26, p1.defaultY ?? 0.22),
+        scale: 0.92
+      },
+      {
+        id: uid('em'),
+        auto: true,
+        motionPreset: p2.id,
+        emoji: p2.emoji,
+        anim: p2.anim || 'bounce',
+        start: Math.round(dur * 0.36 * 10) / 10,
+        duration: Math.min(2.1, dur * 0.26),
+        transition: 'slide-up',
+        x: p2.defaultX ?? 0.18,
+        y: Math.min(0.32, p2.defaultY ?? 0.28),
+        scale: 0.94
+      },
+      {
+        id: uid('em'),
+        auto: true,
+        motionPreset: p3.id,
+        emoji: p3.emoji,
+        anim: p3.anim || 'pulse',
+        start: Math.round(Math.max(0.6, dur - 2.3) * 10) / 10,
         duration: Math.min(2.2, dur * 0.28),
         transition: 'pop',
-        x: 0.82,
-        y: 0.22,
-        scale: 0.95
-      },
-      {
-        id: uid('em'),
-        motionPreset: 'arrow-down',
-        emoji: '⬇️',
-        start: Math.round(dur * 0.34 * 10) / 10,
-        duration: Math.min(2.2, dur * 0.26),
-        transition: 'slide-up',
-        x: 0.5,
-        y: 0.42,
-        scale: 1
-      },
-      {
-        id: uid('em'),
-        motionPreset: 'click-cursor',
-        emoji: '🖱️',
-        start: Math.round(Math.max(0.5, dur - 2.4) * 10) / 10,
-        duration: Math.min(2.2, dur * 0.3),
-        transition: 'pop',
-        x: 0.68,
-        y: 0.72,
-        scale: 1.05
+        x: p3.defaultX ?? 0.74,
+        y: Math.max(0.7, p3.defaultY ?? 0.74),
+        scale: 1.0
       }
     ];
+
+    const sfxPool = Array.isArray(row.suggestedSfx) && row.suggestedSfx.length
+      ? row.suggestedSfx
+      : ['pop-triple', 'whoosh-fast', 'mouse-click'];
     const sfx = [
-      { id: uid('sfx'), preset: 'pop-triple', time: 0.2 },
-      { id: uid('sfx'), preset: 'whoosh-fast', time: Math.round(dur * 0.34 * 10) / 10 },
-      { id: uid('sfx'), preset: 'mouse-click', time: Math.round(Math.max(0.5, dur - 2.0) * 10) / 10 }
+      { id: uid('sfx'), auto: true, preset: sfxPool[0] || 'pop-triple', time: 0.2 },
+      { id: uid('sfx'), auto: true, preset: sfxPool[1] || 'whoosh-fast', time: Math.round(dur * 0.36 * 10) / 10 },
+      { id: uid('sfx'), auto: true, preset: ctaPresetId === 'click-cursor' ? 'mouse-click' : (sfxPool[2] || 'ui-click'), time: Math.round(Math.max(0.6, dur - 2.0) * 10) / 10 }
     ];
     row.cfg ??= {};
-    row.cfg.stickers = stickers;
-    row.cfg.customSfx = [...(row.cfg.customSfx || []), ...sfx];
+    if (opts.replaceAuto) {
+      const manualStickers = (row.cfg.stickers || []).filter(x => !x.auto);
+      const manualSfx = (row.cfg.customSfx || []).filter(x => !x.auto);
+      row.cfg.stickers = [...manualStickers, ...stickers];
+      row.cfg.customSfx = [...manualSfx, ...sfx];
+    } else {
+      row.cfg.stickers = stickers;
+      row.cfg.customSfx = [...(row.cfg.customSfx || []), ...sfx];
+    }
     return { stickers, sfx };
   }
 

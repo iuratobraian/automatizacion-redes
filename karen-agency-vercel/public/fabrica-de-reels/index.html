@@ -354,7 +354,10 @@
             <details id="ideaDetailsBox" class="idea-details">
               <summary>
                 <span>Generador de guiones (Banco local + CSV en BD + Gemini IA)</span>
-                <span id="ideaTotal" class="idea-total">1.200 ideas · 10 temas</span>
+                <span style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <span id="dbSyncBadge" class="pill-tag" title="Estado de sincronización con la base de datos del sistema">🟡 BD local</span>
+                  <span id="ideaTotal" class="idea-total">1.200 ideas · 10 temas</span>
+                </span>
               </summary>
               <div class="idea-inner">
                 <div class="idea-grid">
@@ -411,7 +414,10 @@
               <div id="reelEditor" class="reel-editor">
                 <div class="editor-head">
                   <strong id="editorTitle">Editando Reel #01</strong>
-                  <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption</button>
+                  <div style="display:flex;gap:6px;flex-wrap:wrap">
+                    <button id="saveScriptToDbBtn" type="button" class="mini-btn accent-mini" title="Guardar este guion en la base de datos del sistema (nube + PC)">💾 Guardar en BD</button>
+                    <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption</button>
+                  </div>
                 </div>
                 <div class="field-grid">
                   <div class="field">
@@ -419,8 +425,16 @@
                     <textarea id="editHook" rows="2" placeholder="Frase inicial que atrapa en 2 segundos…"></textarea>
                   </div>
                   <div class="field">
+                    <label for="editHook2">Segundo gancho (retención)</label>
+                    <input id="editHook2" type="text" maxlength="160" placeholder="Frase que sostiene la intriga antes de la revelación…">
+                  </div>
+                  <div class="field">
                     <label for="editReveal">Revelación / Desarrollo <span id="revealChars" class="range-val">0</span></label>
                     <textarea id="editReveal" rows="2" placeholder="Idea principal, aprendizaje o cierre…"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="editCta">CTA (botón final)</label>
+                    <input id="editCta" type="text" maxlength="140" placeholder="Ej.: Comentá QUIERO y te pasamos la guía">
                   </div>
                   <div class="field">
                     <label for="editBadge">Etiqueta superior</label>
@@ -458,9 +472,13 @@
                   <input id="onlyFavorites" type="checkbox">
                   ★ Solo favoritas
                 </label>
+                <label class="checkline" title="Agrega mensajes dinámicos, stickers animados y efectos de sonido acordes al guion">
+                  <input id="autoMotionKitToggle" type="checkbox" checked>
+                  ⚡ Dinamismo automático
+                </label>
               </div>
               <div class="segmented-group">
-                <button id="remixBatchBtn" type="button" class="seg-btn" title="Mezclar estilos de todo el lote">✨ Re-mezclar</button>
+                <button id="remixBatchBtn" type="button" class="seg-btn accent-seg" title="Combinar plantillas variadas, mensajes dinámicos, stickers y SFX en todo el lote">⚡ Combinar estilos + dinamismo</button>
                 <button id="applyAll" type="button" class="seg-btn" title="Aplicar el diseño de este reel a todos">Igualar lote</button>
                 <button id="resetOne" type="button" class="seg-btn" title="Restablecer ajustes de este reel">↺ Reset</button>
               </div>
@@ -1156,8 +1174,23 @@
     </div>
     <div class="sb-meta-row">
       <span id="sbCountLabel" class="range-val">0 guiones</span>
+      <span id="dbSyncBadgeBrowser" class="pill-tag">🟡 BD local</span>
       <span class="sb-hint">Aplicar solo cambia textos (gancho, revelación, etiqueta y caption).</span>
     </div>
+    <details id="sbQuickAddBox" class="sb-quick-add">
+      <summary>➕ Agregar nueva idea directo a la base de datos</summary>
+      <div class="sb-quick-grid">
+        <input id="sbNewHook" type="text" maxlength="180" placeholder="Gancho principal (3-12 palabras)…">
+        <input id="sbNewHook2" type="text" maxlength="160" placeholder="Segundo gancho opcional…">
+        <textarea id="sbNewReveal" rows="2" placeholder="Revelación / desarrollo concreto…"></textarea>
+        <input id="sbNewCta" type="text" maxlength="140" placeholder="CTA final (ej.: Comentá QUIERO)…">
+        <div class="sb-quick-row">
+          <input id="sbNewListName" type="text" maxlength="60" placeholder="Lista (ej.: Ideas propias)" value="Ideas propias">
+          <input id="sbNewHashtags" type="text" maxlength="160" placeholder="#hashtags #rubro">
+          <button id="sbNewSaveBtn" type="button" class="mini-btn accent-mini">💾 Guardar idea en BD</button>
+        </div>
+      </div>
+    </details>
     <div id="sbList" class="sb-list" role="list"></div>
     <div class="sb-footer">
       <button id="sbLoadMoreBtn" type="button" class="secondary-btn" hidden>Cargar más guiones</button>

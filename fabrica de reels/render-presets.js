@@ -522,10 +522,10 @@
     },
     /* Simples: sin efectos, sin movimiento, sin filtro. Filtros: lo mismo, con un filtro de color de las fotos. */
     {
-      id: 'simple-limpio', label: 'Simple · Limpio', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple',
+      id: 'simple-limpio', label: 'Simple · Limpio', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple', isZeroBase: true,
       fg: '#ffffff', secondary: '#eef1f6', accent: '#ffffff', align: 'center',
       tint: ['#111318', '#0a0b0f'], scale: 1.0,
-      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', shade: 0.22, colorGrade: 'none', position: 'center' }
+      defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'none', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', clipTransition: 'none', textSfx: 'none', clipSfx: 'none', bgEffect: 'none', shade: 0, colorGrade: 'none', progressBar: false, autoContrast: false, position: 'center' }
     },
     {
       id: 'simple-abajo', label: 'Simple · Texto abajo', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Simple',
@@ -639,6 +639,7 @@
   });
 
   const transitions = [
+    ['none', 'Sin animación (directo)'],
     ['fade-up', 'Elevación suave'],
     ['fade-down', 'Descenso editorial'],
     ['slide-left', 'Entrada lateral izquierda'],
@@ -676,17 +677,33 @@
     ['neon-flicker', 'Parpadeo eléctrico']
   ].map(([id, label]) => ({ id, label }));
 
-  /* Secuencia curada que alterna Letras Limpias, Canva Pro y arquitecturas clásicas */
+  /* Secuencia curada que alterna Letras Limpias, Canva Pro, variantes de conversión y arquitecturas clásicas */
   const varietySequence = [
-    'beauty-script', 'script-serif-clean', 'collage-moda', 'signature-minimal', 'verano-pop',
-    'kinetic-clean', 'aesthetic-play', 'editorial', 'cristal', 'tiktok',
-    'film-strip', 'split', 'arch-window', 'cine', 'kinetic-marquee', 'poster',
-    'phone-mockup', 'tarjeta', 'gradient-aurora', 'cita', 'story-poll', 'magazine',
-    'scrapbook-cut', 'minimal', 'split-diagonal', 'neon', 'luxury-lookbook', 'pastel',
-    'cuaderno', 'polaroid', 'monocromo', 'vibrante', 'clasico', 'solar',
-    'oceano', 'ember', 'bosque', 'comic', 'terminal', 'berry',
-    'outline', 'retro', 'duotono', 'vhs'
+    'beauty-script', 'hook-neon', 'collage-moda', 'mini-tutorial', 'verano-pop',
+    'editorial', 'lead-coral', 'kinetic-marquee', 'cristal', 'myth-buster',
+    'tiktok', 'film-strip', 'before-after', 'split', 'arch-window',
+    'cine', 'product-drop', 'poster', 'phone-mockup', 'checklist-save',
+    'tarjeta', 'gradient-aurora', 'hot-take', 'cita', 'story-poll',
+    'magazine', 'scrapbook-cut', 'quick-win', 'minimal', 'split-diagonal',
+    'neon', 'luxury-lookbook', 'faq-fast', 'pastel', 'cuaderno',
+    'polaroid', 'client-proof', 'monocromo', 'vibrante', 'cta-dm',
+    'clasico', 'solar', 'oceano', 'ember', 'bosque',
+    'comic', 'terminal', 'berry', 'outline', 'retro',
+    'duotono', 'vhs', 'script-serif-clean', 'signature-minimal', 'kinetic-clean',
+    'aesthetic-play', 'founder-story', 'price-breakdown', 'day-in-life', 'behind-scenes',
+    'service-menu', 'mistake-fix', 'community-poll', 'testimonial-quote'
   ];
+
+  const STYLE_PROFILE_POOLS = {
+    'impacto-viral': ['tiktok', 'kinetic-marquee', 'poster', 'ember', 'comic', 'hook-neon', 'hot-take', 'mistake-fix'],
+    'editorial-lujo': ['editorial', 'cita', 'minimal', 'monocromo', 'beauty-script', 'script-serif-clean', 'signature-minimal', 'luxury-lookbook', 'founder-story'],
+    'canva-dinamico': ['collage-moda', 'verano-pop', 'split-diagonal', 'story-poll', 'gradient-aurora', 'scrapbook-cut', 'arch-window', 'before-after', 'community-poll'],
+    'educativo-estructurado': ['cristal', 'split', 'cuaderno', 'tarjeta', 'phone-mockup', 'mini-tutorial', 'myth-buster', 'checklist-save', 'faq-fast'],
+    'cine-storytelling': ['cine', 'film-strip', 'polaroid', 'retro', 'solar', 'bosque', 'day-in-life', 'behind-scenes'],
+    'tech-futuro': ['neon', 'terminal', 'vhs', 'oceano', 'quick-win', 'vibrante'],
+    'ks-alto-impacto': ['editorial', 'tiktok', 'kinetic-marquee', 'gradient-aurora', 'split-diagonal'],
+    'limpio-organico': ['kinetic-clean', 'aesthetic-play', 'filtro-cine', 'filtro-vivido', 'filtro-calido', 'filtro-luminoso', 'simple-limpio', 'simple-abajo']
+  };
 
   const paletteCycle = palettes.filter(p => p.id !== 'auto').map(p => p.id);
 
@@ -731,6 +748,56 @@
       textScale: tpl.scale || 1,
       // Si la guardaste con estos valores, se respetan
       ...(d.palette ? { palette: d.palette } : {})
+    };
+  }
+
+  /**
+   * Elige la configuración visual óptima combinando la recomendación editorial del guion
+   * (suggestedTemplate / visualStyle) con la rotación curada, respetando bloqueos y favoritas.
+   */
+  function configForScript(script = null, index = 0, seed = 0, allowedStyles = null) {
+    const usable = id => templates.some(t => t.id === id) && !blockedIds.has(id);
+    const hasAllowed = Array.isArray(allowedStyles) && allowedStyles.length > 0;
+    const isAllowed = id => usable(id) && (!hasAllowed || allowedStyles.includes(id));
+
+    let chosenId = '';
+    const suggested = String(script?.suggestedTemplate || '').trim();
+    if (suggested && isAllowed(suggested)) {
+      chosenId = suggested;
+    } else if (script?.visualStyle && STYLE_PROFILE_POOLS[script.visualStyle]) {
+      const stylePool = STYLE_PROFILE_POOLS[script.visualStyle].filter(isAllowed);
+      if (stylePool.length) {
+        chosenId = stylePool[Math.abs(index + seed * 3) % stylePool.length];
+      }
+    }
+
+    if (!chosenId) {
+      return curatedConfigForIndex(index, seed, allowedStyles);
+    }
+
+    const tpl = templateById[chosenId] || templates[0];
+    const d = tpl.defaults || {};
+    const sfxPool = ['whoosh-fast', 'pop-triple', 'bubble-pop', 'chime', 'ui-click', 'sparkle-rise'];
+    const clipTxPool = ['zoom-in', 'whip-pan', 'slide-left', 'flash-white', 'circle-reveal', 'wipe-diagonal', 'crossfade'];
+    const textSfx = d.textSfx || (Array.isArray(script?.suggestedSfx) && script.suggestedSfx[0]) || sfxPool[Math.abs(index + seed) % sfxPool.length];
+
+    return {
+      style: tpl.id,
+      font: d.font || 'playfair',
+      bodyFont: d.bodyFont || 'auto',
+      transition: d.transition || 'fade-up',
+      textMode: d.textMode || 'line-by-line',
+      textEffect: d.textEffect || 'clean',
+      framing: d.framing || 'ken-burns',
+      cameraMotion: d.cameraMotion || 'auto',
+      sceneTransition: d.sceneTransition || 'none',
+      clipTransition: d.clipTransition || clipTxPool[Math.abs(index + seed) % clipTxPool.length],
+      textSfx,
+      bgEffect: d.bgEffect || 'vignette',
+      colorGrade: d.colorGrade || 'natural',
+      palette: d.palette || 'auto',
+      position: d.position || 'center',
+      textScale: tpl.scale || 1
     };
   }
 
@@ -877,6 +944,7 @@
     palettes,
     varietySequence,
     curatedConfigForIndex,
+    configForScript,
     saveTemplateOverride,
     layouts,
     isBlocked: id => blockedIds.has(id),

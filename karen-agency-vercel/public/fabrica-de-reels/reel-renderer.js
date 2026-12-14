@@ -919,7 +919,8 @@
       for (let y = 0; y < H; y += 45) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(W, y); ctx.stroke(); }
     }
 
-    if (!skipDarkOverlay) {
+    const wantsZeroTint = o.ksActive === true || preset.isZeroBase === true || (Number(o.shade) === 0 && (!o.colorGrade || o.colorGrade === 'none'));
+    if (!skipDarkOverlay && Number(o.shade) !== 0) {
       const shadeStrength = mediaBounds ? o.shade * 0.32 : o.shade;
       const grad = ctx.createLinearGradient(0, 0, 0, H);
       grad.addColorStop(0, `rgba(0,0,0,${shadeStrength * 0.68})`);
@@ -936,7 +937,7 @@
     const tintAlpha = o.colorGrade === 'duotone'
       ? (hasVideo ? 0.46 : 0.65)
       : (hasVideo ? 0.16 : 0.28);
-    if (!skipDarkOverlay && !mediaBounds && preset.mode !== 'verano-pop') {
+    if (!skipDarkOverlay && !wantsZeroTint && !mediaBounds && preset.mode !== 'verano-pop') {
       ctx.save();
       ctx.globalAlpha = tintAlpha;
       ctx.fillStyle = tintGrad;
@@ -2080,6 +2081,9 @@
         alpha = p < 0.55 ? (Math.sin(p * 38 + index) > 0 ? 1 : 0.25) : 1;
         glow = 20 * (1 - p * 0.5);
         break;
+      case 'none':
+        alpha = 1;
+        break;
       case 'fade-up':
       default: dy = 24 * q; break;
     }
@@ -2347,6 +2351,77 @@
 
     const preset = window.ReelPresets.templateById[o.style] || window.ReelPresets.templates[0];
     const colors = resolveColors(preset, o.palette);
+
+    // Aislamiento total para Diseños KS+: sin marcos ni textos estándar de la plantilla previa,
+    // pero permitiendo accesorios agregados desde la línea de tiempo (extraTexts, beats, bgEffect, sceneTransition, colorGrade, cameraMotion).
+    if (renderOpts.ksActive === true) {
+      const cleanPreset = { id: 'ks-clean', layout: 'kinetic-clean', mode: 'kinetic-clean', isZeroBase: true, tint: ['#0b0912', '#0b0912'], defaults: { cameraMotion: 'still' } };
+      const cleanOpts = {
+        ...o,
+        framing: 'full',
+        colorGrade: o.colorGrade || 'none',
+        bgEffect: o.bgEffect || 'none',
+        shade: Number.isFinite(Number(o.shade)) ? Number(o.shade) : 0,
+        sceneTransition: o.sceneTransition || 'none',
+        grid: 0,
+        cameraMotion: o.cameraMotion || 'still',
+        ksActive: true
+      };
+      const ksHitBoxes = renderOpts.outHitBoxes || { media: { x: 0, y: 0, w: W, h: H } };
+      paintBackground(ctx, t, cleanPreset, colors, cleanOpts, video);
+      if (typeof renderOpts.onAfterMedia === 'function') {
+        renderOpts.onAfterMedia(ctx, ksHitBoxes);
+      }
+      if (typeof renderOpts.onDrawKsForeground === 'function') {
+        renderOpts.onDrawKsForeground(ctx, ksHitBoxes);
+      }
+      const ksDuration = Math.max(3, Number(o.duration) || 8);
+      if (Array.isArray(o.extraTexts) && o.extraTexts.length) {
+        o.extraTexts.forEach(blk => {
+          if (!blk || !String(blk.text || '').trim()) return;
+          const bStart = Math.max(0, Number(blk.start) || 0);
+          const bDur = Math.max(0.3, Number(blk.duration) || 2.5);
+          const bEnd = bStart + bDur;
+          if (t < bStart || t >= bEnd) return;
+          const bAlpha = t > bEnd - 0.15 ? clamp((bEnd - t) / 0.15, 0, 1) : 1;
+          if (bAlpha <= 0.01) return;
+          const isHookKind = blk.kind === 'hook';
+          const bFont = blk.font || (isHookKind ? 'plus-jakarta' : 'plus-jakarta');
+          const bScale = clamp(Number(blk.scale) || 1, 0.45, 2.4);
+          const bSize = (isHookKind ? 30 : 20) * bScale;
+          const bLineH = bSize * (isHookKind ? 1.22 : 1.35);
+          const bLines = wrapLines(ctx, String(blk.text), W - 88, bFont, bSize, isHookKind ? 800 : 500, false);
+          const bColor = blk.color || '#ffffff';
+          const bY = (isHookKind ? H * 0.24 : H * 0.68) + (Number(blk.dy) || 0);
+          const bX = Number(blk.dx) || 0;
+          const bH = bLines.length * bLineH;
+          if (blk.id) {
+            ksHitBoxes[`extra:${blk.id}`] = { x: 44 + bX, y: bY - 10, w: W - 88, h: Math.max(32, bH + 20) };
+          }
+          ctx.save();
+          ctx.globalAlpha = bAlpha;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'top';
+          ctx.fillStyle = bColor;
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = 12;
+          setFont(ctx, bSize, isHookKind ? 800 : 500, bFont);
+          bLines.forEach((line, li) => ctx.fillText(line, W / 2 + bX, bY + li * bLineH));
+          ctx.restore();
+        });
+      }
+      if (o.dynamicBeats === true && window.ReelDynamics) {
+        try {
+          const beats = o.beats || window.ReelDynamics.beatsFor(row, index, ksDuration, o.topicId || row.topicId || '', o.varietySeed || 0);
+          window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, hitBoxes: ksHitBoxes });
+        } catch (_) {}
+      }
+      drawAmbientEffects(ctx, t, cleanOpts, colors);
+      drawSceneTransitionOverlay(ctx, t, ksDuration, cleanOpts.sceneTransition, colors);
+      if (renderOpts.showSafeZones) drawSocialUIOverlay(ctx, o.handle);
+      return;
+    }
+
     const mediaBounds = paintBackground(ctx, t, preset, colors, o, video);
     if (typeof renderOpts.onAfterMedia === 'function') {
       renderOpts.onAfterMedia(ctx, renderOpts.outHitBoxes || {});

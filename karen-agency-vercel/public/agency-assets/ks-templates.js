@@ -550,6 +550,66 @@
     titulo: s => `800 ${s}px ${F.title}`, destacado: s => `italic 800 ${s}px ${F.title}`, subtitulo: s => `500 ${s}px ${F.sub}`,
     texto: s => `400 ${s}px ${F.body}`, manuscrita: s => `700 ${s}px ${F.script}`
   };
+  function layoutTextElement(ctx, el, HH = H) {
+    const x = el.x * W + (Number(el.dx) || 0) * 2;
+    const y = el.y * HH + (Number(el.dy) || 0) * 2;
+    const baseS = Math.max(16, (el.size || 60) * (Number(el.scale) || 1));
+    const isBox = el.kind === 'button' || el.kind === 'badge';
+    const align = el.align || 'center';
+    const maxAllowedW = Number(el.maxW) > 0
+      ? Number(el.maxW)
+      : (align === 'left'
+          ? Math.max(240, Math.min(W - 100, (W - 64) - x))
+          : align === 'right'
+            ? Math.max(240, Math.min(W - 100, x - 64))
+            : Math.max(280, Math.min(W - 110, 2 * Math.min(x - 48, W - 48 - x))));
+    const maxLines = Number(el.maxLines) > 0 ? Number(el.maxLines) : (isBox ? 2 : baseS >= 80 ? 3 : 4);
+    const minS = Math.max(22, baseS * 0.45);
+    const fontMaker = FONTS[el.font] || (isBox ? FONTS.subtitulo : FONTS.titulo);
+    const rawParas = String(el.text || '').split('\n');
+
+    let s = baseS;
+    let lines = rawParas;
+    for (let attempt = 0; attempt < 12; attempt++) {
+      const innerMaxW = isBox ? Math.max(140, maxAllowedW - s * 1.4) : maxAllowedW;
+      ctx.font = fontMaker(s);
+      const wrapped = [];
+      let overflowWord = false;
+      for (const para of rawParas) {
+        const words = para.trim().split(/\s+/).filter(Boolean);
+        if (!words.length) { wrapped.push(''); continue; }
+        let cur = '';
+        for (const word of words) {
+          const cand = cur ? `${cur} ${word}` : word;
+          if (ctx.measureText(cand).width <= innerMaxW || !cur) {
+            cur = cand;
+          } else {
+            wrapped.push(cur);
+            cur = word;
+          }
+          if (ctx.measureText(word).width > innerMaxW) overflowWord = true;
+        }
+        if (cur) wrapped.push(cur);
+      }
+      lines = wrapped.length ? wrapped : [''];
+      if (!overflowWord && lines.length <= maxLines) break;
+      if (s <= minS) break;
+      s = Math.max(minS, s * 0.9);
+    }
+    if (lines.length > maxLines) {
+      const head = lines.slice(0, maxLines);
+      head[maxLines - 1] = head[maxLines - 1].replace(/\s+\S*$/, '') + '…';
+      lines = head;
+    }
+
+    ctx.font = fontMaker(s);
+    const maxLineW = Math.max(...lines.map(l => ctx.measureText(l).width), 10);
+    const w = Math.min(maxAllowedW, maxLineW + (isBox ? s * 1.6 : 0));
+    const h = lines.length * s * 1.12 + (isBox ? s * 0.9 : 0);
+    const x0 = align === 'left' ? x : align === 'right' ? x - w : x - w / 2;
+    return { x: x0, y: y - h / 2, w, h, s, lines, align };
+  }
+
   function elBox(ctx, el, HH = H) {
     const x = el.x * W + (Number(el.dx) || 0) * 2, y = el.y * HH + (Number(el.dy) || 0) * 2, s = (el.size || 60) * (Number(el.scale) || 1);
     if (el.kind === 'icon' || el.kind === 'iconRing') { const d = el.kind === 'iconRing' ? s * 1.6 : s; return { x: x - d / 2, y: y - d / 2, w: d, h: d }; }
@@ -563,13 +623,10 @@
       return { x: x0, y, w, h };
     }
     if (el.kind === 'logo') { const img = el._img; const h = s * 2; const w = img ? img.width * (h / img.height) : h; return { x: x - w / 2, y: y - h / 2, w, h }; }
-    ctx.save(); ctx.font = (FONTS[el.font] || FONTS.titulo)(s);
-    const lines = String(el.text || '').split('\n');
-    const w = Math.max(...lines.map(l => ctx.measureText(l).width), 10) + (el.kind === 'button' || el.kind === 'badge' ? s * 1.6 : 0);
-    const h = lines.length * s * 1.1 + (el.kind === 'button' || el.kind === 'badge' ? s * 0.9 : 0);
+    ctx.save();
+    const laid = layoutTextElement(ctx, el, HH);
     ctx.restore();
-    const x0 = el.align === 'left' ? x : el.align === 'right' ? x - w : x - w / 2;
-    return { x: x0, y: y - h / 2, w, h };
+    return { x: laid.x, y: laid.y, w: laid.w, h: laid.h };
   }
   const BACKDROP_KINDS = new Set(['background', 'photo', 'brush']);
   function drawElement(ctx, b, el, HH = H) {
@@ -621,25 +678,29 @@
       brandBlock(ctx, effB, el.align === 'right' ? box.x + box.w : el.align === 'left' ? box.x : cx, box.y, el.align || 'center', s / 100, textColor);
     }
     else if (el.kind === 'text') {
-      ctx.font = (FONTS[el.font] || FONTS.titulo)(s); ctx.textBaseline = 'middle';
+      const laid = layoutTextElement(ctx, el, HH);
+      const ls = laid.s;
+      ctx.font = (FONTS[el.font] || FONTS.titulo)(ls); ctx.textBaseline = 'middle';
       ctx.textAlign = el.align === 'left' ? 'left' : el.align === 'right' ? 'right' : 'center';
-      const tx = el.align === 'left' ? box.x : el.align === 'right' ? box.x + box.w : cx;
-      const lines = String(el.text || '').split('\n');
-      lines.forEach((l, i) => {
-        const ly = box.y + s * 0.55 + i * s * 1.1;
-        if (el.gradient) { const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(0.5, b.accent2); g.addColorStop(1, '#22d3ee'); ctx.fillStyle = g; }
+      const tx = el.align === 'left' ? laid.x : el.align === 'right' ? laid.x + laid.w : laid.x + laid.w / 2;
+      laid.lines.forEach((l, i) => {
+        const ly = laid.y + ls * 0.56 + i * ls * 1.12;
+        if (el.gradient) { const g = ctx.createLinearGradient(laid.x, 0, laid.x + laid.w, 0); g.addColorStop(0, b.accent); g.addColorStop(0.5, b.accent2); g.addColorStop(1, '#22d3ee'); ctx.fillStyle = g; }
         else ctx.fillStyle = color;
         ctx.shadowColor = el.glow ? (el.gradient ? b.accent : color) : 'rgba(0,0,0,0.55)'; ctx.shadowBlur = el.glow ? 30 : 16;
         ctx.fillText(l, tx, ly);
       });
     } else if (el.kind === 'button' || el.kind === 'badge') {
-      ctx.font = (FONTS[el.font] || FONTS.subtitulo)(s);
-      ctx.beginPath(); ctx.roundRect(box.x, box.y, box.w, box.h, el.kind === 'badge' ? box.h / 2 : Math.min(box.h / 2, s * 0.7));
+      const laid = layoutTextElement(ctx, el, HH);
+      const ls = laid.s;
+      const bCx = laid.x + laid.w / 2, bCy = laid.y + laid.h / 2;
+      ctx.font = (FONTS[el.font] || FONTS.subtitulo)(ls);
+      ctx.beginPath(); ctx.roundRect(laid.x, laid.y, laid.w, laid.h, el.kind === 'badge' ? laid.h / 2 : Math.min(laid.h / 2, ls * 0.7));
       if (el.style === 'white') { ctx.fillStyle = '#fff'; ctx.shadowColor = b.accent; ctx.shadowBlur = 36; ctx.fill(); }
-      else if (el.style === 'filled') { const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2); ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); }
-      else { ctx.fillStyle = 'rgba(12,8,24,0.78)'; ctx.fill(); const g = ctx.createLinearGradient(box.x, 0, box.x + box.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, '#22d3ee'); ctx.strokeStyle = g; ctx.lineWidth = Math.max(3, s / 9); ctx.shadowColor = b.accent; ctx.shadowBlur = 34; ctx.stroke(); }
+      else if (el.style === 'filled') { const g = ctx.createLinearGradient(laid.x, 0, laid.x + laid.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2); ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); }
+      else { ctx.fillStyle = 'rgba(12,8,24,0.78)'; ctx.fill(); const g = ctx.createLinearGradient(laid.x, 0, laid.x + laid.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, '#22d3ee'); ctx.strokeStyle = g; ctx.lineWidth = Math.max(3, ls / 9); ctx.shadowColor = b.accent; ctx.shadowBlur = 34; ctx.stroke(); }
       ctx.shadowBlur = 0; ctx.fillStyle = el.style === 'white' ? '#0b0712' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      String(el.text || '').split('\n').forEach((l, i, arr) => ctx.fillText(l, cx, cy - (arr.length - 1) * s * 0.55 + i * s * 1.1));
+      laid.lines.forEach((l, i, arr) => ctx.fillText(l, bCx, bCy - (arr.length - 1) * ls * 0.56 + i * ls * 1.12));
     } else if (el.kind === 'icon') {
       ctx.shadowColor = el.glow ? color : 'transparent'; ctx.shadowBlur = el.glow ? 18 : 0;
       icon(ctx, el.icon || 'star', box.x, box.y, box.w, color, 1.8);

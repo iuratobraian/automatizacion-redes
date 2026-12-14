@@ -164,7 +164,11 @@ try {
       const idea = c.videos[vIdx]?.idea;
       if (!idea) return;
       if (idea.hook) row.hook = idea.hook;
+      if (idea.hook2) row.hook2 = idea.hook2;
       if (idea.reveal) row.reveal = idea.reveal;
+      if (idea.cta) row.cta = idea.cta;
+      if (idea.visualStyle) row.visualStyle = idea.visualStyle;
+      if (idea.suggestedTemplate) row.suggestedTemplate = idea.suggestedTemplate;
       if (Array.isArray(idea.messages) && idea.messages.length) row.messages = idea.messages.slice(0, 8);
       if (idea.caption) row.description = idea.caption;
       if (idea.hashtags) row.hashtags = idea.hashtags;
