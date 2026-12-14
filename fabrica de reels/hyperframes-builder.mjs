@@ -91,7 +91,7 @@ function buildFontLinks(fontStack, bodyFontStack) {
 export function buildHyperframesHtml(input = {}) {
   const width = Math.max(360, Math.min(2160, Number(input.width) || 1080));
   const height = Math.max(640, Math.min(3840, Number(input.height) || 1920));
-  const duration = Math.max(3, Math.min(30, Number(input.duration) || 8));
+  const duration = Math.max(3, Math.min(90, Number(input.duration) || 8));
   const theme = resolveTheme(input.theme, input.style);
 
   const rawHook = String(input.hook || 'Tu idea principal aparece aquí').trim();

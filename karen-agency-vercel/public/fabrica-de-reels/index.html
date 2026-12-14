@@ -341,8 +341,10 @@
             <div class="script-toolbar">
               <div class="segmented-group">
                 <button id="addReelBtn" type="button" class="seg-btn accent-seg">+ Nuevo reel</button>
+                <button id="clearProjectBtn" type="button" class="seg-btn danger-seg" title="Borra guiones, capas, diseños, medios y audio del proyecto actual">🧹 Empezar de cero</button>
                 <button id="toggleIdeasBtn" type="button" class="seg-btn">✨ Ideas e IA</button>
                 <button id="openScriptsBrowserBtn" type="button" class="seg-btn" title="Ver la lista completa de guiones y aplicar uno sin tocar tu edición actual">📚 Lista de guiones</button>
+                <button id="autoScriptDurationBtn" type="button" class="seg-btn" title="Ajusta la duración del reel actual según su estructura narrativa">✨ Auto guion</button>
                 <label class="seg-btn" title="Subir archivo CSV desde tu PC e incorporarlo a nuestra base de datos" style="cursor:pointer">
                   📥 Cargar CSV a BD
                   <input id="csvDbFile" type="file" accept=".csv,text/csv" hidden>
@@ -383,6 +385,14 @@
                       <option value="chatgpt">💬 ChatGPT</option>
                     </select>
                   </div>
+                  <div class="field">
+                    <label for="aiTargetDuration">Duración del guion</label>
+                    <select id="aiTargetDuration">
+                      <option value="corto">Corto (12–18 s)</option>
+                      <option value="medio" selected>Medio (25–38 s · Recomendado)</option>
+                      <option value="largo">Largo (40–60 s · Storytelling)</option>
+                    </select>
+                  </div>
                 </div>
                 <div class="idea-actions">
                   <label class="checkline" title="Genera titulares cortos de alto impacto, etiqueta y beneficios ideales para Diseños KS+"><input id="ideaKsMode" type="checkbox"> ✦ Estilo Diseños KS+</label>
@@ -416,6 +426,7 @@
                   <strong id="editorTitle">Editando Reel #01</strong>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
                     <button id="saveScriptToDbBtn" type="button" class="mini-btn accent-mini" title="Guardar este guion en la base de datos del sistema (nube + PC)">💾 Guardar en BD</button>
+                    <button id="applyMotionToFactoryBtn" type="button" class="mini-btn" title="Aplicar la narrativa de Motion Studio a este reel sin salir de la Fábrica">🧩 Motion Studio → Fábrica</button>
                     <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption</button>
                   </div>
                 </div>
@@ -443,6 +454,10 @@
                   <div class="field">
                     <label for="editHashtags">Hashtags</label>
                     <input id="editHashtags" type="text" maxlength="180" placeholder="#reels #contenido #ideas">
+                  </div>
+                  <div class="field full">
+                    <label for="editMessages">Escenas / mensajes intermedios (uno por línea: problema, desarrollo, valor, solución, pregunta)</label>
+                    <textarea id="editMessages" rows="4" placeholder="Cada línea aparece en pantalla como tarjeta dinámica durante el video…"></textarea>
                   </div>
                   <div class="field full">
                     <label for="editDescription">Descripción / Caption para redes</label>
@@ -662,7 +677,15 @@
                 </div>
                 <div class="field">
                   <label for="duration">Duración base <span id="durationVal" class="range-val">8 s</span></label>
-                  <input id="duration" type="range" min="5" max="15" step="1" value="8">
+                  <input id="duration" type="range" min="5" max="60" step="1" value="8">
+                  <div id="durationPresets" class="speed-presets">
+                    <button type="button" data-dur="10">10 s</button>
+                    <button type="button" data-dur="20">20 s</button>
+                    <button type="button" data-dur="30">30 s</button>
+                    <button type="button" data-dur="45">45 s</button>
+                    <button type="button" data-dur="60">60 s</button>
+                    <button type="button" data-dur="auto">✨ Auto guion</button>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="speed">Velocidad de video <span id="speedVal" class="range-val">1×</span></label>
@@ -1097,6 +1120,12 @@
                       <option value="social-card">Tarjeta Viral Flotante</option>
                     </select>
                   </div>
+                  <div class="field">
+                    <label for="hfBrandStyle">Estilo visual HyperFrames (50 estilos)</label>
+                    <select id="hfBrandStyle">
+                      <option value="auto">🔄 Rotar automáticamente (50 estilos)</option>
+                    </select>
+                  </div>
                   <div class="hf-actions">
                     <button id="hfPreviewBtn" type="button" class="secondary-btn">👁 Vista HTML</button>
                     <button id="hfExportBtn" type="button" class="hf-primary-btn">🎬 Renderizar MP4</button>
@@ -1217,6 +1246,7 @@
   <script src="./render-presets.js"></script>
   <script src="./reel-dynamics.js"></script>
   <script src="./motion-stickers.js"></script>
+  <script src="./dynamic-fx.js"></script>
   <script src="./music-library.js"></script>
   <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>

@@ -2,6 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
+import { normalizeNicheDossier } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -1146,6 +1147,7 @@ export function createClientFromQuote(payload) {
     brandTone: payload.brandTone || '',
     targetAudience: payload.targetAudience || '',
     niche: payload.niche || '',
+    nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
     accessNotes: payload.accessNotes || '',
     status: 'pending_setup',
     createdAt: now,

@@ -16,6 +16,12 @@ import os from 'os';
 import path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
+import {
+  formatDossierForPrompt,
+  normalizeContentTypeCode,
+  QUALITY_SELF_CHECK_10,
+  callStudioAiJson
+} from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
 
 const execFileAsync = promisify(execFile);
 export const GEMINI_MODEL = 'gemini-2.5-flash';
@@ -84,13 +90,15 @@ async function videoPart(filePath) {
 }
 
 function clientBrief(client = {}) {
+  const dossier = formatDossierForPrompt(client);
   return [
     `Marca: ${client.businessName || 'cliente'}`,
     client.igHandle ? `Instagram: @${client.igHandle}` : '',
     `Rubro: ${client.niche || 'sin especificar'}`,
     client.brandTone ? `Tono: ${client.brandTone}` : '',
     client.targetAudience ? `Público: ${client.targetAudience}` : '',
-    client.city || client.location ? `Ubicación: ${client.city || client.location}` : ''
+    client.city || client.location ? `Ubicación: ${client.city || client.location}` : '',
+    dossier ? `Dossier del nicho:\n${dossier}` : ''
   ].filter(Boolean).join('\n');
 }
 
@@ -109,20 +117,22 @@ ${notes ? `Nota del cliente sobre este video: ${clip(notes, 300)}` : ''}
 ${insightsBrief(insights)}
 
 Reglas:
-- El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos. Máx. 70 caracteres, sin emojis, español rioplatense.
+- El gancho (hook) tiene que tener relación directa con lo que se ve en el video y frenar el scroll en 2 segundos (prohibido arrancar con "Hola", saludos o frases corporativas). Máx. 70 caracteres, sin emojis, español rioplatense.
 - hook2: segundo gancho corto (máx. 55 caracteres, sin emojis) que profundiza la intriga o el problema sin repetir el primero.
+- Clasificá el contentType entre A..G (A=Problemas cotidianos, B=Educación, C=Mitos y realidades, D=Preguntas y debates, E=Entretenimiento, F=Demostraciones, G=Historias reales).
 - El reveal es la idea útil, solución o aprendizaje concreto que entrega valor. Máx. 95 caracteres, sin emojis.
 - cta: llamado a la acción concreto y específico (guardar, comentar palabra clave, escribir por DM o votar). Máx. 60 caracteres.
 - Prohibido inventar cifras, precios, porcentajes, testimonios, premios o resultados que no se vean o escuchen en el video ni estén en la nota.
+- Prohibido contenido vacío o motivacional genérico.
 - Objetivo: retención hasta el final, guardados, compartidos y consultas reales.
 - Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
-- La caption: 2 a 4 oraciones cortas + pregunta o llamado a la acción; podés usar 1 o 2 emojis. Incluí palabras clave SEO que la gente buscaría.
+- La caption: 2 a 4 oraciones cortas + pregunta contextual real para generar comentarios; podés usar 1 o 2 emojis. Incluí palabras clave SEO que la gente buscaría.
 - hashtags: 4 a 8, específicos del rubro y la zona, en minúscula.
 - messages: frases cortas (máx. 45 caracteres, sin emojis) que van apareciendo en el medio del reel y cuentan la historia paso a paso, en el orden en que pasan las cosas en el video. Una cada 3 segundos aprox. del tramo elegido (entre 2 y 8). Sin repetir el gancho ni la revelación.
 - visualStyle: elegí el estilo visual que mejor potencia lo que se ve ("impacto-viral" | "editorial-lujo" | "canva-dinamico" | "educativo-estructurado" | "cine-storytelling" | "tech-futuro" | "limpio-organico").
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
 export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
@@ -139,7 +149,11 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     usable: raw.usable !== false,
     trimStart: end ? Number(start.toFixed(2)) : null,
     trimEnd: end ? Number(end.toFixed(2)) : null,
+    contentType: normalizeContentTypeCode(raw.contentType || ''),
     pillar: clip(raw.pillar, 40) || 'educar',
+    problem: clip(noEmoji(raw.problem), 180),
+    value: clip(noEmoji(raw.value), 180),
+    question: clip(noEmoji(raw.question), 140),
     hook: clip(noEmoji(raw.hook), 90),
     hook2: clip(noEmoji(raw.hook2), 80),
     reveal: clip(noEmoji(raw.reveal), 120),
@@ -162,29 +176,48 @@ export async function analyzeClientVideo({ apiKey, filePath, client, notes = '',
 
 // ── 2. Control de calidad del reel terminado ────────────────────
 export function buildReviewPrompt({ client, hook = '', reveal = '', caption = '', format = 'reel' }) {
-  return `Sos el editor jefe de Studio KS Marketing (criterio Agente Master). Revisá este ${format === 'story' ? 'historia' : 'reel'} YA EDITADO antes de publicarlo en la cuenta del cliente.
+  return `Sos el editor jefe de Studio KS Marketing (Biblia Sección 7 y 11). Revisá este ${format === 'story' ? 'historia' : 'reel'} YA EDITADO antes de publicarlo en la cuenta del cliente.
 
 ${clientBrief(client)}
 Texto en pantalla: "${clip(hook, 120)}" / "${clip(reveal, 160)}"
 Caption: ${clip(caption, 900)}
 
-Evaluá de 0 a 100 qué tan publicable es (gancho, claridad, relevancia para el nicho, retención, ritmo visual, fidelidad a lo que se ve). Bajá mucho el puntaje si:
+Evaluá de 0 a 100 qué tan publicable es y completá el Autocontrol de Calidad (10 puntos):
+1. clearIdea: ¿Tiene una idea clara?
+2. concreteValue: ¿Explica algo concreto (sin frases motivacionales vacías)?
+3. solvesProblem: ¿Resuelve una duda o problemática real del nicho?
+4. interestingToStrangers: ¿Es interesante para alguien que todavía no conoce la marca?
+5. authenticHook: ¿Tiene un gancho auténtico (sin saludos corporativos)?
+6. visualsMatch: ¿Las imágenes acompañan el mensaje y se ven bien?
+7. reasonToWatch: ¿Hay una razón para seguir mirando?
+8. sparksInteraction: ¿Puede generar comentarios o compartidos?
+9. soundsNatural: ¿Suena natural (sin estética artificial masiva de IA)?
+10. humanNotAd: ¿Parece contenido para personas y no un anuncio disfrazado?
+
+Bajá mucho el puntaje si:
 - el texto no tiene que ver con lo que se ve, o el video se ve mal (negro, borroso, cortado, al revés);
-- el texto en pantalla se corta, se superpone con algo importante, tiene poco contraste o no se puede leer;
-- el ritmo es plano, genérico o usa clickbait vacío;
-- la caption inventa cifras, precios o testimonios, o tiene errores;
-- el contenido podría dañar la imagen de la marca.
+- el texto en pantalla se corta, se superpone con algo importante, tiene poco contraste, música muy fuerte o subtítulos interminables;
+- el ritmo es plano, genérico, usa clickbait vacío o empieza con un saludo corporativo;
+- la caption inventa cifras, precios o testimonios, o viola las cosas prohibidas del dossier.
 
 Respondé SOLO este JSON:
-{"score":0,"publishable":true,"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
+{"score":0,"publishable":true,"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
 }
 
 export function normalizeReview(raw = {}) {
   const score = Math.max(0, Math.min(100, Math.round(Number(raw.score) || 0)));
   const list = v => (Array.isArray(v) ? v : []).map(x => clip(x, 160)).filter(Boolean).slice(0, 5);
+  let checklist10 = null;
+  if (raw.checklist10 && typeof raw.checklist10 === 'object') {
+    checklist10 = {};
+    for (const q of QUALITY_SELF_CHECK_10) {
+      checklist10[q.id] = raw.checklist10[q.id] !== false;
+    }
+  }
   return {
     score,
     publishable: raw.publishable !== false && score > 0,
+    ...(checklist10 ? { checklist10 } : {}),
     problems: list(raw.problems),
     strengths: list(raw.strengths),
     summary: clip(raw.summary, 240),
@@ -199,9 +232,13 @@ export async function reviewRenderedReel({ apiKey, filePath, client, hook, revea
   return normalizeReview(raw);
 }
 
-/** Qué hacer con un reel según su puntaje: 'approve' | 'hold' | 'redo'. */
+/** Qué hacer con un reel según su puntaje y checklist10: 'approve' | 'hold' | 'redo'. */
 export function qualityDecision(review, { minScore = 60, autoApprove = false, autoApproveScore = 80 } = {}) {
   if (!review) return 'hold';
+  if (review.checklist10 && typeof review.checklist10 === 'object') {
+    const failedCritical = QUALITY_SELF_CHECK_10.filter(q => q.critical && review.checklist10[q.id] === false).length;
+    if (failedCritical >= 2) return 'redo';
+  }
   if (!review.publishable || review.score < minScore) return 'redo';
   if (autoApprove && review.score >= autoApproveScore) return 'approve';
   return 'hold';
@@ -225,6 +262,8 @@ export function summarizePostsForLearning(client, { now = Date.now(), maxPosts =
     .slice(0, maxPosts)
     .map(p => ({
       type: p.type,
+      contentType: p.contentType || '',
+      seriesId: p.seriesId || '',
       hook: clip(p.title || p.hook, 90),
       pillar: p.pillar || '',
       template: p.templateId || p.reelStyle || '',
@@ -269,6 +308,16 @@ export function normalizeInsights(raw = {}, posts = []) {
 export async function buildGrowthInsights({ apiKey, client, fetchImpl, now = Date.now() }) {
   const posts = summarizePostsForLearning(client, { now });
   if (posts.length < 3) return null; // sin datos suficientes no se saca ninguna conclusión
-  const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.3, parts: [{ text: buildInsightsPrompt({ client, posts }) }] });
-  return normalizeInsights(raw, posts);
+  const prompt = buildInsightsPrompt({ client, posts });
+  try {
+    const raw = await callGemini({ apiKey, fetchImpl, temperature: 0.3, parts: [{ text: prompt }] });
+    return normalizeInsights(raw, posts);
+  } catch (err) {
+    // Respaldo automático con IA alternativa si Gemini falla por cuota o red
+    if (!fetchImpl || fetchImpl === fetch) {
+      const aiRes = await callStudioAiJson({ prompt, expectArray: false, temperature: 0.3, geminiKey: '' });
+      return normalizeInsights(aiRes.data, posts);
+    }
+    throw err;
+  }
 }

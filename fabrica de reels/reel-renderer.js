@@ -370,6 +370,55 @@
         break;
       }
 
+      case 'laser-slice': {
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const x = rx + rw * e;
+        ctx.save();
+        ctx.shadowColor = 'rgba(74, 240, 255, 0.95)';
+        ctx.shadowBlur = 28;
+        ctx.strokeStyle = '#9efcff';
+        ctx.lineWidth = Math.max(5, rw * 0.012);
+        ctx.beginPath(); ctx.moveTo(x, ry); ctx.lineTo(x - rh * 0.18, ry + rh); ctx.stroke();
+        ctx.restore();
+        break;
+      }
+
+      case 'tetris-blocks': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const cols = 4; const rows = 7;
+        for (let yy = 0; yy < rows; yy++) for (let xx = 0; xx < cols; xx++) {
+          const threshold = ((xx + yy * 1.7) / (cols + rows)) * 0.72;
+          if (e > threshold) {
+            ctx.save(); ctx.beginPath();
+            ctx.rect(rx + xx * rw / cols, ry + yy * rh / rows, rw / cols + 1, rh / rows + 1); ctx.clip();
+            drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot); ctx.restore();
+          }
+        }
+        break;
+      }
+
+      case 'glass-shatter': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.save(); ctx.strokeStyle = `rgba(220,250,255,${(0.9 * (1 - e)).toFixed(3)})`; ctx.lineWidth = 3;
+        for (let n = 0; n < 12; n++) {
+          const a = (n * 2.399) % (Math.PI * 2); const len = Math.max(rw, rh) * (0.18 + e * 0.55);
+          ctx.beginPath(); ctx.moveTo(rx + rw / 2, ry + rh / 2); ctx.lineTo(rx + rw / 2 + Math.cos(a) * len, ry + rh / 2 + Math.sin(a) * len); ctx.stroke();
+        }
+        ctx.globalAlpha = e; ctx.beginPath(); ctx.rect(rx, ry, rw, rh); ctx.clip(); drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot); ctx.restore();
+        break;
+      }
+
+      case 'prism-split': {
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.save(); ctx.globalCompositeOperation = 'screen';
+        ctx.globalAlpha = 0.3 * (1 - e);
+        drawSingleMediaCover(ctx, prev, rx - rw * 0.035 * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.globalAlpha = 0.22 * (1 - e);
+        drawSingleMediaCover(ctx, prev, rx + rw * 0.035 * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+      }
+
       default:
         drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
         break;
@@ -2448,7 +2497,8 @@
     let rSize = (preset.layout === 'cinema' ? 21 : (preset.layout === 'social-verified' || preset.layout === 'story-card') ? 17 : 18.5) * scale;
 
     const hookText = (preset.upper || o.uppercaseHook) ? row.hook.toLocaleUpperCase() : row.hook;
-    const revealText = row.reveal || '';
+    const stagedReveal = Array.isArray(o.extraTexts) && o.extraTexts.some(blk => blk && blk.kind === 'reveal' && blk.text && blk.autoRevealStage);
+    const revealText = stagedReveal ? '' : (row.reveal || '');
 
     const textMode = o.textMode || 'word';
     const isTwoAct = textMode === 'two-act';
@@ -2875,7 +2925,7 @@
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
-      if (revealVisAlpha > 0.01) {
+      if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
         drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
@@ -2892,7 +2942,7 @@
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
-      if (revealVisAlpha > 0.01) {
+      if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
         const revStartOverlap = Number.isFinite(Number(o.revealStart)) && o.revealStart !== '' && o.revealStart !== null && o.revealStart !== undefined
@@ -2910,7 +2960,7 @@
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
       }
-      if (revealVisAlpha > 0.01) {
+      if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
         drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
@@ -2953,7 +3003,9 @@
     if (o.dynamicBeats === true && window.ReelDynamics) {
       try {
         const beats = o.beats || window.ReelDynamics.beatsFor(row, index, duration, o.topicId || row.topicId || '', o.varietySeed || 0);
-        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: topY - 30, y1: topY + blockH + 30 }, hitBoxes });
+        const textAvoidTop = Math.min(topY, revealStartY) - 34;
+        const textAvoidBottom = Math.max(topY + blockH, revealStartY + revealBlockH, revealStartY + rSizeAdj * 4.2) + 44;
+        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: textAvoidTop, y1: textAvoidBottom }, hitBoxes });
       } catch (_) {}
     }
 

@@ -9,7 +9,27 @@
 
   const $ = id => document.getElementById(id);
   const toast = m => (window.__reelsToast ? window.__reelsToast(m) : console.log(m));
-  const BRAND_LABELS = { crema: 'Crema & Coral', noche: 'Noche & Turquesa', sol: 'Sol & Negro', rosa: 'Rosa & Fucsia', oceano: 'Océano & Cielo' };
+  const RECENT_BRANDS_KEY = 'ks_ms_recent_brands';
+  const loadRecentBrands = () => {
+    try { const raw = JSON.parse(localStorage.getItem(RECENT_BRANDS_KEY) || '[]'); return Array.isArray(raw) ? raw : []; } catch { return []; }
+  };
+  const saveRecentBrands = (list) => {
+    try { localStorage.setItem(RECENT_BRANDS_KEY, JSON.stringify(list.slice(-12))); } catch {}
+  };
+  function buildBrandOptionsHtml() {
+    const list = window.PostDesigner?.BRAND_LIST || [];
+    const groups = new Map();
+    list.forEach(b => {
+      const cat = b.category || 'Estilos';
+      if (!groups.has(cat)) groups.set(cat, []);
+      groups.get(cat).push(b);
+    });
+    let html = '<option value="auto">🔄 Rotar automáticamente (50 estilos)</option>';
+    for (const [cat, items] of groups.entries()) {
+      html += `<optgroup label="${cat}">${items.map(b => `<option value="${b.id}">${b.label}</option>`).join('')}</optgroup>`;
+    }
+    return html;
+  }
   // Motion Studio está pensado para HISTORIAS (los reels con video salen de la Fábrica).
   const FORMATS = [
     { id: 'stories', label: '📱 Historias en cadena' },
@@ -44,7 +64,7 @@
   @media(max-width:900px){#motionStudio .ms-grid{grid-template-columns:1fr}}
   `;
 
-  const state = { format: 'stories', seed: 1, plan: null, hfBase: null, scenesMod: null, busy: false, canvases: { carousel: [], stories: [] }, lastMp4: null, voiceoverAudio: null };
+  const state = { format: 'stories', seed: 1, plan: null, hfBase: null, scenesMod: null, busy: false, canvases: { carousel: [], stories: [] }, lastMp4: null, voiceoverAudio: null, recentBrands: loadRecentBrands(), customAccent: false, lastBrand: null };
 
   const adminToken = () => { try { return localStorage.getItem('karen_admin_bridge_token') || localStorage.getItem('karen_admin_token') || ''; } catch { return ''; } };
   const api = (p, i = {}) => (window.__reelsLocalApiFetch ? window.__reelsLocalApiFetch(p, i) : fetch(p, i).then(res => ({ res, baseUrl: '' })));
@@ -155,7 +175,7 @@
           <div><label class="ms-l" for="msProblem">Problema (opcional · uno por línea)</label><textarea id="msProblem" placeholder="Ej.: Respondés tarde&#10;Perdés turnos"></textarea></div>
           <div><label class="ms-l" for="msSolution">Solución (opcional · una por línea)</label><textarea id="msSolution" placeholder="Ej.: Confirmá 24 h antes&#10;Usá respuestas rápidas"></textarea></div>
           <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msKw">Palabra clave</label><input id="msKw" type="text" maxlength="14" placeholder="Auto (GUIA, PLAN…)"></div>
-            <div style="flex:1"><label class="ms-l" for="msBrand">Estilo</label><select id="msBrand">${Object.entries(BRAND_LABELS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></div></div>
+            <div style="flex:1"><label class="ms-l" for="msBrand">Estilo (50 disponibles)</label><div class="ms-row" style="gap:4px"><select id="msBrand" style="flex:1">${buildBrandOptionsHtml()}</select><button id="msRotateBrand" type="button" class="secondary-btn" title="Elegir otro estilo al azar" style="padding:7px 9px">🎲</button></div></div></div>
           <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msHandle">@usuario</label><input id="msHandle" type="text" maxlength="40" placeholder="@tumarca"></div>
             <div><label class="ms-l" for="msAccent">Color</label><input id="msAccent" type="color" value="#e8743b" style="width:44px;height:34px;border:0;background:none;padding:0"></div></div>
           <div class="ms-row"><button id="msGen" type="button" class="primary-btn" style="flex:2">✨ Generar</button><button id="msAnother" type="button" class="secondary-btn" style="flex:1" title="Otra versión con la misma idea">🎲 Otra</button></div>
@@ -175,6 +195,18 @@
     $('msFmt').onclick = e => { const b = e.target.closest('button[data-f]'); if (!b) return; state.format = b.dataset.f; syncFmt(); };
     $('msGen').onclick = () => generate(false);
     $('msAnother').onclick = () => { state.seed += 1; generate(true); };
+    $('msBrand').onchange = () => {
+      state.customAccent = false;
+      const b = window.PostDesigner?.BRANDS?.[$('msBrand').value];
+      if (b?.accent) $('msAccent').value = b.accent;
+    };
+    $('msAccent').oninput = () => { state.customAccent = true; };
+    $('msRotateBrand').onclick = () => {
+      $('msBrand').value = 'auto';
+      state.customAccent = false;
+      state.seed += 1;
+      generate(true);
+    };
     syncFmt();
   }
 
@@ -204,15 +236,36 @@
   const canvasBlob = c => new Promise(r => c.toBlob(r, 'image/png'));
   const slug = s => String(s || 'pieza').toLowerCase().normalize('NFD').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'pieza';
 
+  function resolveSelectedBrand() {
+    const sel = $('msBrand').value;
+    const PD = window.PostDesigner;
+    let brandObj = null;
+    if (sel === 'auto' && PD?.pickRotatedBrand) {
+      brandObj = PD.pickRotatedBrand(state.seed + Date.now() % 97, state.recentBrands);
+      if (brandObj?.id) {
+        state.recentBrands = [...state.recentBrands.filter(x => x !== brandObj.id), brandObj.id].slice(-12);
+        saveRecentBrands(state.recentBrands);
+      }
+    } else {
+      brandObj = PD?.BRANDS?.[sel] || PD?.BRAND_LIST?.[0] || { id: 'crema', label: 'Crema & Coral', category: 'Editorial', accent: '#e8743b' };
+    }
+    state.lastBrand = brandObj;
+    if (!state.customAccent && brandObj?.accent) $('msAccent').value = brandObj.accent;
+    return brandObj;
+  }
+
   function options() {
+    const brandObj = resolveSelectedBrand();
     return {
       topicId: $('msTopic').value,
       problem: $('msProblem').value,
       solution: $('msSolution').value,
       keyword: $('msKw').value.trim(),
       handle: $('msHandle').value.trim(),
-      brandId: $('msBrand').value,
-      brand: { accent: $('msAccent').value },
+      brandId: brandObj.id,
+      brandLabel: brandObj.label,
+      brandCategory: brandObj.category,
+      brand: state.customAccent ? { accent: $('msAccent').value } : {},
       seed: state.seed
     };
   }
@@ -233,7 +286,9 @@
       if (want('stories')) renderStrip(out, 'stories', '📱 Historias en cadena (1080×1920)', plan.stories.frames, { format: 'story' }, o);
       renderCaption(out, plan);
       renderSchedulePanel(out, plan);
-      status(isAnother ? 'Nueva versión lista.' : 'Listo.');
+      const idx = (window.PostDesigner?.BRAND_IDS || []).indexOf(o.brandId);
+      const styleBadge = idx >= 0 ? ` · Estilo #${idx + 1}/50: ${o.brandLabel} (${o.brandCategory})` : '';
+      status((isAnother ? 'Nueva versión lista' : 'Listo') + styleBadge);
     } catch (err) {
       status(err.message || 'No se pudo generar.');
     } finally { state.busy = false; }
@@ -492,7 +547,22 @@
     } catch (err) { s.textContent = err.message; }
   }
 
-  window.MotionStudio = Object.freeze({ open() { $('openMotionStudio')?.click(); }, get plan() { return state.plan; } });
+  function planForFactoryRow(row = {}) {
+    const topicId = String(row.topicId || 'marketing');
+    const keyword = (String(row.cta || '').match(/["“']([A-ZÁÉÍÓÚÑ0-9]{3,16})["”']/i) || [])[1] || 'GUIA';
+    const plan = window.MotionPlanner.plan({
+      topicId,
+      problem: [row.problem, row.development].filter(Boolean).join('\n') || row.reveal || row.hook || '',
+      solution: [row.value, row.solution].filter(Boolean).join('\n') || row.reveal || '',
+      keyword,
+      handle: $('handle')?.value || '',
+      brandId: row.brandId || 'auto',
+      seed: Number(String(row.id || '').replace(/\D/g, '').slice(-6)) || Date.now() % 10000
+    });
+    return plan;
+  }
+
+  window.MotionStudio = Object.freeze({ open() { $('openMotionStudio')?.click(); }, get plan() { return state.plan; }, planForFactoryRow });
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build); else build();
 })();

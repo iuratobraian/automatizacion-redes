@@ -103,7 +103,7 @@
   const ZONES = [128, 186, 250, 318, 560, 626, 690, 756, 812];
   const ALIGNS = ['left', 'right', 'center', 'left-in', 'right-in'];
 
-  /* Estilos de fondo de los mensajes (todos con bordes redondeados) */
+  /* Estilos de fondo de los mensajes (todos con bordes redondeados + tarjetas interactivas HyperFrames) */
   const SKINS = [
     { id: 'pill', label: 'Cápsula' },
     { id: 'rounded', label: 'Tarjeta redondeada' },
@@ -114,7 +114,12 @@
     { id: 'sticker', label: 'Sticker inclinado' },
     { id: 'tag', label: 'Etiqueta con barra' },
     { id: 'badge', label: 'Emoji en círculo' },
-    { id: 'neon', label: 'Neón' }
+    { id: 'neon', label: 'Neón' },
+    { id: 'card-alert', label: 'Tarjeta Problema / Alerta' },
+    { id: 'card-step', label: 'Tarjeta Paso Numerado' },
+    { id: 'card-check', label: 'Tarjeta Solución / Check' },
+    { id: 'card-poll', label: 'Tarjeta Encuesta Interactiva' },
+    { id: 'card-stamp', label: 'Sello Cinético' }
   ];
   /* Botones para el llamado a la acción final */
   const BUTTONS = [
@@ -137,29 +142,56 @@
       .forEach(sentence => {
         const words = sentence.split(/\s+/);
         if (words.length < 3) return;
-        if (words.length <= 7) { out.push(sentence); return; }
+        if (words.length <= 11) { out.push(sentence); return; }
         // Frase larga: usar la cláusula más corta que tenga sentido (separada por coma) o recortar
         const clauses = sentence.split(/,\s+/).filter(c => c.split(/\s+/).length >= 3);
-        const best = clauses.find(c => c.split(/\s+/).length <= 7);
-        out.push(best || `${words.slice(0, 6).join(' ')}…`);
+        const best = clauses.find(c => c.split(/\s+/).length <= 11);
+        out.push(best || `${words.slice(0, 10).join(' ')}…`);
       });
     return out;
   }
 
   const cache = new Map();
 
-  /** Frases del guion para el medio de un reel largo: mensajes propios (Gemini), revelación y descripción. */
+  /** Frases del guion para el medio de un reel: problema, desarrollo, mensajes, valor, solución, revelación y pregunta. */
   function storyPhrases(row) {
-    const own = (Array.isArray(row.messages) ? row.messages : []).map(m => String(m || '').trim()).filter(Boolean);
-    const fromReveal = keyPhrases(row.reveal);
-    const fromDesc = keyPhrases(String(row.description || '').replace(/#[\p{L}\p{N}_]+/gu, '').replace(/\p{Extended_Pictographic}/gu, ''));
+    const pushItem = (arr, txt, role) => {
+      const s = String(txt || '').replace(/\s+/g, ' ').trim();
+      if (!s) return;
+      if (s.length <= 94) { arr.push({ text: s, role }); return; }
+      keyPhrases(s).forEach(k => arr.push({ text: k, role }));
+    };
+    const items = [];
+    (Array.isArray(row.motionScenes) ? row.motionScenes : []).forEach(scene => {
+      const role = scene.type === 'list' ? 'problem' : scene.type === 'checklist' || scene.type === 'versus' ? 'value' : scene.type === 'poll' ? 'poll' : scene.type === 'cta' ? 'poll' : 'step';
+      pushItem(items, scene.caption || scene.vo, role);
+    });
+    pushItem(items, row.problem, 'problem');
+    pushItem(items, row.development, 'step');
+    (Array.isArray(row.messages) ? row.messages : []).slice(0, 6).forEach((m, idx) => {
+      const role = idx === 0 && !row.problem ? 'problem' : idx === (row.messages.length - 1) && /\?$/.test(String(m)) ? 'poll' : 'step';
+      pushItem(items, m, role);
+    });
+    pushItem(items, row.value, 'value');
+    pushItem(items, row.solution, 'value');
+    keyPhrases(row.reveal).forEach(p => items.push({ text: p, role: 'value' }));
+    pushItem(items, row.question, 'poll');
+
     const seen = new Set();
-    return [...own, ...fromReveal, ...fromDesc].filter(p => {
-      const k = p.toLowerCase();
-      if (seen.has(k) || p.length > 70) return false;
+    return items.filter(it => {
+      const k = it.text.toLowerCase();
+      if (seen.has(k) || it.text.length > 96) return false;
       seen.add(k);
       return true;
     });
+  }
+
+  function skinForRole(role, fallbackSkin) {
+    if (role === 'problem') return 'card-alert';
+    if (role === 'step') return 'card-step';
+    if (role === 'value') return 'card-check';
+    if (role === 'poll') return 'card-poll';
+    return fallbackSkin;
   }
 
   /**
@@ -181,9 +213,9 @@
     });
     marks.forEach((start, k) => {
       const next = k + 1 < marks.length ? marks[k + 1] : to;
-      const life = clamp(next - start - 0.25, 1.2, 3.2);
-      const phrase = phrases.length && (k % 3 !== 2 || !teasers.length) ? phrases.shift() : null;
-      if (phrase) out.push(mk('phrase', pickFrom(emojis, rnd), phrase, start, life));
+      const life = clamp(next - start - 0.25, 1.2, 3.4);
+      const item = phrases.length && (k % 4 !== 3 || !teasers.length) ? phrases.shift() : null;
+      if (item) out.push(mk('phrase', pickFrom(emojis, rnd), item.text, start, life, { skin: skinForRole(item.role, undefined), stepNum: k + 1 }));
       else { const tz = teasers[k % teasers.length]; out.push(mk('teaser', tz.e, tz.t, start, life)); }
     });
     return out;
@@ -232,7 +264,8 @@
     const D = clamp(Number(duration) || 8, 3, 90);
     const isLong = Number.isFinite(Number(opts.from)) && Number.isFinite(Number(opts.to));
     const msgs = Array.isArray(row.messages) ? row.messages.join('|') : '';
-    const key = `${row.id || ''}|${index}|${D.toFixed(1)}|${row.hook}|${row.hook2 || ''}|${row.cta || ''}|${row.reveal}|${row.visualStyle || ''}|${topicId}|${seed}|${isLong ? `${opts.from}-${opts.to}-${(opts.cuts || []).join(',')}` : ''}|${msgs}`;
+    const mode = String(row.narrativeMode || '').toLowerCase() || (index % 4 === 0 ? 'problema' : index % 4 === 1 ? 'tutorial' : index % 4 === 2 ? 'contraste' : 'historia');
+    const key = `${row.id || ''}|${index}|${mode}|${D.toFixed(1)}|${row.hook}|${row.hook2 || ''}|${row.cta || ''}|${row.reveal}|${row.visualStyle || ''}|${topicId}|${seed}|${isLong ? `${opts.from}-${opts.to}-${(opts.cuts || []).join(',')}` : ''}|${msgs}`;
     if (cache.has(key)) return cache.get(key);
     if (cache.size > 300) cache.clear();
 
@@ -260,7 +293,7 @@
         align: pickFrom(ALIGNS, rnd),
         zone: Math.floor(rnd() * ZONES.length),
         variant: Math.floor(rnd() * 3),
-        skin: kind === 'cta' ? pickFrom(btnsPool, rnd) : (reelSkin && rnd() < 0.72 ? reelSkin : pickFrom(skinsPool, rnd)),
+        skin: kind === 'cta' ? pickFrom(btnsPool, rnd) : (reelSkin && rnd() < 0.44 ? reelSkin : pickFrom(skinsPool, rnd)),
         tilt: (rnd() - 0.5) * 0.12,
         rain: false,
         ...extra
@@ -288,19 +321,23 @@
     const op = row.hook2 ? { e: pickFrom(emojis, rnd), t: String(row.hook2).slice(0, 58) } : pickFrom(OPENERS, rnd);
     beats.push(mk('opener', op.e, op.t, 0.16, Math.min(1.85, D * 0.24), { inAnim: 'zoom-punch', rain: false }));
 
-    // 2) Mensajes intermedios con frases reales (row.messages + revelación) + teasers
-    const ctaDur = clamp(D * 0.25, 1.8, 2.7);
+    // 2) Mensajes intermedios con frases reales (problema, pasos, valor, pregunta) + teasers, escalando hasta 14 beats
+    const ctaDur = clamp(D * 0.2, 2.0, 3.2);
     const ctaStart = Math.max(D - ctaDur - 0.1, 2.3);
     const phrases = storyPhrases(row);
     const teasers = TEASERS.slice().sort(() => rnd() - 0.5);
-    const gap = 1.65;
+    const maxByMode = { problema: 9, tutorial: 9, contraste: 8, historia: 8 };
+    const maxBeats = Math.min(maxByMode[mode] || 6, clamp(Math.floor(D / 4.2) + 2, 3, 9));
+    const gap = mode === 'tutorial' ? (D > 24 ? 4.2 : 3.4) : mode === 'historia' ? 4.6 : (D > 18 ? 4.2 : 2.8);
     let cursor = 1.05 + Math.min(1.85, D * 0.24) + 0.15;
     let mi = 0;
-    while (cursor + 1.2 < ctaStart - 0.12 && mi < 5) {
-      const usePhrase = phrases.length && (mi % 3 !== 2);
-      const life = Math.min(1.65, ctaStart - cursor - 0.15);
+    while (cursor + 1.2 < ctaStart - 0.12 && mi < maxBeats) {
+      const usePhrase = phrases.length && (mode === 'tutorial' || mi % (mode === 'historia' ? 5 : 4) !== 3);
+      const life = clamp(ctaStart - cursor - 0.15, 1.2, D > 18 ? 2.3 : 1.7);
       if (usePhrase) {
-        beats.push(mk('phrase', pickFrom(emojis, rnd), phrases.shift(), cursor, life));
+        const item = phrases.shift();
+        const sk = skinForRole(item.role, undefined);
+        beats.push(mk('phrase', pickFrom(emojis, rnd), item.text, cursor, life, { skin: sk, stepNum: mi + 1 }));
       } else {
         const tz = teasers[mi % teasers.length];
         beats.push(mk('teaser', tz.e, tz.t, cursor, life));
@@ -579,6 +616,34 @@
       case 'btn-arrow': case 'btn-tap': case 'btn-solid':
         shadow(); ctx.fillStyle = fill; path(); ctx.fill(); noShadow();
         ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.stroke(); return inkFor(fill);
+      case 'card-alert':
+        shadow(20, 6, 'rgba(0,0,0,0.45)'); ctx.fillStyle = 'rgba(20,12,14,0.88)'; path(14); ctx.fill(); noShadow();
+        ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.roundRect(x, yTop, 10, h, [14, 0, 0, 14]); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(239,68,68,0.45)'; path(14); ctx.stroke();
+        return '#ffffff';
+      case 'card-step':
+        shadow(18, 6, 'rgba(0,0,0,0.42)'); ctx.fillStyle = 'rgba(14,18,28,0.86)'; path(16); ctx.fill(); noShadow();
+        ctx.fillStyle = accent; ctx.beginPath(); ctx.roundRect(x, yTop, 10, h, [16, 0, 0, 16]); ctx.fill();
+        ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.roundRect(x + 14, yTop + h - 5, (w - 28) * clamp(lp / 2.2, 0.15, 1), 3, 2); ctx.fill();
+        return '#ffffff';
+      case 'card-check':
+        shadow(18, 6, 'rgba(0,0,0,0.42)'); ctx.fillStyle = 'rgba(10,24,18,0.86)'; path(16); ctx.fill(); noShadow();
+        ctx.fillStyle = '#22c55e'; ctx.beginPath(); ctx.roundRect(x, yTop, 10, h, [16, 0, 0, 16]); ctx.fill();
+        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(34,197,94,0.45)'; path(16); ctx.stroke();
+        return '#ffffff';
+      case 'card-poll': {
+        shadow(20, 6, 'rgba(0,0,0,0.45)'); ctx.fillStyle = 'rgba(14,16,26,0.88)'; path(18); ctx.fill(); noShadow();
+        const barP = clamp((lp - 0.35) / 0.8, 0, 1);
+        ctx.fillStyle = accent; ctx.globalAlpha *= 0.25;
+        ctx.beginPath(); ctx.roundRect(x + 6, yTop + 6, (w - 12) * 0.72 * barP, h - 12, 12); ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 2.5; ctx.strokeStyle = accent; path(18); ctx.stroke();
+        return '#ffffff';
+      }
+      case 'card-stamp':
+        shadow(12, 4); ctx.fillStyle = 'rgba(12,14,20,0.82)'; path(12); ctx.fill(); noShadow();
+        ctx.lineWidth = 4; ctx.strokeStyle = accent; path(12); ctx.stroke();
+        return '#ffffff';
       case 'pill':
       default:
         shadow(); ctx.fillStyle = fill; path(); ctx.fill(); noShadow();

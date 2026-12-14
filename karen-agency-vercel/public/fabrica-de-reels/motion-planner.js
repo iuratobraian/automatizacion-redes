@@ -145,17 +145,22 @@
     const stat = bank.stat;
     const ctaAfter = opts.ctaAfter || 'y te lo mando por mensaje';
 
-    /* ---- Reel animado: 8 escenas, con 2 ganchos, revelación, pasos y CTA ----
+    /* ---- Reel animado: 10 escenas (7 pasos Studio KS + interacción + CTA) ----
      * Cada escena trae "vo" (texto natural para que VoxStudio lo lea en voz alta)
      * y su duración se calcula según cuánto tarda en leerse ese texto. */
+    const pollQuestion = `¿Cuál te frena más con ${bank.noun}?`;
+    const pollOpts = pains.slice(0, 2).map(p => p.length > 26 ? `${p.slice(0, 24)}…` : p);
+    const quoteText = `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
     const scenes = [
       { type: 'title', dur: readDur(hookSentence, 2.8, 4.2), emoji: '😮', caption: hookSentence, vo: hookSentence, data: { lines: title.lines, accent: title.accent } },
       { type: 'title', dur: readDur(hook2Sentence, 2.2, 3.6), emoji: '👀', caption: hook2Sentence, vo: hook2Sentence, data: { lines: hook2.lines, accent: hook2.accent } },
       { type: 'counter', dur: readDur(stat.label, 2.8, 4), emoji: '⏱️', caption: `Mirá este dato: ${stat.label.toLowerCase()}`, vo: `Mirá este dato. ${stat.label}: ${stat.n}${stat.unit}.`, data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }] } },
       { type: 'list', dur: readDur(pains.slice(0, 3).join('. '), 4, 7), emoji: '🤯', caption: `Si te pasa esto, no estás solo`, vo: `Si te pasa esto, no sos el único. ${pains.slice(0, 3).join('. ')}.`, data: { title: 'Lo que pasa hoy', tone: 'bad', items: pains.slice(0, 3) } },
+      { type: 'quote', dur: readDur(quoteText, 3.2, 5.2), emoji: '💡', caption: quoteText, vo: quoteText, data: { tag: 'EL DETALLE CLAVE', text: quoteText } },
       { type: 'stamp', dur: 2.6, caption: 'Pero hay solución', vo: `Pero hay solución, ${lower1(bank.stampSub)}.`, data: { text: 'Solución', sub: bank.stampSub } },
-      { type: 'steps', dur: readDur(steps.map(s => s.t).join('. '), 4.2, 7.5), emoji: '🚀', caption: `Te lo resumo en ${nMain} pasos`, vo: `Te lo resumo en ${nMain} pasos. ${steps.map((s, i) => `${i + 1}: ${s.t}`).join('. ')}.`, data: { title: `En ${nMain} pasos`, items: steps.map(s => s.t) } },
+      { type: 'checklist', dur: readDur(steps.map(s => s.t).join('. '), 4.2, 7.5), emoji: '🚀', caption: `Te lo resumo en ${nMain} pasos`, vo: `Te lo resumo en ${nMain} pasos. ${steps.map((s, i) => `${i + 1}: ${s.t}`).join('. ')}.`, data: { title: `En ${nMain} pasos`, items: steps.map(s => s.t) } },
       { type: 'versus', dur: readDur(`${bank.before.join(' ')} ${bank.after.join(' ')}`, 3.6, 6), caption: 'Antes y después de aplicarlo', vo: `Así queda antes y después. Antes: ${bank.before.join(', ')}. Después: ${bank.after.join(', ')}.`, data: { left: { title: 'Antes', items: bank.before }, right: { title: 'Después', items: bank.after } } },
+      { type: 'poll', dur: 3.4, emoji: '🗳️', caption: pollQuestion, vo: `${pollQuestion} Contame en los comentarios.`, data: { title: pollQuestion, options: pollOpts.length >= 2 ? pollOpts : ['Falta de tiempo', 'Falta de orden'] } },
       { type: 'cta', dur: readDur(`Comentá ${keyword} ${ctaAfter}`, 3.4, 5), emoji: '👇', caption: `Comentá ${keyword} y te lo mando`, vo: `Comentá la palabra ${keyword} ${ctaAfter}.`, data: { line: 'Comentá', keyword, after: ctaAfter, user: 'vos' } }
     ];
     const duration = scenes.reduce((a, s) => a + s.dur, 0);

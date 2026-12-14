@@ -2,6 +2,9 @@
   "name": "karen-studio-agency-root",
   "version": "1.0.0",
   "type": "module",
+  "scripts": {
+    "upgrade:scripts": "node tools/upgrade-script-bank.mjs"
+  },
   "dependencies": {
     "@composio/core": "^0.17.0",
     "cors": "^2.8.5",

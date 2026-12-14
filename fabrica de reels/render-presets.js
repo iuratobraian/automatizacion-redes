@@ -150,6 +150,10 @@
     { id: 'wipe-diagonal', label: 'Barrido diagonal' },
     { id: 'circle-reveal', label: 'Apertura circular' },
     { id: 'glitch-cut', label: 'Corte Glitch RGB' },
+    { id: 'laser-slice', label: 'Corte láser neón' },
+    { id: 'tetris-blocks', label: 'Bloques Tetris' },
+    { id: 'glass-shatter', label: 'Rotura de vidrio' },
+    { id: 'prism-split', label: 'Separación prismática' },
     { id: 'none', label: 'Corte directo' }
   ];
 
@@ -617,7 +621,12 @@
     ['mistake-fix', 'Error y Solución', '#fff9f4', '#ff826b', '#29191c', 'anton', 'Educación'],
     ['community-poll', 'Pregunta para la Comunidad', '#fffdf6', '#ffc857', '#26202e', 'outfit', 'Creadores'],
     ['testimonial-quote', 'Testimonio que Convence', '#fffdf8', '#8ed4a6', '#15251e', 'playfair', 'Negocios'],
-    ['cta-dm', 'CTA Escríbeme por DM', '#ffffff', '#c19cff', '#201634', 'syne', 'Negocios']
+    ['cta-dm', 'CTA Escríbeme por DM', '#ffffff', '#c19cff', '#201634', 'syne', 'Negocios'],
+    ['motion-glass', 'Motion Glass · Capas suaves', '#f8fbff', '#8b5cf6', '#10152f', 'sora', 'Tech e IA'],
+    ['emoji-3d-pop', 'Emoji 3D · Pop social', '#ffffff', '#38bdf8', '#111827', 'outfit', 'Creadores'],
+    ['laser-editorial', 'Laser Editorial · Corte moderno', '#ffffff', '#f43f5e', '#180d24', 'space-grotesk', 'Creadores'],
+    ['bento-conversion', 'Bento · Conversión clara', '#f8fafc', '#22c55e', '#10221d', 'plus-jakarta', 'Negocios'],
+    ['creator-cinema', 'Creator Cinema · Historia real', '#fffaf0', '#f59e0b', '#211a13', 'dm-serif', 'Storytelling']
   ];
   const variantLayouts = ['viral', 'bento', 'split-sheet', 'cinema', 'social-verified', 'journal', 'magazine-cover', 'story-card'];
   // Estas arquitecturas dibujan una tarjeta BLANCA: el texto tiene que ser oscuro
@@ -735,12 +744,12 @@
       style: tpl.id,
       font: d.font || 'playfair',
       bodyFont: d.bodyFont || 'auto',
-      transition: d.transition || 'fade-up',
-      textMode: d.textMode || 'line-by-line',
+      transition: varyExtra ? altTransitions[(index + seed) % altTransitions.length] : (d.transition || 'fade-up'),
+      textMode: varyExtra ? altTextModes[(index + seed * 2) % altTextModes.length] : (d.textMode || 'line-by-line'),
       textEffect: d.textEffect || 'clean',
-      framing: d.framing || 'ken-burns',
-      cameraMotion: d.cameraMotion || 'auto',
-      sceneTransition: d.sceneTransition || 'none',
+      framing: varyExtra ? altFramings[(index + seed) % altFramings.length] : (d.framing || 'ken-burns'),
+      cameraMotion: varyExtra ? altMotions[(index + seed) % altMotions.length] : (d.cameraMotion || 'auto'),
+      sceneTransition: varyExtra ? altSceneTx[(index + seed) % altSceneTx.length] : (d.sceneTransition || 'none'),
       bgEffect: d.bgEffect || 'vignette',
       colorGrade: d.colorGrade || 'natural',
       palette: 'auto',

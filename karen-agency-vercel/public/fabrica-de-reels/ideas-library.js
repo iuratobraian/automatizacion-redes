@@ -106,6 +106,34 @@
     return out;
   }
 
+  function upgradeStrategy(item) {
+    const wasLegacy = item.strategyVersion !== 'ks-hook-puente-entrega-v2';
+    const topic = String(item.topic || item.topicId || 'este tema').toLowerCase();
+    const profile = /trad/.test(topic) ? 'traders que entran por impulso y exponen de más' : /inmob/.test(topic) ? 'personas que firman sin revisar una propiedad o contrato' : /ia|automat/.test(topic) ? 'equipos que repiten tareas manuales y pierden tiempo' : /marketing|venta/.test(topic) ? 'negocios que publican sin convertir' : 'personas que intentan resolver esto sin revisar la causa';
+    item.problem ||= `El problema aparece cuando ${profile} y se busca una respuesta rápida sin entender qué está fallando.`;
+    item.development ||= `${item.reveal || 'La situación se repite en decisiones cotidianas'}; si no se detecta a tiempo, cuesta tiempo, dinero u oportunidades.`;
+    item.bridge ||= item.hook2 || 'Y no siempre es por la explicación más habitual: la causa puede estar en cómo encarás el proceso.';
+    item.value ||= 'Antes de elegir una herramienta o contratar, revisá qué parte del proceso falla y qué señal concreta mostraría una mejora.';
+    item.solution ||= 'Detectá el punto crítico, aplicá un cambio concreto y revisá el resultado antes de cambiar todo.';
+    item.delivery ||= `${item.value} ${item.solution}`;
+    item.application ||= 'Aplicalo esta semana: revisá un caso real, elegí un cambio concreto y medí qué mejora.';
+    item.question ||= '¿Qué parte de esta situación te pasa más seguido?';
+    item.interactionQuestion = item.question;
+    item.contactReason ||= 'Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.';
+    item.cta ||= 'Escribinos “CASO” y te orientamos según tu situación.';
+    if (wasLegacy) {
+      item.originalConcept ||= { hook: item.hook || '', reveal: item.reveal || '' };
+      item.reveal = item.delivery;
+      item.description = `${item.hook}\n\n${item.bridge}\n\n${item.problem}\n\n${item.delivery}\n\n${item.application}\n\n${item.cta}`;
+      item.voiceover = [item.hook, item.bridge, item.problem, item.development, item.delivery, item.application, item.question, item.cta].filter(Boolean).join('. ');
+    }
+    item.hook2 = item.bridge;
+    item.scriptSections = { hook: item.hook, bridge: item.bridge, problem: item.problem, development: item.development, delivery: item.delivery, application: item.application, interaction: item.question, cta: item.cta };
+    item.strategyVersion = 'ks-hook-puente-entrega-v2';
+    item.strategyChecklist = { hook: !!item.hook, bridge: !!item.bridge, problem: !!item.problem, development: !!item.development, solution: !!item.solution, value: !!item.value, delivery: !!item.delivery, application: !!item.application, contactReason: !!item.contactReason, interaction: !!item.question, cta: !!item.cta };
+    return item;
+  }
+
   function computeScore(item) {
     if (item.score && typeof item.score === 'object' && item.score.average) return item.score;
     const hook = String(item.hook || '').trim();
@@ -175,6 +203,8 @@
     if (!item.voiceover) {
       item.voiceover = [item.hook, item.hook2, ...(item.messages || []), item.reveal].filter(Boolean).join('. ');
     }
+    upgradeStrategy(item);
+    if (!Number(item.estimatedDuration)) item.estimatedDuration = Math.max(11, Math.min(52, Math.round(String(item.voiceover).split(/\s+/).filter(Boolean).length / 2.45 + 3)));
     item.score = computeScore(item);
     return item;
   }

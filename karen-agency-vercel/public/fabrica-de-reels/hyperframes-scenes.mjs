@@ -10,13 +10,99 @@
  * Funciona en Node (render MP4) y en el navegador (vista previa con iframe srcdoc).
  */
 
+const H_EDITORIAL = '"Playfair Display", Georgia, serif';
+const H_SPACE = '"Space Grotesk", system-ui, sans-serif';
+const H_SYNE = '"Syne", "Montserrat", sans-serif';
+const H_CORMORANT = '"Cormorant Garamond", Georgia, serif';
+const H_SORA = '"Sora", system-ui, sans-serif';
+const H_BEBAS = '"Bebas Neue", "Montserrat", sans-serif';
+const H_MONTS = '"Montserrat", system-ui, sans-serif';
+const H_OUTFIT = '"Outfit", system-ui, sans-serif';
+const H_FRAUNCES = '"Fraunces", Georgia, serif';
+const B_JAKARTA = '"Plus Jakarta Sans", system-ui, sans-serif';
+
 export const SCENE_BRANDS = {
-  crema: { id: 'crema', label: 'Crema & Coral', bg: '#f6eee3', bg2: '#efe2d1', ink: '#1f1a16', soft: '#6b5f55', accent: '#e8743b', good: '#2f9e5f', bad: '#d6453d', card: '#ffffff', dark: false, head: '"Playfair Display", Georgia, serif', body: '"Plus Jakarta Sans", system-ui, sans-serif' },
-  noche: { id: 'noche', label: 'Noche & Turquesa', bg: '#0c1118', bg2: '#141c28', ink: '#f4f7fb', soft: '#9aa7b8', accent: '#35e0c2', good: '#35e0c2', bad: '#ff6b6b', card: '#18212e', dark: true, head: '"Space Grotesk", system-ui, sans-serif', body: '"Plus Jakarta Sans", system-ui, sans-serif' },
-  sol: { id: 'sol', label: 'Sol & Negro', bg: '#ffd84a', bg2: '#ffc700', ink: '#14110c', soft: '#4a4028', accent: '#14110c', good: '#0f8a4f', bad: '#c62828', card: '#fffbea', dark: false, head: '"Syne", "Montserrat", sans-serif', body: '"Plus Jakarta Sans", system-ui, sans-serif' },
-  rosa: { id: 'rosa', label: 'Rosa & Fucsia', bg: '#fdeef0', bg2: '#f8d9df', ink: '#2a1620', soft: '#7d5a68', accent: '#d6246e', good: '#2f9e75', bad: '#d6453d', card: '#ffffff', dark: false, head: '"Cormorant Garamond", Georgia, serif', body: '"Plus Jakarta Sans", system-ui, sans-serif' },
-  oceano: { id: 'oceano', label: 'Océano & Cielo', bg: '#0b2545', bg2: '#13315c', ink: '#f2f7ff', soft: '#a9bcd6', accent: '#59b4ff', good: '#4cd6a0', bad: '#ff7a7a', card: '#16355f', dark: true, head: '"Sora", system-ui, sans-serif', body: '"Plus Jakarta Sans", system-ui, sans-serif' }
+  // 1. Editorial (5)
+  crema: { id: 'crema', label: 'Crema & Coral', category: 'Editorial', bg: '#f6eee3', bg2: '#efe2d1', ink: '#1f1a16', soft: '#6b5f55', accent: '#e8743b', good: '#2f9e5f', bad: '#d6453d', card: '#ffffff', dark: false, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  marfil: { id: 'marfil', label: 'Marfil & Olivo', category: 'Editorial', bg: '#f8f5ee', bg2: '#eae3d2', ink: '#1d241b', soft: '#606b5c', accent: '#5a7d4c', good: '#2f855a', bad: '#c53030', card: '#fffdf8', dark: false, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'lines', cardStyle: 'border' },
+  tinta: { id: 'tinta', label: 'Tinta & Papel', category: 'Editorial', bg: '#f3f1ec', bg2: '#e4e0d8', ink: '#111111', soft: '#55524b', accent: '#c83e2b', good: '#1e7e4f', bad: '#c83e2b', card: '#ffffff', dark: false, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'grid', cardStyle: 'sharp' },
+  pergamino: { id: 'pergamino', label: 'Pergamino & Vino', category: 'Editorial', bg: '#f4ebe1', bg2: '#e6d7c6', ink: '#26171a', soft: '#6f565b', accent: '#8c2d3b', good: '#2a7f62', bad: '#b83232', card: '#fdf9f5', dark: false, head: H_CORMORANT, body: B_JAKARTA, pattern: 'none', cardStyle: 'border' },
+  vogue: { id: 'vogue', label: 'Vogue Blanco & Negro', category: 'Editorial', bg: '#ffffff', bg2: '#efefef', ink: '#0d0d0d', soft: '#595959', accent: '#0d0d0d', good: '#15803d', bad: '#dc2626', card: '#fafafa', dark: false, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'lines', cardStyle: 'sharp' },
+
+  // 2. Noche & Tech (5)
+  noche: { id: 'noche', label: 'Noche & Turquesa', category: 'Noche & Tech', bg: '#0c1118', bg2: '#141c28', ink: '#f4f7fb', soft: '#9aa7b8', accent: '#35e0c2', good: '#35e0c2', bad: '#ff6b6b', card: '#18212e', dark: true, head: H_SPACE, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  cyber: { id: 'cyber', label: 'Cyber Neón Cian', category: 'Noche & Tech', bg: '#070913', bg2: '#12162e', ink: '#eef6ff', soft: '#8d9ec4', accent: '#00f0ff', good: '#2ef2a4', bad: '#ff3d7f', card: '#11162b', dark: true, head: H_SYNE, body: B_JAKARTA, pattern: 'grid', cardStyle: 'glass' },
+  matrix: { id: 'matrix', label: 'Terminal Verde', category: 'Noche & Tech', bg: '#060d09', bg2: '#0c1b12', ink: '#e8fff0', soft: '#7ea88e', accent: '#22c55e', good: '#4ade80', bad: '#f87171', card: '#0f2217', dark: true, head: H_SPACE, body: B_JAKARTA, pattern: 'grid', cardStyle: 'border' },
+  vapor: { id: 'vapor', label: 'Vaporwave Violeta', category: 'Noche & Tech', bg: '#150b24', bg2: '#261242', ink: '#fdf4ff', soft: '#bfa3d9', accent: '#f43f5e', good: '#34d399', bad: '#fb7185', card: '#211138', dark: true, head: H_OUTFIT, body: B_JAKARTA, pattern: 'diag', cardStyle: 'glass' },
+  ultravioleta: { id: 'ultravioleta', label: 'Ultravioleta Pro', category: 'Noche & Tech', bg: '#0e0b1f', bg2: '#1c153d', ink: '#f5f3ff', soft: '#a59ec9', accent: '#8b5cf6', good: '#34d399', bad: '#fb7185', card: '#1a1436', dark: true, head: H_SORA, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'soft' },
+
+  // 3. Pop & Impacto (5)
+  sol: { id: 'sol', label: 'Sol & Negro', category: 'Pop & Impacto', bg: '#ffd84a', bg2: '#ffc700', ink: '#14110c', soft: '#4a4028', accent: '#14110c', good: '#0f8a4f', bad: '#c62828', card: '#fffbea', dark: false, head: H_SYNE, body: B_JAKARTA, pattern: 'dots', cardStyle: 'sharp' },
+  acido: { id: 'acido', label: 'Lima Ácido', category: 'Pop & Impacto', bg: '#d9ff3f', bg2: '#b8f01a', ink: '#111408', soft: '#3f4722', accent: '#111408', good: '#15803d', bad: '#dc2626', card: '#f7ffe0', dark: false, head: H_BEBAS, body: B_JAKARTA, pattern: 'diag', cardStyle: 'sharp' },
+  fuego: { id: 'fuego', label: 'Fuego & Carbón', category: 'Pop & Impacto', bg: '#160b09', bg2: '#2b120d', ink: '#fff5f2', soft: '#c79b91', accent: '#ff5722', good: '#22c55e', bad: '#ff3b30', card: '#24120e', dark: true, head: H_MONTS, body: B_JAKARTA, pattern: 'rings', cardStyle: 'soft' },
+  electrico: { id: 'electrico', label: 'Azul Eléctrico', category: 'Pop & Impacto', bg: '#0c27ff', bg2: '#0717a8', ink: '#ffffff', soft: '#bfd0ff', accent: '#ffe600', good: '#4ade80', bad: '#ff6b6b', card: '#1430c9', dark: true, head: H_SYNE, body: B_JAKARTA, pattern: 'dots', cardStyle: 'sharp' },
+  comic: { id: 'comic', label: 'Cómic Pop', category: 'Pop & Impacto', bg: '#fff4d6', bg2: '#ffe4a3', ink: '#171717', soft: '#574c35', accent: '#ef4444', good: '#16a34a', bad: '#dc2626', card: '#ffffff', dark: false, head: H_BEBAS, body: B_JAKARTA, pattern: 'dots', cardStyle: 'border' },
+
+  // 4. Belleza & Pastel (5)
+  rosa: { id: 'rosa', label: 'Rosa & Fucsia', category: 'Belleza & Pastel', bg: '#fdeef0', bg2: '#f8d9df', ink: '#2a1620', soft: '#7d5a68', accent: '#d6246e', good: '#2f9e75', bad: '#d6453d', card: '#ffffff', dark: false, head: H_CORMORANT, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  lavanda: { id: 'lavanda', label: 'Lavanda Suave', category: 'Belleza & Pastel', bg: '#f3effb', bg2: '#e4dcf6', ink: '#221b33', soft: '#6b6085', accent: '#7c3aed', good: '#10b981', bad: '#e11d48', card: '#ffffff', dark: false, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'rings', cardStyle: 'soft' },
+  durazno: { id: 'durazno', label: 'Durazno Glow', category: 'Belleza & Pastel', bg: '#fff1e8', bg2: '#ffdcc7', ink: '#2d1a12', soft: '#7d5b4c', accent: '#ea580c', good: '#16a34a', bad: '#dc2626', card: '#fffaf7', dark: false, head: H_OUTFIT, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'soft' },
+  menta: { id: 'menta', label: 'Menta Fresca', category: 'Belleza & Pastel', bg: '#eafaf4', bg2: '#d2f2e5', ink: '#112921', soft: '#4a7063', accent: '#059669', good: '#059669', bad: '#e11d48', card: '#ffffff', dark: false, head: H_SORA, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  perla: { id: 'perla', label: 'Perla & Rosé', category: 'Belleza & Pastel', bg: '#faf6f5', bg2: '#efe5e3', ink: '#292021', soft: '#786668', accent: '#be6a7a', good: '#2f9e75', bad: '#c94a4a', card: '#ffffff', dark: false, head: H_CORMORANT, body: B_JAKARTA, pattern: 'none', cardStyle: 'border' },
+
+  // 5. Océano & Fresco (5)
+  oceano: { id: 'oceano', label: 'Océano & Cielo', category: 'Océano & Fresco', bg: '#0b2545', bg2: '#13315c', ink: '#f2f7ff', soft: '#a9bcd6', accent: '#59b4ff', good: '#4cd6a0', bad: '#ff7a7a', card: '#16355f', dark: true, head: H_SORA, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  glaciar: { id: 'glaciar', label: 'Glaciar Polar', category: 'Océano & Fresco', bg: '#eef7fc', bg2: '#d7ecf8', ink: '#0f2537', soft: '#4c6d85', accent: '#0284c7', good: '#0d9488', bad: '#dc2626', card: '#ffffff', dark: false, head: H_OUTFIT, body: B_JAKARTA, pattern: 'lines', cardStyle: 'soft' },
+  turquesa: { id: 'turquesa', label: 'Turquesa Caribe', category: 'Océano & Fresco', bg: '#082c30', bg2: '#0f474d', ink: '#ecfeff', soft: '#8ac5cb', accent: '#2dd4bf', good: '#34d399', bad: '#fb7185', card: '#123e44', dark: true, head: H_MONTS, body: B_JAKARTA, pattern: 'rings', cardStyle: 'glass' },
+  laguna: { id: 'laguna', label: 'Laguna Profunda', category: 'Océano & Fresco', bg: '#071c2c', bg2: '#0c304a', ink: '#f0f9ff', soft: '#92b6cf', accent: '#38bdf8', good: '#34d399', bad: '#f87171', card: '#102b40', dark: true, head: H_SPACE, body: B_JAKARTA, pattern: 'grid', cardStyle: 'soft' },
+  cielo: { id: 'cielo', label: 'Cielo Claro', category: 'Océano & Fresco', bg: '#f0f7ff', bg2: '#dcebff', ink: '#12263f', soft: '#536c8d', accent: '#2563eb', good: '#16a34a', bad: '#e11d48', card: '#ffffff', dark: false, head: H_SORA, body: B_JAKARTA, pattern: 'dots', cardStyle: 'border' },
+
+  // 6. Lujo & Premium (5)
+  obsidiana: { id: 'obsidiana', label: 'Obsidiana & Oro', category: 'Lujo & Premium', bg: '#0a0a0c', bg2: '#16161b', ink: '#faf7f0', soft: '#a69d8b', accent: '#d4af37', good: '#4ade80', bad: '#f87171', card: '#141418', dark: true, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'lines', cardStyle: 'border' },
+  champagne: { id: 'champagne', label: 'Champagne & Seda', category: 'Lujo & Premium', bg: '#f7f1e6', bg2: '#eadcc7', ink: '#231d15', soft: '#736552', accent: '#a87e38', good: '#2f855a', bad: '#c53030', card: '#fffcf7', dark: false, head: H_CORMORANT, body: B_JAKARTA, pattern: 'none', cardStyle: 'soft' },
+  esmeralda: { id: 'esmeralda', label: 'Esmeralda Real', category: 'Lujo & Premium', bg: '#071f18', bg2: '#0d3328', ink: '#f2fbf7', soft: '#8cb8a8', accent: '#d9b36c', good: '#34d399', bad: '#fb7185', card: '#102c23', dark: true, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'rings', cardStyle: 'border' },
+  burdeos: { id: 'burdeos', label: 'Burdeos Velvet', category: 'Lujo & Premium', bg: '#22090f', bg2: '#38101a', ink: '#fdf2f4', soft: '#c99ba6', accent: '#f0b86e', good: '#4ade80', bad: '#fb7185', card: '#2d0d15', dark: true, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'glass' },
+  bronce: { id: 'bronce', label: 'Bronce & Ónix', category: 'Lujo & Premium', bg: '#13100e', bg2: '#221c18', ink: '#f7f2ed', soft: '#ad9d91', accent: '#cd7f32', good: '#4ade80', bad: '#f87171', card: '#1c1714', dark: true, head: H_SYNE, body: B_JAKARTA, pattern: 'diag', cardStyle: 'soft' },
+
+  // 7. Gastronomía & Cálido (5)
+  terracota: { id: 'terracota', label: 'Terracota Artesanal', category: 'Gastronomía & Cálido', bg: '#f8ece4', bg2: '#ecd4c5', ink: '#2b1912', soft: '#7d5c4e', accent: '#c2410c', good: '#15803d', bad: '#b91c1c', card: '#fffaf6', dark: false, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  espresso: { id: 'espresso', label: 'Espresso & Crema', category: 'Gastronomía & Cálido', bg: '#1b130e', bg2: '#2e2017', ink: '#faf3eb', soft: '#bca694', accent: '#e09f5a', good: '#4ade80', bad: '#f87171', card: '#261a13', dark: true, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'rings', cardStyle: 'soft' },
+  matcha: { id: 'matcha', label: 'Matcha Latte', category: 'Gastronomía & Cálido', bg: '#eff5ea', bg2: '#dbe7d0', ink: '#1b2615', soft: '#5a6b50', accent: '#4d7c0f', good: '#15803d', bad: '#dc2626', card: '#fafdf7', dark: false, head: H_OUTFIT, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  azafran: { id: 'azafran', label: 'Azafrán & Especias', category: 'Gastronomía & Cálido', bg: '#fff5e0', bg2: '#fde2b0', ink: '#291a05', soft: '#75592f', accent: '#d97706', good: '#15803d', bad: '#dc2626', card: '#fffdf7', dark: false, head: H_MONTS, body: B_JAKARTA, pattern: 'diag', cardStyle: 'border' },
+  canela: { id: 'canela', label: 'Canela & Vainilla', category: 'Gastronomía & Cálido', bg: '#f5ebe0', bg2: '#e3d5ca', ink: '#2c2018', soft: '#756052', accent: '#9c5221', good: '#2f855a', bad: '#c53030', card: '#fdfaf7', dark: false, head: H_CORMORANT, body: B_JAKARTA, pattern: 'lines', cardStyle: 'soft' },
+
+  // 8. Urbano & Brutalista (5)
+  cemento: { id: 'cemento', label: 'Cemento Urbano', category: 'Urbano & Brutalista', bg: '#e5e7eb', bg2: '#d1d5db', ink: '#111827', soft: '#4b5563', accent: '#ef4444', good: '#16a34a', bad: '#dc2626', card: '#f9fafb', dark: false, head: H_BEBAS, body: B_JAKARTA, pattern: 'grid', cardStyle: 'sharp' },
+  asfalto: { id: 'asfalto', label: 'Asfalto & Naranja', category: 'Urbano & Brutalista', bg: '#18181b', bg2: '#27272a', ink: '#fafafa', soft: '#a1a1aa', accent: '#f97316', good: '#22c55e', bad: '#ef4444', card: '#222226', dark: true, head: H_MONTS, body: B_JAKARTA, pattern: 'diag', cardStyle: 'sharp' },
+  grafito: { id: 'grafito', label: 'Grafito Minimal', category: 'Urbano & Brutalista', bg: '#111315', bg2: '#1d2024', ink: '#f3f4f6', soft: '#9ca3af', accent: '#e5e7eb', good: '#34d399', bad: '#f87171', card: '#191c20', dark: true, head: H_SPACE, body: B_JAKARTA, pattern: 'grid', cardStyle: 'border' },
+  alerta: { id: 'alerta', label: 'Alerta Industrial', category: 'Urbano & Brutalista', bg: '#141414', bg2: '#212121', ink: '#ffffff', soft: '#a3a3a3', accent: '#facc15', good: '#4ade80', bad: '#ef4444', card: '#1c1c1c', dark: true, head: H_BEBAS, body: B_JAKARTA, pattern: 'diag', cardStyle: 'border' },
+  neopunk: { id: 'neopunk', label: 'Neo Punk Magenta', category: 'Urbano & Brutalista', bg: '#140914', bg2: '#260f26', ink: '#fff0fb', soft: '#c797bf', accent: '#ec4899', good: '#34d399', bad: '#fb7185', card: '#1f0d1f', dark: true, head: H_SYNE, body: B_JAKARTA, pattern: 'grid', cardStyle: 'sharp' },
+
+  // 9. Fintech & Pro (5)
+  pizarra: { id: 'pizarra', label: 'Pizarra Ejecutiva', category: 'Fintech & Pro', bg: '#0f172a', bg2: '#1e293b', ink: '#f8fafc', soft: '#94a3b8', accent: '#38bdf8', good: '#22c55e', bad: '#ef4444', card: '#172236', dark: true, head: H_SORA, body: B_JAKARTA, pattern: 'grid', cardStyle: 'soft' },
+  cobalto: { id: 'cobalto', label: 'Cobalto Corporativo', category: 'Fintech & Pro', bg: '#f1f5f9', bg2: '#e2e8f0', ink: '#0f172a', soft: '#475569', accent: '#1d4ed8', good: '#16a34a', bad: '#dc2626', card: '#ffffff', dark: false, head: H_MONTS, body: B_JAKARTA, pattern: 'lines', cardStyle: 'border' },
+  bosque: { id: 'bosque', label: 'Bosque Capital', category: 'Fintech & Pro', bg: '#091914', bg2: '#112b22', ink: '#f0fdf4', soft: '#86b5a0', accent: '#10b981', good: '#34d399', bad: '#f87171', card: '#0e241c', dark: true, head: H_SPACE, body: B_JAKARTA, pattern: 'dots', cardStyle: 'soft' },
+  titanio: { id: 'titanio', label: 'Titanio & Índigo', category: 'Fintech & Pro', bg: '#f4f4f7', bg2: '#e4e4ec', ink: '#18181b', soft: '#52525b', accent: '#4f46e5', good: '#16a34a', bad: '#dc2626', card: '#ffffff', dark: false, head: H_OUTFIT, body: B_JAKARTA, pattern: 'grid', cardStyle: 'soft' },
+  zafiro: { id: 'zafiro', label: 'Zafiro Analítico', category: 'Fintech & Pro', bg: '#091124', bg2: '#122142', ink: '#f0f6ff', soft: '#8ea8d1', accent: '#60a5fa', good: '#34d399', bad: '#fb7185', card: '#101b36', dark: true, head: H_SORA, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'glass' },
+
+  // 10. Cine & Orgánico (5)
+  sepia: { id: 'sepia', label: 'Sepia Analógico', category: 'Cine & Orgánico', bg: '#efe4d4', bg2: '#dfd0b8', ink: '#292118', soft: '#6e5e4b', accent: '#9a5b25', good: '#2f855a', bad: '#c53030', card: '#f9f4ec', dark: false, head: H_EDITORIAL, body: B_JAKARTA, pattern: 'lines', cardStyle: 'border' },
+  atardecer: { id: 'atardecer', label: 'Atardecer Cálido', category: 'Cine & Orgánico', bg: '#26111c', bg2: '#471b27', ink: '#fff4f0', soft: '#d1a3ab', accent: '#fb923c', good: '#4ade80', bad: '#fb7185', card: '#361623', dark: true, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'soft' },
+  aurora: { id: 'aurora', label: 'Aurora Boreal', category: 'Cine & Orgánico', bg: '#08181e', bg2: '#102b33', ink: '#ecfeff', soft: '#87b7bf', accent: '#2dd4bf', good: '#4ade80', bad: '#fb7185', card: '#0e242b', dark: true, head: H_OUTFIT, body: B_JAKARTA, pattern: 'mesh', cardStyle: 'glass' },
+  selva: { id: 'selva', label: 'Selva Botánica', category: 'Cine & Orgánico', bg: '#142419', bg2: '#1e3625', ink: '#f2f9f4', soft: '#96b89f', accent: '#a3e635', good: '#4ade80', bad: '#f87171', card: '#192e20', dark: true, head: H_FRAUNCES, body: B_JAKARTA, pattern: 'rings', cardStyle: 'soft' },
+  arena: { id: 'arena', label: 'Arena & Sol', category: 'Cine & Orgánico', bg: '#f4ece1', bg2: '#e8dac6', ink: '#262018', soft: '#706352', accent: '#d97706', good: '#15803d', bad: '#b91c1c', card: '#fcf9f4', dark: false, head: H_OUTFIT, body: B_JAKARTA, pattern: 'rings', cardStyle: 'soft' }
 };
+
+export const SCENE_BRAND_LIST = Object.values(SCENE_BRANDS);
+export const SCENE_BRAND_IDS = Object.keys(SCENE_BRANDS);
+
+export function pickRotatedBrand(seed = 0, excludeIds = []) {
+  const excluded = new Set(Array.isArray(excludeIds) ? excludeIds : []);
+  const pool = SCENE_BRAND_IDS.filter(id => !excluded.has(id));
+  const list = pool.length ? pool : SCENE_BRAND_IDS;
+  const idx = Math.abs(Math.floor(Number(seed) || 0)) % list.length;
+  return SCENE_BRANDS[list[idx]];
+}
 
 export function resolveBrand(input = {}) {
   const base = { ...(SCENE_BRANDS[input.brandId] || SCENE_BRANDS.crema) };
@@ -32,7 +118,18 @@ const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').re
 const safeJson = o => JSON.stringify(o).replace(/<\//g, '<\\/').replace(/[\u2028\u2029]/g, ' ');
 
 function fontLinks() {
-  const fams = ['Playfair+Display:ital,wght@0,700;0,800;1,700', 'Plus+Jakarta+Sans:wght@500;700;800', 'Space+Grotesk:wght@500;700', 'Syne:wght@700;800', 'Cormorant+Garamond:ital,wght@0,600;1,600', 'Sora:wght@600;800'];
+  const fams = [
+    'Playfair+Display:ital,wght@0,700;0,800;1,700',
+    'Plus+Jakarta+Sans:wght@500;700;800',
+    'Space+Grotesk:wght@500;700',
+    'Syne:wght@700;800',
+    'Cormorant+Garamond:ital,wght@0,600;1,600',
+    'Sora:wght@600;800',
+    'Bebas+Neue',
+    'Montserrat:wght@700;800',
+    'Outfit:wght@600;800',
+    'Fraunces:ital,wght@0,700;1,700'
+  ];
   return `<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?${fams.map(f => `family=${f}`).join('&')}&display=swap" rel="stylesheet">`;
 }
 
@@ -45,9 +142,9 @@ export function buildSceneReelHtml(input = {}) {
   const width = Math.max(360, Math.min(2160, Number(input.width) || 1080));
   const height = Math.max(640, Math.min(3840, Number(input.height) || 1920));
   const brand = resolveBrand(input);
-  const scenes = (Array.isArray(input.scenes) ? input.scenes : []).slice(0, 14).map(s => ({
+  const scenes = (Array.isArray(input.scenes) ? input.scenes : []).slice(0, 20).map(s => ({
     type: String(s.type || 'title'),
-    dur: Math.max(1.2, Math.min(9, Number(s.dur) || 3)),
+    dur: Math.max(1.2, Math.min(12, Number(s.dur) || 3)),
     caption: String(s.caption || '').slice(0, 140),
     emoji: s.emoji ? String(s.emoji).slice(0, 8) : '',
     data: s.data && typeof s.data === 'object' ? s.data : {}
@@ -66,11 +163,16 @@ ${fontLinks()}
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:var(--w);height:var(--h);overflow:hidden;background:var(--bg);color:var(--ink);font-family:var(--body)}
 #stage{position:relative;width:var(--w);height:var(--h);overflow:hidden;background:linear-gradient(160deg,var(--bg),var(--bg2))}
-.dots{position:absolute;inset:0;background-image:radial-gradient(${brand.dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.07)'} calc(2px*var(--s)),transparent calc(2.5px*var(--s)));background-size:calc(34px*var(--s)) calc(34px*var(--s))}
+.dots{position:absolute;inset:0;${brand.pattern === 'none' ? '' : brand.pattern === 'grid' ? `background-image:linear-gradient(${brand.dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.055)'} 1px,transparent 1px),linear-gradient(90deg,${brand.dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.055)'} 1px,transparent 1px);background-size:calc(48px*var(--s)) calc(48px*var(--s))` : brand.pattern === 'diag' ? `background-image:repeating-linear-gradient(45deg,${brand.dark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.045)'} 0 calc(2px*var(--s)),transparent calc(2px*var(--s)) calc(28px*var(--s)))` : brand.pattern === 'lines' ? `background-image:repeating-linear-gradient(0deg,${brand.dark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'} 0 1px,transparent 1px calc(36px*var(--s)))` : brand.pattern === 'rings' ? `background-image:radial-gradient(circle at 50% 42%,transparent calc(160px*var(--s)),${brand.dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.05)'} calc(162px*var(--s)),transparent calc(164px*var(--s)),transparent calc(280px*var(--s)),${brand.dark ? 'rgba(255,255,255,.05)' : 'rgba(0,0,0,.04)'} calc(282px*var(--s)),transparent calc(284px*var(--s)))` : brand.pattern === 'mesh' ? `background:radial-gradient(circle at 20% 25%,${brand.accent}33,transparent 55%),radial-gradient(circle at 80% 75%,${brand.good}28,transparent 50%)` : `background-image:radial-gradient(${brand.dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.07)'} calc(2px*var(--s)),transparent calc(2.5px*var(--s)));background-size:calc(34px*var(--s)) calc(34px*var(--s))`}}
 .blob{position:absolute;border-radius:50%;filter:blur(calc(70px*var(--s)));opacity:.5;background:var(--accent)}
 .scene{position:absolute;left:0;right:0;top:0;bottom:0;display:none}
 .zone{position:absolute;left:calc(70px*var(--s));right:calc(70px*var(--s));top:calc(190px*var(--s));height:calc(1130px*var(--s));display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(34px*var(--s))}
-.card{background:var(--card);border-radius:calc(46px*var(--s));box-shadow:0 calc(26px*var(--s)) calc(70px*var(--s)) rgba(0,0,0,${brand.dark ? '.45' : '.14'});padding:calc(44px*var(--s));width:100%}
+.card{background:${brand.cardStyle === 'glass' ? (brand.dark ? 'rgba(255,255,255,.08)' : 'rgba(255,255,255,.72)') : 'var(--card)'};${brand.cardStyle === 'glass' ? 'backdrop-filter:blur(18px);border:1px solid rgba(255,255,255,.16);' : ''}${brand.cardStyle === 'border' ? `border:calc(4px*var(--s)) solid ${brand.accent};` : ''}border-radius:${brand.cardStyle === 'sharp' ? 'calc(18px*var(--s))' : 'calc(46px*var(--s))'};box-shadow:0 calc(26px*var(--s)) calc(70px*var(--s)) rgba(0,0,0,${brand.dark ? '.45' : '.14'});padding:calc(44px*var(--s));width:100%}
+.poll-opt{position:relative;overflow:hidden;border-radius:calc(28px*var(--s));padding:calc(28px*var(--s)) calc(32px*var(--s));margin-top:calc(18px*var(--s));background:${brand.dark ? 'rgba(255,255,255,.07)' : 'rgba(0,0,0,.05)'};display:flex;justify-content:space-between;align-items:center;font-weight:800;font-size:calc(46px*var(--s))}
+.poll-fill{position:absolute;left:0;top:0;bottom:0;background:var(--accent);opacity:.26;transform-origin:left;transform:scaleX(0)}
+.poll-opt>*{position:relative;z-index:1}
+.q-mark{font-family:var(--head);font-size:calc(200px*var(--s));line-height:.6;color:var(--accent);opacity:.38;margin-bottom:calc(-12px*var(--s))}
+.ck-count{font-family:var(--head);font-weight:800;font-size:calc(44px*var(--s));color:var(--accent);margin-left:auto}
 .hdr{display:flex;align-items:center;gap:calc(14px*var(--s));margin-bottom:calc(34px*var(--s));font-weight:800;font-size:calc(48px*var(--s))}
 .dot3{display:flex;gap:calc(9px*var(--s))}.dot3 i{width:calc(16px*var(--s));height:calc(16px*var(--s));border-radius:50%;background:rgba(127,127,127,.35);display:block}
 .row{display:flex;align-items:center;gap:calc(24px*var(--s));padding:calc(24px*var(--s)) calc(26px*var(--s));border-radius:calc(28px*var(--s));background:${brand.dark ? 'rgba(255,255,255,.06)' : 'rgba(0,0,0,.045)'};margin-top:calc(18px*var(--s));font-weight:700;font-size:calc(54px*var(--s));line-height:1.18}
@@ -222,6 +324,73 @@ const B = {
       const n = clamp(Math.floor((lt - 1.3) / 0.09), 0, kwText.length);
       b.lastChild.textContent = kwText.slice(0, n) + (n < kwText.length && lt > 1.3 ? '▍' : '');
       pop(after, (lt - 1.8) / 0.5, 30);
+    } };
+  },
+  poll(d, emoji) {
+    const el = mk('scene'); const z = mk('zone'); el.appendChild(z);
+    const card = mk('card', null, 'opacity:0;position:relative');
+    card.appendChild(mk('hdr', '<div class="dot3"><i></i><i></i><i></i></div><span>' + esc(d.title || '¿Vos qué elegís?') + '</span>'));
+    const opts = (d.options || ['Opción A', 'Opción B']).slice(0, 3);
+    const pcts = opts.map((_, i) => i === 0 ? 0.68 : i === 1 ? 0.32 : 0.24);
+    const rows = opts.map((opt, i) => {
+      const r = mk('poll-opt', '<div class="poll-fill"></div><span>' + esc(opt) + '</span><span style="color:var(--accent)">0%</span>', 'opacity:0');
+      card.appendChild(r);
+      return { r, fill: r.firstChild, pctEl: r.lastChild, target: pcts[i] };
+    });
+    if (emoji) card.appendChild(mk('emoji', emoji));
+    z.appendChild(card);
+    return { el, update(lt, dur) {
+      pop(card, (lt - 0.05) / 0.45, 50);
+      rows.forEach((o, i) => {
+        pop(o.r, (lt - 0.35 - i * 0.22) / 0.4, 30);
+        const fillP = eo3((lt - 0.9 - i * 0.15) / Math.max(0.7, dur * 0.35));
+        o.fill.style.transform = 'scaleX(' + (o.target * fillP).toFixed(3) + ')';
+        o.pctEl.textContent = Math.round(o.target * 100 * fillP) + '%';
+      });
+    } };
+  },
+  quote(d, emoji) {
+    const el = mk('scene'); const z = mk('zone'); el.appendChild(z);
+    const card = mk('card', null, 'opacity:0;position:relative;text-align:center');
+    if (d.tag) card.appendChild(mk('lbl', esc(d.tag), 'margin-bottom:' + px(18) + ';color:var(--accent)'));
+    card.appendChild(mk('q-mark', '“'));
+    const txt = mk('ttl', esc(d.text || d.quote || ''), 'font-size:' + px(64) + ';line-height:1.18');
+    card.appendChild(txt);
+    if (d.author) card.appendChild(mk('lbl', '— ' + esc(d.author), 'margin-top:' + px(28)));
+    if (emoji) card.appendChild(mk('emoji', emoji));
+    z.appendChild(card);
+    return { el, update(lt) {
+      pop(card, (lt - 0.08) / 0.5, 50);
+    } };
+  },
+  checklist(d, emoji) {
+    const el = mk('scene'); const z = mk('zone'); el.appendChild(z);
+    const card = mk('card', null, 'opacity:0;position:relative');
+    const items = (d.items || []).slice(0, 5);
+    const hdr = mk('hdr', '<div class="dot3"><i></i><i></i><i></i></div><span>' + esc(d.title || 'Checklist') + '</span><span class="ck-count">0/' + items.length + '</span>');
+    card.appendChild(hdr);
+    const countEl = hdr.querySelector('.ck-count');
+    const rows = items.map(t => {
+      const r = mk('row good', '<div class="badge" style="background:rgba(127,127,127,.25)">•</div><div>' + esc(t) + '</div>', 'opacity:0');
+      card.appendChild(r);
+      return r;
+    });
+    if (emoji) card.appendChild(mk('emoji', emoji));
+    z.appendChild(card);
+    return { el, update(lt, dur) {
+      pop(card, (lt - 0.05) / 0.45, 50);
+      const step = Math.min(0.75, (dur - 1.1) / Math.max(1, rows.length));
+      let checked = 0;
+      rows.forEach((r, i) => {
+        const p = (lt - 0.45 - i * step) / 0.35;
+        r.style.opacity = String(clamp(p * 2, 0, 1));
+        r.style.transform = 'translateX(' + ((1 - eo3(p)) * -60 * S).toFixed(1) + 'px)';
+        const done = lt >= 0.7 + i * step;
+        if (done) checked += 1;
+        r.firstChild.style.background = done ? 'var(--good)' : 'rgba(127,127,127,.25)';
+        r.firstChild.textContent = done ? '✓' : '•';
+      });
+      if (countEl) countEl.textContent = checked + '/' + rows.length;
     } };
   }
 };

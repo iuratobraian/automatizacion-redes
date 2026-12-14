@@ -186,7 +186,76 @@
     catch (e) { S.ringMsg = e.message; render(); }
   }
 
+  function clientAuthToken() {
+    return sessionStorage.getItem('karen_admin_preview_client_token') || localStorage.getItem('karen_client_token') || '';
+  }
+
+  function clientDossierForm(c) {
+    const d = c?.nicheDossier || {};
+    const val = (arr) => Array.isArray(arr) ? arr.join('\n') : String(arr || '');
+    const inp = (id, label, ph, v) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px;color:#cbd5e1"><strong>${label}</strong><textarea id="${id}" rows="2" placeholder="${ph}" style="width:100%;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;resize:vertical">${esc(v)}</textarea></label>`;
+    return `<div style="margin-top:14px;padding:16px;border-radius:14px;border:1px solid rgba(245,185,66,0.28);background:linear-gradient(160deg,rgba(14,21,46,0.9),rgba(9,15,36,0.95));display:flex;flex-direction:column;gap:10px">
+      <div>
+        <strong style="font-size:15px;color:#fde68a">🧠 Contanos sobre tu negocio</strong>
+        <p style="margin:4px 0 0;color:#94a3b8;font-size:12px">Con 3 o 4 respuestas reales tuyas (lo que te preguntan por WhatsApp o lo que nunca querés decir) armamos videos que suenan 100 % a vos.</p>
+      </div>
+      ${inp('kscDosFreq', '1. ¿Qué te preguntan todos los días por WhatsApp o Instagram?', 'Ej: ¿Cuánto sale?, ¿hacen envíos?, ¿sirve para piel sensible?', val(d.frequentQuestions))}
+      ${inp('kscDosPain', '2. ¿Qué problemas o frustraciones reales traen tus clientes?', 'Ej: Compran cosas que no les sirven, pierden tiempo...', val(d.painPoints))}
+      ${inp('kscDosMistakes', '3. ¿Qué errores comunes o mitos ves en tu rubro?', 'Ej: Creen que más caro es mejor, usan productos sin asesoramiento...', val(d.commonMistakes))}
+      ${inp('kscDosDebate', '4. ¿Qué temas generan charla o debate con tu público?', 'Ej: ¿Preferís turno rápido o atención detallada?', val(d.debateTopics))}
+      ${inp('kscDosNever', '5. ¿Qué cosas NUNCA querés que digamos o prometamos?', 'Ej: No prometer resultados mágicos, no hablar de precios fijos...', val(d.voiceAndLimits?.neverSay))}
+      ${inp('kscDosOffers', '6. ¿Qué servicios o productos querés destacar ahora?', 'Ej: Tratamiento facial de invierno, pack mensual...', val(d.priorityOffers))}
+      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+        <button type="button" data-k="saveDossier" style="height:42px;padding:0 18px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;cursor:pointer">Guardar datos para mi contenido</button>
+        <span id="kscDosStatus" style="font-size:12px;color:#94a3b8">${d.clientCompletedAt ? '✅ Última actualización: ' + new Date(d.clientCompletedAt).toLocaleDateString('es-AR') : ''}</span>
+      </div>
+    </div>`;
+  }
+
+  function strategySummaryCard(c) {
+    const d = c?.nicheDossier || {};
+    const series = Array.isArray(d.recurringSeries) ? d.recurringSeries : [];
+    const needsSetup = !d.clientCompletedAt;
+    if (!needsSetup && !series.length) return '';
+    return card(`
+      ${needsSetup ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.3);margin-bottom:${series.length ? '12px' : '0'}">
+        <div><strong style="color:#fde68a">🧠 Mejorá tus próximos videos</strong><div style="font-size:13px;color:#cbd5e1">Contanos qué te preguntan tus clientes todos los días para hacer guiones a medida.</div></div>
+        <button type="button" data-k="tab:cuenta" style="height:38px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;cursor:pointer">Completar ficha</button>
+      </div>` : ''}
+      ${series.length ? `<div><strong style="font-size:15px">🎬 Series activas de tu marca</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${series.slice(0, 3).map(s => `<div style="padding:8px 10px;border-radius:10px;background:#090f24;font-size:13px"><strong>${esc(s.title)}</strong>${s.premise ? ` — <span style="color:#94a3b8">${esc(s.premise)}</span>` : ''}</div>`).join('')}</div></div>` : ''}
+    `);
+  }
+
+  async function saveClientDossier() {
+    const status = $id('kscDosStatus');
+    const tok = clientAuthToken();
+    if (!tok) return;
+    if (status) status.textContent = 'Guardando...';
+    const body = {
+      frequentQuestions: $id('kscDosFreq')?.value || '',
+      painPoints: $id('kscDosPain')?.value || '',
+      commonMistakes: $id('kscDosMistakes')?.value || '',
+      debateTopics: $id('kscDosDebate')?.value || '',
+      neverSay: $id('kscDosNever')?.value || '',
+      priorityOffers: $id('kscDosOffers')?.value || ''
+    };
+    try {
+      const res = await fetch('/api/agency/client/dossier', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tok}` },
+        body: JSON.stringify(body)
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) throw new Error(json.error || 'No se pudo guardar');
+      if (data() && json.dossier) data().nicheDossier = json.dossier;
+      if (status) status.textContent = '✅ ¡Guardado! Ya lo usamos en tus próximos guiones.';
+    } catch (e) {
+      if (status) status.textContent = '❌ ' + (e.message || 'Error al guardar');
+    }
+  }
+
   function account() {
+    const c = data() || {};
     const row = (k, label, sub) => `<button type="button" data-k="${k}" style="display:flex;flex-direction:column;align-items:flex-start;gap:2px;width:100%;padding:14px;border-radius:12px;border:1px solid rgba(255,255,255,0.08);background:#0b1228;color:#f8fafc;text-align:left"><strong style="font-size:14px">${label}</strong><span style="color:#94a3b8;font-size:12px">${sub}</span></button>`;
     const needsConnect = $id('igConnectChip') && !$id('igConnectChip').hidden;
     return `<div style="padding:12px 16px 0;display:flex;flex-direction:column;gap:8px">
@@ -194,7 +263,8 @@
       ${row('igaccess', '🔒 Mi Instagram', 'Tu acceso va cifrado y solo se usa para gestionar tu cuenta')}
       ${row('branding', '🎨 Logo y branding personalizado', 'Valor de mercado de referencia: ' + BRANDING_RANGE + ' · pedí tu presupuesto')}
       ${row('support', '🛟 Soporte', 'Escribinos si necesitás ayuda')}
-      ${$id('logoutBtn') && !$id('logoutBtn').classList.contains('hidden') ? row('logout', $id('logoutBtn').textContent || 'Salir', 'Cerrar la sesión en este celular') : ''}</div>`;
+      ${$id('logoutBtn') && !$id('logoutBtn').classList.contains('hidden') ? row('logout', $id('logoutBtn').textContent || 'Salir', 'Cerrar la sesión en este celular') : ''}
+      ${clientDossierForm(c)}</div>`;
   }
 
   function header(c) {
@@ -257,7 +327,7 @@
   function deskTop(c) {
     if (S.tab !== 'todo') return '';
     return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start">
-      <div>${decisions(c)}</div></div>`;
+      <div>${decisions(c)}${strategySummaryCard(c)}</div></div>`;
   }
 
   function placeDeskExtras(on) {
@@ -319,6 +389,7 @@
     ringAsk: () => askRing(),
     avatarAsk: () => askAvatar(),
     branding: () => askBranding(),
+    saveDossier: () => saveClientDossier(),
     noop: () => {}
   };
 

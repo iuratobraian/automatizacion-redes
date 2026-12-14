@@ -126,6 +126,7 @@
         </nav>
         <div class="ksd-hdr-right" style="display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;position:relative">
           <span data-a="click" data-id="topBridgePill" title="Conexión con la PC" style="cursor:pointer;display:flex;align-items:center;gap:8px;padding:8px 12px;border-radius:999px;${online ? 'background:rgba(16,185,129,0.12);color:#6ee7b7' : 'background:rgba(251,113,133,0.14);color:#fda4af'};font-size:13px"><span class="${online ? 'ksd-pulse' : ''}" style="width:8px;height:8px;border-radius:50%;background:${online ? '#10b981' : '#fb7185'}"></span>${online ? 'PC conectada' : 'PC apagada'}</span>
+          <button type="button" data-a="openBible" title="Biblia Studio KS Marketing" style="height:44px;padding:0 12px;border-radius:12px;border:1px solid rgba(245,185,66,0.35);background:#0b1228;color:#fde68a;font-weight:700;font-size:13px;cursor:pointer">📖 Biblia KS</button>
           <button type="button" data-a="click" data-id="notifsBtn" aria-label="Notificaciones" style="position:relative;width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-size:16px">🔔${unread ? `<span style="position:absolute;top:-5px;right:-5px;min-width:18px;height:18px;border-radius:9px;background:#e11d89;color:#fff;font-size:11px;font-weight:700;display:flex;align-items:center;justify-content:center;padding:0 4px">${unread}</span>` : ''}</button>
           <button type="button" data-a="newClient" style="${T.btnGrad}">+ Nuevo cliente</button>
           <button type="button" data-a="menu" aria-label="Más opciones" style="width:44px;height:44px;border-radius:12px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-size:18px">⋯</button>
@@ -280,7 +281,7 @@
   }
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['todo', 'Todo'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
+  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda', 'todo'];
   function fichaHead(c) {
     const b = billingInfo(c), conn = isConnected(c);
@@ -303,6 +304,91 @@
           return `<a href="#" data-a="tab" data-k="${k}" style="padding:12px 16px;text-decoration:none;white-space:nowrap;${on ? 'color:#fde68a;font-weight:700;border-bottom:2px solid #f5b942' : 'color:#cbd5e1'}">${l}${extra}</a>`;
         }).join('')}
       </nav></main>`;
+  }
+
+  const KS_TYPES_META = [
+    ['A', 'Problemas cotidianos'], ['B', 'Educación'], ['C', 'Mitos y realidades'],
+    ['D', 'Preguntas y debates'], ['E', 'Entretenimiento'], ['F', 'Demostraciones'], ['G', 'Historias reales']
+  ];
+
+  function renderEstrategia(c) {
+    const d = c.nicheDossier || {};
+    const researched = Boolean(d.researchedAt);
+    const clientDone = Boolean(d.clientCompletedAt);
+    const cutoff = Date.now() - 30 * 86400_000;
+    const counts = { A: 0, B: 0, C: 0, D: 0, E: 0, F: 0, G: 0 };
+    (c.posts || []).forEach(p => {
+      if (!p || p.status === 'discarded') return;
+      const ts = p.publishedAt || p.scheduledAt || p.createdAt;
+      if (ts && new Date(ts).getTime() < cutoff) return;
+      const code = String(p.contentType || p.productionSheet?.contentType || '').trim().charAt(0).toUpperCase();
+      if (counts[code] !== undefined) counts[code]++;
+    });
+    const targets = d.contentMixTargets || { A: 3, B: 3, C: 3, D: 2, E: 3, F: 3, G: 3 };
+    const series = Array.isArray(d.recurringSeries) ? d.recurringSeries : [];
+    const lines = (arr) => Array.isArray(arr) ? arr.join('\n') : String(arr || '');
+    const ta = (id, label, hint, v, rows = 3) => `<label style="display:flex;flex-direction:column;gap:4px;font-size:13px"><strong>${label}</strong><span style="${T.muted}">${hint}</span><textarea id="${id}" rows="${rows}" style="width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;resize:vertical">${esc(v)}</textarea></label>`;
+
+    return `<div class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:20px 32px 60px;display:flex;flex-direction:column;gap:18px">
+      <section style="${T.card}">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
+          <div>
+            <h2 style="${T.h2}">📖 Dossier de Investigación del Nicho</h2>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+              <span style="${researched ? T.ok : T.bad}">${researched ? `✅ Investigado (${d.researchProvider || 'IA'})` : '⚠️ Falta investigar nicho'}</span>
+              <span style="${clientDone ? T.ok : 'padding:4px 10px;border-radius:999px;background:rgba(245,185,66,0.14);color:#fde68a;font-size:12px'}">${clientDone ? '💬 Cliente cargó datos reales' : '⏳ Cliente aún no completó su ficha'}</span>
+            </div>
+          </div>
+          <div style="display:flex;gap:10px;flex-wrap:wrap">
+            <button type="button" data-a="researchDossier" data-id="${esc(c.id)}" style="${T.btnGrad}">🔍 Investigar nicho con IA</button>
+            <button type="button" data-a="saveDossierAdmin" data-id="${esc(c.id)}" style="${T.btnGold}">💾 Guardar Dossier</button>
+          </div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px;margin-top:10px">
+          ${ta('ksdDosFacts', '✅ Datos comprobados (hechos reales)', 'Solo datos confirmados por el cliente, DMs o métricas reales (1 por línea).', lines(d.verifiedFacts), 4)}
+          ${ta('ksdDosHyp', '🧪 Hipótesis creativas (a validar)', 'Ángulos o dolores propuestos para testear con contenido.', lines(d.creativeHypotheses), 4)}
+          ${ta('ksdDosPain', '😣 Dolores del público', 'Frustraciones reales que vive la audiencia.', lines(d.painPoints))}
+          ${ta('ksdDosFreq', '❓ Preguntas frecuentes', 'Dudas que llegan por WhatsApp, DM o comentarios.', lines(d.frequentQuestions))}
+          ${ta('ksdDosMistakes', '⚠️ Errores comunes', 'Equivocaciones habituales antes de contratar/comprar.', lines(d.commonMistakes))}
+          ${ta('ksdDosMyths', '🔥 Mitos y realidades', 'Creencias falsas del rubro para desmentir.', lines(d.industryMyths))}
+          ${ta('ksdDosDebate', '💬 Temas de debate', 'Dilemas que generan opiniones y comentarios.', lines(d.debateTopics))}
+          ${ta('ksdDosNever', '🚫 Nunca decir en esta marca', 'Frases prohibidas, promesas irreales o palabras que no van.', lines(d.voiceAndLimits?.neverSay))}
+        </div>
+      </section>
+
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:18px">
+        <section style="${T.card}">
+          <h2 style="${T.h2}">📊 Balance de los 7 tipos (últimos 30 días)</h2>
+          <p style="${T.muted}">La Biblia exige variar entre los 7 formatos (A–G) para no aburrir ni repetir plantillas.</p>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${KS_TYPES_META.map(([code, label]) => {
+              const done = counts[code] || 0, tgt = Number(targets[code] ?? 3);
+              const pct = tgt ? Math.min(100, Math.round((done / tgt) * 100)) : 100;
+              return `<div style="padding:8px 10px;border-radius:10px;background:#090f24">
+                <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><strong>${code} · ${label}</strong><span style="color:${done < tgt ? '#fde68a' : '#6ee7b7'}">${done} / ${tgt}</span></div>
+                <div style="height:6px;border-radius:999px;background:rgba(255,255,255,0.08);overflow:hidden"><div style="height:100%;width:${pct}%;background:${done < tgt ? '#f5b942' : '#10b981'}"></div></div>
+              </div>`;
+            }).join('')}
+          </div>
+        </section>
+
+        <section style="${T.card}">
+          <h2 style="${T.h2}">🎬 Series con continuidad</h2>
+          <p style="${T.muted}">Personajes, escenarios o temas recurrentes para que la audiencia espere el próximo episodio.</p>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            ${series.length ? series.map((s, idx) => `<div style="${T.row};justify-content:space-between">
+              <div style="min-width:0"><strong>${esc(s.title)}</strong><div style="${T.muted}">${esc(s.premise || s.nextEpisodeIdea || '')}</div></div>
+              <button type="button" data-a="delSeries" data-id="${esc(c.id)}" data-idx="${idx}" style="border:0;background:transparent;color:#fda4af;cursor:pointer;font-size:16px" title="Quitar serie">✕</button>
+            </div>`).join('') : `<div style="${T.muted}">Todavía no hay series activas. Creá una abajo o usá «Investigar nicho con IA».</div>`}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:8px;padding-top:10px;border-top:1px solid rgba(255,255,255,0.08)">
+            <input id="ksdNewSeriesTitle" placeholder="Nombre de la serie (ej: Errores en el consultorio)" style="padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px">
+            <input id="ksdNewSeriesPremise" placeholder="Premisa o próximo episodio" style="padding:10px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px">
+            <button type="button" data-a="addSeries" data-id="${esc(c.id)}" style="${T.btnBox};align-self:flex-start">+ Agregar serie</button>
+          </div>
+        </section>
+      </div>
+    </div>`;
   }
 
   // Contenido: material + celular
@@ -785,6 +871,7 @@
     if (S.clientId && c) {
       html = fichaHead(c);
       if (S.tab === 'contenido') html += renderContenido(c);
+      else if (S.tab === 'estrategia') html += renderEstrategia(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
     } else if (S.section === 'inicio') html = renderInicio();
@@ -1115,6 +1202,86 @@
         }
         d.dirty = false; renderScreen(); toast('Ajustes guardados');
       } catch (err) { toast('No se pudo guardar: ' + err.message); }
+    },
+    openBible: async () => {
+      let dlg = $id('ksdBibleDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'ksdBibleDialog';
+        dlg.style.cssText = 'max-width:780px;width:92vw;max-height:86vh;border-radius:18px;border:1px solid rgba(245,185,66,0.35);background:#090f24;color:#f8fafc;padding:22px;overflow:auto';
+        document.body.appendChild(dlg);
+      }
+      dlg.innerHTML = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px"><strong style="font-size:20px;color:#fde68a">📖 Biblia Operativa — Studio KS Marketing</strong><button type="button" onclick="this.closest(\'dialog\').close()" style="border:0;background:transparent;color:#94a3b8;font-size:20px;cursor:pointer">✕</button></div><div id="ksdBibleBody" style="font-size:14px;line-height:1.6;color:#cbd5e1">Cargando Biblia...</div>';
+      dlg.showModal();
+      try {
+        const r = await fetch('/api/agency/bible').then(x => x.json());
+        const body = $id('ksdBibleBody');
+        if (!body) return;
+        const typesHtml = (r.contentTypes || []).map(t => `<li><strong>${esc(t.label)}</strong>: ${esc(t.guide)}</li>`).join('');
+        const stepsHtml = (r.narrativeSteps || []).map(s => `<li>${esc(s)}</li>`).join('');
+        const checkHtml = (r.checklist10 || []).map((q, i) => `<li>${i + 1}. ${esc(q.label)}${q.critical ? ' <span style="color:#fde68a">(Crítico)</span>' : ''}</li>`).join('');
+        body.innerHTML = `<p style="padding:12px;border-radius:12px;background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.25);color:#fde68a"><strong>Principio Fundamental:</strong> Creá contenido para personas, no simplemente videos para redes sociales. Nunca mezcles estrategias ni publiques contenido vacío.</p>
+          <h3 style="color:#fff;margin:14px 0 6px">Los 7 Tipos de Contenido (A–G)</h3><ul style="margin:0;padding-left:18px">${typesHtml}</ul>
+          <h3 style="color:#fff;margin:14px 0 6px">Estructura Narrativa Obligatoria (7 pasos)</h3><ul style="margin:0;padding-left:18px">${stepsHtml}</ul>
+          <h3 style="color:#fff;margin:14px 0 6px">Autocontrol de Calidad (10 puntos antes de entregar)</h3><ul style="margin:0;padding-left:18px">${checkHtml}</ul>`;
+      } catch (e) { const body = $id('ksdBibleBody'); if (body) body.textContent = 'No se pudo cargar la Biblia: ' + e.message; }
+    },
+    researchDossier: async (el) => {
+      const cid = el.dataset.id; const c = clientById(cid); if (!c) return;
+      el.disabled = true; const prev = el.textContent; el.textContent = '⏳ Investigando nicho...';
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier/research`, { method: 'POST', body: JSON.stringify({}) });
+        if (!res.success) throw new Error(res.error || 'No se pudo investigar');
+        c.nicheDossier = res.dossier;
+        toast(`✅ Nicho investigado con ${res.provider || 'IA'}`);
+        renderScreen();
+      } catch (err) { toast('❌ ' + (err.message || err)); el.disabled = false; el.textContent = prev; }
+    },
+    saveDossierAdmin: async (el) => {
+      const cid = el.dataset.id; const c = clientById(cid); if (!c) return;
+      const split = (id) => String($id(id)?.value || '').split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+      const payload = {
+        ...(c.nicheDossier || {}),
+        verifiedFacts: split('ksdDosFacts'),
+        creativeHypotheses: split('ksdDosHyp'),
+        painPoints: split('ksdDosPain'),
+        frequentQuestions: split('ksdDosFreq'),
+        commonMistakes: split('ksdDosMistakes'),
+        industryMyths: split('ksdDosMyths'),
+        debateTopics: split('ksdDosDebate'),
+        voiceAndLimits: { ...(c.nicheDossier?.voiceAndLimits || {}), neverSay: split('ksdDosNever') }
+      };
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier`, { method: 'PUT', body: JSON.stringify(payload) });
+        if (!res.success) throw new Error(res.error || 'Error guardando dossier');
+        c.nicheDossier = res.dossier;
+        toast('✅ Dossier guardado');
+        renderScreen();
+      } catch (err) { toast('❌ ' + (err.message || err)); }
+    },
+    addSeries: async (el) => {
+      const cid = el.dataset.id; const c = clientById(cid); if (!c) return;
+      const title = String($id('ksdNewSeriesTitle')?.value || '').trim();
+      const premise = String($id('ksdNewSeriesPremise')?.value || '').trim();
+      if (!title) return toast('Escribí un nombre para la serie');
+      const next = [...(c.nicheDossier?.recurringSeries || []), { id: 'ser_' + Date.now().toString(36), title, premise, recurringElement: '', episodesCount: 0, nextEpisodeIdea: premise }];
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier`, { method: 'PUT', body: JSON.stringify({ ...(c.nicheDossier || {}), recurringSeries: next }) });
+        if (!res.success) throw new Error(res.error || 'Error');
+        c.nicheDossier = res.dossier;
+        toast('✅ Serie agregada');
+        renderScreen();
+      } catch (err) { toast('❌ ' + (err.message || err)); }
+    },
+    delSeries: async (el) => {
+      const cid = el.dataset.id; const idx = Number(el.dataset.idx); const c = clientById(cid); if (!c) return;
+      const next = (c.nicheDossier?.recurringSeries || []).filter((_, i) => i !== idx);
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${cid}/dossier`, { method: 'PUT', body: JSON.stringify({ ...(c.nicheDossier || {}), recurringSeries: next }) });
+        if (!res.success) throw new Error(res.error || 'Error');
+        c.nicheDossier = res.dossier;
+        renderScreen();
+      } catch (err) { toast('❌ ' + (err.message || err)); }
     }
   };
 

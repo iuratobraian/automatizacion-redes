@@ -56,6 +56,20 @@ import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNa
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/shared/factory-library-store.mjs';
+import {
+  BIBLE_VERSION,
+  CONTENT_TYPES_KS,
+  NARRATIVE_STEPS_KS,
+  NICHE_ADAPTATION_QUESTIONS,
+  PREPRODUCTION_SHEET_FIELDS,
+  QUALITY_SELF_CHECK_10,
+  normalizeNicheDossier,
+  mergeClientSelfProfileIntoDossier,
+  computeContentTypeBalance,
+  callStudioAiJson,
+  buildDossierResearchPrompt,
+  fallbackResearchDossier
+} from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
@@ -491,9 +505,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
       const localC = localMap.get(c.id);
       if (localC) mergeTikTokState(localC, c);
+      const localTs = localC?.nicheDossier?.updatedAt || '';
+      const incTs = c.nicheDossier?.updatedAt || '';
+      const keptDossier = (!incTs && localC?.nicheDossier) || (localTs > incTs) ? localC.nicheDossier : (c.nicheDossier || localC?.nicheDossier || null);
       return {
         ...localC,
         ...c,
+        ...(keptDossier ? { nicheDossier: keptDossier } : {}),
         token: c.token || localC?.token,
         passwordHash: c.passwordHash || localC?.passwordHash,
         browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
@@ -1087,6 +1105,120 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     saveAgencyDB(db);
     res.json({ success: true, photoSettings: client.photoSettings });
+  });
+
+  // Biblia operativa de Studio KS Marketing (consulta pública para el equipo/portal)
+  app.get('/api/agency/bible', (req, res) => {
+    let markdown = '';
+    try {
+      const mdPath = path.join(__dirname, 'GUIAS', 'BIBLIA-STUDIO-KS.md');
+      if (fs.existsSync(mdPath)) markdown = fs.readFileSync(mdPath, 'utf8');
+    } catch {}
+    res.json({
+      success: true,
+      version: BIBLE_VERSION,
+      contentTypes: CONTENT_TYPES_KS,
+      narrativeSteps: NARRATIVE_STEPS_KS,
+      adaptationQuestions: NICHE_ADAPTATION_QUESTIONS,
+      preproductionFields: PREPRODUCTION_SHEET_FIELDS,
+      checklist10: QUALITY_SELF_CHECK_10,
+      markdown
+    });
+  });
+
+  // Dossier de nicho desde el portal del cliente (datos reales de su negocio)
+  app.get('/api/agency/client/dossier', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const dossier = normalizeNicheDossier(client.nicheDossier || {}, { niche: client.niche || '' });
+    const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+    res.json({ success: true, dossier, balance });
+  });
+
+  app.put('/api/agency/client/dossier', (req, res) => {
+    const token = getClientTokenFromReq(req);
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    client.nicheDossier = mergeClientSelfProfileIntoDossier(client.nicheDossier || {}, req.body || {}, client.niche || '');
+    addAdminNotification(db, {
+      clientId: client.id,
+      clientName: client.businessName,
+      type: 'dossier_updated',
+      message: `🧠 ${client.businessName} (@${client.igHandle}) cargó datos reales de su negocio para mejorar el contenido.`
+    });
+    saveAgencyDB(db);
+    const balance = computeContentTypeBalance(client.posts || [], client.nicheDossier.contentMixTargets, { niche: client.niche || '' });
+    res.json({ success: true, dossier: client.nicheDossier, balance });
+  });
+
+  // Gestión de Dossier & Biblia por cliente desde Admin
+  app.get('/api/agency/admin/clients/:id/dossier', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const dossier = normalizeNicheDossier(client.nicheDossier || {}, { niche: client.niche || '' });
+    const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+    const needsResearch = !client.nicheDossier?.researchedAt && !client.nicheDossier?.clientCompletedAt;
+    res.json({ success: true, dossier, balance, needsResearch });
+  });
+
+  app.put('/api/agency/admin/clients/:id/dossier', (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.nicheDossier = normalizeNicheDossier(req.body || {}, { niche: client.niche || '', preserveExisting: client.nicheDossier });
+    saveAgencyDB(db);
+    const balance = computeContentTypeBalance(client.posts || [], client.nicheDossier.contentMixTargets, { niche: client.niche || '' });
+    res.json({ success: true, dossier: client.nicheDossier, balance });
+  });
+
+  app.post('/api/agency/admin/clients/:id/dossier/research', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+    const recentDms = (client.inbox || client.dmLogs || []).slice(-8).map(m => m.text || m.message || '').filter(Boolean);
+    const recentComments = (client.commentsLog || []).slice(-8).map(m => m.text || m.comment || '').filter(Boolean);
+    const prompt = buildDossierResearchPrompt(client, { recentComments, recentDms });
+
+    let dossier;
+    let provider = 'Plantilla local Studio KS';
+    let model = 'offline';
+    let fallbackUsed = true;
+
+    try {
+      const aiRes = await callStudioAiJson({
+        prompt,
+        expectArray: false,
+        temperature: 0.5,
+        maxOutputTokens: 3500,
+        geminiKey: geminiKey()
+      });
+      provider = aiRes.provider;
+      model = aiRes.model;
+      fallbackUsed = aiRes.fallbackUsed;
+      const existingClientFacts = (client.nicheDossier?.verifiedFacts || []).filter(f => f.startsWith('[Cliente ·'));
+      const aiFacts = Array.isArray(aiRes.data?.verifiedFacts) ? aiRes.data.verifiedFacts : [];
+      dossier = normalizeNicheDossier({
+        ...aiRes.data,
+        verifiedFacts: [...existingClientFacts, ...aiFacts],
+        recurringSeries: Array.isArray(client.nicheDossier?.recurringSeries) && client.nicheDossier.recurringSeries.length
+          ? client.nicheDossier.recurringSeries
+          : (aiRes.data?.recurringSeries || []),
+        researchedAt: new Date().toISOString(),
+        researchProvider: `${provider} (${model})`
+      }, { niche: client.niche || '', preserveExisting: client.nicheDossier });
+    } catch {
+      dossier = fallbackResearchDossier(client);
+    }
+
+    client.nicheDossier = dossier;
+    saveAgencyDB(db);
+    const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+    res.json({ success: true, dossier, balance, provider, model, fallbackUsed });
   });
 
   app.post('/api/agency/client/upload', async (req, res) => {
@@ -2562,6 +2694,17 @@ export function mountAgencyRoutes(app, orchestrator) {
   app.get('/api/agency/admin/support', (req, res) => {
     const db = readAgencyDB();
     res.json({ success: true, tickets: db.supportTickets || [] });
+  });
+
+  app.get('/api/agency/admin/clients/:id/portal-session', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (!client.token) {
+      client.token = `tok_${crypto.randomBytes(18).toString('hex')}`;
+      saveAgencyDB(db);
+    }
+    res.json({ success: true, token: client.token, client: sanitizeClientForPublic(client), preview: true });
   });
 
   app.get('/api/agency/admin/support/unread-count', (req, res) => {
@@ -5883,7 +6026,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     return regimeNextSlots(client, 'story', count);
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null }) {
+  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio' }) {
     const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
     const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
     const isKs = Boolean(ksMode) || resolvedTopicId === 'ks-disenos';
@@ -5898,6 +6041,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           : (REEL_TOPICS[resolvedTopicId] || REEL_FACTORY_THEMES[resolvedTopicId] || String(resolvedTopicId)));
     const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY');
     const openAiKey = loadAuroraEnvKey('OPENAI_API_KEY') || process.env.OPENAI_API_KEY || '';
+    const groqKey = loadAuroraEnvKey('GROQ_API_KEY') || process.env.GROQ_API_KEY || '';
     const dedupHooks = Array.isArray(existingHooks) ? existingHooks : extractExistingHooks(readAgencyDB().factoryLibrary, resolvedTopicId, 25);
     const prompt = buildReelScriptPrompt({
       count: safeCount,
@@ -5907,26 +6051,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       ksMode: isKs,
       greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
       existingHooks: dedupHooks,
-      platform
+      platform,
+      targetDuration: String(targetDuration || 'medio')
     });
-    const tryGemini = async () => {
-      if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local ni en Aurora.');
-      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { temperature: 0.9, maxOutputTokens: 8192, responseMimeType: 'application/json' }
-        }),
-        signal: AbortSignal.timeout(60_000)
-      });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}`);
-      const rawText = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-      const ideas = parseReelScripts(rawText, safeCount, topic, { ksMode: isKs });
-      if (!ideas.length) throw new Error('Gemini no devolvió guiones completos.');
-      return { ok: true, model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas };
-    };
     const tryChatGPT = async () => {
       const out = await callChatGPTForIdeas({ prompt, openAiKey });
       const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs });
@@ -5935,11 +6062,22 @@ export function mountAgencyRoutes(app, orchestrator) {
     };
     try {
       if (provider === 'chatgpt') return await tryChatGPT();
-      if (provider === 'gemini') return await tryGemini();
-      try { return await tryGemini(); }
-      catch { return await tryChatGPT(); }
+      const aiRes = await callStudioAiJson({
+        prompt,
+        expectArray: true,
+        temperature: 0.9,
+        maxOutputTokens: 16384,
+        geminiKey: provider === 'gemini' ? apiKey : apiKey,
+        openAiKey: provider === 'gemini' ? '' : openAiKey,
+        groqKey: provider === 'gemini' ? '' : groqKey
+      });
+      const ideas = parseReelScripts(aiRes.text, safeCount, topic, { ksMode: isKs });
+      if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió guiones completos.`);
+      return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas };
     } catch (err) {
-      return { ok: false, status: 502, error: err.message || 'Error generando ideas con IA.', fallback: client ? fallbackReelScripts(client, safeCount) : [] };
+      const fb = fallbackReelScripts(client || { niche: topic }, safeCount);
+      if (fb.length) return { ok: true, model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb };
+      return { ok: false, status: 502, error: err.message || 'Error generando ideas con IA.' };
     }
   }
 
@@ -5962,6 +6100,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       provider: req.body?.provider || 'auto',
       ksMode,
       platform: req.body?.platform || 'instagram',
+      targetDuration: req.body?.targetDuration || 'medio',
       existingHooks: extractExistingHooks(db.factoryLibrary, topicId, 25)
     });
     if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
@@ -7450,6 +7589,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       const outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
       const templateId = decodeURIComponent(String(req.headers['x-template-id'] || '')).slice(0, 80);
       const pillar = decodeURIComponent(String(req.headers['x-pillar'] || '')).slice(0, 40);
+      const ksContentType = decodeURIComponent(String(req.headers['x-content-type'] || '')).trim().slice(0, 40);
+      const ksSeriesId = decodeURIComponent(String(req.headers['x-series-id'] || '')).trim().slice(0, 60);
+      const ksEpisodeNumber = req.headers['x-episode-number'] ? Number(req.headers['x-episode-number']) || null : null;
 
       const stamp = Date.now().toString(36);
       const baseStem = `${stamp}_${rawName.replace(/\.[^.]+$/, '')}`;
@@ -7527,6 +7669,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         createdByAgent: 'Fábrica de Reels Studio',
         ...(templateId ? { templateId } : {}),
         ...(pillar ? { pillar } : {}),
+        ...(ksContentType ? { contentType: ksContentType } : {}),
+        ...(ksSeriesId ? { seriesId: ksSeriesId } : {}),
+        ...(ksEpisodeNumber ? { episodeNumber: ksEpisodeNumber } : {}),
         likes: 0,
         comments: 0
       };

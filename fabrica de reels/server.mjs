@@ -179,7 +179,8 @@ async function generateIdeas(req, res) {
     ksMode,
     greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : '',
     existingHooks,
-    platform: String(input.platform || 'instagram')
+    platform: String(input.platform || 'instagram'),
+    targetDuration: String(input.targetDuration || 'medio')
   });
   const tryGemini = async () => {
     if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local.');
@@ -188,7 +189,7 @@ async function generateIdeas(req, res) {
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.85, maxOutputTokens: 8192, responseMimeType: 'application/json' }
+        generationConfig: { temperature: 0.85, maxOutputTokens: 16384, responseMimeType: 'application/json' }
       }),
       signal: AbortSignal.timeout(60_000)
     });

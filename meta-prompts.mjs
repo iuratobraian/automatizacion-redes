@@ -9,6 +9,7 @@
  *    el nombre de la marca lo pone la Fábrica de Reels encima, y la voz se puede rehacer con VoxStudio.
  */
 import { extractJson } from './gemini-growth.mjs';
+import { formatDossierForPrompt, callStudioAiJson, normalizeContentTypeCode } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
 
 export const STYLE_BLOCK = 'Video vertical 9:16, hiperrealista, como filmado con cámara profesional. Luz natural cinematográfica, profundidad de campo, cámara en mano suave con un cambio de plano. Personas con gestos y piel naturales, actuación creíble y relajada.';
 export const AVOID_BLOCK = 'Sin textos, letras, logos ni pantallas legibles en la imagen. Sin aspecto de inteligencia artificial, sin piel plástica, sin caras congeladas, sin oficinas futuristas ni hologramas.';
@@ -96,9 +97,11 @@ export function clipPrompt({ character, scene, line, voice, brand }) {
 export function buildCampaignPrompt({ client, tpl, count, brief = '', insights = null, usedServices = [] }) {
   const brand = tpl.brand || client.businessName || 'la marca';
   const pool = tpl.services.filter(s => !usedServices.includes(s));
+  const dossier = formatDossierForPrompt(client);
   return `Sos el AGENTE MASTER de Studio KS Marketing: director creativo y productor audiovisual de campañas cortas de alta retención para Instagram, TikTok y Reels.
 Escribí ${count} campaña(s) de video para ${brand}${client.niche ? ` (${client.niche})` : ''}. Público: ${tpl.audience}.
 ${brief ? `Indicaciones de la marca: ${String(brief).slice(0, 1500)}` : ''}
+${dossier ? `Dossier real del cliente (usalo como fuente de dolores, mitos, series y cosas prohibidas):\n${dossier}` : ''}
 ${insights?.rules?.length ? `Lo que mejor funcionó en esta cuenta: ${insights.rules.slice(0, 5).join(' / ')}` : ''}
 Temas posibles (UNO por campaña, sin repetir): ${(pool.length ? pool : tpl.services).join('; ')}.
 Lugares posibles: ${tpl.settings.join('; ')}.
@@ -113,7 +116,7 @@ Reglas de producción audiovisual:
 - Prohibido: sin URL, sin inventar resultados, cifras, clientes ni testimonios, sin prometer ventas, sin enumerar servicios, sin frases publicitarias vacías ni pedir textos/logos dentro de la imagen generada.
 
 Respondé SOLO este JSON:
-{"campaigns":[{"title":"","service":"","hook":"","clips":[{"scene":"qué pasa, dónde, expresión, iluminación y movimiento de cámara","line":"lo que dice la protagonista"}]}]}`;
+{"campaigns":[{"title":"","service":"","contentType":"A|B|C|D|E|F|G","seriesName":"","hook":"","clips":[{"scene":"qué pasa, dónde, expresión, iluminación y movimiento de cámara","line":"lo que dice la protagonista"}]}]}`;
 }
 
 /** Campañas listas para el bot: cada clip ya con su prompt final. */
@@ -131,6 +134,8 @@ export function finalizeCampaigns(raw, { client, tpl, maxClips }) {
       id: `mc_${Date.now().toString(36)}_${out.length + 1}`,
       title: String(c.title || c.service || 'Campaña').slice(0, 80),
       service: String(c.service || '').slice(0, 80),
+      contentType: normalizeContentTypeCode(c.contentType || ''),
+      seriesName: String(c.seriesName || '').slice(0, 80),
       hook: String(c.hook || '').slice(0, 120),
       clips: take.map(x => ({
         scene: String(x.scene).slice(0, 400),
@@ -174,24 +179,20 @@ export async function buildMetaCampaigns({ apiKey, client, maxClips = 5, fetchIm
   const tpl = templateFor(client);
   const usedServices = (client.metaAi?.history || []).slice(-12).map(h => h.service).filter(Boolean);
   const count = Math.max(1, Math.ceil(maxClips / 2.5));
-  if (apiKey) {
-    try {
-      const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: buildCampaignPrompt({ client, tpl, count, brief: client.metaAi?.brief || '', insights, usedServices }) }] }],
-          generationConfig: { temperature: 0.95, responseMimeType: 'application/json' }
-        })
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data?.error?.message || `Gemini ${res.status}`);
-      const text = (data.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
-      const campaigns = finalizeCampaigns(extractJson(text), { client, tpl, maxClips });
-      if (campaigns.length) return { source: 'gemini', template: tpl.id, campaigns };
-    } catch (e) {
-      console.warn('[META-PROMPTS] Gemini no armó las campañas, uso la plantilla:', e.message);
-    }
+  const prompt = buildCampaignPrompt({ client, tpl, count, brief: client.metaAi?.brief || '', insights, usedServices });
+  try {
+    const aiRes = await callStudioAiJson({
+      prompt,
+      expectArray: false,
+      temperature: 0.9,
+      maxOutputTokens: 4096,
+      geminiKey: apiKey || '',
+      fetchImpl
+    });
+    const campaigns = finalizeCampaigns(aiRes.data, { client, tpl, maxClips });
+    if (campaigns.length) return { source: aiRes.provider.toLowerCase(), provider: aiRes.provider, template: tpl.id, campaigns };
+  } catch (e) {
+    console.warn('[META-PROMPTS] IA no armó las campañas, uso la plantilla:', e.message);
   }
-  return { source: 'plantilla', template: tpl.id, campaigns: fallbackCampaigns({ client, tpl, maxClips }) };
+  return { source: 'plantilla', provider: 'Plantilla local', template: tpl.id, campaigns: fallbackCampaigns({ client, tpl, maxClips }) };
 }

@@ -1373,7 +1373,14 @@
     }
 
     async function loadMe() {
-      if (await loadAdminPreviewSession()) {
+      let previewOk = false;
+      try {
+        previewOk = await loadAdminPreviewSession();
+      } catch (err) {
+        console.warn('[portal-preview]', err);
+        showToast(err?.message || 'No se pudo abrir la vista previa del cliente.');
+      }
+      if (previewOk) {
         $('authSection').classList.add('hidden');
         $('dashSection').classList.remove('hidden');
         $('logoutBtn').classList.remove('hidden');

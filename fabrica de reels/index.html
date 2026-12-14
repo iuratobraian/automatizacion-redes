@@ -341,8 +341,10 @@
             <div class="script-toolbar">
               <div class="segmented-group">
                 <button id="addReelBtn" type="button" class="seg-btn accent-seg">+ Nuevo reel</button>
+                <button id="clearProjectBtn" type="button" class="seg-btn danger-seg" title="Borra guiones, capas, diseños, medios y audio del proyecto actual">🧹 Empezar de cero</button>
                 <button id="toggleIdeasBtn" type="button" class="seg-btn">✨ Ideas e IA</button>
                 <button id="openScriptsBrowserBtn" type="button" class="seg-btn" title="Ver la lista completa de guiones y aplicar uno sin tocar tu edición actual">📚 Lista de guiones</button>
+                <button id="autoScriptDurationBtn" type="button" class="seg-btn" title="Ajusta la duración del reel actual según su estructura narrativa">✨ Auto guion</button>
                 <label class="seg-btn" title="Subir archivo CSV desde tu PC e incorporarlo a nuestra base de datos" style="cursor:pointer">
                   📥 Cargar CSV a BD
                   <input id="csvDbFile" type="file" accept=".csv,text/csv" hidden>
@@ -383,6 +385,14 @@
                       <option value="chatgpt">💬 ChatGPT</option>
                     </select>
                   </div>
+                  <div class="field">
+                    <label for="aiTargetDuration">Duración del guion</label>
+                    <select id="aiTargetDuration">
+                      <option value="corto">Corto (12–18 s)</option>
+                      <option value="medio" selected>Medio (25–38 s · Recomendado)</option>
+                      <option value="largo">Largo (40–60 s · Storytelling)</option>
+                    </select>
+                  </div>
                 </div>
                 <div class="idea-actions">
                   <label class="checkline" title="Genera titulares cortos de alto impacto, etiqueta y beneficios ideales para Diseños KS+"><input id="ideaKsMode" type="checkbox"> ✦ Estilo Diseños KS+</label>
@@ -416,6 +426,9 @@
                   <strong id="editorTitle">Editando Reel #01</strong>
                   <div style="display:flex;gap:6px;flex-wrap:wrap">
                     <button id="saveScriptToDbBtn" type="button" class="mini-btn accent-mini" title="Guardar este guion en la base de datos del sistema (nube + PC)">💾 Guardar en BD</button>
+                    <button id="applyMotionToFactoryBtn" type="button" class="mini-btn" title="Aplicar la narrativa de Motion Studio a este reel sin salir de la Fábrica">🧩 Motion Studio → Fábrica</button>
+                    <button id="importMotionJsonBtn" type="button" class="mini-btn" title="Importar una escena JSON de Jitter/Lottie como widget editable">📥 Importar Motion JSON</button>
+                    <input id="motionJsonFile" type="file" accept=".json,application/json" hidden>
                     <button id="copyCaptionBtn" type="button" class="mini-btn">Copiar caption</button>
                   </div>
                 </div>
@@ -445,10 +458,39 @@
                     <input id="editHashtags" type="text" maxlength="180" placeholder="#reels #contenido #ideas">
                   </div>
                   <div class="field full">
+                    <label for="editMessages">Escenas / mensajes intermedios (uno por línea: problema, desarrollo, valor, solución, pregunta)</label>
+                    <textarea id="editMessages" rows="4" placeholder="Cada línea aparece en pantalla como tarjeta dinámica durante el video…"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="editContentType">Tipo de contenido (Biblia A–G)</label>
+                    <select id="editContentType">
+                      <option value="">Sin clasificar</option>
+                      <option value="A">A · Problemas cotidianos</option>
+                      <option value="B">B · Educación</option>
+                      <option value="C">C · Mitos y realidades</option>
+                      <option value="D">D · Preguntas y debates</option>
+                      <option value="E">E · Entretenimiento</option>
+                      <option value="F">F · Demostraciones</option>
+                      <option value="G">G · Historias reales</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="editSeriesName">Serie / continuidad (opcional)</label>
+                    <input id="editSeriesName" type="text" maxlength="80" placeholder="Ej.: Errores frecuentes · Ep. 2">
+                  </div>
+                  <div class="field full">
                     <label for="editDescription">Descripción / Caption para redes</label>
                     <textarea id="editDescription" rows="3" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts"></textarea>
                   </div>
                 </div>
+                <div id="ksBibleSemaforo" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.55);font-size:12px"></div>
+                <details id="ksPreprodDetails" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.4)">
+                  <summary style="cursor:pointer;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+                    <span>📋 Ficha de Pre-Producción (13 puntos · Biblia Studio KS)</span>
+                    <button id="copyPreprodBtn" type="button" class="mini-btn" style="margin-left:auto">📋 Copiar ficha</button>
+                  </summary>
+                  <div id="ksPreprodBody" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:12px"></div>
+                </details>
               </div>
             </div>
           </div>
@@ -662,7 +704,15 @@
                 </div>
                 <div class="field">
                   <label for="duration">Duración base <span id="durationVal" class="range-val">8 s</span></label>
-                  <input id="duration" type="range" min="5" max="15" step="1" value="8">
+                  <input id="duration" type="range" min="5" max="60" step="1" value="8">
+                  <div id="durationPresets" class="speed-presets">
+                    <button type="button" data-dur="10">10 s</button>
+                    <button type="button" data-dur="20">20 s</button>
+                    <button type="button" data-dur="30">30 s</button>
+                    <button type="button" data-dur="45">45 s</button>
+                    <button type="button" data-dur="60">60 s</button>
+                    <button type="button" data-dur="auto">✨ Auto guion</button>
+                  </div>
                 </div>
                 <div class="field">
                   <label for="speed">Velocidad de video <span id="speedVal" class="range-val">1×</span></label>
@@ -874,6 +924,11 @@
                     <label for="tlLayerText">Texto en pantalla</label>
                     <textarea id="tlLayerText" rows="2" placeholder="Edita el texto aquí…"></textarea>
                   </div>
+                  <div class="field full" id="layerInspMotionFxWrap" hidden>
+                    <label for="tlMotionFxSelect">Modelo Motion Studio</label>
+                    <select id="tlMotionFxSelect" title="Cambiar el modelo de esta capa Motion"></select>
+                    <small class="hint">Cambia el modelo sin perder texto, posición, escala ni duración.</small>
+                  </div>
                   <div class="field full" id="layerInspEmojiWrap" hidden>
                     <label for="tlLayerEmoji">Emoji o gráfico animado (ej: ✨ 🔥 🚀 👇 o flecha/click)</label>
                     <div class="sfx-row">
@@ -1070,6 +1125,7 @@
                 <button id="stop" type="button" class="stop-btn" disabled>Detener</button>
               </div>
             </div>
+            <div id="ksExportSemaforo" style="margin-top:8px;padding:8px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.1);background:rgba(15,23,42,0.5);font-size:12px"></div>
 
             <progress id="progress" class="export-progress" max="100" value="0" aria-label="Progreso de exportación"></progress>
             <div id="status" class="status" role="status" aria-live="polite">Sube medios arriba o carga guiones para empezar.</div>
@@ -1095,6 +1151,12 @@
                       <option value="swiss-minimal">Suizo Minimal Editorial</option>
                       <option value="neon-cyber">Cyber Motion 3D</option>
                       <option value="social-card">Tarjeta Viral Flotante</option>
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="hfBrandStyle">Estilo visual HyperFrames (50 estilos)</label>
+                    <select id="hfBrandStyle">
+                      <option value="auto">🔄 Rotar automáticamente (50 estilos)</option>
                     </select>
                   </div>
                   <div class="hf-actions">
@@ -1217,6 +1279,8 @@
   <script src="./render-presets.js"></script>
   <script src="./reel-dynamics.js"></script>
   <script src="./motion-stickers.js"></script>
+  <script src="./dynamic-fx.js"></script>
+  <script src="./lottie-widgets.js"></script>
   <script src="./music-library.js"></script>
   <script src="./sfx-engine.js"></script>
   <script src="./reel-renderer.js"></script>

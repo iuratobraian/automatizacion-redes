@@ -54,6 +54,7 @@
     { id: 'illustration', label: '🎨 Ilustraciones' },
     { id: 'vector', label: '✏️ Vectores' },
     { id: 'video', label: '🎬 Videos' },
+    { id: '3d', label: '🧊 Modelos 3D' },
     { id: 'music', label: '🎵 Música' }
   ];
   const st = { kind: 'video', q: '', page: 1, items: [], selected: new Map(), busy: false };
@@ -94,6 +95,7 @@
         <button id="pxSearch" type="button" class="primary-btn">Buscar</button>
       </div>
       <div id="pxStatus" class="px-note"></div>
+      <div id="px3dInfo" class="px-music" hidden><strong>🧊 Modelos 3D para Motion Studio</strong><div class="px-note">Explorá el catálogo de modelos 3D de Pixabay y agregá el render PNG/MP4 del modelo a la Fábrica. Los GLB/GLTF quedan catalogados, pero el renderer actual trabaja con Canvas y video.</div><div class="px-bar" style="margin:0"><button id="pxOpen3d" type="button" class="primary-btn">🔎 Explorar modelos 3D ↗</button><label class="secondary-btn" style="cursor:pointer">📦 Catalogar GLB/GLTF<input id="px3dFile" type="file" accept=".glb,.gltf,.obj" hidden></label></div></div>
       <div id="pxGrid" class="px-grid"></div>
       <div id="pxMusic" class="px-music" hidden>
         <div class="px-note">La API de Pixabay no incluye música. Abrí la búsqueda, elegí un tema, tocá <b>Descargar</b> y copiá el enlace del MP3 (o subí el archivo descargado con "🎵 Música" en el panel de audio).</div>
@@ -121,6 +123,7 @@
       st.kind = b.dataset.k;
       st.selected.clear();
       syncTabs();
+      if (st.kind === '3d') return;
       if (st.kind !== 'music' && st.q) search(true);
     });
     $('pxSearch').onclick = () => search(true);
@@ -131,6 +134,8 @@
       const q = encodeURIComponent(($('pxQuery').value || '').trim());
       window.open(`https://pixabay.com/es/music/${q ? `search/${q}/` : ''}`, '_blank', 'noopener');
     };
+    $('pxOpen3d').onclick = () => window.open('https://pixabay.com/es/3d-models/', '_blank', 'noopener');
+    $('px3dFile').onchange = e => { const file = e.target.files?.[0]; if (!file) return; window.__reels3dAssets ||= []; window.__reels3dAssets.push({ name: file.name, type: file.type || 'model/gltf-binary', size: file.size, importedAt: Date.now() }); $('pxStatus').textContent = `📦 ${file.name} catalogado. Agregá su render PNG/MP4 como medio para usarlo en el reel.`; e.target.value = ''; };
     $('pxUseMusic').onclick = useMusicUrl;
     $('pxGrid').addEventListener('click', e => {
       const card = e.target.closest('[data-id]');
@@ -149,11 +154,13 @@
   function syncTabs() {
     document.querySelectorAll('#pxTabs [data-k]').forEach(b => b.classList.toggle('on', b.dataset.k === st.kind));
     const music = st.kind === 'music';
+    const threeD = st.kind === '3d';
+    $('px3dInfo').hidden = !threeD;
     $('pxMusic').hidden = !music;
-    $('pxGrid').hidden = music;
-    $('pxFoot').hidden = music;
-    $('pxOrient').hidden = music || st.kind === 'video';
-    $('pxSearch').hidden = music;
+    $('pxGrid').hidden = music || threeD;
+    $('pxFoot').hidden = music || threeD;
+    $('pxOrient').hidden = music || threeD || st.kind === 'video';
+    $('pxSearch').hidden = music || threeD;
     if (music) { $('pxStatus').textContent = ''; }
     syncSel();
   }

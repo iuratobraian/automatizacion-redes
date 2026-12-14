@@ -8,6 +8,13 @@
  * - Mapeo directo a plantillas visuales reales (render-presets, ks-templates, motion-stickers, sfx-engine).
  * - Evaluación editorial determinista (1–10) en 9 dimensiones + filtro anti-relleno.
  */
+import {
+  formatDossierForPrompt,
+  computeContentTypeBalance,
+  evaluateBibleChecklist10,
+  normalizeContentTypeCode,
+  CORPORATE_GREETING_RE
+} from './studio-ks-bible.mjs';
 
 export const REEL_TOPICS = {
   'ks-disenos': 'Diseños visuales KS+ (placas, carruseles, historias y reels de alto impacto visual)',
@@ -99,6 +106,28 @@ export const INTERACTION_TYPES = [
   { id: 'reto', label: 'Reto', example: 'Probalo esta semana y contanos cómo te fue' },
   { id: 'dm', label: 'Mensaje directo', example: 'Escribinos "TURNO" por mensaje y te respondemos' },
   { id: 'adivinar', label: 'Adivinar', example: '¿Cuál creés que es la respuesta? La decimos en los comentarios' }
+];
+
+/** 7 Tipos de contenido del Sistema Studio KS Marketing. */
+export const CONTENT_TYPES_KS = [
+  { code: 'A', id: 'problemas-cotidianos', label: 'A · Problemas cotidianos', guide: 'mostrar situaciones reales y frustraciones concretas que vive el público del cliente' },
+  { code: 'B', id: 'educacion', label: 'B · Educación', guide: 'explicar conceptos, procedimientos, errores frecuentes, recomendaciones y soluciones útiles' },
+  { code: 'C', id: 'mitos-realidades', label: 'C · Mitos y realidades', guide: 'cuestionar creencias populares del rubro y explicar qué sucede realmente' },
+  { code: 'D', id: 'preguntas-debates', label: 'D · Preguntas y debates', guide: 'plantear un dilema o pregunta real que invite a compartir experiencias y opiniones' },
+  { code: 'E', id: 'entretenimiento', label: 'E · Entretenimiento', guide: 'usar humor cercano, situaciones identificables, comparaciones o storytelling ágil' },
+  { code: 'F', id: 'demostraciones', label: 'F · Demostraciones', guide: 'mostrar paso a paso cómo funciona un producto, servicio, procedimiento o solución' },
+  { code: 'G', id: 'historias-reales', label: 'G · Historias reales', guide: 'contar experiencias, casos reales, procesos, transformaciones y aprendizajes verificables' }
+];
+
+/** 7 Pasos obligatorios de estructura narrativa (Sistema Studio KS). */
+export const NARRATIVE_STEPS_KS = [
+  '1. GANCHO: captar la atención en los primeros 2 segundos sin saludos ni frases corporativas',
+  '2. PROBLEMA: presentar una situación o frustración concreta del público',
+  '3. DESARROLLO: explicar por qué sucede o qué consecuencias reales tiene',
+  '4. VALOR: aportar información práctica, criterio o conocimiento accionable',
+  '5. SOLUCIÓN: mostrar alternativas, pasos o respuestas aplicables',
+  '6. INTERACCIÓN: provocar conversación con una pregunta contextual real',
+  '7. CIERRE: dejar una conclusión memorable o CTA claro'
 ];
 
 /** Formatos audiovisuales variados (Agente Master — sección 9). */
@@ -197,7 +226,7 @@ const ALL_KNOWN_TEMPLATES = new Set(
   Object.values(TEMPLATE_STYLE_PROFILES).flatMap(p => p.templates || [])
 );
 
-/** Frases genéricas de relleno que no aportan valor concreto (Agente Master — prohibidas). */
+/** Frases genéricas de relleno que no aportan valor concreto (Agente Master / Studio KS — prohibidas). */
 export const GENERIC_FILLER_PATTERNS = [
   /lluvia de reaccion/i,
   /esto (te )?va a cambiar(te)? la vida/i,
@@ -210,13 +239,102 @@ export const GENERIC_FILLER_PATTERNS = [
   /explot[oó] en (las )?redes/i,
   /un boom de/i,
   /f[oó]rmula m[aá]gica/i,
-  /resultados garantizados/i
+  /resultados garantizados/i,
+  /el [ée]xito comienza cuando/i,
+  /invertir en vos/i,
+  /cree en vos mismo/i,
+  /todo depende de tu actitud/i,
+  /sue[ñn]a en grande/i,
+  /el l[íi]mite sos vos/i,
+  /el secreto del [ée]xito/i
 ];
 
 export function looksGeneric(text) {
   const t = String(text || '');
   if (!t.trim()) return true;
   return GENERIC_FILLER_PATTERNS.some(re => re.test(t));
+}
+
+/**
+ * Normaliza cualquier guion legado al contrato estratégico KS Marketing.
+ * Conserva el concepto original y completa los bloques que antes no existían.
+ * Es deliberadamente determinista: puede ejecutarse por lotes y reanudarse sin
+ * cambiar IDs ni producir una versión distinta en cada sincronización.
+ */
+export function upgradeScriptStrategy(script = {}, context = {}) {
+  const item = { ...script };
+  const wasLegacy = item.strategyVersion !== 'ks-hook-puente-entrega-v2';
+  const topic = String(context.topic || item.topic || item.topicId || 'este tema').trim();
+  const raw = [item.hook, item.reveal, item.description].filter(Boolean).join(' ');
+  const domain = topic.replace(/^📂\s*/, '').replace(/\s+/g, ' ').slice(0, 90);
+  const hook = String(item.hook || '').trim() || `¿Qué te está frenando en ${domain}?`;
+  const hook2 = String(item.hook2 || '').trim() || 'La causa suele estar en un detalle que se repite';
+  const problem = String(item.problem || item.problema || '').trim() ||
+    `Si te pasa que ${hook.replace(/^[¿¡]|[?!]$/g, '').toLowerCase()}, probablemente estás intentando resolver ${domain} sin un criterio claro.`;
+  const development = String(item.development || item.desarrollo || '').trim() ||
+    `${raw ? raw.slice(0, 180) : 'El problema suele aparecer en decisiones pequeñas que se repiten'}; por eso se pierde tiempo, claridad u oportunidades sin verlo a tiempo.`;
+  const value = String(item.value || item.valor || '').trim() ||
+    `Antes de elegir una solución, revisá qué ocurre, cuándo aparece y qué resultado querés medir. Esa observación evita actuar por intuición.`;
+  const solution = String(item.solution || item.solucion || '').trim() ||
+    `Probá este orden: detectá el punto que falla, aplicá un cambio concreto y revisá el resultado antes de sumar otra herramienta o servicio.`;
+  const question = String(item.question || item.preguntaInteraccion || '').trim() ||
+    `¿Cuál de estas partes te cuesta más cuando intentás resolver ${domain}?`;
+  const cta = String(item.cta || '').trim() ||
+    `Escribinos “CASO” y te orientamos según tu situación.`;
+  const contactReason = String(item.contactReason || item.motivoContacto || '').trim() ||
+    `Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.`;
+  const bridge = String(item.bridge || item.puente || item.hook2 || '').trim() ||
+    `Y no, la explicación más habitual no siempre es la correcta: el problema puede estar en cómo estás encarando ${domain}.`;
+  const application = String(item.application || item.aplicacion || item.aplicación || '').trim() ||
+    `Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.`;
+  const delivery = String(item.delivery || item.entrega || '').trim() ||
+    `${value} ${solution}`;
+  const messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [
+    `El problema: ${hook.replace(/[¿?!¡]/g, '').slice(0, 48)}`,
+    'Por qué aparece y qué costo tiene',
+    'Qué conviene revisar primero',
+    'Un cambio concreto para probar hoy',
+    'Cuándo pedir ayuda para tu caso'
+  ];
+  const reveal = wasLegacy ? `${value} ${solution}` : (String(item.reveal || '').trim() || `${value} ${solution}`);
+  const voiceover = wasLegacy ? [hook, bridge, problem, development, delivery, application, question, cta].filter(Boolean).join('. ') : (String(item.voiceover || '').trim() || [hook, bridge, problem, development, delivery, application, question, cta].join('. '));
+  const originalConcept = item.originalConcept || { hook: item.hook || '', reveal: item.reveal || '' };
+  return {
+    ...item,
+    originalConcept,
+    hook2: bridge,
+    problem,
+    development,
+    bridge,
+    delivery,
+    application,
+    value,
+    solution,
+    question,
+    interactionQuestion: question,
+    contactReason,
+    messages: messages.slice(0, 6),
+    reveal: delivery || reveal,
+    cta,
+    voiceover,
+    description: wasLegacy ? `${hook}\n\n${bridge}\n\n${problem}\n\n${delivery}\n\n${application}\n\n${cta}` : item.description,
+    scriptSections: {
+      hook,
+      bridge,
+      problem,
+      development,
+      delivery,
+      application,
+      interaction: question,
+      cta
+    },
+    strategyVersion: 'ks-hook-puente-entrega-v2',
+    strategyChecklist: {
+      hook: Boolean(hook), bridge: Boolean(bridge), problem: Boolean(problem), development: Boolean(development),
+      solution: Boolean(solution), value: Boolean(value), delivery: Boolean(delivery), application: Boolean(application), contactReason: Boolean(contactReason),
+      interaction: Boolean(question), cta: Boolean(cta)
+    }
+  };
 }
 
 function seededShuffle(list, seed = Date.now()) {
@@ -240,17 +358,27 @@ function hashText(str) {
   return h >>> 0;
 }
 
-/** Asigna a cada guion de un lote una fórmula, interacción, pilar, formato y estilo visual distintos. */
-export function planScriptMix(count, seed = Date.now()) {
+/** Asigna a cada guion de un lote una fórmula, interacción, pilar, tipo de contenido, formato y estilo visual distintos. */
+export function planScriptMix(count, seed = Date.now(), { preferredContentTypes = [] } = {}) {
   const f = seededShuffle(HOOK_FRAMEWORKS, seed);
   const it = seededShuffle(INTERACTION_TYPES, seed + 7);
   const pil = seededShuffle(EDITORIAL_PILLARS, seed + 13);
   const fmt = seededShuffle(CONTENT_FORMATS, seed + 23);
+  let ct = seededShuffle(CONTENT_TYPES_KS, seed + 29);
+  if (Array.isArray(preferredContentTypes) && preferredContentTypes.length) {
+    const prefSet = new Set(preferredContentTypes.map(c => String(c).toUpperCase()));
+    const prioritized = preferredContentTypes
+      .map(code => CONTENT_TYPES_KS.find(t => t.code === String(code).toUpperCase()))
+      .filter(Boolean);
+    const rest = ct.filter(t => !prefSet.has(t.code));
+    ct = [...prioritized, ...rest];
+  }
   const vis = seededShuffle(VISUAL_STYLE_IDS.filter(id => id !== 'ks-alto-impacto'), seed + 31);
   return Array.from({ length: count }, (_, i) => ({
     framework: f[i % f.length],
     interaction: it[i % it.length],
     pillar: pil[i % pil.length],
+    contentType: ct[i % ct.length],
     contentFormat: fmt[i % fmt.length],
     visualStyle: vis[i % vis.length]
   }));
@@ -335,6 +463,7 @@ export function evaluateScriptQuality(script = {}) {
   const desc = String(script.description || '').trim();
   const msgs = Array.isArray(script.messages) ? script.messages.filter(Boolean) : [];
   const tags = String(script.hashtags || '').trim();
+  const strategic = ['problem', 'development', 'value', 'solution', 'question'].every(k => String(script[k] || '').trim());
 
   const generic = looksGeneric(hook) || looksGeneric(reveal) || (hook2 && looksGeneric(hook2));
   if (generic || !hook || !reveal) {
@@ -352,7 +481,7 @@ export function evaluateScriptQuality(script = {}) {
   const relevancia = Math.min(10, 7 + (script.topic ? 1 : 0) + (tags ? 1 : 0) + (desc.length >= 40 ? 1 : 0));
   const retencion = Math.min(10, 6 + (hook2 ? 1.5 : 0) + (msgs.length >= 2 ? 1.5 : 0.5) + (reveal.length >= 70 ? 1 : 0));
   const claridad = Math.min(10, 7 + (reveal.length >= 60 && reveal.length <= 340 ? 2 : 1) + (hookWords <= 15 ? 1 : 0));
-  const narrativa = Math.min(10, 6 + (hook ? 1 : 0) + (hook2 ? 1 : 0) + (msgs.length >= 1 ? 1 : 0) + (cta ? 1 : 0));
+  const narrativa = Math.min(10, 6 + (hook ? 1 : 0) + (hook2 ? 1 : 0) + (msgs.length >= 1 ? 1 : 0) + (cta ? 1 : 0) + (strategic ? 1 : 0));
   const interaccion = Math.min(10, 6 + (cta ? 2 : 0) + (/[?¿"“]/.test(cta || reveal) ? 1 : 0) + (script.pinnedComment ? 1 : 0));
   const comercial = Math.min(10, 7 + (cta ? 1.5 : 0) + (desc.length >= 50 ? 1.5 : 0.5));
   const plataforma = Math.min(10, 7 + (tags.split(/\s+/).filter(h => h.startsWith('#')).length >= 3 ? 1.5 : 0.5) + (script.coverText || script.badge ? 1.5 : 0.5));
@@ -375,9 +504,20 @@ export function buildReelScriptPrompt({
   seed = Date.now(),
   ksMode = false,
   existingHooks = [],
-  platform = 'instagram'
+  platform = 'instagram',
+  targetDuration = 'medio'
 } = {}) {
-  const mix = planScriptMix(count, seed);
+  const balance = client?.posts
+    ? computeContentTypeBalance(client.posts, client.nicheDossier?.contentMixTargets, { niche: client.niche || '' })
+    : null;
+  const mix = planScriptMix(count, seed, { preferredContentTypes: balance?.recommendedNext || [] });
+  const dossierBlock = client ? formatDossierForPrompt(client) : '';
+  const durKey = ['corto', 'medio', 'largo'].includes(String(targetDuration).toLowerCase()) ? String(targetDuration).toLowerCase() : 'medio';
+  const durSpec = durKey === 'corto'
+    ? { label: '12 a 18 segundos', msgRange: '3 a 4', voWords: '35 a 55 palabras' }
+    : durKey === 'largo'
+      ? { label: '40 a 60 segundos', msgRange: '5 a 7', voWords: '95 a 140 palabras' }
+      : { label: '25 a 38 segundos', msgRange: '4 a 6', voWords: '60 a 95 palabras' };
   const clientLines = client ? [
     `Negocio: ${client.businessName || 'marca'}`,
     client.niche || client.industry ? `Rubro/Nicho: ${client.niche || client.industry}` : '',
@@ -407,43 +547,59 @@ export function buildReelScriptPrompt({
     : '';
 
   const plan = mix.map((m, i) =>
-    `${i + 1}. Pilar "${m.pillar.label}" (${m.pillar.guide}) · Gancho "${m.framework.label}" (${m.framework.guide}) · Formato "${m.contentFormat}" · Cierre "${m.interaction.label}" (ej.: ${m.interaction.example}) · Estilo visual sugerido "${m.visualStyle}".`
+    `${i + 1}. Tipo "${m.contentType.label}" (${m.contentType.guide}) · Pilar "${m.pillar.label}" (${m.pillar.guide}) · Gancho "${m.framework.label}" (${m.framework.guide}) · Formato "${m.contentFormat}" · Interacción "${m.interaction.label}" (ej.: ${m.interaction.example}) · Estilo visual "${m.visualStyle}".`
   ).join('\n');
 
   const templatesList = Object.entries(TEMPLATE_STYLE_PROFILES)
     .map(([k, v]) => `${k}: [${v.templates.slice(0, 5).join(', ')}]`)
     .join(' | ');
 
-  return `Actuá como AGENTE MASTER de Studio KS Marketing: director de marketing digital, estratega de contenidos, especialista en SEO social, copywriter publicitario, psicólogo del consumidor y productor audiovisual.
-Tu prioridad es crear ${count} guiones originales, concretos y de alta retención para ${platform.toUpperCase()} sobre: ${topicLabel}.
-${clientLines ? `CLIENTE: ${clientLines}` : ''}${brief ? `\nENFOQUE PEDIDO: ${brief}` : ''}${greeting ? `\nFRANJA HORARIA: ${greeting} (podés abrir con un saludo natural si suma al ritmo).` : ''}${ksGuide}${dedupBlock}
+  return `Actuá como AGENTE MASTER de Studio KS Marketing: editor audiovisual profesional, estratega de contenido orgánico, investigador de tendencias, storyteller y especialista en comportamiento de audiencias para redes sociales.
+Tu responsabilidad es transformar problemas reales, dudas frecuentes, mitos y situaciones concretas de esta industria en ${count} guiones atrapantes, educativos, entretenidos y capaces de generar conversaciones reales para ${platform.toUpperCase()} sobre: ${topicLabel}.
+${clientLines ? `CLIENTE: ${clientLines}` : ''}${dossierBlock ? `\nDOSSIER DE INVESTIGACIÓN DEL CLIENTE (usalo como base real; respetá lo prohibido y diferenciá hechos de hipótesis):\n${dossierBlock}` : ''}${balance?.recommendedNext?.length ? `\nPRIORIDAD EDITORIAL DEL MES (tipos A-G con menor cobertura reciente): ${balance.recommendedNext.join(', ')}` : ''}${brief ? `\nENFOQUE PEDIDO: ${brief}` : ''}${greeting ? `\nFRANJA HORARIA: ${greeting} (sin saludos corporativos al inicio del video).` : ''}${ksGuide}${dedupBlock}
 
-PLAN DE VARIEDAD OBLIGATORIO (un estilo, pilar y gancho distinto por cada guion):
+SISTEMA DE CONTENIDO ORGÁNICO Y VIRAL — STUDIO KS MARKETING:
+- DURACIÓN OBJETIVO DE CADA VIDEO: ${durSpec.label} (${durSpec.voWords} en "vozEnOff"). PROHIBIDO hacer guiones pobres de solo 3 oraciones cortas. Cada segundo debe aportar valor o retención.
+- PROHIBIDO CREAR CONTENIDO VACÍO: nada de frases motivacionales genéricas ("el éxito comienza cuando invertís en vos", etc.). Cada video debe abordar un problema real, explicar por qué sucede y dar valor o solución concreta.
+- ESTRUCTURA NARRATIVA OBLIGATORIA (7 pasos):
+  ${NARRATIVE_STEPS_KS.join('\n  ')}
+- INTERACCIÓN REAL: cerrá con una pregunta contextual genuina que invite a opinar, contar su caso, elegir A o B, o debatir (no pidas comentarios artificiales en todos los videos).
+
+PLAN DE VARIEDAD OBLIGATORIO (un tipo de contenido, pilar y gancho distinto por guion):
 ${plan}
 
 ESTILOS VISUALES DISPONIBLES (elegí el que mejor potencie cada guion):
 ${templatesList}
 
-REGLAS ESTRICTAS DE CALIDAD EDITORIAL (si algún guion puntúa < 8/10 en gancho, claridad, relevancia o retención, reescribilo antes de entregar):
-- Español rioplatense neutro (voseo natural), tono humano, cercano y profesional. Sin introducciones innecesarias.
-- "gancho": ${isKs ? '3 a 7' : '5 a 12'} palabras, específico del rubro, detiene el scroll en 2 segundos.
-- "gancho2": 4 a 9 palabras que aparecen segundos después para sostener la intriga o profundizar el problema sin repetir el gancho 1.
-- "mensajes": array de 2 a 4 micro-frases dinámicas (máx. 52 caracteres cada una, sin emojis) que aparecen en pantalla durante el desarrollo (pasos, contraste, dato útil o giro narrativo) para generar ritmo visual.
-- "revelacion": ${isKs ? '80 a 180' : '140 a 300'} caracteres con un dato, paso o solución concreta y verificable del rubro.
-- "cta": 1 frase corta y accionable con la interacción pedida, separada de "revelacion".
+REGLAS ESTRICTAS DE CALIDAD EDITORIAL (autocontrol 1–10: si algún guion no resuelve una duda real, suena a anuncio disfrazado o puntúa < 8/10, reescribilo antes de entregar):
+- Español rioplatense neutro (voseo natural), tono humano, cercano y profesional. No empieces con "Hola" ni presentaciones corporativas.
+- "gancho": ${isKs ? '3 a 7' : '6 a 13'} palabras, específico del rubro, detiene el scroll en 2 segundos.
+- "puente": 1 o 2 frases que descartan una explicación habitual y abren la promesa de revelar la causa real.
+- "problema", "desarrollo", "valor", "solucion": cada uno con 1 o 2 frases concretas (60 a 160 caracteres) desarrollando la historia paso a paso.
+- "entrega": solución o fórmula práctica, con explicación suficiente para que la audiencia pueda aplicarla.
+- "aplicacion": un paso concreto para revisar, probar o medir en la vida real.
+- "mensajes": array de ${durSpec.msgRange} micro-frases dinámicas (máx. 58 caracteres cada una, sin emojis) que resumen los giros del video en pantalla (problema → causa → dato/paso → solución → pregunta).
+- "revelacion": ${isKs ? '80 a 180' : '150 a 320'} caracteres con el aprendizaje central o solución concreta y verificable del rubro.
+- "preguntaInteraccion": pregunta real y específica del tema para disparar comentarios o debate.
+- "cta": 1 frase corta y accionable coherente con la interacción elegida.
 - "destacado": 2 a 4 palabras clave del gancho o revelación para resaltar visualmente.
 - "etiqueta": 1 o 2 palabras en mayúsculas para píldora superior.
-- "vozEnOff": guion completo (gancho + gancho2 + mensajes + revelación + cta) listo para locución natural, sin emojis ni símbolos.
-- "descripcion": caption SEO social de 2 a 4 líneas con palabras clave reales que busca el público y llamado a interactuar.
+- "vozEnOff": guion narrado completo y fluido (${durSpec.voWords}) uniendo los 7 pasos de forma natural para locución, sin emojis ni símbolos.
+- "recursosVisuales", "estiloEdicion", "musicaEfectos": indicaciones breves y concretas de planos/imágenes de apoyo, ritmo de edición y música/SFX acorde.
+- "porQueImporta": 1 frase explicando por qué este tema le interesa al público objetivo.
+- "palabrasClave": 3 a 5 palabras clave SEO del rubro (sin #).
+- "serie": nombre de serie si continúa una serie activa del cliente (o "" si es autoconclusivo).
+- "escenas": opcional, array de 5 a 8 escenas HyperFrames con { "type": "title|list|steps|counter|stamp|versus|poll|quote|checklist|cta", "title": "...", "items": ["..."] }.
+- "descripcion": caption SEO social de 3 a 5 líneas con palabras clave reales y llamado a conversar.
 - "hashtags": 4 a 5 hashtags específicos del nicho y zona, separados por espacios.
-- "comentarioFijado": 1 comentario breve sugerido para fijar y acelerar conversación/DM.
+- "comentarioFijado": 1 comentario breve sugerido para fijar y acelerar conversación.
 - "textoPortada": titular corto de 2 a 5 palabras para portada del reel.
-- "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida": completalos según el plan asignado.
+- "tipoContenido", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida": completalos según el plan asignado.
 - PROHIBIDO inventar cifras, estadísticas, volúmenes de búsqueda, precios o testimonios falsos.
-- PROHIBIDO usar relleno vacío ("lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo", "fórmula mágica", "resultados garantizados").
+- PROHIBIDO usar relleno vacío ("lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo", "fórmula mágica", "resultados garantizados", "el éxito comienza cuando").
 
 Entregá SOLO un array JSON válido con objetos que tengan las claves:
-"gancho", "destacado", "etiqueta", "gancho2", "mensajes", "revelacion", "cta", "vozEnOff", "descripcion", "hashtags", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
+"gancho", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
 }
 
 export function parseReelScripts(rawText, count, topic, opts = {}) {
@@ -460,21 +616,85 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
   const ksMode = Boolean(opts.ksMode);
 
   return list.slice(0, count).map((item, idx) => {
+    const problem = String(item.problema || item.problem || '').trim();
+    const development = String(item.desarrollo || item.development || '').trim();
+    const bridge = String(item.puente || item.bridge || item.gancho2 || item.hook2 || '').trim();
+    const value = String(item.valor || item.value || '').trim();
+    const solution = String(item.solucion || item.solución || item.solution || '').trim();
+    const delivery = String(item.entrega || item.delivery || '').trim();
+    const application = String(item.aplicacion || item.aplicación || item.application || '').trim();
+    const question = String(item.preguntaInteraccion || item.question || '').trim();
+
     const rawMessages = Array.isArray(item.mensajes || item.messages) ? (item.mensajes || item.messages) : [];
-    const messages = rawMessages
-      .map(m => String(m || '').replace(/\s+/g, ' ').trim().slice(0, 65))
+    let messages = rawMessages
+      .map(m => String(m || '').replace(/\s+/g, ' ').trim().slice(0, 70))
       .filter(m => m && !looksGeneric(m))
-      .slice(0, 5);
+      .slice(0, 7);
+
+    if (messages.length < 4) {
+      const derived = [problem, development, value, solution, question]
+        .map(s => String(s || '').replace(/\s+/g, ' ').trim())
+        .filter(s => s && !looksGeneric(s))
+        .map(s => (s.length > 65 ? `${s.slice(0, 62).trim()}…` : s));
+      for (const d of derived) {
+        if (messages.length >= 6) break;
+        if (!messages.some(m => m.toLowerCase() === d.toLowerCase())) messages.push(d);
+      }
+    }
+
+    const hook = String(item.gancho || item.hook || '').trim();
+    const hook2 = String(item.gancho2 || item.hook2 || '').trim();
+    const reveal = String(item.revelacion || item.revelación || item.reveal || solution || value || '').trim();
+    const cta = String(item.cta || item.llamadoAccion || question || '').trim();
+    let voiceover = String(item.vozEnOff || item.voiceover || item.vo || '').trim();
+    if (voiceover.split(/\s+/).filter(Boolean).length < 18) {
+      voiceover = [hook, bridge, problem, development, value, delivery, application, solution, reveal, question, cta]
+        .filter(Boolean)
+        .join('. ')
+        .replace(/\.\s*\./g, '.');
+    }
+    const voWords = voiceover.split(/\s+/).filter(Boolean).length;
+    const estimatedDuration = Math.max(10, Math.min(60, Math.round(voWords / 2.3 + 2)));
+
+    const rawScenes = Array.isArray(item.escenas || item.scenes) ? (item.escenas || item.scenes) : [];
+    const scenes = rawScenes
+      .filter(sc => sc && typeof sc === 'object' && sc.type)
+      .slice(0, 12)
+      .map(sc => ({
+        type: String(sc.type),
+        title: String(sc.title || '').slice(0, 120),
+        items: Array.isArray(sc.items) ? sc.items.map(x => String(x)).slice(0, 5) : undefined,
+        options: Array.isArray(sc.options) ? sc.options.map(x => String(x)).slice(0, 3) : undefined,
+        text: sc.text ? String(sc.text).slice(0, 220) : undefined
+      }));
 
     const base = {
-      hook: String(item.gancho || item.hook || '').trim(),
+      hook,
       highlight: String(item.destacado || item.highlight || '').trim(),
       badge: String(item.etiqueta || item.badge || '').trim().toUpperCase().slice(0, 22),
-      hook2: String(item.gancho2 || item.hook2 || '').trim(),
+      hook2,
+      bridge,
+      contentType: String(item.tipoContenido || item.contentType || '').trim(),
+      contentTypeCode: normalizeContentTypeCode(item.tipoContenido || item.contentType || ''),
+      whyItMatters: String(item.porQueImporta || item.whyItMatters || '').trim(),
+      keywords: String(item.palabrasClave || item.keywords || '').trim(),
+      seriesName: String(item.serie || item.seriesName || '').trim(),
+      problem,
+      development,
+      value,
+      delivery,
+      application,
+      solution,
+      question,
       messages,
-      reveal: String(item.revelacion || item.revelación || item.reveal || '').trim(),
-      cta: String(item.cta || item.llamadoAccion || '').trim(),
-      voiceover: String(item.vozEnOff || item.voiceover || item.vo || '').trim(),
+      reveal,
+      cta,
+      voiceover,
+      estimatedDuration,
+      visualResources: String(item.recursosVisuales || item.visualResources || '').trim(),
+      editingStyle: String(item.estiloEdicion || item.editingStyle || '').trim(),
+      musicNotes: String(item.musicaEfectos || item.musicNotes || '').trim(),
+      scenes,
       description: String(item.descripcion || item.descripción || item.description || '').trim(),
       hashtags: String(item.hashtags || '').trim(),
       pinnedComment: String(item.comentarioFijado || item.pinnedComment || '').trim(),
@@ -490,12 +710,31 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
     };
 
     const visualPlan = assignVisualPlan(base, idx, seed, { ksMode });
-    const full = { ...base, ...visualPlan };
+    const full = upgradeScriptStrategy({ ...base, ...visualPlan }, { topic });
+    full.productionSheet = {
+      nicheAndAudience: topic || 'Nicho del cliente',
+      topic: full.coverText || topic || 'Tema del video',
+      problem: full.problem,
+      whyItMatters: full.whyItMatters || `Responde una duda real del público sobre ${topic || 'el rubro'}.`,
+      hook: full.hook,
+      voiceover: full.voiceover,
+      visualResources: full.visualResources || 'Planos reales del proceso, detalle del resultado y B-roll acorde.',
+      editingStyle: full.editingStyle || 'Ritmo ágil 9:16 con subtítulos legibles y cambios de plano.',
+      onScreenTexts: [full.hook, full.highlight, ...(full.messages || [])].filter(Boolean).join(' · '),
+      musicNotes: full.musicNotes || 'Música coherente y moderada por debajo de la voz.',
+      interactionAndCta: [full.question, full.cta].filter(Boolean).join(' / '),
+      titleAndDescription: `${full.coverText || full.hook} — ${full.description || full.reveal}`,
+      keywordsAndHashtags: [full.keywords, full.hashtags].filter(Boolean).join(' | '),
+      contentType: full.contentTypeCode || full.contentType || '',
+      seriesName: full.seriesName || ''
+    };
+    full.bibleChecklist = evaluateBibleChecklist10(full);
     full.score = evaluateScriptQuality(full);
     return full;
   })
     .filter(x => x.hook && x.reveal)
-    .filter(x => !looksGeneric(x.hook) && !looksGeneric(x.reveal) && (!x.hook2 || !looksGeneric(x.hook2)));
+    .filter(x => !looksGeneric(x.hook) && !looksGeneric(x.reveal) && (!x.hook2 || !looksGeneric(x.hook2)))
+    .filter(x => !CORPORATE_GREETING_RE.test(x.hook));
 }
 
 export async function callChatGPTForIdeas({ prompt, openAiKey = '' }) {
@@ -618,23 +857,57 @@ export function fallbackReelScripts(client = {}, count = 3, seed = Date.now()) {
     const hook2 = (LOCAL_HOOK2[m.framework.id] || LOCAL_HOOK2.error)(w);
     const close = (LOCAL_CLOSES[m.interaction.id] || LOCAL_CLOSES.opinion)(w);
     const value = LOCAL_VALUE[(i + seed) % LOCAL_VALUE.length](w);
-    const reveal = `${value} ${close}`.slice(0, 320);
+    const problem = `Muchas personas frenan ${w.thing} por resolver todo a último momento y sin un criterio claro.`;
+    const development = `Cuando repetís ese hábito en ${w.place}, perdés tiempo, energía y oportunidades que se notan en el resultado.`;
+    const solution = `Ordená ${w.service} en 3 pasos simples: diagnosticar antes, ejecutar con método y revisar cada detalle.`;
+    const bridge = `Y no siempre es falta de tiempo: muchas veces el problema está en el orden del proceso.`;
+    const delivery = `${value} ${solution}`;
+    const application = `Aplicalo hoy: revisá una situación concreta, elegí un paso y medí qué cambia.`;
+    const question = `¿Cuál de estos pasos te cuesta más hoy cuando trabajás ${w.thing}?`;
+    const reveal = delivery.slice(0, 320);
     const messages = [
-      `Paso 1: detectar qué frena ${w.thing}`,
-      `Paso 2: aplicar criterio en ${w.place}`,
-      `Objetivo: lograr ${w.result}`
+      `Problema: frenar ${w.thing} sin método`,
+      `Causa: improvisar en ${w.place}`,
+      `Paso 1: detectar qué falla hoy`,
+      `Paso 2: aplicar criterio en ${w.service}`,
+      `Objetivo: lograr ${w.result}`,
+      question
     ];
-    const voiceover = `${hook}. ${hook2}. ${messages.join('. ')}. ${value} ${close}`.replace(/[📩👇✅❌💾📤🚀]/g, '');
+    const voiceover = `${hook}. ${hook2}. ${problem} ${development} ${value} ${solution} ${question} ${close}`.replace(/[📩👇✅❌💾📤🚀]/g, '');
+    const estimatedDuration = Math.max(18, Math.min(45, Math.round(voiceover.split(/\s+/).filter(Boolean).length / 2.3 + 2)));
+    const scenes = [
+      { type: 'title', title: hook, items: [hook] },
+      { type: 'title', title: hook2, items: [hook2] },
+      { type: 'list', title: 'Lo que frena el resultado', items: [problem, development] },
+      { type: 'checklist', title: 'Cómo resolverlo hoy', items: [messages[2], messages[3], messages[4]] },
+      { type: 'poll', title: question, options: ['Me pasa seguido', 'Ya lo ordené'] },
+      { type: 'cta', title: close, items: [w.keyword] }
+    ];
     const base = {
       hook,
       highlight: hook.split(/\s+/).slice(-3).join(' '),
       badge: m.pillar.label.toUpperCase(),
       hook2,
+      bridge,
+      contentType: m.contentType.label,
+      contentTypeCode: m.contentType.code,
+      problem,
+      development,
+      value,
+      delivery,
+      application,
+      solution,
+      question,
       messages,
       reveal,
       cta: close,
       voiceover,
-      description: `${hook}\n\n${value} En ${name} te acompañamos en cada paso.\n\n${close}`,
+      estimatedDuration,
+      visualResources: 'Planos reales del proceso, detalle del resultado final y subtítulos dinámicos.',
+      editingStyle: 'Ritmo ágil con cambios de plano cada 2–3 segundos y tarjetas interactivas.',
+      musicNotes: 'Base rítmica sutil por debajo de la voz + efectos suaves en cada paso.',
+      scenes,
+      description: `${hook}\n\n${problem}\n${value}\n\n${question} ${close}`,
       hashtags: `#${tagBase || 'marca'} #${topicId} #reels #consejos`,
       pinnedComment: `¿Querés que revisemos tu caso en ${name}? ${close}`,
       coverText: hook.split(/\s+/).slice(0, 4).join(' '),
@@ -648,6 +921,24 @@ export function fallbackReelScripts(client = {}, count = 3, seed = Date.now()) {
     };
     const visualPlan = assignVisualPlan({ ...base, visualStyle: m.visualStyle }, i, seed);
     const full = { ...base, ...visualPlan };
+    full.productionSheet = {
+      nicheAndAudience: `${client.niche || REEL_TOPICS[topicId] || topicId} · ${client.targetAudience || 'Público objetivo del negocio'}`,
+      topic: full.coverText || full.hook,
+      problem: full.problem,
+      whyItMatters: `Ayuda a resolver un freno concreto en ${w.thing}.`,
+      hook: full.hook,
+      voiceover: full.voiceover,
+      visualResources: full.visualResources,
+      editingStyle: full.editingStyle,
+      onScreenTexts: [full.hook, ...(full.messages || [])].filter(Boolean).join(' · '),
+      musicNotes: full.musicNotes,
+      interactionAndCta: `${full.question} / ${full.cta}`,
+      titleAndDescription: `${full.coverText} — ${full.description}`,
+      keywordsAndHashtags: full.hashtags,
+      contentType: m.contentType.code,
+      seriesName: ''
+    };
+    full.bibleChecklist = evaluateBibleChecklist10(full);
     full.score = evaluateScriptQuality(full);
     return full;
   }).filter(x => !looksGeneric(x.hook) && !looksGeneric(x.reveal));

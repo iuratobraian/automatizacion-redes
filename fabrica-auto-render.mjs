@@ -213,7 +213,9 @@ try {
         'X-Format': it.format === 'story' ? 'story' : 'reel',
         'X-Source-Upload-Id': src.id,
         'X-Template-Id': encodeURIComponent(templateOf(rowIdx)),
-        'X-Pillar': encodeURIComponent(src.idea?.pillar || '')
+        'X-Pillar': encodeURIComponent(src.idea?.pillar || ''),
+        'X-Content-Type': encodeURIComponent(src.idea?.contentType || idea.contentType || ''),
+        'X-Series-Id': encodeURIComponent(src.idea?.seriesName || idea.seriesName || '')
       };
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
       try {

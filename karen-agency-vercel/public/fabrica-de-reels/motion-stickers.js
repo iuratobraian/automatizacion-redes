@@ -6,6 +6,11 @@
   'use strict';
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function hashStr(str) {
+    let h = 2166136261;
+    for (const c of String(str || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+    return h >>> 0;
+  }
 
   const CATALOG = [
     { id: 'click-cursor', label: '🖱️ Cursor haciendo click', kind: 'vector', emoji: '🖱️', defaultX: 0.72, defaultY: 0.68 },
@@ -256,9 +261,13 @@
       'ks-alto-impacto': ['tap-finger', 'sparkle-burst', 'click-cursor'],
       'limpio-organico': ['eyes-look', 'check-pop', 'heart-pop']
     };
-    const rawPool = Array.isArray(row.suggestedStickers) && row.suggestedStickers.length
+    const preferred = Array.isArray(row.suggestedStickers) && row.suggestedStickers.length
       ? row.suggestedStickers
       : (styleDefaults[style] || ['fire-pulse', 'arrow-down', 'click-cursor']);
+    const globalPool = CATALOG.map(x => x.id);
+    const offset = hashStr(`${row.id || ''}|${row.hook || ''}`) % globalPool.length;
+    const rawPool = [...preferred, ...globalPool.slice(offset), ...globalPool.slice(0, offset)]
+      .filter((id, idx, arr) => byId[id] && arr.indexOf(id) === idx);
 
     const firstId = byId[rawPool[0]] ? rawPool[0] : 'fire-pulse';
     const secondId = byId[rawPool[1]] ? rawPool[1] : 'arrow-down';
@@ -279,7 +288,7 @@
         anim: p1.anim || 'pulse',
         start: 0.2,
         duration: Math.min(2.1, dur * 0.26),
-        transition: 'pop',
+        transition: ['pop', 'zoom', 'slide-up', 'bounce', 'spin'][Math.abs(offset) % 5],
         x: p1.defaultX ?? 0.84,
         y: Math.min(0.26, p1.defaultY ?? 0.22),
         scale: 0.92
@@ -292,7 +301,7 @@
         anim: p2.anim || 'bounce',
         start: Math.round(dur * 0.36 * 10) / 10,
         duration: Math.min(2.1, dur * 0.26),
-        transition: 'slide-up',
+        transition: ['slide-up', 'bounce', 'spin', 'pop', 'zoom'][Math.abs(offset + 1) % 5],
         x: p2.defaultX ?? 0.18,
         y: Math.min(0.32, p2.defaultY ?? 0.28),
         scale: 0.94
@@ -305,7 +314,7 @@
         anim: p3.anim || 'pulse',
         start: Math.round(Math.max(0.6, dur - 2.3) * 10) / 10,
         duration: Math.min(2.2, dur * 0.28),
-        transition: 'pop',
+        transition: ['bounce', 'spin', 'zoom', 'pop', 'slide-up'][Math.abs(offset + 2) % 5],
         x: p3.defaultX ?? 0.74,
         y: Math.max(0.7, p3.defaultY ?? 0.74),
         scale: 1.0

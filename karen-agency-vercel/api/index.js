@@ -13,8 +13,22 @@ import {
 } from './composio-instagram.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
-import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas } from './shared/reel-scripts.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './shared/reel-scripts.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './shared/factory-library-store.mjs';
+import {
+  BIBLE_VERSION,
+  CONTENT_TYPES_KS,
+  NARRATIVE_STEPS_KS,
+  NICHE_ADAPTATION_QUESTIONS,
+  PREPRODUCTION_SHEET_FIELDS,
+  QUALITY_SELF_CHECK_10,
+  normalizeNicheDossier,
+  mergeClientSelfProfileIntoDossier,
+  computeContentTypeBalance,
+  callStudioAiJson,
+  buildDossierResearchPrompt,
+  fallbackResearchDossier
+} from './shared/studio-ks-bible.mjs';
 
 const app = express();
 // Express 4 no captura promesas rechazadas en rutas async; las enviamos al manejador de errores.
@@ -1180,6 +1194,7 @@ app.post('/api/agency/quotes', async (req, res) => {
     brandTone: payload.brandTone || '',
     targetAudience: payload.targetAudience || '',
     niche: payload.niche || '',
+    nicheDossier: payload.nicheDossier ? normalizeNicheDossier(payload.nicheDossier, { niche: payload.niche || '' }) : null,
     accessNotes: payload.accessNotes || '',
     status: 'pending_setup',
     createdAt: now,
@@ -1538,6 +1553,111 @@ app.put('/api/agency/client/photo-settings', async (req, res) => {
   };
   await saveDB(db);
   res.json({ success: true, photoSettings: client.photoSettings });
+});
+
+app.get('/api/agency/bible', (req, res) => {
+  res.json({
+    success: true,
+    version: BIBLE_VERSION,
+    contentTypes: CONTENT_TYPES_KS,
+    narrativeSteps: NARRATIVE_STEPS_KS,
+    adaptationQuestions: NICHE_ADAPTATION_QUESTIONS,
+    preproductionFields: PREPRODUCTION_SHEET_FIELDS,
+    checklist10: QUALITY_SELF_CHECK_10
+  });
+});
+
+app.get('/api/agency/client/dossier', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const dossier = normalizeNicheDossier(client.nicheDossier || {}, { niche: client.niche || '' });
+  const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+  res.json({ success: true, dossier, balance });
+});
+
+app.put('/api/agency/client/dossier', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  client.nicheDossier = mergeClientSelfProfileIntoDossier(client.nicheDossier || {}, req.body || {}, client.niche || '');
+  addNotification(db, {
+    clientId: client.id,
+    clientName: client.businessName,
+    type: 'dossier_updated',
+    message: `🧠 ${client.businessName} (@${client.igHandle}) cargó datos reales de su negocio para mejorar el contenido.`
+  });
+  await saveDB(db);
+  const balance = computeContentTypeBalance(client.posts || [], client.nicheDossier.contentMixTargets, { niche: client.niche || '' });
+  res.json({ success: true, dossier: client.nicheDossier, balance });
+});
+
+app.get('/api/agency/admin/clients/:id/dossier', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const dossier = normalizeNicheDossier(client.nicheDossier || {}, { niche: client.niche || '' });
+  const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+  const needsResearch = !client.nicheDossier?.researchedAt && !client.nicheDossier?.clientCompletedAt;
+  res.json({ success: true, dossier, balance, needsResearch });
+});
+
+app.put('/api/agency/admin/clients/:id/dossier', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  client.nicheDossier = normalizeNicheDossier(req.body || {}, { niche: client.niche || '', preserveExisting: client.nicheDossier });
+  await saveDB(db);
+  const balance = computeContentTypeBalance(client.posts || [], client.nicheDossier.contentMixTargets, { niche: client.niche || '' });
+  res.json({ success: true, dossier: client.nicheDossier, balance });
+});
+
+app.post('/api/agency/admin/clients/:id/dossier/research', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+
+  const recentDms = (client.inbox || client.dmLogs || []).slice(-8).map(m => m.text || m.message || '').filter(Boolean);
+  const recentComments = (client.commentsLog || []).slice(-8).map(m => m.text || m.comment || '').filter(Boolean);
+  const prompt = buildDossierResearchPrompt(client, { recentComments, recentDms });
+
+  let dossier;
+  let provider = 'Plantilla local Studio KS';
+  let model = 'offline';
+  let fallbackUsed = true;
+
+  try {
+    const aiRes = await callStudioAiJson({
+      prompt,
+      expectArray: false,
+      temperature: 0.5,
+      maxOutputTokens: 3500,
+      geminiKey: process.env.GEMINI_API_KEY || process.env.GOOGLE_AI_API_KEY || ''
+    });
+    provider = aiRes.provider;
+    model = aiRes.model;
+    fallbackUsed = aiRes.fallbackUsed;
+    const existingClientFacts = (client.nicheDossier?.verifiedFacts || []).filter(f => f.startsWith('[Cliente ·'));
+    const aiFacts = Array.isArray(aiRes.data?.verifiedFacts) ? aiRes.data.verifiedFacts : [];
+    dossier = normalizeNicheDossier({
+      ...aiRes.data,
+      verifiedFacts: [...existingClientFacts, ...aiFacts],
+      recurringSeries: Array.isArray(client.nicheDossier?.recurringSeries) && client.nicheDossier.recurringSeries.length
+        ? client.nicheDossier.recurringSeries
+        : (aiRes.data?.recurringSeries || []),
+      researchedAt: new Date().toISOString(),
+      researchProvider: `${provider} (${model})`
+    }, { niche: client.niche || '', preserveExisting: client.nicheDossier });
+  } catch {
+    dossier = fallbackResearchDossier(client);
+  }
+
+  client.nicheDossier = dossier;
+  await saveDB(db);
+  const balance = computeContentTypeBalance(client.posts || [], dossier.contentMixTargets, { niche: client.niche || '' });
+  res.json({ success: true, dossier, balance, provider, model, fallbackUsed });
 });
 
 app.post('/api/agency/client/upload', async (req, res) => {
@@ -4768,9 +4888,13 @@ app.post('/api/agency/sync/import', async (req, res) => {
   incoming.deletedClientIds = [...deletedIds];
   incoming.clients = incoming.clients.filter(c => !deletedIds.has(c.id)).map(c => {
     const prev = existingMap.get(c.id);
+    const prevTs = prev?.nicheDossier?.updatedAt || '';
+    const incTs = c.nicheDossier?.updatedAt || '';
+    const keptDossier = (!incTs && prev?.nicheDossier) || (prevTs > incTs) ? prev.nicheDossier : (c.nicheDossier || prev?.nicheDossier || null);
     return {
       ...prev,
       ...c,
+      ...(keptDossier ? { nicheDossier: keptDossier } : {}),
       token: c.token || prev?.token,
       passwordHash: c.passwordHash || prev?.passwordHash
     };
@@ -4833,27 +4957,10 @@ const handleVercelFactoryIdeas = async (req, res) => {
     ksMode,
     greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
     existingHooks,
-    platform
+    platform,
+    targetDuration: String(req.body?.targetDuration || 'medio')
   });
 
-  const tryGemini = async () => {
-    if (!key) throw new Error('GEMINI_API_KEY no configurada en Vercel.');
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(key)}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.9, maxOutputTokens: 8192, responseMimeType: 'application/json' }
-      }),
-      signal: AbortSignal.timeout(55_000)
-    });
-    const data = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(data?.error?.message || `Gemini respondió ${r.status}`);
-    const rawText = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('\n') || '';
-    const ideas = parseReelScripts(rawText, count, topic, { ksMode });
-    if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
-    return { model: 'gemini-2.5-flash', provider: 'Gemini 2.5 Flash', ideas };
-  };
   const tryChatGPT = async () => {
     const out = await callChatGPTForIdeas({ prompt, openAiKey });
     const ideas = parseReelScripts(out.text, count, topic, { ksMode });
@@ -4863,10 +4970,24 @@ const handleVercelFactoryIdeas = async (req, res) => {
   try {
     let out;
     if (providerPref === 'chatgpt') out = await tryChatGPT();
-    else if (providerPref === 'gemini') out = await tryGemini();
     else {
-      try { out = await tryGemini(); }
-      catch { out = await tryChatGPT(); }
+      try {
+        const aiRes = await callStudioAiJson({
+          prompt,
+          expectArray: true,
+          temperature: 0.9,
+          maxOutputTokens: 16384,
+          geminiKey: key,
+          openAiKey: providerPref === 'gemini' ? '' : openAiKey
+        });
+        const ideas = parseReelScripts(aiRes.text, count, topic, { ksMode });
+        if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió ideas completas.`);
+        out = { model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas };
+      } catch {
+        const fb = fallbackReelScripts(client || { niche: topic }, count);
+        if (fb.length) out = { model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb };
+        else throw new Error('No se pudieron generar guiones.');
+      }
     }
 
     let dbSaved = { saved: false };
@@ -5010,6 +5131,9 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
     let autoPublish = true;
     let publishNow = false;
     let pendingApproval = false;
+    let ksContentType = '';
+    let ksSeriesId = '';
+    let ksEpisodeNumber = null;
     // Reel o historia (la Fábrica puede producir ambos)
     let outFormat = req.headers['x-format'] === 'story' ? 'story' : 'reel';
 
@@ -5025,6 +5149,9 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       autoPublish = jsonPayload.autoPublish !== false && jsonPayload.autoPublish !== '0';
       publishNow = jsonPayload.publishNow === true || jsonPayload.publishNow === '1';
       pendingApproval = jsonPayload.pendingApproval === true || jsonPayload.pendingApproval === '1';
+      ksContentType = String(jsonPayload.contentType || '').trim().slice(0, 40);
+      ksSeriesId = String(jsonPayload.seriesId || '').trim().slice(0, 60);
+      ksEpisodeNumber = jsonPayload.episodeNumber ? Number(jsonPayload.episodeNumber) || null : null;
     } else {
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
       if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
@@ -5084,6 +5211,9 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       publishedAt: publishNow ? nowIso : null,
       status: publishNow ? 'published' : (pendingApproval ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish')),
       createdByAgent: 'Fábrica de Reels Studio',
+      ...(ksContentType ? { contentType: ksContentType } : {}),
+      ...(ksSeriesId ? { seriesId: ksSeriesId } : {}),
+      ...(ksEpisodeNumber ? { episodeNumber: ksEpisodeNumber } : {}),
       likes: 0,
       comments: 0
     };

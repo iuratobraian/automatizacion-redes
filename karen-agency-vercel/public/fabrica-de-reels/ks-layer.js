@@ -75,6 +75,7 @@
     }
   }
   function drawBackdrop(ctx, row, t, hitBoxes, renderOpts = {}) {
+    if (row?.cfg?.ksOverlayOnly) return;
     drawPass(ctx, row, t, hitBoxes, renderOpts, 'backdrop');
   }
   function draw(ctx, row, t, hitBoxes, renderOpts = {}) {

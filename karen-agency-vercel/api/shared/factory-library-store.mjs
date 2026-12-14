@@ -8,6 +8,8 @@
  * se fusione sin sobrescribir ni perder listas de otros dispositivos, y evite duplicados.
  */
 
+import { upgradeScriptStrategy } from './reel-scripts.mjs';
+
 export function normalizeHookKey(hook) {
   return String(hook || '')
     .trim()
@@ -38,6 +40,14 @@ export function normalizeScriptItem(item = {}, listId = 'custom', listLabel = 'G
     badge: cleanStr(item.badge || item.etiqueta || listLabel.toUpperCase().slice(0, 22), 28).toUpperCase(),
     hook,
     hook2: cleanStr(item.hook2 || item.gancho2, 200),
+    bridge: cleanStr(item.bridge || item.puente, 700),
+    problem: cleanStr(item.problem || item.problema, 700),
+    development: cleanStr(item.development || item.desarrollo, 900),
+    value: cleanStr(item.value || item.valor, 700),
+    solution: cleanStr(item.solution || item.solucion || item.solución, 700),
+    delivery: cleanStr(item.delivery || item.entrega, 900),
+    application: cleanStr(item.application || item.aplicacion || item.aplicación, 700),
+    question: cleanStr(item.question || item.preguntaInteraccion || item.interactionQuestion, 260),
     messages,
     reveal: cleanStr(item.reveal || item.revelacion || item.revelación, 600),
     cta: cleanStr(item.cta || item.llamadoAccion, 180),
@@ -60,6 +70,24 @@ export function normalizeScriptItem(item = {}, listId = 'custom', listLabel = 'G
     source: cleanStr(item.source || source, 24) || 'csv',
     createdAt: cleanStr(item.createdAt) || new Date().toISOString()
   };
+  const strategic = upgradeScriptStrategy(out, { topic: out.topic || listLabel });
+  Object.assign(out, {
+    originalConcept: strategic.originalConcept,
+    problem: cleanStr(strategic.problem, 700),
+    development: cleanStr(strategic.development, 900),
+    value: cleanStr(strategic.value, 700),
+    solution: cleanStr(strategic.solution, 700),
+    question: cleanStr(strategic.question, 260),
+    interactionQuestion: cleanStr(strategic.interactionQuestion, 260),
+    contactReason: cleanStr(strategic.contactReason, 320),
+    strategyVersion: strategic.strategyVersion,
+    strategyChecklist: strategic.strategyChecklist
+    ,scriptSections: strategic.scriptSections
+    ,bridge: cleanStr(strategic.bridge, 700)
+    ,delivery: cleanStr(strategic.delivery, 900)
+    ,application: cleanStr(strategic.application, 700)
+    ,hook2: cleanStr(strategic.bridge, 200)
+  });
   if (item.score && typeof item.score === 'object') {
     out.score = item.score;
   }
@@ -69,7 +97,7 @@ export function normalizeScriptItem(item = {}, listId = 'custom', listLabel = 'G
 function richnessScore(item) {
   if (!item || typeof item !== 'object') return 0;
   let s = 0;
-  for (const k of ['hook2', 'reveal', 'cta', 'highlight', 'voiceover', 'description', 'hashtags', 'pinnedComment', 'coverText', 'pillar', 'visualStyle', 'suggestedTemplate']) {
+  for (const k of ['hook2', 'reveal', 'cta', 'highlight', 'voiceover', 'description', 'hashtags', 'pinnedComment', 'coverText', 'pillar', 'visualStyle', 'suggestedTemplate', 'problem', 'development', 'value', 'solution', 'question']) {
     if (item[k]) s += 1;
   }
   if (Array.isArray(item.messages) && item.messages.length) s += 2;

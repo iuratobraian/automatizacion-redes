@@ -75,6 +75,9 @@
     }
   }
   function drawBackdrop(ctx, row, t, hitBoxes, renderOpts = {}) {
+    // Las capas materializadas de Motion Studio se montan sobre la plantilla
+    // normal; su backdrop no debe cubrir el video ni la composición base.
+    if (row?.cfg?.ksOverlayOnly) return;
     drawPass(ctx, row, t, hitBoxes, renderOpts, 'backdrop');
   }
   function draw(ctx, row, t, hitBoxes, renderOpts = {}) {
