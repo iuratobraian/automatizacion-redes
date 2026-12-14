@@ -19,6 +19,7 @@
 
     <div class="top-right">
       <div class="local-pill" title="Tus videos, audios y guiones se procesan localmente"><i class="dot" aria-hidden="true"></i> Local</div>
+      <button id="uiThemeSwitch" type="button" class="top-button ui-v2-switch" title="Alternar entre diseño original (V1) y diseño minimalista optimizado (V2)">✦ Tema: V2 Pro</button>
       <details class="menu-dropdown">
         <summary class="top-button">Proyecto ▾</summary>
         <div class="dropdown-panel" role="menu">
@@ -759,6 +760,10 @@
                   <label for="clipTransition">Transición en cortes</label>
                   <select id="clipTransition"></select>
                 </div>
+                <div class="field inline-field tx-dur-field">
+                  <label for="clipTransitionDur">Dur. transición <span id="clipTxDurVal" class="range-val">0.75s</span></label>
+                  <input id="clipTransitionDur" type="range" min="0.25" max="2.0" step="0.05" value="0.75">
+                </div>
                 <div class="field inline-field">
                   <label for="clipSfx">SFX de corte</label>
                   <div class="sfx-row">
@@ -885,6 +890,19 @@
                 <label class="tl-ks-opt"><input id="tlKsFrame" type="checkbox"> Marco</label>
                 <label class="tl-ks-opt"><input id="tlKsStreaks" type="checkbox"> Trazos</label>
               </div>
+              <div id="tlMotionQuickBar" class="tl-motion-bar" aria-label="Agregar modelos Motion Studio 3D con presets precargados">
+                <div class="tl-motion-head">
+                  <span class="tl-motion-label">✨ Motion Studio 3D:</span>
+                  <div id="tlMotionTabs" class="tl-motion-tabs" role="tablist">
+                    <button type="button" class="mini-btn tl-motion-tab is-active" data-motion-tab="social">Redes CTA (15)</button>
+                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="social3d">3D Premium (12)</button>
+                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="cinematic">🔤 Fuentes FX (12)</button>
+                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="all">Todos (39)</button>
+                  </div>
+                  <button id="tlMotionToggleBtn" type="button" class="mini-btn tl-motion-toggle" title="Mostrar u ocultar botones de Motion Studio">▾</button>
+                </div>
+                <div id="tlMotionChips" class="tl-motion-chips"></div>
+              </div>
               <div id="cutTxPopover" class="cut-tx-popover" hidden>
                 <div class="cut-tx-head">
                   <strong id="cutTxTitle">⚡ Corte #1</strong>
@@ -897,6 +915,10 @@
                   <div class="field">
                     <label for="cutTxSelect">Transición de este corte</label>
                     <select id="cutTxSelect"></select>
+                  </div>
+                  <div class="field">
+                    <label for="cutTxDur">Duración de este corte <span id="cutTxDurVal" class="range-val">0.75s</span></label>
+                    <input id="cutTxDur" type="range" min="0.25" max="2.0" step="0.05" value="0.75">
                   </div>
                   <div class="field">
                     <label for="cutSfxSelect">Sonido SFX de este corte</label>
@@ -927,7 +949,13 @@
                   <div class="field full" id="layerInspMotionFxWrap" hidden>
                     <label for="tlMotionFxSelect">Modelo Motion Studio</label>
                     <select id="tlMotionFxSelect" title="Cambiar el modelo de esta capa Motion"></select>
-                    <small class="hint">Cambia el modelo sin perder texto, posición, escala ni duración.</small>
+                    <div class="layer-motion-content-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px">
+                      <label>Encabezado<input id="tlMotionTitle" type="text" maxlength="120"></label>
+                      <label>Etiqueta / sello<input id="tlMotionBadge" type="text" maxlength="80"></label>
+                      <label>Texto secundario<input id="tlMotionSubtitle" type="text" maxlength="180"></label>
+                      <label>Dato, número o CTA<input id="tlMotionValue" type="text" maxlength="100"></label>
+                    </div>
+                    <small class="hint">Cambia el modelo y edita todos sus textos o números sin perder posición, escala ni duración.</small>
                   </div>
                   <div class="field full" id="layerInspEmojiWrap" hidden>
                     <label for="tlLayerEmoji">Emoji o gráfico animado (ej: ✨ 🔥 🚀 👇 o flecha/click)</label>

@@ -154,6 +154,14 @@
     { id: 'tetris-blocks', label: 'Bloques Tetris' },
     { id: 'glass-shatter', label: 'Rotura de vidrio' },
     { id: 'prism-split', label: 'Separación prismática' },
+    { id: 'cube-spin', label: 'Giro 3D Cubo' },
+    { id: 'portal-iris', label: 'Portal 3D Neón' },
+    { id: 'film-burn', label: 'Quemado de película (Film Burn)' },
+    { id: 'blinds-3d', label: 'Persianas 3D' },
+    { id: 'whirl-zoom', label: 'Espiral Zoom (Vortex)' },
+    { id: 'curtain-split', label: 'Apertura Telón Cine' },
+    { id: 'rgb-wave', label: 'Onda Cromática RGB' },
+    { id: 'diamond-wipe', label: 'Diamante 3D' },
     { id: 'none', label: 'Corte directo' }
   ];
 

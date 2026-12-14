@@ -419,6 +419,163 @@
         break;
       }
 
+      case 'cube-spin': {
+        const splitX = rx + rw * (1 - e);
+        const wPrev = Math.max(1, splitX - rx);
+        const wCur = Math.max(1, rx + rw - splitX);
+        if (wPrev > 2) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(rx, ry, wPrev, rh); ctx.clip();
+          ctx.translate(rx, ry + rh / 2); ctx.scale(wPrev / rw, 1); ctx.translate(-rx, -(ry + rh / 2));
+          drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+          ctx.fillStyle = `rgba(0,0,0,${(0.42 * e).toFixed(3)})`;
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.restore();
+        }
+        if (wCur > 2) {
+          ctx.save();
+          ctx.beginPath(); ctx.rect(splitX, ry, wCur, rh); ctx.clip();
+          ctx.translate(splitX, ry + rh / 2); ctx.scale(wCur / rw, 1); ctx.translate(-rx, -(ry + rh / 2));
+          drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+          ctx.fillStyle = `rgba(0,0,0,${(0.35 * (1 - e)).toFixed(3)})`;
+          ctx.fillRect(rx, ry, rw, rh);
+          ctx.restore();
+        }
+        ctx.fillStyle = `rgba(255,255,255,${(0.5 * Math.sin(e * Math.PI)).toFixed(3)})`;
+        ctx.fillRect(splitX - 2, ry, 4, rh);
+        break;
+      }
+
+      case 'portal-iris': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const cx = rx + rw / 2, cy = ry + rh / 2;
+        const maxR = Math.hypot(rw, rh) * 0.56;
+        const r = Math.max(2, maxR * e);
+        ctx.save();
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.clip();
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        ctx.save();
+        ctx.shadowColor = '#22d3ee'; ctx.shadowBlur = 24;
+        ctx.strokeStyle = `rgba(34,211,238,${(0.9 * (1 - e * 0.65)).toFixed(3)})`;
+        ctx.lineWidth = Math.max(4, rw * 0.014);
+        ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = `rgba(250,204,21,${(0.7 * (1 - e * 0.7)).toFixed(3)})`;
+        ctx.lineWidth = 2.5;
+        ctx.beginPath(); ctx.arc(cx, cy, Math.max(1, r * 0.92), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        break;
+      }
+
+      case 'film-burn': {
+        drawSingleMediaCover(ctx, e < 0.5 ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const intensity = Math.sin(e * Math.PI);
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const bx = rx + rw * (0.2 + 0.6 * e), by = ry + rh * (0.3 + 0.3 * Math.sin(e * 4));
+        const g = ctx.createRadialGradient(bx, by, 8, bx, by, Math.max(rw, rh) * 0.78);
+        g.addColorStop(0, `rgba(255,248,220,${(0.95 * intensity).toFixed(3)})`);
+        g.addColorStop(0.35, `rgba(251,146,60,${(0.8 * intensity).toFixed(3)})`);
+        g.addColorStop(0.72, `rgba(220,38,38,${(0.45 * intensity).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.restore();
+        break;
+      }
+
+      case 'blinds-3d': {
+        const slats = 6;
+        const sw = rw / slats;
+        for (let s = 0; s < slats; s++) {
+          const localP = clamp((e * 1.45) - (s / slats) * 0.45, 0, 1);
+          const sx = rx + s * sw;
+          const flipScale = Math.max(0.04, Math.abs(Math.cos(localP * Math.PI)));
+          const useCur = localP >= 0.5;
+          ctx.save();
+          ctx.beginPath(); ctx.rect(sx, ry, sw + 0.5, rh); ctx.clip();
+          ctx.translate(sx + sw / 2, ry + rh / 2);
+          ctx.scale(flipScale, 1);
+          ctx.translate(-(sx + sw / 2), -(ry + rh / 2));
+          drawSingleMediaCover(ctx, useCur ? cur : prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+          ctx.fillStyle = `rgba(0,0,0,${((1 - flipScale) * 0.45).toFixed(3)})`;
+          ctx.fillRect(sx, ry, sw, rh);
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'whirl-zoom': {
+        const mid = e < 0.5;
+        const p2 = mid ? e * 2 : (e - 0.5) * 2;
+        const sc = mid ? 1 + p2 * 0.45 : 1.45 - p2 * 0.45;
+        const ang = mid ? p2 * 0.22 : -(1 - p2) * 0.22;
+        ctx.save();
+        ctx.translate(rx + rw / 2, ry + rh / 2);
+        ctx.rotate(ang);
+        ctx.scale(sc, sc);
+        ctx.translate(-(rx + rw / 2), -(ry + rh / 2));
+        drawSingleMediaCover(ctx, mid ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        break;
+      }
+
+      case 'curtain-split': {
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const off = (rw / 2) * e;
+        if (off < rw / 2 - 1) {
+          ctx.save(); ctx.beginPath(); ctx.rect(rx, ry, rw / 2 - off, rh); ctx.clip();
+          ctx.translate(-off, 0);
+          drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+          ctx.restore();
+
+          ctx.save(); ctx.beginPath(); ctx.rect(rx + rw / 2 + off, ry, rw / 2 - off, rh); ctx.clip();
+          ctx.translate(off, 0);
+          drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+          ctx.restore();
+        }
+        break;
+      }
+
+      case 'rgb-wave': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const strips = 12;
+        const sh = rh / strips;
+        for (let k = 0; k < strips; k++) {
+          const sp = clamp(e * 1.4 - (k / strips) * 0.4, 0, 1);
+          if (sp > 0.02) {
+            const sy = ry + k * sh;
+            const waveX = Math.sin(k * 0.8 + e * 10) * rw * 0.06 * (1 - sp);
+            ctx.save();
+            ctx.globalAlpha = sp;
+            ctx.beginPath(); ctx.rect(rx, sy, rw, sh + 1); ctx.clip();
+            ctx.translate(waveX, 0);
+            drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+            ctx.restore();
+          }
+        }
+        break;
+      }
+
+      case 'diamond-wipe': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const cx = rx + rw / 2, cy = ry + rh / 2;
+        const dx = rw * 1.15 * e, dy = rh * 1.15 * e;
+        ctx.save();
+        ctx.beginPath();
+        ctx.moveTo(cx, cy - dy); ctx.lineTo(cx + dx, cy);
+        ctx.lineTo(cx, cy + dy); ctx.lineTo(cx - dx, cy);
+        ctx.closePath();
+        ctx.save(); ctx.clip();
+        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        ctx.restore();
+        ctx.strokeStyle = `rgba(250,204,21,${(0.9 * (1 - e * 0.55)).toFixed(3)})`;
+        ctx.lineWidth = 4;
+        ctx.stroke();
+        ctx.restore();
+        break;
+      }
+
       default:
         drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
         break;

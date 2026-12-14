@@ -61,6 +61,12 @@
   #motionStudio .ms-story canvas{height:380px}
   #motionStudio .ms-note{font-size:11.5px;color:var(--muted);line-height:1.5}
   #motionStudio .ms-status{font-size:12px;color:var(--gold-light);min-height:16px}
+  #motionStudio .ms-editor{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  #motionStudio .ms-edit-field{display:flex;flex-direction:column;gap:3px}
+  #motionStudio .ms-edit-field.full{grid-column:1/-1}
+  #motionStudio .ms-edit-field span{font-size:10px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:.03em}
+  #motionStudio .ms-edit-field input,#motionStudio .ms-edit-field textarea{width:100%;box-sizing:border-box}
+  @media(max-width:650px){#motionStudio .ms-editor{grid-template-columns:1fr}}
   @media(max-width:900px){#motionStudio .ms-grid{grid-template-columns:1fr}}
   `;
 
@@ -161,6 +167,10 @@
     return window.MotionPlanner.topics.map(id => `<option value="${id}">${labelOf(id)}</option>`).join('');
   }
 
+  function modelOptions() {
+    return (window.MotionPlanner.models || []).map(m => `<option value="${m.id}">${m.label}</option>`).join('');
+  }
+
   function build() {
     const st = document.createElement('style'); st.textContent = css; document.head.appendChild(st);
     const dlg = document.createElement('dialog');
@@ -172,6 +182,7 @@
         <div class="ms-col">
           <div><label class="ms-l">Qué crear</label><div class="ms-fmt" id="msFmt">${FORMATS.map(f => `<button type="button" data-f="${f.id}">${f.label}</button>`).join('')}</div></div>
           <div><label class="ms-l" for="msTopic">Tema</label><select id="msTopic">${topicOptions()}</select></div>
+          <div><label class="ms-l" for="msModel">Modelo de narrativa</label><select id="msModel">${modelOptions()}</select></div>
           <div><label class="ms-l" for="msProblem">Problema (opcional · uno por línea)</label><textarea id="msProblem" placeholder="Ej.: Respondés tarde&#10;Perdés turnos"></textarea></div>
           <div><label class="ms-l" for="msSolution">Solución (opcional · una por línea)</label><textarea id="msSolution" placeholder="Ej.: Confirmá 24 h antes&#10;Usá respuestas rápidas"></textarea></div>
           <div class="ms-row"><div style="flex:1"><label class="ms-l" for="msKw">Palabra clave</label><input id="msKw" type="text" maxlength="14" placeholder="Auto (GUIA, PLAN…)"></div>
@@ -260,6 +271,7 @@
       topicId: $('msTopic').value,
       problem: $('msProblem').value,
       solution: $('msSolution').value,
+      modelId: $('msModel').value,
       keyword: $('msKw').value.trim(),
       handle: $('msHandle').value.trim(),
       brandId: brandObj.id,
@@ -278,20 +290,78 @@
       const o = options();
       const plan = window.MotionPlanner.plan(o);
       state.plan = { ...plan, opts: o };
-      const out = $('msOut'); out.innerHTML = '';
-      const want = f => state.format === f || state.format === 'pack';
-
-      if (want('reel')) await renderReelSection(out, plan, o);
-      if (want('carousel')) renderStrip(out, 'carousel', '🖼 Carrusel de feed (1080×1350)', plan.carousel.slides, { format: 'feed' }, o);
-      if (want('stories')) renderStrip(out, 'stories', '📱 Historias en cadena (1080×1920)', plan.stories.frames, { format: 'story' }, o);
-      renderCaption(out, plan);
-      renderSchedulePanel(out, plan);
+      await renderPlanOutput($('msOut'), plan, o);
       const idx = (window.PostDesigner?.BRAND_IDS || []).indexOf(o.brandId);
       const styleBadge = idx >= 0 ? ` · Estilo #${idx + 1}/50: ${o.brandLabel} (${o.brandCategory})` : '';
       status((isAnother ? 'Nueva versión lista' : 'Listo') + styleBadge);
     } catch (err) {
       status(err.message || 'No se pudo generar.');
     } finally { state.busy = false; }
+  }
+
+  const EDIT_SKIP = new Set(['type', 'kind', 'tone', 'emoji', 'accent', 'from', 'dur']);
+  const labelForPath = path => {
+    const bits = path.split('.');
+    const last = bits[bits.length - 1];
+    const names = { title: 'Título', text: 'Texto', tag: 'Etiqueta', note: 'Nota', body: 'Descripción',
+      label: 'Etiqueta del dato', to: 'Número', suffix: 'Sufijo', line: 'Línea', keyword: 'Palabra clave',
+      after: 'Texto posterior', vo: 'Voz en off', caption: 'Texto de escena', items: 'Lista (una línea por elemento)',
+      options: 'Opciones (una línea por opción)', sub: 'Subtítulo', value: 'Valor' };
+    return names[last] || last.replace(/([A-Z])/g, ' $1');
+  };
+  function collectEditableFields(value, path, fields) {
+    if (typeof value === 'string' || typeof value === 'number') {
+      const key = path.split('.').pop();
+      if (!EDIT_SKIP.has(key)) fields.push({ path, value, multiline: String(value).length > 70 || ['text', 'body', 'note', 'caption', 'vo'].includes(key) });
+      return;
+    }
+    if (Array.isArray(value)) {
+      if (value.every(x => typeof x === 'string' || typeof x === 'number')) fields.push({ path, value: value.join('\n'), multiline: true, array: true });
+      else value.forEach((x, i) => collectEditableFields(x, `${path}.${i}`, fields));
+      return;
+    }
+    if (value && typeof value === 'object') Object.entries(value).forEach(([key, child]) => collectEditableFields(child, `${path}.${key}`, fields));
+  }
+  const escapeHtml = value => String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  function setPath(root, path, value) {
+    const bits = path.split('.'); let target = root;
+    for (let i = 0; i < bits.length - 1; i++) target = target[bits[i]];
+    const key = bits[bits.length - 1];
+    target[key] = Array.isArray(target[key]) ? value.split('\n').map(s => s.trim()).filter(Boolean) : (typeof target[key] === 'number' ? Number(value) || 0 : value);
+  }
+  function renderContentEditor(out, plan, o) {
+    const fields = [];
+    collectEditableFields(plan.reel, 'reel', fields);
+    collectEditableFields(plan.carousel, 'carousel', fields);
+    collectEditableFields(plan.stories, 'stories', fields);
+    const sec = document.createElement('details'); sec.className = 'ms-sec'; sec.open = true;
+    sec.innerHTML = `<summary style="cursor:pointer;font-weight:800">✏️ Editar textos y números de las tarjetas</summary><p class="ms-note" style="margin:8px 0">Podés cambiar cualquier texto, lista, CTA o estadística. Los cambios se aplican a la vista previa y al render.</p><div class="ms-editor"></div><button type="button" class="primary-btn" data-apply-edits style="margin-top:10px">✅ Aplicar cambios</button>`;
+    const grid = sec.querySelector('.ms-editor');
+    fields.forEach(field => {
+      const wrap = document.createElement('label'); wrap.className = 'ms-edit-field' + (field.multiline ? ' full' : '');
+      const title = field.path.split('.').slice(0, -1).map((part, i) => /^(\d+)$/.test(part) ? `Tarjeta ${Number(part) + 1}` : part).join(' · ');
+      wrap.innerHTML = `<span>${escapeHtml(title)} · ${escapeHtml(labelForPath(field.path))}</span>${field.multiline ? `<textarea data-ms-path="${escapeHtml(field.path)}" rows="2">${escapeHtml(field.value)}</textarea>` : `<input data-ms-path="${escapeHtml(field.path)}" type="${typeof field.value === 'number' ? 'number' : 'text'}" value="${escapeHtml(field.value)}">`}`;
+      grid.appendChild(wrap);
+    });
+    sec.querySelector('[data-apply-edits]').onclick = async () => {
+      sec.querySelectorAll('[data-ms-path]').forEach(input => setPath(plan, input.dataset.msPath, input.value));
+      plan.voiceover = plan.reel.scenes.map(scene => scene.vo).filter(Boolean).join(' ');
+      plan.caption = plan.caption.replace(/Comentá “[^”]+”/, `Comentá “${plan.keyword}”`);
+      state.plan = { ...plan, opts: o };
+      await renderPlanOutput(out, plan, o);
+      status('Cambios aplicados a todas las tarjetas');
+    };
+    out.appendChild(sec);
+  }
+  async function renderPlanOutput(out, plan, o) {
+    out.innerHTML = '';
+    renderContentEditor(out, plan, o);
+    const want = f => state.format === f || state.format === 'pack';
+    if (want('reel')) await renderReelSection(out, plan, o);
+    if (want('carousel')) renderStrip(out, 'carousel', '🖼 Carrusel de feed (1080×1350)', plan.carousel.slides, { format: 'feed' }, o);
+    if (want('stories')) renderStrip(out, 'stories', '📱 Historias en cadena (1080×1920)', plan.stories.frames, { format: 'story' }, o);
+    renderCaption(out, plan);
+    renderSchedulePanel(out, plan);
   }
 
   async function renderReelSection(out, plan, o) {

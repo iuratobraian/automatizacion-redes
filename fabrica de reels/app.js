@@ -11,7 +11,7 @@
   const SFX = window.ReelSFX;
 
   const MIN_AUTO_IMAGES = 5;
-  const CLIP_TX_DURATION = 0.45;
+  const CLIP_TX_DURATION = 0.75;
 
   // Canvas ligero para congelar el último fotograma del clip saliente durante una transición
   const prevFrameCanvas = document.createElement('canvas');
@@ -32,6 +32,7 @@
     cameraMotion: 'auto',
     sceneTransition: 'none',
     clipTransition: 'crossfade',
+    clipTransitionDur: 0.75,
     clipSfx: 'auto',
     textSfx: 'pop',
     sfxVolume: 0.75,
@@ -1013,6 +1014,9 @@
     $('shadeVal').textContent = `${Math.round(Number($('shade').value) * 100)}%`;
     $('textScaleVal').textContent = `${Number($('textScale').value).toFixed(2)}×`;
     $('sfxVolVal').textContent = `${Math.round(Number($('sfxVolume').value) * 100)}%`;
+    if ($('clipTxDurVal') && $('clipTransitionDur')) {
+      $('clipTxDurVal').textContent = `${Number($('clipTransitionDur').value || CLIP_TX_DURATION).toFixed(2)}s`;
+    }
     $('watermarkSizeVal').textContent = `${state.watermarkSize} px`;
   }
 
@@ -1198,6 +1202,7 @@
       cameraMotion: 'cameraMotion',
       sceneTransition: 'sceneTransition',
       clipTransition: 'clipTransition',
+      clipTransitionDur: 'clipTransitionDur',
       clipSfx: 'clipSfx',
       textSfx: 'textSfx',
       sfxVolume: 'sfxVolume',
@@ -1610,7 +1615,8 @@
         const idx = entry.clipIndex;
         const txId = c.transition || value(i, 'clipTransition') || 'crossfade';
         const clips = getClipsForRow(i);
-        const txDur = Math.min(CLIP_TX_DURATION, dur * 0.45);
+        const customTxDur = Number(c.transitionDur) || Number(value(i, 'clipTransitionDur')) || CLIP_TX_DURATION;
+        const txDur = Math.min(customTxDur, dur * 0.65);
         const inTx = idx > 0 && txId !== 'none' && localT < txDur;
         return {
           clipIndex: idx,
@@ -2917,6 +2923,11 @@
       });
       txSel.value = clip.transition || '';
     }
+    if ($('cutTxDur')) {
+      const d = Number(clip.transitionDur) || Number(value(state.current, 'clipTransitionDur')) || CLIP_TX_DURATION;
+      $('cutTxDur').value = String(clamp(d, 0.25, 2.0));
+      if ($('cutTxDurVal')) $('cutTxDurVal').textContent = `${Number($('cutTxDur').value).toFixed(2)}s`;
+    }
     if (sfxSel) {
       sfxSel.replaceChildren();
       const globalOpt = document.createElement('option');
@@ -3292,15 +3303,30 @@
           const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
           if (!gapCfg.enabled) return;
           const gap = gapCfg.duration;
+          const segKey = `template:${gapCfg.id}`;
           const templateSeg = document.createElement('button');
           templateSeg.type = 'button';
-          templateSeg.className = 'layer-bar layer-template-seg';
+          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === segKey ? ' is-selected' : ''}`;
           templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
           templateSeg.style.width = `${clamp((gap / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
-          templateSeg.title = 'Plantilla entre medios · clic para revisar este intervalo';
-          templateSeg.innerHTML = '<span class="layer-bar-text">▧ plantilla</span>';
+          templateSeg.title = 'Plantilla entre medios · clic para editar o ✕ para eliminar';
+          templateSeg.innerHTML = '<span class="layer-bar-text">▧ plantilla</span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
           const templateStart = acc;
-          templateSeg.onclick = () => drawCurrent(clamp(templateStart + 0.05, 0, totalDur));
+          templateSeg.onclick = e => {
+            if (e.target?.closest?.('.tpl-seg-del')) {
+              e.stopPropagation();
+              gapCfg.enabled = false;
+              if (state.selectedTimelineLayer === segKey) state.selectedTimelineLayer = null;
+              renderLayersTimeline();
+              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
+              changed();
+              toast('Plantilla entre clips eliminada');
+              return;
+            }
+            state.selectedTimelineLayer = segKey;
+            renderLayersTimeline();
+            drawCurrent(clamp(templateStart + 0.05, 0, totalDur));
+          };
           clipLane.append(templateSeg);
           acc += gap;
         }
@@ -3308,14 +3334,30 @@
       if (row.cfg?.interleaveTemplate !== false && acc < totalDur - 0.1) {
         const tailCfg = templateSegmentConfig(row, 'tail', totalDur - acc);
         if (tailCfg.enabled) {
+          const tailKey = `template:${tailCfg.id}`;
           const templateSeg = document.createElement('button');
           templateSeg.type = 'button';
-          templateSeg.className = 'layer-bar layer-template-seg';
+          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === tailKey ? ' is-selected' : ''}`;
           templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
           templateSeg.style.width = `${clamp((tailCfg.duration / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
-          templateSeg.title = 'Plantilla después del último medio';
-          templateSeg.innerHTML = '<span class="layer-bar-text">▧ cierre de plantilla</span>';
-          templateSeg.onclick = () => drawCurrent(clamp(acc + 0.05, 0, totalDur));
+          templateSeg.title = 'Plantilla después del último medio · clic para editar o ✕ para eliminar';
+          templateSeg.innerHTML = '<span class="layer-bar-text">▧ cierre de plantilla</span><span class="tpl-seg-del" title="Eliminar este cierre de plantilla">✕</span>';
+          const tailStart = acc;
+          templateSeg.onclick = e => {
+            if (e.target?.closest?.('.tpl-seg-del')) {
+              e.stopPropagation();
+              tailCfg.enabled = false;
+              if (state.selectedTimelineLayer === tailKey) state.selectedTimelineLayer = null;
+              renderLayersTimeline();
+              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
+              changed();
+              toast('Cierre de plantilla eliminado');
+              return;
+            }
+            state.selectedTimelineLayer = tailKey;
+            renderLayersTimeline();
+            drawCurrent(clamp(tailStart + 0.05, 0, totalDur));
+          };
           clipLane.append(templateSeg);
         }
       }
@@ -3484,6 +3526,19 @@
       timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
 
       bar.append(mainSpan, timeSpan);
+      const isDeletable = /^(extra|template|emoji|dynamicfx|beat|ks|audio):/.test(tr.key);
+      if (isDeletable) {
+        const delBtn = document.createElement('span');
+        delBtn.className = 'layer-bar-del';
+        delBtn.textContent = '✕';
+        delBtn.title = `Eliminar ${tr.label}`;
+        delBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        delBtn.onclick = e => {
+          e.stopPropagation();
+          deleteTimelineItem(tr.key);
+        };
+        bar.append(delBtn);
+      }
       if (tr.draggable) {
         const hRight = document.createElement('span');
         hRight.className = 'layer-handle right';
@@ -3589,6 +3644,16 @@
         pill.style.left = `${clamp(((Number(sfxItem.time) || 0) / totalDur) * 100, 2, 98)}%`;
         pill.textContent = `🔊 ${sfxItem.preset || 'whoosh'}`;
         pill.title = `SFX libre (${sfxItem.preset}) en ${(Number(sfxItem.time) || 0).toFixed(1)}s — Arrastra para mover, clic para editar`;
+        const sfxDel = document.createElement('span');
+        sfxDel.className = 'sfx-del-btn';
+        sfxDel.textContent = '✕';
+        sfxDel.title = 'Eliminar este sonido SFX';
+        sfxDel.addEventListener('pointerdown', e => e.stopPropagation());
+        sfxDel.onclick = e => {
+          e.stopPropagation();
+          deleteTimelineItem(sfxKey);
+        };
+        pill.append(sfxDel);
         pill.addEventListener('pointerdown', e => {
           if (e.button !== 0) return;
           e.stopPropagation();
@@ -3722,7 +3787,7 @@
     const isStyledText = ['hook', 'reveal'].includes(key) || isExtra;
     const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat || isDynamicFx || (isKs && ksBlk.kind !== 'background');
 
-    $('layerInspTextWrap').hidden = !isText;
+    $('layerInspTextWrap').hidden = !isText || isDynamicFx;
     if ($('layerInspMotionFxWrap')) $('layerInspMotionFxWrap').hidden = !isDynamicFx;
     if ($('layerInspEmojiWrap')) $('layerInspEmojiWrap').hidden = !(isEmoji || isBeat);
     if ($('layerInspSfxWrap')) $('layerInspSfxWrap').hidden = !isSfx;
@@ -3783,6 +3848,10 @@
       const cat = window.DynamicFX?.CATALOG || [];
       $('tlMotionFxSelect').innerHTML = cat.map(item => `<option value="${item.id}">${item.icon || '✨'} ${item.label || item.id}</option>`).join('');
       $('tlMotionFxSelect').value = dynamicFxBlk.preset || '';
+      if ($('tlMotionTitle')) $('tlMotionTitle').value = dynamicFxBlk.title || '';
+      if ($('tlMotionSubtitle')) $('tlMotionSubtitle').value = dynamicFxBlk.subtitle || '';
+      if ($('tlMotionValue')) $('tlMotionValue').value = dynamicFxBlk.value || '';
+      if ($('tlMotionBadge')) $('tlMotionBadge').value = dynamicFxBlk.badge || '';
     }
     if (isTemplate) {
       fillSelect('tlLayerTransition', P.transitions, templateBlk.transition || 'crossfade');
@@ -4395,13 +4464,22 @@
     if (!state.autoMotionKit) return;
     if (row.cfg.free || row.cfg.style === 'simple-limpio') return;
     const hasManualStickers = Array.isArray(row.cfg.stickers) && row.cfg.stickers.some(s => !s.auto);
+    const dur = effectiveReelDuration(idx) || 8;
+    const hookEnd = getLayerTiming(idx, 'hook')?.end || Math.min(3.4, dur * 0.32);
     if (!hasManualStickers && window.MotionStickers?.autoGenerateForReel) {
-      const dur = effectiveReelDuration(idx) || 8;
       window.MotionStickers.autoGenerateForReel(row, dur, { replaceAuto: true });
+      // Evitar que stickers automáticos se superpongan con el cierre CTA
+      const ctaWindowStart = Math.max(0.8, dur - 3.6);
+      if (Array.isArray(row.cfg.stickers)) {
+        row.cfg.stickers = row.cfg.stickers.filter(s => !s.auto || (Number(s.start) || 0) + (Number(s.duration) || 1.5) <= ctaWindowStart + 0.15);
+      }
     }
     if (window.DynamicFX?.autoGenerateForReel) {
-      const dur = effectiveReelDuration(idx) || 8;
-      window.DynamicFX.autoGenerateForReel(row, dur, { replaceAuto: true });
+      window.DynamicFX.autoGenerateForReel(row, dur, {
+        replaceAuto: true,
+        hookEnd,
+        revealStages: (row.cfg.extraTexts || []).filter(x => x.autoRevealStage)
+      });
     }
     if (row.ksPreset && !row.cfg.ksElements?.length && window.KSLayer?.applyPreset && (row.visualStyle === 'ks-alto-impacto' || row.topicId === 'ks-disenos')) {
       window.KSLayer.applyPreset(row, row.ksPreset);
@@ -5477,6 +5555,8 @@
     if ($('tlAddSfxBtn')) {
       $('tlAddSfxBtn').onclick = () => addCustomSfxAt(Math.round(state.scrubT * 10) / 10);
     }
+    initMotionQuickBar();
+    initUiThemeSwitch();
 
     if ($('cutInsertMediaBtn')) {
       $('cutInsertMediaBtn').onclick = () => {
@@ -5488,31 +5568,7 @@
     }
 
     if ($('layerInspDeleteBtn')) {
-      $('layerInspDeleteBtn').onclick = () => {
-        const key = state.selectedTimelineLayer;
-        const row = state.rows[state.current];
-        if (key?.startsWith('audio:')) return window.StudioAudio.removeSelected();
-        if (key?.startsWith('beat:')) return window.StudioItems.remove(key);
-        if (!key || !row?.cfg) return;
-        if (key.startsWith('extra:')) {
-          row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => `extra:${x.id}` !== key);
-        } else if (key.startsWith('template:')) {
-          const id = key.slice('template:'.length);
-          const segment = (row.cfg.templateSegments || []).find(x => x.id === id);
-          if (segment) segment.enabled = false;
-        } else if (key.startsWith('emoji:')) {
-          row.cfg.stickers = (row.cfg.stickers || []).filter(x => `emoji:${x.id}` !== key);
-        } else if (key.startsWith('sfx:')) {
-          row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => `sfx:${x.id}` !== key);
-        } else if (key.startsWith('dynamicfx:')) {
-          row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => `dynamicfx:${x.id}` !== key);
-        }
-        state.selectedTimelineLayer = null;
-        renderLayersTimeline();
-        drawCurrent(state.scrubT);
-        changed();
-        toast('Elemento eliminado');
-      };
+      $('layerInspDeleteBtn').onclick = () => deleteTimelineItem(state.selectedTimelineLayer);
     }
 
     const getActiveLayerObj = () => {
@@ -5561,6 +5617,7 @@
         if (!next) return;
         const oldPreset = obj.preset;
         obj.preset = next.id;
+        obj.modelId = next.id;
         // Los modelos nuevos reciben sólo los textos que no eran valores
         // predeterminados del modelo anterior; el contenido del usuario se conserva.
         if (!obj.title || obj.title === window.DynamicFX?.byId?.[oldPreset]?.defaults?.title) obj.title = next.defaults?.title || obj.title;
@@ -5573,6 +5630,20 @@
         toast(`✨ Modelo Motion cambiado a ${next.label || next.id}`);
       };
     }
+
+    // Contenido completo de los modelos Motion Studio: cada tarjeta expone sus
+    // cuatro campos visuales (encabezado, secundario, dato/CTA y sello).
+    [['tlMotionTitle', 'title'], ['tlMotionSubtitle', 'subtitle'], ['tlMotionValue', 'value'], ['tlMotionBadge', 'badge']].forEach(([id, prop]) => {
+      const input = $(id);
+      if (!input) return;
+      input.oninput = () => {
+        const { type, obj } = getActiveLayerObj();
+        if (type !== 'dynamicfx' || !obj) return;
+        obj[prop] = input.value;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    });
 
     if ($('tlLayerMotionPreset')) {
       $('tlLayerMotionPreset').onchange = () => {
@@ -5926,6 +5997,18 @@
         changed();
       };
     }
+    if ($('cutTxDur')) {
+      $('cutTxDur').oninput = () => {
+        const row = state.rows[state.current];
+        const idx = state.editingCutIdx;
+        if (!row?.clips?.[idx]) return;
+        const d = clamp(Number($('cutTxDur').value) || CLIP_TX_DURATION, 0.25, 2.0);
+        row.clips[idx].transitionDur = d;
+        if ($('cutTxDurVal')) $('cutTxDurVal').textContent = `${d.toFixed(2)}s`;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
     if ($('cutSfxSelect')) {
       $('cutSfxSelect').onchange = () => {
         const row = state.rows[state.current];
@@ -6085,6 +6168,7 @@
       ['cameraMotion', 'cameraMotion'],
       ['sceneTransition', 'sceneTransition'],
       ['clipTransition', 'clipTransition'],
+      ['clipTransitionDur', 'clipTransitionDur'],
       ['clipSfx', 'clipSfx'],
       ['textSfx', 'textSfx'],
       ['sfxVolume', 'sfxVolume'],
@@ -8161,16 +8245,138 @@
     if (!row || !window.DynamicFX?.createEffect) return false;
     row.cfg ??= {};
     const model = window.DynamicFX.byId?.[presetId];
+    const totalDur = Math.max(1.5, effectiveReelDuration(state.current));
+    const dur = Math.min(Number(model?.defaultDur) || 3.2, totalDur);
+    const start = clamp(Math.round((Number(state.scrubT) || 0.4) * 10) / 10, 0, Math.max(0, totalDur - Math.min(1.2, dur)));
     const fx = window.DynamicFX.createEffect(presetId, {
-      start: Math.max(0.2, Math.min(effectiveReelDuration(state.current) - 2.8, state.scrubT || 0.4)),
-      duration: Math.min(Number(model?.defaultDur) || 3.2, Math.max(1, effectiveReelDuration(state.current))),
-      x: Number(model?.defaultX) || .5, y: Number(model?.defaultY) || .42, scale: Number(model?.defaultScale) || .92
+      start,
+      duration: dur,
+      x: Number(model?.defaultX) || .5,
+      y: Number(model?.defaultY) || .42,
+      scale: Number(model?.defaultScale) || .92
     });
     row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []), fx];
     state.selectedTimelineLayer = `dynamicfx:${fx.id}`;
     state.selectedElement = `dynamicfx:${fx.id}`;
-    renderLayersTimeline(); drawCurrent(fx.start + .45); changed();
+    renderLayersTimeline();
+    drawCurrent(Math.min(totalDur - 0.05, fx.start + 0.45));
+    changed();
+    toast(`✨ ${model?.label || presetId} agregado en ${fx.start.toFixed(1)}s`);
     return true;
+  }
+
+  function initMotionQuickBar() {
+    const bar = $('tlMotionQuickBar');
+    const tabs = $('tlMotionTabs');
+    const chips = $('tlMotionChips');
+    const toggle = $('tlMotionToggleBtn');
+    if (!bar || !tabs || !chips) return;
+
+    let activeTab = 'social';
+    const renderChips = () => {
+      const cat = window.DynamicFX?.CATALOG || [];
+      const items = cat.filter(c => {
+        if (activeTab === 'social') return c.socialCta && !c.social3d;
+        if (activeTab === 'social3d') return c.socialCta && c.social3d;
+        if (activeTab === 'cinematic') return Boolean(c.cinematicFx);
+        return Boolean(c.socialCta || c.cinematicFx);
+      });
+      chips.innerHTML = '';
+      items.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn tl-motion-chip';
+        btn.dataset.motionAdd = c.id;
+        btn.dataset.cat = c.cinematicFx ? 'cinematic' : (c.social3d ? 'social3d' : 'social');
+        const presetHint = c.defaults?.title || c.defaults?.value || '';
+        btn.title = `${c.desc || c.label}${presetHint ? ` · Preset: ${presetHint}` : ''}`;
+        btn.textContent = `${c.icon || '✦'} ${c.label}`;
+        chips.appendChild(btn);
+      });
+    };
+
+    tabs.onclick = e => {
+      const tabBtn = e.target?.closest?.('[data-motion-tab]');
+      if (!tabBtn) return;
+      activeTab = tabBtn.dataset.motionTab || 'social';
+      tabs.querySelectorAll('.tl-motion-tab').forEach(b => b.classList.toggle('is-active', b === tabBtn));
+      renderChips();
+    };
+
+    chips.onclick = e => {
+      const chip = e.target?.closest?.('[data-motion-add]');
+      if (!chip) return;
+      addMotionWidgetToCurrent(chip.dataset.motionAdd);
+    };
+
+    if (toggle) {
+      toggle.onclick = () => {
+        const collapsed = bar.classList.toggle('is-collapsed');
+        toggle.textContent = collapsed ? '▸' : '▾';
+      };
+    }
+
+    renderChips();
+  }
+
+  function deleteTimelineItem(key) {
+    if (!key) return false;
+    const row = state.rows[state.current];
+    if (key.startsWith('audio:')) {
+      state.selectedTimelineLayer = key;
+      window.StudioAudio?.removeSelected?.();
+      return true;
+    }
+    if (key.startsWith('beat:')) {
+      window.StudioItems?.remove?.(key);
+      return true;
+    }
+    if (!row?.cfg) return false;
+    if (key.startsWith('extra:')) {
+      row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => `extra:${x.id}` !== key);
+    } else if (key.startsWith('template:')) {
+      const id = key.slice('template:'.length);
+      const segment = (row.cfg.templateSegments || []).find(x => x.id === id);
+      if (segment) segment.enabled = false;
+    } else if (key.startsWith('emoji:')) {
+      row.cfg.stickers = (row.cfg.stickers || []).filter(x => `emoji:${x.id}` !== key);
+    } else if (key.startsWith('sfx:')) {
+      row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => `sfx:${x.id}` !== key);
+    } else if (key.startsWith('dynamicfx:')) {
+      row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => `dynamicfx:${x.id}` !== key);
+    } else if (key.startsWith('ks:')) {
+      const id = key.slice('ks:'.length);
+      row.cfg.ksElements = (row.cfg.ksElements || []).filter(x => x.id !== id);
+    } else {
+      return false;
+    }
+    if (state.selectedTimelineLayer === key) state.selectedTimelineLayer = null;
+    if (state.selectedElement === key) state.selectedElement = 'hook';
+    state.selectedTimelineLayers?.delete?.(key);
+    renderLayersTimeline();
+    drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(state.current)));
+    changed();
+    toast('Elemento eliminado');
+    return true;
+  }
+
+  function initUiThemeSwitch() {
+    const btn = $('uiThemeSwitch');
+    let mode = 'v2';
+    try { mode = localStorage.getItem('reels-ui-version') || 'v2'; } catch {}
+    const apply = m => {
+      const isV2 = m === 'v2';
+      document.body.classList.toggle('ui-v2', isV2);
+      if (btn) btn.textContent = isV2 ? '✦ Tema: V2 Pro' : '✦ Tema: V1';
+      try { localStorage.setItem('reels-ui-version', m); } catch {}
+    };
+    apply(mode);
+    if (btn) {
+      btn.onclick = () => {
+        mode = document.body.classList.contains('ui-v2') ? 'v1' : 'v2';
+        apply(mode);
+      };
+    }
   }
 
   window.ReelStudio = Object.freeze({
