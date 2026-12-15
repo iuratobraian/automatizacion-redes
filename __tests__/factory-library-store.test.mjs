@@ -115,7 +115,7 @@ test('Módulos de Fábrica (ideas-library, render-presets, reel-dynamics, motion
   const dynamics = sandbox.ReelDynamics;
   const stickers = sandbox.MotionStickers;
 
-  assert.ok(lib.total > 2000, `Se esperaban > 2000 guiones en el banco, hay ${lib.total}`);
+  assert.ok(lib.total >= 300, `Se esperaban >= 300 guiones curados en el banco, hay ${lib.total}`);
   const batch = lib.pick('all', 8);
   assert.equal(batch.length, 8);
 

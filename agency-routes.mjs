@@ -104,7 +104,8 @@ import {
   refreshLongLivedToken,
   publishToInstagram,
   getInstagramAnalytics,
-  getInstagramPublishingLimit
+  getInstagramPublishingLimit,
+  applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -2996,6 +2997,53 @@ export function mountAgencyRoutes(app, orchestrator) {
     activeProcesses.set(scrapeKey, procInfo);
     activeScrapes.add(client.id);
     try {
+      // 1) Intentar primero por API oficial de Meta si el cliente está conectado
+      if (client.metaInstagram?.accessToken && req.body?.forceBot !== true) {
+        try {
+          const dbMeta = readAgencyDB();
+          const metaCfg = resolveMetaConfig(dbMeta.settings);
+          const analytics = await getInstagramAnalytics({
+            accessToken: client.metaInstagram.accessToken,
+            igUserId: client.metaInstagram.igUserId || 'me',
+            mediaLimit: 25,
+            apiVersion: metaCfg.apiVersion
+          });
+          const freshDb = readAgencyDB();
+          const target = freshDb.clients.find(c => c.id === client.id);
+          if (target) {
+            applyMetaAnalyticsToClient(target, analytics);
+            const today = new Date().toISOString().slice(0, 10);
+            target.statsHistory = Array.isArray(target.statsHistory) ? target.statsHistory : [];
+            const dayEntry = {
+              date: today,
+              followers: target.metrics?.followers || 0,
+              postsPublished: (target.posts || []).filter(p => p.status === 'published').length,
+              reachMonthly: target.metrics?.reachMonthly || 0,
+              engagementRate: target.metrics?.engagementRate || 0,
+              source: 'Meta Instagram API',
+              collectedAt: new Date().toISOString()
+            };
+            const idx = target.statsHistory.findIndex(s => s.date === today);
+            if (idx >= 0) target.statsHistory[idx] = dayEntry;
+            else target.statsHistory.unshift(dayEntry);
+            target.statsHistory = target.statsHistory.slice(0, 90);
+            upsertClientMonthlyStats(target, {
+              followersEnd: target.metrics?.followers || 0,
+              postsPublished: dayEntry.postsPublished,
+              reachMonthly: target.metrics?.reachMonthly || 0,
+              engagementRate: target.metrics?.engagementRate || 0
+            });
+            saveAgencyDB(freshDb);
+            procInfo.status = 'completed';
+            appendLog(scrapeKey, `✅ API Meta OK @${target.igHandle}: ${target.metrics?.followers ?? '?'} seguidores · ${target.metrics?.igPostsTotal ?? '?'} publicaciones`);
+            return res.json({ success: true, source: 'meta_api', snapshot: target.instagramSnapshot, igAnalytics: target.igAnalytics, client: sanitizeClientForPublic(target) });
+          }
+        } catch (apiErr) {
+          appendLog(scrapeKey, `⚠️ API Meta falló (${apiErr.message}), usando bot como respaldo...`);
+        }
+      }
+
+      // 2) Respaldo con el bot (Playwright)
       const snapshot = await scrapeInstagramAccount({
         handle: client.igHandle,
         ...cfg,
@@ -3923,7 +3971,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const now = new Date().toISOString();
-    const allowAutoStoryExtras = client.storyAutoOverlays !== false;
+    const allowAutoStoryExtras = client.storyAutoOverlays === true;
     const storyMusic = post.storyMusic || (allowAutoStoryExtras ? pickStoryMusicByNiche(client) : '');
 
     const args = [
@@ -4110,14 +4158,34 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, post, botTriggered });
   });
 
-  app.put('/api/agency/admin/clients/:id/posts/:postId', (req, res) => {
+  async function runIgPostAction(client, action, postUrl, caption = '') {
+    const absScript = path.join(__dirname, 'ig-publisher.mjs');
+    const cfg = resolveClientBrowserConfig(client);
+    if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+    const args = [
+      absScript,
+      `--action=${action}`,
+      `--account=${client.igHandle}`,
+      `--client-id=${client.id}`,
+      `--profile-dir=${cfg.profileDir}`,
+      `--session-file=${cfg.sessionFile}`,
+      ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
+      ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
+      ...(process.env.KS_USE_PLAYWRITER_PUBLISH === '1' && client.igPublishMode === 'chrome' ? ['--use-chrome=1'] : []),
+      `--post-url=${postUrl}`,
+      ...(action === 'edit' ? [`--caption=${caption || ''}`] : [])
+    ];
+    await execFileAsync('node', args, { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle }, timeout: 90_000 });
+  }
+
+  app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const post = (client.posts || []).find(p => p.id === req.params.postId);
     if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
 
-    const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic, alsoTikTok } = req.body || {};
+    const { scheduledAt, autoPublish, title, caption, cta, status, mediaUrls, storyText, storyQuestion, storyMusic, alsoTikTok, syncToIg } = req.body || {};
     if (scheduledAt !== undefined) post.scheduledAt = scheduledAt;
     if (alsoTikTok !== undefined && post.type === 'reel') {
       post.tiktok = alsoTikTok
@@ -4128,7 +4196,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (title !== undefined) post.title = String(title).slice(0, 120);
     if (caption !== undefined) post.caption = String(caption);
     if (cta !== undefined) post.cta = String(cta).slice(0, 200);
-    if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published'].includes(status)) post.status = status;
+    if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published', 'archived'].includes(status)) post.status = status;
     if (Array.isArray(mediaUrls) && mediaUrls.length > 0) {
       post.mediaUrls = mediaUrls.filter(Boolean);
       if (post.mediaUrls[0]) post.mediaUrl = post.mediaUrls[0];
@@ -4136,8 +4204,46 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
     if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
     if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+
+    let syncedToIg = false;
+    let igError = null;
+    if (syncToIg === true && post.status === 'published' && post.igPostUrl) {
+      try {
+        await runIgPostAction(client, 'edit', post.igPostUrl, post.caption || '');
+        syncedToIg = true;
+      } catch (err) {
+        igError = err.message;
+      }
+    }
+
     saveAgencyDB(db);
-    res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, syncedToIg, igError, post, client: sanitizeClientForPublic(client) });
+  });
+
+  app.post('/api/agency/admin/clients/:id/posts/:postId/archive', async (req, res) => {
+    const db = readAgencyDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const post = (client.posts || []).find(p => p.id === req.params.postId);
+    if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    let archivedOnIg = false;
+    let igError = null;
+    if (req.body?.archiveOnIg === true && post.igPostUrl) {
+      try {
+        await runIgPostAction(client, 'archive', post.igPostUrl);
+        archivedOnIg = true;
+      } catch (err) {
+        igError = err.message;
+      }
+    }
+
+    post.status = 'archived';
+    post.archivedAt = new Date().toISOString();
+    client.metrics = client.metrics || {};
+    client.metrics.postsPublished = (client.posts || []).filter(p => p.status === 'published').length;
+    saveAgencyDB(db);
+    res.json({ success: true, archivedOnIg, igError, post, client: sanitizeClientForPublic(client) });
   });
 
   app.post('/api/agency/admin/clients/:id/posts/:postId/approve', (req, res) => {
@@ -4154,14 +4260,29 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, post, client: sanitizeClientForPublic(client) });
   });
 
-  app.delete('/api/agency/admin/clients/:id/posts/:postId', (req, res) => {
+  app.delete('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const removed = (client.posts || []).find(p => p.id === req.params.postId);
     if (!removed) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+    const wantDeleteFromIg = req.query?.deleteFromIg === '1' || req.body?.deleteFromIg === true;
+    let deletedFromIg = false;
+    let igError = null;
+    if (wantDeleteFromIg && removed.igPostUrl) {
+      try {
+        await runIgPostAction(client, 'delete', removed.igPostUrl);
+        deletedFromIg = true;
+      } catch (err) {
+        igError = err.message;
+        return res.status(502).json({ success: false, error: `No se pudo eliminar de Instagram: ${err.message}` });
+      }
+    }
+
     client.deletedPostIds = Array.isArray(client.deletedPostIds) ? client.deletedPostIds : [];
     client.deletedPostIds.push(removed.id);
+    if (removed.igMediaId) client.deletedPostIds.push(String(removed.igMediaId));
     if (removed.igPostUrl) {
       client.deletedPostIds.push(String(removed.igPostUrl).replace(/\/+$/, ''));
     }
@@ -4170,7 +4291,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.metrics = client.metrics || {};
     client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
     saveAgencyDB(db);
-    res.json({ success: true, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, deletedFromIg, igError, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/notes', (req, res) => {
@@ -4634,11 +4755,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     const composioUserId = client.composioUserId || client.id;
     const today = new Date().toISOString().slice(0, 10);
 
+    let metaAnalytics = null;
+    let metaError = null;
+    if (client.metaInstagram?.accessToken) {
+      try {
+        const metaCfg = resolveMetaConfig(db.settings);
+        metaAnalytics = await getInstagramAnalytics({
+          accessToken: client.metaInstagram.accessToken,
+          igUserId: client.metaInstagram.igUserId || 'me',
+          mediaLimit: 25,
+          apiVersion: metaCfg.apiVersion
+        });
+      } catch (e) {
+        metaError = e.message;
+        console.warn('[STATS-META-API] Error, usando bot como respaldo:', e.message);
+      }
+    }
+
     let snapshot = null;
     let scrapeError = null;
-    if (client.igHandle) {
-      // Las estadísticas automáticas usan siempre el perfil aislado del bot.
-      // No deben depender de Playwriter ni de que haya una pestaña de Chrome personal conectada.
+    if (!metaAnalytics && client.igHandle) {
+      // Respaldo con bot Playwright si Meta API no está conectada o falló.
       const cfg = resolveBotBrowserConfig(client);
       if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       try {
@@ -4659,7 +4796,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     let composioData = null;
     let composioError = null;
-    if (!snapshot && preferComposio && apiKey && client.composioConnected) {
+    if (!metaAnalytics && !snapshot && preferComposio && apiKey && client.composioConnected) {
       try {
         const conn = await getClientInstagramConnection({ apiKey, userId: composioUserId });
         if (conn.connected) {
@@ -4674,7 +4811,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const target = freshDb.clients.find(c => c.id === clientId);
     target.metrics = target.metrics || {};
 
-    if (snapshot) {
+    if (metaAnalytics) {
+      applyMetaAnalyticsToClient(target, metaAnalytics);
+    } else if (snapshot) {
       target.instagramSnapshot = snapshot;
       if (snapshot.bio) {
         if (!target.originalBio) target.originalBio = snapshot.bio;
@@ -4725,9 +4864,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       };
     }
 
-    const sourceLabel = (snapshot || target.instagramSnapshot)
-      ? 'Bot Scraper IG (Playwright Local)'
-      : 'Gestor Interno';
+    const sourceLabel = metaAnalytics
+      ? 'Meta Instagram API'
+      : ((snapshot || target.instagramSnapshot) ? 'Bot Scraper IG (Playwright Local)' : 'Gestor Interno');
 
     const entry = {
       date: today,
@@ -5046,10 +5185,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       const meta = resolveMetaConfig(db.settings);
       const [analytics, limit] = await Promise.all([
-        getInstagramAnalytics({ accessToken: client.metaInstagram.accessToken, igUserId: client.metaInstagram.igUserId || 'me', apiVersion: meta.apiVersion }),
+        getInstagramAnalytics({ accessToken: client.metaInstagram.accessToken, igUserId: client.metaInstagram.igUserId || 'me', mediaLimit: 25, apiVersion: meta.apiVersion }),
         getInstagramPublishingLimit({ accessToken: client.metaInstagram.accessToken, igUserId: client.metaInstagram.igUserId || 'me', apiVersion: meta.apiVersion }).catch(() => null)
       ]);
-      res.json({ success: true, analytics, limit });
+      applyMetaAnalyticsToClient(client, analytics);
+      saveAgencyDB(db);
+      res.json({ success: true, analytics, limit, client: sanitizeClientForPublic(client) });
     } catch (err) {
       res.status(500).json({ success: false, error: err.message });
     }
@@ -7472,7 +7613,6 @@ export function mountAgencyRoutes(app, orchestrator) {
               type: kind === 'story' ? 'story' : 'feed',
               title: (copy?.title || copy?.hook || up.notes || `${kind === 'story' ? 'Historia' : 'Publicación'} ${fc.businessName}`).slice(0, 80),
               caption: copy?.caption || up.notes || '',
-              ...(kind === 'story' ? { storyText: (copy?.hook || '').slice(0, 110) } : {}),
               mediaUrl: up.url, mediaUrls: [up.url], sourceUploadId: up.id,
               scheduledAt: slots[i], autoPublish: true,
               status: cfgQ.autoPublish ? 'scheduled' : 'pending_approval',
@@ -8080,7 +8220,6 @@ export function mountAgencyRoutes(app, orchestrator) {
         sourceUploadId,
         producedReelId: prodItem.id,
         localFilePath: finalAbs,
-        ...(outFormat === 'story' ? { storyText: hook.slice(0, 110) } : {}),
         scheduledAt: scheduleAt || new Date(Date.now() + 15 * 60_000).toISOString(),
         autoPublish,
         publishedAt: publishNow ? nowIso : null,

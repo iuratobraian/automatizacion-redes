@@ -18,7 +18,8 @@ import {
   refreshLongLivedToken,
   publishToInstagram,
   getInstagramAnalytics,
-  getInstagramPublishingLimit
+  getInstagramPublishingLimit,
+  applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
@@ -1684,6 +1685,7 @@ app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
       getInstagramAnalytics({
         accessToken: client.metaInstagram.accessToken,
         igUserId: client.metaInstagram.igUserId || 'me',
+        mediaLimit: 25,
         apiVersion: meta.apiVersion
       }),
       getInstagramPublishingLimit({
@@ -1692,7 +1694,9 @@ app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
         apiVersion: meta.apiVersion
       }).catch(() => null)
     ]);
-    res.json({ success: true, analytics, limit });
+    applyMetaAnalyticsToClient(client, analytics);
+    await saveDB(db);
+    res.json({ success: true, analytics, limit, client: sanitizeClientForPublic(client) });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -4195,7 +4199,7 @@ app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   if (title !== undefined) post.title = String(title).slice(0, 120);
   if (caption !== undefined) post.caption = String(caption);
   if (cta !== undefined) post.cta = String(cta).slice(0, 200);
-  if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published'].includes(status)) post.status = status;
+  if (status && ['pending_approval', 'pending_publish', 'scheduled', 'published', 'archived'].includes(status)) post.status = status;
   if (Array.isArray(mediaUrls) && mediaUrls.length > 0) {
     post.mediaUrls = mediaUrls.filter(Boolean);
     if (post.mediaUrls[0]) post.mediaUrl = post.mediaUrls[0];
@@ -4203,6 +4207,20 @@ app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   if (storyText !== undefined) post.storyText = String(storyText).slice(0, 140);
   if (storyQuestion !== undefined) post.storyQuestion = String(storyQuestion).slice(0, 90);
   if (storyMusic !== undefined) post.storyMusic = String(storyMusic).slice(0, 80);
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/posts/:postId/archive', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+  post.status = 'archived';
+  post.archivedAt = new Date().toISOString();
+  client.metrics = client.metrics || {};
+  client.metrics.postsPublished = (client.posts || []).filter(p => p.status === 'published').length;
   await saveDB(db);
   res.json({ success: true, post, client: sanitizeClientForPublic(client) });
 });

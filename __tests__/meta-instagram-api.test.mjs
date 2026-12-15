@@ -7,6 +7,7 @@ import {
   publishToInstagram,
   getInstagramPublishingLimit,
   getInstagramAnalytics,
+  applyMetaAnalyticsToClient,
   _setPollDelayMultiplierForTests
 } from '../meta-instagram-api.mjs';
 
@@ -189,7 +190,28 @@ test('getInstagramPublishingLimit y getInstagramAnalytics devuelven datos normal
       });
     }
     if (u.includes('/99/media')) {
-      return jsonResponse({ data: [{ id: 'm1', like_count: 100 }] });
+      return jsonResponse({
+        data: [{
+          id: 'm1',
+          caption: 'Post real',
+          media_type: 'IMAGE',
+          permalink: 'https://www.instagram.com/p/ABC123/',
+          media_url: 'https://cdn.example.com/p1.jpg',
+          like_count: 100,
+          comments_count: 12
+        }]
+      });
+    }
+    if (u.includes('/m1/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 900 } },
+          { name: 'views', total_value: { value: 1250 } },
+          { name: 'saved', total_value: { value: 18 } },
+          { name: 'shares', total_value: { value: 9 } },
+          { name: 'total_interactions', total_value: { value: 139 } }
+        ]
+      });
     }
     throw new Error(`Unexpected fetch: ${u}`);
   };
@@ -204,7 +226,71 @@ test('getInstagramPublishingLimit y getInstagramAnalytics devuelven datos normal
     assert.equal(analytics.accountInsights.reach28d, 12000);
     assert.equal(analytics.accountInsights.views28d, 18500);
     assert.equal(analytics.recentMedia.length, 1);
+    assert.equal(analytics.recentMedia[0].insights.reach, 900);
+    assert.equal(analytics.recentMedia[0].insights.views, 1250);
+    assert.equal(analytics.recentMedia[0].insights.saved, 18);
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test('applyMetaAnalyticsToClient sincroniza foto, bio, métricas y posts reales respetando eliminados', () => {
+  const client = {
+    id: 'cli_1',
+    businessName: 'Estudio',
+    deletedPostIds: ['https://www.instagram.com/p/DELETED1'],
+    posts: []
+  };
+  applyMetaAnalyticsToClient(client, {
+    profile: {
+      username: 'estudio_ok',
+      biography: 'Bio real de IG',
+      profile_picture_url: 'https://cdn.example.com/avatar.jpg',
+      followers_count: 2500,
+      follows_count: 300,
+      media_count: 42
+    },
+    accountInsights: {
+      reach28d: 15000,
+      views28d: 22000,
+      profileViews28d: 450,
+      accountsEngaged28d: 800,
+      totalInteractions28d: 250
+    },
+    recentMedia: [
+      {
+        id: 'med_1',
+        caption: 'Reel real',
+        media_type: 'VIDEO',
+        media_product_type: 'REELS',
+        permalink: 'https://www.instagram.com/reel/XYZ999/',
+        thumbnail_url: 'https://cdn.example.com/thumb.jpg',
+        timestamp: '2026-12-01T10:00:00Z',
+        like_count: 80,
+        comments_count: 10,
+        insights: { reach: 1400, views: 2100, saved: 15, shares: 5, totalInteractions: 110 }
+      },
+      {
+        id: 'med_del',
+        caption: 'Borrado',
+        media_type: 'IMAGE',
+        permalink: 'https://www.instagram.com/p/DELETED1/',
+        media_url: 'https://cdn.example.com/del.jpg'
+      }
+    ]
+  });
+
+  assert.equal(client.igHandle, 'estudio_ok');
+  assert.equal(client.profilePicUrl, 'https://cdn.example.com/avatar.jpg');
+  assert.equal(client.currentBio, 'Bio real de IG');
+  assert.equal(client.metrics.followers, 2500);
+  assert.equal(client.metrics.igPostsTotal, 42);
+  assert.equal(client.metrics.reachMonthly, 15000);
+  assert.equal(client.metrics.engagementRate, 10);
+  assert.equal(client.posts.length, 1);
+  assert.equal(client.posts[0].type, 'reel');
+  assert.equal(client.posts[0].views, 2100);
+  assert.equal(client.posts[0].reach, 1400);
+  assert.equal(client.posts[0].saved, 15);
+  assert.equal(client.instagramSnapshot.source, 'meta_api');
 });

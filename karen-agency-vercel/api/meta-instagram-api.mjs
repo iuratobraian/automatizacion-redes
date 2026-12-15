@@ -377,6 +377,43 @@ export async function getInstagramAnalytics({
     warnings.push(`No se pudieron leer medios recientes: ${err.message}`);
   }
 
+  // Enriquecer cada post con sus insights reales (reach, views, saved, shares, total_interactions)
+  if (recentMedia.length) {
+    await Promise.all(recentMedia.slice(0, 25).map(async (m) => {
+      if (!m?.id) return;
+      try {
+        const ins = await graphRequest(`${apiVersion}/${m.id}/insights`, {
+          accessToken,
+          params: { metric: 'reach,views,saved,shares,total_interactions' }
+        });
+        m.insights = {
+          reach: parseInsightValue(ins, 'reach'),
+          views: parseInsightValue(ins, 'views'),
+          saved: parseInsightValue(ins, 'saved'),
+          shares: parseInsightValue(ins, 'shares'),
+          totalInteractions: parseInsightValue(ins, 'total_interactions')
+        };
+      } catch {
+        // Algunos tipos de media o cuentas nuevas no exponen todas las métricas; intentar subset básico
+        try {
+          const insFallback = await graphRequest(`${apiVersion}/${m.id}/insights`, {
+            accessToken,
+            params: { metric: 'reach,saved,shares' }
+          });
+          m.insights = {
+            reach: parseInsightValue(insFallback, 'reach'),
+            views: null,
+            saved: parseInsightValue(insFallback, 'saved'),
+            shares: parseInsightValue(insFallback, 'shares'),
+            totalInteractions: null
+          };
+        } catch {
+          m.insights = null;
+        }
+      }
+    }));
+  }
+
   return {
     profile,
     accountInsights,
@@ -618,4 +655,223 @@ export async function sendInstagramReply({
       message: { text: String(message) }
     }
   });
+}
+
+function normalizeIgUrl(url) {
+  return String(url || '').trim().replace(/\/+$/, '');
+}
+
+function mapMetaMediaType(mediaType, productType) {
+  const mt = String(mediaType || '').toUpperCase();
+  const pt = String(productType || '').toUpperCase();
+  if (pt === 'REELS' || mt === 'VIDEO') return 'reel';
+  if (pt === 'STORY') return 'story';
+  if (mt === 'CAROUSEL_ALBUM') return 'carousel';
+  return 'feed';
+}
+
+/**
+ * Aplica los datos reales obtenidos por Meta Graph API al objeto `client` de la agencia:
+ * foto de perfil, bio/descripción, métricas de cuenta, insights 28d y posts reales con sus estadísticas.
+ */
+export function applyMetaAnalyticsToClient(client, analytics) {
+  if (!client || !analytics) return client;
+  const profile = analytics.profile || {};
+  const acc = analytics.accountInsights || {};
+  const media = Array.isArray(analytics.recentMedia) ? analytics.recentMedia : [];
+  const nowIso = new Date().toISOString();
+
+  client.metrics = client.metrics || {};
+
+  if (profile.username && !client.igHandle) {
+    client.igHandle = String(profile.username).replace(/^@+/, '');
+  }
+  if (profile.profile_picture_url) {
+    client.profilePicUrl = profile.profile_picture_url;
+  }
+  if (profile.biography) {
+    if (!client.originalBio) client.originalBio = profile.biography;
+    client.currentBio = profile.biography;
+  }
+  if (Number.isFinite(Number(profile.followers_count))) {
+    const followers = Number(profile.followers_count);
+    if (!(client.metrics.followersStart > 0)) client.metrics.followersStart = followers;
+    client.metrics.followers = followers;
+  }
+  if (Number.isFinite(Number(profile.follows_count))) {
+    client.metrics.following = Number(profile.follows_count);
+  }
+  if (Number.isFinite(Number(profile.media_count))) {
+    client.metrics.igPostsTotal = Number(profile.media_count);
+  }
+
+  client.igConnected = true;
+  if (client.status === 'pending_setup') client.status = 'active';
+
+  const reach28d = Number(acc.reach28d) || 0;
+  const views28d = Number(acc.views28d) || 0;
+  const profileViews28d = Number(acc.profileViews28d) || 0;
+  const accountsEngaged28d = Number(acc.accountsEngaged28d) || 0;
+  const totalInteractions28d = Number(acc.totalInteractions28d) || 0;
+
+  if (reach28d > 0) client.metrics.reachMonthly = reach28d;
+  if (views28d > 0) client.metrics.viewsMonthly = views28d;
+  if (profileViews28d > 0) client.metrics.profileViewsMonthly = profileViews28d;
+  if (accountsEngaged28d > 0) client.metrics.accountsEngagedMonthly = accountsEngaged28d;
+  if (totalInteractions28d > 0) client.metrics.totalInteractionsMonthly = totalInteractions28d;
+
+  const followersNum = Number(client.metrics.followers) || 0;
+  let engRate = 0;
+  if (followersNum > 0 && totalInteractions28d > 0) {
+    engRate = Number(((totalInteractions28d / followersNum) * 100).toFixed(2));
+  } else if (followersNum > 0 && media.length) {
+    const sampleInter = media.reduce((sum, m) => (
+      sum + (Number(m.like_count) || 0) + (Number(m.comments_count) || 0)
+      + (Number(m.insights?.saved) || 0) + (Number(m.insights?.shares) || 0)
+    ), 0);
+    if (sampleInter > 0) engRate = Number(((sampleInter / media.length / followersNum) * 100).toFixed(2));
+  }
+  if (engRate > 0) client.metrics.engagementRate = engRate;
+
+  const deletedSet = new Set((client.deletedPostIds || []).map(x => normalizeIgUrl(x)));
+  client.posts = Array.isArray(client.posts) ? client.posts : [];
+
+  const postSummaries = [];
+  const visiblePosts = [];
+
+  for (const m of media) {
+    if (!m?.id) continue;
+    const cleanPermalink = normalizeIgUrl(m.permalink);
+    const permalinkWithSlash = cleanPermalink ? `${cleanPermalink}/` : '';
+    const mediaType = mapMetaMediaType(m.media_type, m.media_product_type);
+    const displayUrl = m.thumbnail_url || m.media_url || '';
+    const likes = Number(m.like_count) || 0;
+    const comments = Number(m.comments_count) || 0;
+    const reach = m.insights?.reach ?? null;
+    const views = m.insights?.views ?? null;
+    const saved = m.insights?.saved ?? null;
+    const shares = m.insights?.shares ?? null;
+    const totalInteractions = m.insights?.totalInteractions ?? (likes + comments + (Number(saved) || 0) + (Number(shares) || 0));
+
+    postSummaries.push({
+      id: String(m.id),
+      type: mediaType,
+      permalink: permalinkWithSlash || m.permalink || '',
+      caption: m.caption || '',
+      timestamp: m.timestamp || null,
+      likes,
+      comments,
+      reach,
+      views,
+      saved,
+      shares,
+      totalInteractions
+    });
+
+    if (displayUrl && permalinkWithSlash) {
+      visiblePosts.push({
+        url: permalinkWithSlash,
+        mediaUrl: displayUrl,
+        type: mediaType,
+        caption: m.caption || ''
+      });
+    }
+
+    if (deletedSet.has(String(m.id)) || (cleanPermalink && (deletedSet.has(cleanPermalink) || deletedSet.has(permalinkWithSlash)))) {
+      continue;
+    }
+
+    const existing = client.posts.find(p => (
+      (p.igMediaId && String(p.igMediaId) === String(m.id))
+      || (cleanPermalink && normalizeIgUrl(p.igPostUrl) === cleanPermalink)
+    ));
+
+    if (existing) {
+      existing.igMediaId = String(m.id);
+      if (permalinkWithSlash) existing.igPostUrl = permalinkWithSlash;
+      if (displayUrl && (!existing.mediaUrl || /cdninstagram\.com|fbcdn\.net/i.test(existing.mediaUrl))) {
+        existing.mediaUrl = displayUrl;
+      }
+      if (m.thumbnail_url) existing.thumbnailUrl = m.thumbnail_url;
+      if (m.timestamp && !existing.publishedAt) existing.publishedAt = m.timestamp;
+      existing.likes = likes;
+      existing.comments = comments;
+      if (reach !== null) existing.reach = reach;
+      if (views !== null) existing.views = views;
+      if (saved !== null) existing.saved = saved;
+      if (shares !== null) existing.shares = shares;
+      existing.totalInteractions = totalInteractions;
+      if (existing.status !== 'archived') existing.status = 'published';
+    } else if (displayUrl || permalinkWithSlash) {
+      client.posts.push({
+        id: `ig_${String(m.id)}`,
+        igMediaId: String(m.id),
+        type: mediaType,
+        title: (m.caption || 'Publicación IG').split('\n')[0].slice(0, 60),
+        caption: m.caption || '',
+        mediaUrl: displayUrl,
+        ...(m.thumbnail_url ? { thumbnailUrl: m.thumbnail_url } : {}),
+        igPostUrl: permalinkWithSlash || m.permalink || '',
+        status: 'published',
+        publishedAt: m.timestamp || nowIso,
+        likes,
+        comments,
+        ...(reach !== null ? { reach } : {}),
+        ...(views !== null ? { views } : {}),
+        ...(saved !== null ? { saved } : {}),
+        ...(shares !== null ? { shares } : {}),
+        totalInteractions,
+        importedFromIg: true
+      });
+    }
+  }
+
+  const accountSummary = {
+    followers: client.metrics.followers || 0,
+    following: client.metrics.following || 0,
+    postsTotal: client.metrics.igPostsTotal || 0,
+    reach28d,
+    views28d,
+    profileViews28d,
+    accountsEngaged28d,
+    totalInteractions28d,
+    engagementRate: client.metrics.engagementRate || 0
+  };
+
+  client.instagramSnapshot = {
+    ...(client.instagramSnapshot || {}),
+    handle: profile.username || client.igHandle || '',
+    name: profile.name || client.businessName || '',
+    bio: profile.biography || client.currentBio || '',
+    profilePicUrl: profile.profile_picture_url || client.profilePicUrl || '',
+    followers: client.metrics.followers ?? null,
+    following: client.metrics.following ?? null,
+    postsTotal: client.metrics.igPostsTotal ?? null,
+    isLoggedIn: true,
+    scrapedAt: nowIso,
+    source: 'meta_api',
+    visiblePosts,
+    insights: {
+      account: accountSummary,
+      posts: postSummaries
+    }
+  };
+
+  client.igAnalytics = {
+    account: accountSummary,
+    posts: postSummaries,
+    dmSalesCount: client.metrics.dmSalesCount || 0,
+    postsPublishedInternal: client.posts.filter(p => p.status === 'published').length,
+    updatedAt: nowIso,
+    source: 'meta_api'
+  };
+
+  if (client.metaInstagram) {
+    client.metaInstagram.username = profile.username || client.metaInstagram.username || '';
+    client.metaInstagram.profilePictureUrl = profile.profile_picture_url || client.metaInstagram.profilePictureUrl || '';
+    client.metaInstagram.followersCount = profile.followers_count ?? client.metaInstagram.followersCount ?? null;
+    client.metaInstagram.lastSyncedAt = nowIso;
+  }
+
+  return client;
 }

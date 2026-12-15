@@ -1499,7 +1499,7 @@
       if ($('clLinkFb')) $('clLinkFb').value = s.facebook || '';
       if ($('clLinkTt')) $('clLinkTt').value = s.tiktok || '';
       if ($('clLinkStore')) $('clLinkStore').value = storeUrl;
-      if ($('clStoryAutoOverlays')) $('clStoryAutoOverlays').checked = c?.storyAutoOverlays !== false;
+      if ($('clStoryAutoOverlays')) $('clStoryAutoOverlays').checked = c?.storyAutoOverlays === true;
     }
 
     let greetingTyped = false;

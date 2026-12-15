@@ -235,9 +235,12 @@ let activeProfileName = '';
 let activeExecutablePath = '';
 
 async function runPublisher() {
-  console.log(`🚀 Publicador Instagram (iPhone 14 Pro Max) - Tipo: ${type.toUpperCase()}`);
+  const action = String(args.action || '').toLowerCase();
+  console.log(`🚀 Publicador Instagram (iPhone 14 Pro Max) - ${action ? `Acción: ${action.toUpperCase()}` : `Tipo: ${type.toUpperCase()}`}`);
 
-  await ensureLocalMediaFiles();
+  if (!action) {
+    await ensureLocalMediaFiles();
+  }
 
   let config = { headless: false };
   if (fs.existsSync(CONFIG_PATH)) {
@@ -267,7 +270,9 @@ async function runPublisher() {
   console.log(`🔑 Cuenta: @${selectedAccount} | Perfil: ${activeProfileDir || 'N/A'}${activeProfileName ? ` (${activeProfileName})` : ''} | Sesión: ${activeSessionPath || 'Persistente'}`);
 
   const runHeadless = process.argv.includes('--headless');
-  if (type === 'story') {
+  if (action === 'delete' || action === 'edit' || action === 'archive') {
+    await manageInstagramPost(activeSessionPath, runHeadless, action, args['post-url'] || args.postUrl || '', args.caption || '');
+  } else if (type === 'story') {
     await publishStory(activeSessionPath, runHeadless);
   } else if (type === 'reel' || type === 'reels') {
     await publishReel(activeSessionPath, runHeadless);
@@ -1635,7 +1640,8 @@ async function publishStory(sessionPath, headless) {
       '¿Te sumás hoy? Dejanos tu consulta 🙌'
     ];
 
-    const storyAutoExtras = cliStoryArgs['story-auto-extras'] !== '0';
+    // Solo agregar texto/pregunta automáticos si se pidió explícitamente (--story-auto-extras=1)
+    const storyAutoExtras = cliStoryArgs['story-auto-extras'] === '1';
     const rawCaption = (cliStoryArgs['caption'] || args.caption || '').trim();
     let storyText = (cliStoryArgs['story-text'] || '').trim();
     let storyQuestion = (cliStoryArgs['story-question'] || '').trim();
@@ -1836,6 +1842,89 @@ async function publishStory(sessionPath, headless) {
       if (tabTracker) await tabTracker.closeAll();
       await browser.close().catch(() => {});
     }
+  }
+}
+
+/**
+ * Gestiona un post ya publicado en Instagram Web (eliminar, editar caption o archivar).
+ */
+async function manageInstagramPost(sessionPath, headless, action, postUrl, newCaption = '') {
+  if (!postUrl || !/^https?:\/\/(www\.)?instagram\.com\//i.test(postUrl)) {
+    throw new Error('URL de publicación de Instagram inválida.');
+  }
+  const { browser, context, page } = await createMobileBrowser(sessionPath, headless);
+  try {
+    await page.goto(postUrl, { waitUntil: 'domcontentloaded', timeout: 45000 });
+    await page.waitForTimeout(4500);
+    await dismissAllPopups(page, context);
+
+    const moreBtn = page.locator('[aria-label*="Más opciones"], [aria-label*="More options"], svg[aria-label*="Más opciones"], svg[aria-label*="More options"]').first();
+    if (await moreBtn.count() === 0) {
+      throw new Error('No se encontró el menú de opciones (...) en la publicación.');
+    }
+    await moreBtn.click({ force: true });
+    await page.waitForTimeout(1200);
+
+    if (action === 'delete') {
+      const delBtn = page.locator('button:has-text("Eliminar"), button:has-text("Delete"), div[role="button"]:has-text("Eliminar"), div[role="button"]:has-text("Delete")').first();
+      if (await delBtn.count() === 0) {
+        throw new Error('No apareció la opción Eliminar en Instagram (verificá que el post pertenezca a esta cuenta).');
+      }
+      await delBtn.click({ force: true });
+      await page.waitForTimeout(1000);
+      const confirmBtn = page.locator('button:has-text("Eliminar"), button:has-text("Delete")').last();
+      if (await confirmBtn.count() > 0) {
+        await confirmBtn.click({ force: true });
+        await page.waitForTimeout(2500);
+      }
+      console.log(`🗑️ Post eliminado de Instagram: ${postUrl}`);
+      return;
+    }
+
+    if (action === 'edit') {
+      const editBtn = page.locator('button:has-text("Editar"), button:has-text("Edit"), div[role="button"]:has-text("Editar"), div[role="button"]:has-text("Edit")').first();
+      if (await editBtn.count() === 0) {
+        throw new Error('No apareció la opción Editar en Instagram (verificá que el post pertenezca a esta cuenta).');
+      }
+      await editBtn.click({ force: true });
+      await page.waitForTimeout(1500);
+      const textBox = page.locator('textarea, div[role="textbox"][contenteditable="true"]').first();
+      if (await textBox.count() === 0) {
+        throw new Error('No se encontró el campo de texto para editar la descripción.');
+      }
+      await textBox.click({ force: true });
+      await page.keyboard.press('Control+A').catch(() => {});
+      await page.keyboard.press('Meta+A').catch(() => {});
+      await page.keyboard.press('Backspace');
+      if (newCaption) {
+        await textBox.fill(String(newCaption)).catch(async () => {
+          await page.keyboard.type(String(newCaption), { delay: 15 });
+        });
+      }
+      await page.waitForTimeout(800);
+      const doneBtn = page.locator('button:has-text("Listo"), button:has-text("Done"), div[role="button"]:has-text("Listo"), div[role="button"]:has-text("Done")').first();
+      if (await doneBtn.count() === 0) {
+        throw new Error('No se encontró el botón Listo/Done para guardar los cambios.');
+      }
+      await doneBtn.click({ force: true });
+      await page.waitForTimeout(2500);
+      console.log(`✏️ Descripción actualizada en Instagram: ${postUrl}`);
+      return;
+    }
+
+    if (action === 'archive') {
+      const archBtn = page.locator('button:has-text("Archivar"), button:has-text("Archive"), div[role="button"]:has-text("Archivar"), div[role="button"]:has-text("Archive")').first();
+      if (await archBtn.count() === 0) {
+        throw new Error('Instagram Web no ofrece la opción Archivar en esta vista (solo disponible en la app móvil). Podés archivarlo en la Fábrica o eliminarlo.');
+      }
+      await archBtn.click({ force: true });
+      await page.waitForTimeout(2000);
+      console.log(`📦 Post archivado en Instagram: ${postUrl}`);
+    }
+  } finally {
+    if (page) await page.close().catch(() => {});
+    if (tabTracker) await tabTracker.closeAll();
+    if (browser) await browser.close().catch(() => {});
   }
 }
 

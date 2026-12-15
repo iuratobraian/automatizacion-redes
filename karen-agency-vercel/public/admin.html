@@ -1497,7 +1497,7 @@
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyQuestionInput').value='¿Qué te gustaría ver esta semana? Contanos 👇'; document.getElementById('storyQuestionInput').dispatchEvent(new Event('input'));">❓ Pregunta público</button>
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyMusicInput').value='upbeat chill aesthetic'; document.getElementById('storyMusicInput').dispatchEvent(new Event('input'));">🎵 Música chill</button>
           </div>
-          <input type="text" id="storyTextInput" placeholder="✍️ Texto o saludo sobre la historia (vacío = saludo automático)" />
+          <input type="text" id="storyTextInput" placeholder="✍️ Texto o saludo sobre la historia (opcional — solo si querés agregar texto)" />
           <input type="text" id="storyQuestionInput" placeholder="❓ Caja de preguntas (ej: ¿Qué te gustaría ver?)" />
           <input type="text" id="storyMusicInput" placeholder="🎵 Música (vacío = automática según rubro y horario)" style="grid-column:1/-1;" />
         </div>
@@ -3478,7 +3478,12 @@
               <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
               <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title || 'Publicación'}</strong>
             </div>
-            <button type="button" class="btn ${p.isAdActive ? 'btn-outline' : 'btn-outline'} btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Marcar Pauta'}</button>
+            <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${p.id}')">✏️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Archivar publicación" onclick="archiveClientPost('${p.id}')">📦</button>
+              <button type="button" class="btn btn-outline btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Pauta'}</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${p.id}')">🗑️</button>
+            </div>
           </div>`;
         }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
       }
@@ -3754,29 +3759,93 @@
     window.deleteClientPost = async function(postId) {
       const c = currentClient();
       if (!c) return;
-      const canDelete = await (window.ksInAppQuestion
-        ? window.ksInAppQuestion({ title: 'Eliminar publicación', message: '¿Querés eliminar esta publicación? No se publicará.', confirmText: 'Eliminar' })
-        : true);
-      if (canDelete === null || canDelete === false) return;
+      const post = (c.posts || []).find(p => p.id === postId);
+      const isPublishedOnIg = Boolean(post?.status === 'published' && post?.igPostUrl);
+      let deleteFromIg = false;
+      if (isPublishedOnIg) {
+        const choice = window.ksInAppQuestion
+          ? await window.ksInAppQuestion({
+              title: 'Eliminar publicación',
+              message: 'Esta publicación ya está en Instagram. ¿Querés eliminarla también de Instagram (vía bot) o solo quitarla de la Fábrica?',
+              confirmText: 'Sí, eliminar de Instagram y Fábrica',
+              cancelText: 'Cancelar'
+            })
+          : confirm('¿Eliminar también de Instagram? (Aceptar = IG + Fábrica)');
+        if (choice === null || choice === false) return;
+        deleteFromIg = true;
+      } else {
+        const canDelete = await (window.ksInAppQuestion
+          ? window.ksInAppQuestion({ title: 'Eliminar publicación', message: '¿Querés eliminar esta publicación? No se publicará.', confirmText: 'Eliminar' })
+          : true);
+        if (canDelete === null || canDelete === false) return;
+      }
       const prevPosts = Array.isArray(c.posts) ? [...c.posts] : [];
       c.posts = prevPosts.filter(p => p.id !== postId);
       renderClientWorkspace();
       try {
-        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, { method: 'DELETE' });
+        const qs = deleteFromIg ? '?deleteFromIg=1' : '';
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}${qs}`, { method: 'DELETE' });
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
         if (bridgeOnline && location.origin !== bridge()) {
-          fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+          fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}${qs}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${getAdminToken()}` }
           }).catch(() => {});
         }
-        showToast('🗑️ Publicación eliminada permanentemente');
+        showToast(res.deletedFromIg ? '🗑️ Eliminada de Instagram y de la Fábrica' : '🗑️ Publicación eliminada de la Fábrica');
         await loadOverview(true);
       } catch (err) {
         c.posts = prevPosts;
         renderClientWorkspace();
         showToast(explainFetchError(err));
       }
+    };
+
+    window.archiveClientPost = async function(postId) {
+      const c = currentClient();
+      if (!c) return;
+      const post = (c.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      const ok = await (window.ksInAppQuestion
+        ? window.ksInAppQuestion({
+            title: 'Archivar publicación',
+            message: 'Se archivará en la Fábrica (sale del grilla activa pero conserva su historial). Nota: Instagram Web no permite archivar desde navegador, solo desde la app móvil.',
+            confirmText: 'Archivar en Fábrica'
+          })
+        : true);
+      if (!ok) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/archive`, {
+          method: 'POST',
+          body: JSON.stringify({ archiveOnIg: false })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo archivar');
+        showToast('📦 Publicación archivada en la Fábrica');
+        await loadOverview(true);
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+
+    window.editPublishedPost = async function(postId) {
+      const c = currentClient();
+      if (!c) return;
+      const post = (c.posts || []).find(p => p.id === postId);
+      if (!post) return;
+      const newCaption = prompt('Editar descripción (caption):', post.caption || '');
+      if (newCaption === null) return;
+      const syncToIg = Boolean(post.igPostUrl && confirm('¿Querés actualizar también la descripción en Instagram usando el bot?'));
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ caption: newCaption, syncToIg })
+        });
+        if (!res.success) throw new Error(res.error || 'No se pudo editar');
+        if (syncToIg && res.igError) {
+          showToast(`⚠️ Guardado en Fábrica, pero Instagram dijo: ${res.igError}`);
+        } else {
+          showToast(res.syncedToIg ? '✏️ Descripción actualizada en Fábrica e Instagram' : '✏️ Descripción actualizada en la Fábrica');
+        }
+        await loadOverview(true);
+      } catch (err) { showToast(explainFetchError(err)); }
     };
 
     if ($('saveClientNotesBtn')) {
@@ -7584,7 +7653,7 @@
       $('socTt').value = sa.tiktok?.handle || '';
       $('socX').value = sa.x?.handle || '';
       $('socYt').value = sa.youtube?.handle || '';
-      if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays !== false;
+      if ($('socStoryAutoOverlays')) $('socStoryAutoOverlays').checked = c.storyAutoOverlays === true;
       if ($('clientCategory')) $('clientCategory').value = c.category || 'Otro';
       if ($('clientNiche')) $('clientNiche').value = c.niche || '';
       if ($('clientBrandTone')) $('clientBrandTone').value = c.brandTone || '';
@@ -7946,7 +8015,7 @@
         method: 'PUT',
         body: JSON.stringify({
           igHandle: $('socIg').value,
-          storyAutoOverlays: $('socStoryAutoOverlays') ? $('socStoryAutoOverlays').checked : true,
+          storyAutoOverlays: $('socStoryAutoOverlays') ? $('socStoryAutoOverlays').checked : false,
           socialAccounts: {
             instagram: { handle: $('socIg').value, connected: c.igConnected },
             facebook: { handle: $('socFb').value, connected: Boolean($('socFb').value) },

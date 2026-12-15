@@ -2353,12 +2353,64 @@
     toast(`🎞 Reel multi-video creado con ${clips.length} clips (sin límite de videos)`);
   }
 
+  function resolveTargetCategoryForAi({ topic = '', customTopic = '', ksMode = false, suggestedLabel = '' } = {}) {
+    const cleanSlug = String(topic || '')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || 'variados';
+    const normText = s => String(s || '')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/🤖\s*ia(\s*ks\+)?\s*·\s*/gi, '')
+      .replace(/^📂\s*/, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+
+    const lists = window.ReelsIdeaLibrary?.getCustomLists?.() || [];
+    const themeObj = (window.ReelsIdeaLibrary?.themes || []).find(t => t.id === topic);
+    const themeTitle = (customTopic || themeObj?.label || topic || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
+    const wantedNorm = normText(themeTitle);
+
+    const existing = lists.find(l => {
+      if (l.id === topic) return true;
+      if (l.id === `ia-${cleanSlug}` || l.id === `ia-ks-${cleanSlug}`) return true;
+      if (wantedNorm && normText(l.label) === wantedNorm) return true;
+      return false;
+    });
+    if (existing) {
+      return { listId: existing.id, listLabel: existing.label, isNew: false };
+    }
+
+    const defaultLabel = suggestedLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${themeTitle}`;
+    const typed = typeof window.prompt === 'function'
+      ? window.prompt(
+          'Esta categoría todavía no existe en tu biblioteca.\n¿Cómo querés que se llame la nueva categoría para guardar estos guiones?',
+          defaultLabel
+        )
+      : defaultLabel;
+    const finalLabel = String(typed ?? '').trim() || defaultLabel;
+    const labelSlug = finalLabel
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .replace(/🤖|ia|ks\+/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 32) || cleanSlug;
+    const listId = labelSlug.startsWith('ia-') || labelSlug.startsWith('csv-')
+      ? labelSlug
+      : `ia-${ksMode ? 'ks-' : ''}${labelSlug}`;
+    return { listId, listLabel: finalLabel, isNew: true };
+  }
+
   /* ---------- Fábrica: ideas para un lote de contenido nuevo ---------- */
   async function ideasForUpload(count, kind = 'video') {
     const choice = await askTopic(count, kind);
     const topic = choice.topic || 'marketing';
     let ideas = null;
     if (choice.useAI) {
+      const targetCat = resolveTargetCategoryForAi({ topic, customTopic: choice.customTopic || '' });
       try {
         const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
@@ -2368,6 +2420,8 @@
             customTopic: choice.customTopic || '',
             clientId: state.clientContext?.id || '',
             saveToDb: true,
+            listId: targetCat.listId,
+            listLabel: targetCat.listLabel,
             count: Math.min(25, Math.max(1, count)),
             targetDuration: $('aiTargetDuration')?.value || 'medio',
             brief: choice.customTopic || state.clientContext?.name || '',
@@ -2378,8 +2432,8 @@
         if (res.ok && Array.isArray(data.ideas) && data.ideas.length) {
           ideas = data.ideas;
           if (window.ReelsIdeaLibrary?.appendToList) {
-            const listId = `ia-${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
-            const label = `🤖 IA · ${choice.customTopic || topic}`;
+            const listId = data.dbSaved?.listId || targetCat.listId;
+            const label = data.dbSaved?.label || targetCat.listLabel;
             window.ReelsIdeaLibrary.appendToList({ id: listId, label, source: 'ai', items: ideas });
             window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label, source: 'ai', items: ideas }).catch(() => {});
           }
@@ -7462,6 +7516,7 @@
       const count = clamp(Number(ideaCount.value) || 6, 1, 25);
       const { provider, ksMode } = getAiOpts();
       const topic = ideaTopic.value;
+      const targetCat = resolveTargetCategoryForAi({ topic, ksMode });
       $('generateAI').disabled = true;
       ideaStatus.textContent = `${provider === 'chatgpt' ? 'ChatGPT' : provider === 'gemini' ? 'Gemini' : 'La IA (Gemini / ChatGPT)'} está creando exactamente ${count} guion(es)…`;
       try {
@@ -7475,6 +7530,8 @@
             ksMode,
             clientId: state.clientContext?.id || '',
             saveToDb: true,
+            listId: targetCat.listId,
+            listLabel: targetCat.listLabel,
             targetDuration: $('aiTargetDuration')?.value || 'medio',
             brief: $('ideaBrief').value.trim() || state.clientContext?.name || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
@@ -7484,11 +7541,10 @@
         if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
         const ideas = data.ideas || [];
         if (ideas.length && window.ReelsIdeaLibrary?.appendToList) {
-          const themeLabel = (window.ReelsIdeaLibrary.themes.find(t => t.id === topic)?.label || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
-          const listId = data.dbSaved?.listId || `ia-${ksMode ? 'ks-' : ''}${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
-          const listLabel = data.dbSaved?.label || `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`;
+          const listId = data.dbSaved?.listId || targetCat.listId;
+          const listLabel = data.dbSaved?.label || targetCat.listLabel;
           window.ReelsIdeaLibrary.appendToList({ id: listId, label: listLabel, source: 'ai', items: ideas });
-          refreshIdeaTopicsUI();
+          refreshIdeaTopicsUI(listId);
           await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label: listLabel, source: 'ai', items: ideas });
         }
         setIdeasBatchInProject(ideas, `${data.provider || 'IA'}`, count);
@@ -7529,8 +7585,9 @@
         const topic = ideaTopic.value || 'all';
         const rounds = clamp(Number($('harvestRounds')?.value) || 1, 1, 5);
         const { provider, ksMode } = getAiOpts();
-        const themeLabel = (window.ReelsIdeaLibrary.themes.find(t => t.id === topic)?.label || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
-        const listId = `ia-${ksMode ? 'ks-' : ''}${String(topic).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados'}`;
+        const targetCat = resolveTargetCategoryForAi({ topic, ksMode });
+        const listId = targetCat.listId;
+        const listLabel = targetCat.listLabel;
         const btn = $('harvestScriptsBtn');
         btn.disabled = true;
         let added = 0;
@@ -7554,20 +7611,20 @@
                 saveToDb: true,
                 targetDuration: $('aiTargetDuration')?.value || 'medio',
                 listId,
-                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`,
+                listLabel,
                 ...(window.KSStrategy?.requestExtras?.() || {})
               })
             });
             const data = await res.json().catch(() => ({}));
             if (!res.ok) throw Error(data.error || `El generador respondió ${res.status}.`);
             const roundIdeas = data.ideas || [];
-            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, source: 'ai', items: roundIdeas });
+            added += window.ReelsIdeaLibrary.appendToList({ id: listId, label: listLabel, source: 'ai', items: roundIdeas });
             if (roundIdeas.length) {
-              await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`, source: 'ai', items: roundIdeas });
+              await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label: listLabel, source: 'ai', items: roundIdeas });
             }
           }
           refreshIdeaTopicsUI(listId);
-          ideaStatus.textContent = `✅ ${added} guiones nuevos guardados en "🤖 IA · ${themeLabel}" (los repetidos se descartan).`;
+          ideaStatus.textContent = `✅ ${added} guiones nuevos guardados en "${listLabel}" (los repetidos se descartan).`;
           toast(`✅ ${added} guiones nuevos en la base de datos`);
         } catch (err) {
           ideaStatus.textContent = `${added ? `Se guardaron ${added} guiones. ` : ''}No se pudo seguir: ${err.message}`;
