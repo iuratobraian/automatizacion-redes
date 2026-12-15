@@ -95,7 +95,11 @@
         <button id="pxSearch" type="button" class="primary-btn">Buscar</button>
       </div>
       <div id="pxStatus" class="px-note"></div>
-      <div id="px3dInfo" class="px-music" hidden><strong>🧊 Modelos 3D para Motion Studio</strong><div class="px-note">Explorá el catálogo de modelos 3D de Pixabay y agregá el render PNG/MP4 del modelo a la Fábrica. Los GLB/GLTF quedan catalogados, pero el renderer actual trabaja con Canvas y video.</div><div class="px-bar" style="margin:0"><button id="pxOpen3d" type="button" class="primary-btn">🔎 Explorar modelos 3D ↗</button><label class="secondary-btn" style="cursor:pointer">📦 Catalogar GLB/GLTF<input id="px3dFile" type="file" accept=".glb,.gltf,.obj" hidden></label></div></div>
+      <div id="px3dInfo" class="px-music" hidden>
+        <strong>🧊 Modelos 3D para Motion Studio</strong>
+        <div class="px-note">Pixabay publica los modelos 3D en su catálogo web. Abrí la búsqueda, descargá el modelo o una captura/render PNG/MP4 del modelo y luego incorporalo a la Fábrica como medio. La exportación actual trabaja con Canvas y video, por eso los archivos GLB no se dibujan directamente todavía.</div>
+        <div class="px-bar" style="margin:0"><button id="pxOpen3d" type="button" class="primary-btn">🔎 Explorar modelos 3D en Pixabay ↗</button><label class="secondary-btn" style="cursor:pointer">📦 Catalogar GLB/GLTF<input id="px3dFile" type="file" accept=".glb,.gltf,.obj" hidden></label></div>
+      </div>
       <div id="pxGrid" class="px-grid"></div>
       <div id="pxMusic" class="px-music" hidden>
         <div class="px-note">La API de Pixabay no incluye música. Abrí la búsqueda, elegí un tema, tocá <b>Descargar</b> y copiá el enlace del MP3 (o subí el archivo descargado con "🎵 Música" en el panel de audio).</div>
@@ -135,7 +139,14 @@
       window.open(`https://pixabay.com/es/music/${q ? `search/${q}/` : ''}`, '_blank', 'noopener');
     };
     $('pxOpen3d').onclick = () => window.open('https://pixabay.com/es/3d-models/', '_blank', 'noopener');
-    $('px3dFile').onchange = e => { const file = e.target.files?.[0]; if (!file) return; window.__reels3dAssets ||= []; window.__reels3dAssets.push({ name: file.name, type: file.type || 'model/gltf-binary', size: file.size, importedAt: Date.now() }); $('pxStatus').textContent = `📦 ${file.name} catalogado. Agregá su render PNG/MP4 como medio para usarlo en el reel.`; e.target.value = ''; };
+    $('px3dFile').onchange = e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      window.__reels3dAssets ||= [];
+      window.__reels3dAssets.push({ name: file.name, type: file.type || 'model/gltf-binary', size: file.size, importedAt: Date.now() });
+      $('pxStatus').textContent = `📦 ${file.name} catalogado. Para usarlo en un reel, agregá su render PNG/MP4 como medio.`;
+      e.target.value = '';
+    };
     $('pxUseMusic').onclick = useMusicUrl;
     $('pxGrid').addEventListener('click', e => {
       const card = e.target.closest('[data-id]');
@@ -273,21 +284,26 @@
   }
 
   function install() {
+    if ($('openPixabayBtn')) return;
+    const toolsPanel = document.getElementById('toolsMenuPanel');
     const anchor = document.querySelector('.quick-video-actions .upload-cta-btn');
-    if (!anchor || $('openPixabayBtn')) return;
+    if (!toolsPanel && !anchor) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'openPixabayBtn';
-    btn.className = 'secondary-btn';
+    btn.className = toolsPanel ? 'dropdown-item' : 'secondary-btn';
+    if (toolsPanel) btn.setAttribute('role', 'menuitem');
     btn.title = 'Buscar fotos, ilustraciones, videos y música libres en Pixabay';
-    btn.textContent = '🖼 Pixabay';
+    btn.textContent = '🖼 Stock Pixabay';
     let dlg = null;
     btn.onclick = () => {
+      document.getElementById('toolsMenuDropdown')?.removeAttribute('open');
       dlg = dlg || build();
       dlg.showModal();
       setTimeout(() => $('pxQuery')?.focus(), 50);
     };
-    anchor.insertAdjacentElement('afterend', btn);
+    if (toolsPanel) toolsPanel.appendChild(btn);
+    else anchor.insertAdjacentElement('afterend', btn);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);

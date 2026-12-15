@@ -46,9 +46,29 @@
     marketing: ['upbeat-pop', 'house-energia', 'corporativo-limpio']
   };
 
+  const ARCHETYPE_TRACKS = {
+    educativo: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
+    comercial: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
+    emocional: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
+    polemico: ['cinematic-rise', 'trap-motivacional'],
+    entretenimiento: ['upbeat-pop', 'house-energia'],
+    autoridad: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech']
+  };
+
   function suggestFor(topicId, seed = 0) {
     const list = TOPIC_TRACKS[topicId] || TRACKS.map(t => t.id);
     return list[Math.abs(Number(seed) || 0) % list.length];
+  }
+
+  /** Selección musical acorde al arquetipo narrativo y tema, evitando pistas recientes. */
+  function suggestForNarrative({ topicId = '', archetype = '', contentType = '', seed = 0, avoidIds = [] } = {}) {
+    const archList = ARCHETYPE_TRACKS[String(archetype || '').toLowerCase()] || [];
+    const topicList = TOPIC_TRACKS[String(topicId || '').toLowerCase()] || [];
+    const combined = [...new Set([...archList, ...topicList, ...TRACKS.map(t => t.id)])];
+    const avoid = new Set((avoidIds || []).filter(Boolean));
+    const fresh = combined.filter(id => !avoid.has(id));
+    const pool = fresh.length ? fresh : combined;
+    return pool[Math.abs(Number(seed) || 0) % pool.length];
   }
 
   function lcg(seed) {
@@ -74,7 +94,7 @@
     return notes;
   }
 
-  async function render(id, seconds = 32) {
+  async function render(id, seconds = 32, opts = {}) {
     const T = TRACKS.find(t => t.id === id) || TRACKS[0];
     const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
     if (!Offline) throw new Error('Este navegador no puede generar música (usa Chrome o Edge).');
@@ -109,9 +129,17 @@
     }
     tail.connect(comp);
     comp.connect(ctx.destination);
-    // Entrada y salida suaves
+    // Entrada y salida suaves + micro-silencio estratégico previo a ENTREGA si viene arco narrativo
     master.gain.setValueAtTime(0.0001, 0);
     master.gain.linearRampToValueAtTime(0.7, 0.25);
+    const delivStart = Number(opts?.arc?.deliveryStart) || 0;
+    if (delivStart > 1.5 && delivStart < dur - 1.5) {
+      const dipStart = Math.max(0.4, delivStart - 0.32);
+      master.gain.setValueAtTime(0.7, dipStart);
+      master.gain.linearRampToValueAtTime(0.14, dipStart + 0.08);
+      master.gain.setValueAtTime(0.14, Math.max(dipStart + 0.1, delivStart - 0.04));
+      master.gain.linearRampToValueAtTime(0.72, Math.min(dur - 0.1, delivStart + 0.12));
+    }
     master.gain.setValueAtTime(0.7, Math.max(0.3, dur - 1.6));
     master.gain.linearRampToValueAtTime(0.0001, dur);
 
@@ -438,6 +466,7 @@
     tracks: TRACKS.map(({ id, label, mood, bpm }) => ({ id, label, mood, bpm })),
     render,
     suggestFor,
+    suggestForNarrative,
     _encodeWav: encodeWav
   });
 })();

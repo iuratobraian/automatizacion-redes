@@ -25,6 +25,9 @@ __pycache__/
 .threads-commented-posts.json
 .threads-cookies.json
 media/generated/
+media/profiles/
+promo-video-studio/output/
+promo-video-studio/previews/
 .hyperframes/
 fabrica de reels/hyperframes-projects/
 

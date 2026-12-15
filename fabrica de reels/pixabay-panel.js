@@ -284,21 +284,26 @@
   }
 
   function install() {
+    if ($('openPixabayBtn')) return;
+    const toolsPanel = document.getElementById('toolsMenuPanel');
     const anchor = document.querySelector('.quick-video-actions .upload-cta-btn');
-    if (!anchor || $('openPixabayBtn')) return;
+    if (!toolsPanel && !anchor) return;
     const btn = document.createElement('button');
     btn.type = 'button';
     btn.id = 'openPixabayBtn';
-    btn.className = 'secondary-btn';
+    btn.className = toolsPanel ? 'dropdown-item' : 'secondary-btn';
+    if (toolsPanel) btn.setAttribute('role', 'menuitem');
     btn.title = 'Buscar fotos, ilustraciones, videos y música libres en Pixabay';
-    btn.textContent = '🖼 Pixabay';
+    btn.textContent = '🖼 Stock Pixabay';
     let dlg = null;
     btn.onclick = () => {
+      document.getElementById('toolsMenuDropdown')?.removeAttribute('open');
       dlg = dlg || build();
       dlg.showModal();
       setTimeout(() => $('pxQuery')?.focus(), 50);
     };
-    anchor.insertAdjacentElement('afterend', btn);
+    if (toolsPanel) toolsPanel.appendChild(btn);
+    else anchor.insertAdjacentElement('afterend', btn);
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);

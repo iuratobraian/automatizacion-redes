@@ -467,7 +467,7 @@
 
       const isCta = b.kind === 'cta';
       const size = isCta ? 21 : b.kind === 'opener' ? 24 : 20;
-      const maxTextW = 330;
+      const maxTextW = Number(b.maxTextW) > 0 ? Number(b.maxTextW) : 330; // el Director lo achica al escalar
       ctx.save();
       ctx.font = `800 ${size}px ${TEXT_FONT}`;
       const lines = wrap(ctx, b.text, maxTextW);

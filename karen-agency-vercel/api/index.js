@@ -11,9 +11,19 @@ import {
   createInstagramAuthLink,
   fetchComposioInstagramAnalytics
 } from './composio-instagram.mjs';
+import {
+  resolveMetaConfig,
+  createInstagramOAuthUrl,
+  connectWithAuthCode,
+  refreshLongLivedToken,
+  publishToInstagram,
+  getInstagramAnalytics,
+  getInstagramPublishingLimit
+} from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './shared/reel-scripts.mjs';
+import { buildClientStrategySnapshot } from './shared/client-strategy.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './shared/factory-library-store.mjs';
 import {
   BIBLE_VERSION,
@@ -858,9 +868,16 @@ async function saveDB(db) {
 
 function sanitizeClient(c) {
   if (!c) return null;
-  const { passwordHash, driveRefreshToken, igCredential, ...safe } = c;
+  const { passwordHash, driveRefreshToken, igCredential, metaInstagram, ...safe } = c;
   safe.igCredentialSaved = Boolean(igCredential?.data);
   safe.igCredentialSavedAt = igCredential?.savedAt || null;
+  safe.metaInstagramConnected = Boolean(metaInstagram?.accessToken);
+  safe.metaInstagramUsername = metaInstagram?.username || null;
+  safe.metaInstagramId = metaInstagram?.igUserId || null;
+  safe.metaInstagramExpiresAt = metaInstagram?.expiresAt || null;
+  safe.igApiProvider = c.igApiProvider || 'auto';
+  safe.metaTesterStatus = c.metaTester?.status || null;
+  safe.metaTesterInvitedAt = c.metaTester?.invitedAt || null;
   safe.enabledPanels = computeClientEnabledPanels(c);
   safe.botConfig = computeClientBotConfig(c);
   safe.driveConnected = Boolean(driveRefreshToken);
@@ -1326,22 +1343,87 @@ app.post('/api/agency/client/drive-folder', async (req, res) => {
   res.json({ success: true, client: sanitizeClient(client) });
 });
 
-// ── El cliente conecta su Instagram solo, con un botón (la clave de Composio es de la agencia y nunca la ve) ──
+function metaOAuthRedirectUri(req) {
+  const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim();
+  return String(process.env.META_REDIRECT_URI || `${forwardedProto}://${req.get('host')}/api/agency/meta/callback`).trim();
+}
+
+function signMetaOAuthState(payload) {
+  const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const sig = crypto.createHmac('sha256', ADMIN_SECRET() || 'karen-meta-state').update(data).digest('base64url');
+  return `${data}.${sig}`;
+}
+
+function verifyMetaOAuthState(stateStr) {
+  const [data, sig] = String(stateStr || '').split('.');
+  if (!data || !sig) return null;
+  const expected = crypto.createHmac('sha256', ADMIN_SECRET() || 'karen-meta-state').update(data).digest('base64url');
+  if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+  try {
+    const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+    if (!parsed?.clientId || (parsed.exp && Date.now() > Number(parsed.exp))) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// ── El cliente conecta su Instagram solo (soporta API propia de Meta y Composio en paralelo) ──
 app.get('/api/agency/client/instagram/status', async (req, res) => {
   try {
     const db = await readDB();
     const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const meta = resolveMetaConfig(db.settings);
+    const metaAvailable = Boolean(meta.appId && meta.appSecret);
+    const metaConnected = Boolean(client.metaInstagram?.accessToken);
+
     const apiKey = resolveComposioApiKey(db.settings);
-    if (!apiKey) return res.json({ success: true, available: false, connected: false, publishMode: client.igPublishMode || 'auto' });
-    const st = await getClientInstagramConnection({ apiKey, userId: client.composioUserId || client.id });
-    if (client.composioConnected !== st.connected) {
-      client.composioConnected = st.connected;
-      if (st.connectionId) client.composioConnectionId = st.connectionId;
-      if (st.connected) client.composioConnectedAt = new Date().toISOString();
-      await saveDB(db);
+    let composioConnected = Boolean(client.composioConnected);
+    if (apiKey) {
+      try {
+        const st = await getClientInstagramConnection({ apiKey, userId: client.composioUserId || client.id });
+        if (client.composioConnected !== st.connected) {
+          client.composioConnected = st.connected;
+          if (st.connectionId) client.composioConnectionId = st.connectionId;
+          if (st.connected) client.composioConnectedAt = new Date().toISOString();
+          await saveDB(db);
+        }
+        composioConnected = Boolean(st.connected);
+      } catch { /* fallback to cached composioConnected */ }
     }
-    res.json({ success: true, available: true, connected: Boolean(st.connected), publishMode: client.igPublishMode || 'auto' });
+
+    const apiProvider = client.igApiProvider || 'auto';
+    const connected = Boolean(metaConnected || composioConnected);
+    const activeProvider = metaConnected && apiProvider !== 'composio'
+      ? 'meta'
+      : (composioConnected ? 'composio' : ((metaAvailable && apiProvider !== 'composio') ? 'meta' : 'composio'));
+
+    res.json({
+      success: true,
+      provider: activeProvider,
+      apiProvider,
+      available: Boolean(metaAvailable || apiKey),
+      connected,
+      username: client.metaInstagram?.username || null,
+      expiresAt: client.metaInstagram?.expiresAt || null,
+      meta: {
+        available: metaAvailable,
+        connected: metaConnected,
+        username: client.metaInstagram?.username || null,
+        expiresAt: client.metaInstagram?.expiresAt || null
+      },
+      composio: {
+        available: Boolean(apiKey),
+        connected: composioConnected
+      },
+      metaTester: {
+        status: client.metaTester?.status || null,
+        invitedAt: client.metaTester?.invitedAt || null
+      },
+      publishMode: client.igPublishMode || 'auto'
+    });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -1352,6 +1434,23 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
     const db = await readDB();
     const client = db.clients.find(c => c.token === getClientTokenFromReq(req));
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+    const requested = String(req.body?.provider || '').toLowerCase();
+    const pref = requested || (client.igApiProvider || 'auto');
+    const meta = resolveMetaConfig(db.settings);
+    const metaAvailable = Boolean(meta.appId && meta.appSecret);
+
+    if (metaAvailable && pref !== 'composio') {
+      const returnUrl = String(req.body?.callbackUrl || '/').slice(0, 500);
+      const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+      const redirectUrl = createInstagramOAuthUrl({
+        appId: meta.appId,
+        redirectUri: metaOAuthRedirectUri(req),
+        state
+      });
+      return res.json({ success: true, provider: 'meta', redirectUrl });
+    }
+
     const apiKey = resolveComposioApiKey(db.settings);
     if (!apiKey) return res.status(503).json({ success: false, error: 'La conexión todavía no está habilitada por la agencia.' });
     const userId = client.composioUserId || client.id;
@@ -1359,7 +1458,269 @@ app.post('/api/agency/client/instagram/connect', async (req, res) => {
     const auth = await createInstagramAuthLink({ apiKey, userId, callbackUrl, authConfigId: db.settings?.composioAuthConfigId || undefined });
     client.composioUserId = userId;
     await saveDB(db);
-    res.json({ success: true, redirectUrl: auth.redirectUrl });
+    res.json({ success: true, provider: 'composio', redirectUrl: auth.redirectUrl });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/agency/meta/callback', async (req, res) => {
+  try {
+    const { code, state, error, error_description } = req.query;
+    if (error) {
+      return res.status(400).send(`Error de autorización en Meta: ${String(error_description || error)}`);
+    }
+    const parsedState = verifyMetaOAuthState(state);
+    if (!parsedState || !code) {
+      return res.status(400).send('Falta el código OAuth o el estado es inválido/expirado.');
+    }
+
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === parsedState.clientId);
+    if (!client) return res.status(404).send('Cliente no encontrado.');
+
+    const meta = resolveMetaConfig(db.settings);
+    const conn = await connectWithAuthCode({
+      appId: meta.appId,
+      appSecret: meta.appSecret,
+      redirectUri: metaOAuthRedirectUri(req),
+      code: String(code),
+      apiVersion: meta.apiVersion
+    });
+
+    const nowIso = new Date().toISOString();
+    client.metaInstagram = {
+      ...conn,
+      connectedAt: nowIso
+    };
+    client.igPublishMode = 'api';
+    client.igPublishModeUpdatedAt = nowIso;
+    client.igApiProvider = 'meta';
+    client.igApiProviderUpdatedAt = nowIso;
+    if (!client.igHandle && conn.username) client.igHandle = `@${conn.username}`;
+    await saveDB(db);
+
+    const target = /^https?:\/\/|^\//i.test(parsedState.returnUrl || '') ? parsedState.returnUrl : '/';
+    const sep = target.includes('?') ? '&' : '?';
+    return res.redirect(`${target}${sep}meta_ig=connected`);
+  } catch (err) {
+    return res.status(500).send(`No se pudo completar la conexión con Instagram: ${err.message}`);
+  }
+});
+
+app.get('/api/agency/admin/clients/:id/meta/status', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const meta = resolveMetaConfig(db.settings);
+    res.json({
+      success: true,
+      configured: Boolean(meta.appId && meta.appSecret),
+      appId: meta.appId || null,
+      connected: Boolean(client.metaInstagram?.accessToken),
+      username: client.metaInstagram?.username || null,
+      igUserId: client.metaInstagram?.igUserId || null,
+      accountType: client.metaInstagram?.accountType || null,
+      expiresAt: client.metaInstagram?.expiresAt || null,
+      connectedAt: client.metaInstagram?.connectedAt || null,
+      apiProvider: client.igApiProvider || 'auto',
+      metaTester: client.metaTester || null
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/agency/admin/clients/:id/meta/tester-status', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const status = String(req.body?.status || 'invited').trim();
+    const handle = String(req.body?.handle || client.igHandle || '').replace(/^@+/, '').trim();
+    client.metaTester = {
+      status,
+      handle,
+      invitedAt: req.body?.invitedAt || new Date().toISOString()
+    };
+    await saveDB(db);
+    res.json({ success: true, metaTester: client.metaTester });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/agency/admin/clients/:id/meta/disconnect', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    delete client.metaInstagram;
+    await saveDB(db);
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.put('/api/agency/admin/clients/:id/ig-api-provider', async (req, res) => {
+  try {
+    const provider = String(req.body?.provider || 'auto').toLowerCase();
+    if (!['auto', 'meta', 'composio'].includes(provider)) {
+      return res.status(400).json({ success: false, error: 'Proveedor inválido (auto | meta | composio).' });
+    }
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    client.igApiProvider = provider;
+    client.igApiProviderUpdatedAt = new Date().toISOString();
+    await saveDB(db);
+    res.json({ success: true, provider });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/remote/meta-publish', async (req, res) => {
+  try {
+    if (!isValidRemoteQueueRequest(req)) {
+      return res.status(401).json({ success: false, error: 'Unauthorized remote worker' });
+    }
+    const { clientId, kind = 'feed', caption = '', imageUrl = '', videoUrl = '', items = [], shareToFeed = true, coverUrl = '', thumbOffset } = req.body || {};
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === clientId);
+    if (!client?.metaInstagram?.accessToken) {
+      return res.status(400).json({ success: false, error: 'El cliente no tiene Meta API Propia conectada en la nube.' });
+    }
+    const meta = resolveMetaConfig(db.settings);
+    const result = await publishToInstagram({
+      accessToken: client.metaInstagram.accessToken,
+      igUserId: client.metaInstagram.igUserId || 'me',
+      kind,
+      caption,
+      imageUrl,
+      videoUrl,
+      items,
+      shareToFeed,
+      coverUrl,
+      thumbOffset,
+      apiVersion: meta.apiVersion
+    });
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/meta/switch-all-to-api', async (req, res) => {
+  try {
+    const db = await readDB();
+    const nowIso = new Date().toISOString();
+    let updated = 0;
+    for (const c of db.clients || []) {
+      c.igPublishMode = 'api';
+      c.igPublishModeUpdatedAt = nowIso;
+      c.igApiProvider = 'meta';
+      c.igApiProviderUpdatedAt = nowIso;
+      updated++;
+    }
+    await saveDB(db);
+    res.json({ success: true, updated });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/meta/connect', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const meta = resolveMetaConfig(db.settings);
+    if (!meta.appId || !meta.appSecret) {
+      return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en el entorno.' });
+    }
+    const returnUrl = String(req.body?.returnUrl || '/').slice(0, 500);
+    const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+    const redirectUrl = createInstagramOAuthUrl({
+      appId: meta.appId,
+      redirectUri: metaOAuthRedirectUri(req),
+      state
+    });
+    res.json({ success: true, redirectUrl });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/meta/refresh', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client?.metaInstagram?.accessToken) {
+      return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+    }
+    const renewed = await refreshLongLivedToken({ accessToken: client.metaInstagram.accessToken });
+    client.metaInstagram.accessToken = renewed.accessToken;
+    client.metaInstagram.expiresAt = renewed.expiresAt;
+    client.metaInstagram.refreshedAt = new Date().toISOString();
+    await saveDB(db);
+    res.json({ success: true, expiresAt: renewed.expiresAt });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client?.metaInstagram?.accessToken) {
+      return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+    }
+    const meta = resolveMetaConfig(db.settings);
+    const [analytics, limit] = await Promise.all([
+      getInstagramAnalytics({
+        accessToken: client.metaInstagram.accessToken,
+        igUserId: client.metaInstagram.igUserId || 'me',
+        apiVersion: meta.apiVersion
+      }),
+      getInstagramPublishingLimit({
+        accessToken: client.metaInstagram.accessToken,
+        igUserId: client.metaInstagram.igUserId || 'me',
+        apiVersion: meta.apiVersion
+      }).catch(() => null)
+    ]);
+    res.json({ success: true, analytics, limit });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.post('/api/agency/admin/clients/:id/meta/publish', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client?.metaInstagram?.accessToken) {
+      return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+    }
+    const meta = resolveMetaConfig(db.settings);
+    const { kind = 'feed', caption = '', imageUrl = '', videoUrl = '', items = [], shareToFeed = true, coverUrl = '', thumbOffset } = req.body || {};
+    const result = await publishToInstagram({
+      accessToken: client.metaInstagram.accessToken,
+      igUserId: client.metaInstagram.igUserId || 'me',
+      kind,
+      caption,
+      imageUrl,
+      videoUrl,
+      items,
+      shareToFeed,
+      coverUrl,
+      thumbOffset,
+      apiVersion: meta.apiVersion
+    });
+    res.json(result);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }
@@ -2346,7 +2707,7 @@ app.use('/api/agency/admin', (req, res, next) => {
 app.post('/api/agency/admin/automation-requests', async (req, res) => {
   if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'La cola remota no está configurada en Vercel. Definí AGENCY_REMOTE_QUEUE_SECRET (o ADMIN_SESSION_SECRET) y redeployá.' });
   const { kind, clientId, path: requestPath, body = {} } = req.body || {};
-  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish', 'voiceover_generate']);
+  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish', 'voiceover_generate', 'avatar_generate']);
   if (!allowed.has(String(kind)) || !clientId || !requestPath) {
     return res.status(400).json({ success: false, error: 'Solicitud de automatización inválida.' });
   }
@@ -3094,6 +3455,14 @@ app.get('/api/agency/admin/clients/:id/media', async (req, res) => {
   const client = (db.clients || []).find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+});
+
+/** Estrategia del cliente (dossier + balance A–G) para el panel de la Fábrica de Reels. */
+app.get('/api/agency/admin/clients/:id/strategy', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  res.json({ success: true, strategy: buildClientStrategySnapshot(client) });
 });
 
 /** Guarda un audio (voz de VoxStudio o música) ya subido a Cloudinary en la biblioteca del cliente. */
@@ -4800,7 +5169,7 @@ app.get('/api/agency/sync/export', async (req, res) => {
 // Pixabay (API oficial): fotos, ilustraciones, vectores y videos libres
 app.get('/api/agency/admin/pixabay/search', async (req, res) => {
   try {
-    const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, key: pixabayKey() });
+    const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, lang: req.query.lang, key: pixabayKey() });
     if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
     res.json({ success: true, ...out });
   } catch (err) {
@@ -4958,12 +5327,13 @@ const handleVercelFactoryIdeas = async (req, res) => {
     greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
     existingHooks,
     platform,
-    targetDuration: String(req.body?.targetDuration || 'medio')
+    targetDuration: String(req.body?.targetDuration || 'medio'),
+    preferredContentTypes: Array.isArray(req.body?.preferredContentTypes) ? req.body.preferredContentTypes : []
   });
 
   const tryChatGPT = async () => {
     const out = await callChatGPTForIdeas({ prompt, openAiKey });
-    const ideas = parseReelScripts(out.text, count, topic, { ksMode });
+    const ideas = parseReelScripts(out.text, count, topic, { ksMode, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
     if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
     return { model: out.model, provider: out.provider, ideas };
   };
@@ -4980,7 +5350,7 @@ const handleVercelFactoryIdeas = async (req, res) => {
           geminiKey: key,
           openAiKey: providerPref === 'gemini' ? '' : openAiKey
         });
-        const ideas = parseReelScripts(aiRes.text, count, topic, { ksMode });
+        const ideas = parseReelScripts(aiRes.text, count, topic, { ksMode, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
         if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió ideas completas.`);
         out = { model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas };
       } catch {

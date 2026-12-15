@@ -9,6 +9,7 @@
  * - Evaluador determinista del checklist de 10 puntos (anti-humo y anti-saludos).
  * - Cadena multi-IA resiliente: Gemini (principal) -> OpenAI -> Groq -> Pollinations.
  */
+import { detectUnverifiedClaims } from './claims-check.mjs';
 
 export const BIBLE_VERSION = '1.0';
 
@@ -88,7 +89,7 @@ export const QUALITY_SELF_CHECK_10 = [
 
 export const CORPORATE_GREETING_RE = /^\s*(hola(\s+a\s+todos|\s+gente|\s+amigos)?|buen(os|as)\s+(d[ií]as|tardes|noches)|bienvenid[oa]s|qu[eé]\s+tal|somos\s+[a-z0-9]|en\s+este\s+video\s+te\s+vamos\s+a\s+contar|hoy\s+te\s+traemos|desde\s+nuestr[oa]\s+(empresa|estudio|marca))\b/i;
 
-export const EMPTY_FILLER_RE = /(el [eé]xito comienza cuando|invertir en vos|cree en vos mismo|todo depende de tu actitud|sue[ñn]a en grande|el l[ií]mite sos vos|el secreto del [eé]xito|lluvia de reaccion|esto (te )?va a cambiar(te)? la vida|no vas a creer (esto|lo que)|se volvi[oó] viral|esto lo cambia todo|f[oó]rmula m[aá]gica|resultados garantizados)/i;
+export const EMPTY_FILLER_RE = /(el [eé]xito comienza cuando|invertir en vos|cree en vos mismo|todo depende de tu actitud|sue[ñn]a en grande|el l[ií]mite sos vos|el secreto del [eé]xito|lluvia de reaccion|esto (te )?va a cambiar(te)? la vida|no vas a creer (esto|lo que)|se volvi[oó] viral|esto (lo )?cambia todo|f[oó]rmula m[aá]gica|resultados garantizados)/i;
 
 const AD_ONLY_RE = /\b(compr[aá]\s+ya|aprovech[aá]\s+esta\s+promo|descuento\s+imperdible|2x1\s+solo\s+hoy|somos\s+l[ií]deres|la\s+mejor\s+calidad\s+al\s+mejor\s+precio)\b/i;
 
@@ -308,7 +309,12 @@ export function computeContentTypeBalance(posts = [], targets = null, { days = 3
   };
 }
 
-export function evaluateBibleChecklist10(script = {}) {
+/**
+ * @param {object} script
+ * @param {{ verifiedFacts?: string[] }} [opts] datos comprobados del dossier: las cifras que
+ *   figuran ahí se aceptan; anécdotas de clientes y cifras sueltas ponen el semáforo en rojo.
+ */
+export function evaluateBibleChecklist10(script = {}, { verifiedFacts = [] } = {}) {
   const hook = String(script.hook || script.gancho || '').trim();
   const hook2 = String(script.hook2 || script.gancho2 || '').trim();
   const reveal = String(script.reveal || script.revelacion || '').trim();
@@ -327,6 +333,8 @@ export function evaluateBibleChecklist10(script = {}) {
   const hasEmptyFiller = EMPTY_FILLER_RE.test(combinedText);
   const startsWithGreeting = CORPORATE_GREETING_RE.test(hook);
   const looksPureAd = AD_ONLY_RE.test(combinedText) && !problem && !value;
+  const claims = detectUnverifiedClaims(script, verifiedFacts);
+  const hasInventedClaims = !claims.ok;
 
   const results = {
     clearIdea: Boolean(hook && reveal && !hasEmptyFiller),
@@ -337,8 +345,8 @@ export function evaluateBibleChecklist10(script = {}) {
     visualsMatch: Boolean(visuals.length >= 10 || scenes.length >= 2 || msgs.length >= 2),
     reasonToWatch: Boolean(hook2 || msgs.length >= 2 || development.length >= 20),
     sparksInteraction: Boolean(question.length >= 10 || /[?¿]|coment[aá]|contanos|eleg[ií]|vos/i.test(cta || reveal)),
-    soundsNatural: Boolean(!hasEmptyFiller && !/!{3,}/.test(combinedText) && hook.toUpperCase() !== hook),
-    humanNotAd: Boolean(!looksPureAd && !hasEmptyFiller)
+    soundsNatural: Boolean(!hasEmptyFiller && !hasInventedClaims && !/!{3,}/.test(combinedText) && hook.toUpperCase() !== hook),
+    humanNotAd: Boolean(!looksPureAd && !hasEmptyFiller && !hasInventedClaims)
   };
 
   const items = QUALITY_SELF_CHECK_10.map(q => ({
@@ -348,9 +356,10 @@ export function evaluateBibleChecklist10(script = {}) {
   const passedCount = items.filter(i => i.ok).length;
   const criticalFailed = items.filter(i => i.critical && !i.ok).map(i => i.id);
   const warnings = items.filter(i => !i.ok).map(i => i.label);
+  if (hasInventedClaims) warnings.unshift(`Dato no comprobado: ${claims.issues.map(x => `«${x.text}»`).join(', ')}`);
 
   let status = 'green';
-  if (hasEmptyFiller || criticalFailed.length >= 2 || passedCount < 6) status = 'red';
+  if (hasEmptyFiller || hasInventedClaims || criticalFailed.length >= 2 || passedCount < 6) status = 'red';
   else if (criticalFailed.length >= 1 || passedCount < 9) status = 'yellow';
 
   return {
@@ -359,6 +368,7 @@ export function evaluateBibleChecklist10(script = {}) {
     total: 10,
     criticalFailed,
     warnings,
+    unverifiedClaims: claims.issues,
     status,
     passed: status !== 'red' && criticalFailed.length === 0
   };

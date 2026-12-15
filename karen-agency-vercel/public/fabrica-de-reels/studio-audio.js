@@ -41,6 +41,14 @@
     graph.videoExportGain.gain.value = videoGain;
     graph.videoMonitorGain.gain.value = s.state.playing && !exporting ? videoGain : 0;
 
+    const r = row();
+    const voiceTr = track('voice');
+    const voiceDur = voiceTr.media?.duration || voiceTr.el.duration || 0;
+    const voiceHit = live && voiceTr.media ? TL.playingAt(voiceTr.clips, t, total, voiceDur, false) : null;
+    const isSpeechActive = Boolean(voiceHit) || r?.directorPlan?.style === 'charla';
+    const sil = r?.directorPlan?.strategicSilence;
+    const inStrategicSilence = Boolean(sil && t >= sil.start && t <= sil.start + (sil.dur || 0.3));
+
     for (const kind of ['music', 'voice']) {
       const tr = track(kind);
       const exportGain = kind === 'music' ? graph.exportGain : graph.voiceExportGain;
@@ -57,7 +65,11 @@
       } else if (!tr.el.paused) {
         tr.el.pause();
       }
-      const gain = TL.gainFor(hit, tr.volume, tr.fade);
+      let gain = TL.gainFor(hit, tr.volume, tr.fade);
+      if (kind === 'music') {
+        if (inStrategicSilence) gain *= 0.12;
+        else if (isSpeechActive) gain *= 0.28; // ducking automático suave para que la voz siempre se escuche clara
+      }
       exportGain.gain.value = gain;
       monitorGain.gain.value = s.state.playing && !exporting ? gain : 0;
     }
@@ -96,6 +108,47 @@
     if (!r.voice) return SRT.textAt(r.subtitles, t);
     const hit = TL.playingAt(r.voiceClips, t, studio().effectiveReelDuration(studio().state.current), r.voice.duration, false);
     return hit ? SRT.textAt(r.subtitles, hit.src) : '';
+  }
+
+  /** Detalle del subtítulo activo (para animaciones de entrada/salida y resaltado selectivo). */
+  function cueDetailAt(t) {
+    const r = row();
+    if (!r?.subtitles?.length) return null;
+    const localT = r.voice
+      ? TL.playingAt(r.voiceClips, t, studio().effectiveReelDuration(studio().state.current), r.voice.duration, false)?.src
+      : t;
+    if (localT === undefined || localT === null) return null;
+    if (typeof SRT.cueDetailAt === 'function') return SRT.cueDetailAt(r.subtitles, localT);
+    const text = SRT.textAt(r.subtitles, localT);
+    return text ? { text, enterP: 1, exitP: 1 } : null;
+  }
+
+  /** Carga voz generada automáticamente y crea subtítulos SRT sincronizados con pausas reales. */
+  async function setGeneratedVoiceAndSubtitles(index, { file, scriptText = '' } = {}) {
+    const s = studio();
+    const r = s.state.rows[index];
+    if (!r || !file) return false;
+    const url = URL.createObjectURL(file);
+    const duration = await probeDuration(url);
+    if (!duration) { URL.revokeObjectURL(url); return false; }
+    r.voice = { name: file.name, url, duration };
+    r.voiceClips = [TL.newClip()];
+    let silences = [];
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC && typeof SRT.detectSilences === 'function') {
+        const ac = new AC();
+        const buf = await ac.decodeAudioData(await file.arrayBuffer());
+        silences = SRT.detectSilences(buf.getChannelData(0), buf.sampleRate);
+        ac.close?.().catch?.(() => {});
+      }
+    } catch {}
+    if (scriptText && typeof SRT.fromScript === 'function') {
+      r.subtitles = SRT.fromScript(scriptText, duration, silences, 4);
+    }
+    s.refreshTimeline();
+    s.changed();
+    return true;
   }
 
   /* ---------- Cargar / quitar ---------- */
@@ -343,6 +396,6 @@
   }
 
   bind();
-  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, setMusic, setVoice, renderRows, parseKey, splitSelected, removeSelected, editSelected, refreshPanel });
+  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, cueDetailAt, setMusic, setVoice, setGeneratedVoiceAndSubtitles, renderRows, parseKey, splitSelected, removeSelected, editSelected, refreshPanel });
   refreshPanel();
 })();

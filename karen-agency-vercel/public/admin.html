@@ -2364,6 +2364,15 @@
         igConnected: Boolean(cloudC.igConnected || localC.igConnected),
         composioConnected: Boolean(cloudC.composioConnected || localC.composioConnected),
         composioUserId: cloudC.composioUserId || localC.composioUserId,
+        metaInstagramConnected: Boolean(cloudC.metaInstagramConnected || localC.metaInstagramConnected),
+        metaInstagramUsername: cloudC.metaInstagramUsername || localC.metaInstagramUsername || null,
+        metaInstagramId: cloudC.metaInstagramId || localC.metaInstagramId || null,
+        metaInstagramExpiresAt: cloudC.metaInstagramExpiresAt || localC.metaInstagramExpiresAt || null,
+        metaTesterStatus: localC.metaTesterStatus || cloudC.metaTesterStatus || null,
+        metaTesterInvitedAt: localC.metaTesterInvitedAt || cloudC.metaTesterInvitedAt || null,
+        igApiProvider: (Date.parse(localC.igApiProviderUpdatedAt || 0) || 0) >= (Date.parse(cloudC.igApiProviderUpdatedAt || 0) || 0)
+          ? (localC.igApiProvider || cloudC.igApiProvider || 'auto') : (cloudC.igApiProvider || localC.igApiProvider || 'auto'),
+        igApiProviderUpdatedAt: [localC.igApiProviderUpdatedAt, cloudC.igApiProviderUpdatedAt].filter(Boolean).sort().pop(),
         igCredential: [cloudC.igCredential, localC.igCredential].filter(x => x?.data).sort((a, b) => String(b.savedAt || '').localeCompare(String(a.savedAt || '')))[0] || undefined,
         crossPost: [cloudC.crossPost, localC.crossPost].filter(Boolean).sort((a, b) => String(b.answeredAt || '').localeCompare(String(a.answeredAt || '')))[0] || undefined,
         chromeProfile: localC.chromeProfile || cloudC.chromeProfile,
@@ -2496,7 +2505,7 @@
     }
 
     async function queueRemoteBotRequest(path, opts = {}) {
-      const match = String(path).match(/^\/api\/agency\/admin\/clients\/([^/]+)\/(stats\/collect|instagram-scrape|dms\/round|dms\/send|posts\/([^/]+)\/publish-bot|tiktok\/publish)/);
+      const match = String(path).match(/^\/api\/agency\/admin\/clients\/([^/]+)\/(stats\/collect|instagram-scrape|dms\/round|dms\/send|posts\/([^/]+)\/publish-bot|tiktok\/publish|avatar\/generate)/);
       if (!match) return null;
       const clientId = decodeURIComponent(match[1]);
       const operation = match[2];
@@ -2504,6 +2513,7 @@
         : operation === 'instagram-scrape' ? 'instagram_scrape'
         : operation === 'dms/round' ? 'dm_round'
         : operation === 'dms/send' ? 'send_dm'
+        : operation === 'avatar/generate' ? 'avatar_generate'
         : operation.includes('/publish-bot') ? 'publish_post' : 'tiktok_publish';
       let body = {};
       try { body = opts.body ? JSON.parse(opts.body) : {}; } catch {}
@@ -2542,6 +2552,13 @@
           ({ resp, data } = await fetchAdminEndpoint('', path, opts, getAdminToken(false)));
         } else {
           if (isRemoteBridge || forceBridge) err.isBridgeError = true;
+          // «Failed to fetch» no le dice nada al usuario: casi siempre es el puente de la PC apagado.
+          if (err.isBridgeError && err instanceof TypeError) {
+            bridgeOnline = false;
+            const friendly = new Error('No se pudo conectar con el puente de la PC (localhost:5680). Abrí «Karen Studio — Puente Local & Bots» en la PC de automatización y volvé a intentar.');
+            friendly.isBridgeError = true;
+            throw friendly;
+          }
           throw err;
         }
       }
@@ -6182,8 +6199,34 @@
         if (!res.success) throw new Error(res.error);
         if (res.queued) return;
         await pushBridgeToCloud();
-        showToast(`🤖 Bot ${res.botType} lanzado`);
+        const isApi = res.via === 'meta_api' || res.via === 'api';
+        showToast(isApi ? '📡 Publicando por Meta API Propia (sin navegador)…' : `🤖 Bot ${res.botType} lanzado`);
         loadOverview(true);
+        if (isApi) {
+          let tries = 0;
+          const timer = setInterval(async () => {
+            tries++;
+            try {
+              const ov = await apiAdmin('/api/agency/admin/overview', {}, true);
+              const cl = (ov.clients || []).find(x => x.id === c.id);
+              const p = (cl?.posts || []).find(x => x.id === postId);
+              if (p?.publishState === 'published') {
+                clearInterval(timer);
+                showToast(`✅ ¡Publicado en Instagram por Meta API!${p.igPostUrl ? ' · Enlace guardado' : ''}`);
+                await pushBridgeToCloud().catch(() => {});
+                loadOverview(true);
+              } else if (p?.publishState === 'error') {
+                clearInterval(timer);
+                showToast(`❌ Error API Meta: ${p.lastPublishError || 'revisá el registro'}`);
+                loadOverview(true);
+              } else if (tries >= 25) {
+                clearInterval(timer);
+              }
+            } catch {
+              if (tries >= 25) clearInterval(timer);
+            }
+          }, 3000);
+        }
       } catch (err) { showToast(explainFetchError(err)); }
     };
 
@@ -7011,6 +7054,179 @@
           showToast(`Listo: @${c.igHandle} publica con "${IG_MODES.find(x => x[0] === m)[1]}"`);
           dlg.close();
         } catch (err) { setStatus(`⚠️ No se pudo guardar: ${escapeHtml(err.message)}`, false); }
+      };
+      dlg.showModal();
+      refresh();
+    }
+
+    // ── Conector directo con API propia de Meta (coexiste con Composio) ──
+    const META_API_PROVIDERS = [
+      ['auto', 'Automático (Meta Propia primero)', 'Usa Meta API Propia si está conectada; si no, Composio.'],
+      ['meta', 'Solo Meta API Propia', 'Publica únicamente por nuestra App de Meta (sin Composio).'],
+      ['composio', 'Solo Composio', 'Mantiene Composio aunque Meta esté conectada.']
+    ];
+    async function openMetaApiDialog() {
+      const c = currentClient();
+      if (!c) return showToast('Elegí un cliente primero.');
+      let dlg = $('metaApiDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'metaApiDialog';
+        dlg.className = 'ig-api-dlg';
+        document.body.appendChild(dlg);
+      }
+      const pref = c.igApiProvider || 'auto';
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-api-box">
+          <header><b>⚡ API propia de Meta (Instagram Login)</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
+          <p class="ig-api-help">Conexión directa con la App oficial de Meta de la agencia (sin intermediarios). Coexiste con Composio: podés elegir abajo qué conector usar para esta cuenta.</p>
+          <div id="metaApiStatus" class="ig-api-status">Revisando conexión con Meta…</div>
+          <div id="metaTesterLine" style="font-size:12px;color:#94a3b8;margin:-4px 0 8px"></div>
+          <div class="ig-api-row" style="flex-wrap:wrap">
+            <button type="button" id="metaApiInviteBot" class="btn btn-outline btn-sm">🤖 Invitar @${escapeHtml(String(c.igHandle || '').replace(/^@/, ''))} en Meta (bot)</button>
+            <button type="button" id="metaApiMarkInvited" class="btn btn-outline btn-sm">✓ Marcar como invitado</button>
+            <button type="button" id="metaApiConnect" class="btn btn-primary btn-sm">Conectar @${escapeHtml(c.igHandle || '')} con Meta API</button>
+            <button type="button" id="metaApiCheck" class="btn btn-outline btn-sm">Ya autoricé · verificar</button>
+            <button type="button" id="metaApiRefreshTok" class="btn btn-outline btn-sm">Renovar token (60d)</button>
+            <button type="button" id="metaApiTestStats" class="btn btn-outline btn-sm">Probar métricas y cuota</button>
+            <button type="button" id="metaApiDisconnect" class="btn btn-outline btn-sm">Desconectar</button>
+          </div>
+          <label class="ig-api-label">Conector API preferido para esta cuenta</label>
+          <div class="ig-api-modes">${META_API_PROVIDERS.map(([v, l, d]) => `<label class="ig-api-mode"><input type="radio" name="metaApiProv" value="${v}" ${v === pref ? 'checked' : ''}><span><b>${l}</b><small>${d}</small></span></label>`).join('')}</div>
+          <footer><button type="button" id="metaApiSaveProv" class="btn btn-gold btn-sm">Guardar preferencia</button></footer>
+        </form>`;
+      const setStatus = (html, ok) => { const el = $('metaApiStatus'); el.innerHTML = html; el.classList.toggle('is-ok', ok === true); el.classList.toggle('is-bad', ok === false); };
+      const setTesterLine = (tester) => {
+        const el = $('metaTesterLine');
+        if (!el) return;
+        if (tester?.invitedAt) {
+          el.innerHTML = `✅ Invitación en Meta registrada (${new Date(tester.invitedAt).toLocaleDateString('es-AR')}). El cliente ya ve la guía de 2 pasos en su portal.`;
+        } else {
+          el.innerHTML = '○ Todavía no figura invitación de Evaluador en Meta para esta cuenta.';
+        }
+      };
+      const refresh = async () => {
+        try {
+          const st = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/status`);
+          if (!st.configured) return setStatus('⚠️ Faltan META_APP_ID / META_APP_SECRET en el entorno de Vercel o local.', false);
+          c.metaInstagramConnected = Boolean(st.connected);
+          c.metaInstagramUsername = st.username || null;
+          c.metaInstagramExpiresAt = st.expiresAt || null;
+          c.igApiProvider = st.apiProvider || c.igApiProvider || 'auto';
+          if (st.metaTester) {
+            c.metaTesterStatus = st.metaTester.status || null;
+            c.metaTesterInvitedAt = st.metaTester.invitedAt || null;
+          }
+          setTesterLine(st.metaTester || (c.metaTesterInvitedAt ? { status: c.metaTesterStatus, invitedAt: c.metaTesterInvitedAt } : null));
+          const expTxt = st.expiresAt ? ` · token vence ${new Date(st.expiresAt).toLocaleDateString('es-AR')}` : '';
+          setStatus(
+            st.connected
+              ? `✅ Conectada por API propia de Meta (${escapeHtml(st.username ? '@' + st.username : st.igUserId || 'OK')}${expTxt}). App ID: ${escapeHtml(st.appId || '')}`
+              : `○ Todavía no conectada en Meta API Propia (App ID: ${escapeHtml(st.appId || '')}). Primero invitalo con el bot y luego el cliente conecta desde su portal.`,
+            Boolean(st.connected)
+          );
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiInviteBot').onclick = async () => {
+        if (!(bridgeOnline || location.origin === bridge())) {
+          return setStatus('⚠️ Prendé el servidor local / Chrome con Playwriter para ejecutar el bot de invitación automática.', false);
+        }
+        const btn = $('metaApiInviteBot');
+        btn.disabled = true;
+        setStatus('🤖 Abriendo Meta for Developers en tu Chrome para invitar al cliente como Evaluador de Instagram…');
+        try {
+          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/invite-tester`, {
+            method: 'POST',
+            body: JSON.stringify({ handle: c.igHandle || '' })
+          }, true);
+          const mt = r.metaTester || { status: r.result?.status || 'invited', handle: c.igHandle, invitedAt: new Date().toISOString() };
+          await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/meta/tester-status`, {
+            method: 'PUT',
+            body: JSON.stringify(mt)
+          }, getAdminToken(false)).catch(() => {});
+          c.metaTesterStatus = mt.status;
+          c.metaTesterInvitedAt = mt.invitedAt;
+          setTesterLine(mt);
+          setStatus(
+            r.result?.status === 'already_invited'
+              ? `✅ @${escapeHtml(mt.handle || '')} ya estaba invitado en Meta. Ya puede aceptar desde su portal.`
+              : `✅ Invitación enviada en Meta para @${escapeHtml(mt.handle || '')}. El cliente ya ve el paso a paso en su portal.`,
+            true
+          );
+        } catch (err) {
+          setStatus(`⚠️ No se pudo invitar con el bot: ${escapeHtml(err.message)}`, false);
+        } finally {
+          btn.disabled = false;
+        }
+      };
+      $('metaApiMarkInvited').onclick = async () => {
+        setStatus('Registrando invitación…');
+        try {
+          const mt = { status: 'invited', handle: String(c.igHandle || '').replace(/^@/, ''), invitedAt: new Date().toISOString() };
+          await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/meta/tester-status`, { method: 'PUT', body: JSON.stringify(mt) }, getAdminToken(false)).catch(() => {});
+          if (bridgeOnline || location.origin === bridge()) {
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/tester-status`, { method: 'PUT', body: JSON.stringify(mt) }, true).catch(() => {});
+          }
+          c.metaTesterStatus = mt.status;
+          c.metaTesterInvitedAt = mt.invitedAt;
+          setTesterLine(mt);
+          setStatus('✅ Invitación marcada. El cliente ya ve la guía en su portal.', true);
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiConnect').onclick = async () => {
+        setStatus('Generando enlace oficial de Meta…');
+        try {
+          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/connect`, { method: 'POST', body: JSON.stringify({ returnUrl: `${location.origin}/admin` }) });
+          if (!r.redirectUrl) return setStatus('⚠️ No se recibió la URL de autorización.', false);
+          const w = window.open(r.redirectUrl, '_blank', 'noopener');
+          setStatus(`🔐 ${w ? 'Se abrió Instagram en otra pestaña.' : 'El navegador bloqueó la pestaña: <a href="' + escapeHtml(r.redirectUrl) + '" target="_blank" rel="noopener">tocá acá para autorizar</a>.'} Aceptá los permisos y volvé a "Ya autoricé · verificar".`);
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiCheck').onclick = () => { setStatus('Verificando…'); refresh(); };
+      $('metaApiRefreshTok').onclick = async () => {
+        setStatus('Renovando token de 60 días…');
+        try {
+          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/refresh`, { method: 'POST' });
+          c.metaInstagramExpiresAt = r.expiresAt;
+          setStatus(`✅ Token renovado hasta ${new Date(r.expiresAt).toLocaleDateString('es-AR')}.`, true);
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiTestStats').onclick = async () => {
+        setStatus('Consultando perfil, métricas y cuota en graph.instagram.com…');
+        try {
+          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/analytics`);
+          const p = r.analytics?.profile || {};
+          const ins = r.analytics?.accountInsights || {};
+          const q = r.limit ? `${r.limit.quotaUsage}/${r.limit.quotaTotal} pubs hoy` : 'cuota N/D';
+          setStatus(`✅ @${escapeHtml(p.username || '')} · ${p.followers_count ?? '?'} seguidores · Alcance 28d: ${ins.reach28d ?? 'N/D'} · Vistas 28d: ${ins.views28d ?? 'N/D'} · ${escapeHtml(q)}`, true);
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiDisconnect').onclick = async () => {
+        setStatus('Desconectando Meta API Propia…');
+        try {
+          await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/disconnect`, { method: 'DELETE' });
+          c.metaInstagramConnected = false;
+          c.metaInstagramUsername = null;
+          c.metaInstagramExpiresAt = null;
+          await refresh();
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
+      };
+      $('metaApiSaveProv').onclick = async () => {
+        const prov = dlg.querySelector('input[name="metaApiProv"]:checked')?.value || 'auto';
+        try {
+          const path = `/api/agency/admin/clients/${c.id}/ig-api-provider`;
+          const body = { method: 'PUT', body: JSON.stringify({ provider: prov }) };
+          let saved = 0, lastErr = null;
+          try { const r = await fetchAdminEndpoint('', path, body, getAdminToken(false)); if (r.resp.ok) saved++; else lastErr = new Error(r.data?.error || `Error ${r.resp.status}`); } catch (e) { lastErr = e; }
+          if (bridgeOnline || location.origin === bridge()) {
+            try { await apiAdmin(path, body, true); saved++; } catch (e) { lastErr = lastErr || e; }
+          }
+          if (!saved) throw lastErr || new Error('no se pudo guardar');
+          c.igApiProvider = prov;
+          c.igApiProviderUpdatedAt = new Date().toISOString();
+          showToast(`Conector API de @${c.igHandle}: ${META_API_PROVIDERS.find(x => x[0] === prov)[1]}`);
+          dlg.close();
+        } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
       };
       dlg.showModal();
       refresh();

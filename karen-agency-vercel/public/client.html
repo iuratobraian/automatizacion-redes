@@ -4132,11 +4132,56 @@
       banner.className = 'ig-connect-banner ' + (cls || '');
       banner.innerHTML = text;
     }
+    let lastStatus = null;
+    function openMetaGuide(statusData) {
+      let dlg = document.getElementById('igMetaGuideDlg');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'igMetaGuideDlg';
+        dlg.style.cssText = 'max-width:480px;width:calc(100% - 24px);padding:0;border:1px solid rgba(255,255,255,0.14);border-radius:18px;background:#0b1228;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.55)';
+        document.body.appendChild(dlg);
+      }
+      const invited = Boolean(statusData?.metaTester?.invitedAt);
+      dlg.innerHTML = `
+        <div style="padding:22px;display:flex;flex-direction:column;gap:14px;font-family:inherit">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <strong style="font-size:18px">🔗 Conectá tu Instagram en 2 pasos</strong>
+            <button type="button" id="igMetaGuideClose" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer">✕</button>
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;font-size:13px;${invited ? 'background:rgba(16,185,129,0.14);color:#6ee7b7' : 'background:rgba(245,185,66,0.12);color:#fde68a'}">
+            ${invited ? '✅ Tu invitación ya fue enviada y está lista para aceptar.' : 'ℹ️ Entrá al enlace del Paso 1 para verificar si ya tenés tu invitación activa.'}
+          </div>
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.28);font-size:12px;color:#cbd5e1">
+            <b>Antes de empezar:</b> asegurate de haber iniciado sesión en Instagram con tu <b>cuenta profesional</b> (Empresa o Creador, no Personal).
+          </div>
+          <div style="padding:14px;border-radius:12px;background:#090f24;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:8px">
+            <div style="font-weight:700;color:#fde68a">Paso 1 · Aceptá la invitación en Instagram</div>
+            <ol style="margin:0;padding-left:18px;font-size:13px;color:#cbd5e1;line-height:1.6">
+              <li>Tocá el botón de abajo para abrir tus permisos en Instagram.</li>
+              <li>Entrá a la pestaña <b>«Invitaciones de evaluador»</b> (<i>Tester Invites</i>).</li>
+              <li>Apretá <b>«Aceptar»</b> junto a <b>Agency KS Marketing</b> y volvé a esta pantalla.</li>
+            </ol>
+            <div style="font-size:12px;color:#fda4af;background:rgba(251,113,133,0.1);padding:8px 10px;border-radius:8px">
+              ⚠️ <b>Importante:</b> si saltás este paso, Instagram te va a mostrar <i>«Rol de desarrollador insuficiente»</i>.
+            </div>
+            <a href="https://www.instagram.com/accounts/manage_access/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(245,185,66,0.45);background:rgba(245,185,66,0.12);color:#fde68a;text-decoration:none;font-weight:700;font-size:13px;margin-top:2px">1 · Abrir invitaciones en Instagram ↗</a>
+          </div>
+          <div style="padding:14px;border-radius:12px;background:#090f24;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:8px">
+            <div style="font-weight:700;color:#6ee7b7">Paso 2 · Autorizá la conexión oficial</div>
+            <div style="font-size:13px;color:#cbd5e1">Una vez aceptada la invitación, tocá el botón para vincular tu cuenta y publicar sin bloqueos.</div>
+            <button type="button" id="igMetaGuideGo" style="height:44px;padding:0 16px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:14px;cursor:pointer">2 · Ya acepté, conectar Instagram ahora</button>
+          </div>
+        </div>`;
+      dlg.querySelector('#igMetaGuideClose').onclick = () => dlg.close();
+      dlg.querySelector('#igMetaGuideGo').onclick = () => { dlg.close(); connect(); };
+      dlg.showModal();
+    }
     async function check() {
       if (!tok() || !chip) return;
       try {
         const r = await fetch('/api/agency/client/instagram/status', { headers: { Authorization: `Bearer ${tok()}` } });
         const d = await r.json();
+        lastStatus = d;
         if (!d.success || !d.available) return;
         if (d.publishMode === 'chrome') {
           chip.hidden = true;
@@ -4151,10 +4196,17 @@
         } else {
           chip.textContent = '🔗 Conectar Instagram';
           chip.disabled = false;
-          showBanner('<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Es un solo paso: entrás con tu cuenta y aceptás. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
-          document.getElementById('igConnectBannerBtn').onclick = connect;
+          showBanner('<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Te guiamos en 2 pasos simples. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
+          document.getElementById('igConnectBannerBtn').onclick = () => startConnect();
         }
       } catch {}
+    }
+    function startConnect() {
+      if (lastStatus?.provider === 'meta') {
+        openMetaGuide(lastStatus);
+      } else {
+        connect();
+      }
     }
     async function connect() {
       chip.disabled = true;
@@ -4172,7 +4224,7 @@
         showBanner('⚠️ ' + err.message + ' — probá de nuevo en un rato.', 'is-bad');
       }
     }
-    if (chip) chip.onclick = connect;
+    if (chip) chip.onclick = () => startConnect();
     window.addEventListener('focus', check);
     setTimeout(check, 1500);
   })();

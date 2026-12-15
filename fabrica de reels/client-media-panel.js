@@ -65,47 +65,62 @@
   // ── Cabecera: cliente actual + acceso al admin ──
   function buildHeader() {
     const right = document.querySelector('.topbar .top-right');
-    if (!right || $('cmClientPill')) return;
-    const pill = document.createElement('div');
-    pill.id = 'cmClientPill';
-    pill.className = `cm-client-pill${CLIENT_ID ? '' : ' is-empty'}`;
-    pill.title = CLIENT_ID ? 'Cliente en el que estás trabajando' : 'Abrí un cliente desde el panel de admin para ver su material';
-    pill.innerHTML = CLIENT_ID ? `👤 ${esc(CLIENT_NAME || 'Cliente')}` : '👤 Sin cliente';
+    const toolsPanel = document.getElementById('toolsMenuPanel');
+    if (!right || $('cmAdminLink')) return;
+    if (CLIENT_ID && !$('cmClientPill')) {
+      const pill = document.createElement('div');
+      pill.id = 'cmClientPill';
+      pill.className = 'cm-client-pill';
+      pill.title = 'Cliente en el que estás trabajando';
+      pill.innerHTML = `👤 ${esc(CLIENT_NAME || 'Cliente')}`;
+      right.prepend(pill);
+    }
     const admin = document.createElement('a');
     admin.id = 'cmAdminLink';
-    admin.className = 'top-button';
     admin.href = '/admin';
     admin.target = window.top !== window ? '_top' : '_self';
     admin.textContent = '🛡 Panel admin';
-    right.prepend(admin);
-    right.prepend(pill);
+    if (toolsPanel) {
+      admin.className = 'dropdown-item';
+      admin.setAttribute('role', 'menuitem');
+      toolsPanel.appendChild(admin);
+    } else {
+      admin.className = 'top-button';
+      right.prepend(admin);
+    }
   }
 
   // ── Panel ──
   const state = { items: [], filter: 'all', selected: new Set() };
 
   function buildButton() {
+    const toolsPanel = document.getElementById('toolsMenuPanel');
     const host = document.querySelector('.quick-video-actions');
-    if (!host || $('cmOpenBtn')) return;
+    if ((!toolsPanel && !host) || $('cmOpenBtn')) return;
     const btn = document.createElement('button');
     btn.id = 'cmOpenBtn';
     btn.type = 'button';
-    btn.className = 'secondary-btn cm-open-btn';
+    btn.className = toolsPanel ? 'dropdown-item' : 'secondary-btn cm-open-btn';
+    if (toolsPanel) btn.setAttribute('role', 'menuitem');
     btn.textContent = CLIENT_ID ? '📁 Material del cliente' : '📁 Material (abrí un cliente)';
     btn.disabled = !CLIENT_ID;
     btn.title = CLIENT_ID ? `Fotos, videos y audios de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto no se muestra material';
-    btn.onclick = () => { state.filter = 'all'; open(); };
-    host.querySelector('.upload-cta-btn')?.after(btn);
+    btn.onclick = () => { document.getElementById('toolsMenuDropdown')?.removeAttribute('open'); state.filter = 'all'; open(); };
+    if (toolsPanel) toolsPanel.appendChild(btn);
+    else host.querySelector('.upload-cta-btn')?.after(btn);
+
     if (!$('cmAvatarQuickBtn')) {
       const avBtn = document.createElement('button');
       avBtn.id = 'cmAvatarQuickBtn';
       avBtn.type = 'button';
-      avBtn.className = 'secondary-btn cm-open-btn';
-      avBtn.textContent = '🧑 Avatares';
+      avBtn.className = toolsPanel ? 'dropdown-item' : 'secondary-btn cm-open-btn';
+      if (toolsPanel) avBtn.setAttribute('role', 'menuitem');
+      avBtn.textContent = '🧑 Avatares del cliente';
       avBtn.disabled = !CLIENT_ID;
       avBtn.title = CLIENT_ID ? `Clips de Avatar Real (3s) de ${CLIENT_NAME || 'este cliente'}` : 'Sin cliente abierto';
-      avBtn.onclick = () => { state.filter = 'avatar'; open(); };
-      btn.after(avBtn);
+      avBtn.onclick = () => { document.getElementById('toolsMenuDropdown')?.removeAttribute('open'); state.filter = 'avatar'; open(); };
+      if (toolsPanel) toolsPanel.appendChild(avBtn);
+      else btn.after(avBtn);
     }
   }
 

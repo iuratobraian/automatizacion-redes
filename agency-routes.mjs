@@ -70,6 +70,9 @@ import {
   buildDossierResearchPrompt,
   fallbackResearchDossier
 } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
+import { buildClientStrategySnapshot } from './karen-agency-vercel/api/shared/client-strategy.mjs';
+import { ensureInstagramMp4 } from './video-compat.mjs';
+import { transcribeVideo } from './video-transcribe.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
@@ -94,6 +97,15 @@ import {
   fetchComposioInstagramAnalytics,
   publishInstagramViaApi
 } from './composio-instagram.mjs';
+import {
+  resolveMetaConfig,
+  createInstagramOAuthUrl,
+  connectWithAuthCode,
+  refreshLongLivedToken,
+  publishToInstagram,
+  getInstagramAnalytics,
+  getInstagramPublishingLimit
+} from './meta-instagram-api.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -441,6 +453,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         if (!spawned) throw new Error('La ronda DM ya está ejecutándose.');
         result = { ...spawned, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
       } else if (job.kind === 'send_dm') {
+        if (isApiOnlyClient(client)) {
+          throw new Error('Modo Solo API (Meta) activo: envío de DMs por navegador desactivado para evitar alertas de bot.');
+        }
         const username = String(job.body?.username || '').replace(/^@/, '').trim();
         const message = String(job.body?.message || '').trim();
         if (!username || !message) throw new Error('Faltan destinatario o mensaje.');
@@ -453,6 +468,13 @@ export function mountAgencyRoutes(app, orchestrator) {
         child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
         child.on('close', code => { const proc = activeProcesses.get(key); if (proc) proc.status = code === 0 ? 'completed' : 'error'; });
         result = { pid: child.pid, client: sanitizeClientForPublic(readAgencyDB().clients.find(item => item.id === client.id)) };
+      } else if (job.kind === 'avatar_generate') {
+        let status = 200;
+        let data = null;
+        const fakeRes = { status(code) { status = code; return this; }, json(payload) { data = payload; return this; } };
+        await avatarGenerateHandler({ params: { id: client.id }, body: job.body || {} }, fakeRes);
+        if (status >= 400 || !data?.success) throw new Error(data?.error || 'No se pudo iniciar el bot de Gemini Avatar.');
+        result = { ...data, clientId: client.id };
       } else if (job.kind === 'tiktok_publish') {
         const post = (client.posts || []).find(item => item.id === job.body?.postId) || (client.posts || []).find(item => item.type === 'reel' && item.mediaUrl);
         if (!post) throw new Error('Reel no encontrado');
@@ -3505,6 +3527,14 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
   });
 
+  /** Estrategia del cliente (dossier + balance A–G) para el panel de la Fábrica de Reels. */
+  app.get('/api/agency/admin/clients/:id/strategy', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    res.json({ success: true, strategy: buildClientStrategySnapshot(client) });
+  });
+
   /** Guarda un audio (voz de VoxStudio o música) ya subido a Cloudinary en la biblioteca del cliente. */
   app.post('/api/agency/admin/clients/:id/audio', (req, res) => {
     const db = readAgencyDB();
@@ -3717,15 +3747,27 @@ export function mountAgencyRoutes(app, orchestrator) {
     });
   }
 
-  /* ── Publicar por la API oficial (Composio) en vez del navegador robot ──
-   * client.igPublishMode: 'auto' (por defecto: API si la cuenta está conectada), 'api' o 'browser'. */
+  /* ── Publicar por la API oficial (Meta directa o Composio) en vez del navegador robot ──
+   * client.igPublishMode: 'auto' (por defecto: API si la cuenta está conectada), 'api' o 'browser'.
+   * client.igApiProvider: 'auto' (Meta Propia primero, fallback Composio), 'meta' o 'composio'. */
+  function isApiOnlyClient(client) {
+    const mode = client?.igPublishMode || 'auto';
+    if (mode === 'api') return true;
+    const hasMeta = Boolean(client?.metaInstagram?.accessToken || client?.metaInstagramConnected);
+    return Boolean(hasMeta && (client?.igApiProvider || 'auto') !== 'composio');
+  }
+
   function shouldPublishViaApi(client, postType = '') {
     const mode = client.igPublishMode || 'auto';
-    if (mode === 'browser') return false;
+    if (mode === 'browser' || mode === 'chrome') return false;
+    const provider = client.igApiProvider || 'auto';
+    const hasCloudRemote = Boolean(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD);
+    const hasMeta = Boolean(client.metaInstagram?.accessToken || client.metaInstagramConnected || ((mode === 'api' || provider === 'meta') && provider !== 'composio' && hasCloudRemote));
     const apiKey = resolveComposioApiKey(readAgencyDB().settings);
-    // "Mi Chrome": todo por tu Chrome, historias incluidas (pestaña en modo celular, con stickers y música)
-    if (mode === 'chrome') return false;
-    return Boolean(apiKey && (mode === 'api' || client.composioConnected));
+    const hasComposio = Boolean(apiKey && (mode === 'api' || client.composioConnected));
+    if (provider === 'meta') return hasMeta;
+    if (provider === 'composio') return hasComposio;
+    return Boolean(hasMeta || hasComposio);
   }
 
   // La API necesita un link público: lo que está solo en la PC se sube antes a Cloudinary
@@ -3750,30 +3792,84 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   function publishPostViaApi(client, post, postType) {
     const key = `${client.id}:ig_publish_${postType}`;
+    const useMetaDirect = (Boolean(client.metaInstagram?.accessToken || client.metaInstagramConnected) || (client.igPublishMode || 'auto') === 'api' || (client.igApiProvider || 'auto') === 'meta') && (client.igApiProvider || 'auto') !== 'composio';
+    const viaLabel = useMetaDirect ? 'meta_api' : 'api';
+    const viaDesc = useMetaDirect ? 'Meta API Propia (sin navegador)' : 'la API oficial / Composio (sin navegador)';
     post.publishState = 'running';
-    post.publishVia = 'api';
+    post.publishVia = viaLabel;
     post.publishAttemptCount = (Number(post.publishAttemptCount) || 0) + 1;
     post.lastPublishAttemptAt = new Date().toISOString();
-    const procInfo = { pid: null, status: 'running', startedAt: post.lastPublishAttemptAt, logs: [`🔗 Publicando ${postType.toUpperCase()} "${post.title || ''}" para @${client.igHandle} por la API oficial (sin navegador)...`] };
+    const procInfo = { pid: null, status: 'running', startedAt: post.lastPublishAttemptAt, logs: [`🔗 Publicando ${postType.toUpperCase()} "${post.title || ''}" para @${client.igHandle} por ${viaDesc}...`] };
     activeProcesses.set(key, procInfo);
     const log = txt => appendLog(key, txt);
     (async () => {
-      const apiKey = resolveComposioApiKey(readAgencyDB().settings);
+      const dbSnap = readAgencyDB();
       const sources = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 1 ? post.mediaUrls : [post.mediaUrl];
       const mediaUrls = [];
       for (const u of sources) mediaUrls.push(await ensurePublicMediaUrl(u));
       const caption = [post.caption, post.cta].filter(Boolean).join('\n\n');
+
+      if (useMetaDirect) {
+        const meta = resolveMetaConfig(dbSnap.settings);
+        const isVid = (u) => /\.(mp4|mov|m4v|webm)(\?|$)/i.test(String(u || ''));
+        let kind = 'feed', imageUrl = '', videoUrl = '', items = [];
+        if (mediaUrls.length > 1) {
+          kind = 'carousel';
+          items = mediaUrls.map((u) => (isVid(u) ? { videoUrl: u } : { imageUrl: u }));
+        } else if (postType === 'story') {
+          kind = 'story';
+          if (isVid(mediaUrls[0])) videoUrl = mediaUrls[0];
+          else imageUrl = mediaUrls[0];
+        } else if (postType === 'reel' || postType === 'video' || isVid(mediaUrls[0])) {
+          kind = 'reel';
+          videoUrl = mediaUrls[0];
+        } else {
+          kind = 'feed';
+          imageUrl = mediaUrls[0];
+        }
+        if (client.metaInstagram?.accessToken) {
+          log(`📡 Enviando ${kind.toUpperCase()} a graph.instagram.com...`);
+          return publishToInstagram({
+            accessToken: client.metaInstagram.accessToken,
+            igUserId: client.metaInstagram.igUserId || 'me',
+            kind,
+            caption,
+            imageUrl,
+            videoUrl,
+            items,
+            apiVersion: meta.apiVersion
+          });
+        }
+        const cloudUrl = String(process.env.AGENCY_CLOUD_URL || 'https://karen-agency-vercel.vercel.app').replace(/\/+$/, '');
+        const secret = String(process.env.AGENCY_REMOTE_QUEUE_SECRET || process.env.ADMIN_SESSION_SECRET || process.env.ADMIN_PASSWORD || '').trim();
+        if (!secret) throw new Error('Falta AGENCY_REMOTE_QUEUE_SECRET para publicar vía token de la nube.');
+        log(`☁️ Enviando ${kind.toUpperCase()} vía Meta API Propia en la nube...`);
+        const r = await fetch(`${cloudUrl}/api/agency/remote/meta-publish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-agency-queue-secret': secret },
+          body: JSON.stringify({ clientId: client.id, kind, caption, imageUrl, videoUrl, items })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok || !d?.success) throw new Error(d?.error || `HTTP ${r.status} en remote/meta-publish`);
+        return d;
+      }
+
+      const apiKey = resolveComposioApiKey(dbSnap.settings);
       return publishInstagramViaApi({ apiKey, userId: client.composioUserId || client.id, type: postType, mediaUrls, caption, onLog: log });
     })().then(({ permalink }) => {
       procInfo.status = 'completed';
       const freshDb = readAgencyDB();
-      const p = freshDb.clients.find(c => c.id === client.id)?.posts?.find(x => x.id === post.id);
+      const freshClient = freshDb.clients.find(c => c.id === client.id);
+      const p = freshClient?.posts?.find(x => x.id === post.id);
+      if (freshClient && useMetaDirect) freshClient.metaInstagramConnected = true;
       if (p) {
-        Object.assign(p, { status: 'published', publishState: 'published', publishVia: 'api', lastPublishError: '', publishedAt: p.publishedAt || new Date().toISOString() });
+        Object.assign(p, { status: 'published', publishState: 'published', publishVia: viaLabel, lastPublishError: '', publishedAt: p.publishedAt || new Date().toISOString() });
         if (permalink) p.igPostUrl = permalink;
         saveAgencyDB(freshDb);
+      } else if (freshClient && useMetaDirect) {
+        saveAgencyDB(freshDb);
       }
-      log(`✅ Proceso terminado: publicado por la API oficial`);
+      log(`✅ Proceso terminado: publicado por ${viaDesc}`);
     }).catch(err => {
       procInfo.status = 'error';
       log(`❌ ${err.message}`);
@@ -3795,7 +3891,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         });
       }
     });
-    return { pid: null, botType: `ig_publish_${postType}`, via: 'api' };
+    return { pid: null, botType: `ig_publish_${postType}`, via: viaLabel };
   }
 
   function spawnPublisherBotForPost(client, post) {
@@ -3807,6 +3903,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (existing?.status === 'running') return null;
     // Cuenta conectada por la API oficial: se publica por ahí (sin navegador robot, sin riesgo de bloqueo)
     if (shouldPublishViaApi(client, postType)) return publishPostViaApi(client, post, postType);
+    // Modo Solo API activo: nunca caer al navegador robot
+    if ((client.igPublishMode || 'auto') === 'api') {
+      post.publishState = 'error';
+      post.publishVia = 'meta_api';
+      post.lastPublishError = 'Modo Solo API (Meta) activo: conectá Instagram por API primero (navegador desactivado).';
+      try {
+        const freshDb = readAgencyDB();
+        const fp = freshDb.clients.find(c => c.id === client.id)?.posts?.find(x => x.id === post.id);
+        if (fp) { Object.assign(fp, { publishState: 'error', publishVia: 'meta_api', lastPublishError: post.lastPublishError }); saveAgencyDB(freshDb); }
+      } catch {}
+      return null;
+    }
     // Si el bot de TikTok está usando el perfil, la cola reintenta más tarde
     if (String(activeBrowsers.get(client.id)?.status || '').startsWith('tiktok_')) return null;
     post.publishState = 'running';
@@ -3900,6 +4008,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   }
 
   function launchDmMonitorForClient(client, message = '') {
+    if (isApiOnlyClient(client)) return null;
     const dmScript = path.join(__dirname, 'dm-monitor.mjs');
     if (!fs.existsSync(dmScript)) return null;
     const key = `${client.id}:dm_monitor`;
@@ -4256,7 +4365,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     saveAgencyDB(db);
-    res.json({ success: true, post, pid: spawned?.pid || null, botType: spawned?.botType || `ig_publish_${post.type || 'feed'}` });
+    res.json({ success: true, post, pid: spawned?.pid || null, botType: spawned?.botType || `ig_publish_${post.type || 'feed'}`, via: spawned?.via || 'browser' });
   });
 
   app.post('/api/agency/admin/clients/:id/dms/send', (req, res) => {
@@ -4281,7 +4390,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.metrics.dmsSent = (client.metrics.dmsSent || 0) + 1;
     saveAgencyDB(db);
 
-    if (triggerLocalBot) {
+    if (triggerLocalBot && !isApiOnlyClient(client)) {
       const cfg = resolveClientBrowserConfig(client);
       if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
       const key = `${client.id}:ig_dm`;
@@ -4398,7 +4507,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
-    if (fs.existsSync(dmScript)) {
+    if (fs.existsSync(dmScript) && !isApiOnlyClient(client)) {
       const child = spawn('node', [
         dmScript,
         `--account=${client.igHandle}`,
@@ -4695,6 +4804,283 @@ export function mountAgencyRoutes(app, orchestrator) {
       authConfigId: db.settings?.composioAuthConfigId || '',
       googleClientId: LOCAL_GOOGLE_CLIENT_ID(db)
     });
+  });
+
+  function metaOAuthRedirectUri(req) {
+    const forwardedProto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+    return String(process.env.META_REDIRECT_URI || `${forwardedProto}://${req.get('host')}/api/agency/meta/callback`).trim();
+  }
+
+  function signMetaOAuthState(payload) {
+    const secret = String(process.env.ADMIN_SESSION_SECRET || 'karen-meta-local-state');
+    const data = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const sig = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+    return `${data}.${sig}`;
+  }
+
+  function verifyMetaOAuthState(stateStr) {
+    const secret = String(process.env.ADMIN_SESSION_SECRET || 'karen-meta-local-state');
+    const [data, sig] = String(stateStr || '').split('.');
+    if (!data || !sig) return null;
+    const expected = crypto.createHmac('sha256', secret).update(data).digest('base64url');
+    if (sig.length !== expected.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return null;
+    try {
+      const parsed = JSON.parse(Buffer.from(data, 'base64url').toString('utf8'));
+      if (!parsed?.clientId || (parsed.exp && Date.now() > Number(parsed.exp))) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  app.get('/api/agency/meta/callback', async (req, res) => {
+    try {
+      const { code, state, error, error_description } = req.query;
+      if (error) return res.status(400).send(`Error de autorización en Meta: ${String(error_description || error)}`);
+      const parsedState = verifyMetaOAuthState(state);
+      if (!parsedState || !code) return res.status(400).send('Falta el código OAuth o el estado es inválido/expirado.');
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === parsedState.clientId);
+      if (!client) return res.status(404).send('Cliente no encontrado.');
+      const meta = resolveMetaConfig(db.settings);
+      const conn = await connectWithAuthCode({
+        appId: meta.appId,
+        appSecret: meta.appSecret,
+        redirectUri: metaOAuthRedirectUri(req),
+        code: String(code),
+        apiVersion: meta.apiVersion
+      });
+      const nowIso = new Date().toISOString();
+      client.metaInstagram = { ...conn, connectedAt: nowIso };
+      client.igPublishMode = 'api';
+      client.igPublishModeUpdatedAt = nowIso;
+      client.igApiProvider = 'meta';
+      client.igApiProviderUpdatedAt = nowIso;
+      if (!client.igHandle && conn.username) client.igHandle = `@${conn.username}`;
+      saveAgencyDB(db);
+      const target = /^https?:\/\/|^\//i.test(parsedState.returnUrl || '') ? parsedState.returnUrl : '/';
+      const sep = target.includes('?') ? '&' : '?';
+      return res.redirect(`${target}${sep}meta_ig=connected`);
+    } catch (err) {
+      return res.status(500).send(`No se pudo completar la conexión con Instagram: ${err.message}`);
+    }
+  });
+
+  app.get('/api/agency/admin/clients/:id/meta/status', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const meta = resolveMetaConfig(db.settings);
+      res.json({
+        success: true,
+        configured: Boolean(meta.appId && meta.appSecret),
+        appId: meta.appId || null,
+        connected: Boolean(client.metaInstagram?.accessToken),
+        username: client.metaInstagram?.username || null,
+        igUserId: client.metaInstagram?.igUserId || null,
+        accountType: client.metaInstagram?.accountType || null,
+        expiresAt: client.metaInstagram?.expiresAt || null,
+        connectedAt: client.metaInstagram?.connectedAt || null,
+        apiProvider: client.igApiProvider || 'auto',
+        metaTester: client.metaTester || null
+      });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put('/api/agency/admin/clients/:id/meta/tester-status', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const status = String(req.body?.status || 'invited').trim();
+      const handle = String(req.body?.handle || client.igHandle || '').replace(/^@+/, '').trim();
+      client.metaTester = {
+        status,
+        handle,
+        invitedAt: req.body?.invitedAt || new Date().toISOString()
+      };
+      saveAgencyDB(db);
+      res.json({ success: true, metaTester: client.metaTester });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/meta/invite-tester', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const cleanHandle = String(req.body?.handle || client.igHandle || '').replace(/^@+/, '').trim();
+      if (!cleanHandle) {
+        return res.status(400).json({ success: false, error: 'Falta el usuario de Instagram (@handle) del cliente.' });
+      }
+      const metaAppDashboardId = String(process.env.META_DASHBOARD_APP_ID || '774728925442791').trim();
+      const metaBusinessId = String(process.env.META_BUSINESS_ID || '153289686011783').trim();
+      const { stdout, stderr } = await execFileAsync(
+        process.execPath,
+        [
+          path.join(__dirname, 'meta-tester-bot.mjs'),
+          `--handle=${cleanHandle}`,
+          `--app-id=${metaAppDashboardId}`,
+          `--business-id=${metaBusinessId}`
+        ],
+        { cwd: __dirname, timeout: 120_000 }
+      );
+      const line = String(stdout || '').split(/\r?\n/).find((l) => l.startsWith('META_TESTER_RESULT:'));
+      let result = { ok: true, status: 'invited', handle: cleanHandle };
+      if (line) {
+        try { result = JSON.parse(line.slice('META_TESTER_RESULT:'.length)); } catch {}
+      }
+      const freshDb = readAgencyDB();
+      const freshClient = freshDb.clients.find(c => c.id === req.params.id);
+      if (freshClient) {
+        freshClient.metaTester = {
+          status: result.status || 'invited',
+          handle: cleanHandle,
+          invitedAt: new Date().toISOString()
+        };
+        saveAgencyDB(freshDb);
+      }
+      res.json({ success: true, result, metaTester: freshClient?.metaTester || null, logs: [stdout, stderr].filter(Boolean).join('\n') });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err?.stderr || err?.message || 'Falló el bot de invitación en Meta.' });
+    }
+  });
+
+  app.delete('/api/agency/admin/clients/:id/meta/disconnect', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      delete client.metaInstagram;
+      saveAgencyDB(db);
+      res.json({ success: true });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.put('/api/agency/admin/clients/:id/ig-api-provider', (req, res) => {
+    try {
+      const provider = String(req.body?.provider || 'auto').toLowerCase();
+      if (!['auto', 'meta', 'composio'].includes(provider)) {
+        return res.status(400).json({ success: false, error: 'Proveedor inválido (auto | meta | composio).' });
+      }
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      client.igApiProvider = provider;
+      client.igApiProviderUpdatedAt = new Date().toISOString();
+      saveAgencyDB(db);
+      res.json({ success: true, provider });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/meta/switch-all-to-api', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const nowIso = new Date().toISOString();
+      let updated = 0;
+      for (const c of db.clients || []) {
+        c.igPublishMode = 'api';
+        c.igPublishModeUpdatedAt = nowIso;
+        c.igApiProvider = 'meta';
+        c.igApiProviderUpdatedAt = nowIso;
+        updated++;
+      }
+      saveAgencyDB(db);
+      res.json({ success: true, updated });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/meta/connect', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      const meta = resolveMetaConfig(db.settings);
+      if (!meta.appId || !meta.appSecret) {
+        return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en .env o settings.' });
+      }
+      const returnUrl = String(req.body?.returnUrl || '/').slice(0, 500);
+      const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+      const redirectUrl = createInstagramOAuthUrl({ appId: meta.appId, redirectUri: metaOAuthRedirectUri(req), state });
+      res.json({ success: true, redirectUrl });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/meta/refresh', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client?.metaInstagram?.accessToken) {
+        return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+      }
+      const renewed = await refreshLongLivedToken({ accessToken: client.metaInstagram.accessToken });
+      client.metaInstagram.accessToken = renewed.accessToken;
+      client.metaInstagram.expiresAt = renewed.expiresAt;
+      client.metaInstagram.refreshedAt = new Date().toISOString();
+      saveAgencyDB(db);
+      res.json({ success: true, expiresAt: renewed.expiresAt });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client?.metaInstagram?.accessToken) {
+        return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+      }
+      const meta = resolveMetaConfig(db.settings);
+      const [analytics, limit] = await Promise.all([
+        getInstagramAnalytics({ accessToken: client.metaInstagram.accessToken, igUserId: client.metaInstagram.igUserId || 'me', apiVersion: meta.apiVersion }),
+        getInstagramPublishingLimit({ accessToken: client.metaInstagram.accessToken, igUserId: client.metaInstagram.igUserId || 'me', apiVersion: meta.apiVersion }).catch(() => null)
+      ]);
+      res.json({ success: true, analytics, limit });
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.post('/api/agency/admin/clients/:id/meta/publish', async (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client?.metaInstagram?.accessToken) {
+        return res.status(400).json({ success: false, error: 'El cliente no tiene Instagram conectado por API directa de Meta.' });
+      }
+      const meta = resolveMetaConfig(db.settings);
+      const { kind = 'feed', caption = '', imageUrl = '', videoUrl = '', items = [], shareToFeed = true, coverUrl = '', thumbOffset } = req.body || {};
+      const result = await publishToInstagram({
+        accessToken: client.metaInstagram.accessToken,
+        igUserId: client.metaInstagram.igUserId || 'me',
+        kind,
+        caption,
+        imageUrl,
+        videoUrl,
+        items,
+        shareToFeed,
+        coverUrl,
+        thumbOffset,
+        apiVersion: meta.apiVersion
+      });
+      res.json(result);
+    } catch (err) {
+      res.status(500).json({ success: false, error: err.message });
+    }
   });
 
   app.get('/api/agency/admin/clients/:id/composio/status', async (req, res) => {
@@ -5031,7 +5417,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
-    if (fs.existsSync(commentsScript) && client.igHandle) {
+    if (fs.existsSync(commentsScript) && client.igHandle && !isApiOnlyClient(client)) {
       const child = spawn('node', [
         commentsScript,
         `--account=${client.igHandle}`,
@@ -6026,7 +6412,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     return regimeNextSlots(client, 'story', count);
   }
 
-  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio' }) {
+  async function generateReelIdeasForFactory({ topicId = 'marketing', customTopic = '', count = 10, brief = '', client = null, provider = 'auto', ksMode = false, platform = 'instagram', existingHooks = null, targetDuration = 'medio', preferredContentTypes = [] }) {
     const safeCount = Math.max(1, Math.min(25, Math.trunc(Number(count) || 10)));
     const resolvedTopicId = client && (!topicId || topicId === 'marketing') ? resolveReelTopic(client) : topicId;
     const isKs = Boolean(ksMode) || resolvedTopicId === 'ks-disenos';
@@ -6052,11 +6438,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       greeting: (resolvedTopicId === 'saludo-hora' || String(resolvedTopicId).startsWith('buen')) ? greetingSlot : '',
       existingHooks: dedupHooks,
       platform,
-      targetDuration: String(targetDuration || 'medio')
+      targetDuration: String(targetDuration || 'medio'),
+      preferredContentTypes
     });
     const tryChatGPT = async () => {
       const out = await callChatGPTForIdeas({ prompt, openAiKey });
-      const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs });
+      const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
       return { ok: true, model: out.model, provider: out.provider, ideas };
     };
@@ -6071,7 +6458,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         openAiKey: provider === 'gemini' ? '' : openAiKey,
         groqKey: provider === 'gemini' ? '' : groqKey
       });
-      const ideas = parseReelScripts(aiRes.text, safeCount, topic, { ksMode: isKs });
+      const ideas = parseReelScripts(aiRes.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error(`${aiRes.provider} no devolvió guiones completos.`);
       return { ok: true, model: aiRes.model, provider: aiRes.provider, fallbackUsed: aiRes.fallbackUsed, ideas };
     } catch (err) {
@@ -6101,6 +6488,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       ksMode,
       platform: req.body?.platform || 'instagram',
       targetDuration: req.body?.targetDuration || 'medio',
+      preferredContentTypes: Array.isArray(req.body?.preferredContentTypes) ? req.body.preferredContentTypes : [],
       existingHooks: extractExistingHooks(db.factoryLibrary, topicId, 25)
     });
     if (!out.ok) return res.status(out.status || 500).json({ error: out.error });
@@ -6136,8 +6524,20 @@ export function mountAgencyRoutes(app, orchestrator) {
   // Pixabay: buscar fotos, ilustraciones, vectores y videos libres (API oficial) + descarga de archivos
   app.get('/api/agency/admin/pixabay/search', async (req, res) => {
     try {
-      const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, key: pixabayKey() });
+      const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, lang: req.query.lang, key: pixabayKey() });
       if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
+      res.json({ success: true, ...out });
+    } catch (err) {
+      res.status(502).json({ success: false, error: err.message });
+    }
+  });
+  // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
+  app.post('/api/agency/admin/fabrica/transcribe', express.raw({ type: '*/*', limit: '300mb' }), async (req, res) => {
+    try {
+      const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
+      if (!buffer.length) return res.status(400).json({ success: false, error: 'Video vacío.' });
+      const apiKey = loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || process.env.GEMINI_API_KEY || '';
+      const out = await transcribeVideo(buffer, { apiKey, duration: Number(req.query.duration) || Infinity });
       res.json({ success: true, ...out });
     } catch (err) {
       res.status(502).json({ success: false, error: err.message });
@@ -7227,7 +7627,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, avatarConfig, client: sanitizeClientForPublic(client) });
   });
 
-  app.post('/api/agency/admin/clients/:id/avatar/generate', async (req, res) => {
+  // Lo usa la ruta directa del puente y también la cola remota (`avatar_generate`):
+  // desde Vercel sin puente visible el botón daba «Failed to fetch».
+  app.post('/api/agency/admin/clients/:id/avatar/generate', avatarGenerateHandler);
+  async function avatarGenerateHandler(req, res) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
@@ -7395,7 +7798,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       account: account.label,
       message: `🤖 Bot de Gemini iniciado: generando ${hooks.length} video(s) Avatar de 3s para ${client.businessName}.`
     });
-  });
+  }
 
   app.get('/api/agency/admin/clients/:id/meta-ai', (req, res) => {
     const db = readAgencyDB();
@@ -7601,15 +8004,26 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       let finalFilename = `${baseStem}${rawExt}`;
       let finalAbs = rawAbs;
-      if (rawExt.toLowerCase() !== '.mp4') {
-        const mp4Name = `${baseStem}.mp4`;
-        const mp4Abs = path.join(dirs.reelsDir, mp4Name);
-        try {
-          await transcodeToPortraitMp4(rawAbs, mp4Abs, null);
-          finalFilename = mp4Name;
-          finalAbs = mp4Abs;
-        } catch (err) {
-          console.warn('[REELS-FACTORY] ffmpeg transcode fallback to raw webm:', err.message);
+      // Se decide por el códec real: el navegador puede grabar VP9/Opus dentro de un «.mp4»
+      // (antes, con extensión .mp4 no se convertía y llegaba a Instagram así).
+      try {
+        const out = await ensureInstagramMp4(rawAbs, { outPath: path.join(dirs.reelsDir, `${baseStem}.mp4`) });
+        if (out.converted) {
+          finalAbs = out.path;
+          finalFilename = path.basename(out.path);
+          if (finalAbs !== rawAbs) { try { fs.unlinkSync(rawAbs); } catch {} }
+        }
+      } catch (err) {
+        console.warn('[REELS-FACTORY] No se pudo pasar a H.264, se intenta el método anterior:', err.message);
+        if (rawExt.toLowerCase() !== '.mp4') {
+          try {
+            const mp4Abs = path.join(dirs.reelsDir, `${baseStem}.mp4`);
+            await transcodeToPortraitMp4(rawAbs, mp4Abs, null);
+            finalFilename = path.basename(mp4Abs);
+            finalAbs = mp4Abs;
+          } catch (err2) {
+            console.warn('[REELS-FACTORY] ffmpeg transcode fallback to raw webm:', err2.message);
+          }
         }
       }
 
@@ -7650,6 +8064,11 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.producedReels.unshift(prodItem);
       client.producedReels = client.producedReels.slice(0, 120);
 
+      const archetype = req.headers['x-archetype'] ? decodeURIComponent(String(req.headers['x-archetype'])).trim().slice(0, 30) : '';
+      let premiumEvaluation = null;
+      if (req.headers['x-premium-evaluation']) {
+        try { premiumEvaluation = JSON.parse(decodeURIComponent(String(req.headers['x-premium-evaluation']))); } catch {}
+      }
       const post = {
         id: `post_${stamp}`,
         type: outFormat,
@@ -7672,6 +8091,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         ...(ksContentType ? { contentType: ksContentType } : {}),
         ...(ksSeriesId ? { seriesId: ksSeriesId } : {}),
         ...(ksEpisodeNumber ? { episodeNumber: ksEpisodeNumber } : {}),
+        ...(archetype ? { archetype } : {}),
+        ...(premiumEvaluation ? { premiumEvaluation } : {}),
         likes: 0,
         comments: 0
       };

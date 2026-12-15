@@ -27,6 +27,7 @@
     showToast: () => typeof showToast === 'function' ? showToast : undefined,
     IG_MODES: () => typeof IG_MODES !== 'undefined' ? IG_MODES : undefined,
     openIgApiDialog: () => typeof openIgApiDialog === 'function' ? openIgApiDialog : undefined,
+    openMetaApiDialog: () => typeof openMetaApiDialog === 'function' ? openMetaApiDialog : undefined,
     openChromeProfileDialog: () => typeof openChromeProfileDialog === 'function' ? openChromeProfileDialog : undefined
   };
   const g = (name) => { try { return G[name]?.(); } catch { return undefined; } };
@@ -70,14 +71,16 @@
   const nameOf = (c) => c.businessName || c.name || handleOf(c);
   const typeLabel = (p) => p.type === 'reel' ? 'Reel' : p.type === 'story' ? 'Historia' : (Array.isArray(p.mediaUrls) && p.mediaUrls.length > 1) ? 'Carrusel' : 'Foto';
   const PENDING = ['pending_approval', 'pending_publish', 'scheduled'];
-  const isConnected = (c) => Boolean(c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt);
+  const isConnected = (c) => Boolean(c.metaInstagramConnected || c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt);
   const unreadDms = (c) => (c.dms || []).filter(d => d.direction === 'received' && !['replied', 'auto_replied', 'filtered_manual'].includes(d.status));
   const pendingComments = (c) => (c.comments || []).filter(x => !x.status || x.status === 'pending').length;
 
   function connChip(c) {
-    const api = Boolean(c.composioConnected), ch = Boolean(c.chromeProfile?.loggedInAt);
-    if (api && ch) return [T.ok, 'API + Chrome'];
-    if (api) return [T.ok, 'API'];
+    const meta = Boolean(c.metaInstagramConnected), api = Boolean(c.composioConnected), ch = Boolean(c.chromeProfile?.loggedInAt);
+    if (meta && ch) return [T.ok, 'Meta API + Chrome'];
+    if (meta) return [T.ok, 'Meta API'];
+    if (api && ch) return [T.ok, 'Composio + Chrome'];
+    if (api) return [T.ok, 'Composio'];
     if (ch) return [T.ok, 'Chrome'];
     if (c.igConnected) return [T.ok, 'Sesión del bot'];
     return [T.bad, 'Sin conectar'];
@@ -750,8 +753,9 @@
     return `<main class="ksd-main" style="max-width:1100px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
       <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:28px">Ajustes de ${esc(handleOf(c))}</h1>
       <p style="margin:0;color:#94a3b8;font-size:15px">Todo lo que decide cómo trabajan los bots en esta cuenta, en un solo lugar.</p>
-      ${box('1 · Conexión', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">
-        ${item('API oficial', c.composioConnected, 'Conectada · el cliente tocó «Conectar»', 'Sin conectar', mini('fn', 'openIgApiDialog', 'Revisar / conectar'))}
+      ${box('1 · Conexión', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
+        ${item('API propia de Meta (Directa)', c.metaInstagramConnected, `Conectada${c.metaInstagramUsername ? ' · @' + esc(c.metaInstagramUsername) : ''}${c.metaInstagramExpiresAt ? ' · vence ' + new Date(c.metaInstagramExpiresAt).toLocaleDateString('es-AR') : ''}`, 'Sin conectar', mini('fn', 'openMetaApiDialog', 'Configurar / conectar'))}
+        ${item('API oficial (Composio)', c.composioConnected, 'Conectada · el cliente tocó «Conectar»', 'Sin conectar', mini('fn', 'openIgApiDialog', 'Revisar / conectar'))}
         ${item('Clave de Instagram', c.igCredentialSaved || c.igCredential?.data, 'Guardada cifrada', 'El cliente no la cargó (la carga en su portal)')}
         ${item('Perfil de Chrome', c.chromeProfile?.loggedInAt, `KS-${esc(String(c.igHandle || '').replace(/^@/, ''))} · sesión iniciada`, 'Sin preparar', mini('fn', 'openChromeProfileDialog', 'Preparar perfil'))}</div>`)}
       ${box('2 · Cómo publica', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${modes.map(modeCard).join('')}</div>

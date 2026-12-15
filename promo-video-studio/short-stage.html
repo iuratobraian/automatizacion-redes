@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Karen Studio — 15s Problem-Solution Shorts Stage</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #040712;
+    --gold: #f5b942;
+    --gold-light: #fde68a;
+    --magenta: #e11d89;
+    --magenta-glow: #ff4db2;
+    --rose: #fb7185;
+    --emerald: #10b981;
+    --text: #f8fafc;
+    --text-soft: #cbd5e1;
+    --text-muted: #94a3b8;
+    --sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --serif: 'Playfair Display', Georgia, serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: var(--bg);
+  }
+
+  .bg-grid {
+    position: absolute; inset: -10%;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 56px 56px;
+    mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 25%, transparent 90%);
+  }
+
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  .orb-red {
+    width: 66vw; height: 66vw;
+    background: radial-gradient(circle, rgba(251,113,133,0.22) 0%, rgba(225,29,137,0.10) 35%, transparent 72%);
+    top: -18vw; left: -14vw;
+  }
+  .orb-gold {
+    width: 68vw; height: 68vw;
+    background: radial-gradient(circle, rgba(245,185,66,0.22) 0%, rgba(245,185,66,0.07) 36%, transparent 72%);
+    bottom: -20vw; right: -16vw;
+  }
+  .orb-magenta {
+    width: 58vw; height: 58vw;
+    background: radial-gradient(circle, rgba(225,29,137,0.22) 0%, rgba(225,29,137,0.06) 40%, transparent 72%);
+    top: 25%; left: 20%;
+  }
+
+  .scene {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+    will-change: transform, opacity;
+  }
+
+  /* Top Timeline Retention Progress Bar */
+  .top-progress-track {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 6px;
+    background: rgba(255,255,255,0.08);
+    z-index: 80;
+  }
+  .top-progress-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--rose), var(--gold), var(--magenta-glow));
+  }
+
+  /* Hook & Pain Pills */
+  .alert-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(251, 113, 133, 0.14);
+    border: 1.5px solid rgba(251, 113, 133, 0.55);
+    color: #fecdd3;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .alert-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--rose);
+    box-shadow: 0 0 14px var(--rose);
+  }
+
+  .hook-wrap {
+    max-width: 1340px;
+    padding: 0 64px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+  .hook-title {
+    font-family: var(--serif);
+    font-size: 90px;
+    line-height: 1.03;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+  .hook-title .hot {
+    background: linear-gradient(120deg, #fda4af 0%, #fb7185 45%, #f5b942 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hook-meter {
+    display: inline-flex;
+    align-items: center;
+    gap: 18px;
+    padding: 18px 34px;
+    border-radius: 22px;
+    background: rgba(11, 18, 40, 0.92);
+    border: 1.5px solid rgba(251,113,133,0.42);
+    box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+  }
+  .meter-num {
+    font-size: 42px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: #fda4af;
+  }
+  .meter-label {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text-soft);
+    text-align: left;
+  }
+
+  /* Pain Stack */
+  .pain-wrap {
+    width: 100%;
+    max-width: 1040px;
+    padding: 0 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .pain-header {
+    text-align: center;
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: #fda4af;
+    margin-bottom: 6px;
+  }
+  .pain-card {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    padding: 24px 30px;
+    border-radius: 22px;
+    background: rgba(13, 20, 44, 0.92);
+    border: 1.5px solid rgba(251,113,133,0.30);
+    box-shadow: 0 22px 55px rgba(0,0,0,0.65);
+  }
+  .pain-icon {
+    width: 56px; height: 56px;
+    border-radius: 16px;
+    background: rgba(251,113,133,0.14);
+    border: 1px solid rgba(251,113,133,0.35);
+    display: grid;
+    place-items: center;
+    font-size: 28px;
+    flex-shrink: 0;
+  }
+  .pain-text {
+    font-size: 28px;
+    font-weight: 700;
+    color: #fff;
+    line-height: 1.25;
+  }
+
+  /* Pivot Slam */
+  .pivot-wrap {
+    max-width: 1280px;
+    padding: 0 64px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 22px;
+  }
+  .pivot-badge {
+    padding: 10px 24px;
+    border-radius: 999px;
+    background: rgba(245,185,66,0.14);
+    border: 1px solid rgba(245,185,66,0.45);
+    color: var(--gold-light);
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .pivot-title {
+    font-family: var(--serif);
+    font-size: 92px;
+    line-height: 1.04;
+    font-weight: 700;
+    background: linear-gradient(125deg, #ffffff 10%, var(--gold-light) 55%, var(--magenta-glow) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  /* Solution Showcase */
+  .sol-stage {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 36px 64px;
+    position: relative;
+  }
+  .sol-top-pill {
+    position: absolute;
+    top: 40px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 25;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(9, 15, 36, 0.94);
+    border: 1.5px solid rgba(16,185,129,0.45);
+    box-shadow: 0 18px 45px rgba(0,0,0,0.65);
+    white-space: nowrap;
+  }
+  .sol-dot {
+    width: 10px; height: 10px;
+    border-radius: 50%;
+    background: var(--emerald);
+    box-shadow: 0 0 12px var(--emerald);
+  }
+  .sol-top-label {
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.12em;
+    color: #6ee7b7;
+    text-transform: uppercase;
+  }
+  .sol-top-text {
+    font-size: 18px;
+    font-weight: 700;
+    color: #fff;
+  }
+
+  .device-frame {
+    position: relative;
+    width: 1380px;
+    height: 800px;
+    margin-top: 44px;
+    border-radius: 28px;
+    background: #070b1a;
+    border: 1.5px solid rgba(255,255,255,0.16);
+    box-shadow: 0 40px 100px rgba(0,0,0,0.85), 0 0 55px rgba(245,185,66,0.12);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  .device-bar {
+    height: 42px;
+    background: #0f1730;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    display: flex;
+    align-items: center;
+    padding: 0 18px;
+    gap: 9px;
+    flex-shrink: 0;
+  }
+  .d-dot { width: 11px; height: 11px; border-radius: 50%; }
+  .d-url {
+    margin-left: 14px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+  .device-body {
+    position: relative;
+    flex: 1;
+    overflow: hidden;
+  }
+  .sol-img {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    object-position: top center;
+    will-change: transform, opacity;
+  }
+
+  .sol-callout {
+    position: absolute;
+    z-index: 30;
+    padding: 18px 28px;
+    border-radius: 20px;
+    background: rgba(9, 15, 36, 0.95);
+    border: 1.5px solid rgba(245,185,66,0.52);
+    box-shadow: 0 24px 65px rgba(0,0,0,0.78);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .sc-ico {
+    width: 46px; height: 46px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(245,185,66,0.25), rgba(225,29,137,0.25));
+    display: grid;
+    place-items: center;
+    font-size: 24px;
+  }
+  .sc-copy strong { display: block; font-size: 22px; color: #fff; }
+  .sc-copy span { display: block; font-size: 15.5px; color: var(--gold-light); font-weight: 600; margin-top: 2px; }
+
+  /* Freedom / Time Back Scene */
+  .freedom-bg {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    object-fit: cover;
+    will-change: transform;
+  }
+  .freedom-scrim {
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(180deg, rgba(4,7,18,0.45) 0%, rgba(4,7,18,0.68) 55%, rgba(4,7,18,0.92) 100%);
+  }
+  .freedom-content {
+    position: relative;
+    z-index: 10;
+    max-width: 1220px;
+    padding: 0 64px;
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 24px;
+  }
+  .freedom-pill {
+    padding: 12px 26px;
+    border-radius: 999px;
+    background: rgba(16,185,129,0.18);
+    border: 1.5px solid rgba(110,231,183,0.5);
+    color: #a7f3d0;
+    font-size: 18px;
+    font-weight: 800;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+  }
+  .freedom-title {
+    font-family: var(--serif);
+    font-size: 84px;
+    line-height: 1.06;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 12px 40px rgba(0,0,0,0.7);
+  }
+  .freedom-title span {
+    color: var(--gold-light);
+  }
+  .freedom-sub {
+    font-size: 28px;
+    font-weight: 600;
+    color: #f1f5f9;
+    text-shadow: 0 6px 24px rgba(0,0,0,0.8);
+  }
+
+  /* CTA + Delicate Loading Logo Outro */
+  .cta-wrap {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 26px;
+  }
+  .cta-title {
+    font-family: var(--serif);
+    font-size: 74px;
+    color: #fff;
+  }
+  .cta-btn {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    padding: 24px 60px;
+    border-radius: 999px;
+    background: linear-gradient(125deg, #f5b942 0%, #f59e0b 45%, #e11d89 100%);
+    color: #040712;
+    font-size: 32px;
+    font-weight: 800;
+    box-shadow: 0 22px 60px rgba(245,185,66,0.38);
+  }
+  .cta-sweep {
+    position: absolute;
+    top: -20%; left: -45%;
+    width: 38%; height: 140%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.68), transparent);
+    transform: skewX(-22deg);
+  }
+
+  .outro-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 28px;
+  }
+  .logo-loader-box {
+    position: relative;
+    width: 290px;
+    height: 290px;
+    display: grid;
+    place-items: center;
+  }
+  .logo-comp-ring {
+    position: absolute;
+    inset: 8px;
+    border-radius: 50%;
+    border: 1.5px solid rgba(253,230,138,0.85);
+    opacity: 0;
+  }
+  .logo-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%; height: 100%;
+    transform: rotate(-90deg);
+  }
+  .logo-core {
+    position: relative;
+    width: 184px; height: 184px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: radial-gradient(circle at 35% 30%, #18203e, #040712);
+    border: 1px solid rgba(245,185,66,0.22);
+    box-shadow: 0 20px 60px rgba(0,0,0,0.8);
+  }
+  .logo-core img {
+    width: 128px; height: 128px;
+    object-fit: contain;
+  }
+  .outro-brand {
+    font-family: var(--serif);
+    font-size: 36px;
+    letter-spacing: 0.24em;
+    color: var(--gold-light);
+    font-weight: 600;
+  }
+  .outro-cta-mini {
+    font-size: 16px;
+    letter-spacing: 0.28em;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    font-weight: 700;
+    margin-top: -12px;
+  }
+
+  /* Precision Cursor */
+  .cursor-wrap {
+    position: absolute;
+    z-index: 50;
+    pointer-events: none;
+    left: 0; top: 0;
+  }
+  .cursor-ripple {
+    position: absolute;
+    left: 2px; top: 2px;
+    width: 48px; height: 48px;
+    margin-left: -24px; margin-top: -24px;
+    border-radius: 50%;
+    border: 2.5px solid var(--gold-light);
+    opacity: 0;
+  }
+
+  #flashOverlay {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, rgba(253,230,138,0.28), rgba(225,29,137,0.10) 55%, transparent 85%);
+    opacity: 0; pointer-events: none; z-index: 65;
+  }
+  #blackCurtain {
+    position: absolute; inset: 0;
+    background: #000; opacity: 0; pointer-events: none; z-index: 75;
+  }
+
+  /* ================= VERTICAL 9:16 OVERRIDES (1080x1920) ================= */
+  body.format-9x16 .hook-wrap { max-width: 960px; padding: 0 48px; gap: 34px; }
+  body.format-9x16 .alert-pill { font-size: 20px; padding: 14px 28px; }
+  body.format-9x16 .hook-title { font-size: 90px; line-height: 1.05; }
+  body.format-9x16 .meter-num { font-size: 46px; }
+  body.format-9x16 .meter-label { font-size: 23px; }
+
+  body.format-9x16 .pain-wrap { max-width: 960px; padding: 0 48px; gap: 26px; }
+  body.format-9x16 .pain-header { font-size: 24px; }
+  body.format-9x16 .pain-card { padding: 30px 32px; gap: 24px; }
+  body.format-9x16 .pain-icon { width: 66px; height: 66px; font-size: 34px; }
+  body.format-9x16 .pain-text { font-size: 32px; }
+
+  body.format-9x16 .pivot-wrap { max-width: 960px; padding: 0 48px; }
+  body.format-9x16 .pivot-title { font-size: 92px; }
+
+  body.format-9x16 .sol-stage { padding: 48px 36px; }
+  body.format-9x16 .sol-top-pill { top: 84px; padding: 14px 26px; }
+  body.format-9x16 .sol-top-label { font-size: 17px; }
+  body.format-9x16 .sol-top-text { font-size: 20px; }
+  body.format-9x16 .device-frame {
+    width: 840px;
+    height: 1400px;
+    border-radius: 52px;
+    margin-top: 72px;
+  }
+  body.format-9x16 .device-bar { height: 52px; padding: 0 24px; }
+  body.format-9x16 .d-url { font-size: 16px; }
+  body.format-9x16 .sol-callout { padding: 20px 28px; }
+  body.format-9x16 .sc-copy strong { font-size: 25px; }
+  body.format-9x16 .sc-copy span { font-size: 18px; }
+
+  body.format-9x16 .freedom-content { max-width: 940px; padding: 0 48px; gap: 28px; }
+  body.format-9x16 .freedom-title { font-size: 86px; }
+  body.format-9x16 .freedom-sub { font-size: 32px; }
+
+  body.format-9x16 .cta-title { font-size: 80px; padding: 0 40px; }
+  body.format-9x16 .cta-btn { font-size: 38px; padding: 28px 72px; }
+
+  body.format-9x16 .logo-loader-box { width: 350px; height: 350px; }
+  body.format-9x16 .logo-core { width: 222px; height: 222px; }
+  body.format-9x16 .logo-core img { width: 156px; height: 156px; }
+  body.format-9x16 .outro-brand { font-size: 44px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="top-progress-track"><div id="topProg" class="top-progress-fill"></div></div>
+  <div id="bgGrid" class="bg-grid"></div>
+  <div id="orbR" class="orb orb-red"></div>
+  <div id="orbG" class="orb orb-gold"></div>
+  <div id="orbM" class="orb orb-magenta"></div>
+
+  <!-- 1. HOOK (0.0s - 2.3s) -->
+  <section id="scHook" class="scene">
+    <div class="hook-wrap">
+      <div id="hkPill" class="alert-pill"><span class="alert-dot"></span><span id="hkBadge">ALERTA</span></div>
+      <h1 id="hkTitle" class="hook-title"></h1>
+      <div id="hkMeter" class="hook-meter">
+        <span id="hkNum" class="meter-num"></span>
+        <span id="hkLabel" class="meter-label"></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. PAIN AGITATION (2.3s - 4.8s) -->
+  <section id="scPain" class="scene">
+    <div class="pain-wrap">
+      <div id="painHdr" class="pain-header">¿TE SUENA FAMILIAR?</div>
+      <div id="pain0" class="pain-card"><div id="pi0" class="pain-icon"></div><div id="pt0" class="pain-text"></div></div>
+      <div id="pain1" class="pain-card"><div id="pi1" class="pain-icon"></div><div id="pt1" class="pain-text"></div></div>
+      <div id="pain2" class="pain-card"><div id="pi2" class="pain-icon"></div><div id="pt2" class="pain-text"></div></div>
+    </div>
+  </section>
+
+  <!-- 3. PIVOT BEAT-DROP (4.8s - 5.75s) -->
+  <section id="scPivot" class="scene">
+    <div class="pivot-wrap">
+      <div class="pivot-badge">KAREN STUDIO · SOLUCIÓN REAL</div>
+      <h2 id="pivotTitle" class="pivot-title"></h2>
+    </div>
+  </section>
+
+  <!-- 4. SOLUTION SHOWCASE (5.75s - 10.56s) -->
+  <section id="scSol" class="scene">
+    <div class="sol-stage">
+      <div class="sol-top-pill">
+        <span class="sol-dot"></span>
+        <span class="sol-top-label">SOLUCIÓN ACTIVA</span>
+        <span id="solTopText" class="sol-top-text"></span>
+      </div>
+      <div id="devFrame" class="device-frame">
+        <div class="device-bar">
+          <span class="d-dot" style="background:#fb7185;"></span>
+          <span class="d-dot" style="background:#f5b942;"></span>
+          <span class="d-dot" style="background:#10b981;"></span>
+          <span class="d-url">🔒 karenstudio.agency/panel-cliente</span>
+        </div>
+        <div class="device-body">
+          <img id="solImgA" class="sol-img" src="" alt="" />
+          <img id="solImgB" class="sol-img" src="" alt="" style="opacity:0;" />
+        </div>
+      </div>
+      <div id="solCallout" class="sol-callout" style="opacity:0;">
+        <div id="scIco" class="sc-ico">⚡</div>
+        <div class="sc-copy">
+          <strong id="scTitle"></strong>
+          <span id="scSub"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. FREEDOM / TIME BACK TO YOUR LIFE (10.56s - 12.60s) -->
+  <section id="scFreedom" class="scene">
+    <img id="freedomImg" class="freedom-bg" src="" alt="" />
+    <div class="freedom-scrim"></div>
+    <div class="freedom-content">
+      <div class="freedom-pill">✦ TU VIDA DE VUELTA</div>
+      <h2 id="frTitle" class="freedom-title"></h2>
+      <p id="frSub" class="freedom-sub"></p>
+    </div>
+  </section>
+
+  <!-- 6A. FAST CTA TAP (12.60s - 13.18s) -->
+  <section id="scCta" class="scene">
+    <div class="cta-wrap">
+      <h2 id="ctaTitle" class="cta-title">Recuperá tu tiempo hoy</h2>
+      <div id="ctaBtn" class="cta-btn">
+        <div id="ctaSweep" class="cta-sweep"></div>
+        <span>Contactanos</span>
+        <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6B. DELICATE LOADING LOGO OUTRO (13.15s - 15.00s) -->
+  <section id="scOutro" class="scene">
+    <div class="outro-wrap">
+      <div class="logo-loader-box">
+        <div id="logoCompRing" class="logo-comp-ring"></div>
+        <svg class="logo-svg" viewBox="0 0 300 300">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde68a"/>
+              <stop offset="50%" stop-color="#f5b942"/>
+              <stop offset="100%" stop-color="#ff4db2"/>
+            </linearGradient>
+          </defs>
+          <circle cx="150" cy="150" r="134" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+          <circle id="loadArc" cx="150" cy="150" r="134" fill="none" stroke="url(#ringGrad)" stroke-width="3.4" stroke-linecap="round" stroke-dasharray="842" stroke-dashoffset="842"/>
+          <circle id="loadSpark" cx="284" cy="150" r="4.8" fill="#fde68a" opacity="0"/>
+        </svg>
+        <div id="logoCore" class="logo-core">
+          <img id="logoImg" src="" alt="Karen Studio" />
+        </div>
+      </div>
+      <div id="outroBrand" class="outro-brand">KAREN STUDIO</div>
+      <div id="outroMini" class="outro-cta-mini">CONTACTANOS · CARGANDO...</div>
+    </div>
+  </section>
+
+  <div id="cursorWrap" class="cursor-wrap" style="opacity:0;">
+    <div id="cursorRipple" class="cursor-ripple"></div>
+    <svg width="36" height="36" viewBox="0 0 28 28" fill="none">
+      <path d="M4.5 3.5L11.8 23.5L15.1 15.6L23 12.3L4.5 3.5Z" fill="#ffffff" stroke="#040712" stroke-width="1.8" stroke-linejoin="round"/>
+    </svg>
+  </div>
+
+  <div id="flashOverlay"></div>
+  <div id="blackCurtain"></div>
+</div>
+
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeOutQuart = t => 1 - Math.pow(1 - clamp(t), 4);
+  const easeInOutCubic = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const norm = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
+
+  const SPOTS = {
+    'spot1-dms-redes': {
+      hookBadge: 'ALERTA · LADRÓN DE TIEMPO',
+      hookHtml: '¿Perdés <span class="hot">3 horas al día</span> contestando redes?',
+      meterFn: (p) => [`${Math.round(lerp(1, 47, p))} DMs`, 'sin leer ni vender\nmientras trabajás'],
+      pains: [
+        ['💬', 'Responder precios, talles y envíos uno por uno'],
+        ['🎬', 'Improvisar Reels y posts a última hora'],
+        ['⏳', 'Llegar a la noche agotado sin tiempo libre']
+      ],
+      pivot: 'Basta de trabajar para el algoritmo.',
+      solTop: 'Redes + Calendario + DMs con IA 24/7',
+      imgA: (m) => `/captures/client_${m}_calendar.png`,
+      imgB: (m) => `/captures/client_${m}_dms.png`,
+      calloutA: ['📅', 'Tu mes programado en piloto automático', 'Reels, Carruseles e Historias aprobados'],
+      calloutB: ['🤖', 'Bandeja DM inteligente con IA', 'Responde consultas y cierra ventas en 1 clic'],
+      freedomTitle: 'Recuperás <span>15 horas</span> cada semana.',
+      freedomSub: 'Tu marca publica y responde sola. Vos disfrutás tu tiempo.',
+      ctaTitle: 'Dejá que tus redes trabajen por vos'
+    },
+    'spot2-tienda-247': {
+      hookBadge: '02:14 AM · VENTA PERDIDA',
+      hookHtml: 'Son las <span class="hot">2 AM</span> y perdiste otra venta.',
+      meterFn: (p) => [`02:${String(Math.round(lerp(0, 14, p))).padStart(2, '0')} AM`, 'consulta sin respuesta\ncliente perdido'],
+      pains: [
+        ['💸', 'Pasar precios, links y alias a mano todo el día'],
+        ['🏃', 'Cuando contestás tarde, ya compraron en otro lado'],
+        ['📉', 'Pagar anuncios sin una tienda que convierta']
+      ],
+      pivot: 'Tu negocio no puede dormir.',
+      solTop: 'TiendaCloud 24/7 + Landing + Meta & Google Ads',
+      imgA: () => `/assets/srv-tiendacloud.jpg`,
+      imgB: (m) => `/captures/client_${m}_ecosystem.png`,
+      calloutA: ['🛒', 'Tienda Online vendiendo 24/7', 'Catálogo, stock automático y cobros directos'],
+      calloutB: ['📣', 'Meta & Google Ads conectados', '38 productos · 64 pedidos en automático'],
+      freedomTitle: 'Cobrá en automático. <span>Viví tu vida.</span>',
+      freedomSub: 'Dejá de vender por chat y empezá a escalar sin estar pegado al celular.',
+      ctaTitle: 'Activá tu tienda vendiendo 24/7'
+    },
+    'spot3-ecosistema-vida': {
+      hookBadge: 'SOBRECARGA OPERATIVA',
+      hookHtml: '¿Sos <span class="hot">dueño</span> o <span class="hot">empleado</span> de tu negocio?',
+      meterFn: (p) => [`${Math.round(lerp(42, 96, p))}%`, 'de tu día atrapado\nen tareas manuales'],
+      pains: [
+        ['📊', 'Planillas dispersas y cero visibilidad de resultados'],
+        ['⚙️', 'Procesos repetitivos que frenan tu crecimiento'],
+        ['🏠', 'Cero tiempo libre para vos y tu familia']
+      ],
+      pivot: 'Activá tu ecosistema en piloto automático.',
+      solTop: 'Panel de Cliente + Sistemas y Bots a Medida',
+      imgA: (m) => `/captures/client_${m}_overview.png`,
+      imgB: () => `/assets/srv-custom-automation.jpg`,
+      calloutA: ['📈', 'Todo tu crecimiento en un solo panel', '+840 seguidores · 68.400 alcance en vivo'],
+      calloutB: ['⚡', 'Bots 24/7 en nuestros servidores', 'Del Drive al feed y automatizaciones a medida'],
+      freedomTitle: 'Menos tareas manuales. <span>Más vida real.</span>',
+      freedomSub: 'La mejor tecnología es la que te devuelve tu tiempo.',
+      ctaTitle: 'Automatizá tu negocio hoy'
+    }
+  };
+
+  let FORMAT = '9x16';
+  let SPOT = SPOTS['spot1-dms-redes'];
+
+  window.initShortStage = function(spotKey, format) {
+    FORMAT = format;
+    SPOT = SPOTS[spotKey] || SPOTS['spot1-dms-redes'];
+    document.body.classList.toggle('format-9x16', format === '9x16');
+    const mode = format === '9x16' ? 'mobile' : 'desktop';
+
+    document.getElementById('hkBadge').textContent = SPOT.hookBadge;
+    document.getElementById('hkTitle').innerHTML = SPOT.hookHtml;
+    SPOT.pains.forEach((p, idx) => {
+      document.getElementById(`pi${idx}`).textContent = p[0];
+      document.getElementById(`pt${idx}`).textContent = p[1];
+    });
+    document.getElementById('pivotTitle').textContent = SPOT.pivot;
+    document.getElementById('solTopText').textContent = SPOT.solTop;
+    document.getElementById('solImgA').src = SPOT.imgA(mode);
+    document.getElementById('solImgB').src = SPOT.imgB(mode);
+    document.getElementById('freedomImg').src = '/assets/freedom-lifestyle.jpg';
+    document.getElementById('frTitle').innerHTML = SPOT.freedomTitle;
+    document.getElementById('frSub').textContent = SPOT.freedomSub;
+    document.getElementById('ctaTitle').textContent = SPOT.ctaTitle;
+    document.getElementById('logoImg').src = '/assets/karen-ks-logo.png';
+  };
+
+  function setCursor(visible, xPct, yPct, clickT = -1) {
+    const el = document.getElementById('cursorWrap');
+    const rip = document.getElementById('cursorRipple');
+    if (!visible) { el.style.opacity = '0'; return; }
+    const W = window.innerWidth, H = window.innerHeight;
+    const pressScale = (clickT >= 0 && clickT < 0.2) ? (1 - 0.16 * Math.sin((clickT / 0.2) * Math.PI)) : 1;
+    el.style.opacity = '1';
+    el.style.transform = `translate(${xPct * W}px, ${yPct * H}px) scale(${pressScale})`;
+    if (clickT >= 0 && clickT < 0.5) {
+      const p = easeOutCubic(clickT / 0.5);
+      rip.style.opacity = String((1 - p) * 0.9);
+      rip.style.transform = `scale(${0.25 + p * 1.9})`;
+    } else {
+      rip.style.opacity = '0';
+    }
+  }
+
+  window.renderAt = function(t) {
+    const isVert = FORMAT === '9x16';
+    document.getElementById('topProg').style.width = `${clamp(t / 15.0) * 100}%`;
+
+    // Ambient motion + pulse
+    document.getElementById('bgGrid').style.transform = `translate3d(${Math.sin(t * 0.6) * 14}px, ${-(t * 22) % 56}px, 0)`;
+    const inPain = t < 4.8;
+    document.getElementById('orbR').style.opacity = inPain ? '1' : '0.15';
+    document.getElementById('orbG').style.opacity = inPain ? '0.25' : '1';
+    document.getElementById('orbM').style.opacity = t > 13.0 ? '0.35' : '0.85';
+
+    // Impact flashes on major beats
+    const cuts = [0.0, 2.30, 4.80, 5.75, 8.10, 10.56, 12.60, 13.15];
+    let flash = 0;
+    for (const c of cuts) {
+      const dt = Math.abs(t - c);
+      if (dt < 0.16) flash = Math.max(flash, (1 - dt / 0.16) * 0.65);
+    }
+    document.getElementById('flashOverlay').style.opacity = String(flash);
+
+    ['scHook', 'scPain', 'scPivot', 'scSol', 'scFreedom', 'scCta', 'scOutro'].forEach(id => {
+      document.getElementById(id).style.opacity = '0';
+    });
+    setCursor(false, 0, 0);
+
+    // 1. HOOK (0.00s - 2.30s)
+    if (t < 2.40) {
+      const sc = document.getElementById('scHook');
+      const enter = easeOutQuart(norm(t, 0.0, 0.35));
+      const exit = easeInOutCubic(norm(t, 2.05, 2.35));
+      // Micro kinetic shake on SLAM (0.0-0.25s)
+      const shake = t < 0.28 ? Math.sin(t * 58) * (1 - t / 0.28) * 10 : 0;
+      sc.style.opacity = String(enter * (1 - exit));
+      sc.style.transform = `translate(${shake}px, ${shake * 0.5}px) scale(${0.92 + enter * 0.08 + exit * 0.08})`;
+
+      const mp = easeOutCubic(norm(t, 0.15, 1.8));
+      const [numTxt, lblTxt] = SPOT.meterFn(mp);
+      document.getElementById('hkNum').textContent = numTxt;
+      document.getElementById('hkLabel').innerHTML = lblTxt.replace('\n', '<br/>');
+    }
+
+    // 2. PAIN AGITATION (2.30s - 4.80s)
+    if (t >= 2.20 && t < 4.88) {
+      const sc = document.getElementById('scPain');
+      const enter = easeOutCubic(norm(t, 2.25, 2.55));
+      const exit = easeInOutCubic(norm(t, 4.55, 4.85));
+      sc.style.opacity = String(enter * (1 - exit));
+      sc.style.transform = `scale(${1 - exit * 0.08})`;
+
+      [2.35, 2.95, 3.55].forEach((tStart, idx) => {
+        const p = easeOutQuart(norm(t, tStart, tStart + 0.32));
+        const card = document.getElementById(`pain${idx}`);
+        card.style.opacity = String(p);
+        card.style.transform = `translateX(${(1 - p) * (idx % 2 === 0 ? -70 : 70)}px)`;
+      });
+    }
+
+    // 3. PIVOT SLAM (4.80s - 5.75s)
+    if (t >= 4.72 && t < 5.85) {
+      const sc = document.getElementById('scPivot');
+      const enter = easeOutQuart(norm(t, 4.76, 5.05));
+      const exit = easeInOutCubic(norm(t, 5.50, 5.80));
+      sc.style.opacity = String(enter * (1 - exit));
+      sc.style.transform = `scale(${1.12 - enter * 0.12 + exit * 0.10})`;
+    }
+
+    // 4. SOLUTION SHOWCASE (5.75s - 10.56s)
+    if (t >= 5.65 && t < 10.65) {
+      const sc = document.getElementById('scSol');
+      const enter = easeOutQuart(norm(t, 5.68, 6.08));
+      const exit = easeInOutCubic(norm(t, 10.25, 10.60));
+      sc.style.opacity = String(enter * (1 - exit));
+
+      const frame = document.getElementById('devFrame');
+      frame.style.transform = `translateY(${(1 - enter) * 80 - exit * 60}px) scale(${0.94 + enter * 0.06})`;
+
+      const swap = easeInOutCubic(norm(t, 7.90, 8.30));
+      const imgA = document.getElementById('solImgA');
+      const imgB = document.getElementById('solImgB');
+      imgA.style.opacity = String(1 - swap);
+      imgB.style.opacity = String(swap);
+
+      const zoomA = 1.0 + easeInOutCubic(norm(t, 5.8, 8.1)) * 0.14;
+      const zoomB = 1.0 + easeInOutCubic(norm(t, 8.1, 10.4)) * 0.14;
+      imgA.style.transform = `scale(${zoomA}) translateY(${-norm(t, 5.8, 8.1) * 3}%)`;
+      imgB.style.transform = `scale(${zoomB}) translateY(${-norm(t, 8.1, 10.4) * 3}%)`;
+
+      // Callout switch
+      const call = document.getElementById('solCallout');
+      const isB = t >= 8.10;
+      const cData = isB ? SPOT.calloutB : SPOT.calloutA;
+      document.getElementById('scIco').textContent = cData[0];
+      document.getElementById('scTitle').textContent = cData[1];
+      document.getElementById('scSub').textContent = cData[2];
+      const cVis = isB ? easeOutQuart(norm(t, 8.20, 8.55)) * (1 - easeInOutCubic(norm(t, 10.15, 10.5))) : easeOutQuart(norm(t, 6.0, 6.35)) * (1 - easeInOutCubic(norm(t, 7.80, 8.10)));
+      call.style.opacity = String(cVis);
+      call.style.left = isVert ? '8%' : '56%';
+      call.style.top = isVert ? '80%' : '75%';
+      call.style.transform = `translateY(${(1 - cVis) * 20}px)`;
+
+      // Cursor clicks at 6.50s and 8.60s
+      if (t >= 5.95 && t < 10.1) {
+        const mv1 = easeInOutCubic(norm(t, 5.95, 6.45));
+        const mv2 = easeInOutCubic(norm(t, 8.10, 8.55));
+        const cx = isVert ? lerp(0.75, 0.48, mv1) + lerp(0, 0.22, mv2) : lerp(0.68, 0.42, mv1) + lerp(0, 0.28, mv2);
+        const cy = isVert ? lerp(0.76, 0.50, mv1) + lerp(0, 0.04, mv2) : lerp(0.74, 0.48, mv1) + lerp(0, 0.05, mv2);
+        const clickT = t >= 8.60 ? (t - 8.60) : (t >= 6.50 ? (t - 6.50) : -1);
+        setCursor(true, cx, cy, clickT);
+      }
+    }
+
+    // 5. FREEDOM / TIME BACK TO YOUR LIFE (10.56s - 12.60s)
+    if (t >= 10.45 && t < 12.70) {
+      const sc = document.getElementById('scFreedom');
+      const enter = easeOutCubic(norm(t, 10.48, 10.95));
+      const exit = easeInOutCubic(norm(t, 12.30, 12.65));
+      sc.style.opacity = String(enter * (1 - exit));
+      document.getElementById('freedomImg').style.transform = `scale(${1.0 + norm(t, 10.5, 12.6) * 0.09})`;
+    }
+
+    // 6A. CONTACTANOS CTA (12.60s - 13.20s)
+    if (t >= 12.50 && t < 13.25) {
+      const sc = document.getElementById('scCta');
+      const enter = easeOutQuart(norm(t, 12.52, 12.78));
+      const exit = easeInOutCubic(norm(t, 13.02, 13.22));
+      sc.style.opacity = String(enter * (1 - exit));
+      document.getElementById('ctaSweep').style.left = `${lerp(-45, 130, norm(t, 12.60, 13.05))}%`;
+      if (t >= 12.65 && t < 13.10) {
+        const mv = easeInOutCubic(norm(t, 12.65, 12.90));
+        setCursor(true, lerp(0.66, 0.52, mv), lerp(0.72, isVert ? 0.57 : 0.60, mv), t >= 12.92 ? (t - 12.92) : -1);
+      }
+    }
+
+    // 6B. DELICATE LOADING LOGO OUTRO (13.15s - 15.00s)
+    if (t >= 13.05) {
+      const sc = document.getElementById('scOutro');
+      const enter = easeOutCubic(norm(t, 13.08, 13.45));
+      sc.style.opacity = String(enter);
+
+      const loadP = easeInOutCubic(norm(t, 13.15, 14.42));
+      const circ = 2 * Math.PI * 134;
+      const arc = document.getElementById('loadArc');
+      arc.setAttribute('stroke-dasharray', String(circ.toFixed(1)));
+      arc.setAttribute('stroke-dashoffset', String((circ * (1 - loadP)).toFixed(1)));
+
+      const spark = document.getElementById('loadSpark');
+      const angle = loadP * Math.PI * 2;
+      spark.setAttribute('cx', (150 + 134 * Math.cos(angle)).toFixed(2));
+      spark.setAttribute('cy', (150 + 134 * Math.sin(angle)).toFixed(2));
+      spark.setAttribute('opacity', loadP > 0.02 && loadP < 0.99 ? '1' : String(Math.max(0, 1 - norm(t, 14.42, 14.65))));
+
+      const compRing = document.getElementById('logoCompRing');
+      if (t >= 14.42) {
+        const cp = easeOutCubic(norm(t, 14.42, 14.90));
+        compRing.style.opacity = String((1 - cp) * 0.9);
+        compRing.style.transform = `scale(${0.95 + cp * 0.34})`;
+      } else {
+        compRing.style.opacity = '0';
+      }
+
+      const mini = document.getElementById('outroMini');
+      const dots = Math.max(0, Math.floor((Math.max(0, t - 13.15) * 3.0) % 4));
+      if (t < 14.42) {
+        mini.textContent = 'CONTACTANOS · CARGANDO' + '.'.repeat(dots);
+        mini.style.color = '#94a3b8';
+      } else {
+        mini.textContent = 'CONTACTANOS · LISTO PARA CRECER';
+        mini.style.color = '#fde68a';
+      }
+    }
+
+    document.getElementById('blackCurtain').style.opacity = String(easeInOutCubic(norm(t, 14.68, 15.00)));
+  };
+</script>
+</body>
+</html>

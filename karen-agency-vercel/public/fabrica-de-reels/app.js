@@ -11,7 +11,7 @@
   const SFX = window.ReelSFX;
 
   const MIN_AUTO_IMAGES = 5;
-  const CLIP_TX_DURATION = 0.45;
+  const CLIP_TX_DURATION = 0.75;
 
   // Canvas ligero para congelar el último fotograma del clip saliente durante una transición
   const prevFrameCanvas = document.createElement('canvas');
@@ -32,6 +32,7 @@
     cameraMotion: 'auto',
     sceneTransition: 'none',
     clipTransition: 'crossfade',
+    clipTransitionDur: 0.75,
     clipSfx: 'auto',
     textSfx: 'pop',
     sfxVolume: 0.75,
@@ -48,7 +49,7 @@
     video: 'auto'
   };
 
-  const FLAGSHIP_FAVORITES = ['beauty-script', 'script-serif-clean', 'collage-moda', 'verano-pop', 'aesthetic-play', 'editorial'];
+  const FLAGSHIP_FAVORITES = ['editorial', 'tiktok', 'cristal', 'beauty-script', 'collage-moda', 'cine'];
   const AGENCY_LOCAL_ORIGIN = 'http://127.0.0.1:5680';
   const CLIENT_LOGOS_KEY = 'reels-factory-client-logos-v1';
 
@@ -266,6 +267,7 @@
     // Modo fábrica: cada contenido nuevo genera reels solos y (opcional) se exportan solos.
     factoryMode: true,
     autoExport: true,
+    premiumMode: true,
     safeZones: false,
     videos: [],
     images: [],
@@ -402,24 +404,33 @@
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       const ac = new AudioCtx();
+      // Limitador maestro suave para evitar saturación o distorsión cuando coinciden voz, música y SFX
+      const limiter = ac.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 6;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.15;
+
       const musicExportGain = ac.createGain();
       const musicMonitorGain = ac.createGain();
       const sfxExportGain = ac.createGain();
       const sfxMonitorGain = ac.createGain();
       const dest = ac.createMediaStreamDestination();
+      limiter.connect(dest);
 
-      musicExportGain.connect(dest);
+      musicExportGain.connect(limiter);
       musicMonitorGain.connect(ac.destination);
       const voiceExportGain = ac.createGain();
       const voiceMonitorGain = ac.createGain();
-      voiceExportGain.connect(dest);
+      voiceExportGain.connect(limiter);
       voiceMonitorGain.connect(ac.destination);
       try {
         const voiceSource = ac.createMediaElementSource($('voiceAudio'));
         voiceSource.connect(voiceExportGain);
         voiceSource.connect(voiceMonitorGain);
       } catch (_) {}
-      sfxExportGain.connect(dest);
+      sfxExportGain.connect(limiter);
       sfxMonitorGain.connect(ac.destination);
 
       let mediaSource = null;
@@ -431,7 +442,7 @@
       } catch (_) {}
       const videoExportGain = ac.createGain();
       const videoMonitorGain = ac.createGain();
-      videoExportGain.connect(dest);
+      videoExportGain.connect(limiter);
       videoMonitorGain.connect(ac.destination);
       try {
         videoSource = ac.createMediaElementSource(video);
@@ -533,10 +544,13 @@
     const ix = {
       hook: find('gancho', 'hook', 'titulo', 'título', 'title', 'frase', 'idea', 'pregunta'),
       hook2: find('gancho2', 'hook2', 'segundo_gancho', 'gancho_2'),
+      bridge: find('puente', 'bridge'),
       problem: find('problema', 'problem'),
       development: find('desarrollo', 'development'),
       value: find('valor', 'value'),
       solution: find('solucion', 'solución', 'solution'),
+      delivery: find('entrega', 'delivery'),
+      application: find('aplicacion', 'aplicación', 'application'),
       question: find('preguntainteraccion', 'pregunta_interaccion', 'question', 'interaccion_pregunta'),
       contactReason: find('motivocontacto', 'motivo_contacto', 'contact_reason'),
       reveal: find('revelacion', 'revelación', 'revelation', 'desarrollo', 'cuerpo', 'texto', 'text', 'respuesta', 'body'),
@@ -565,10 +579,13 @@
           id: String((ix.number >= 0 ? r[ix.number] : '') || i + 1),
           hook: (r[ix.hook] || '').trim(),
           hook2: ix.hook2 >= 0 ? (r[ix.hook2] || '').trim() : '',
+          bridge: ix.bridge >= 0 ? (r[ix.bridge] || '').trim() : '',
           problem: ix.problem >= 0 ? (r[ix.problem] || '').trim() : '',
           development: ix.development >= 0 ? (r[ix.development] || '').trim() : '',
           value: ix.value >= 0 ? (r[ix.value] || '').trim() : '',
           solution: ix.solution >= 0 ? (r[ix.solution] || '').trim() : '',
+          delivery: ix.delivery >= 0 ? (r[ix.delivery] || '').trim() : '',
+          application: ix.application >= 0 ? (r[ix.application] || '').trim() : '',
           question: ix.question >= 0 ? (r[ix.question] || '').trim() : '',
           contactReason: ix.contactReason >= 0 ? (r[ix.contactReason] || '').trim() : '',
           reveal: ix.reveal >= 0 ? (r[ix.reveal] || '').trim() : '',
@@ -607,15 +624,17 @@
       return;
     }
     const cell = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-    const header = '\uFEFFid,tema,gancho,gancho2,problema,desarrollo,valor,solucion,preguntaInteraccion,motivoContacto,revelacion,cta,mensajes,destacado,descripcion,hashtags,etiqueta,pilar,estilo,plantilla\r\n';
+    const header = '\uFEFFid,tema,gancho,puente,problema,desarrollo,valor,entrega,aplicacion,solucion,preguntaInteraccion,motivoContacto,revelacion,cta,mensajes,destacado,descripcion,hashtags,etiqueta,pilar,estilo,plantilla\r\n';
     const body = state.rows.map(r => [
       r.id || '',
       r.topic || r.topicId || '',
       r.hook,
-      r.hook2 || '',
+      r.bridge || r.hook2 || '',
       r.problem || '',
       r.development || '',
       r.value || '',
+      r.delivery || '',
+      r.application || '',
       r.solution || '',
       r.question || r.interactionQuestion || '',
       r.contactReason || '',
@@ -637,6 +656,7 @@
   /* Select & Template Gallery Population */
   function fillSelect(id, items, current) {
     const el = $(id);
+    if (!el) return;
     el.replaceChildren(...items.map(x => new Option(x.label, x.id)));
     if ([...el.options].some(o => o.value === current)) el.value = current;
   }
@@ -792,8 +812,7 @@
     const curRow = state.rows[state.current];
     const activeKs = curRow?.cfg?.ks?.preset || '';
     const activeStyle = activeKs ? `ks:${activeKs}` : (state.rows.length ? value(state.current, 'style') : state.base.style);
-    const cleanCount = P.templates.filter(t => t.category === 'Letras Limpias').length;
-    const canvaCount = P.templates.filter(t => t.category === 'Canva Pro').length;
+    const catCount = c => P.templates.filter(t => t.category === c).length;
     const ksPresets = (window.KSTemplates?.presets || []).map(p => ({
       id: `ks:${p.id}`,
       ksId: p.id,
@@ -803,34 +822,35 @@
     }));
 
     $('filterAllTpl').textContent = `Todas (${P.templates.length + ksPresets.length})`;
-    $('filterCleanTpl').textContent = `✒ Limpias (${cleanCount})`;
-    $('filterCanvaTpl').textContent = `✨ Canva (${canvaCount})`;
-    $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
-    if ($('filterSimpleTpl')) $('filterSimpleTpl').textContent = `▫ Simples (${P.templates.filter(t => t.category === 'Simple').length})`;
-    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').textContent = `🎨 Con filtro (${P.templates.filter(t => t.category === 'Filtros').length})`;
+    if ($('filterViralTpl')) $('filterViralTpl').textContent = `⚡ Viral & Limpio (${catCount('Viral & Limpio')})`;
+    if ($('filterEditorialTpl')) $('filterEditorialTpl').textContent = `✒ Editorial & Lujo (${catCount('Editorial & Lujo')})`;
+    if ($('filterCardsTpl')) $('filterCardsTpl').textContent = `🗂 Tarjetas & CTA (${catCount('Tarjetas & Conversión')})`;
+    if ($('filterCreativeTpl')) $('filterCreativeTpl').textContent = `✨ Creativo & Canva (${catCount('Creativo & Canva')})`;
+    if ($('filterCinemaTpl')) $('filterCinemaTpl').textContent = `🎬 Cine & Tech (${catCount('Cine & Tech')})`;
     if ($('filterKsTpl')) $('filterKsTpl').textContent = `✦ KS+ (${ksPresets.length})`;
-    $('filterSimpleTpl')?.classList.toggle('active', state.tplFilter === 'simple');
-    $('filterFiltrosTpl')?.classList.toggle('active', state.tplFilter === 'filtros');
-    $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
+    $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
 
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
-    $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
-    $('filterCanvaTpl').classList.toggle('active', state.tplFilter === 'canva');
+    $('filterViralTpl')?.classList.toggle('active', state.tplFilter === 'viral');
+    $('filterEditorialTpl')?.classList.toggle('active', state.tplFilter === 'editorial');
+    $('filterCardsTpl')?.classList.toggle('active', state.tplFilter === 'cards');
+    $('filterCreativeTpl')?.classList.toggle('active', state.tplFilter === 'creative');
+    $('filterCinemaTpl')?.classList.toggle('active', state.tplFilter === 'cinema');
+    $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
     window.KSLayer?.renderQuickBar?.();
 
     grid.replaceChildren();
     const visibleTemplates = state.tplFilter === 'ks' ? ksPresets
-      : state.tplFilter === 'simple' ? P.templates.filter(t => t.category === 'Simple')
-      : state.tplFilter === 'filtros' ? P.templates.filter(t => t.category === 'Filtros')
+      : state.tplFilter === 'viral' ? P.templates.filter(t => t.category === 'Viral & Limpio')
+      : state.tplFilter === 'editorial' ? P.templates.filter(t => t.category === 'Editorial & Lujo')
+      : state.tplFilter === 'cards' ? P.templates.filter(t => t.category === 'Tarjetas & Conversión')
+      : state.tplFilter === 'creative' ? P.templates.filter(t => t.category === 'Creativo & Canva')
+      : state.tplFilter === 'cinema' ? P.templates.filter(t => t.category === 'Cine & Tech')
       : state.tplFilter === 'fav'
       ? [...ksPresets.filter(k => state.favorites.includes(k.id)), ...P.templates.filter(t => state.favorites.includes(t.id))]
-      : state.tplFilter === 'clean'
-        ? P.templates.filter(t => t.category === 'Letras Limpias')
-        : state.tplFilter === 'canva'
-          ? P.templates.filter(t => t.category === 'Canva Pro')
-          : [...P.templates, ...ksPresets];
+      : [...P.templates, ...ksPresets];
 
     if (!visibleTemplates.length) {
       const empty = document.createElement('div');
@@ -1005,24 +1025,31 @@
     $('shadeVal').textContent = `${Math.round(Number($('shade').value) * 100)}%`;
     $('textScaleVal').textContent = `${Number($('textScale').value).toFixed(2)}×`;
     $('sfxVolVal').textContent = `${Math.round(Number($('sfxVolume').value) * 100)}%`;
+    if ($('clipTxDurVal') && $('clipTransitionDur')) {
+      $('clipTxDurVal').textContent = `${Number($('clipTransitionDur').value || CLIP_TX_DURATION).toFixed(2)}s`;
+    }
     $('watermarkSizeVal').textContent = `${state.watermarkSize} px`;
   }
 
   function syncQuickPreviewControls() {
     const i = state.rows.length ? state.current : 0;
     const isRev = state.selectedElement === 'reveal';
-    $('quickFontTargetLbl').textContent = isRev ? 'Fuente Rev.' : 'Fuente';
-    const fontKey = isRev ? 'bodyFont' : 'font';
-    const fontList = isRev ? P.bodyFonts : P.fonts;
-    const curFont = state.rows.length ? value(i, fontKey) : state.base[fontKey];
-    fillSelect('quickFont', fontList, curFont);
+    if ($('quickFontTargetLbl')) $('quickFontTargetLbl').textContent = isRev ? 'Fuente Rev.' : 'Fuente';
+    if ($('quickFont')) {
+      const fontKey = isRev ? 'bodyFont' : 'font';
+      const fontList = isRev ? P.bodyFonts : P.fonts;
+      const curFont = state.rows.length ? value(i, fontKey) : state.base[fontKey];
+      fillSelect('quickFont', fontList, curFont);
+    }
 
     const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
-    $('quickTxTargetLbl').textContent = hasClips ? 'Trans. Clips' : 'Trans. Texto';
-    const txKey = hasClips ? 'clipTransition' : 'transition';
-    const txList = hasClips ? P.clipTransitions : P.transitions;
-    const curTx = state.rows.length ? value(i, txKey) : state.base[txKey];
-    fillSelect('quickTransition', txList, curTx);
+    if ($('quickTxTargetLbl')) $('quickTxTargetLbl').textContent = hasClips ? 'Trans. Clips' : 'Trans. Texto';
+    if ($('quickTransition')) {
+      const txKey = hasClips ? 'clipTransition' : 'transition';
+      const txList = hasClips ? P.clipTransitions : P.transitions;
+      const curTx = state.rows.length ? value(i, txKey) : state.base[txKey];
+      fillSelect('quickTransition', txList, curTx);
+    }
 
     const selBar = $('previewSelectionBar');
     if (state.selectedElement && state.rows.length) {
@@ -1076,6 +1103,88 @@
     if (/^#[0-9a-f]{6}$/i.test(tpl.tint?.[0] || '')) $('tplEditBg').value = tpl.tint[0];
   }
 
+  function evalBibleChecklistClient(r = {}) {
+    const hook = String(r.hook || '').trim();
+    const hook2 = String(r.hook2 || '').trim();
+    const reveal = String(r.reveal || '').trim();
+    const problem = String(r.problem || '').trim();
+    const value = String(r.value || '').trim();
+    const solution = String(r.solution || '').trim();
+    const question = String(r.question || '').trim();
+    const cta = String(r.cta || '').trim();
+    const msgs = Array.isArray(r.messages) ? r.messages.filter(Boolean) : [];
+    const combined = `${hook} ${hook2} ${reveal} ${value} ${solution}`.trim();
+    const greetingRe = /^\s*(hola(\s+a\s+todos|\s+gente|\s+amigos)?|buen(os|as)\s+(d[ií]as|tardes|noches)|bienvenid[oa]s|qu[eé]\s+tal|somos\s+[a-z0-9]|en\s+este\s+video\s+te\s+vamos\s+a\s+contar|hoy\s+te\s+traemos)\b/i;
+    const fillerRe = /(el [eé]xito comienza cuando|invertir en vos|cree en vos mismo|todo depende de tu actitud|sue[ñn]a en grande|el l[ií]mite sos vos|el secreto del [eé]xito|lluvia de reaccion|esto (te )?va a cambiar(te)? la vida|no vas a creer (esto|lo que)|f[oó]rmula m[aá]gica|resultados garantizados)/i;
+    const adOnlyRe = /\b(compr[aá]\s+ya|aprovech[aá]\s+esta\s+promo|descuento\s+imperdible|2x1\s+solo\s+hoy|somos\s+l[ií]deres)\b/i;
+    // Anécdotas de clientes y cifras que no están en los «Datos comprobados» del dossier (strategy-panel.js)
+    const claims = window.KSStrategy?.checkClaims?.(r) || { ok: true, issues: [] };
+    const hasFiller = fillerRe.test(combined) || !claims.ok;
+    const isAdOnly = adOnlyRe.test(combined) && !problem && !value;
+    const hookWords = hook.split(/\s+/).filter(Boolean).length;
+    const checks = [
+      { label: 'Idea clara', critical: true, ok: Boolean(hook && reveal && !hasFiller) },
+      { label: 'Explica algo concreto', critical: true, ok: Boolean((reveal.length >= 45 || value.length >= 40) && !hasFiller) },
+      { label: 'Aborda duda o problema', critical: true, ok: Boolean(problem.length >= 20 || /\?|error|mito|evit|problema|por qu[eé]|c[oó]mo/i.test(hook)) },
+      { label: 'Interesante sin conocer la marca', critical: false, ok: Boolean(hook && !/^\s*(somos|nuestro)\b/i.test(hook) && !isAdOnly) },
+      { label: 'Gancho sin saludo corporativo', critical: true, ok: Boolean(hook && !greetingRe.test(hook) && hookWords >= 3 && hookWords <= 18) },
+      { label: 'Recursos visuales / ritmo', critical: true, ok: Boolean(r.visualResources || r.editingStyle || msgs.length >= 2 || (r.scenes && r.scenes.length >= 2)) },
+      { label: 'Razón para seguir mirando', critical: false, ok: Boolean(hook2 || msgs.length >= 2 || r.development) },
+      { label: 'Genera comentarios/compartidos', critical: false, ok: Boolean(question.length >= 10 || /[?¿]|coment[aá]|contanos|eleg[ií]|vos/i.test(cta || reveal)) },
+      { label: 'Suena natural', critical: false, ok: Boolean(!hasFiller && !/!{3,}/.test(combined) && hook.toUpperCase() !== hook) },
+      { label: 'Contenido para personas (no anuncio)', critical: true, ok: Boolean(!isAdOnly && !hasFiller) }
+    ];
+    const okCount = checks.filter(c => c.ok).length;
+    const critFail = checks.filter(c => c.critical && !c.ok).length;
+    const status = (hasFiller || critFail >= 2 || okCount < 6) ? 'red' : (critFail >= 1 || okCount < 9) ? 'yellow' : 'green';
+    const warnings = checks.filter(c => !c.ok).map(c => c.label);
+    if (!claims.ok) warnings.unshift(`Dato no comprobado: ${claims.issues.map(x => `«${x.text}»`).join(', ')}`);
+    return { checks, okCount, total: 10, status, hasFiller, claims, warnings };
+  }
+
+  function buildPreprodSheetItems(r = {}) {
+    const sh = r.productionSheet || {};
+    const clientName = $('clientNameInput')?.value?.trim() || state.clientName || 'Cliente actual';
+    const topic = state.selectedTopic || r.topic || 'Nicho del cliente';
+    return [
+      ['1. Nicho y público', sh.nicheAndAudience || `${clientName} · ${topic}`],
+      ['2. Tema seleccionado', sh.topic || r.coverText || r.hook || '—'],
+      ['3. Problema que aborda', sh.problem || r.problem || '—'],
+      ['4. Por qué interesa', sh.whyItMatters || r.whyItMatters || 'Responde una duda real del público objetivo'],
+      ['5. Gancho inicial', r.hook || '—'],
+      ['6. Guion completo', r.voiceover || [r.hook, r.hook2, r.reveal, r.cta].filter(Boolean).join(' · ') || '—'],
+      ['7. Recursos visuales', sh.visualResources || r.visualResources || 'Planos reales del proceso y detalle final'],
+      ['8. Estilo de edición', sh.editingStyle || r.editingStyle || 'Vertical 9:16, subtítulos claros, cortes con sentido'],
+      ['9. Textos en pantalla', sh.onScreenTexts || [r.hook, r.highlight, ...(r.messages || [])].filter(Boolean).join(' · ') || '—'],
+      ['10. Música y efectos', sh.musicNotes || r.musicNotes || 'Música coherente y moderada por debajo de la voz'],
+      ['11. Pregunta / CTA', sh.interactionAndCta || [r.question, r.cta].filter(Boolean).join(' / ') || '—'],
+      ['12. Título y descripción', sh.titleAndDescription || `${r.coverText || r.hook || ''} — ${r.description || ''}`],
+      ['13. Palabras clave y hashtags', sh.keywordsAndHashtags || [r.keywords, r.hashtags].filter(Boolean).join(' | ') || '—']
+    ];
+  }
+
+  function renderBibleUi(r) {
+    if (!r) return;
+    const ev = evalBibleChecklistClient(r);
+    const badge = ev.status === 'green'
+      ? `✅ <strong>${ev.okCount}/10 Listo</strong> · Cumple la Biblia Studio KS`
+      : ev.status === 'yellow'
+        ? `⚠️ <strong>${ev.okCount}/10 Revisar</strong> · Mejorar: ${ev.warnings.slice(0, 3).join(', ')}`
+        : `🛑 <strong>${ev.okCount}/10 ${ev.claims && !ev.claims.ok ? 'Dato inventado o sin comprobar' : ev.hasFiller ? 'Contenido vacío detectado' : 'Reescribir'}</strong> · ${ev.warnings.slice(0, 3).join(', ')}`;
+    const bg = ev.status === 'green' ? 'rgba(16,185,129,0.12)' : ev.status === 'yellow' ? 'rgba(245,185,66,0.12)' : 'rgba(244,63,94,0.15)';
+    const col = ev.status === 'green' ? '#6ee7b7' : ev.status === 'yellow' ? '#fde68a' : '#fda4af';
+    for (const id of ['ksBibleSemaforo', 'ksExportSemaforo']) {
+      const box = $(id);
+      if (box) { box.style.background = bg; box.style.color = col; box.innerHTML = badge; }
+    }
+    const body = $('ksPreprodBody');
+    if (body) {
+      body.innerHTML = buildPreprodSheetItems(r).map(([k, v]) =>
+        `<div style="padding:8px;border-radius:8px;background:rgba(2,6,23,0.45)"><strong style="color:#fde68a;display:block;margin-bottom:2px">${k}</strong><span style="color:#cbd5e1;word-break:break-word">${String(v || '—').slice(0, 200)}</span></div>`
+      ).join('');
+    }
+  }
+
   function syncEditorFields() {
     const r = state.rows[state.current];
     if (!r) return;
@@ -1085,11 +1194,17 @@
     if ($('editHook2')) $('editHook2').value = r.hook2 || '';
     $('editReveal').value = r.reveal || '';
     if ($('editCta')) $('editCta').value = r.cta || '';
+    if ($('editContentType')) {
+      const code = String(r.contentTypeCode || r.contentType || '').trim().charAt(0).toUpperCase();
+      $('editContentType').value = /^[A-G]$/.test(code) ? code : '';
+    }
+    if ($('editSeriesName')) $('editSeriesName').value = r.seriesName || '';
     if ($('editMessages')) $('editMessages').value = Array.isArray(r.messages) ? r.messages.join('\n') : '';
     $('editDescription').value = r.description || '';
     $('editHashtags').value = r.hashtags || '';
     $('hookChars').textContent = String((r.hook || '').length);
     $('revealChars').textContent = String((r.reveal || '').length);
+    renderBibleUi(r);
   }
 
   function syncControls() {
@@ -1106,6 +1221,7 @@
       cameraMotion: 'cameraMotion',
       sceneTransition: 'sceneTransition',
       clipTransition: 'clipTransition',
+      clipTransitionDur: 'clipTransitionDur',
       clipSfx: 'clipSfx',
       textSfx: 'textSfx',
       sfxVolume: 'sfxVolume',
@@ -1183,7 +1299,9 @@
       tplTag.className = 'pill-tag';
       const tplObj = P.templateById[curStyle];
       const favPrefix = state.favorites.includes(curStyle) ? '★ ' : '';
-      tplTag.textContent = favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo');
+      tplTag.textContent = r.premiumEvaluation
+        ? `✨ ${r.premiumEvaluation.archetypeLabel} · ${r.premiumEvaluation.average}/10`
+        : (favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo'));
       badges.append(tplTag);
 
       if (Array.isArray(r.clips) && r.clips.length > 0) {
@@ -1279,6 +1397,8 @@
 
   function deleteRow(i) {
     if (!state.rows[i]) return;
+    // Borrar mientras la fábrica exporta deja el índice apuntando a un reel que ya no existe («6 / 3»).
+    if (state.exporting) { toast('Esperá a que termine la exportación para borrar reels.'); return; }
     state.rows.splice(i, 1);
     if (state.current >= state.rows.length) {
       state.current = Math.max(0, state.rows.length - 1);
@@ -1355,10 +1475,17 @@
     return Math.max(0.35, (e - s) / Math.max(0.1, (Number(speed) || 1) * clipSpeedOf(clip)));
   }
 
-  // Velocidad propia de cada video (se multiplica por la velocidad general del reel)
-  function clipSpeedOf(clip) {
+  // Velocidad propia de cada video (se multiplica por la velocidad general del reel + speedRamp opcional)
+  function clipSpeedOf(clip, localT = 0, clipDur = 0) {
     const v = Number(clip?.speed);
-    return clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
+    let base = clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
+    if (clip?.speedRamp && clipDur > 0.8) {
+      const p = clamp(localT / clipDur, 0, 1);
+      if (clip.speedRamp === 'impact-slow') base *= p < 0.35 ? 1.24 : 0.88;
+      else if (clip.speedRamp === 'accelerate-out') base *= p > 0.65 ? 1.24 : 0.92;
+      else if (clip.speedRamp === 'hero-slow') base *= 0.86;
+    }
+    return clamp(base, 0.25, 3);
   }
 
   function getClipsForRow(i) {
@@ -1432,6 +1559,9 @@
     return segment;
   }
 
+  // La plantilla recupera el protagonismo entre medios. Estos segmentos son
+  // virtuales: no alteran los clips guardados y permiten intercalar video,
+  // imagen y diseño sin duplicar archivos ni romper proyectos anteriores.
   function mediaTimelineEntries(i) {
     const clips = getClipsForRow(i);
     if (!clips.length) return [];
@@ -1507,12 +1637,16 @@
       const dur = entry.duration;
       if (t < acc + dur || entry === entries[entries.length - 1]) {
         const localT = clamp(t - acc, 0, dur);
-        if (entry.kind === 'template') return { clipIndex: -1, clip: null, prevClip: null, clipLocalT: localT, clipDur: dur, clipStartGlobal: acc, transitionId: entry.segment?.transition || 'none', transitionProgress: 1, isTemplate: true };
-        const idx = entry.clipIndex;
+        if (entry.kind === 'template') {
+          return { clipIndex: -1, clip: null, prevClip: null, clipLocalT: localT, clipDur: dur,
+            clipStartGlobal: acc, transitionId: entry.segment?.transition || 'none', transitionProgress: 1, isTemplate: true };
+        }
         const c = entry.clip;
-        const clips = getClipsForRow(i);
+        const idx = entry.clipIndex;
         const txId = c.transition || value(i, 'clipTransition') || 'crossfade';
-        const txDur = Math.min(CLIP_TX_DURATION, dur * 0.45);
+        const clips = getClipsForRow(i);
+        const customTxDur = Number(c.transitionDur) || Number(value(i, 'clipTransitionDur')) || CLIP_TX_DURATION;
+        const txDur = Math.min(customTxDur, dur * 0.65);
         const inTx = idx > 0 && txId !== 'none' && localT < txDur;
         return {
           clipIndex: idx,
@@ -1576,6 +1710,19 @@
       // Un elemento solo puede tener un MediaElementSource; si ya fue conectado
       // por el navegador conservamos la reproducción visual sin romper el reel.
     }
+  }
+
+  /** Libera los reproductores de video que el reel `i` no usa. Al grabar varios reels seguidos se
+   * acumulaban decenas de <video> en HD y el navegador dejaba de decodificar: escenas en negro. */
+  function releaseClipVideosExcept(i) {
+    const keep = new Set(getClipsForRow(i).filter(c => c.type === 'video').map(c => c.mediaIndex));
+    state.videos.forEach((v, ix) => {
+      if (!v?.el || keep.has(ix) || v.el === video) return;
+      try { v.el.pause(); v.el.removeAttribute('src'); v.el.load(); } catch (_) {}
+      try { v.audioSource?.disconnect(); } catch (_) {}
+      v.el = null;
+      v.audioSource = null;
+    });
   }
 
   function pauseAllClipVideos(exceptEl = null) {
@@ -1698,7 +1845,8 @@
       if (!video.paused) video.pause();
       state.activeTimelineClipIdx = -1;
       prevFrameReady = false;
-      return { current: null, prev: null, transition: 'none', transitionProgress: 1, clipTime: info.clipLocalT, clipDuration: info.clipDur, clipIndex: -1, isTemplate: true };
+      return { current: null, prev: null, transition: 'none', transitionProgress: 1,
+        clipTime: info.clipLocalT, clipDuration: info.clipDur, clipIndex: -1, isTemplate: true };
     }
 
     const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
@@ -1743,7 +1891,7 @@
         const trimStart = Number(clip.trimStart) || 0;
         const fullDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
         const trimEnd = Number(clip.trimEnd) > trimStart + 0.2 ? Math.min(Number(clip.trimEnd), fullDur) : fullDur;
-        const clipSpeed = speed * clipSpeedOf(clip);
+        const clipSpeed = speed * clipSpeedOf(clip, clipLocalT, clipDur);
         const targetTime = clamp(trimStart + clipLocalT * clipSpeed, trimStart, Math.max(trimStart, trimEnd - 0.03));
 
         clipVid.playbackRate = clamp(clipSpeed, 0.0625, 16);
@@ -1789,7 +1937,12 @@
       clipTime: clipLocalT,
       clipDuration: clipDur,
       clipIndex,
-      isImage: clip.type === 'image'
+      isImage: clip.type === 'image',
+      clipCameraMotion: clip.cameraMotion || '',
+      clipColorGrade: clip.colorGrade || '',
+      clipZoomBias: Number(clip.zoomBias) || 1,
+      clipPanBiasX: Number(clip.panBiasX) || 0,
+      clipPanBiasY: Number(clip.panBiasY) || 0
     };
   }
 
@@ -2084,7 +2237,7 @@
     try {
       if (pill) pill.textContent = 'Generando música…';
       const secs = Math.min(60, Math.max(20, Math.ceil(effectiveReelDuration(state.current) || 30) + 4));
-      const track = await window.ReelMusic.render(trackId, secs);
+      const track = await window.ReelMusic.render(trackId, secs, { arc: opts?.arc || null });
       await window.StudioAudio.setMusic({ name: track.name, url: track.url, library: trackId });
       const sel = $('musicLibrary');
       if (sel) sel.value = trackId;
@@ -2217,7 +2370,8 @@
             saveToDb: true,
             count: Math.min(25, Math.max(1, count)),
             targetDuration: $('aiTargetDuration')?.value || 'medio',
-            brief: choice.customTopic || state.clientContext?.name || ''
+            brief: choice.customTopic || state.clientContext?.name || '',
+            ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -2400,6 +2554,29 @@
       drawCurrent(0);
       changed();
       toast(`Se agregaron ${files.length} video(s) a este reel (${clips.length} clips en total)`);
+      return;
+    }
+
+    // Guiones que esperan video (p. ej. recién creados con IA y sin material): primero se llenan
+    // esos, en orden; solo los videos que sobran crean reels nuevos. Antes, con «Modo fábrica»,
+    // 3 guiones IA + 3 videos daban 6 reels (3 con guiones genéricos) y se exportaban solos.
+    const waitingRows = startIdx === 0
+      ? state.rows.map((r, i) => ({ r, i })).filter(({ r }) => !(Array.isArray(r.clips) && r.clips.length) && (!r.cfg?.video || r.cfg.video === 'auto'))
+      : [];
+    if (waitingRows.length) {
+      const fillCount = Math.min(waitingRows.length, files.length);
+      for (let k = 0; k < fillCount; k++) {
+        const { r } = waitingRows[k];
+        r.cfg = { ...(r.cfg || {}), video: String(startIdx + k) };
+      }
+      const rest = files.length - fillCount;
+      updateVideoLibraryUI();
+      refreshAll();
+      await loadVideo(state.current);
+      drawCurrent(0);
+      changed();
+      toast(`🎬 ${fillCount} video(s) asignados a tus guiones${rest > 0 ? ` · ${rest} quedan en la biblioteca` : ''}`);
+      if (state.factoryMode && state.autoExport) queueFactoryExport(waitingRows[0].i, waitingRows[fillCount - 1].i);
       return;
     }
 
@@ -2818,6 +2995,11 @@
       });
       txSel.value = clip.transition || '';
     }
+    if ($('cutTxDur')) {
+      const d = Number(clip.transitionDur) || Number(value(state.current, 'clipTransitionDur')) || CLIP_TX_DURATION;
+      $('cutTxDur').value = String(clamp(d, 0.25, 2.0));
+      if ($('cutTxDurVal')) $('cutTxDurVal').textContent = `${Number($('cutTxDur').value).toFixed(2)}s`;
+    }
     if (sfxSel) {
       sfxSel.replaceChildren();
       const globalOpt = document.createElement('option');
@@ -3137,8 +3319,41 @@
         const segTxt = document.createElement('span');
         segTxt.className = 'layer-bar-text';
         segTxt.textContent = `#${idx + 1} · ${eff.toFixed(1)}s`;
-        seg.append(segTxt);
+        const leftHandle = document.createElement('span');
+        leftHandle.className = 'layer-handle left';
+        leftHandle.title = 'Ajustar inicio del clip';
+        const rightHandle = document.createElement('span');
+        rightHandle.className = 'layer-handle right';
+        rightHandle.title = 'Ajustar final del clip';
+        seg.append(leftHandle, segTxt, rightHandle);
         const segStart = acc;
+        setupLayerBarInteraction(seg, clipLane, {
+          key: `clip:${idx}`, start: segStart, dur: eff, draggable: true,
+          onTimingChange: (nextStart, nextDur, mode) => {
+            const factor = speed * clipSpeedOf(clip);
+            if (clip.type === 'image') {
+              clip.duration = Number(Math.max(0.4, nextDur).toFixed(2));
+            } else {
+              const full = clipSourceDuration(clip);
+              const oldStart = Number(clip.trimStart) || 0;
+              const oldEnd = Number(clip.trimEnd) > 0 ? Number(clip.trimEnd) : full;
+              if (mode === 'left') clip.trimStart = Number(clamp(oldEnd - nextDur * factor, 0, oldEnd - 0.3).toFixed(2));
+              else if (mode === 'right') clip.trimEnd = Number(clamp(oldStart + nextDur * factor, oldStart + 0.3, full).toFixed(2));
+            }
+          }
+        }, totalDur);
+        seg.title = `Clip #${idx + 1} · usa los bordes para recortar · doble clic abre el recortador · Shift+doble clic divide`;
+        seg.ondblclick = e => {
+          e.preventDefault();
+          state.selectedClipIdx = idx;
+          state.trimPlayheadSec = (Number(clip.trimStart) || 0) + eff * speed * clipSpeedOf(clip) * 0.5;
+          if (e.shiftKey) {
+            splitSelectedClip();
+            return;
+          }
+          renderClipTimeline();
+          drawCurrent(clamp(segStart + eff * 0.5, 0, totalDur));
+        };
         seg.onclick = e => {
           if (e.ctrlKey || e.metaKey || e.shiftKey) {
             if (state.selectedClipIndices.has(idx)) state.selectedClipIndices.delete(idx);
@@ -3156,7 +3371,68 @@
         };
         clipLane.append(seg);
         acc += eff;
+        if (row.cfg?.interleaveTemplate !== false && idx < clips.length - 1) {
+          const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
+          if (!gapCfg.enabled) return;
+          const gap = gapCfg.duration;
+          const segKey = `template:${gapCfg.id}`;
+          const templateSeg = document.createElement('button');
+          templateSeg.type = 'button';
+          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === segKey ? ' is-selected' : ''}`;
+          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
+          templateSeg.style.width = `${clamp((gap / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
+          templateSeg.title = 'Plantilla entre medios · clic para editar o ✕ para eliminar';
+          templateSeg.innerHTML = '<span class="layer-bar-text">▧ plantilla</span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
+          const templateStart = acc;
+          templateSeg.onclick = e => {
+            if (e.target?.closest?.('.tpl-seg-del')) {
+              e.stopPropagation();
+              gapCfg.enabled = false;
+              if (state.selectedTimelineLayer === segKey) state.selectedTimelineLayer = null;
+              renderLayersTimeline();
+              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
+              changed();
+              toast('Plantilla entre clips eliminada');
+              return;
+            }
+            state.selectedTimelineLayer = segKey;
+            renderLayersTimeline();
+            drawCurrent(clamp(templateStart + 0.05, 0, totalDur));
+          };
+          clipLane.append(templateSeg);
+          acc += gap;
+        }
       });
+      if (row.cfg?.interleaveTemplate !== false && acc < totalDur - 0.1) {
+        const tailCfg = templateSegmentConfig(row, 'tail', totalDur - acc);
+        if (tailCfg.enabled) {
+          const tailKey = `template:${tailCfg.id}`;
+          const templateSeg = document.createElement('button');
+          templateSeg.type = 'button';
+          templateSeg.className = `layer-bar layer-template-seg${state.selectedTimelineLayer === tailKey ? ' is-selected' : ''}`;
+          templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
+          templateSeg.style.width = `${clamp((tailCfg.duration / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
+          templateSeg.title = 'Plantilla después del último medio · clic para editar o ✕ para eliminar';
+          templateSeg.innerHTML = '<span class="layer-bar-text">▧ cierre de plantilla</span><span class="tpl-seg-del" title="Eliminar este cierre de plantilla">✕</span>';
+          const tailStart = acc;
+          templateSeg.onclick = e => {
+            if (e.target?.closest?.('.tpl-seg-del')) {
+              e.stopPropagation();
+              tailCfg.enabled = false;
+              if (state.selectedTimelineLayer === tailKey) state.selectedTimelineLayer = null;
+              renderLayersTimeline();
+              drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(i)));
+              changed();
+              toast('Cierre de plantilla eliminado');
+              return;
+            }
+            state.selectedTimelineLayer = tailKey;
+            renderLayersTimeline();
+            drawCurrent(clamp(tailStart + 0.05, 0, totalDur));
+          };
+          clipLane.append(templateSeg);
+        }
+      }
       clipRowEl.append(clipLbl, clipLane);
       bodyWrap.append(clipRowEl);
     }
@@ -3185,12 +3461,31 @@
       }
     ];
 
+    // Segmentos de plantilla persistentes: se editan igual que cualquier capa.
     let mediaCursor = 0;
     mediaTimelineEntries(state.current).forEach(entry => {
-      if (entry.kind === 'media') { mediaCursor += entry.duration; return; }
+      if (entry.kind === 'media') {
+        mediaCursor += entry.duration;
+        return;
+      }
       const segment = entry.segment;
       const start = mediaCursor;
-      tracks.push({ key: `template:${entry.templateId}`, icon: '▧', label: entry.tail ? 'Plantilla final' : 'Plantilla entre medios', text: `${segment?.transition || 'crossfade'} · editable`, start, dur: entry.duration, cls: 'layer-template-seg', draggable: true, onTimingChange: (ns, nd) => { if (segment) { segment.duration = Number(nd.toFixed(2)); segment.start = Number(ns.toFixed(2)); } } });
+      tracks.push({
+        key: `template:${entry.templateId}`,
+        icon: '▧',
+        label: entry.tail ? 'Plantilla final' : 'Plantilla entre medios',
+        text: `${entry.transition || segment?.transition || 'crossfade'} · editable`,
+        start,
+        dur: entry.duration,
+        cls: 'layer-template-seg',
+        draggable: true,
+        onTimingChange: (ns, nd) => {
+          if (segment) {
+            segment.duration = Number(nd.toFixed(2));
+            segment.start = Number(ns.toFixed(2));
+          }
+        }
+      });
       mediaCursor += entry.duration;
     });
 
@@ -3227,6 +3522,16 @@
       });
     });
 
+    (row.cfg?.dynamicFx || []).forEach((fx, fIdx) => {
+      const start = clamp(Number(fx.start) || 0, 0, Math.max(0, totalDur - 0.3));
+      const dur = clamp(Number(fx.duration) || 3, 0.3, totalDur - start);
+      tracks.push({
+        key: `dynamicfx:${fx.id || fIdx}`, icon: '✨', label: `Motion #${fIdx + 1}`,
+        text: fx.title || fx.value || fx.preset || 'Efecto Motion Studio', start, dur,
+        cls: 'layer-dynamicfx', draggable: true,
+        onTimingChange: (ns, nd) => { fx.start = ns; fx.duration = nd; }
+      });
+    });
     tracks.push(...(window.StudioItems?.timelineTracks(state.current, totalDur) || []));
 
     if (row.badge && row.badge.trim()) {
@@ -3293,6 +3598,19 @@
       timeSpan.textContent = `${tr.start.toFixed(1)}s–${Math.min(totalDur, tr.start + tr.dur).toFixed(1)}s`;
 
       bar.append(mainSpan, timeSpan);
+      const isDeletable = /^(extra|template|emoji|dynamicfx|beat|ks|audio):/.test(tr.key);
+      if (isDeletable) {
+        const delBtn = document.createElement('span');
+        delBtn.className = 'layer-bar-del';
+        delBtn.textContent = '✕';
+        delBtn.title = `Eliminar ${tr.label}`;
+        delBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        delBtn.onclick = e => {
+          e.stopPropagation();
+          deleteTimelineItem(tr.key);
+        };
+        bar.append(delBtn);
+      }
       if (tr.draggable) {
         const hRight = document.createElement('span');
         hRight.className = 'layer-handle right';
@@ -3324,7 +3642,7 @@
           return;
         }
         state.selectedTimelineLayer = tr.key;
-        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || window.StudioItems?.parseKey(tr.key)) {
+        if (['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(tr.key) || tr.key.startsWith('dynamicfx:') || window.StudioItems?.parseKey(tr.key)) {
           state.selectedElement = tr.key;
           syncQuickPreviewControls();
         }
@@ -3398,6 +3716,16 @@
         pill.style.left = `${clamp(((Number(sfxItem.time) || 0) / totalDur) * 100, 2, 98)}%`;
         pill.textContent = `🔊 ${sfxItem.preset || 'whoosh'}`;
         pill.title = `SFX libre (${sfxItem.preset}) en ${(Number(sfxItem.time) || 0).toFixed(1)}s — Arrastra para mover, clic para editar`;
+        const sfxDel = document.createElement('span');
+        sfxDel.className = 'sfx-del-btn';
+        sfxDel.textContent = '✕';
+        sfxDel.title = 'Eliminar este sonido SFX';
+        sfxDel.addEventListener('pointerdown', e => e.stopPropagation());
+        sfxDel.onclick = e => {
+          e.stopPropagation();
+          deleteTimelineItem(sfxKey);
+        };
+        pill.append(sfxDel);
         pill.addEventListener('pointerdown', e => {
           if (e.button !== 0) return;
           e.stopPropagation();
@@ -3479,17 +3807,19 @@
     const isTemplate = key.startsWith('template:');
     const isEmoji = key.startsWith('emoji:');
     const isSfx = key.startsWith('sfx:');
+    const isDynamicFx = key.startsWith('dynamicfx:');
     const extraBlk = isExtra ? (row.cfg?.extraTexts || []).find(x => `extra:${x.id}` === key) : null;
     const templateBlk = isTemplate ? (row.cfg?.templateSegments || []).find(x => `template:${x.id}` === key) : null;
     const emojiBlk = isEmoji ? (row.cfg?.stickers || []).find(x => `emoji:${x.id}` === key) : null;
     const sfxBlk = isSfx ? (row.cfg?.customSfx || []).find(x => `sfx:${x.id}` === key) : null;
+    const dynamicFxBlk = isDynamicFx ? (row.cfg?.dynamicFx || []).find(x => `dynamicfx:${x.id}` === key) : null;
     const beatBlk = key.startsWith('beat:') ? window.StudioItems.beats(state.current).find(x => `beat:${x.id}` === key) : null;
     const audioSel = window.StudioAudio?.parseKey(key) || null;
     const isBeat = Boolean(beatBlk);
     const isAudio = Boolean(audioSel);
     $('layerInspSrcWrap').hidden = !isAudio;
 
-    if ((isKs && !ksBlk) || (key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isExtra && !extraBlk) || (isTemplate && !templateBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk)) {
+    if ((isKs && !ksBlk) || (key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isExtra && !extraBlk) || (isTemplate && !templateBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk) || (isDynamicFx && !dynamicFxBlk)) {
       state.selectedTimelineLayer = null;
       panel.hidden = true;
       return;
@@ -3517,17 +3847,20 @@
       $('layerInspTitle').textContent = `${emojiBlk.emoji || '✨'} Editando Emoji animado`;
     } else if (isSfx) {
       $('layerInspTitle').textContent = `🔊 Editando Sonido SFX (${sfxBlk.preset || 'whoosh'})`;
+    } else if (isDynamicFx) {
+      $('layerInspTitle').textContent = `✨ Editando Motion Studio · ${dynamicFxBlk.preset || 'efecto'}`;
     } else {
       $('layerInspTitle').textContent = titles[key] || `Editando ${key}`;
     }
 
     const isKsText = isKs && ['text', 'button', 'badge', 'brandBlock'].includes(ksBlk.kind);
-    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isBeat || isKsText;
-    const isTimed = ['hook', 'reveal'].includes(key) || isExtra || isTemplate || isEmoji || isBeat || isAudio || isKs;
+    const isText = ['hook', 'reveal', 'badge', 'watermark'].includes(key) || isExtra || isBeat || isKsText || isDynamicFx;
+    const isTimed = ['hook', 'reveal'].includes(key) || isExtra || isTemplate || isEmoji || isBeat || isAudio || isKs || isDynamicFx;
     const isStyledText = ['hook', 'reveal'].includes(key) || isExtra;
-    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat || (isKs && ksBlk.kind !== 'background');
+    const isVisual = ['hook', 'reveal', 'badge', 'watermark', 'logo'].includes(key) || isExtra || isEmoji || isBeat || isDynamicFx || (isKs && ksBlk.kind !== 'background');
 
-    $('layerInspTextWrap').hidden = !isText;
+    $('layerInspTextWrap').hidden = !isText || isDynamicFx;
+    if ($('layerInspMotionFxWrap')) $('layerInspMotionFxWrap').hidden = !isDynamicFx;
     if ($('layerInspEmojiWrap')) $('layerInspEmojiWrap').hidden = !(isEmoji || isBeat);
     if ($('layerInspSfxWrap')) $('layerInspSfxWrap').hidden = !isSfx;
     if ($('layerInspAudioWrap')) $('layerInspAudioWrap').hidden = audioSel?.kind !== 'music';
@@ -3539,13 +3872,14 @@
     $('layerInspStartWrap').hidden = !(isTimed || isSfx);
     $('layerInspDurWrap').hidden = !isTimed;
     $('layerInspResetTiming').hidden = !['hook', 'reveal'].includes(key);
-    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isTemplate || isEmoji || isSfx || isBeat || isAudio || isKs);
+    if ($('layerInspDeleteBtn')) $('layerInspDeleteBtn').hidden = !(isExtra || isTemplate || isEmoji || isSfx || isBeat || isAudio || isKs || isDynamicFx);
 
     if (isText) {
       $('tlLayerText').value = isKsText
         ? (getEditableText(key) || '')
         : isExtra || isBeat
           ? ((extraBlk || beatBlk).text || '')
+          : isDynamicFx ? (dynamicFxBlk.title || dynamicFxBlk.value || '')
           : key === 'watermark' ? (state.handle || '') : (row[key] || '');
     }
     if (isEmoji && $('tlLayerEmoji')) {
@@ -3582,7 +3916,18 @@
     if (isSfx && $('tlLayerSfxSelect')) {
       fillSelect('tlLayerSfxSelect', P.transitionSounds || P.sfxPresets || [], sfxBlk.preset || 'whoosh');
     }
-    if (isTemplate) fillSelect('tlLayerTransition', P.transitions, templateBlk.transition || 'crossfade');
+    if (isDynamicFx && $('tlMotionFxSelect')) {
+      const cat = window.DynamicFX?.CATALOG || [];
+      $('tlMotionFxSelect').innerHTML = cat.map(item => `<option value="${item.id}">${item.icon || '✨'} ${item.label || item.id}</option>`).join('');
+      $('tlMotionFxSelect').value = dynamicFxBlk.preset || '';
+      if ($('tlMotionTitle')) $('tlMotionTitle').value = dynamicFxBlk.title || '';
+      if ($('tlMotionSubtitle')) $('tlMotionSubtitle').value = dynamicFxBlk.subtitle || '';
+      if ($('tlMotionValue')) $('tlMotionValue').value = dynamicFxBlk.value || '';
+      if ($('tlMotionBadge')) $('tlMotionBadge').value = dynamicFxBlk.badge || '';
+    }
+    if (isTemplate) {
+      fillSelect('tlLayerTransition', P.transitions, templateBlk.transition || 'crossfade');
+    }
     if (isAudio) {
       $('tlLayerSrc').max = String(Math.max(0, Math.floor((audioSel.tr.media.duration || 0) - 0.3)));
       $('tlLayerSrc').value = String(audioSel.clip.srcIn);
@@ -3665,6 +4010,9 @@
       } else if (isBeat) {
         tStart = Number(beatBlk.start) || 0;
         tDur = Number(beatBlk.dur) || 1.5;
+      } else if (isDynamicFx) {
+        tStart = Number(dynamicFxBlk.start) || 0;
+        tDur = Number(dynamicFxBlk.duration) || 3;
       } else if (isAudio) {
         tStart = audioSel.clip.start;
         tDur = window.ReelAudioTimeline.clipDuration(audioSel.clip, totalDur, audioSel.tr.media.duration, audioSel.tr.loop);
@@ -3870,6 +4218,56 @@
       });
     }
 
+    // 🎬 Director (reel-director.js): video a pantalla completa y UN texto a la vez; sin capas de plantilla,
+    // stickers ni modelos 3D encima (eran los que encimaban los mensajes).
+    // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
+    if (row && state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting) {
+      row.__dirTried = true;
+      const idx = state.current;
+      window.ReelDirector.prepare(idx, { log: m => status(`🎬 ${m}`) })
+        .then(() => { if (state.current === idx) loadVideo(idx).then(() => drawCurrent(state.scrubT || 0)); })
+        .catch(() => {});
+    }
+    const director = Boolean(window.ReelDirector?.isOn(row));
+    if (director) {
+      // Las piezas del Director viven en las capas del editor (cfg.beats / dynamicFx / stickers / extraTexts):
+      // se dibujan con sus cajas de selección, así se pueden mover y editar como cualquier otra.
+      const oClean = { ...o, shade: Number(row.cfg.directorShade ?? 0.12), colorGrade: 'none', bgEffect: 'none', sceneTransition: 'none' };
+      R.draw(ctx, row, state.current, t, oClean, mediaState, {
+        pixelWidth: renderOpts.pixelWidth || 1080,
+        pixelHeight: renderOpts.pixelHeight || 1920,
+        showSafeZones: renderOpts.exporting ? false : state.safeZones,
+        exporting: Boolean(renderOpts.exporting),
+        interactive: false,
+        ksActive: true,
+        outHitBoxes: hitBoxes,
+        onDrawKsForeground: c => { try { window.ReelDirector.draw(c, row, t, R.W, R.H, { accent: o.accent, handle: state.handle }); } catch (err) { console.warn('[Director]', err); } }
+      });
+      (row.cfg.dynamicFx || []).forEach(fx => {
+        try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
+      });
+      (row.cfg.stickers || []).forEach((stk, sIdx) => {
+        const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
+        if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
+      });
+      const avoidBoxesD = Object.entries(hitBoxes)
+        .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+        .map(([, b]) => b);
+      const subOvD = row?.cfg?.layoutOverrides?.subtitle || {};
+      const subCueD = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+      const subBoxD = window.ReelSubtitles.draw(ctx, subCueD, {
+        W: R.W, H: R.H, dx: Number(subOvD.dx) || 0, dy: Number(subOvD.dy) || 0,
+        scale: Number(subOvD.scale) || 1, color: subOvD.color || '#ffffff',
+        accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
+        styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes: avoidBoxesD
+      });
+      if (subBoxD) hitBoxes.subtitle = subBoxD;
+      if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
+      if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
+      if (!renderOpts.exporting) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
+      return;
+    }
+
     const ksActive = Boolean(row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly);
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
@@ -3947,9 +4345,15 @@
       ctx.restore();
     });
     const subOv = row?.cfg?.layoutOverrides?.subtitle || {};
-    const subBox = row && window.ReelSubtitles.draw(ctx, window.StudioAudio?.cueAt(t), {
+    const avoidBoxes = Object.entries(hitBoxes)
+      .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+      .map(([, b]) => b);
+    const subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+    const subBox = row && window.ReelSubtitles.draw(ctx, subCue, {
       W: R.W, H: R.H, dx: Number(subOv.dx) || 0, dy: Number(subOv.dy) || 0,
-      scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff'
+      scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff',
+      accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
+      styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes
     });
     if (subBox) hitBoxes.subtitle = subBox;
     window.KSLayer?.mask(ctx, renderOpts);
@@ -4159,23 +4563,51 @@
     if (Array.isArray(row.motionScenes) && row.motionScenes.length && !row.cfg.ksElements?.some(el => el.motionScene)) {
       materializeMotionStudioElements(row, row.motionScenes);
     }
-    const source = [...new Set([row.problem, row.development, row.value, row.solution, row.question, row.reveal]
-      .map(text => String(text || '').trim()).filter(Boolean).map(text => text.replace(/\s+/g, ' ')))];
+
+    // La revelación deja de ser un bloque único. Se crean pocas etapas
+    // editables para que el texto respire entre clips, efectos y plantilla.
+    const stageSource = [row.bridge, row.problem, row.development, row.delivery || row.value, row.application, row.question]
+      .map(text => String(text || '').trim()).filter(Boolean);
+    const fallback = String(row.reveal || '').split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean);
+    const source = [...new Set((stageSource.length ? stageSource : fallback).map(s => s.replace(/\s+/g, ' ')))];
     const duration = effectiveReelDuration(idx) || 12;
     if (source.length && row.cfg.revealStagesOn !== false && row.cfg.revealStagesVersion !== 'v1') {
       const usable = source.slice(0, duration >= 28 ? 5 : duration >= 18 ? 4 : 3);
       const reserved = (row.cfg.extraTexts || []).filter(x => !x.autoRevealStage);
       const startAt = clamp(Number(row.cfg.revealStart) || 2.4, 0.8, Math.max(0.8, duration - 3));
       const slot = Math.max(2.1, Math.min(4.8, (duration - startAt - 1.2) / usable.length));
-      row.cfg.extraTexts = reserved.concat(usable.map((text, n) => ({ id: `reveal-stage-${row.id || idx}-${n + 1}`, kind: 'reveal', autoRevealStage: true, stage: n + 1, text: text.slice(0, 150), start: Number((startAt + n * slot).toFixed(2)), duration: Number(Math.min(slot - 0.25, duration - startAt - n * slot).toFixed(2)), scale: n === 0 ? 1 : 0.94, transition: ['fade', 'slide-up', 'pop', 'zoom'][n % 4] })));
+      row.cfg.extraTexts = reserved.concat(usable.map((text, n) => ({
+        id: `reveal-stage-${row.id || idx}-${n + 1}`,
+        kind: 'reveal',
+        autoRevealStage: true,
+        stage: n + 1,
+        text: text.slice(0, 150),
+        start: Number((startAt + n * slot).toFixed(2)),
+        duration: Number(Math.min(slot - 0.25, duration - startAt - n * slot).toFixed(2)),
+        scale: n === 0 ? 1 : 0.94,
+        transition: ['fade', 'slide-up', 'pop', 'zoom'][n % 4]
+      })));
       row.cfg.revealStagesVersion = 'v1';
     }
     if (!state.autoMotionKit) return;
     if (row.cfg.free || row.cfg.style === 'simple-limpio') return;
     const hasManualStickers = Array.isArray(row.cfg.stickers) && row.cfg.stickers.some(s => !s.auto);
+    const dur = effectiveReelDuration(idx) || 8;
+    const hookEnd = getLayerTiming(idx, 'hook')?.end || Math.min(3.4, dur * 0.32);
     if (!hasManualStickers && window.MotionStickers?.autoGenerateForReel) {
-      const dur = effectiveReelDuration(idx) || 8;
       window.MotionStickers.autoGenerateForReel(row, dur, { replaceAuto: true });
+      // Evitar que stickers automáticos se superpongan con el cierre CTA
+      const ctaWindowStart = Math.max(0.8, dur - 3.6);
+      if (Array.isArray(row.cfg.stickers)) {
+        row.cfg.stickers = row.cfg.stickers.filter(s => !s.auto || (Number(s.start) || 0) + (Number(s.duration) || 1.5) <= ctaWindowStart + 0.15);
+      }
+    }
+    if (window.DynamicFX?.autoGenerateForReel) {
+      window.DynamicFX.autoGenerateForReel(row, dur, {
+        replaceAuto: true,
+        hookEnd,
+        revealStages: (row.cfg.extraTexts || []).filter(x => x.autoRevealStage)
+      });
     }
     if (row.ksPreset && !row.cfg.ksElements?.length && window.KSLayer?.applyPreset && (row.visualStyle === 'ks-alto-impacto' || row.topicId === 'ks-disenos')) {
       window.KSLayer.applyPreset(row, row.ksPreset);
@@ -4195,7 +4627,21 @@
       const type = String(scene.type || 'title');
       const isCta = type === 'cta' || type === 'poll';
       const isLabel = type === 'stamp' || type === 'counter';
-      return { id: `motion-ks-${row.id || 'reel'}-${n + 1}`, motionScene: true, kind: isCta ? 'button' : isLabel ? 'badge' : 'text', text: String(scene.caption).slice(0, 140), font: isCta ? 'subtitulo' : type === 'title' ? 'titulo' : 'texto', size: isCta ? 42 : type === 'title' ? 82 : 48, x: 0.5, y: isCta ? 0.78 : isLabel ? 0.38 : (type === 'title' ? 0.27 : 0.53), maxW: 900, align: 'center', color: isCta ? '#0b0712' : '#ffffff', gradient: type === 'title', glow: type === 'title', style: isCta ? 'filled' : isLabel ? 'outline' : undefined, start: Number(start.toFixed(2)), dur: Number(dur.toFixed(2)), anim: ['pop', 'slide-up', 'zoom', 'fade'][n % 4] };
+      const y = isCta ? 0.78 : isLabel ? 0.38 : (type === 'title' ? 0.27 : 0.53);
+      return {
+        id: `motion-ks-${row.id || 'reel'}-${n + 1}`,
+        motionScene: true,
+        kind: isCta ? 'button' : isLabel ? 'badge' : 'text',
+        text: String(scene.caption).slice(0, 140),
+        font: isCta ? 'subtitulo' : type === 'title' ? 'titulo' : 'texto',
+        size: isCta ? 42 : type === 'title' ? 82 : 48,
+        x: 0.5, y, maxW: 900, align: 'center',
+        color: isCta ? '#0b0712' : '#ffffff',
+        gradient: type === 'title', glow: type === 'title',
+        style: isCta ? 'filled' : isLabel ? 'outline' : undefined,
+        start: Number(start.toFixed(2)), dur: Number(dur.toFixed(2)),
+        anim: ['pop', 'slide-up', 'zoom', 'fade'][n % 4]
+      };
     });
     const iconLayers = scenes.filter(scene => ['list', 'checklist', 'versus', 'poll'].includes(scene?.type)).slice(0, 6).map((scene, n) => {
       const start = Number.isFinite(Number(scene.start ?? scene.t)) ? Number(scene.start ?? scene.t) : 0;
@@ -4242,18 +4688,34 @@
       speedFixV2: true,
       factoryMode: state.factoryMode,
       autoExport: state.autoExport,
+      premiumMode: state.premiumMode !== false,
       dynamicBeats: state.dynamicBeats === true,
       mix: { ...state.mix },
       audioVolume: state.audioVolume,
       favorites: [...state.favorites],
       varietySeed: state.varietySeed,
       defaults: { ...state.base },
-      rows: state.rows.map(({ id, topicId, badge, hook, reveal, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration }) => ({
+      rows: state.rows.map(({ id, topicId, badge, hook, hook2, bridge, scriptSections, problem, development, value, delivery, solution, application, question, contactReason, reveal, cta, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration, contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName, screens, gift, commentKeyword, mediaQuery, keywords }) => ({
+        // Estrategia del guion (Biblia: tipo A–G, pilar, mensajes): sin esto se perdía al guardar/recargar
+        contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName,
+        screens, gift, commentKeyword, mediaQuery, keywords,
         id,
         topicId: topicId || '',
         badge: badge || '',
         hook,
+        hook2,
+        bridge,
+        scriptSections,
+        problem,
+        development,
+        value,
+        delivery,
+        solution,
+        application,
+        question,
+        contactReason,
         reveal,
+        cta,
         description,
         hashtags,
         subtitles,
@@ -4294,6 +4756,7 @@
       state.rotate = p.rotateStyles !== undefined ? Boolean(p.rotateStyles) : true;
       state.factoryMode = p.factoryMode !== undefined ? Boolean(p.factoryMode) : true;
       state.autoExport = p.autoExport !== undefined ? Boolean(p.autoExport) : true;
+      state.premiumMode = p.premiumMode !== undefined ? Boolean(p.premiumMode) : true;
       state.dynamicBeats = p.dynamicBeats === true;
       state.mix = { ...state.mix, ...p.mix };
       state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
@@ -4306,6 +4769,9 @@
       // Proyectos guardados con la vieja velocidad por defecto (0.75×) pasan a velocidad normal una sola vez
       if (!p.speedFixV2 && Number(state.base.speed) === 0.75) state.base.speed = 1;
       state.rows = p.rows.map((r, i) => ({
+        // Se conserva todo el guion (CTA, segundo gancho, mensajes, pilar, tipo A–G de la Biblia…);
+        // antes solo sobrevivían 6 campos al recargar. Los clips no: sus videos (blob:) ya no existen.
+        ...Object.fromEntries(Object.entries(r).filter(([k]) => !['clips', 'config', 'cfg'].includes(k))),
         id: String(r.id ?? i + 1),
         topicId: String(r.topicId || ''),
         badge: String(r.badge || ''),
@@ -4341,6 +4807,7 @@
       hook: String(r.hook ?? r.gancho ?? ''),
       hook2: String(r.hook2 ?? r.gancho2 ?? ''),
       bridge: String(r.bridge ?? r.puente ?? ''),
+      scriptSections: r.scriptSections && typeof r.scriptSections === 'object' ? { ...r.scriptSections } : undefined,
       contentType: String(r.contentType ?? r.tipoContenido ?? ''),
       problem: String(r.problem ?? r.problema ?? ''),
       development: String(r.development ?? r.desarrollo ?? ''),
@@ -4380,6 +4847,13 @@
       score: r.score || undefined,
       subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
       ...(Array.isArray(r.messages) && r.messages.length ? { messages: r.messages.map(String).slice(0, 10) } : {}),
+      // Formato retención (Director): pantallas, regalo, palabra para comentar, búsqueda de B-roll
+      ...(Array.isArray(r.screens ?? r.pantallas) && (r.screens ?? r.pantallas).length ? { screens: (r.screens ?? r.pantallas).map(String).slice(0, 5) } : {}),
+      gift: String(r.gift ?? r.regalo ?? ''),
+      commentKeyword: String(r.commentKeyword ?? r.palabraClave ?? ''),
+      mediaQuery: String(r.mediaQuery ?? r.busquedaVideo ?? ''),
+      keywords: String(r.keywords ?? r.palabrasClave ?? ''),
+      contentTypeCode: String(r.contentTypeCode ?? ''),
       ...(Array.isArray(r.clips) && r.clips.length ? { clips: r.clips.map(c => ({ ...c })) } : {}),
       cfg: { ...(r.config ?? r.cfg ?? {}), ...(r.estimatedDuration || r.contentType || r.contentFormat ? { durationMode: 'auto' } : {}) },
     })).filter(r => r.hook || r.cfg.free);
@@ -4523,6 +4997,10 @@
     const row = state.rows[state.current];
     if (!row) return null;
     if (window.StudioItems?.parseKey(elKey)) return window.StudioItems.transformFor(elKey);
+    if (elKey.startsWith('dynamicfx:')) {
+      const fx = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
+      if (fx) return fx;
+    }
     row.cfg ??= {};
     row.cfg.layoutOverrides ??= {};
     row.cfg.layoutOverrides[elKey] ??= { dx: 0, dy: 0, scale: 1 };
@@ -4543,6 +5021,7 @@
       const obj = window.StudioItems?.find(elKey);
       return Boolean(obj && ['text', 'button', 'badge', 'brandBlock'].includes(obj.kind));
     }
+    if (elKey.startsWith('dynamicfx:')) return Boolean(state.rows[state.current]?.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey));
     return false;
   }
 
@@ -4562,6 +5041,10 @@
         return [b.mono, b.name, b.tagline].filter(Boolean).join('\n');
       }
       return obj.text || '';
+    }
+    if (elKey.startsWith('dynamicfx:')) {
+      const obj = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
+      return obj?.title || obj?.value || '';
     }
     return '';
   }
@@ -4585,6 +5068,12 @@
       const obj = window.StudioItems?.find(elKey);
       if (!obj) return false;
       obj.text = val;
+      return true;
+    }
+    if (elKey.startsWith('dynamicfx:')) {
+      const obj = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
+      if (!obj) return false;
+      obj.title = val;
       return true;
     }
     return false;
@@ -4676,6 +5165,10 @@
       // 2) Seleccionar y comenzar a arrastrar el elemento bajo el cursor
       const hit = hitTestElement(pt);
       state.selectedElement = hit;
+      if (hit.startsWith('dynamicfx:')) {
+        state.selectedTimelineLayer = hit;
+        renderLayersTimeline();
+      }
       dragMode = 'move';
       dragKey = hit;
       startPt = pt;
@@ -4773,7 +5266,7 @@
       const hit = hitTestElement(pt);
       if (isTextEditableKey(hit)) {
         state.selectedElement = hit;
-        if (window.StudioItems?.parseKey(hit)) state.selectedTimelineLayer = hit;
+        if (window.StudioItems?.parseKey(hit) || hit.startsWith('dynamicfx:')) state.selectedTimelineLayer = hit;
         syncQuickPreviewControls();
         renderLayersTimeline();
         openInlineTextEditor(hit);
@@ -5205,6 +5698,8 @@
     if ($('tlAddSfxBtn')) {
       $('tlAddSfxBtn').onclick = () => addCustomSfxAt(Math.round(state.scrubT * 10) / 10);
     }
+    initMotionQuickBar();
+    initUiThemeSwitch();
 
     if ($('cutInsertMediaBtn')) {
       $('cutInsertMediaBtn').onclick = () => {
@@ -5216,29 +5711,7 @@
     }
 
     if ($('layerInspDeleteBtn')) {
-      $('layerInspDeleteBtn').onclick = () => {
-        const key = state.selectedTimelineLayer;
-        const row = state.rows[state.current];
-        if (key?.startsWith('audio:')) return window.StudioAudio.removeSelected();
-        if (key?.startsWith('beat:')) return window.StudioItems.remove(key);
-        if (!key || !row?.cfg) return;
-        if (key.startsWith('extra:')) {
-          row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => `extra:${x.id}` !== key);
-        } else if (key.startsWith('template:')) {
-          const id = key.slice('template:'.length);
-          const segment = (row.cfg.templateSegments || []).find(x => x.id === id);
-          if (segment) segment.enabled = false;
-        } else if (key.startsWith('emoji:')) {
-          row.cfg.stickers = (row.cfg.stickers || []).filter(x => `emoji:${x.id}` !== key);
-        } else if (key.startsWith('sfx:')) {
-          row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => `sfx:${x.id}` !== key);
-        }
-        state.selectedTimelineLayer = null;
-        renderLayersTimeline();
-        drawCurrent(state.scrubT);
-        changed();
-        toast('Elemento eliminado');
-      };
+      $('layerInspDeleteBtn').onclick = () => deleteTimelineItem(state.selectedTimelineLayer);
     }
 
     const getActiveLayerObj = () => {
@@ -5252,6 +5725,7 @@
       if (key.startsWith('template:')) return { key, row, type: 'template', obj: (row.cfg?.templateSegments || []).find(x => `template:${x.id}` === key) };
       if (key.startsWith('emoji:')) return { key, row, type: 'emoji', obj: (row.cfg?.stickers || []).find(x => `emoji:${x.id}` === key) };
       if (key.startsWith('sfx:')) return { key, row, type: 'sfx', obj: (row.cfg?.customSfx || []).find(x => `sfx:${x.id}` === key) };
+      if (key.startsWith('dynamicfx:')) return { key, row, type: 'dynamicfx', obj: (row.cfg?.dynamicFx || []).find(x => `dynamicfx:${x.id}` === key) };
       return { key, row, type: 'base', obj: null };
     };
 
@@ -5261,6 +5735,8 @@
         if (!key || !row) return;
         if ((type === 'extra' || type === 'beat' || type === 'ks') && obj) {
           obj.text = $('tlLayerText').value;
+        } else if (type === 'dynamicfx' && obj) {
+          obj.title = $('tlLayerText').value;
         } else if (key === 'watermark') {
           state.handle = $('tlLayerText').value;
           $('handle').value = state.handle;
@@ -5275,6 +5751,42 @@
         changed();
       };
     }
+
+    if ($('tlMotionFxSelect')) {
+      $('tlMotionFxSelect').onchange = () => {
+        const { type, obj } = getActiveLayerObj();
+        if (type !== 'dynamicfx' || !obj) return;
+        const next = window.DynamicFX?.byId?.[$('tlMotionFxSelect').value];
+        if (!next) return;
+        const oldPreset = obj.preset;
+        obj.preset = next.id;
+        obj.modelId = next.id;
+        // Los modelos nuevos reciben sólo los textos que no eran valores
+        // predeterminados del modelo anterior; el contenido del usuario se conserva.
+        if (!obj.title || obj.title === window.DynamicFX?.byId?.[oldPreset]?.defaults?.title) obj.title = next.defaults?.title || obj.title;
+        if (!obj.subtitle || obj.subtitle === window.DynamicFX?.byId?.[oldPreset]?.defaults?.subtitle) obj.subtitle = next.defaults?.subtitle || obj.subtitle;
+        if (!obj.value || obj.value === window.DynamicFX?.byId?.[oldPreset]?.defaults?.value) obj.value = next.defaults?.value || obj.value;
+        if (!obj.badge || obj.badge === window.DynamicFX?.byId?.[oldPreset]?.defaults?.badge) obj.badge = next.defaults?.badge || obj.badge;
+        renderLayersTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+        toast(`✨ Modelo Motion cambiado a ${next.label || next.id}`);
+      };
+    }
+
+    // Contenido completo de los modelos Motion Studio: cada tarjeta expone sus
+    // cuatro campos visuales (encabezado, secundario, dato/CTA y sello).
+    [['tlMotionTitle', 'title'], ['tlMotionSubtitle', 'subtitle'], ['tlMotionValue', 'value'], ['tlMotionBadge', 'badge']].forEach(([id, prop]) => {
+      const input = $(id);
+      if (!input) return;
+      input.oninput = () => {
+        const { type, obj } = getActiveLayerObj();
+        if (type !== 'dynamicfx' || !obj) return;
+        obj[prop] = input.value;
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    });
 
     if ($('tlLayerMotionPreset')) {
       $('tlLayerMotionPreset').onchange = () => {
@@ -5454,7 +5966,7 @@
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
         const sc = Number($('tlLayerScale').value) || 1;
-        if ((type === 'extra' || type === 'emoji' || type === 'beat' || type === 'ks') && obj) {
+        if ((type === 'extra' || type === 'emoji' || type === 'beat' || type === 'ks' || type === 'dynamicfx') && obj) {
           obj.scale = sc;
         } else if (key === 'hook' || key === 'reveal') {
           row.cfg ??= {};
@@ -5476,7 +5988,7 @@
         const val = Number($('tlLayerStart').value) || 0;
         if (type === 'audio') {
           window.StudioAudio.editSelected('start', val);
-        } else if ((type === 'extra' || type === 'template' || type === 'beat' || type === 'emoji' || type === 'ks') && obj) {
+        } else if ((type === 'extra' || type === 'template' || type === 'beat' || type === 'emoji' || type === 'ks' || type === 'dynamicfx') && obj) {
           obj.start = val;
         } else if (type === 'sfx' && obj) {
           obj.time = val;
@@ -5497,7 +6009,7 @@
         const val = Math.max(0.3, Number($('tlLayerDuration').value) || 2);
         if (type === 'audio') {
           window.StudioAudio.editSelected('dur', val);
-        } else if ((type === 'beat' || type === 'ks') && obj) {
+        } else if ((type === 'beat' || type === 'ks' || type === 'dynamicfx') && obj) {
           obj.dur = val;
         } else if ((type === 'extra' || type === 'template') && obj) {
           obj.duration = val;
@@ -5624,6 +6136,18 @@
         if ($('cutTxSelect').value) row.clips[idx].transition = $('cutTxSelect').value;
         else delete row.clips[idx].transition;
         renderClipTimeline();
+        drawCurrent(state.scrubT);
+        changed();
+      };
+    }
+    if ($('cutTxDur')) {
+      $('cutTxDur').oninput = () => {
+        const row = state.rows[state.current];
+        const idx = state.editingCutIdx;
+        if (!row?.clips?.[idx]) return;
+        const d = clamp(Number($('cutTxDur').value) || CLIP_TX_DURATION, 0.25, 2.0);
+        row.clips[idx].transitionDur = d;
+        if ($('cutTxDurVal')) $('cutTxDurVal').textContent = `${d.toFixed(2)}s`;
         drawCurrent(state.scrubT);
         changed();
       };
@@ -5787,6 +6311,7 @@
       ['cameraMotion', 'cameraMotion'],
       ['sceneTransition', 'sceneTransition'],
       ['clipTransition', 'clipTransition'],
+      ['clipTransitionDur', 'clipTransitionDur'],
       ['clipSfx', 'clipSfx'],
       ['textSfx', 'textSfx'],
       ['sfxVolume', 'sfxVolume'],
@@ -5844,28 +6369,32 @@
       selEl.dispatchEvent(new Event('change'));
     };
 
-    const applyQuickFont = () => {
-      const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
-      applySettingChange(key, $('quickFont').value);
-      syncControls();
-    };
-    $('quickFont').addEventListener('change', applyQuickFont);
-    $('quickFontPrev').onclick = () => stepSelect($('quickFont'), -1);
-    $('quickFontNext').onclick = () => stepSelect($('quickFont'), 1);
+    if ($('quickFont')) {
+      const applyQuickFont = () => {
+        const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
+        applySettingChange(key, $('quickFont').value);
+        syncControls();
+      };
+      $('quickFont').addEventListener('change', applyQuickFont);
+      if ($('quickFontPrev')) $('quickFontPrev').onclick = () => stepSelect($('quickFont'), -1);
+      if ($('quickFontNext')) $('quickFontNext').onclick = () => stepSelect($('quickFont'), 1);
+    }
 
-    const applyQuickTx = () => {
-      const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
-      const key = hasClips ? 'clipTransition' : 'transition';
-      const val = $('quickTransition').value;
-      applySettingChange(key, val);
-      syncControls();
-      if (hasClips && SFX) {
-        SFX.preview(value(state.current, 'clipSfx') || 'auto', val, Number(value(state.current, 'sfxVolume') ?? 0.75));
-      }
-    };
-    $('quickTransition').addEventListener('change', applyQuickTx);
-    $('quickTxPrev').onclick = () => stepSelect($('quickTransition'), -1);
-    $('quickTxNext').onclick = () => stepSelect($('quickTransition'), 1);
+    if ($('quickTransition')) {
+      const applyQuickTx = () => {
+        const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
+        const key = hasClips ? 'clipTransition' : 'transition';
+        const val = $('quickTransition').value;
+        applySettingChange(key, val);
+        syncControls();
+        if (hasClips && SFX) {
+          SFX.preview(value(state.current, 'clipSfx') || 'auto', val, Number(value(state.current, 'sfxVolume') ?? 0.75));
+        }
+      };
+      $('quickTransition').addEventListener('change', applyQuickTx);
+      if ($('quickTxPrev')) $('quickTxPrev').onclick = () => stepSelect($('quickTransition'), -1);
+      if ($('quickTxNext')) $('quickTxNext').onclick = () => stepSelect($('quickTransition'), 1);
+    }
 
     $('testClipSfx').onclick = () => {
       if (!SFX) return;
@@ -5913,28 +6442,14 @@
       }
     };
 
-    $('filterAllTpl').onclick = () => {
-      state.tplFilter = 'all';
-      renderTemplateGrid();
-    };
-
-    $('filterCleanTpl').onclick = () => {
-      state.tplFilter = 'clean';
-      renderTemplateGrid();
-    };
-
-    if ($('filterSimpleTpl')) $('filterSimpleTpl').onclick = () => { state.tplFilter = 'simple'; renderTemplateGrid(); };
-    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').onclick = () => { state.tplFilter = 'filtros'; renderTemplateGrid(); };
+    $('filterAllTpl').onclick = () => { state.tplFilter = 'all'; renderTemplateGrid(); };
+    if ($('filterViralTpl')) $('filterViralTpl').onclick = () => { state.tplFilter = 'viral'; renderTemplateGrid(); };
+    if ($('filterEditorialTpl')) $('filterEditorialTpl').onclick = () => { state.tplFilter = 'editorial'; renderTemplateGrid(); };
+    if ($('filterCardsTpl')) $('filterCardsTpl').onclick = () => { state.tplFilter = 'cards'; renderTemplateGrid(); };
+    if ($('filterCreativeTpl')) $('filterCreativeTpl').onclick = () => { state.tplFilter = 'creative'; renderTemplateGrid(); };
+    if ($('filterCinemaTpl')) $('filterCinemaTpl').onclick = () => { state.tplFilter = 'cinema'; renderTemplateGrid(); };
     if ($('filterKsTpl')) $('filterKsTpl').onclick = () => { state.tplFilter = 'ks'; renderTemplateGrid(); };
-    $('filterCanvaTpl').onclick = () => {
-      state.tplFilter = 'canva';
-      renderTemplateGrid();
-    };
-
-    $('filterFavTpl').onclick = () => {
-      state.tplFilter = 'fav';
-      renderTemplateGrid();
-    };
+    $('filterFavTpl').onclick = () => { state.tplFilter = 'fav'; renderTemplateGrid(); };
 
     $('seedFavsBtn').onclick = () => {
       state.favorites = [...new Set([...state.favorites, ...FLAGSHIP_FAVORITES])];
@@ -6001,16 +6516,37 @@
       changed();
       toast('Reel restablecido');
     };
+
     $('clearProjectBtn')?.addEventListener('click', () => {
-      if (!confirm('¿Empezar de cero? Se borrarán guiones, capas, diseños, medios y audio de esta edición.')) return;
+      if (!confirm('¿Empezar de cero? Se borrarán los guiones, reels, capas, diseños aplicados, medios y audio de esta edición.')) return;
       state.videos.forEach(v => { try { URL.revokeObjectURL(v.url); } catch {} });
       state.images.forEach(v => { try { URL.revokeObjectURL(v.url); } catch {} });
-      state.rows = []; state.current = 0; state.videos = []; state.images = []; state.audio = null; state.musicClips = [];
-      state.selectedElement = null; state.selectedTimelineLayer = null; state.selectedTimelineLayers.clear(); state.selectedClipIndices.clear();
-      state.base = { ...baseDefaults }; state.dynamicBeats = false;
+      state.rows = [];
+      state.current = 0;
+      state.videos = [];
+      state.images = [];
+      state.audio = null;
+      state.musicClips = [];
+      state.clientLogoDataUrl = '';
+      state.clientLogoImg = null;
+      state.handle = '';
+      state.selectedElement = null;
+      state.selectedTimelineLayer = null;
+      state.selectedTimelineLayers.clear();
+      state.selectedClipIndices.clear();
+      state.selectedClipIdx = 0;
+      state.base = { ...baseDefaults };
+      state.dynamicBeats = false;
+      state.autoMotionKit = true;
       try { localStorage.removeItem('reels-factory-project-v1'); } catch {}
-      video.removeAttribute('src'); if ($('handle')) $('handle').value = '';
-      updateVideoLibraryUI(); syncControls(); renderList(); renderLayersTimeline(); drawCurrent(0); changed();
+      video.removeAttribute('src');
+      if ($('handle')) $('handle').value = '';
+      updateVideoLibraryUI();
+      syncControls();
+      renderList();
+      renderLayersTimeline();
+      drawCurrent(0);
+      changed();
       toast('🧹 Edición vacía: podés comenzar de cero');
     });
 
@@ -6023,6 +6559,7 @@
         if (counterId) $(counterId).textContent = String(r[prop].length);
         renderList();
         drawCurrent(state.scrubT);
+        renderBibleUi(r);
         changed();
       });
     };
@@ -6031,6 +6568,27 @@
     if ($('editHook2')) bindEditorField('editHook2', 'hook2');
     bindEditorField('editReveal', 'reveal', 'revealChars');
     if ($('editCta')) bindEditorField('editCta', 'cta');
+    if ($('editContentType')) {
+      $('editContentType').addEventListener('change', () => {
+        const r = state.rows[state.current];
+        if (!r) return;
+        r.contentTypeCode = $('editContentType').value;
+        r.contentType = $('editContentType').value;
+        renderBibleUi(r);
+        changed();
+      });
+    }
+    if ($('editSeriesName')) bindEditorField('editSeriesName', 'seriesName');
+    if ($('copyPreprodBtn')) {
+      $('copyPreprodBtn').addEventListener('click', async (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        const r = state.rows[state.current];
+        if (!r) return;
+        const txt = buildPreprodSheetItems(r).map(([k, v]) => `${k}: ${v}`).join('\n');
+        try { await navigator.clipboard.writeText(txt); toast('📋 Ficha de 13 puntos copiada'); } catch { toast('No se pudo copiar'); }
+      });
+    }
     if ($('editMessages')) {
       $('editMessages').addEventListener('input', () => {
         const r = state.rows[state.current];
@@ -6105,18 +6663,23 @@
         row.narrativeMode = 'historia';
         row.cfg ??= {};
         row.cfg.durationMode = 'auto';
-        let sceneCursor = 0;
-        const sceneTexts = plan.reel.scenes.filter(s => s && s.caption && s.type !== 'cta').slice(0, 6);
-        const sceneDuration = Math.max(1, Number(plan.reel.duration) || 12);
-        const sceneLayers = sceneTexts.map((scene, n) => {
-          const rawDur = Number(scene.duration ?? scene.dur ?? sceneDuration / Math.max(1, sceneTexts.length));
-          const explicitStart = Number(scene.start ?? scene.t);
-          const start = Number.isFinite(explicitStart) ? explicitStart : sceneCursor;
-          sceneCursor = Math.min(sceneDuration, start + rawDur);
-          return { id: `motion-scene-${row.id || state.current}-${n + 1}`, kind: 'reveal', motionScene: true, motionType: scene.type, text: String(scene.caption).slice(0, 150), start: Number(start.toFixed(2)), duration: Math.max(0.8, Math.min(rawDur, sceneDuration - start)), scale: scene.type === 'title' ? 1.08 : 0.92, transition: ['fade', 'slide-up', 'pop', 'zoom'][n % 4] };
-        });
-        row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => !x.motionScene && !x.autoRevealStage).concat(sceneLayers);
-        row.cfg.revealStagesVersion = 'v1';
+        // Motion Studio usa una única representación por escena: ksElements.
+        // Antes también se creaban extraTexts con los mismos textos y ambas
+        // capas se dibujaban juntas, provocando duplicados y superposición.
+        row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => !x.motionScene && !x.autoRevealStage);
+        row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => !x.auto);
+        row.cfg.stickers = (row.cfg.stickers || []).filter(x => !x.auto);
+        row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => !x.autoFx);
+        row.cfg.beats = [];
+        row.cfg.beatsOn = false;
+        row.cfg.revealStagesOn = false;
+        row.cfg.motionIntegration = 'motion-primary';
+        // Un diseño KS previo no se mezcla con la narrativa importada.
+        // Se guarda para poder recuperarlo si más adelante agregamos "quitar Motion".
+        if (Array.isArray(row.cfg.ksElements) && row.cfg.ksElements.length) {
+          row.cfg.motionPreviousKs ??= row.cfg.ksElements.map(x => ({ ...x }));
+        }
+        row.cfg.ksElements = [];
         materializeMotionStudioElements(row, plan.reel.scenes);
         renderList();
         syncControls();
@@ -6450,10 +7013,14 @@
         $('factoryModeToggle').checked = state.factoryMode;
         $('autoExportToggle').checked = state.autoExport;
         $('autoExportToggle').disabled = !state.factoryMode;
+        if ($('premiumModeToggle')) $('premiumModeToggle').checked = state.premiumMode !== false;
         updateFactoryStatus();
       };
       $('factoryModeToggle').onchange = () => { state.factoryMode = $('factoryModeToggle').checked; syncFactoryUi(); changed(); };
       $('autoExportToggle').onchange = () => { state.autoExport = $('autoExportToggle').checked; syncFactoryUi(); changed(); };
+      if ($('premiumModeToggle')) {
+        $('premiumModeToggle').onchange = () => { state.premiumMode = $('premiumModeToggle').checked; syncFactoryUi(); changed(); };
+      }
       syncFactoryUi();
     }
     if ($('dynamicBeatsToggle')) {
@@ -6909,7 +7476,8 @@
             clientId: state.clientContext?.id || '',
             saveToDb: true,
             targetDuration: $('aiTargetDuration')?.value || 'medio',
-            brief: $('ideaBrief').value.trim() || state.clientContext?.name || ''
+            brief: $('ideaBrief').value.trim() || state.clientContext?.name || '',
+            ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -6986,7 +7554,8 @@
                 saveToDb: true,
                 targetDuration: $('aiTargetDuration')?.value || 'medio',
                 listId,
-                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`
+                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`,
+                ...(window.KSStrategy?.requestExtras?.() || {})
               })
             });
             const data = await res.json().catch(() => ({}));
@@ -7350,6 +7919,19 @@
           if (state.stop) break;
           state._storyPass = kind === 'story';
           state.current = i;
+          // Producción Audiovisual Premium / Director automático antes de grabar
+          const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
+          if (usePremium) {
+            status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
+            const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, { log: m => status(`✨ Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+            if (!prep.ok && prep.reason) status(`⚠️ Reel ${i + 1}: ${prep.reason}`);
+          } else if (state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(state.rows[i])) {
+            status(`🎬 Director: armando el reel ${i + 1} (material y textos)…`);
+            const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+            if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
+          }
+          releaseClipVideosExcept(i);
+          await loadVideo(i);
           setCounter();
           renderList();
           syncControls();
@@ -7403,8 +7985,6 @@
             size: x.blob.size
           }))
         };
-        if (autoDownload) {
-        }
         emit('reels:exported', { project: manifest, files: blobs });
         const fmtLabel = blobs.every(x => String(x.blob?.type || '').toLowerCase().includes('mp4')) ? 'MP4 (100% calidad)' : 'video';
         status(`Exportados ${blobs.length} ${fmtLabel}.`);
@@ -7503,23 +8083,22 @@
       const sel = $('hfBrandStyle');
       const list = window.PostDesigner?.BRAND_LIST || [];
       if (!sel || !list.length || sel.options.length > 1) return;
-      const groups = new Map();
-      list.forEach(b => {
-        const cat = b.category || 'Estilos';
-        if (!groups.has(cat)) groups.set(cat, []);
-        groups.get(cat).push(b);
-      });
-      for (const [cat, items] of groups.entries()) {
+      const featured = list.filter(b => b.featured);
+      const rest = list.filter(b => !b.featured);
+      const addGroup = (label, items) => {
+        if (!items.length) return;
         const og = document.createElement('optgroup');
-        og.label = cat;
+        og.label = label;
         items.forEach(b => {
           const opt = document.createElement('option');
           opt.value = b.id;
-          opt.textContent = b.label;
+          opt.textContent = `${b.label}${b.category ? ` · ${b.category}` : ''}`;
           og.appendChild(opt);
         });
         sel.appendChild(og);
-      }
+      };
+      addGroup('★ 15 Estilos Destacados', featured);
+      addGroup(`Catálogo extendido (${rest.length} más)`, rest);
     }
     populateHfBrandSelect();
 
@@ -7727,8 +8306,6 @@
             durationMs: x.durationMs
           }))
         };
-        if (autoDownload && rendered.length) {
-        }
         emit('reels:exported', { project: manifest, files: rendered, engine: 'hyperframes' });
         status(`¡Listo! ${rendered.length} video(s) MP4 renderizados con HyperFrames.`);
         return rendered;
@@ -7778,6 +8355,8 @@
   restoreLocal();
   initSelects();
   bindEvents();
+  // Al llegar la estrategia del cliente, el semáforo de la Biblia se recalcula con sus datos comprobados
+  window.addEventListener('ks:strategy', () => { const r = state.rows[state.current]; if (r) renderBibleUi(r); });
   // Detectar contexto automático de cliente desde URL (?client=...&topic=...&handle=...)
   try {
     const qs = new URLSearchParams(window.location.search);
@@ -7811,6 +8390,132 @@
   }
   if (document.fonts?.ready) {
     document.fonts.ready.then(() => drawCurrent(state.scrubT)).catch(() => {});
+  }
+
+  function addMotionWidgetToCurrent(presetId) {
+    if (!state.rows.length) addBlankReel();
+    const row = state.rows[state.current];
+    if (!row || !window.DynamicFX?.createEffect) return false;
+    row.cfg ??= {};
+    const model = window.DynamicFX.byId?.[presetId];
+    const totalDur = Math.max(1.5, effectiveReelDuration(state.current));
+    const dur = Math.min(Number(model?.defaultDur) || 3.2, totalDur);
+    const start = clamp(Math.round((Number(state.scrubT) || 0.4) * 10) / 10, 0, Math.max(0, totalDur - Math.min(1.2, dur)));
+    const fx = window.DynamicFX.createEffect(presetId, {
+      start,
+      duration: dur,
+      x: Number(model?.defaultX) || .5,
+      y: Number(model?.defaultY) || .42,
+      scale: Number(model?.defaultScale) || .92
+    });
+    row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []), fx];
+    state.selectedTimelineLayer = `dynamicfx:${fx.id}`;
+    state.selectedElement = `dynamicfx:${fx.id}`;
+    renderLayersTimeline();
+    drawCurrent(Math.min(totalDur - 0.05, fx.start + 0.45));
+    changed();
+    toast(`✨ ${model?.label || presetId} agregado en ${fx.start.toFixed(1)}s`);
+    return true;
+  }
+
+  function initMotionQuickBar() {
+    const bar = $('tlMotionQuickBar');
+    const tabs = $('tlMotionTabs');
+    const chips = $('tlMotionChips');
+    const toggle = $('tlMotionToggleBtn');
+    if (!bar || !tabs || !chips) return;
+
+    let activeTab = 'social';
+    const renderChips = () => {
+      const cat = window.DynamicFX?.CATALOG || [];
+      const items = cat.filter(c => {
+        if (activeTab === 'social') return c.socialCta && !c.social3d;
+        if (activeTab === 'social3d') return c.socialCta && c.social3d;
+        if (activeTab === 'cinematic') return Boolean(c.cinematicFx);
+        return Boolean(c.socialCta || c.cinematicFx);
+      });
+      chips.innerHTML = '';
+      items.forEach(c => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn tl-motion-chip';
+        btn.dataset.motionAdd = c.id;
+        btn.dataset.cat = c.cinematicFx ? 'cinematic' : (c.social3d ? 'social3d' : 'social');
+        const presetHint = c.defaults?.title || c.defaults?.value || '';
+        btn.title = `${c.desc || c.label}${presetHint ? ` · Preset: ${presetHint}` : ''}`;
+        btn.textContent = `${c.icon || '✦'} ${c.label}`;
+        chips.appendChild(btn);
+      });
+    };
+
+    tabs.onclick = e => {
+      const tabBtn = e.target?.closest?.('[data-motion-tab]');
+      if (!tabBtn) return;
+      activeTab = tabBtn.dataset.motionTab || 'social';
+      tabs.querySelectorAll('.tl-motion-tab').forEach(b => b.classList.toggle('is-active', b === tabBtn));
+      renderChips();
+    };
+
+    chips.onclick = e => {
+      const chip = e.target?.closest?.('[data-motion-add]');
+      if (!chip) return;
+      addMotionWidgetToCurrent(chip.dataset.motionAdd);
+    };
+
+    if (toggle) {
+      toggle.onclick = () => {
+        const collapsed = bar.classList.toggle('is-collapsed');
+        toggle.textContent = collapsed ? '▸' : '▾';
+      };
+    }
+
+    renderChips();
+  }
+
+  function deleteTimelineItem(key) {
+    if (!key) return false;
+    const row = state.rows[state.current];
+    if (key.startsWith('audio:')) {
+      state.selectedTimelineLayer = key;
+      window.StudioAudio?.removeSelected?.();
+      return true;
+    }
+    if (key.startsWith('beat:')) {
+      window.StudioItems?.remove?.(key);
+      return true;
+    }
+    if (!row?.cfg) return false;
+    if (key.startsWith('extra:')) {
+      row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => `extra:${x.id}` !== key);
+    } else if (key.startsWith('template:')) {
+      const id = key.slice('template:'.length);
+      const segment = (row.cfg.templateSegments || []).find(x => x.id === id);
+      if (segment) segment.enabled = false;
+    } else if (key.startsWith('emoji:')) {
+      row.cfg.stickers = (row.cfg.stickers || []).filter(x => `emoji:${x.id}` !== key);
+    } else if (key.startsWith('sfx:')) {
+      row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => `sfx:${x.id}` !== key);
+    } else if (key.startsWith('dynamicfx:')) {
+      row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => `dynamicfx:${x.id}` !== key);
+    } else if (key.startsWith('ks:')) {
+      const id = key.slice('ks:'.length);
+      row.cfg.ksElements = (row.cfg.ksElements || []).filter(x => x.id !== id);
+    } else {
+      return false;
+    }
+    if (state.selectedTimelineLayer === key) state.selectedTimelineLayer = null;
+    if (state.selectedElement === key) state.selectedElement = 'hook';
+    state.selectedTimelineLayers?.delete?.(key);
+    renderLayersTimeline();
+    drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(state.current)));
+    changed();
+    toast('Elemento eliminado');
+    return true;
+  }
+
+  function initUiThemeSwitch() {
+    document.body.classList.add('ui-v2');
+    try { localStorage.setItem('reels-ui-version', 'v2'); } catch {}
   }
 
   window.ReelStudio = Object.freeze({
@@ -7853,11 +8558,50 @@
     }
   });
 
+  // Acceso controlado para reel-director.js (material y clips por reel)
+  window.__reelsDirectorBridge = Object.freeze({
+    row: i => state.rows[i],
+    videos: () => state.videos,
+    clientId: () => state.clientContext?.id || '',
+    clientMeta: () => state.clientContext || null,
+    handle: () => state.handle || '',
+    fetch: localApiFetch,
+    async addVideos(files) {
+      const start = state.videos.length;
+      for (const f of files) {
+        const url = URL.createObjectURL(f);
+        state.videos.push({ name: f.name, url, ...await inspectVideoMetadata(url) });
+      }
+      updateVideoLibraryUI();
+      return files.map((_, k) => start + k);
+    },
+    // Mismo archivo, reproductor aparte: si dos escenas del reel usan el mismo video, el único
+    // <video> tenía que saltar hacia atrás durante la grabación y la escena salía en negro.
+    cloneVideo(ix) {
+      const src = state.videos[ix];
+      if (!src) return -1;
+      const { el, audioSource, ...rest } = src;
+      state.videos.push({ ...rest, name: `${src.name} (copia)` });
+      return state.videos.length - 1;
+    },
+    refresh(i) {
+      refreshAll();
+      if (i === state.current) loadVideo(i).then(() => drawCurrent(0));
+      changed();
+    },
+    // Música de la biblioteca según el rubro (no pisa una canción que ya se haya elegido)
+    autoMusic(topicId) { try { autoMusicForTopic(topicId || state.clientContext?.topic || ''); } catch (_) {} },
+    setMusicTrack(trackId, arc = null) { return applyLibraryMusic(trackId, { silent: true, arc }); },
+    setVoiceAndSubtitles(i, payload) { return window.StudioAudio?.setGeneratedVoiceAndSubtitles?.(i, payload); }
+  });
+  window.__reelsSetDirectorMode = on => { state.directorMode = Boolean(on); changed(); };
+
   window.__reelsClientTopic = state.clientContext?.topic || '';
   Object.defineProperty(window, '__reelsClientId', { configurable: true, get: () => state.clientContext?.id || '' });
   window.ReelsFactory = Object.freeze({
     loadRows,
     getProject: project,
+    addMotionWidget: addMotionWidgetToCurrent,
     setClientContext(meta = null) {
       if (!meta) {
         state.clientContext = null;

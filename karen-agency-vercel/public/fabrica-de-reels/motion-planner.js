@@ -94,19 +94,6 @@
 
   const GENERIC = 'marketing';
 
-  // Modelos narrativos: reutilizan las mismas tarjetas editables, pero cambian
-  // el ritmo y el orden visual del reel. El contenido nunca queda incrustado
-  // en el modelo: sigue viviendo en `data` y puede editarse desde Motion Studio.
-  const MODELS = {
-    'problema-solucion': { label: 'Problema → solución', order: ['title', 'title', 'counter', 'list', 'quote', 'stamp', 'checklist', 'versus', 'poll', 'cta'] },
-    'dato-impacto': { label: 'Dato → impacto', order: ['counter', 'title', 'list', 'quote', 'checklist', 'versus', 'cta'] },
-    'paso-a-paso': { label: 'Paso a paso', order: ['title', 'checklist', 'counter', 'list', 'quote', 'stamp', 'cta'] },
-    'mito-realidad': { label: 'Mito → realidad', order: ['title', 'quote', 'counter', 'versus', 'list', 'checklist', 'cta'] },
-    'encuesta-viral': { label: 'Encuesta viral', order: ['poll', 'title', 'list', 'counter', 'checklist', 'cta'] },
-    'antes-despues': { label: 'Antes → después', order: ['title', 'versus', 'counter', 'list', 'quote', 'checklist', 'cta'] },
-    'mini-clase': { label: 'Mini clase', order: ['title', 'list', 'checklist', 'counter', 'quote', 'versus', 'cta'] }
-  };
-
   const hash = (str) => {
     let h = 2166136261;
     String(str || '').split('').forEach(c => { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); });
@@ -164,7 +151,7 @@
     const pollQuestion = `¿Cuál te frena más con ${bank.noun}?`;
     const pollOpts = pains.slice(0, 2).map(p => p.length > 26 ? `${p.slice(0, 24)}…` : p);
     const quoteText = `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
-    const baseScenes = [
+    const scenes = [
       { type: 'title', dur: readDur(hookSentence, 2.8, 4.2), emoji: '😮', caption: hookSentence, vo: hookSentence, data: { lines: title.lines, accent: title.accent } },
       { type: 'title', dur: readDur(hook2Sentence, 2.2, 3.6), emoji: '👀', caption: hook2Sentence, vo: hook2Sentence, data: { lines: hook2.lines, accent: hook2.accent } },
       { type: 'counter', dur: readDur(stat.label, 2.8, 4), emoji: '⏱️', caption: `Mirá este dato: ${stat.label.toLowerCase()}`, vo: `Mirá este dato. ${stat.label}: ${stat.n}${stat.unit}.`, data: { cards: [{ label: stat.label, from: 0, to: stat.n, suffix: stat.unit, tone: 'bad' }] } },
@@ -176,15 +163,6 @@
       { type: 'poll', dur: 3.4, emoji: '🗳️', caption: pollQuestion, vo: `${pollQuestion} Contame en los comentarios.`, data: { title: pollQuestion, options: pollOpts.length >= 2 ? pollOpts : ['Falta de tiempo', 'Falta de orden'] } },
       { type: 'cta', dur: readDur(`Comentá ${keyword} ${ctaAfter}`, 3.4, 5), emoji: '👇', caption: `Comentá ${keyword} y te lo mando`, vo: `Comentá la palabra ${keyword} ${ctaAfter}.`, data: { line: 'Comentá', keyword, after: ctaAfter, user: 'vos' } }
     ];
-    const modelId = MODELS[opts.modelId] ? opts.modelId : 'problema-solucion';
-    const model = MODELS[modelId];
-    const scenePool = baseScenes.map((scene, index) => ({ scene, index }));
-    const scenes = model.order.map(type => {
-      const found = scenePool.find(x => x.scene.type === type);
-      if (!found) return null;
-      scenePool.splice(scenePool.indexOf(found), 1);
-      return { ...found.scene, data: found.scene.data && typeof found.scene.data === 'object' ? { ...found.scene.data } : found.scene.data };
-    }).filter(Boolean);
     const duration = scenes.reduce((a, s) => a + s.dur, 0);
     const voiceover = scenes.map(s => s.vo).filter(Boolean).join(' ');
 
@@ -220,13 +198,12 @@
       bank.tags
     ].join('\n');
 
-    return { topicId, modelId, modelLabel: model.label, keyword, title, hook: hookSentence, hook2: hook2Sentence, voiceover, reel: { scenes, duration }, carousel: { slides }, stories: { frames }, caption, hashtags: bank.tags, handle };
+    return { topicId, keyword, title, hook: hookSentence, hook2: hook2Sentence, voiceover, reel: { scenes, duration }, carousel: { slides }, stories: { frames }, caption, hashtags: bank.tags, handle };
   }
 
   window.MotionPlanner = Object.freeze({
     plan,
     topics: Object.keys(BANKS),
-    models: Object.entries(MODELS).map(([id, value]) => ({ id, label: value.label })),
     keywordsFor: id => (BANKS[id] || BANKS[GENERIC]).kw.slice()
   });
 })();

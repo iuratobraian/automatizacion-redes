@@ -75,6 +75,8 @@
     }
   }
   function drawBackdrop(ctx, row, t, hitBoxes, renderOpts = {}) {
+    // Las capas materializadas de Motion Studio se montan sobre la plantilla
+    // normal; su backdrop no debe cubrir el video ni la composición base.
     if (row?.cfg?.ksOverlayOnly) return;
     drawPass(ctx, row, t, hitBoxes, renderOpts, 'backdrop');
   }
@@ -218,6 +220,7 @@
   }
 
   function applyPreset(row, presetId) {
+    if (!TPL()) return;
     const fp = TPL().freePreset(presetId);
     if (!row || !fp) return;
     row.cfg ??= {};
@@ -542,6 +545,7 @@
   function showTab() { renderQuickBar(); }
   function panel() { renderQuickBar(); syncTimelineKsControls(); }
   async function drawPreviews() {
+    if (!TPL()) return;
     const s = st(), row = curRow();
     const im = row?.clips?.find(c => c.type === 'image') ? s.images[row.clips.find(c => c.type === 'image').mediaIndex]?.img : s.images[0]?.img;
     for (const p of TPL().presets) {

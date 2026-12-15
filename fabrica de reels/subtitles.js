@@ -138,14 +138,110 @@
 
   const textAt = (cues, t) => (cues || []).find(c => t >= c.start && t < c.end)?.text || '';
 
-  /** Dibuja el subtítulo centrado abajo (o donde lo hayan movido) y devuelve su caja. */
-  function draw(ctx, text, { W = 540, H = 960, dx = 0, dy = 0, scale = 1, color = '#ffffff' } = {}) {
-    if (!text) return null;
-    const size = 24 * scale;
-    const lineH = size * 1.28;
-    const maxW = Math.min(W - 56, 430 * Math.max(1, scale));
+  const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  const easeOutCubic = p => 1 - Math.pow(1 - clamp(p, 0, 1), 3);
+
+  const STOPWORDS_ES = new Set([
+    'el', 'la', 'los', 'las', 'un', 'una', 'unos', 'unas', 'de', 'del', 'al', 'a', 'en', 'con', 'por', 'para',
+    'sin', 'sobre', 'entre', 'hacia', 'desde', 'hasta', 'que', 'qué', 'como', 'cómo', 'cuando', 'cuándo',
+    'donde', 'dónde', 'quien', 'quién', 'cual', 'cuál', 'y', 'o', 'u', 'e', 'ni', 'pero', 'sino', 'aunque',
+    'porque', 'si', 'sí', 'no', 'ya', 'muy', 'más', 'menos', 'tan', 'todo', 'toda', 'todos', 'todas',
+    'este', 'esta', 'esto', 'estos', 'estas', 'ese', 'esa', 'eso', 'esos', 'esas', 'aquel', 'mi', 'tu', 'su',
+    'mis', 'tus', 'sus', 'nuestro', 'nuestra', 'me', 'te', 'se', 'nos', 'le', 'les', 'lo', 'te', 'vos', 'yo',
+    'él', 'ella', 'ellos', 'ellas', 'es', 'son', 'fue', 'era', 'ser', 'está', 'están', 'estar', 'hay',
+    'tiene', 'tienen', 'tener', 'hace', 'hacen', 'hacer', 'puede', 'pueden', 'poder', 'va', 'van', 'ir',
+    'alguien', 'algo', 'nada', 'cada', 'solo', 'sólo', 'también', 'además'
+  ]);
+
+  const normWord = w => String(w || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
+
+  /**
+   * Selecciona únicamente 1 palabra clave semántica (o máx. `max`) para resaltar,
+   * evitando animar o pintar demasiadas palabras.
+   */
+  function pickImportantWords(text, { highlight = '', max = 1 } = {}) {
+    const tokens = String(text || '').trim().split(/\s+/).filter(Boolean);
+    if (!tokens.length) return new Set();
+    const limit = clamp(Number(max) || (tokens.length >= 6 ? 2 : 1), 1, 2);
+    const hlSet = new Set(
+      String(highlight || '').split(/\s+/).map(normWord).filter(w => w.length > 2 && !STOPWORDS_ES.has(w))
+    );
+
+    const candidates = [];
+    tokens.forEach((raw, idx) => {
+      const clean = normWord(raw);
+      if (!clean || clean.length < 3 || STOPWORDS_ES.has(clean)) return;
+      let score = clean.length;
+      if (hlSet.has(clean)) score += 20;
+      if (/\d/.test(clean)) score += 12;
+      if (idx >= Math.floor(tokens.length / 2)) score += 3;
+      candidates.push({ clean, score });
+    });
+
+    candidates.sort((a, b) => b.score - a.score);
+    const out = new Set();
+    for (const c of candidates) {
+      if (out.size >= limit) break;
+      out.add(c.clean);
+    }
+    return out;
+  }
+
+  /** Devuelve el subtítulo activo con progreso y factores de entrada/salida sincronizados. */
+  function cueDetailAt(cues, t) {
+    if (!Array.isArray(cues) || !cues.length) return null;
+    const idx = cues.findIndex(c => t >= c.start && t < c.end);
+    if (idx < 0) return null;
+    const cue = cues[idx];
+    const dur = Math.max(0.2, cue.end - cue.start);
+    return {
+      cue,
+      index: idx,
+      text: cue.text,
+      progress: clamp((t - cue.start) / dur, 0, 1),
+      enterP: clamp((t - cue.start) / 0.14, 0, 1),
+      exitP: clamp((cue.end - t) / 0.11, 0, 1)
+    };
+  }
+
+  const SUBTITLE_STYLES = Object.freeze({
+    'editorial-clean': { font: '"Plus Jakarta Sans","Montserrat",system-ui,sans-serif', bg: 'rgba(10,12,18,0.72)', fg: '#ffffff', radius: 14, border: 'rgba(255,255,255,0.14)', upper: false, italicAccent: false },
+    'cinema-minimal': { font: '"Fraunces","Playfair Display",Georgia,serif', bg: 'rgba(8,10,14,0.48)', fg: '#faf7f2', radius: 10, border: '', upper: false, italicAccent: true },
+    'authority-pill': { font: '"Montserrat","Plus Jakarta Sans",system-ui,sans-serif', bg: 'rgba(12,17,28,0.84)', fg: '#f8fafc', radius: 16, border: 'rgba(255,255,255,0.2)', upper: false, italicAccent: false },
+    'kinetic-duo': { font: '"Syne","Outfit",system-ui,sans-serif', bg: 'rgba(14,14,22,0.82)', fg: '#ffffff', radius: 12, border: '', upper: false, italicAccent: false },
+    'contrast-strip': { font: '"Outfit","Montserrat",system-ui,sans-serif', bg: 'rgba(15,15,20,0.92)', fg: '#ffffff', radius: 8, border: 'rgba(255,255,255,0.24)', upper: true, italicAccent: false },
+    'organic-story': { font: '"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif', bg: 'rgba(24,20,18,0.62)', fg: '#fffaf3', radius: 18, border: '', upper: false, italicAccent: true }
+  });
+
+  function boxesOverlap(a, b) {
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  /** Dibuja el subtítulo con jerarquía tipográfica, resaltado selectivo y anti-colisión móvil. */
+  function draw(ctx, textOrCue, {
+    W = 540, H = 960, dx = 0, dy = 0, scale = 1,
+    color = '#ffffff', accent = '#ffd84d', highlight = '',
+    styleId = 'editorial-clean', avoidBoxes = []
+  } = {}) {
+    const detail = textOrCue && typeof textOrCue === 'object' ? textOrCue : { text: textOrCue, enterP: 1, exitP: 1 };
+    const rawText = String(detail.text || '').trim();
+    if (!rawText) return null;
+
+    const st = SUBTITLE_STYLES[styleId] || SUBTITLE_STYLES['editorial-clean'];
+    const text = st.upper ? rawText.toUpperCase() : rawText;
+    const size = Math.round(23 * scale);
+    const lineH = size * 1.3;
+    // Margen seguro móvil: deja libre la columna de iconos derecha de IG (x > W*0.86)
+    const maxW = Math.min(W * 0.76, 420 * Math.max(1, scale));
+
+    const enterEase = easeOutCubic(detail.enterP ?? 1);
+    const alpha = clamp(Math.min(enterEase, detail.exitP ?? 1), 0, 1);
+    const slideY = (1 - enterEase) * 6 * scale;
+
     ctx.save();
-    ctx.font = `800 ${size}px "Plus Jakarta Sans","Montserrat","Segoe UI",system-ui,sans-serif`;
+    ctx.globalAlpha = alpha;
+    ctx.font = `700 ${size}px ${st.font}`;
+
     const lines = [];
     let cur = '';
     text.split(/\s+/).forEach(w => {
@@ -153,23 +249,78 @@
       if (cur && ctx.measureText(test).width > maxW) { lines.push(cur); cur = w; } else cur = test;
     });
     if (cur) lines.push(cur);
-    const boxW = Math.max(...lines.map(l => ctx.measureText(l).width)) + 28;
-    const boxH = lines.length * lineH + 14;
-    const cx = W / 2 + dx;
-    const cy = H - 215 + dy;
-    ctx.fillStyle = 'rgba(8,10,14,0.62)';
+
+    const padX = Math.round(16 * scale);
+    const padY = Math.round(9 * scale);
+    const boxW = Math.min(W * 0.82, Math.max(...lines.map(l => ctx.measureText(l).width)) + padX * 2);
+    const boxH = lines.length * lineH + padY * 2;
+
+    const cx = clamp(W / 2 + dx, 24 + boxW / 2, W * 0.88 - boxW / 2);
+    let cy = clamp(H - 215 + dy, H * 0.54, H * 0.78) + slideY;
+
+    // Esquivar dinámicamente tarjetas/gráficos activos dentro de la zona segura
+    if (Array.isArray(avoidBoxes) && avoidBoxes.length) {
+      const candidatesY = [cy, H * 0.74, H * 0.65, H * 0.56, H * 0.78];
+      for (const candY of candidatesY) {
+        const probe = { x: cx - boxW / 2, y: candY - boxH / 2, w: boxW, h: boxH };
+        if (!avoidBoxes.some(b => b && boxesOverlap(probe, b))) {
+          cy = candY;
+          break;
+        }
+      }
+    }
+
+    const bx = cx - boxW / 2;
+    const by = cy - boxH / 2;
+
+    ctx.fillStyle = st.bg;
     ctx.beginPath();
-    ctx.roundRect(cx - boxW / 2, cy - boxH / 2, boxW, boxH, 12 * scale);
+    if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, st.radius * scale);
+    else ctx.rect(bx, by, boxW, boxH);
     ctx.fill();
-    ctx.textAlign = 'center';
+
+    if (st.border) {
+      ctx.lineWidth = Math.max(1, scale);
+      ctx.strokeStyle = st.border;
+      ctx.stroke();
+    }
+
+    const important = pickImportantWords(rawText, { highlight, max: rawText.split(/\s+/).length >= 6 ? 2 : 1 });
+    const fg = color !== '#ffffff' ? color : st.fg;
+    ctx.textAlign = 'left';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = color;
-    lines.forEach((l, i) => ctx.fillText(l, cx, cy - ((lines.length - 1) * lineH) / 2 + i * lineH + 1));
+
+    lines.forEach((ln, li) => {
+      const tokens = ln.split(' ');
+      const lineW = ctx.measureText(ln).width;
+      let x = cx - lineW / 2;
+      const y = cy - ((lines.length - 1) * lineH) / 2 + li * lineH + 1;
+      for (const tok of tokens) {
+        const isKey = important.has(normWord(tok));
+        ctx.font = `${isKey ? (st.italicAccent ? 'italic 800' : '800') : '600'} ${size}px ${st.font}`;
+        ctx.fillStyle = isKey ? accent : fg;
+        ctx.fillText(tok, x, y);
+        x += ctx.measureText(`${tok} `).width;
+      }
+    });
+
     ctx.restore();
-    return { x: cx - boxW / 2, y: cy - boxH / 2, w: boxW, h: boxH };
+    return { x: bx, y: by, w: boxW, h: boxH };
   }
 
-  const api = Object.freeze({ parse, stringify, formatTime, splitScript, detectSilences, fromScript, textAt, draw });
+  const api = Object.freeze({
+    parse,
+    stringify,
+    formatTime,
+    splitScript,
+    detectSilences,
+    fromScript,
+    textAt,
+    cueDetailAt,
+    pickImportantWords,
+    SUBTITLE_STYLES,
+    draw
+  });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.ReelSubtitles = api;
 })(typeof window !== 'undefined' ? window : globalThis);

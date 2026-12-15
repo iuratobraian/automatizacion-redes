@@ -1,0 +1,103 @@
+/**
+ * video-compat.mjs — Deja un video listo para Instagram/TikTok: contenedor MP4, video H.264
+ * yuv420p con medidas pares y 30 fps constantes, audio AAC 48 kHz, moov al inicio.
+ *
+ * Decide por el CÓDEC REAL (ffprobe), no por la extensión: la Fábrica graba con MediaRecorder y
+ * en navegadores sin H.264 (Chromium de Linux, Electron) sale VP9/Opus dentro de un «.mp4».
+ * Antes el puente y los publicadores veían «.mp4» y lo subían tal cual.
+ *
+ * Usado por: agency-routes.mjs (save-production), ig-publisher.mjs, tiktok-publisher.mjs.
+ */
+import fs from 'node:fs';
+import path from 'node:path';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import { fileURLToPath } from 'node:url';
+
+const execFileAsync = promisify(execFile);
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const STATIC_FFMPEG = path.join(__dirname, 'fabrica de reels', 'node_modules', 'ffmpeg-static', 'ffmpeg');
+
+/** ffmpeg con libx264: el de la variable de entorno, el del sistema o el estático de la Fábrica. */
+export function ffmpegBin() {
+  const env = process.env.FFMPEG_PATH || process.env.HYPERFRAMES_FFMPEG_PATH;
+  if (env && fs.existsSync(env)) return env;
+  return 'ffmpeg';
+}
+
+/** @returns {Promise<{ format: string, video: object|null, audio: object|null, fps: number }>} */
+export async function probeVideo(filePath) {
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error',
+    '-show_entries', 'format=format_name:stream=codec_type,codec_name,pix_fmt,width,height,avg_frame_rate,r_frame_rate',
+    '-of', 'json', filePath
+  ], { timeout: 20_000 });
+  const parsed = JSON.parse(stdout || '{}');
+  const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+  const video = streams.find(s => s.codec_type === 'video') || null;
+  const audio = streams.find(s => s.codec_type === 'audio') || null;
+  const rate = String(video?.avg_frame_rate || '0/1').split('/').map(Number);
+  const fps = rate[1] ? rate[0] / rate[1] : 0;
+  return { format: String(parsed.format?.format_name || ''), video, audio, fps };
+}
+
+/**
+ * Lista de problemas para Instagram (vacía = listo).
+ * La grabación del navegador sale con fps variable y a veces muy bajo si la pestaña estuvo
+ * oculta: menos de 23 fps promedio se marca para volver a 30 fps constantes.
+ */
+export function instagramIssues(probe) {
+  const v = probe?.video;
+  const a = probe?.audio;
+  const issues = [];
+  if (!/mp4|mov/.test(probe?.format || '')) issues.push(`contenedor ${probe?.format || 'desconocido'}`);
+  if (!v) { issues.push('sin pista de video'); return issues; }
+  if (v.codec_name !== 'h264') issues.push(`video ${v.codec_name}`);
+  if (v.pix_fmt && v.pix_fmt !== 'yuv420p') issues.push(`píxeles ${v.pix_fmt}`);
+  if (Number(v.width) % 2 || Number(v.height) % 2) issues.push(`medidas impares ${v.width}x${v.height}`);
+  if (probe.fps && probe.fps < 23) issues.push(`${probe.fps.toFixed(1)} fps`);
+  if (a && a.codec_name !== 'aac') issues.push(`audio ${a.codec_name}`);
+  return issues;
+}
+
+/**
+ * Devuelve un MP4 compatible. Si el original ya sirve, lo devuelve sin tocar.
+ * @param {string} inputPath
+ * @param {{ outPath?: string, tmpDir?: string, log?: (m: string) => void, crf?: number }} [opts]
+ * @returns {Promise<{ path: string, converted: boolean, issues: string[] }>}
+ */
+export async function ensureInstagramMp4(inputPath, opts = {}) {
+  const log = opts.log || (() => {});
+  const probe = await probeVideo(inputPath);
+  const issues = instagramIssues(probe);
+  if (!issues.length) return { path: inputPath, converted: false, issues };
+
+  const dir = opts.tmpDir || path.dirname(inputPath);
+  const stem = path.basename(inputPath).replace(/\.[^.]+$/, '');
+  let outPath = opts.outPath || path.join(dir, `${stem}_h264.mp4`);
+  if (path.resolve(outPath) === path.resolve(inputPath)) outPath = path.join(dir, `${stem}_h264.mp4`);
+  log(`🎬 Convirtiendo ${path.basename(inputPath)} a H.264/AAC 30 fps (${issues.join(', ')})...`);
+
+  const audioArgs = probe.audio
+    ? (probe.audio.codec_name === 'aac' ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '192k', '-ar', '48000'])
+    : ['-an'];
+  // MediaRecorder graba en rango completo (pc → yuvj420p): se pasa a rango tv, el estándar de las redes
+  const vf = 'scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=lanczos:out_range=tv,format=yuv420p,fps=30';
+  const videoArgs = ['-c:v', 'libx264', '-preset', 'medium', '-crf', String(opts.crf ?? 18), '-profile:v', 'high', '-level', '4.2', '-pix_fmt', 'yuv420p', '-color_range', 'tv'];
+  const args = ['-y', '-i', inputPath, '-vf', vf, ...videoArgs, ...audioArgs, '-movflags', '+faststart', outPath];
+
+  const bins = [...new Set([ffmpegBin(), fs.existsSync(STATIC_FFMPEG) ? STATIC_FFMPEG : null].filter(Boolean))];
+  let lastErr = null;
+  for (const bin of bins) {
+    try {
+      await execFileAsync(bin, args, { timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
+      if (fs.existsSync(outPath) && fs.statSync(outPath).size > 0) {
+        log(`  ✅ Listo: ${path.basename(outPath)} (${(fs.statSync(outPath).size / 1048576).toFixed(1)} MB)`);
+        return { path: outPath, converted: true, issues };
+      }
+    } catch (err) {
+      lastErr = err;
+    }
+  }
+  throw new Error(`No se pudo convertir ${path.basename(inputPath)} a H.264: ${lastErr?.message?.split('\n').slice(-2).join(' ') || 'ffmpeg falló'}`);
+}

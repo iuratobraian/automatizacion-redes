@@ -18,8 +18,8 @@ export const DEFAULT_QUEUE_SETTINGS = {
   maxPerJob: 4,         // videos por tanda (cada uno usa una plantilla distinta)
   geminiVideo: true,    // Gemini mira cada video antes de escribir el guion
   qualityGate: true,    // Gemini revisa cada pieza terminada
-  minScore: 60,         // por debajo se rehace una vez (después queda para revisión humana)
-  autoApproveScore: 80  // desde este puntaje se aprueba solo (si autoPublish está activo)
+  minScore: 80,         // por debajo de 8/10 se rehace una vez (después queda para revisión humana)
+  autoApproveScore: 85  // desde este puntaje se aprueba solo (si autoPublish está activo)
 };
 
 const ACTIVE_STATES = new Set(['pending', 'running']);

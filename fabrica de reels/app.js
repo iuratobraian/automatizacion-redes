@@ -49,7 +49,7 @@
     video: 'auto'
   };
 
-  const FLAGSHIP_FAVORITES = ['beauty-script', 'script-serif-clean', 'collage-moda', 'verano-pop', 'aesthetic-play', 'editorial'];
+  const FLAGSHIP_FAVORITES = ['editorial', 'tiktok', 'cristal', 'beauty-script', 'collage-moda', 'cine'];
   const AGENCY_LOCAL_ORIGIN = 'http://127.0.0.1:5680';
   const CLIENT_LOGOS_KEY = 'reels-factory-client-logos-v1';
 
@@ -267,6 +267,7 @@
     // Modo fábrica: cada contenido nuevo genera reels solos y (opcional) se exportan solos.
     factoryMode: true,
     autoExport: true,
+    premiumMode: true,
     safeZones: false,
     videos: [],
     images: [],
@@ -403,24 +404,33 @@
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       if (!AudioCtx) return null;
       const ac = new AudioCtx();
+      // Limitador maestro suave para evitar saturación o distorsión cuando coinciden voz, música y SFX
+      const limiter = ac.createDynamicsCompressor();
+      limiter.threshold.value = -6;
+      limiter.knee.value = 6;
+      limiter.ratio.value = 12;
+      limiter.attack.value = 0.003;
+      limiter.release.value = 0.15;
+
       const musicExportGain = ac.createGain();
       const musicMonitorGain = ac.createGain();
       const sfxExportGain = ac.createGain();
       const sfxMonitorGain = ac.createGain();
       const dest = ac.createMediaStreamDestination();
+      limiter.connect(dest);
 
-      musicExportGain.connect(dest);
+      musicExportGain.connect(limiter);
       musicMonitorGain.connect(ac.destination);
       const voiceExportGain = ac.createGain();
       const voiceMonitorGain = ac.createGain();
-      voiceExportGain.connect(dest);
+      voiceExportGain.connect(limiter);
       voiceMonitorGain.connect(ac.destination);
       try {
         const voiceSource = ac.createMediaElementSource($('voiceAudio'));
         voiceSource.connect(voiceExportGain);
         voiceSource.connect(voiceMonitorGain);
       } catch (_) {}
-      sfxExportGain.connect(dest);
+      sfxExportGain.connect(limiter);
       sfxMonitorGain.connect(ac.destination);
 
       let mediaSource = null;
@@ -432,7 +442,7 @@
       } catch (_) {}
       const videoExportGain = ac.createGain();
       const videoMonitorGain = ac.createGain();
-      videoExportGain.connect(dest);
+      videoExportGain.connect(limiter);
       videoMonitorGain.connect(ac.destination);
       try {
         videoSource = ac.createMediaElementSource(video);
@@ -646,6 +656,7 @@
   /* Select & Template Gallery Population */
   function fillSelect(id, items, current) {
     const el = $(id);
+    if (!el) return;
     el.replaceChildren(...items.map(x => new Option(x.label, x.id)));
     if ([...el.options].some(o => o.value === current)) el.value = current;
   }
@@ -801,8 +812,7 @@
     const curRow = state.rows[state.current];
     const activeKs = curRow?.cfg?.ks?.preset || '';
     const activeStyle = activeKs ? `ks:${activeKs}` : (state.rows.length ? value(state.current, 'style') : state.base.style);
-    const cleanCount = P.templates.filter(t => t.category === 'Letras Limpias').length;
-    const canvaCount = P.templates.filter(t => t.category === 'Canva Pro').length;
+    const catCount = c => P.templates.filter(t => t.category === c).length;
     const ksPresets = (window.KSTemplates?.presets || []).map(p => ({
       id: `ks:${p.id}`,
       ksId: p.id,
@@ -812,34 +822,35 @@
     }));
 
     $('filterAllTpl').textContent = `Todas (${P.templates.length + ksPresets.length})`;
-    $('filterCleanTpl').textContent = `✒ Limpias (${cleanCount})`;
-    $('filterCanvaTpl').textContent = `✨ Canva (${canvaCount})`;
-    $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
-    if ($('filterSimpleTpl')) $('filterSimpleTpl').textContent = `▫ Simples (${P.templates.filter(t => t.category === 'Simple').length})`;
-    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').textContent = `🎨 Con filtro (${P.templates.filter(t => t.category === 'Filtros').length})`;
+    if ($('filterViralTpl')) $('filterViralTpl').textContent = `⚡ Viral & Limpio (${catCount('Viral & Limpio')})`;
+    if ($('filterEditorialTpl')) $('filterEditorialTpl').textContent = `✒ Editorial & Lujo (${catCount('Editorial & Lujo')})`;
+    if ($('filterCardsTpl')) $('filterCardsTpl').textContent = `🗂 Tarjetas & CTA (${catCount('Tarjetas & Conversión')})`;
+    if ($('filterCreativeTpl')) $('filterCreativeTpl').textContent = `✨ Creativo & Canva (${catCount('Creativo & Canva')})`;
+    if ($('filterCinemaTpl')) $('filterCinemaTpl').textContent = `🎬 Cine & Tech (${catCount('Cine & Tech')})`;
     if ($('filterKsTpl')) $('filterKsTpl').textContent = `✦ KS+ (${ksPresets.length})`;
-    $('filterSimpleTpl')?.classList.toggle('active', state.tplFilter === 'simple');
-    $('filterFiltrosTpl')?.classList.toggle('active', state.tplFilter === 'filtros');
-    $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
+    $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
 
     $('filterAllTpl').classList.toggle('active', state.tplFilter === 'all');
-    $('filterCleanTpl').classList.toggle('active', state.tplFilter === 'clean');
-    $('filterCanvaTpl').classList.toggle('active', state.tplFilter === 'canva');
+    $('filterViralTpl')?.classList.toggle('active', state.tplFilter === 'viral');
+    $('filterEditorialTpl')?.classList.toggle('active', state.tplFilter === 'editorial');
+    $('filterCardsTpl')?.classList.toggle('active', state.tplFilter === 'cards');
+    $('filterCreativeTpl')?.classList.toggle('active', state.tplFilter === 'creative');
+    $('filterCinemaTpl')?.classList.toggle('active', state.tplFilter === 'cinema');
+    $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
     window.KSLayer?.renderQuickBar?.();
 
     grid.replaceChildren();
     const visibleTemplates = state.tplFilter === 'ks' ? ksPresets
-      : state.tplFilter === 'simple' ? P.templates.filter(t => t.category === 'Simple')
-      : state.tplFilter === 'filtros' ? P.templates.filter(t => t.category === 'Filtros')
+      : state.tplFilter === 'viral' ? P.templates.filter(t => t.category === 'Viral & Limpio')
+      : state.tplFilter === 'editorial' ? P.templates.filter(t => t.category === 'Editorial & Lujo')
+      : state.tplFilter === 'cards' ? P.templates.filter(t => t.category === 'Tarjetas & Conversión')
+      : state.tplFilter === 'creative' ? P.templates.filter(t => t.category === 'Creativo & Canva')
+      : state.tplFilter === 'cinema' ? P.templates.filter(t => t.category === 'Cine & Tech')
       : state.tplFilter === 'fav'
       ? [...ksPresets.filter(k => state.favorites.includes(k.id)), ...P.templates.filter(t => state.favorites.includes(t.id))]
-      : state.tplFilter === 'clean'
-        ? P.templates.filter(t => t.category === 'Letras Limpias')
-        : state.tplFilter === 'canva'
-          ? P.templates.filter(t => t.category === 'Canva Pro')
-          : [...P.templates, ...ksPresets];
+      : [...P.templates, ...ksPresets];
 
     if (!visibleTemplates.length) {
       const empty = document.createElement('div');
@@ -1023,18 +1034,22 @@
   function syncQuickPreviewControls() {
     const i = state.rows.length ? state.current : 0;
     const isRev = state.selectedElement === 'reveal';
-    $('quickFontTargetLbl').textContent = isRev ? 'Fuente Rev.' : 'Fuente';
-    const fontKey = isRev ? 'bodyFont' : 'font';
-    const fontList = isRev ? P.bodyFonts : P.fonts;
-    const curFont = state.rows.length ? value(i, fontKey) : state.base[fontKey];
-    fillSelect('quickFont', fontList, curFont);
+    if ($('quickFontTargetLbl')) $('quickFontTargetLbl').textContent = isRev ? 'Fuente Rev.' : 'Fuente';
+    if ($('quickFont')) {
+      const fontKey = isRev ? 'bodyFont' : 'font';
+      const fontList = isRev ? P.bodyFonts : P.fonts;
+      const curFont = state.rows.length ? value(i, fontKey) : state.base[fontKey];
+      fillSelect('quickFont', fontList, curFont);
+    }
 
     const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
-    $('quickTxTargetLbl').textContent = hasClips ? 'Trans. Clips' : 'Trans. Texto';
-    const txKey = hasClips ? 'clipTransition' : 'transition';
-    const txList = hasClips ? P.clipTransitions : P.transitions;
-    const curTx = state.rows.length ? value(i, txKey) : state.base[txKey];
-    fillSelect('quickTransition', txList, curTx);
+    if ($('quickTxTargetLbl')) $('quickTxTargetLbl').textContent = hasClips ? 'Trans. Clips' : 'Trans. Texto';
+    if ($('quickTransition')) {
+      const txKey = hasClips ? 'clipTransition' : 'transition';
+      const txList = hasClips ? P.clipTransitions : P.transitions;
+      const curTx = state.rows.length ? value(i, txKey) : state.base[txKey];
+      fillSelect('quickTransition', txList, curTx);
+    }
 
     const selBar = $('previewSelectionBar');
     if (state.selectedElement && state.rows.length) {
@@ -1102,7 +1117,9 @@
     const greetingRe = /^\s*(hola(\s+a\s+todos|\s+gente|\s+amigos)?|buen(os|as)\s+(d[ií]as|tardes|noches)|bienvenid[oa]s|qu[eé]\s+tal|somos\s+[a-z0-9]|en\s+este\s+video\s+te\s+vamos\s+a\s+contar|hoy\s+te\s+traemos)\b/i;
     const fillerRe = /(el [eé]xito comienza cuando|invertir en vos|cree en vos mismo|todo depende de tu actitud|sue[ñn]a en grande|el l[ií]mite sos vos|el secreto del [eé]xito|lluvia de reaccion|esto (te )?va a cambiar(te)? la vida|no vas a creer (esto|lo que)|f[oó]rmula m[aá]gica|resultados garantizados)/i;
     const adOnlyRe = /\b(compr[aá]\s+ya|aprovech[aá]\s+esta\s+promo|descuento\s+imperdible|2x1\s+solo\s+hoy|somos\s+l[ií]deres)\b/i;
-    const hasFiller = fillerRe.test(combined);
+    // Anécdotas de clientes y cifras que no están en los «Datos comprobados» del dossier (strategy-panel.js)
+    const claims = window.KSStrategy?.checkClaims?.(r) || { ok: true, issues: [] };
+    const hasFiller = fillerRe.test(combined) || !claims.ok;
     const isAdOnly = adOnlyRe.test(combined) && !problem && !value;
     const hookWords = hook.split(/\s+/).filter(Boolean).length;
     const checks = [
@@ -1120,7 +1137,9 @@
     const okCount = checks.filter(c => c.ok).length;
     const critFail = checks.filter(c => c.critical && !c.ok).length;
     const status = (hasFiller || critFail >= 2 || okCount < 6) ? 'red' : (critFail >= 1 || okCount < 9) ? 'yellow' : 'green';
-    return { checks, okCount, total: 10, status, hasFiller, warnings: checks.filter(c => !c.ok).map(c => c.label) };
+    const warnings = checks.filter(c => !c.ok).map(c => c.label);
+    if (!claims.ok) warnings.unshift(`Dato no comprobado: ${claims.issues.map(x => `«${x.text}»`).join(', ')}`);
+    return { checks, okCount, total: 10, status, hasFiller, claims, warnings };
   }
 
   function buildPreprodSheetItems(r = {}) {
@@ -1151,7 +1170,7 @@
       ? `✅ <strong>${ev.okCount}/10 Listo</strong> · Cumple la Biblia Studio KS`
       : ev.status === 'yellow'
         ? `⚠️ <strong>${ev.okCount}/10 Revisar</strong> · Mejorar: ${ev.warnings.slice(0, 3).join(', ')}`
-        : `🛑 <strong>${ev.okCount}/10 ${ev.hasFiller ? 'Contenido vacío detectado' : 'Reescribir'}</strong> · Falta: ${ev.warnings.slice(0, 3).join(', ')}`;
+        : `🛑 <strong>${ev.okCount}/10 ${ev.claims && !ev.claims.ok ? 'Dato inventado o sin comprobar' : ev.hasFiller ? 'Contenido vacío detectado' : 'Reescribir'}</strong> · ${ev.warnings.slice(0, 3).join(', ')}`;
     const bg = ev.status === 'green' ? 'rgba(16,185,129,0.12)' : ev.status === 'yellow' ? 'rgba(245,185,66,0.12)' : 'rgba(244,63,94,0.15)';
     const col = ev.status === 'green' ? '#6ee7b7' : ev.status === 'yellow' ? '#fde68a' : '#fda4af';
     for (const id of ['ksBibleSemaforo', 'ksExportSemaforo']) {
@@ -1280,7 +1299,9 @@
       tplTag.className = 'pill-tag';
       const tplObj = P.templateById[curStyle];
       const favPrefix = state.favorites.includes(curStyle) ? '★ ' : '';
-      tplTag.textContent = favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo');
+      tplTag.textContent = r.premiumEvaluation
+        ? `✨ ${r.premiumEvaluation.archetypeLabel} · ${r.premiumEvaluation.average}/10`
+        : (favPrefix + (tplObj ? tplObj.label.split(' ')[0] : 'Estilo'));
       badges.append(tplTag);
 
       if (Array.isArray(r.clips) && r.clips.length > 0) {
@@ -1376,6 +1397,8 @@
 
   function deleteRow(i) {
     if (!state.rows[i]) return;
+    // Borrar mientras la fábrica exporta deja el índice apuntando a un reel que ya no existe («6 / 3»).
+    if (state.exporting) { toast('Esperá a que termine la exportación para borrar reels.'); return; }
     state.rows.splice(i, 1);
     if (state.current >= state.rows.length) {
       state.current = Math.max(0, state.rows.length - 1);
@@ -1452,10 +1475,17 @@
     return Math.max(0.35, (e - s) / Math.max(0.1, (Number(speed) || 1) * clipSpeedOf(clip)));
   }
 
-  // Velocidad propia de cada video (se multiplica por la velocidad general del reel)
-  function clipSpeedOf(clip) {
+  // Velocidad propia de cada video (se multiplica por la velocidad general del reel + speedRamp opcional)
+  function clipSpeedOf(clip, localT = 0, clipDur = 0) {
     const v = Number(clip?.speed);
-    return clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
+    let base = clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
+    if (clip?.speedRamp && clipDur > 0.8) {
+      const p = clamp(localT / clipDur, 0, 1);
+      if (clip.speedRamp === 'impact-slow') base *= p < 0.35 ? 1.24 : 0.88;
+      else if (clip.speedRamp === 'accelerate-out') base *= p > 0.65 ? 1.24 : 0.92;
+      else if (clip.speedRamp === 'hero-slow') base *= 0.86;
+    }
+    return clamp(base, 0.25, 3);
   }
 
   function getClipsForRow(i) {
@@ -1682,6 +1712,19 @@
     }
   }
 
+  /** Libera los reproductores de video que el reel `i` no usa. Al grabar varios reels seguidos se
+   * acumulaban decenas de <video> en HD y el navegador dejaba de decodificar: escenas en negro. */
+  function releaseClipVideosExcept(i) {
+    const keep = new Set(getClipsForRow(i).filter(c => c.type === 'video').map(c => c.mediaIndex));
+    state.videos.forEach((v, ix) => {
+      if (!v?.el || keep.has(ix) || v.el === video) return;
+      try { v.el.pause(); v.el.removeAttribute('src'); v.el.load(); } catch (_) {}
+      try { v.audioSource?.disconnect(); } catch (_) {}
+      v.el = null;
+      v.audioSource = null;
+    });
+  }
+
   function pauseAllClipVideos(exceptEl = null) {
     for (const vEntry of state.videos) {
       if (vEntry?.el && vEntry.el !== exceptEl && !vEntry.el.paused) {
@@ -1848,7 +1891,7 @@
         const trimStart = Number(clip.trimStart) || 0;
         const fullDur = vEntry.duration > 0.2 ? vEntry.duration : 10;
         const trimEnd = Number(clip.trimEnd) > trimStart + 0.2 ? Math.min(Number(clip.trimEnd), fullDur) : fullDur;
-        const clipSpeed = speed * clipSpeedOf(clip);
+        const clipSpeed = speed * clipSpeedOf(clip, clipLocalT, clipDur);
         const targetTime = clamp(trimStart + clipLocalT * clipSpeed, trimStart, Math.max(trimStart, trimEnd - 0.03));
 
         clipVid.playbackRate = clamp(clipSpeed, 0.0625, 16);
@@ -1894,7 +1937,12 @@
       clipTime: clipLocalT,
       clipDuration: clipDur,
       clipIndex,
-      isImage: clip.type === 'image'
+      isImage: clip.type === 'image',
+      clipCameraMotion: clip.cameraMotion || '',
+      clipColorGrade: clip.colorGrade || '',
+      clipZoomBias: Number(clip.zoomBias) || 1,
+      clipPanBiasX: Number(clip.panBiasX) || 0,
+      clipPanBiasY: Number(clip.panBiasY) || 0
     };
   }
 
@@ -2189,7 +2237,7 @@
     try {
       if (pill) pill.textContent = 'Generando música…';
       const secs = Math.min(60, Math.max(20, Math.ceil(effectiveReelDuration(state.current) || 30) + 4));
-      const track = await window.ReelMusic.render(trackId, secs);
+      const track = await window.ReelMusic.render(trackId, secs, { arc: opts?.arc || null });
       await window.StudioAudio.setMusic({ name: track.name, url: track.url, library: trackId });
       const sel = $('musicLibrary');
       if (sel) sel.value = trackId;
@@ -2322,7 +2370,8 @@
             saveToDb: true,
             count: Math.min(25, Math.max(1, count)),
             targetDuration: $('aiTargetDuration')?.value || 'medio',
-            brief: choice.customTopic || state.clientContext?.name || ''
+            brief: choice.customTopic || state.clientContext?.name || '',
+            ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -2505,6 +2554,29 @@
       drawCurrent(0);
       changed();
       toast(`Se agregaron ${files.length} video(s) a este reel (${clips.length} clips en total)`);
+      return;
+    }
+
+    // Guiones que esperan video (p. ej. recién creados con IA y sin material): primero se llenan
+    // esos, en orden; solo los videos que sobran crean reels nuevos. Antes, con «Modo fábrica»,
+    // 3 guiones IA + 3 videos daban 6 reels (3 con guiones genéricos) y se exportaban solos.
+    const waitingRows = startIdx === 0
+      ? state.rows.map((r, i) => ({ r, i })).filter(({ r }) => !(Array.isArray(r.clips) && r.clips.length) && (!r.cfg?.video || r.cfg.video === 'auto'))
+      : [];
+    if (waitingRows.length) {
+      const fillCount = Math.min(waitingRows.length, files.length);
+      for (let k = 0; k < fillCount; k++) {
+        const { r } = waitingRows[k];
+        r.cfg = { ...(r.cfg || {}), video: String(startIdx + k) };
+      }
+      const rest = files.length - fillCount;
+      updateVideoLibraryUI();
+      refreshAll();
+      await loadVideo(state.current);
+      drawCurrent(0);
+      changed();
+      toast(`🎬 ${fillCount} video(s) asignados a tus guiones${rest > 0 ? ` · ${rest} quedan en la biblioteca` : ''}`);
+      if (state.factoryMode && state.autoExport) queueFactoryExport(waitingRows[0].i, waitingRows[fillCount - 1].i);
       return;
     }
 
@@ -4146,6 +4218,56 @@
       });
     }
 
+    // 🎬 Director (reel-director.js): video a pantalla completa y UN texto a la vez; sin capas de plantilla,
+    // stickers ni modelos 3D encima (eran los que encimaban los mensajes).
+    // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
+    if (row && state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting) {
+      row.__dirTried = true;
+      const idx = state.current;
+      window.ReelDirector.prepare(idx, { log: m => status(`🎬 ${m}`) })
+        .then(() => { if (state.current === idx) loadVideo(idx).then(() => drawCurrent(state.scrubT || 0)); })
+        .catch(() => {});
+    }
+    const director = Boolean(window.ReelDirector?.isOn(row));
+    if (director) {
+      // Las piezas del Director viven en las capas del editor (cfg.beats / dynamicFx / stickers / extraTexts):
+      // se dibujan con sus cajas de selección, así se pueden mover y editar como cualquier otra.
+      const oClean = { ...o, shade: Number(row.cfg.directorShade ?? 0.12), colorGrade: 'none', bgEffect: 'none', sceneTransition: 'none' };
+      R.draw(ctx, row, state.current, t, oClean, mediaState, {
+        pixelWidth: renderOpts.pixelWidth || 1080,
+        pixelHeight: renderOpts.pixelHeight || 1920,
+        showSafeZones: renderOpts.exporting ? false : state.safeZones,
+        exporting: Boolean(renderOpts.exporting),
+        interactive: false,
+        ksActive: true,
+        outHitBoxes: hitBoxes,
+        onDrawKsForeground: c => { try { window.ReelDirector.draw(c, row, t, R.W, R.H, { accent: o.accent, handle: state.handle }); } catch (err) { console.warn('[Director]', err); } }
+      });
+      (row.cfg.dynamicFx || []).forEach(fx => {
+        try { const box = window.DynamicFX?.draw(ctx, fx, t, R.W, R.H, o.accent || '#ffd84d'); if (box && fx.id) hitBoxes[`dynamicfx:${fx.id}`] = box; } catch (err) { console.warn('[DynamicFX]', err); }
+      });
+      (row.cfg.stickers || []).forEach((stk, sIdx) => {
+        const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
+        if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
+      });
+      const avoidBoxesD = Object.entries(hitBoxes)
+        .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+        .map(([, b]) => b);
+      const subOvD = row?.cfg?.layoutOverrides?.subtitle || {};
+      const subCueD = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+      const subBoxD = window.ReelSubtitles.draw(ctx, subCueD, {
+        W: R.W, H: R.H, dx: Number(subOvD.dx) || 0, dy: Number(subOvD.dy) || 0,
+        scale: Number(subOvD.scale) || 1, color: subOvD.color || '#ffffff',
+        accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
+        styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes: avoidBoxesD
+      });
+      if (subBoxD) hitBoxes.subtitle = subBoxD;
+      if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
+      if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
+      if (!renderOpts.exporting) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
+      return;
+    }
+
     const ksActive = Boolean(row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly);
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
@@ -4223,9 +4345,15 @@
       ctx.restore();
     });
     const subOv = row?.cfg?.layoutOverrides?.subtitle || {};
-    const subBox = row && window.ReelSubtitles.draw(ctx, window.StudioAudio?.cueAt(t), {
+    const avoidBoxes = Object.entries(hitBoxes)
+      .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
+      .map(([, b]) => b);
+    const subCue = window.StudioAudio?.cueDetailAt?.(t) || window.StudioAudio?.cueAt(t);
+    const subBox = row && window.ReelSubtitles.draw(ctx, subCue, {
       W: R.W, H: R.H, dx: Number(subOv.dx) || 0, dy: Number(subOv.dy) || 0,
-      scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff'
+      scale: Number(subOv.scale) || 1, color: subOv.color || '#ffffff',
+      accent: o.accent || '#ffd84d', highlight: row?.highlight || '',
+      styleId: row?.cfg?.subtitleStyle || 'editorial-clean', avoidBoxes
     });
     if (subBox) hitBoxes.subtitle = subBox;
     window.KSLayer?.mask(ctx, renderOpts);
@@ -4560,13 +4688,17 @@
       speedFixV2: true,
       factoryMode: state.factoryMode,
       autoExport: state.autoExport,
+      premiumMode: state.premiumMode !== false,
       dynamicBeats: state.dynamicBeats === true,
       mix: { ...state.mix },
       audioVolume: state.audioVolume,
       favorites: [...state.favorites],
       varietySeed: state.varietySeed,
       defaults: { ...state.base },
-      rows: state.rows.map(({ id, topicId, badge, hook, hook2, bridge, scriptSections, problem, development, value, delivery, solution, application, question, contactReason, reveal, cta, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration }) => ({
+      rows: state.rows.map(({ id, topicId, badge, hook, hook2, bridge, scriptSections, problem, development, value, delivery, solution, application, question, contactReason, reveal, cta, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration, contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName, screens, gift, commentKeyword, mediaQuery, keywords }) => ({
+        // Estrategia del guion (Biblia: tipo A–G, pilar, mensajes): sin esto se perdía al guardar/recargar
+        contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName,
+        screens, gift, commentKeyword, mediaQuery, keywords,
         id,
         topicId: topicId || '',
         badge: badge || '',
@@ -4624,6 +4756,7 @@
       state.rotate = p.rotateStyles !== undefined ? Boolean(p.rotateStyles) : true;
       state.factoryMode = p.factoryMode !== undefined ? Boolean(p.factoryMode) : true;
       state.autoExport = p.autoExport !== undefined ? Boolean(p.autoExport) : true;
+      state.premiumMode = p.premiumMode !== undefined ? Boolean(p.premiumMode) : true;
       state.dynamicBeats = p.dynamicBeats === true;
       state.mix = { ...state.mix, ...p.mix };
       state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
@@ -4636,6 +4769,9 @@
       // Proyectos guardados con la vieja velocidad por defecto (0.75×) pasan a velocidad normal una sola vez
       if (!p.speedFixV2 && Number(state.base.speed) === 0.75) state.base.speed = 1;
       state.rows = p.rows.map((r, i) => ({
+        // Se conserva todo el guion (CTA, segundo gancho, mensajes, pilar, tipo A–G de la Biblia…);
+        // antes solo sobrevivían 6 campos al recargar. Los clips no: sus videos (blob:) ya no existen.
+        ...Object.fromEntries(Object.entries(r).filter(([k]) => !['clips', 'config', 'cfg'].includes(k))),
         id: String(r.id ?? i + 1),
         topicId: String(r.topicId || ''),
         badge: String(r.badge || ''),
@@ -4711,6 +4847,13 @@
       score: r.score || undefined,
       subtitles: Array.isArray(r.subtitles) ? r.subtitles : undefined,
       ...(Array.isArray(r.messages) && r.messages.length ? { messages: r.messages.map(String).slice(0, 10) } : {}),
+      // Formato retención (Director): pantallas, regalo, palabra para comentar, búsqueda de B-roll
+      ...(Array.isArray(r.screens ?? r.pantallas) && (r.screens ?? r.pantallas).length ? { screens: (r.screens ?? r.pantallas).map(String).slice(0, 5) } : {}),
+      gift: String(r.gift ?? r.regalo ?? ''),
+      commentKeyword: String(r.commentKeyword ?? r.palabraClave ?? ''),
+      mediaQuery: String(r.mediaQuery ?? r.busquedaVideo ?? ''),
+      keywords: String(r.keywords ?? r.palabrasClave ?? ''),
+      contentTypeCode: String(r.contentTypeCode ?? ''),
       ...(Array.isArray(r.clips) && r.clips.length ? { clips: r.clips.map(c => ({ ...c })) } : {}),
       cfg: { ...(r.config ?? r.cfg ?? {}), ...(r.estimatedDuration || r.contentType || r.contentFormat ? { durationMode: 'auto' } : {}) },
     })).filter(r => r.hook || r.cfg.free);
@@ -6226,28 +6369,32 @@
       selEl.dispatchEvent(new Event('change'));
     };
 
-    const applyQuickFont = () => {
-      const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
-      applySettingChange(key, $('quickFont').value);
-      syncControls();
-    };
-    $('quickFont').addEventListener('change', applyQuickFont);
-    $('quickFontPrev').onclick = () => stepSelect($('quickFont'), -1);
-    $('quickFontNext').onclick = () => stepSelect($('quickFont'), 1);
+    if ($('quickFont')) {
+      const applyQuickFont = () => {
+        const key = state.selectedElement === 'reveal' ? 'bodyFont' : 'font';
+        applySettingChange(key, $('quickFont').value);
+        syncControls();
+      };
+      $('quickFont').addEventListener('change', applyQuickFont);
+      if ($('quickFontPrev')) $('quickFontPrev').onclick = () => stepSelect($('quickFont'), -1);
+      if ($('quickFontNext')) $('quickFontNext').onclick = () => stepSelect($('quickFont'), 1);
+    }
 
-    const applyQuickTx = () => {
-      const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
-      const key = hasClips ? 'clipTransition' : 'transition';
-      const val = $('quickTransition').value;
-      applySettingChange(key, val);
-      syncControls();
-      if (hasClips && SFX) {
-        SFX.preview(value(state.current, 'clipSfx') || 'auto', val, Number(value(state.current, 'sfxVolume') ?? 0.75));
-      }
-    };
-    $('quickTransition').addEventListener('change', applyQuickTx);
-    $('quickTxPrev').onclick = () => stepSelect($('quickTransition'), -1);
-    $('quickTxNext').onclick = () => stepSelect($('quickTransition'), 1);
+    if ($('quickTransition')) {
+      const applyQuickTx = () => {
+        const hasClips = Boolean(state.rows[state.current]?.clips?.length > 1);
+        const key = hasClips ? 'clipTransition' : 'transition';
+        const val = $('quickTransition').value;
+        applySettingChange(key, val);
+        syncControls();
+        if (hasClips && SFX) {
+          SFX.preview(value(state.current, 'clipSfx') || 'auto', val, Number(value(state.current, 'sfxVolume') ?? 0.75));
+        }
+      };
+      $('quickTransition').addEventListener('change', applyQuickTx);
+      if ($('quickTxPrev')) $('quickTxPrev').onclick = () => stepSelect($('quickTransition'), -1);
+      if ($('quickTxNext')) $('quickTxNext').onclick = () => stepSelect($('quickTransition'), 1);
+    }
 
     $('testClipSfx').onclick = () => {
       if (!SFX) return;
@@ -6295,28 +6442,14 @@
       }
     };
 
-    $('filterAllTpl').onclick = () => {
-      state.tplFilter = 'all';
-      renderTemplateGrid();
-    };
-
-    $('filterCleanTpl').onclick = () => {
-      state.tplFilter = 'clean';
-      renderTemplateGrid();
-    };
-
-    if ($('filterSimpleTpl')) $('filterSimpleTpl').onclick = () => { state.tplFilter = 'simple'; renderTemplateGrid(); };
-    if ($('filterFiltrosTpl')) $('filterFiltrosTpl').onclick = () => { state.tplFilter = 'filtros'; renderTemplateGrid(); };
+    $('filterAllTpl').onclick = () => { state.tplFilter = 'all'; renderTemplateGrid(); };
+    if ($('filterViralTpl')) $('filterViralTpl').onclick = () => { state.tplFilter = 'viral'; renderTemplateGrid(); };
+    if ($('filterEditorialTpl')) $('filterEditorialTpl').onclick = () => { state.tplFilter = 'editorial'; renderTemplateGrid(); };
+    if ($('filterCardsTpl')) $('filterCardsTpl').onclick = () => { state.tplFilter = 'cards'; renderTemplateGrid(); };
+    if ($('filterCreativeTpl')) $('filterCreativeTpl').onclick = () => { state.tplFilter = 'creative'; renderTemplateGrid(); };
+    if ($('filterCinemaTpl')) $('filterCinemaTpl').onclick = () => { state.tplFilter = 'cinema'; renderTemplateGrid(); };
     if ($('filterKsTpl')) $('filterKsTpl').onclick = () => { state.tplFilter = 'ks'; renderTemplateGrid(); };
-    $('filterCanvaTpl').onclick = () => {
-      state.tplFilter = 'canva';
-      renderTemplateGrid();
-    };
-
-    $('filterFavTpl').onclick = () => {
-      state.tplFilter = 'fav';
-      renderTemplateGrid();
-    };
+    $('filterFavTpl').onclick = () => { state.tplFilter = 'fav'; renderTemplateGrid(); };
 
     $('seedFavsBtn').onclick = () => {
       state.favorites = [...new Set([...state.favorites, ...FLAGSHIP_FAVORITES])];
@@ -6880,10 +7013,14 @@
         $('factoryModeToggle').checked = state.factoryMode;
         $('autoExportToggle').checked = state.autoExport;
         $('autoExportToggle').disabled = !state.factoryMode;
+        if ($('premiumModeToggle')) $('premiumModeToggle').checked = state.premiumMode !== false;
         updateFactoryStatus();
       };
       $('factoryModeToggle').onchange = () => { state.factoryMode = $('factoryModeToggle').checked; syncFactoryUi(); changed(); };
       $('autoExportToggle').onchange = () => { state.autoExport = $('autoExportToggle').checked; syncFactoryUi(); changed(); };
+      if ($('premiumModeToggle')) {
+        $('premiumModeToggle').onchange = () => { state.premiumMode = $('premiumModeToggle').checked; syncFactoryUi(); changed(); };
+      }
       syncFactoryUi();
     }
     if ($('dynamicBeatsToggle')) {
@@ -7339,7 +7476,8 @@
             clientId: state.clientContext?.id || '',
             saveToDb: true,
             targetDuration: $('aiTargetDuration')?.value || 'medio',
-            brief: $('ideaBrief').value.trim() || state.clientContext?.name || ''
+            brief: $('ideaBrief').value.trim() || state.clientContext?.name || '',
+            ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
         const data = await res.json().catch(() => ({}));
@@ -7416,7 +7554,8 @@
                 saveToDb: true,
                 targetDuration: $('aiTargetDuration')?.value || 'medio',
                 listId,
-                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`
+                listLabel: `🤖 IA${ksMode ? ' KS+' : ''} · ${themeLabel}`,
+                ...(window.KSStrategy?.requestExtras?.() || {})
               })
             });
             const data = await res.json().catch(() => ({}));
@@ -7780,6 +7919,19 @@
           if (state.stop) break;
           state._storyPass = kind === 'story';
           state.current = i;
+          // Producción Audiovisual Premium / Director automático antes de grabar
+          const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
+          if (usePremium) {
+            status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
+            const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, { log: m => status(`✨ Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+            if (!prep.ok && prep.reason) status(`⚠️ Reel ${i + 1}: ${prep.reason}`);
+          } else if (state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(state.rows[i])) {
+            status(`🎬 Director: armando el reel ${i + 1} (material y textos)…`);
+            const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+            if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
+          }
+          releaseClipVideosExcept(i);
+          await loadVideo(i);
           setCounter();
           renderList();
           syncControls();
@@ -7931,23 +8083,22 @@
       const sel = $('hfBrandStyle');
       const list = window.PostDesigner?.BRAND_LIST || [];
       if (!sel || !list.length || sel.options.length > 1) return;
-      const groups = new Map();
-      list.forEach(b => {
-        const cat = b.category || 'Estilos';
-        if (!groups.has(cat)) groups.set(cat, []);
-        groups.get(cat).push(b);
-      });
-      for (const [cat, items] of groups.entries()) {
+      const featured = list.filter(b => b.featured);
+      const rest = list.filter(b => !b.featured);
+      const addGroup = (label, items) => {
+        if (!items.length) return;
         const og = document.createElement('optgroup');
-        og.label = cat;
+        og.label = label;
         items.forEach(b => {
           const opt = document.createElement('option');
           opt.value = b.id;
-          opt.textContent = b.label;
+          opt.textContent = `${b.label}${b.category ? ` · ${b.category}` : ''}`;
           og.appendChild(opt);
         });
         sel.appendChild(og);
-      }
+      };
+      addGroup('★ 15 Estilos Destacados', featured);
+      addGroup(`Catálogo extendido (${rest.length} más)`, rest);
     }
     populateHfBrandSelect();
 
@@ -8204,6 +8355,8 @@
   restoreLocal();
   initSelects();
   bindEvents();
+  // Al llegar la estrategia del cliente, el semáforo de la Biblia se recalcula con sus datos comprobados
+  window.addEventListener('ks:strategy', () => { const r = state.rows[state.current]; if (r) renderBibleUi(r); });
   // Detectar contexto automático de cliente desde URL (?client=...&topic=...&handle=...)
   try {
     const qs = new URLSearchParams(window.location.search);
@@ -8361,22 +8514,8 @@
   }
 
   function initUiThemeSwitch() {
-    const btn = $('uiThemeSwitch');
-    let mode = 'v2';
-    try { mode = localStorage.getItem('reels-ui-version') || 'v2'; } catch {}
-    const apply = m => {
-      const isV2 = m === 'v2';
-      document.body.classList.toggle('ui-v2', isV2);
-      if (btn) btn.textContent = isV2 ? '✦ Tema: V2 Pro' : '✦ Tema: V1';
-      try { localStorage.setItem('reels-ui-version', m); } catch {}
-    };
-    apply(mode);
-    if (btn) {
-      btn.onclick = () => {
-        mode = document.body.classList.contains('ui-v2') ? 'v1' : 'v2';
-        apply(mode);
-      };
-    }
+    document.body.classList.add('ui-v2');
+    try { localStorage.setItem('reels-ui-version', 'v2'); } catch {}
   }
 
   window.ReelStudio = Object.freeze({
@@ -8418,6 +8557,44 @@
       updateVideoLibraryUI();
     }
   });
+
+  // Acceso controlado para reel-director.js (material y clips por reel)
+  window.__reelsDirectorBridge = Object.freeze({
+    row: i => state.rows[i],
+    videos: () => state.videos,
+    clientId: () => state.clientContext?.id || '',
+    clientMeta: () => state.clientContext || null,
+    handle: () => state.handle || '',
+    fetch: localApiFetch,
+    async addVideos(files) {
+      const start = state.videos.length;
+      for (const f of files) {
+        const url = URL.createObjectURL(f);
+        state.videos.push({ name: f.name, url, ...await inspectVideoMetadata(url) });
+      }
+      updateVideoLibraryUI();
+      return files.map((_, k) => start + k);
+    },
+    // Mismo archivo, reproductor aparte: si dos escenas del reel usan el mismo video, el único
+    // <video> tenía que saltar hacia atrás durante la grabación y la escena salía en negro.
+    cloneVideo(ix) {
+      const src = state.videos[ix];
+      if (!src) return -1;
+      const { el, audioSource, ...rest } = src;
+      state.videos.push({ ...rest, name: `${src.name} (copia)` });
+      return state.videos.length - 1;
+    },
+    refresh(i) {
+      refreshAll();
+      if (i === state.current) loadVideo(i).then(() => drawCurrent(0));
+      changed();
+    },
+    // Música de la biblioteca según el rubro (no pisa una canción que ya se haya elegido)
+    autoMusic(topicId) { try { autoMusicForTopic(topicId || state.clientContext?.topic || ''); } catch (_) {} },
+    setMusicTrack(trackId, arc = null) { return applyLibraryMusic(trackId, { silent: true, arc }); },
+    setVoiceAndSubtitles(i, payload) { return window.StudioAudio?.setGeneratedVoiceAndSubtitles?.(i, payload); }
+  });
+  window.__reelsSetDirectorMode = on => { state.directorMode = Boolean(on); changed(); };
 
   window.__reelsClientTopic = state.clientContext?.topic || '';
   Object.defineProperty(window, '__reelsClientId', { configurable: true, get: () => state.clientContext?.id || '' });

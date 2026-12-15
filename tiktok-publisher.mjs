@@ -22,6 +22,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 import { CLIENT_UPLOADS_DIR, DATA_DIR } from './agency-manager.mjs';
+import { ensureInstagramMp4 } from './video-compat.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const execFileAsync = promisify(execFile);
@@ -83,6 +84,12 @@ async function prepareLocalVideo(media) {
     if (fs.existsSync(guess)) localPath = guess;
   }
   if (!fs.existsSync(localPath)) throw new Error(`No existe el video: ${localPath}`);
+  // Por códec real: un «.mp4» del navegador puede traer VP9/Opus
+  try {
+    return (await ensureInstagramMp4(localPath, { tmpDir: TMP_DIR, log })).path;
+  } catch (err) {
+    log(`⚠️ Revisión de códec falló (${err.message}); sigo con el método por extensión.`);
+  }
   if (/\.(webm|mkv|m4v)$/i.test(localPath)) {
     const mp4 = path.join(TMP_DIR, `tt_${Date.now()}.mp4`);
     log('🎬 Convirtiendo a MP4 para TikTok...');

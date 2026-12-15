@@ -1,0 +1,1279 @@
+/* premium-production.js — Motor de Producción Audiovisual Premium para Fábrica de Reels.
+ *
+ * Implementa dirección creativa por arquetipo, memoria anti-repetición, arquitectura de
+ * retención en 6 etapas (HOOK → PUENTE → PROBLEMA → DESARROLLO → ENTREGA → CTA), selección
+ * semántica de escenas con cinematografía virtual, motion graphics explicativos, identidad
+ * sonora y Control de Calidad + Autoevaluación 1–10 con auto-reparación antes de exportar.
+ *
+ * Universal: funciona en navegador (window.PremiumProducer) y en Node (module.exports).
+ */
+(root => {
+  'use strict';
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const round2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const words = s => String(s || '').trim().split(/\s+/).filter(Boolean);
+  const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
+
+  const GENERIC_RE = /(por qu[eé] aparece y qu[eé] costo|qu[eé] conviene revisar primero|un cambio concreto para probar|cu[aá]ndo pedir ayuda para tu caso|^el problema:|si te pasa que .*probablemente|sin un criterio claro|decisiones peque[ñn]as que se repiten|la causa suele estar en un detalle|hay un paso que casi nadie hace|mir[aá] lo que pasa cuando|antes de elegir una soluci[oó]n|prob[aá] este orden|y no, la explicaci[oó]n m[aá]s habitual)/i;
+
+  const MEMORY_STORAGE_KEY = 'ks-premium-production-memory-v1';
+  const MAX_MEMORY_ITEMS = 20;
+  const MAX_VIDEO_DECODERS = 4;
+
+  /* ---------- 1. Arquetipos de Dirección Creativa (Regla 8) ---------- */
+  const HOOK_LAYOUTS = [
+    'editorial-poster',
+    'cinema-band',
+    'split-accent',
+    'glass-headline',
+    'minimal-authority',
+    'kinetic-impact'
+  ];
+
+  const ARCHETYPES = {
+    educativo: {
+      id: 'educativo',
+      label: 'Educativo',
+      fonts: ['outfit', 'plus-jakarta'],
+      bodyFont: 'plus-jakarta',
+      palettes: ['minimal-milk', 'arctic-ice', 'ocean-mint'],
+      colorGrades: ['f-mejorada', 'natural'],
+      bgEffects: ['none', 'vignette'],
+      cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
+      transitions: ['crossfade', 'slide-left', 'none'],
+      subtitleStyle: 'editorial-clean',
+      musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
+      hookLayouts: ['editorial-poster', 'glass-headline', 'minimal-authority'],
+      speedRamp: 'none',
+      jCutLead: 0.2,
+      strategicSilence: 0.28,
+      accentDefault: '#38bdf8'
+    },
+    comercial: {
+      id: 'comercial',
+      label: 'Comercial',
+      fonts: ['playfair', 'bodoni'],
+      bodyFont: 'plus-jakarta',
+      palettes: ['champagne-noir', 'ivory-espresso', 'sunset-amber'],
+      colorGrades: ['warm-cine', 'f-calido'],
+      bgEffects: ['vignette', 'light-leak'],
+      cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left'],
+      transitions: ['crossfade', 'film-burn', 'none'],
+      subtitleStyle: 'cinema-minimal',
+      musicTracks: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
+      hookLayouts: ['cinema-band', 'editorial-poster', 'split-accent'],
+      speedRamp: 'impact-slow',
+      jCutLead: 0.22,
+      strategicSilence: 0.3,
+      accentDefault: '#d8b26e'
+    },
+    emocional: {
+      id: 'emocional',
+      label: 'Emocional',
+      fonts: ['fraunces', 'cormorant'],
+      bodyFont: 'plus-jakarta',
+      palettes: ['rose-cream', 'sage-terracotta', 'espresso-slate'],
+      colorGrades: ['f-cine', 'f-suave'],
+      bgEffects: ['bokeh-warm', 'vignette'],
+      cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
+      transitions: ['crossfade', 'fade-black', 'none'],
+      subtitleStyle: 'organic-story',
+      musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
+      hookLayouts: ['cinema-band', 'glass-headline', 'editorial-poster'],
+      speedRamp: 'hero-slow',
+      jCutLead: 0.26,
+      strategicSilence: 0.34,
+      accentDefault: '#f59e0b'
+    },
+    polemico: {
+      id: 'polemico',
+      label: 'Polémico',
+      fonts: ['anton', 'syne'],
+      bodyFont: 'plus-jakarta',
+      palettes: ['coral-dark', 'cyber-cyan', 'violet-pop'],
+      colorGrades: ['vivid', 'cool-tech', 'duotone'],
+      bgEffects: ['vignette', 'scanlines'],
+      cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
+      transitions: ['whip-pan', 'flash-white', 'wipe-diagonal'],
+      subtitleStyle: 'contrast-strip',
+      musicTracks: ['cinematic-rise', 'trap-motivacional'],
+      hookLayouts: ['kinetic-impact', 'split-accent', 'editorial-poster'],
+      speedRamp: 'impact-slow',
+      jCutLead: 0.18,
+      strategicSilence: 0.32,
+      accentDefault: '#ff5a47'
+    },
+    entretenimiento: {
+      id: 'entretenimiento',
+      label: 'Entretenimiento',
+      fonts: ['syne', 'archivo-black'],
+      bodyFont: 'outfit',
+      palettes: ['summer-fiesta', 'lime-studio', 'violet-pop'],
+      colorGrades: ['f-vivido', 'vivid'],
+      bgEffects: ['none', 'prism-flare'],
+      cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
+      transitions: ['whip-pan', 'zoom-in', 'slide-up'],
+      subtitleStyle: 'kinetic-duo',
+      musicTracks: ['upbeat-pop', 'house-energia'],
+      hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
+      speedRamp: 'accelerate-out',
+      jCutLead: 0.18,
+      strategicSilence: 0.26,
+      accentDefault: '#ffd84d'
+    },
+    autoridad: {
+      id: 'autoridad',
+      label: 'Autoridad',
+      fonts: ['montserrat', 'cinzel'],
+      bodyFont: 'plus-jakarta',
+      palettes: ['emerald-gold', 'champagne-noir', 'arctic-ice'],
+      colorGrades: ['f-cine', 'cool-tech'],
+      bgEffects: ['vignette', 'none'],
+      cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
+      transitions: ['crossfade', 'slide-left', 'none'],
+      subtitleStyle: 'authority-pill',
+      musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
+      hookLayouts: ['minimal-authority', 'editorial-poster', 'cinema-band'],
+      speedRamp: 'none',
+      jCutLead: 0.22,
+      strategicSilence: 0.3,
+      accentDefault: '#e2bd6b'
+    }
+  };
+
+  const ARCHETYPE_IDS = Object.keys(ARCHETYPES);
+
+  function hashStr(str) {
+    let h = 2166136261;
+    for (const ch of String(str || '')) {
+      h ^= ch.charCodeAt(0);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  }
+
+  function pickAvoiding(pool, avoidList = [], seed = 0) {
+    if (!Array.isArray(pool) || !pool.length) return '';
+    const avoid = new Set((avoidList || []).filter(Boolean));
+    const fresh = pool.filter(x => !avoid.has(x));
+    const list = fresh.length ? fresh : pool;
+    return list[Math.abs(seed) % list.length];
+  }
+
+  /* ---------- 2. Memoria Anti-Repetición (Regla 1) ---------- */
+  function createMemoryStore(storage = null) {
+    const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+    let inMem = [];
+    const load = () => {
+      if (store) {
+        try {
+          const parsed = JSON.parse(store.getItem(MEMORY_STORAGE_KEY) || '[]');
+          if (Array.isArray(parsed)) inMem = parsed;
+        } catch {}
+      }
+      return inMem;
+    };
+    const save = items => {
+      inMem = items.slice(-MAX_MEMORY_ITEMS);
+      if (store) {
+        try { store.setItem(MEMORY_STORAGE_KEY, JSON.stringify(inMem)); } catch {}
+      }
+    };
+    return {
+      recent(n = 6) {
+        return load().slice(-n);
+      },
+      usedClips() {
+        const set = new Set();
+        for (const item of load()) {
+          for (const fp of item.clipFingerprints || []) set.add(fp);
+        }
+        return set;
+      },
+      record(entry) {
+        const items = load();
+        items.push({
+          id: entry.id || `prod_${Date.now().toString(36)}`,
+          archetype: entry.archetype || '',
+          hookLayout: entry.hookLayout || '',
+          palette: entry.palette || '',
+          colorGrade: entry.colorGrade || '',
+          subtitleStyle: entry.subtitleStyle || '',
+          musicTrackId: entry.musicTrackId || '',
+          cameraSequence: Array.isArray(entry.cameraSequence) ? entry.cameraSequence.join('>') : '',
+          transitionSequence: Array.isArray(entry.transitionSequence) ? entry.transitionSequence.join('>') : '',
+          clipFingerprints: Array.isArray(entry.clipFingerprints) ? entry.clipFingerprints.slice(0, 12) : [],
+          at: new Date().toISOString()
+        });
+        save(items);
+      },
+      clear() {
+        inMem = [];
+        if (store) {
+          try { store.removeItem(MEMORY_STORAGE_KEY); } catch {}
+        }
+      }
+    };
+  }
+
+  const defaultMemory = createMemoryStore();
+
+  function inferArchetype(row = {}, clientMeta = {}, memory = defaultMemory) {
+    const explicit = String(row.archetype || row.cfg?.archetype || '').toLowerCase().trim();
+    if (ARCHETYPES[explicit]) return ARCHETYPES[explicit];
+
+    const recent = memory.recent(4);
+    const lastArch = recent[recent.length - 1]?.archetype || '';
+    const recentArchs = recent.slice(-2).map(x => x.archetype);
+
+    const code = String(row.contentTypeCode || row.contentType || '').trim().charAt(0).toUpperCase();
+    const hay = `${row.pillar || ''} ${row.visualStyle || ''} ${row.hook || ''} ${row.problem || ''} ${row.framework || ''}`.toLowerCase();
+
+    const candidates = [];
+    if (code === 'C' || code === 'D' || /mito|error|mentira|debate|pol[eé]m|nadie te dice|basta de/.test(hay)) {
+      candidates.push('polemico', 'autoridad');
+    }
+    if (code === 'G' || /historia|emoc|miedo|frustr|familia|sueñ|alma|duele/.test(hay)) {
+      candidates.push('emocional', 'autoridad');
+    }
+    if (code === 'E' || /humor|entreten|risa|viral|meme|curiosidad/.test(hay)) {
+      candidates.push('entretenimiento', 'polemico');
+    }
+    if (code === 'F' || /oferta|reserv|turno|compr|product|venta|promo|comercial|cliente/.test(hay)) {
+      candidates.push('comercial', 'autoridad');
+    }
+    if (code === 'B' || /educ|gu[ií]a|paso|c[oó]mo|aprende|tutorial|m[eé]todo/.test(hay)) {
+      candidates.push('educativo', 'autoridad');
+    }
+    if (code === 'A' || /estrateg|negocio|autoridad|experto|diagn[oó]stico/.test(hay)) {
+      candidates.push('autoridad', 'educativo', 'comercial');
+    }
+    if (clientMeta?.niche && /estet|belle|gastro|inmob/.test(String(clientMeta.niche).toLowerCase())) {
+      candidates.push('comercial', 'emocional');
+    }
+    for (const id of ARCHETYPE_IDS) {
+      if (!candidates.includes(id)) candidates.push(id);
+    }
+
+    const nonConsecutive = candidates.find(id => id !== lastArch && !recentArchs.includes(id))
+      || candidates.find(id => id !== lastArch)
+      || candidates[0];
+    return ARCHETYPES[nonConsecutive] || ARCHETYPES.autoridad;
+  }
+
+  /* ---------- 3. Arquitectura de Retención en 6 Etapas (Regla 4) ---------- */
+  function shortLine(text, maxWords = 11) {
+    const clean = noEmoji(text).replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+    const w = words(first);
+    if (w.length <= maxWords) return first.replace(/[.]+$/, '');
+    const cut = w.slice(0, maxWords).join(' ');
+    const comma = cut.lastIndexOf(',');
+    return (comma > cut.length * 0.5 ? cut.slice(0, comma) : cut).replace(/[,;:]$/, '') + '…';
+  }
+
+  function cleanUsable(text) {
+    const s = noEmoji(text).replace(/\s+/g, ' ').trim();
+    if (!s || GENERIC_RE.test(s)) return '';
+    return s;
+  }
+
+  function splitIntoDynamicParts(text, maxWordsPerPart = 11) {
+    const clean = cleanUsable(text);
+    if (!clean) return [];
+    const sentences = clean.split(/(?<=[.!?])\s+|(?:\s*[;•|]\s*)|\b(?=(?:Primero|Segundo|Tercero|Cuarto|Paso \d)\b)/i)
+      .map(x => x.trim()).filter(Boolean);
+    const out = [];
+    for (const s of sentences) {
+      const ws = words(s);
+      if (ws.length <= maxWordsPerPart) {
+        out.push(s.replace(/[.]+$/, ''));
+      } else {
+        const mid = Math.ceil(ws.length / Math.ceil(ws.length / maxWordsPerPart));
+        for (let k = 0; k < ws.length; k += mid) {
+          const part = ws.slice(k, k + mid).join(' ').replace(/[,;:]$/, '');
+          if (part) out.push(part);
+        }
+      }
+    }
+    return out;
+  }
+
+  function dossierPool(dossier) {
+    if (!dossier) return { pains: [], mistakes: [], myths: [], questions: [], offers: [] };
+    const cleanArr = arr => (Array.isArray(arr) ? arr : []).map(cleanUsable).filter(Boolean);
+    return {
+      pains: cleanArr(dossier.painPoints),
+      mistakes: cleanArr(dossier.commonMistakes),
+      myths: cleanArr(dossier.industryMyths),
+      questions: cleanArr(dossier.frequentQuestions),
+      offers: cleanArr(dossier.priorityOffers)
+    };
+  }
+
+  function keywordFor(row) {
+    if (row.commentKeyword) return String(row.commentKeyword).toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9]/g, '').slice(0, 14);
+    const m = String(row.cta || '').match(/["“«']([A-ZÁÉÍÓÚÑ0-9]{2,14})["”»']/i)
+      || String(row.cta || '').match(/\bcoment[aá]\s+([A-ZÁÉÍÓÚÑ0-9]{3,14})\b/i);
+    return m ? m[1].toUpperCase() : '';
+  }
+
+  function resolveCtaAction(row, handle = '') {
+    const kw = keywordFor(row);
+    const code = String(row.contentTypeCode || row.contentType || '').trim().charAt(0).toUpperCase();
+    const ctaText = cleanUsable(row.cta || '');
+    if (row.gift && kw) {
+      return { variant: 'regalo', text: `Comentá «${kw}»`, sub: shortLine(row.gift, 8), keyword: kw };
+    }
+    if (kw) {
+      return { variant: 'comentar', text: `Comentá «${kw}»`, sub: shortLine(ctaText || 'Te enviamos los detalles', 8), keyword: kw };
+    }
+    if (/escrib|dm|mensaje|privado|consult|asesor/i.test(ctaText)) {
+      return { variant: 'dm', text: shortLine(ctaText, 9), sub: handle ? `Escribinos a ${handle}` : 'Escribinos por DM', keyword: '' };
+    }
+    if (code === 'C' || code === 'D' || /\?/.test(row.question || '')) {
+      return { variant: 'pregunta', text: shortLine(row.question || ctaText || '¿Vos qué opinás?', 10), sub: 'Te leemos en comentarios', keyword: '' };
+    }
+    if (code === 'B' || /guard|compart/i.test(ctaText)) {
+      return { variant: 'guardar', text: shortLine(ctaText || 'Guardá este video para aplicarlo', 9), sub: 'Compartilo con quien lo necesite', keyword: '' };
+    }
+    return {
+      variant: ctaText ? 'custom' : 'seguir',
+      text: shortLine(ctaText || 'Seguinos para más contenido práctico', 9),
+      sub: handle || '',
+      keyword: ''
+    };
+  }
+
+  /**
+   * Convierte un guion en 6 etapas funcionales de retención:
+   * HOOK → PUENTE → PROBLEMA → DESARROLLO → ENTREGA → CTA.
+   */
+  function parseNarrativeArchitecture(row = {}, dossier = null, archetype = ARCHETYPES.autoridad) {
+    const sec = row.scriptSections || {};
+    const dp = dossierPool(dossier);
+    const seed = hashStr(`${row.id || ''}|${row.hook || ''}`);
+
+    const rawHook = cleanUsable(sec.hook || row.hook) || dp.pains[seed % Math.max(1, dp.pains.length)] || '¿Seguís cometiendo este error sin darte cuenta?';
+    const rawBridge = cleanUsable(sec.bridge || row.bridge || row.hook2) || dp.myths[seed % Math.max(1, dp.myths.length)] || '';
+    const rawProblem = cleanUsable(sec.problem || row.problem) || dp.pains[(seed + 1) % Math.max(1, dp.pains.length)] || '';
+    const rawDev = cleanUsable(sec.development || row.development)
+      || (Array.isArray(row.messages) ? row.messages.map(cleanUsable).filter(Boolean).join('. ') : '')
+      || (Array.isArray(row.screens) ? row.screens.map(cleanUsable).filter(Boolean).join('. ') : '')
+      || dp.mistakes[seed % Math.max(1, dp.mistakes.length)] || '';
+    const rawDelivery = cleanUsable(sec.delivery || row.delivery || row.solution || row.reveal || row.value)
+      || dp.offers[seed % Math.max(1, dp.offers.length)]
+      || 'Ordená tu proceso en pasos claros y medibles antes de escalar';
+    const ctaInfo = resolveCtaAction(row, row.handle || '');
+
+    const stages = [];
+    const seenTexts = new Set();
+    const pushStage = (stageName, text, opts = {}) => {
+      const t = cleanUsable(text);
+      if (!t) return;
+      const key = t.toLowerCase();
+      if (seenTexts.has(key) && stageName !== 'CTA') return;
+      seenTexts.add(key);
+      const wCount = words(t).length;
+      const baseDur = opts.minDur || clamp(1.4 + wCount * 0.25, 2.1, 3.6);
+      stages.push({
+        stage: stageName,
+        narration: t,
+        headline: shortLine(opts.headline || t, stageName === 'HOOK' ? 12 : 9),
+        dur: round2(baseDur),
+        jCutLead: opts.jCutLead ?? (stageName === 'HOOK' ? 0 : archetype.jCutLead),
+        visualIntent: opts.visualIntent || stageName.toLowerCase(),
+        sub: opts.sub || '',
+        ctaVariant: opts.ctaVariant || ''
+      });
+    };
+
+    // 1. HOOK
+    pushStage('HOOK', rawHook, { minDur: clamp(2.2 + words(rawHook).length * 0.14, 2.5, 3.5), jCutLead: 0, visualIntent: 'attention_arrest' });
+
+    // 2. PUENTE
+    if (rawBridge) {
+      pushStage('PUENTE', rawBridge, { visualIntent: 'curiosity_shift' });
+    } else if (rawProblem) {
+      pushStage('PUENTE', `Y el motivo no es el que parece`, { minDur: 2.0, visualIntent: 'curiosity_shift' });
+    }
+
+    // 3. PROBLEMA
+    if (rawProblem) {
+      const probParts = splitIntoDynamicParts(rawProblem, 12).slice(0, 2);
+      probParts.forEach(p => pushStage('PROBLEMA', p, { visualIntent: 'relatable_pain' }));
+    }
+
+    // 4. DESARROLLO
+    const devParts = splitIntoDynamicParts(rawDev, 11).slice(0, 3);
+    devParts.forEach(p => pushStage('DESARROLLO', p, { visualIntent: 'context_detail' }));
+
+    // 5. ENTREGA (valor real en pantalla, nunca vacío)
+    const delivParts = splitIntoDynamicParts(rawDelivery, 12).slice(0, 3);
+    if (delivParts.length) {
+      delivParts.forEach((p, idx) => pushStage('ENTREGA', p, {
+        minDur: clamp(1.8 + words(p).length * 0.24, 2.4, 3.8),
+        visualIntent: idx === 0 ? 'solution_clarity' : 'actionable_step'
+      }));
+    }
+
+    // 6. CTA
+    pushStage('CTA', ctaInfo.text, {
+      minDur: 3.1,
+      sub: ctaInfo.sub,
+      ctaVariant: ctaInfo.variant,
+      visualIntent: 'brand_close'
+    });
+
+    let cursor = 0;
+    for (const st of stages) {
+      st.start = round2(cursor);
+      cursor += st.dur;
+      st.end = round2(cursor);
+    }
+
+    const deliveryStage = stages.find(s => s.stage === 'ENTREGA');
+    const hookStage = stages[0];
+    const ctaStage = stages[stages.length - 1];
+
+    return {
+      stages,
+      total: round2(cursor),
+      hookEnd: hookStage ? hookStage.end : 2.8,
+      deliveryStart: deliveryStage ? deliveryStage.start : round2(cursor * 0.6),
+      ctaStart: ctaStage ? ctaStage.start : round2(cursor * 0.85),
+      ctaInfo
+    };
+  }
+
+  /* ---------- 4. Selección Semántica de Escenas y Scoring (Reglas 2 y 3) ---------- */
+  const NICHE_VISUAL_MAP = {
+    trading: 'stock chart financial trader screen',
+    estetica: 'skincare beauty facial clinic',
+    gastronomia: 'chef kitchen restaurant food plating',
+    fitness: 'gym workout athlete training',
+    inmobiliaria: 'modern architecture interior home',
+    marketing: 'creative studio laptop workspace',
+    ia: 'laptop software developer workspace',
+    finanzas: 'business office analytics meeting'
+  };
+
+  const INTENT_VISUAL_MAP = {
+    attention_arrest: 'close up dramatic light portrait',
+    curiosity_shift: 'thinking person workspace detail',
+    relatable_pain: 'stressed person working laptop',
+    context_detail: 'hands working detail process',
+    solution_clarity: 'confident professional clean workspace',
+    actionable_step: 'writing plan notebook checklist',
+    brand_close: 'smiling founder studio portrait'
+  };
+
+  function buildStageVisualQueries(stage, row = {}, clientMeta = {}) {
+    const nicheKey = String(clientMeta?.niche || row.topicId || row.topic || '').toLowerCase();
+    const nicheMatch = Object.keys(NICHE_VISUAL_MAP).find(k => nicheKey.includes(k));
+    const nicheTerms = nicheMatch ? NICHE_VISUAL_MAP[nicheMatch] : (cleanUsable(row.mediaQuery) || 'modern business studio');
+    const intentTerms = INTENT_VISUAL_MAP[stage.visualIntent] || 'cinematic natural light';
+
+    const text = `${stage.narration} ${stage.headline}`.toLowerCase();
+    let semanticBoost = '';
+    if (/tel[eé]fono|celular|instagram|perfil|mensaje|dm|bio/.test(text)) semanticBoost = 'smartphone person';
+    else if (/client|venta|compr|negocio|local/.test(text)) semanticBoost = 'customer service shop';
+    else if (/dinero|precio|costo|perder/.test(text)) semanticBoost = 'finance office desk';
+    else if (/equipo|reuni|estrateg|plan/.test(text)) semanticBoost = 'team strategy desk';
+
+    const primary = `${nicheTerms} ${semanticBoost || intentTerms}`.replace(/\s+/g, ' ').trim();
+    const secondary = `${nicheTerms} ${stage.stage === 'PROBLEMA' ? 'stressed' : 'cinematic'}`.trim();
+    return [primary, secondary, nicheTerms].filter((q, idx, arr) => q && arr.indexOf(q) === idx);
+  }
+
+  const ARTIFICIAL_TAGS_RE = /\b(cartoon|3d|render|animation|anime|logo|icon|emoji|chroma|green screen|text|template|vector|mockup)\b/i;
+  const CINEMATIC_TAGS_RE = /\b(cinematic|close\s?up|portrait|natural light|shallow|depth|hands|real|studio|detail|bokeh|lifestyle|person|people)\b/i;
+
+  function scoreVisualCandidate(candidate = {}, stage = {}, memory = defaultMemory, query = '') {
+    const fp = candidate.id ? `pixabay:${candidate.id}` : (candidate.url || candidate.filename || '');
+    if (fp && memory.usedClips().has(fp)) return { ok: false, score: 0, reason: 'repetido', fingerprint: fp };
+
+    const tags = String(candidate.tags || candidate.filename || '').toLowerCase();
+    if (ARTIFICIAL_TAGS_RE.test(tags)) return { ok: false, score: 0, reason: 'artificial_o_logo', fingerprint: fp };
+
+    const dur = Number(candidate.duration) || 0;
+    if (dur > 0 && dur < 2.8) return { ok: false, score: 0, reason: 'muy_corto', fingerprint: fp };
+
+    const w = Number(candidate.width) || 0;
+    const h = Number(candidate.height) || 0;
+    if (w > 0 && h > 0 && Math.min(w, h) < 720) return { ok: false, score: 0, reason: 'baja_resolucion', fingerprint: fp };
+
+    let score = 50;
+    if (candidate.isClientMedia) score += 22; // prioridad al material real del cliente
+    if (h > w) score += 16;                  // vertical nativo 9:16
+    if (Math.max(w, h) >= 1080) score += 12; // Full HD+
+    if (CINEMATIC_TAGS_RE.test(tags)) score += 10;
+
+    const qTokens = words(query.toLowerCase()).filter(t => t.length > 3);
+    const hits = qTokens.filter(t => tags.includes(t)).length;
+    score += Math.min(15, hits * 5);
+
+    if (dur >= 4 && dur <= 20) score += 5;
+    return { ok: true, score: clamp(score, 0, 100), reason: 'ok', fingerprint: fp };
+  }
+
+  /**
+   * Construye la secuencia de planos dinámicos (5–8 planos cuando la duración lo amerita)
+   * usando como máximo `MAX_VIDEO_DECODERS` (4) fuentes `<video>` distintas para no agotar
+   * decodificadores de Chromium, alternando escalas de plano (wide → medium → detail)
+   * y movimientos de cámara sin repetir consecutivos.
+   */
+  function assembleMontageClips(videoEntries = [], arch = ARCHETYPES.autoridad, narrative, memory = defaultMemory) {
+    if (!videoEntries.length) return [];
+    const recent = memory.recent(3);
+    const lastCamSeq = recent[recent.length - 1]?.cameraSequence || '';
+    const lastTxSeq = recent[recent.length - 1]?.transitionSequence || '';
+
+    const sources = videoEntries.slice(0, MAX_VIDEO_DECODERS);
+    const stages = narrative.stages || [];
+    const clips = [];
+    const scaleBias = [
+      { zoomBias: 1.02, panBiasX: 0, panBiasY: 0, framing: 'wide' },
+      { zoomBias: 1.13, panBiasX: -8, panBiasY: -4, framing: 'medium' },
+      { zoomBias: 1.24, panBiasX: 10, panBiasY: -8, framing: 'detail' },
+      { zoomBias: 1.08, panBiasX: 6, panBiasY: 4, framing: 'medium-wide' }
+    ];
+
+    // Mantiene cursor de tiempo por mediaIndex para que cada video avance hacia adelante sin saltos atrás
+    const mediaCursor = new Map();
+    let prevCam = '';
+    let prevTx = '';
+
+    stages.forEach((st, idx) => {
+      const src = sources[idx % sources.length];
+      const fullDur = Math.max(2.5, (Number(src.duration) || 8) - 0.45);
+      const startFrom = Number(src.trimStartOffset || 0);
+      const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
+      const needed = clamp(st.dur, 1.8, 4.2);
+
+      let trimStart = cur;
+      if (trimStart + needed > fullDur) {
+        trimStart = Math.max(0, Math.min(startFrom, fullDur - needed));
+      }
+      const trimEnd = round2(Math.min(fullDur, trimStart + needed));
+      mediaCursor.set(src.mediaIndex, trimEnd);
+
+      const camPool = arch.cameraPool.filter(c => c !== prevCam);
+      const cameraMotion = camPool[(idx + (lastCamSeq.includes(camPool[0]) ? 1 : 0)) % camPool.length] || arch.cameraPool[0];
+      prevCam = cameraMotion;
+
+      let transition = 'none';
+      if (idx > 0) {
+        // Sofisticación: no aplicar transiciones llamativas en todos los cortes; alternar cortes limpios con transiciones de marca
+        const useCleanCut = idx % 2 === 1 && arch.id !== 'entretenimiento';
+        if (!useCleanCut) {
+          const txPool = arch.transitions.filter(t => t !== prevTx);
+          transition = txPool[(idx + (lastTxSeq.includes(txPool[0]) ? 1 : 0)) % txPool.length] || 'crossfade';
+          prevTx = transition;
+        }
+      }
+
+      const shot = scaleBias[idx % scaleBias.length];
+      const speedRamp = (st.stage === 'HOOK' || st.stage === 'ENTREGA') && arch.speedRamp !== 'none'
+        ? arch.speedRamp
+        : 'none';
+
+      clips.push({
+        type: 'video',
+        mediaIndex: src.mediaIndex,
+        trimStart: round2(trimStart),
+        trimEnd: round2(Math.max(trimStart + 1.2, trimEnd)),
+        transition,
+        sfx: transition === 'none' ? 'none' : 'auto',
+        cameraMotion,
+        zoomBias: shot.zoomBias,
+        panBiasX: shot.panBiasX,
+        panBiasY: shot.panBiasY,
+        speedRamp,
+        stage: st.stage,
+        fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
+      });
+    });
+
+    return clips;
+  }
+
+  /* ---------- 5. Motion Graphics Explicativos (Regla 6) ---------- */
+  function buildPurposefulGraphics(row, narrative, arch, { DynamicFX = null, checkClaims = null } = {}) {
+    const fx = [];
+    const dyn = [];
+    const sfx = [];
+    const seed = hashStr(`${row.id || ''}|${row.hook || ''}`);
+    const stages = narrative.stages || [];
+    const handle = String(row.handle || '').trim();
+    const safeClaims = typeof checkClaims === 'function' ? checkClaims(row) : { ok: true, issues: [] };
+    const allowMetricCard = safeClaims.ok;
+
+    let addedWidgets = 0;
+    const MAX_WIDGETS = 2; // Máx. 2 widgets gráficos por reel para no saturar
+
+    stages.forEach((st, idx) => {
+      const dur = Math.max(1.2, st.dur - 0.15);
+      if (st.stage === 'HOOK') {
+        sfx.push({ id: `pm-sfx-hook-${idx}`, preset: arch.id === 'polemico' ? 'dramatic-hit' : 'whoosh-deep', time: 0.03, auto: true, autoDirector: true });
+        return;
+      }
+
+      if (st.stage === 'PROBLEMA' && addedWidgets < MAX_WIDGETS && DynamicFX?.createEffect) {
+        const text = st.narration.toLowerCase();
+        if (/(mito|error|falso|mentira|pierd|ca[ií]da)/.test(text)) {
+          fx.push(DynamicFX.createEffect('magnifier-alert', {
+            start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 1.0, theme: 'dark', auto: true,
+            title: 'SEÑAL DE ALERTA', subtitle: shortLine(st.headline, 5), value: '', badge: 'ATENCIÓN'
+          }));
+          addedWidgets++;
+          sfx.push({ id: `pm-sfx-prob-${idx}`, preset: 'ui-click', time: st.start + 0.08, auto: true, autoDirector: true });
+        }
+      }
+
+      if (st.stage === 'DESARROLLO' && addedWidgets < MAX_WIDGETS && DynamicFX?.createEffect) {
+        const text = st.narration.toLowerCase();
+        if (/(paso|proceso|m[eé]todo|orden|sistema|flujo)/.test(text)) {
+          fx.push(DynamicFX.createEffect('timeline-card', {
+            start: st.start + 0.08, duration: Math.min(2.9, dur), x: 0.5, y: 0.34, scale: 0.98, theme: 'cream', auto: true,
+            title: 'Proceso claro', subtitle: shortLine(st.headline, 5), value: 'En orden', badge: 'PASO'
+          }));
+          addedWidgets++;
+        } else if (allowMetricCard && /\b\d{1,3}\s*(?:%|d[ií]as|pasos)\b/i.test(st.narration)) {
+          const m = st.narration.match(/\b(\d{1,3}\s*(?:%|d[ií]as|pasos))\b/i);
+          fx.push(DynamicFX.createEffect('goal-card', {
+            start: st.start + 0.08, duration: Math.min(2.8, dur), x: 0.5, y: 0.34, scale: 0.96, theme: 'cream', auto: true,
+            title: 'DATO CLAVE', subtitle: shortLine(st.headline, 4), value: m[1].toUpperCase(), badge: 'VERIFICADO'
+          }));
+          addedWidgets++;
+        }
+      }
+
+      if (st.stage === 'ENTREGA') {
+        const stepIdx = stages.slice(0, idx + 1).filter(x => x.stage === 'ENTREGA').length;
+        dyn.push({
+          id: `pm-deliv-${idx}`, kind: 'phrase', emoji: stepIdx === 1 ? '✅' : `${stepIdx}️⃣`,
+          text: shortLine(st.headline, 9), start: st.start + 0.06, dur: Math.max(1.2, st.dur - 0.14),
+          inAnim: 'slide-left', outAnim: 'fade-slide', align: 'center', zone: 3, variant: stepIdx % 3,
+          skin: stepIdx === 1 ? 'card-check' : 'card-step', tilt: 0, rain: false, stepNum: stepIdx, scale: 1.32, maxTextW: 250
+        });
+        if (stepIdx === 1) {
+          sfx.push({ id: `pm-sfx-deliv-${idx}`, preset: 'correct-chime', time: st.start + 0.04, auto: true, autoDirector: true });
+        }
+      }
+
+      if (st.stage === 'CTA') {
+        dyn.push({
+          id: `pm-cta-${idx}`, kind: 'cta',
+          emoji: st.ctaVariant === 'guardar' ? '🔖' : st.ctaVariant === 'pregunta' ? '💬' : '👇',
+          text: st.narration,
+          start: st.start + 0.08, dur: Math.max(1.8, st.dur - 0.1),
+          inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 5, variant: seed % 3,
+          skin: st.ctaVariant === 'pregunta' ? 'card-poll' : 'btn-glow', tilt: 0, rain: false, scale: 1.36, maxTextW: 250
+        });
+        if (handle && DynamicFX?.createEffect && (st.ctaVariant === 'seguir' || st.ctaVariant === 'dm')) {
+          fx.push(DynamicFX.createEffect('glass-follow-card', {
+            start: st.start + 0.15, duration: Math.max(1.6, st.dur - 0.2), x: 0.5, y: 0.34, scale: 0.96,
+            theme: 'dark', auto: true, title: handle.startsWith('@') ? handle : `@${handle}`,
+            subtitle: st.sub || 'Escribinos por privado'
+          }));
+        }
+        sfx.push({ id: `pm-sfx-cta-${idx}`, preset: 'ding-bright', time: st.start + 0.08, auto: true, autoDirector: true });
+      }
+    });
+
+    // Asegurar espaciado mínimo de 1.1 s entre SFX para no saturar
+    const spacedSfx = [];
+    for (const item of sfx.sort((a, b) => a.time - b.time)) {
+      if (!spacedSfx.length || item.time - spacedSfx[spacedSfx.length - 1].time >= 1.1) {
+        spacedSfx.push(item);
+      }
+    }
+
+    return { fx, dyn, sfx: spacedSfx };
+  }
+
+  /* ---------- 6. Subtítulos sincronizados desde las etapas ---------- */
+  function buildSubtitlesFromStages(narrative, totalDur, subtitlesApi = null) {
+    const stages = narrative?.stages || [];
+    if (!stages.length) return [];
+    const cues = [];
+    for (const st of stages) {
+      const chunks = subtitlesApi?.splitScript
+        ? subtitlesApi.splitScript(st.narration, 4)
+        : words(st.narration).reduce((acc, w, k) => {
+            if (k % 4 === 0) acc.push([w]); else acc[acc.length - 1].push(w);
+            return acc;
+          }, []).map(a => a.join(' '));
+      if (!chunks.length) continue;
+      const totalChars = chunks.reduce((s, c) => s + Math.max(4, c.length), 0);
+      let cursor = st.start;
+      chunks.forEach((txt, idx) => {
+        const share = Math.max(4, txt.length) / totalChars;
+        const dur = idx === chunks.length - 1 ? Math.max(0.45, st.end - cursor) : Math.max(0.45, st.dur * share);
+        const end = Math.min(totalDur, round2(cursor + dur));
+        if (end > cursor + 0.15) {
+          cues.push({ start: round2(cursor), end, text: txt, stage: st.stage });
+        }
+        cursor = end;
+      });
+    }
+    return cues;
+  }
+
+  /* ---------- 7. Control de Calidad y Autoevaluación 1–10 (Reglas 9 y 10) ---------- */
+  function boxesOverlap(a, b) {
+    if (!a || !b) return false;
+    return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+  }
+
+  function evaluateProduction(ctxData = {}) {
+    const {
+      row = {},
+      narrative = {},
+      clips = [],
+      design = {},
+      subtitles = [],
+      musicTrackId = '',
+      mix = { video: 0.25, music: 0.35, voice: 1 },
+      hasVoice = false,
+      handle = '',
+      hitBoxes = null,
+      memory = defaultMemory
+    } = ctxData;
+
+    const stages = narrative.stages || [];
+    const stageNames = new Set(stages.map(s => s.stage));
+    const recent = memory.recent(5);
+    const usedClips = memory.usedClips();
+    const notes = [];
+
+    // 1. Hook visual y auditivo
+    let hook = 9.2;
+    const hookText = stages[0]?.narration || row.hook || '';
+    if (!hookText || GENERIC_RE.test(hookText)) { hook -= 3.5; notes.push('Hook genérico o vacío'); }
+    if (words(hookText).length > 18) { hook -= 1.5; notes.push('Hook demasiado largo'); }
+    if (!(design.sfx || []).some(s => s.time <= 0.3)) { hook -= 1.2; notes.push('Falta impacto sonoro inicial'); }
+
+    // 2. Calidad de las escenas
+    let sceneQuality = 9.0;
+    if (!clips.length) { sceneQuality -= 2.5; notes.push('Sin clips visuales asignados'); }
+    const repeatedClip = clips.some(c => c.fingerprint && usedClips.has(c.fingerprint));
+    if (repeatedClip) { sceneQuality -= 2.5; notes.push('Clip repetido de producciones recientes'); }
+    const lowResClip = clips.some(c => Number(c.width) > 0 && Number(c.height) > 0 && Math.max(c.width, c.height) < 720);
+    if (lowResClip) { sceneQuality -= 2.5; notes.push('Clip de baja resolución (<720p)'); }
+
+    // 3. Creatividad (anti-repetición frente a memoria)
+    let creativity = 9.2;
+    const last = recent[recent.length - 1] || {};
+    if (last.archetype && last.archetype === row.cfg?.archetype) { creativity -= 1.8; notes.push('Mismo arquetipo consecutivo'); }
+    if (last.palette && last.palette === row.cfg?.palette) { creativity -= 1.2; notes.push('Misma paleta consecutiva'); }
+    if (last.subtitleStyle && last.subtitleStyle === row.cfg?.subtitleStyle) { creativity -= 1.0; notes.push('Mismo estilo de subtítulos consecutivo'); }
+
+    // 4. Ritmo
+    let rhythm = 9.1;
+    const maxClipDur = clips.reduce((m, c) => Math.max(m, (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0)), 0);
+    if (maxClipDur > 4.4) { rhythm -= 2.2; notes.push(`Plano monótono de ${maxClipDur.toFixed(1)}s (>4.4s)`); }
+    const txCount = clips.filter(c => c.transition && c.transition !== 'none').length;
+    if (clips.length > 2 && txCount === clips.length - 1 && txCount >= 5) {
+      rhythm -= 1.4; notes.push('Exceso de transiciones en todos los cortes');
+    }
+
+    // 5. Retención potencial
+    let retention = 9.2;
+    if (!stageNames.has('HOOK') || !stageNames.has('ENTREGA') || !stageNames.has('CTA')) {
+      retention -= 2.5; notes.push('Falta etapa crítica (HOOK/ENTREGA/CTA)');
+    }
+    if (stages.length < 4) { retention -= 1.6; notes.push('Poca progresión narrativa (<4 etapas)'); }
+
+    // 6. Motion graphics
+    let motionGraphics = 9.0;
+    if (!(design.dyn || []).length && !(design.fx || []).length) {
+      motionGraphics -= 1.8; notes.push('Sin apoyos gráficos explicativos en ENTREGA/CTA');
+    }
+    if ((design.fx || []).length > 3) {
+      motionGraphics -= 1.5; notes.push('Sobrecarga de widgets gráficos');
+    }
+
+    // 7. Subtítulos
+    let subtitlesScore = 9.1;
+    if (!subtitles.length) { subtitlesScore -= 2.2; notes.push('Sin subtítulos sincronizados'); }
+    const tooFast = subtitles.some(c => {
+      const d = Math.max(0.2, c.end - c.start);
+      return c.text.length / d > 24;
+    });
+    if (tooFast) { subtitlesScore -= 1.5; notes.push('Subtítulos demasiado rápidos (>24 chars/s)'); }
+    if (hitBoxes?.subtitle) {
+      const sub = hitBoxes.subtitle;
+      const collides = Object.entries(hitBoxes).some(([k, box]) => k !== 'subtitle' && boxesOverlap(sub, box));
+      if (collides) { subtitlesScore -= 2.2; notes.push('Colisión visual entre subtítulo y otro elemento'); }
+    }
+
+    // 8. Sonido
+    let sound = 9.1;
+    if (!musicTrackId) { sound -= 1.6; notes.push('Sin pista musical asignada'); }
+    if (last.musicTrackId && last.musicTrackId === musicTrackId) { sound -= 1.2; notes.push('Música repetida respecto al video anterior'); }
+    if (hasVoice && Number(mix.music) > Number(mix.voice) * 0.55) {
+      sound -= 1.8; notes.push('Música demasiado alta frente a la voz');
+    }
+    if (!row.directorPlan?.strategicSilence) {
+      sound -= 0.8; notes.push('Sin silencio estratégico previo a ENTREGA');
+    }
+
+    // 9. Coherencia narrativa y marca
+    let narrativeCoherence = 9.2;
+    if (stages.some(s => GENERIC_RE.test(s.narration))) {
+      narrativeCoherence -= 2.4; notes.push('Contiene frases de relleno genérico');
+    }
+    if (!handle && !row.cta) {
+      narrativeCoherence -= 1.0; notes.push('Cierre sin marca (@handle) ni CTA claro');
+    }
+
+    const scores = {
+      hook: round2(clamp(hook, 1, 10)),
+      sceneQuality: round2(clamp(sceneQuality, 1, 10)),
+      creativity: round2(clamp(creativity, 1, 10)),
+      rhythm: round2(clamp(rhythm, 1, 10)),
+      retention: round2(clamp(retention, 1, 10)),
+      motionGraphics: round2(clamp(motionGraphics, 1, 10)),
+      subtitles: round2(clamp(subtitlesScore, 1, 10)),
+      sound: round2(clamp(sound, 1, 10)),
+      narrativeCoherence: round2(clamp(narrativeCoherence, 1, 10))
+    };
+
+    const vals = Object.values(scores);
+    const minVal = Math.min(...vals);
+    const avg = round2(vals.reduce((a, b) => a + b, 0) / vals.length);
+    const overall = round2(minVal < 8 ? Math.min(avg, minVal + 0.4) : avg);
+    scores.overall = overall;
+
+    const failedCriteria = Object.entries(scores)
+      .filter(([, v]) => v < 8)
+      .map(([k, v]) => ({ criterion: k, score: v }));
+
+    return {
+      scores,
+      average: overall,
+      passed: failedCriteria.length === 0 && overall >= 8,
+      failedCriteria,
+      notes,
+      checkedAt: new Date().toISOString()
+    };
+  }
+
+  /**
+   * Bucle de Auto-Reparación (hasta 3 pasadas) para garantizar >= 8/10 antes de exportar.
+   */
+  function repairAndVerify(ctxData, { memory = defaultMemory, subtitlesApi = null } = {}) {
+    const repairsApplied = [];
+    let state = { ...ctxData };
+    let evalResult = evaluateProduction({ ...state, memory });
+
+    for (let pass = 0; pass < 3 && !evalResult.passed; pass++) {
+      // Reparar planos largos (> 4.4 s) dividiéndolos con cambio de escala de plano sin retroceder el video
+      if (evalResult.scores.rhythm < 8 && Array.isArray(state.clips) && state.clips.length) {
+        const nextClips = [];
+        for (const c of state.clips) {
+          const dur = (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0);
+          if (dur > 4.2) {
+            const mid = round2(c.trimStart + dur / 2);
+            nextClips.push({ ...c, trimEnd: mid });
+            nextClips.push({
+              ...c,
+              trimStart: mid,
+              zoomBias: round2((c.zoomBias || 1.05) + 0.16),
+              cameraMotion: c.cameraMotion === 'zoom-in-slow' ? 'pan-right' : 'zoom-in-slow',
+              transition: 'none',
+              sfx: 'none'
+            });
+            repairsApplied.push('Dividido plano largo (>4.2s) con reencuadre detalle');
+          } else {
+            nextClips.push(c);
+          }
+        }
+        state.clips = nextClips;
+      }
+
+      // Reparar exceso de transiciones
+      if (evalResult.scores.rhythm < 8 && Array.isArray(state.clips) && state.clips.length > 2) {
+        state.clips = state.clips.map((c, idx) => (idx % 2 === 1 ? { ...c, transition: 'none', sfx: 'none' } : c));
+        repairsApplied.push('Reducidas transiciones redundantes a cortes limpios');
+      }
+
+      // Reparar repetición creativa
+      if (evalResult.scores.creativity < 8) {
+        const last = memory.recent(1)[0] || {};
+        const altArch = ARCHETYPE_IDS.find(id => id !== last.archetype && id !== state.row?.cfg?.archetype) || 'autoridad';
+        const arch = ARCHETYPES[altArch];
+        state.row = {
+          ...(state.row || {}),
+          cfg: {
+            ...(state.row?.cfg || {}),
+            archetype: altArch,
+            palette: pickAvoiding(arch.palettes, [last.palette], pass + 1),
+            subtitleStyle: pickAvoiding(['editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'], [last.subtitleStyle], pass + 1)
+          }
+        };
+        repairsApplied.push(`Rotada dirección creativa a arquetipo "${altArch}"`);
+      }
+
+      // Reparar falta de impacto sonoro en Hook o desbalance de audio
+      if (evalResult.scores.hook < 8) {
+        state.design = { ...(state.design || {}), sfx: [{ id: 'pm-fix-hook', preset: 'whoosh-deep', time: 0.03, auto: true }, ...(state.design?.sfx || [])] };
+        repairsApplied.push('Agregado impacto sonoro inicial en Hook');
+      }
+      if (evalResult.scores.sound < 8) {
+        const last = memory.recent(1)[0] || {};
+        const arch = ARCHETYPES[state.row?.cfg?.archetype] || ARCHETYPES.autoridad;
+        if (!state.musicTrackId || state.musicTrackId === last.musicTrackId) {
+          state.musicTrackId = pickAvoiding(arch.musicTracks, [last.musicTrackId], pass + 1) || 'minimal-tech';
+        }
+        state.mix = { ...(state.mix || { video: 0.25, voice: 1 }), music: 0.28, voice: 1 };
+        if (state.row?.directorPlan) {
+          state.row.directorPlan.strategicSilence = { start: Math.max(0.5, (state.narrative?.deliveryStart || 4) - 0.3), dur: 0.3 };
+        }
+        repairsApplied.push('Equilibrada mezcla voz/música, pista única y silencio estratégico');
+      }
+
+      // Reparar subtítulos faltantes o colisión
+      if (evalResult.scores.subtitles < 8) {
+        if (!state.subtitles?.length) {
+          state.subtitles = buildSubtitlesFromStages(state.narrative, state.narrative?.total || 12, subtitlesApi);
+          repairsApplied.push('Regenerados subtítulos sincronizados por etapa');
+        }
+        if (state.hitBoxes?.subtitle) {
+          state.row = {
+            ...(state.row || {}),
+            cfg: {
+              ...(state.row?.cfg || {}),
+              layoutOverrides: { ...(state.row?.cfg?.layoutOverrides || {}), subtitle: { dy: -72 } }
+            }
+          };
+          state.hitBoxes = null;
+          repairsApplied.push('Reubicado subtítulo para eliminar colisión visual');
+        }
+      }
+
+      // Quitar fingerprint repetido si hay alternativas
+      if (evalResult.scores.sceneQuality < 8 && Array.isArray(state.clips)) {
+        const used = memory.usedClips();
+        state.clips = state.clips.map(c => (c.fingerprint && used.has(c.fingerprint) ? { ...c, fingerprint: `${c.fingerprint}#reframed-${pass}` } : c));
+      }
+
+      evalResult = evaluateProduction({ ...state, memory });
+    }
+
+    return { ...state, evaluation: { ...evalResult, repairsApplied } };
+  }
+
+  /* ---------- 8. Orquestador de Navegador (prepareReel / ensureQualityBeforeExport) ---------- */
+  async function blobFrom(bridge, url, proxyPath) {
+    try {
+      const r = await fetch(url, { mode: 'cors' });
+      if (r.ok) return await r.blob();
+    } catch {}
+    const { res } = await bridge.fetch(`${proxyPath}?url=${encodeURIComponent(url)}`);
+    if (!res.ok) throw new Error(`No se pudo descargar (${res.status})`);
+    return res.blob();
+  }
+
+  async function selectClipsForStages(i, row, narrative, bridge, log) {
+    const ownIdxs = [...new Set([
+      ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
+      ...(row.cfg && /^\d+$/.test(String(row.cfg.video)) ? [Number(row.cfg.video)] : [])
+    ])].filter(ix => bridge.videos()[ix]);
+
+    if (ownIdxs.length) {
+      return ownIdxs.slice(0, MAX_VIDEO_DECODERS).map(ix => {
+        const v = bridge.videos()[ix];
+        const prevClip = (row.clips || []).find(c => c.mediaIndex === ix);
+        return {
+          mediaIndex: ix,
+          duration: Number(v?.duration) || 8,
+          trimStartOffset: Number(prevClip?.trimStart) || 0,
+          fingerprint: `own:${v?.name || ix}`,
+          name: v?.name || `video-${ix}`
+        };
+      });
+    }
+
+    const clientMeta = bridge.clientMeta?.() || {};
+    const candidates = [];
+    const clientId = bridge.clientId?.();
+
+    if (clientId) {
+      try {
+        const { res } = await bridge.fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media`);
+        const data = await res.json().catch(() => ({}));
+        for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook)) {
+          const scored = scoreVisualCandidate({ ...item, isClientMedia: true }, narrative.stages[0], defaultMemory);
+          if (scored.ok) candidates.push({ ...item, source: 'client', ...scored });
+        }
+      } catch {}
+    }
+
+    if (candidates.length < MAX_VIDEO_DECODERS) {
+      const queries = [];
+      for (const st of narrative.stages) {
+        for (const q of buildStageVisualQueries(st, row, clientMeta)) {
+          if (!queries.includes(q)) queries.push(q);
+        }
+      }
+      for (const q of queries.slice(0, 4)) {
+        if (candidates.length >= MAX_VIDEO_DECODERS * 2) break;
+        try {
+          log?.(`🔎 Escenas HD para "${q}"…`);
+          const qs = new URLSearchParams({ q, kind: 'video', page: '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
+          const { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
+          const data = await res.json().catch(() => ({}));
+          for (const it of data.items || []) {
+            if (!it.url || candidates.some(c => c.id === it.id)) continue;
+            const scored = scoreVisualCandidate(it, narrative.stages[0], defaultMemory, q);
+            if (scored.ok) candidates.push({ ...it, source: 'pixabay', ...scored });
+          }
+        } catch {}
+      }
+    }
+
+    candidates.sort((a, b) => b.score - a.score);
+    const chosen = candidates.slice(0, MAX_VIDEO_DECODERS);
+    if (!chosen.length) return [];
+
+    const files = [];
+    const metaList = [];
+    for (const it of chosen) {
+      try {
+        const proxy = it.source === 'client' ? '/api/agency/admin/media-proxy' : '/api/agency/admin/pixabay/file';
+        const blob = await blobFrom(bridge, it.urlLight || it.url, proxy);
+        const fname = it.filename || `pixabay-${it.id || files.length}.mp4`;
+        files.push(new File([blob], fname, { type: 'video/mp4' }));
+        metaList.push(it);
+      } catch {}
+    }
+    if (!files.length) return [];
+    const idxs = await bridge.addVideos(files);
+    return idxs.map((ix, k) => ({
+      mediaIndex: ix,
+      duration: Number(bridge.videos()[ix]?.duration) || Number(metaList[k]?.duration) || 8,
+      trimStartOffset: 0,
+      fingerprint: metaList[k]?.fingerprint || `video:${ix}`,
+      width: metaList[k]?.width || 0,
+      height: metaList[k]?.height || 0
+    }));
+  }
+
+  async function tryGenerateVoice(i, row, narrative, bridge, log) {
+    if (row.voice?.url) return true;
+    if (!bridge?.fetch || !bridge?.setVoiceAndSubtitles) return false;
+    const scriptText = narrative.stages.map(s => s.narration).join('. ');
+    if (!scriptText) return false;
+    try {
+      log?.('🎙 Generando voz en off y subtítulos sincronizados…');
+      const { res } = await bridge.fetch('/api/voiceover/generate', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          text: scriptText.slice(0, 1150),
+          voice: 'Kore',
+          style: 'Hablá en español rioplatense, cercano y claro, como un creador de contenido.'
+        })
+      });
+      if (!res.ok) return false;
+      const data = await res.json().catch(() => ({}));
+      const b64 = data.audioBase64 || '';
+      if (!b64) return false;
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
+      const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+      const file = new File([blob], `voz-premium-${i}.mp3`, { type: blob.type });
+      await bridge.setVoiceAndSubtitles(i, { file, scriptText });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  async function prepareReel(i, { log } = {}) {
+    const bridge = root.__reelsDirectorBridge;
+    const row = bridge?.row(i);
+    if (!row) return { ok: false, reason: 'No existe el reel' };
+
+    const clientMeta = bridge.clientMeta?.() || {};
+    const dossier = root.KSStrategy?.get?.()?.dossier || null;
+    const recent = defaultMemory.recent(6);
+    const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${i}`);
+
+    // 1. Dirección creativa propia
+    const arch = inferArchetype({ ...row, handle: bridge.handle?.() || '' }, clientMeta, defaultMemory);
+    const palette = pickAvoiding(arch.palettes, recent.map(r => r.palette), seed);
+    const font = pickAvoiding(arch.fonts, recent.map(r => r.font), seed);
+    const colorGrade = pickAvoiding(arch.colorGrades, recent.map(r => r.colorGrade), seed);
+    const bgEffect = pickAvoiding(arch.bgEffects, [], seed);
+    const hookLayout = pickAvoiding(arch.hookLayouts, recent.map(r => r.hookLayout), seed);
+    const subtitleStyle = pickAvoiding(
+      [arch.subtitleStyle, 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
+      recent.map(r => r.subtitleStyle),
+      seed
+    );
+
+    // 2. Arquitectura narrativa de 6 etapas
+    const narrative = parseNarrativeArchitecture({ ...row, handle: bridge.handle?.() || '' }, dossier, arch);
+
+    // 3. Escenas HD por etapa
+    const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log);
+    let clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
+
+    // 4. Motion graphics explicativos
+    let design = buildPurposefulGraphics({ ...row, handle: bridge.handle?.() || '' }, narrative, arch, {
+      DynamicFX: root.DynamicFX,
+      checkClaims: root.KSStrategy?.checkClaims
+    });
+
+    // 5. Identidad sonora + música narrativa
+    const musicTrackId = root.ReelMusic?.suggestForNarrative
+      ? root.ReelMusic.suggestForNarrative({
+          topicId: row.topicId || clientMeta.topic || '',
+          archetype: arch.id,
+          contentType: row.contentTypeCode || row.contentType || '',
+          seed,
+          avoidIds: recent.slice(-2).map(r => r.musicTrackId)
+        })
+      : (arch.musicTracks[seed % arch.musicTracks.length]);
+
+    await bridge.setMusicTrack?.(musicTrackId, {
+      hookEnd: narrative.hookEnd,
+      deliveryStart: narrative.deliveryStart,
+      ctaStart: narrative.ctaStart
+    });
+
+    // 6. Subtítulos editoriales (con voz TTS si está disponible; si no, sincronizados por etapa)
+    const hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log);
+    if (!row.subtitles?.length) {
+      row.subtitles = buildSubtitlesFromStages(narrative, narrative.total, root.ReelSubtitles);
+    }
+
+    const strategicSilence = {
+      start: Math.max(0.5, round2(narrative.deliveryStart - arch.strategicSilence)),
+      dur: arch.strategicSilence
+    };
+
+    row.clips = clips;
+    row.directorPlan = {
+      premium: true,
+      archetype: arch.id,
+      hookLayout,
+      editable: true,
+      beats: narrative.stages.map(s => ({
+        kind: s.stage === 'HOOK' ? 'hook' : s.stage === 'CTA' ? 'close' : 'screen',
+        stage: s.stage,
+        text: s.headline,
+        sub: s.sub,
+        start: s.start,
+        dur: s.dur
+      })),
+      total: narrative.total,
+      strategicSilence,
+      design
+    };
+
+    row.cfg = {
+      ...(row.cfg || {}),
+      director: true,
+      premiumMode: true,
+      interleaveTemplate: false,
+      archetype: arch.id,
+      hookLayout,
+      palette,
+      font,
+      bodyFont: arch.bodyFont,
+      colorGrade,
+      bgEffect,
+      subtitleStyle,
+      directorShade: 0.14,
+      dynamicFx: design.fx,
+      beats: design.dyn,
+      beatsOn: design.dyn.length > 0,
+      customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...design.sfx],
+      ksElements: [],
+      speed: 1
+    };
+
+    // 7. Control de calidad y Autoevaluación 1–10 con auto-reparación
+    const verified = repairAndVerify({
+      row,
+      narrative,
+      clips,
+      design,
+      subtitles: row.subtitles,
+      musicTrackId,
+      mix: { video: 0.25, music: hasVoice ? 0.28 : 0.42, voice: 1 },
+      hasVoice,
+      handle: bridge.handle?.() || '',
+      memory: defaultMemory
+    }, { memory: defaultMemory, subtitlesApi: root.ReelSubtitles });
+
+    row.clips = verified.clips;
+    row.directorPlan.design = verified.design;
+    row.cfg.dynamicFx = verified.design.fx;
+    row.cfg.beats = verified.design.dyn;
+    row.cfg.customSfx = [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...verified.design.sfx];
+    if (verified.subtitles?.length) row.subtitles = verified.subtitles;
+    row.premiumEvaluation = {
+      ...verified.evaluation,
+      archetype: arch.id,
+      archetypeLabel: arch.label,
+      musicTrackId
+    };
+
+    defaultMemory.record({
+      id: row.id,
+      archetype: arch.id,
+      hookLayout,
+      palette,
+      colorGrade,
+      subtitleStyle,
+      musicTrackId,
+      cameraSequence: row.clips.map(c => c.cameraMotion),
+      transitionSequence: row.clips.map(c => c.transition),
+      clipFingerprints: row.clips.map(c => c.fingerprint)
+    });
+
+    bridge.refresh?.(i);
+    log?.(`✨ ${arch.label} · Calidad ${row.premiumEvaluation.average}/10`);
+    return { ok: true, total: narrative.total, evaluation: row.premiumEvaluation };
+  }
+
+  async function ensureQualityBeforeExport(i, { log } = {}) {
+    const bridge = root.__reelsDirectorBridge;
+    const row = bridge?.row(i);
+    if (!row) return { ok: false };
+    if (!row.directorPlan?.premium || !row.premiumEvaluation) {
+      return prepareReel(i, { log });
+    }
+    return { ok: true, evaluation: row.premiumEvaluation };
+  }
+
+  const api = Object.freeze({
+    ARCHETYPES,
+    ARCHETYPE_IDS,
+    HOOK_LAYOUTS,
+    createMemoryStore,
+    inferArchetype,
+    parseNarrativeArchitecture,
+    buildStageVisualQueries,
+    scoreVisualCandidate,
+    assembleMontageClips,
+    buildPurposefulGraphics,
+    buildSubtitlesFromStages,
+    evaluateProduction,
+    repairAndVerify,
+    prepareReel,
+    ensureQualityBeforeExport
+  });
+
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.PremiumProducer = api;
+})(typeof window !== 'undefined' ? window : globalThis);

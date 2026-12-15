@@ -126,13 +126,17 @@ Reglas:
 - Prohibido contenido vacío o motivacional genérico.
 - Objetivo: retención hasta el final, guardados, compartidos y consultas reales.
 - Si el video tiene partes flojas (negro, borroso, tiempos muertos), elegí el mejor tramo continuo de 5 a 15 segundos.
-- La caption: 2 a 4 oraciones cortas + pregunta contextual real para generar comentarios; podés usar 1 o 2 emojis. Incluí palabras clave SEO que la gente buscaría.
+- Estructura de retención: HOOK → PUENTE (bridge) → PROBLEMA (problem) → DESARROLLO (development) → ENTREGA (delivery: método o solución real aplicable en pantalla) → CTA.
+- La caption complementa con pasos accionables y CTA coherente. Incluí palabras clave SEO que la gente buscaría.
+- archetype: elegí el lenguaje audiovisual acorde ("educativo" | "comercial" | "emocional" | "polemico" | "entretenimiento" | "autoridad").
+- regalo: recurso gratis y concreto que el negocio puede mandar por DM (checklist, guía corta, plantilla, cupón de una oferta real). palabraClave: 1 palabra en MAYÚSCULAS para comentar.
+- Si en el video la persona habla a cámara, "hook" es la frase que dice al principio (o su idea central en 6 a 13 palabras).
 - hashtags: 4 a 8, específicos del rubro y la zona, en minúscula.
 - messages: frases cortas (máx. 45 caracteres, sin emojis) que van apareciendo en el medio del reel y cuentan la historia paso a paso, en el orden en que pasan las cosas en el video. Una cada 3 segundos aprox. del tramo elegido (entre 2 y 8). Sin repetir el gancho ni la revelación.
 - visualStyle: elegí el estilo visual que mejor potencia lo que se ve ("impacto-viral" | "editorial-lujo" | "canva-dinamico" | "educativo-estructurado" | "cine-storytelling" | "tech-futuro" | "limpio-organico").
 
 Respondé SOLO este JSON:
-{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","reason":"por qué este enfoque puede crecer la cuenta"}`;
+{"description":"qué se ve y se escucha, 1 o 2 oraciones","usable":true,"bestStart":0,"bestEnd":0,"contentType":"A|B|C|D|E|F|G","archetype":"educativo|comercial|emocional|polemico|entretenimiento|autoridad","pillar":"educar|mostrar_resultado|detras_de_escena|producto|comunidad|venta","problem":"problema concreto que aborda","bridge":"giro de curiosidad o descarte de excusa típica","development":"desarrollo práctico","delivery":"solución o método concreto aplicable","value":"valor práctico entregado","question":"pregunta contextual para comentarios","hook":"","hook2":"","messages":["",""],"reveal":"","cta":"","visualStyle":"canva-dinamico","caption":"","hashtags":"#a #b","regalo":"","palabraClave":"","reason":"por qué este enfoque puede crecer la cuenta"}`;
 }
 
 export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
@@ -151,7 +155,11 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     trimEnd: end ? Number(end.toFixed(2)) : null,
     contentType: normalizeContentTypeCode(raw.contentType || ''),
     pillar: clip(raw.pillar, 40) || 'educar',
+    archetype: clip(raw.archetype, 24).toLowerCase(),
+    bridge: clip(noEmoji(raw.bridge), 180),
     problem: clip(noEmoji(raw.problem), 180),
+    development: clip(noEmoji(raw.development), 220),
+    delivery: clip(noEmoji(raw.delivery), 220),
     value: clip(noEmoji(raw.value), 180),
     question: clip(noEmoji(raw.question), 140),
     hook: clip(noEmoji(raw.hook), 90),
@@ -162,6 +170,8 @@ export function normalizeVideoIdea(raw = {}, { duration = 0 } = {}) {
     caption: clip(raw.caption, 900),
     hashtags,
     messages: (Array.isArray(raw.messages) ? raw.messages : []).map(m => clip(noEmoji(m), 60)).filter(Boolean).slice(0, 8),
+    gift: clip(noEmoji(raw.regalo || raw.gift), 90),
+    commentKeyword: String(raw.palabraClave || raw.commentKeyword || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, '').toUpperCase().slice(0, 14),
     reason: clip(raw.reason, 240)
   };
 }
@@ -201,7 +211,7 @@ Bajá mucho el puntaje si:
 - la caption inventa cifras, precios o testimonios, o viola las cosas prohibidas del dossier.
 
 Respondé SOLO este JSON:
-{"score":0,"publishable":true,"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
+{"score":0,"publishable":true,"scores10":{"hook":8,"sceneQuality":8,"creativity":8,"rhythm":8,"retention":8,"motionGraphics":8,"subtitles":8,"sound":8,"narrativeCoherence":8,"overall":8},"checklist10":{"clearIdea":true,"concreteValue":true,"solvesProblem":true,"interestingToStrangers":true,"authenticHook":true,"visualsMatch":true,"reasonToWatch":true,"sparksInteraction":true,"soundsNatural":true,"humanNotAd":true},"problems":["..."],"strengths":["..."],"summary":"una oración"}`;
 }
 
 export function normalizeReview(raw = {}) {
@@ -214,9 +224,19 @@ export function normalizeReview(raw = {}) {
       checklist10[q.id] = raw.checklist10[q.id] !== false;
     }
   }
+  let scores10 = null;
+  if (raw.scores10 && typeof raw.scores10 === 'object') {
+    const keys = ['hook', 'sceneQuality', 'creativity', 'rhythm', 'retention', 'motionGraphics', 'subtitles', 'sound', 'narrativeCoherence', 'overall'];
+    scores10 = {};
+    for (const k of keys) {
+      const v = Number(raw.scores10[k]);
+      scores10[k] = Number.isFinite(v) ? Math.max(1, Math.min(10, Math.round(v * 10) / 10)) : 8;
+    }
+  }
   return {
     score,
     publishable: raw.publishable !== false && score > 0,
+    ...(scores10 ? { scores10 } : {}),
     ...(checklist10 ? { checklist10 } : {}),
     problems: list(raw.problems),
     strengths: list(raw.strengths),
@@ -238,6 +258,10 @@ export function qualityDecision(review, { minScore = 60, autoApprove = false, au
   if (review.checklist10 && typeof review.checklist10 === 'object') {
     const failedCritical = QUALITY_SELF_CHECK_10.filter(q => q.critical && review.checklist10[q.id] === false).length;
     if (failedCritical >= 2) return 'redo';
+  }
+  if (review.scores10 && typeof review.scores10 === 'object') {
+    const below8 = Object.values(review.scores10).some(v => Number(v) < 8);
+    if (below8) return 'redo';
   }
   if (!review.publishable || review.score < minScore) return 'redo';
   if (autoApprove && review.score >= autoApproveScore) return 'approve';

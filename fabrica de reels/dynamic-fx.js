@@ -378,10 +378,30 @@
       theme: overrides.theme || d.theme || 'cream',
       title: overrides.title !== undefined ? overrides.title : (d.title || ''),
       subtitle: overrides.subtitle !== undefined ? overrides.subtitle : (d.subtitle || ''),
-      value: overrides.value !== undefined ? overrides.value : (d.value || ''),
+      value: withClientHandle(overrides.value !== undefined ? overrides.value : (d.value || '')),
       badge: overrides.badge !== undefined ? overrides.badge : (d.badge || ''),
       auto: Boolean(overrides.auto)
     };
+  }
+
+  /** «@tuusuario» de los modelos → @ real del cliente abierto en la Fábrica. */
+  function clientHandle() {
+    const h = String(document.getElementById('handle')?.value || window.KSStrategy?.get?.()?.igHandle || '').trim();
+    return h ? (h.startsWith('@') ? h : `@${h}`) : '';
+  }
+  function withClientHandle(v) {
+    const h = clientHandle();
+    return h && /@tuusuario/i.test(String(v)) ? String(v).replace(/@tuusuario/gi, h) : v;
+  }
+
+  /** Primera cifra de los «Datos comprobados» del cliente (o '' si no hay): los modelos de métricas solo muestran eso. */
+  function verifiedFigure() {
+    const facts = window.KSStrategy?.get?.()?.dossier?.verifiedFacts || [];
+    for (const f of facts) {
+      const m = String(f).match(/[+-]?\d[\d.,]*\s?%?/);
+      if (m) return m[0].trim();
+    }
+    return '';
   }
 
   function paletteFor(theme, accent) {
@@ -3383,12 +3403,13 @@
 
   function pickMidProofFx(text, rnd) {
     const t = String(text || '').toLowerCase();
-    if (/\d+%|\d{2,}|m[eé]trica|crec|resultado|meta|d[ií]a/.test(t)) {
-      const pool = ['stats-chart', 'glass-metric', 'goal-card', 'calendar-flip'];
+    // Gráficos y contadores muestran un número: solo si hay una cifra comprobada del cliente (Biblia: no inventar)
+    if (verifiedFigure() && /\d+%|\d{2,}|m[eé]trica|crec|resultado|meta|d[ií]a/.test(t)) {
+      const pool = ['stats-chart', 'glass-metric', 'goal-card'];
       return pool[Math.floor(rnd() * pool.length) % pool.length];
     }
     if (/viral|seguidor|comentario|mensaje|notific/.test(t)) {
-      const pool = ['like-counter', 'double-tap', 'notification-bell', 'notif-burst'];
+      const pool = ['double-tap', 'notification-bell', 'notif-burst'];
       return pool[Math.floor(rnd() * pool.length) % pool.length];
     }
     return null;
@@ -3454,7 +3475,7 @@
           scale: 0.74,
           title: proofId ? (midDef.title || 'RESULTADO') : pickShortKeyword({ hook: row.solution || row.reveal }, midDef.title || 'MÉTODO'),
           subtitle: String(row.solution || row.reveal || midDef.subtitle || '').slice(0, 64),
-          value: midDef.value || kw,
+          value: (['stats-chart', 'glass-metric', 'goal-card'].includes(midId) ? verifiedFigure() : '') || midDef.value || kw,
           badge: String(row.badge || midDef.badge || 'CLAVE').toUpperCase().slice(0, 16)
         }));
         lastEnd = midStart + midDur;

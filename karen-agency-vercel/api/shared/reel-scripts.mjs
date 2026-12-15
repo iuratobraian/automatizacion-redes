@@ -299,6 +299,15 @@ export function upgradeScriptStrategy(script = {}, context = {}) {
   const reveal = wasLegacy ? `${value} ${solution}` : (String(item.reveal || '').trim() || `${value} ${solution}`);
   const voiceover = wasLegacy ? [hook, bridge, problem, development, delivery, application, question, cta].filter(Boolean).join('. ') : (String(item.voiceover || '').trim() || [hook, bridge, problem, development, delivery, application, question, cta].join('. '));
   const originalConcept = item.originalConcept || { hook: item.hook || '', reveal: item.reveal || '' };
+  // Formato retención: la solución va en la descripción (pasos) + regalo por palabra clave.
+  // Si la IA ya la escribió con «✅ La solución» se respeta; antes se pisaba con el gancho y el problema.
+  const keyword = String(item.commentKeyword || '').trim() || (cta.match(/["“«']([A-ZÁÉÍÓÚÑ0-9]{2,14})["”»']/)?.[1] || 'GUÍA');
+  const gift = String(item.gift || '').trim();
+  const steps = [...new Set([solution, delivery, application].map(s => String(s || '').trim()).filter(Boolean))].slice(0, 4);
+  const retentionDescription = `✅ La solución:\n${steps.map((s, n) => `${n + 1}. ${s}`).join('\n')}\n\n${gift ? `🎁 Comentá ${keyword} y te mando ${gift}.\n\n` : ''}${question}`;
+  const ownDescription = String(item.description || '').trim();
+  // Se respeta la descripción del guion; solo se arma una si no hay (o es la plantilla vieja: gancho + puente pegados)
+  const description = ownDescription.length >= 60 && !ownDescription.startsWith(`${hook}\n\n${bridge}`) ? ownDescription : retentionDescription;
   return {
     ...item,
     originalConcept,
@@ -317,7 +326,9 @@ export function upgradeScriptStrategy(script = {}, context = {}) {
     reveal: delivery || reveal,
     cta,
     voiceover,
-    description: wasLegacy ? `${hook}\n\n${bridge}\n\n${problem}\n\n${delivery}\n\n${application}\n\n${cta}` : item.description,
+    description,
+    commentKeyword: keyword,
+    gift,
     scriptSections: {
       hook,
       bridge,
@@ -495,6 +506,8 @@ export function evaluateScriptQuality(script = {}) {
   };
 }
 
+import { KS_SCRIPT_RULES } from './script-guidelines-ks.mjs';
+
 export function buildReelScriptPrompt({
   count = 6,
   topicLabel = '',
@@ -505,12 +518,17 @@ export function buildReelScriptPrompt({
   ksMode = false,
   existingHooks = [],
   platform = 'instagram',
-  targetDuration = 'medio'
+  targetDuration = 'medio',
+  // Tipos A–G pedidos desde la Fábrica (panel de estrategia) cuando el servidor no tiene las publicaciones
+  preferredContentTypes = []
 } = {}) {
   const balance = client?.posts
     ? computeContentTypeBalance(client.posts, client.nicheDossier?.contentMixTargets, { niche: client.niche || '' })
     : null;
-  const mix = planScriptMix(count, seed, { preferredContentTypes: balance?.recommendedNext || [] });
+  const preferredTypes = (Array.isArray(preferredContentTypes) ? preferredContentTypes : [])
+    .map(c => String(c || '').trim().toUpperCase()).filter(c => /^[A-G]$/.test(c));
+  const recommendedNext = preferredTypes.length ? preferredTypes : (balance?.recommendedNext || []);
+  const mix = planScriptMix(count, seed, { preferredContentTypes: recommendedNext });
   const dossierBlock = client ? formatDossierForPrompt(client) : '';
   const durKey = ['corto', 'medio', 'largo'].includes(String(targetDuration).toLowerCase()) ? String(targetDuration).toLowerCase() : 'medio';
   const durSpec = durKey === 'corto'
@@ -556,7 +574,7 @@ export function buildReelScriptPrompt({
 
   return `Actuá como AGENTE MASTER de Studio KS Marketing: editor audiovisual profesional, estratega de contenido orgánico, investigador de tendencias, storyteller y especialista en comportamiento de audiencias para redes sociales.
 Tu responsabilidad es transformar problemas reales, dudas frecuentes, mitos y situaciones concretas de esta industria en ${count} guiones atrapantes, educativos, entretenidos y capaces de generar conversaciones reales para ${platform.toUpperCase()} sobre: ${topicLabel}.
-${clientLines ? `CLIENTE: ${clientLines}` : ''}${dossierBlock ? `\nDOSSIER DE INVESTIGACIÓN DEL CLIENTE (usalo como base real; respetá lo prohibido y diferenciá hechos de hipótesis):\n${dossierBlock}` : ''}${balance?.recommendedNext?.length ? `\nPRIORIDAD EDITORIAL DEL MES (tipos A-G con menor cobertura reciente): ${balance.recommendedNext.join(', ')}` : ''}${brief ? `\nENFOQUE PEDIDO: ${brief}` : ''}${greeting ? `\nFRANJA HORARIA: ${greeting} (sin saludos corporativos al inicio del video).` : ''}${ksGuide}${dedupBlock}
+${clientLines ? `CLIENTE: ${clientLines}` : ''}${dossierBlock ? `\nDOSSIER DE INVESTIGACIÓN DEL CLIENTE (usalo como base real; respetá lo prohibido y diferenciá hechos de hipótesis):\n${dossierBlock}` : ''}${recommendedNext.length ? `\nPRIORIDAD EDITORIAL DEL MES (tipos A-G con menor cobertura reciente): ${recommendedNext.join(', ')}` : ''}${brief ? `\nENFOQUE PEDIDO: ${brief}` : ''}${greeting ? `\nFRANJA HORARIA: ${greeting} (sin saludos corporativos al inicio del video).` : ''}${ksGuide}${dedupBlock}
 
 SISTEMA DE CONTENIDO ORGÁNICO Y VIRAL — STUDIO KS MARKETING:
 - DURACIÓN OBJETIVO DE CADA VIDEO: ${durSpec.label} (${durSpec.voWords} en "vozEnOff"). PROHIBIDO hacer guiones pobres de solo 3 oraciones cortas. Cada segundo debe aportar valor o retención.
@@ -564,6 +582,13 @@ SISTEMA DE CONTENIDO ORGÁNICO Y VIRAL — STUDIO KS MARKETING:
 - ESTRUCTURA NARRATIVA OBLIGATORIA (7 pasos):
   ${NARRATIVE_STEPS_KS.join('\n  ')}
 - INTERACCIÓN REAL: cerrá con una pregunta contextual genuina que invite a opinar, contar su caso, elegir A o B, o debatir (no pidas comentarios artificiales en todos los videos).
+
+${KS_SCRIPT_RULES}
+CAMPOS DE APOYO PARA LA EDICIÓN:
+- "pantallas": 3 a 5 frases cortas (máx. 12 palabras, sin emojis) que resumen en pantalla el recorrido problema → causa → solución → acción; cada una se entiende sola y sin audio.
+- "regalo" y "palabraClave": SOLO si el guion ofrece un recurso gratis concreto por DM (checklist, guía, plantilla, cupón de una oferta real); si no, dejalos vacíos. Nunca inventes precios ni porcentajes.
+- "descripcion": caption de 3 a 6 líneas que retoma el problema, resume la solución en pasos y cierra con el CTA y la pregunta; en 1 de cada 3 guiones podés dejar la solución completa SOLO en la descripción ("✅ La solución: 1… 2… 3…") para que el video se vea en loop mientras la leen.
+- "busquedaVideo": 2 a 4 palabras EN INGLÉS para buscar video vertical de apoyo en un banco de stock (escena real que acompañe el problema).
 
 PLAN DE VARIEDAD OBLIGATORIO (un tipo de contenido, pilar y gancho distinto por guion):
 ${plan}
@@ -590,16 +615,16 @@ REGLAS ESTRICTAS DE CALIDAD EDITORIAL (autocontrol 1–10: si algún guion no re
 - "palabrasClave": 3 a 5 palabras clave SEO del rubro (sin #).
 - "serie": nombre de serie si continúa una serie activa del cliente (o "" si es autoconclusivo).
 - "escenas": opcional, array de 5 a 8 escenas HyperFrames con { "type": "title|list|steps|counter|stamp|versus|poll|quote|checklist|cta", "title": "...", "items": ["..."] }.
-- "descripcion": caption SEO social de 3 a 5 líneas con palabras clave reales y llamado a conversar.
 - "hashtags": 4 a 5 hashtags específicos del nicho y zona, separados por espacios.
 - "comentarioFijado": 1 comentario breve sugerido para fijar y acelerar conversación.
 - "textoPortada": titular corto de 2 a 5 palabras para portada del reel.
 - "tipoContenido", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida": completalos según el plan asignado.
-- PROHIBIDO inventar cifras, estadísticas, volúmenes de búsqueda, precios o testimonios falsos.
+- PROHIBIDO inventar cifras, estadísticas, volúmenes de búsqueda, precios o testimonios falsos. Solo podés usar números que aparezcan en "Datos comprobados del cliente".
+- PROHIBIDO contar anécdotas en primera persona sobre clientes ("ayer un cliente me dijo…", "una clienta nos contó…") salvo que estén en "Datos comprobados". Usá situaciones en segunda persona ("Te pasa que…", "Si tu tienda…").
 - PROHIBIDO usar relleno vacío ("lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo", "fórmula mágica", "resultados garantizados", "el éxito comienza cuando").
 
 Entregá SOLO un array JSON válido con objetos que tengan las claves:
-"gancho", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
+"gancho", "pantallas", "regalo", "palabraClave", "busquedaVideo", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
 }
 
 export function parseReelScripts(rawText, count, topic, opts = {}) {
@@ -706,6 +731,12 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
       interaction: String(item.interaccion || item.interacción || item.interaction || '').trim(),
       visualStyle: String(item.estiloVisual || item.visualStyle || '').trim().toLowerCase(),
       suggestedTemplate: String(item.plantillaSugerida || item.suggestedTemplate || '').trim(),
+      // Formato retención: frases de pantalla (una por vez), regalo, palabra para comentar y B-roll
+      screens: (Array.isArray(item.pantallas || item.screens) ? (item.pantallas || item.screens) : [])
+        .map(s => String(s || '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, 5),
+      gift: String(item.regalo || item.gift || '').trim().slice(0, 90),
+      commentKeyword: String(item.palabraClave || item.commentKeyword || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, '').toUpperCase().slice(0, 14),
+      mediaQuery: String(item.busquedaVideo || item.mediaQuery || '').trim().slice(0, 60),
       topic
     };
 
@@ -728,7 +759,7 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
       contentType: full.contentTypeCode || full.contentType || '',
       seriesName: full.seriesName || ''
     };
-    full.bibleChecklist = evaluateBibleChecklist10(full);
+    full.bibleChecklist = evaluateBibleChecklist10(full, { verifiedFacts: opts.verifiedFacts || [] });
     full.score = evaluateScriptQuality(full);
     return full;
   })

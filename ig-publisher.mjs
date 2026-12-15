@@ -9,6 +9,7 @@ import { promisify } from 'util';
 import dotenv from 'dotenv';
 import { fileURLToPath } from 'url';
 import { resolveMediaAbsolutePath } from './utils/media-resolver.mjs';
+import { ensureInstagramMp4 } from './video-compat.mjs';
 import { applyStealthToContext, STEALTH_BROWSER_ARGS } from './browser-profile-resolver.mjs';
 
 const execFileAsync = promisify(execFile);
@@ -104,6 +105,13 @@ async function probeVideoStreams(filePath) {
 
 async function ensureMp4ForVideo(filePath, tmpDir) {
   const ext = path.extname(filePath).toLowerCase();
+  // Primero por códec real (un «.mp4» puede traer VP9/Opus o fps muy bajos desde el navegador)
+  try {
+    const out = await ensureInstagramMp4(filePath, { tmpDir, log: console.log });
+    return out.path;
+  } catch (err) {
+    console.warn(`  ⚠️ Revisión de códec falló (${err?.message || err}); sigo con el método por extensión.`);
+  }
   if (!['.webm', '.mkv', '.avi', '.ogv', '.m4v'].includes(ext)) {
     return filePath;
   }

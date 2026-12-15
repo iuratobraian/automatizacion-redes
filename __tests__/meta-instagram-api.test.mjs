@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  createInstagramOAuthUrl,
+  connectWithAuthCode,
+  refreshLongLivedToken,
+  publishToInstagram,
+  getInstagramPublishingLimit,
+  getInstagramAnalytics,
+  _setPollDelayMultiplierForTests
+} from '../meta-instagram-api.mjs';
+
+_setPollDelayMultiplierForTests(0);
+
+function jsonResponse(payload, status = 200) {
+  return new Response(JSON.stringify(payload), {
+    status,
+    headers: { 'Content-Type': 'application/json' }
+  });
+}
+
+test('createInstagramOAuthUrl genera URL oficial de Instagram Login', () => {
+  const urlStr = createInstagramOAuthUrl({
+    appId: '123456789',
+    redirectUri: 'https://mi-agencia.vercel.app/api/meta/callback',
+    state: 'cli_abc'
+  });
+  const url = new URL(urlStr);
+  assert.equal(url.origin + url.pathname, 'https://www.instagram.com/oauth/authorize');
+  assert.equal(url.searchParams.get('client_id'), '123456789');
+  assert.equal(url.searchParams.get('redirect_uri'), 'https://mi-agencia.vercel.app/api/meta/callback');
+  assert.equal(url.searchParams.get('state'), 'cli_abc');
+  assert.equal(url.searchParams.get('enable_fb_login'), '0');
+  assert.ok(url.searchParams.get('scope').includes('instagram_business_content_publish'));
+});
+
+test('connectWithAuthCode intercambia code -> token largo -> perfil', async () => {
+  const originalFetch = globalThis.fetch;
+  const calls = [];
+  globalThis.fetch = async (url, opts) => {
+    calls.push({ url: String(url), method: opts?.method || 'GET' });
+    if (String(url).startsWith('https://api.instagram.com/oauth/access_token')) {
+      return jsonResponse({ data: [{ access_token: 'short_tok', user_id: '9988', permissions: ['instagram_business_basic'] }] });
+    }
+    if (String(url).includes('/access_token?')) {
+      return jsonResponse({ access_token: 'long_tok_60d', token_type: 'bearer', expires_in: 5184000 });
+    }
+    if (String(url).includes('/me?')) {
+      return jsonResponse({ id: '9988', user_id: '9988', username: 'agencia_test', account_type: 'BUSINESS', followers_count: 4200 });
+    }
+    throw new Error(`Unexpected URL: ${url}`);
+  };
+
+  try {
+    const res = await connectWithAuthCode({
+      appId: 'app_1',
+      appSecret: 'sec_1',
+      redirectUri: 'https://mi-agencia.vercel.app/cb',
+      code: 'auth_code_123#_'
+    });
+    assert.equal(res.igUserId, '9988');
+    assert.equal(res.username, 'agencia_test');
+    assert.equal(res.accessToken, 'long_tok_60d');
+    assert.equal(res.followersCount, 4200);
+    assert.equal(calls.length, 3);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('refreshLongLivedToken renueva token por 60 días', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    assert.ok(String(url).includes('grant_type=ig_refresh_token'));
+    return jsonResponse({ access_token: 'refreshed_tok', expires_in: 5184000 });
+  };
+
+  try {
+    const res = await refreshLongLivedToken({ accessToken: 'old_tok' });
+    assert.equal(res.accessToken, 'refreshed_tok');
+    assert.equal(res.expiresIn, 5184000);
+    assert.ok(Date.parse(res.expiresAt) > Date.now());
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('publishToInstagram publica un Reel haciendo polling hasta FINISHED', async () => {
+  const originalFetch = globalThis.fetch;
+  let statusChecks = 0;
+
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('/me/media?') && opts?.method === 'POST') {
+      const body = JSON.parse(opts.body);
+      assert.equal(body.media_type, 'REELS');
+      assert.equal(body.video_url, 'https://cdn.ejemplo.com/reel.mp4');
+      return jsonResponse({ id: 'cont_reel_1' });
+    }
+    if (u.includes('/cont_reel_1?')) {
+      statusChecks++;
+      return jsonResponse({ status_code: statusChecks === 1 ? 'IN_PROGRESS' : 'FINISHED' });
+    }
+    if (u.includes('/me/media_publish?') && opts?.method === 'POST') {
+      assert.deepEqual(JSON.parse(opts.body), { creation_id: 'cont_reel_1' });
+      return jsonResponse({ id: 'media_pub_1' });
+    }
+    if (u.includes('/media_pub_1?')) {
+      return jsonResponse({ id: 'media_pub_1', permalink: 'https://www.instagram.com/reel/ABC/' });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  try {
+    const out = await publishToInstagram({
+      accessToken: 'tok',
+      kind: 'reel',
+      videoUrl: 'https://cdn.ejemplo.com/reel.mp4',
+      caption: 'Mi primer reel oficial'
+    });
+    assert.equal(out.success, true);
+    assert.equal(out.mediaId, 'media_pub_1');
+    assert.equal(out.permalink, 'https://www.instagram.com/reel/ABC/');
+    assert.equal(statusChecks, 2);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('publishToInstagram publica carrusel y valida URLs HTTPS', async () => {
+  await assert.rejects(
+    () => publishToInstagram({ accessToken: 'tok', kind: 'feed', imageUrl: 'http://inseguro.com/a.jpg' }),
+    /HTTPS/
+  );
+
+  const originalFetch = globalThis.fetch;
+  let seq = 0;
+  globalThis.fetch = async (url, opts) => {
+    const u = String(url);
+    if (u.includes('/me/media?') && opts?.method === 'POST') {
+      seq++;
+      return jsonResponse({ id: `cont_${seq}` });
+    }
+    if (u.includes('/cont_') && !u.includes('media_publish')) {
+      return jsonResponse({ status_code: 'FINISHED' });
+    }
+    if (u.includes('/me/media_publish?')) {
+      return jsonResponse({ id: 'carousel_pub_1' });
+    }
+    if (u.includes('/carousel_pub_1?')) {
+      return jsonResponse({ id: 'carousel_pub_1', permalink: 'https://www.instagram.com/p/XYZ/' });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  try {
+    const out = await publishToInstagram({
+      accessToken: 'tok',
+      kind: 'carousel',
+      caption: 'Carrusel',
+      items: [
+        { imageUrl: 'https://cdn.ejemplo.com/1.jpg' },
+        { imageUrl: 'https://cdn.ejemplo.com/2.jpg' }
+      ]
+    });
+    assert.equal(out.mediaId, 'carousel_pub_1');
+    assert.equal(seq, 3); // 2 hijos + 1 contenedor padre
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('getInstagramPublishingLimit y getInstagramAnalytics devuelven datos normalizados', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    if (u.includes('/content_publishing_limit')) {
+      return jsonResponse({ data: [{ quota_usage: 3, config: { quota_total: 50, quota_duration: 86400 } }] });
+    }
+    if (u.includes('/me?')) {
+      return jsonResponse({ id: '99', user_id: '99', username: 'karen', followers_count: 1500 });
+    }
+    if (u.includes('/99/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 12000 } },
+          { name: 'views', total_value: { value: 18500 } }
+        ]
+      });
+    }
+    if (u.includes('/99/media')) {
+      return jsonResponse({ data: [{ id: 'm1', like_count: 100 }] });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  try {
+    const limit = await getInstagramPublishingLimit({ accessToken: 'tok' });
+    assert.equal(limit.quotaUsage, 3);
+    assert.equal(limit.quotaTotal, 50);
+
+    const analytics = await getInstagramAnalytics({ accessToken: 'tok' });
+    assert.equal(analytics.profile.username, 'karen');
+    assert.equal(analytics.accountInsights.reach28d, 12000);
+    assert.equal(analytics.accountInsights.views28d, 18500);
+    assert.equal(analytics.recentMedia.length, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

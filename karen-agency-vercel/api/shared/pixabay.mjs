@@ -17,14 +17,15 @@ export function pixabayKey(env = process.env) {
  * Busca en Pixabay y devuelve resultados normalizados.
  * kind: 'photo' | 'illustration' | 'vector' | 'video'
  */
-export async function searchPixabay({ q = '', kind = 'photo', page = 1, orientation = 'vertical', key }) {
+export async function searchPixabay({ q = '', kind = 'photo', page = 1, orientation = 'vertical', lang = 'es', key }) {
   if (!key) {
     return { ok: false, status: 503, error: 'Falta PIXABAY_API_KEY. Creá una clave gratis en pixabay.com/api/docs y agregala en .env.local (PC) y en Vercel.' };
   }
   const params = new URLSearchParams({
     key,
     q: String(q || '').slice(0, 100),
-    lang: 'es',
+    // El Director busca con palabras en inglés (más resultados); el panel manual sigue en español
+    lang: /^[a-z]{2}$/.test(String(lang || '')) ? String(lang) : 'es',
     safesearch: 'true',
     per_page: '30',
     page: String(Math.max(1, Math.min(20, Number(page) || 1)))
@@ -49,7 +50,10 @@ export async function searchPixabay({ q = '', kind = 'photo', page = 1, orientat
       return {
         id: h.id, kind: 'video', tags: h.tags, user: h.user, pageUrl: h.pageURL, duration: h.duration,
         thumb: best.thumbnail || v.tiny?.thumbnail || '', preview: v.tiny?.url || best.url,
-        url: best.url, width: best.width, height: best.height, sizeBytes: best.size || 0
+        url: best.url, width: best.width, height: best.height, sizeBytes: best.size || 0,
+        // Versión liviana (≈720p) para el Director: decodificar 1440p/4K mientras se graba en el navegador
+        // dejaba escenas en negro y bajaba los fps
+        urlLight: (v.small?.url && Math.max(Number(v.small.width) || 0, Number(v.small.height) || 0) >= 960) ? v.small.url : best.url
       };
     }
     return {

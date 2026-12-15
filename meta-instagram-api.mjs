@@ -1,0 +1,621 @@
+/**
+ * meta-instagram-api.mjs — Integración directa con la API oficial de Instagram (Meta)
+ * ─────────────────────────────────────────────────────────────────────────────
+ * Usa "Instagram API with Instagram Login" (graph.instagram.com + api.instagram.com/oauth),
+ * por lo que los clientes pueden conectar su cuenta Business o Creator directamente sin
+ * necesitar obligatoriamente una Página de Facebook vinculada.
+ *
+ * Cero dependencias externas: usa `fetch` nativo de Node 18+.
+ *
+ * Variables de entorno soportadas:
+ *   - META_APP_ID (o INSTAGRAM_APP_ID)
+ *   - META_APP_SECRET (o INSTAGRAM_APP_SECRET)
+ */
+
+const DEFAULT_API_VERSION = 'v22.0';
+const OAUTH_AUTHORIZE_URL = 'https://www.instagram.com/oauth/authorize';
+const OAUTH_TOKEN_URL = 'https://api.instagram.com/oauth/access_token';
+const GRAPH_BASE_URL = 'https://graph.instagram.com';
+
+export const DEFAULT_INSTAGRAM_SCOPES = [
+  'instagram_business_basic',
+  'instagram_business_content_publish',
+  'instagram_business_manage_comments',
+  'instagram_business_manage_insights',
+  'instagram_business_manage_messages'
+];
+
+let pollDelayMultiplier = 1;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms * pollDelayMultiplier));
+
+/**
+ * Solo para tests: permite acelerar los reintentos de polling.
+ * @param {number} multiplier
+ */
+export function _setPollDelayMultiplierForTests(multiplier) {
+  pollDelayMultiplier = Number.isFinite(multiplier) && multiplier >= 0 ? multiplier : 1;
+}
+
+/**
+ * Resuelve las credenciales de la App de Meta desde env o settings de la agencia.
+ * @param {object} [settings]
+ * @returns {{ appId: string, appSecret: string, apiVersion: string }}
+ */
+export function resolveMetaConfig(settings = {}) {
+  const appId = String(
+    process.env.META_APP_ID ||
+    process.env.INSTAGRAM_APP_ID ||
+    settings?.metaAppId ||
+    settings?.instagramAppId ||
+    ''
+  ).trim();
+
+  const appSecret = String(
+    process.env.META_APP_SECRET ||
+    process.env.INSTAGRAM_APP_SECRET ||
+    settings?.metaAppSecret ||
+    settings?.instagramAppSecret ||
+    ''
+  ).trim();
+
+  const apiVersion = String(
+    process.env.META_API_VERSION ||
+    settings?.metaApiVersion ||
+    DEFAULT_API_VERSION
+  ).trim();
+
+  return { appId, appSecret, apiVersion };
+}
+
+function assertHttpsMediaUrl(url, label = 'URL multimedia') {
+  const value = String(url || '').trim();
+  if (!/^https:\/\//i.test(value)) {
+    throw new Error(`${label} debe ser una URL pública HTTPS accesible por Meta.`);
+  }
+  return value;
+}
+
+async function graphRequest(pathOrUrl, { method = 'GET', accessToken, params, body, form } = {}) {
+  const base = pathOrUrl.startsWith('http')
+    ? pathOrUrl
+    : `${GRAPH_BASE_URL}/${pathOrUrl.replace(/^\/+/, '')}`;
+
+  const url = new URL(base);
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== '') {
+        url.searchParams.set(k, String(v));
+      }
+    }
+  }
+  if (accessToken && !url.searchParams.has('access_token')) {
+    url.searchParams.set('access_token', String(accessToken));
+  }
+
+  const headers = {};
+  let reqBody;
+  if (form) {
+    headers['Content-Type'] = 'application/x-www-form-urlencoded';
+    const sp = new URLSearchParams();
+    for (const [k, v] of Object.entries(form)) {
+      if (v !== undefined && v !== null && v !== '') sp.set(k, String(v));
+    }
+    reqBody = sp.toString();
+  } else if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+    reqBody = JSON.stringify(body);
+  }
+
+  const res = await fetch(url.toString(), { method, headers, body: reqBody });
+  const text = await res.text();
+  let data = null;
+  try {
+    data = text ? JSON.parse(text) : {};
+  } catch {
+    data = { raw: text };
+  }
+
+  if (!res.ok || data?.error) {
+    const errObj = data?.error || {};
+    const msg = errObj.message || data?.error_message || `Error HTTP ${res.status} en Meta Graph API`;
+    const err = new Error(msg);
+    err.status = res.status;
+    err.code = errObj.code;
+    err.subcode = errObj.error_subcode;
+    err.type = errObj.type;
+    err.fbtraceId = errObj.fbtrace_id;
+    throw err;
+  }
+
+  return data;
+}
+
+/**
+ * 1. Genera la URL de OAuth para que el cliente autorice a la App de la agencia.
+ * @param {object} opts
+ * @param {string} opts.appId
+ * @param {string} opts.redirectUri
+ * @param {string} [opts.state]
+ * @param {string[]} [opts.scopes]
+ * @returns {string}
+ */
+export function createInstagramOAuthUrl({
+  appId,
+  redirectUri,
+  state = '',
+  scopes = DEFAULT_INSTAGRAM_SCOPES
+}) {
+  const id = String(appId || '').trim();
+  const redirect = String(redirectUri || '').trim();
+  if (!id) throw new Error('Falta META_APP_ID (o INSTAGRAM_APP_ID).');
+  if (!redirect) throw new Error('Falta redirectUri para el flujo OAuth de Instagram.');
+
+  const url = new URL(OAUTH_AUTHORIZE_URL);
+  url.searchParams.set('enable_fb_login', '0');
+  url.searchParams.set('force_authentication', '1');
+  url.searchParams.set('client_id', id);
+  url.searchParams.set('redirect_uri', redirect);
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('scope', (scopes || DEFAULT_INSTAGRAM_SCOPES).join(','));
+  if (state) url.searchParams.set('state', String(state));
+  return url.toString();
+}
+
+/**
+ * 2. Intercambia el `code` del callback OAuth por un token de corta duración (1 hora).
+ */
+export async function exchangeCodeForToken({ appId, appSecret, redirectUri, code }) {
+  if (!appId || !appSecret) throw new Error('Faltan META_APP_ID y META_APP_SECRET.');
+  if (!redirectUri) throw new Error('Falta redirectUri.');
+  if (!code) throw new Error('Falta el código OAuth (code) devuelto por Instagram.');
+
+  const cleanCode = String(code).replace(/#_$/, '').trim();
+  const data = await graphRequest(OAUTH_TOKEN_URL, {
+    method: 'POST',
+    form: {
+      client_id: appId,
+      client_secret: appSecret,
+      grant_type: 'authorization_code',
+      redirect_uri: redirectUri,
+      code: cleanCode
+    }
+  });
+
+  // Instagram puede devolver { data: [{ access_token, user_id, permissions }] } o directo en la raíz
+  const entry = Array.isArray(data?.data) ? data.data[0] : data;
+  if (!entry?.access_token) {
+    throw new Error('Instagram no devolvió access_token al intercambiar el código.');
+  }
+  return {
+    accessToken: entry.access_token,
+    userId: String(entry.user_id || ''),
+    permissions: entry.permissions || []
+  };
+}
+
+/**
+ * 3. Convierte el token corto (1h) en un token largo (60 días).
+ */
+export async function exchangeForLongLivedToken({ appSecret, shortLivedToken }) {
+  if (!appSecret) throw new Error('Falta META_APP_SECRET para obtener token de larga duración.');
+  if (!shortLivedToken) throw new Error('Falta shortLivedToken.');
+
+  const data = await graphRequest('access_token', {
+    method: 'GET',
+    params: {
+      grant_type: 'ig_exchange_token',
+      client_secret: appSecret,
+      access_token: shortLivedToken
+    }
+  });
+
+  const expiresIn = Number(data.expires_in) || 60 * 24 * 3600;
+  return {
+    accessToken: data.access_token,
+    tokenType: data.token_type || 'bearer',
+    expiresIn,
+    expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString()
+  };
+}
+
+/**
+ * 4. Renueva un token largo vigente por otros 60 días sin molestar al cliente.
+ */
+export async function refreshLongLivedToken({ accessToken }) {
+  if (!accessToken) throw new Error('Falta accessToken para renovar.');
+  const data = await graphRequest('refresh_access_token', {
+    method: 'GET',
+    params: {
+      grant_type: 'ig_refresh_token',
+      access_token: accessToken
+    }
+  });
+
+  const expiresIn = Number(data.expires_in) || 60 * 24 * 3600;
+  return {
+    accessToken: data.access_token,
+    tokenType: data.token_type || 'bearer',
+    expiresIn,
+    expiresAt: new Date(Date.now() + expiresIn * 1000).toISOString()
+  };
+}
+
+/**
+ * Helper completo para el callback OAuth: code -> token corto -> token 60 días -> perfil.
+ */
+export async function connectWithAuthCode({
+  appId,
+  appSecret,
+  redirectUri,
+  code,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  const shortTok = await exchangeCodeForToken({ appId, appSecret, redirectUri, code });
+  const longTok = await exchangeForLongLivedToken({
+    appSecret,
+    shortLivedToken: shortTok.accessToken
+  });
+  const profile = await getInstagramProfile({
+    accessToken: longTok.accessToken,
+    igUserId: 'me',
+    apiVersion
+  });
+
+  return {
+    igUserId: String(profile.user_id || profile.id || shortTok.userId),
+    username: profile.username || '',
+    name: profile.name || '',
+    accountType: profile.account_type || '',
+    profilePictureUrl: profile.profile_picture_url || '',
+    followersCount: profile.followers_count ?? null,
+    accessToken: longTok.accessToken,
+    expiresAt: longTok.expiresAt,
+    permissions: shortTok.permissions
+  };
+}
+
+/**
+ * Obtiene el perfil oficial de la cuenta conectada.
+ */
+export async function getInstagramProfile({
+  accessToken,
+  igUserId = 'me',
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken de Instagram.');
+  return graphRequest(`${apiVersion}/${igUserId}`, {
+    accessToken,
+    params: {
+      fields: 'id,user_id,username,name,biography,account_type,profile_picture_url,followers_count,follows_count,media_count'
+    }
+  });
+}
+
+/**
+ * Consulta cuántas publicaciones por API quedan disponibles en la ventana móvil de 24h.
+ */
+export async function getInstagramPublishingLimit({
+  accessToken,
+  igUserId = 'me',
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken de Instagram.');
+  const data = await graphRequest(`${apiVersion}/${igUserId}/content_publishing_limit`, {
+    accessToken,
+    params: { fields: 'config,quota_usage' }
+  });
+  const entry = Array.isArray(data?.data) ? data.data[0] : data;
+  return {
+    quotaUsage: entry?.quota_usage ?? 0,
+    quotaTotal: entry?.config?.quota_total ?? 50,
+    quotaDuration: entry?.config?.quota_duration ?? 86400
+  };
+}
+
+function parseInsightValue(insightsPayload, metricName) {
+  const list = Array.isArray(insightsPayload?.data) ? insightsPayload.data : [];
+  const item = list.find((m) => m?.name === metricName);
+  if (!item) return null;
+  if (item.total_value && Number.isFinite(Number(item.total_value.value))) {
+    return Number(item.total_value.value);
+  }
+  if (Array.isArray(item.values) && item.values.length) {
+    return item.values.reduce((acc, v) => acc + (Number(v?.value) || 0), 0);
+  }
+  return null;
+}
+
+/**
+ * Obtiene perfil, métricas de cuenta (28 días) y últimos posts publicados.
+ */
+export async function getInstagramAnalytics({
+  accessToken,
+  igUserId = 'me',
+  mediaLimit = 12,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  const profile = await getInstagramProfile({ accessToken, igUserId, apiVersion });
+  const resolvedId = String(profile.user_id || profile.id || igUserId);
+  const warnings = [];
+
+  let accountInsights = {};
+  try {
+    const nowSec = Math.floor(Date.now() / 1000);
+    const sinceSec = nowSec - 28 * 86400;
+    const raw = await graphRequest(`${apiVersion}/${resolvedId}/insights`, {
+      accessToken,
+      params: {
+        metric: 'reach,views,profile_views,accounts_engaged,total_interactions',
+        period: 'day',
+        metric_type: 'total_value',
+        since: sinceSec,
+        until: nowSec
+      }
+    });
+    accountInsights = {
+      reach28d: parseInsightValue(raw, 'reach'),
+      views28d: parseInsightValue(raw, 'views'),
+      profileViews28d: parseInsightValue(raw, 'profile_views'),
+      accountsEngaged28d: parseInsightValue(raw, 'accounts_engaged'),
+      totalInteractions28d: parseInsightValue(raw, 'total_interactions')
+    };
+  } catch (err) {
+    warnings.push(`No se pudieron leer insights de cuenta: ${err.message}`);
+  }
+
+  let recentMedia = [];
+  try {
+    const mediaRes = await graphRequest(`${apiVersion}/${resolvedId}/media`, {
+      accessToken,
+      params: {
+        fields: 'id,caption,media_type,media_product_type,permalink,thumbnail_url,media_url,timestamp,like_count,comments_count',
+        limit: Math.min(Math.max(Number(mediaLimit) || 12, 1), 50)
+      }
+    });
+    recentMedia = Array.isArray(mediaRes?.data) ? mediaRes.data : [];
+  } catch (err) {
+    warnings.push(`No se pudieron leer medios recientes: ${err.message}`);
+  }
+
+  return {
+    profile,
+    accountInsights,
+    recentMedia,
+    warnings
+  };
+}
+
+async function waitForContainerReady({
+  accessToken,
+  creationId,
+  apiVersion = DEFAULT_API_VERSION,
+  maxAttempts = 30,
+  intervalMs = 3000
+}) {
+  for (let i = 0; i < maxAttempts; i++) {
+    const statusRes = await graphRequest(`${apiVersion}/${creationId}`, {
+      accessToken,
+      params: { fields: 'status_code,status' }
+    });
+    const code = String(statusRes?.status_code || '').toUpperCase();
+    if (code === 'FINISHED' || code === 'PUBLISHED') {
+      return statusRes;
+    }
+    if (code === 'ERROR' || code === 'EXPIRED') {
+      throw new Error(`Meta rechazó el procesamiento del archivo (${code}): ${statusRes?.status || 'sin detalle'}`);
+    }
+    await sleep(intervalMs);
+  }
+  throw new Error('Tiempo agotado esperando que Instagram procese el archivo multimedia.');
+}
+
+async function createSingleContainer({
+  accessToken,
+  igUserId,
+  apiVersion,
+  imageUrl,
+  videoUrl,
+  mediaType,
+  caption,
+  isCarouselItem = false,
+  shareToFeed = true,
+  coverUrl,
+  thumbOffset
+}) {
+  const payload = {};
+
+  if (isCarouselItem) {
+    payload.is_carousel_item = true;
+  } else if (caption) {
+    payload.caption = String(caption);
+  }
+
+  if (videoUrl) {
+    payload.video_url = assertHttpsMediaUrl(videoUrl, 'videoUrl');
+    if (mediaType === 'STORIES') {
+      payload.media_type = 'STORIES';
+    } else if (!isCarouselItem) {
+      payload.media_type = 'REELS';
+      payload.share_to_feed = Boolean(shareToFeed);
+      if (coverUrl) payload.cover_url = assertHttpsMediaUrl(coverUrl, 'coverUrl');
+      if (Number.isFinite(Number(thumbOffset))) payload.thumb_offset = Number(thumbOffset);
+    } else {
+      payload.media_type = 'VIDEO';
+    }
+  } else if (imageUrl) {
+    payload.image_url = assertHttpsMediaUrl(imageUrl, 'imageUrl');
+    if (mediaType === 'STORIES' && !isCarouselItem) {
+      payload.media_type = 'STORIES';
+    }
+  } else {
+    throw new Error('Cada pieza debe incluir imageUrl o videoUrl.');
+  }
+
+  const res = await graphRequest(`${apiVersion}/${igUserId}/media`, {
+    method: 'POST',
+    accessToken,
+    body: payload
+  });
+
+  if (!res?.id) {
+    throw new Error('Meta no devolvió creation_id al crear el contenedor.');
+  }
+  return String(res.id);
+}
+
+/**
+ * Publica contenido en Instagram vía Graph API oficial.
+ * Soporta: foto de feed, Reel/video, Historia (imagen o video) y Carrusel (2 a 10 piezas).
+ *
+ * @param {object} opts
+ * @param {string} opts.accessToken
+ * @param {string} [opts.igUserId='me']
+ * @param {string} [opts.kind='feed'] - 'feed' | 'reel' | 'story' | 'carousel'
+ * @param {string} [opts.caption]
+ * @param {string} [opts.imageUrl]
+ * @param {string} [opts.videoUrl]
+ * @param {Array<{imageUrl?: string, videoUrl?: string}>} [opts.items] - Para carrusel
+ * @param {boolean} [opts.shareToFeed=true] - Para Reels
+ * @param {string} [opts.coverUrl] - Portada opcional para Reels
+ * @param {number} [opts.thumbOffset] - Milisegundo de portada para Reels
+ * @param {string} [opts.apiVersion='v22.0']
+ */
+export async function publishToInstagram({
+  accessToken,
+  igUserId = 'me',
+  kind = 'feed',
+  caption = '',
+  imageUrl = '',
+  videoUrl = '',
+  items = [],
+  shareToFeed = true,
+  coverUrl = '',
+  thumbOffset,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken de Instagram.');
+
+  const normalizedKind = String(kind || 'feed').toLowerCase();
+  let topContainerId;
+
+  if (normalizedKind === 'carousel' || (Array.isArray(items) && items.length > 1)) {
+    if (!Array.isArray(items) || items.length < 2 || items.length > 10) {
+      throw new Error('Un carrusel requiere entre 2 y 10 piezas.');
+    }
+
+    const childIds = [];
+    for (const item of items) {
+      const childId = await createSingleContainer({
+        accessToken,
+        igUserId,
+        apiVersion,
+        imageUrl: item.imageUrl,
+        videoUrl: item.videoUrl,
+        isCarouselItem: true
+      });
+      await waitForContainerReady({ accessToken, creationId: childId, apiVersion });
+      childIds.push(childId);
+    }
+
+    const carouselRes = await graphRequest(`${apiVersion}/${igUserId}/media`, {
+      method: 'POST',
+      accessToken,
+      body: {
+        media_type: 'CAROUSEL',
+        children: childIds.join(','),
+        ...(caption ? { caption: String(caption) } : {})
+      }
+    });
+    if (!carouselRes?.id) {
+      throw new Error('Meta no devolvió ID para el contenedor del carrusel.');
+    }
+    topContainerId = String(carouselRes.id);
+    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion });
+  } else {
+    const mediaType = normalizedKind === 'story' ? 'STORIES' : undefined;
+    topContainerId = await createSingleContainer({
+      accessToken,
+      igUserId,
+      apiVersion,
+      imageUrl,
+      videoUrl,
+      mediaType,
+      caption,
+      shareToFeed,
+      coverUrl,
+      thumbOffset
+    });
+    await waitForContainerReady({ accessToken, creationId: topContainerId, apiVersion });
+  }
+
+  const published = await graphRequest(`${apiVersion}/${igUserId}/media_publish`, {
+    method: 'POST',
+    accessToken,
+    body: { creation_id: topContainerId }
+  });
+
+  const mediaId = String(published?.id || '');
+  let permalink = '';
+  if (mediaId) {
+    try {
+      const info = await graphRequest(`${apiVersion}/${mediaId}`, {
+        accessToken,
+        params: { fields: 'id,permalink,timestamp' }
+      });
+      permalink = info?.permalink || '';
+    } catch {
+      // No es crítico si falla la lectura inmediata del permalink
+    }
+  }
+
+  return {
+    success: true,
+    mediaId,
+    containerId: topContainerId,
+    permalink
+  };
+}
+
+/**
+ * Responde un comentario en un post propio vía API oficial.
+ */
+export async function replyToComment({
+  accessToken,
+  commentId,
+  message,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken.');
+  if (!commentId) throw new Error('Falta commentId.');
+  if (!message) throw new Error('Falta message.');
+
+  return graphRequest(`${apiVersion}/${commentId}/replies`, {
+    method: 'POST',
+    accessToken,
+    body: { message: String(message) }
+  });
+}
+
+/**
+ * Responde un DM entrante dentro de la ventana oficial de 24 horas.
+ */
+export async function sendInstagramReply({
+  accessToken,
+  igUserId = 'me',
+  recipientId,
+  message,
+  apiVersion = DEFAULT_API_VERSION
+}) {
+  if (!accessToken) throw new Error('Falta accessToken.');
+  if (!recipientId) throw new Error('Falta recipientId (IGSID del usuario).');
+  if (!message) throw new Error('Falta message.');
+
+  return graphRequest(`${apiVersion}/${igUserId}/messages`, {
+    method: 'POST',
+    accessToken,
+    body: {
+      recipient: { id: String(recipientId) },
+      message: { text: String(message) }
+    }
+  });
+}

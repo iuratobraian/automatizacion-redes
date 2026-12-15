@@ -111,6 +111,8 @@ try {
     const st = window.ReelStudio.state;
     st.outKind = c.kind;          // reel | story | both
     st.factoryMode = true;
+    st.premiumMode = true;
+    st.directorMode = true;
     st.autoExport = false;        // exportamos nosotros, una sola vez
     // Aprendizaje: las plantillas que mejor rindieron se usan más (60 % de las tandas); el resto explora
     if (c.preferTemplates.length >= 2 && Math.random() < 0.6) {
@@ -165,6 +167,11 @@ try {
       if (!idea) return;
       if (idea.hook) row.hook = idea.hook;
       if (idea.hook2) row.hook2 = idea.hook2;
+      if (idea.bridge) row.bridge = idea.bridge;
+      if (idea.problem) row.problem = idea.problem;
+      if (idea.development) row.development = idea.development;
+      if (idea.delivery) row.delivery = idea.delivery;
+      if (idea.archetype) row.archetype = idea.archetype;
       if (idea.reveal) row.reveal = idea.reveal;
       if (idea.cta) row.cta = idea.cta;
       if (idea.visualStyle) row.visualStyle = idea.visualStyle;
@@ -172,6 +179,9 @@ try {
       if (Array.isArray(idea.messages) && idea.messages.length) row.messages = idea.messages.slice(0, 8);
       if (idea.caption) row.description = idea.caption;
       if (idea.hashtags) row.hashtags = idea.hashtags;
+      // Director (reel-director.js): regalo y palabra para comentar
+      if (idea.gift) row.gift = idea.gift;
+      if (idea.commentKeyword) row.commentKeyword = idea.commentKeyword;
       if (idea.trimEnd && typeof R.ensureRowClips === 'function') {
         const clips = R.ensureRowClips(i);
         if (Array.isArray(clips) && clips.length === 1 && clips[0].type === 'video') {
@@ -215,7 +225,9 @@ try {
         'X-Template-Id': encodeURIComponent(templateOf(rowIdx)),
         'X-Pillar': encodeURIComponent(src.idea?.pillar || ''),
         'X-Content-Type': encodeURIComponent(src.idea?.contentType || idea.contentType || ''),
-        'X-Series-Id': encodeURIComponent(src.idea?.seriesName || idea.seriesName || '')
+        'X-Series-Id': encodeURIComponent(src.idea?.seriesName || idea.seriesName || ''),
+        'X-Archetype': encodeURIComponent(idea.premiumEvaluation?.archetype || idea.cfg?.archetype || ''),
+        'X-Premium-Evaluation': idea.premiumEvaluation ? encodeURIComponent(JSON.stringify(idea.premiumEvaluation)) : ''
       };
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
       try {

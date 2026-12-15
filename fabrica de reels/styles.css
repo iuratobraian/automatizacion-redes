@@ -3822,3 +3822,55 @@ body.ui-v2 .layer-track-label {
   color: #94a3b8;
   font-size: 11px;
 }
+
+/* 🎯 Estrategia del cliente (strategy-panel.js) */
+.ks-strategy { margin: 10px 0 12px; padding: 12px 14px; border-radius: 14px; background: linear-gradient(135deg, rgba(245,185,66,.08), rgba(14,21,46,.6)); border: 1px solid rgba(245,185,66,.32); display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
+.ks-strategy[hidden] { display: none; }
+.ks-st-head, .ks-st-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ks-st-head > strong { color: #fde68a; font-size: 14px; }
+.ks-st-muted { color: #94a3b8; font-size: 12px; }
+.ks-st-chip { display: inline-flex; padding: 3px 9px; border-radius: 999px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.12); font-size: 11.5px; color: #e2e8f0; }
+.ks-st-types { display: flex; flex-wrap: wrap; gap: 6px; }
+.ks-st-type small { opacity: .7; margin-left: 4px; }
+.mini-btn.ks-st-type.is-on { background: rgba(245,185,66,.28); border: 1px solid #f5b942; box-shadow: 0 0 0 1px rgba(245,185,66,.35); color: #fde68a; font-weight: 700; }
+.ks-st-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.ks-st-block { padding: 8px 10px; border-radius: 10px; background: rgba(2,6,23,.45); }
+.ks-st-block strong { display: block; color: #fde68a; margin-bottom: 4px; font-size: 12px; }
+.ks-st-block ul { margin: 0; padding-left: 16px; color: #cbd5e1; font-size: 12px; }
+
+/* Drawers compactos de descomprensión UI (Fase 2) */
+.director-inline-box { position: relative; display: inline-block; }
+.director-inline-box > summary { list-style: none; cursor: pointer; }
+.director-inline-box > summary::-webkit-details-marker { display: none; }
+.director-inline-body {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin-top: 8px; padding: 8px 10px; border-radius: 10px;
+  background: rgba(15, 23, 42, 0.72); border: 1px solid rgba(255, 255, 255, 0.09);
+}
+.script-advanced-drawer,
+.tl-insert-drawer,
+.audio-mixer-drawer {
+  margin-top: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  padding: 8px 12px;
+  background: rgba(14, 19, 28, 0.6);
+}
+.script-advanced-drawer > summary,
+.tl-insert-drawer > summary,
+.audio-mixer-drawer > summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #cbd5e1;
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.script-advanced-drawer > summary::-webkit-details-marker,
+.tl-insert-drawer > summary::-webkit-details-marker,
+.audio-mixer-drawer > summary::-webkit-details-marker { display: none; }
+.tl-insert-drawer[open] > .tl-ks-bar,
+.tl-insert-drawer[open] > .tl-motion-bar { margin-top: 8px; }
+.audio-mixer-drawer[open] > .audio-bar { margin-top: 10px; }

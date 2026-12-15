@@ -106,27 +106,56 @@
     return out;
   }
 
+  /* Capa de migración editorial: convierte bancos legados y CSV en guiones
+     problema → explicación → solución, sin cambiar sus IDs ni conceptos. */
   function upgradeStrategy(item) {
     const wasLegacy = item.strategyVersion !== 'ks-hook-puente-entrega-v2';
-    const topic = String(item.topic || item.topicId || 'este tema').toLowerCase();
-    const profile = /trad/.test(topic) ? 'traders que entran por impulso y exponen de más' : /inmob/.test(topic) ? 'personas que firman sin revisar una propiedad o contrato' : /ia|automat/.test(topic) ? 'equipos que repiten tareas manuales y pierden tiempo' : /marketing|venta/.test(topic) ? 'negocios que publican sin convertir' : 'personas que intentan resolver esto sin revisar la causa';
-    item.problem ||= `El problema aparece cuando ${profile} y se busca una respuesta rápida sin entender qué está fallando.`;
-    item.development ||= `${item.reveal || 'La situación se repite en decisiones cotidianas'}; si no se detecta a tiempo, cuesta tiempo, dinero u oportunidades.`;
-    item.bridge ||= item.hook2 || 'Y no siempre es por la explicación más habitual: la causa puede estar en cómo encarás el proceso.';
-    item.value ||= 'Antes de elegir una herramienta o contratar, revisá qué parte del proceso falla y qué señal concreta mostraría una mejora.';
-    item.solution ||= 'Detectá el punto crítico, aplicá un cambio concreto y revisá el resultado antes de cambiar todo.';
-    item.delivery ||= `${item.value} ${item.solution}`;
-    item.application ||= 'Aplicalo esta semana: revisá un caso real, elegí un cambio concreto y medí qué mejora.';
-    item.question ||= '¿Qué parte de esta situación te pasa más seguido?';
+    const profiles = {
+      marketing: ['negocios que publican sin convertir', 'un diagnóstico de mensaje y una secuencia de contenido', 'atraer consultas calificadas'],
+      ventas: ['personas que preguntan pero no avanzan', 'ordenar la propuesta y el seguimiento', 'recuperar oportunidades reales'],
+      trading: ['traders que entran por impulso y exponen de más', 'riesgo fijo, plan y bitácora antes de operar', 'proteger capital y decidir con criterio'],
+      finanzas: ['personas que llegan a fin de mes sin saber adónde se fue el dinero', 'registrar gastos y priorizar decisiones medibles', 'ordenar sus finanzas sin promesas mágicas'],
+      dinero: ['personas que ahorran solo cuando sobra', 'separar objetivos y automatizar una regla posible', 'ganar previsibilidad en su presupuesto'],
+      ia: ['equipos que repiten tareas manuales y pierden tiempo', 'mapear el proceso antes de elegir una automatización', 'ahorrar trabajo sin perder revisión humana'],
+      productividad: ['personas ocupadas que terminan el día sin avanzar', 'elegir una prioridad y proteger un bloque de foco', 'recuperar tiempo útil'],
+      creadores: ['creadores con vistas pero sin una comunidad clara', 'un mensaje específico y una llamada a conversar', 'convertir atención en oportunidades'],
+      emprendimiento: ['emprendedores que hacen de todo y no saben qué priorizar', 'ordenar el cuello de botella antes de sumar acciones', 'avanzar con una decisión concreta'],
+      psicologia: ['personas que repiten un hábito que les hace mal', 'observar el disparador y elegir un paso acompañable', 'pedir ayuda adecuada cuando hace falta']
+    };
+    const key = String(item.topicId || '').toLowerCase();
+    const p = Object.entries(profiles).find(([k]) => key.includes(k))?.[1] || [String(item.topic || 'este tema').toLowerCase(), 'observar la situación, entender la causa y probar un cambio concreto', 'resolverlo con más claridad'];
+    const originalConcept = item.originalConcept || { hook: item.hook || '', reveal: item.reveal || '' };
+    item.problem = String(item.problem || `El problema aparece cuando ${p[0]} y se intenta resolverlo sin revisar la causa.`).trim();
+    item.development = String(item.development || `${item.reveal || 'La situación suele repetirse en decisiones cotidianas'}; si no se detecta a tiempo, cuesta tiempo, dinero o tranquilidad.`).trim();
+    item.bridge = String(item.bridge || item.hook2 || `Y no siempre es por ${p[0].split(' ')[0]}: muchas veces la causa está en cómo se está encarando el proceso.`).trim();
+    item.value = String(item.value || `Antes de buscar una herramienta o contratar, revisá qué parte del proceso falla y qué señal concreta mostraría una mejora.`).trim();
+    item.solution = String(item.solution || `Probá este orden: identificá el punto crítico, aplicá ${p[1]} y revisá el resultado antes de cambiar todo.`).trim();
+    item.delivery = String(item.delivery || `${item.value} ${item.solution}`).trim();
+    item.application = String(item.application || `Aplicalo esta semana: revisá una situación real, elegí un cambio concreto y medí qué mejora.`).trim();
+    item.question = String(item.question || `¿Qué parte de esta situación te pasa más seguido?`).trim();
     item.interactionQuestion = item.question;
-    item.contactReason ||= 'Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.';
-    item.cta ||= 'Escribinos “CASO” y te orientamos según tu situación.';
+    item.contactReason = String(item.contactReason || `Una consulta permite adaptar el método a tu caso y evitar recomendaciones genéricas.`).trim();
+    item.cta = String(item.cta || `Escribinos “CASO” y te orientamos según tu situación.`).trim();
+    item.reveal = wasLegacy ? `${item.value} ${item.solution}` : String(item.reveal || `${item.value} ${item.solution}`).trim();
     if (wasLegacy) {
-      item.originalConcept ||= { hook: item.hook || '', reveal: item.reveal || '' };
-      item.reveal = item.delivery;
       item.description = `${item.hook}\n\n${item.bridge}\n\n${item.problem}\n\n${item.delivery}\n\n${item.application}\n\n${item.cta}`;
       item.voiceover = [item.hook, item.bridge, item.problem, item.development, item.delivery, item.application, item.question, item.cta].filter(Boolean).join('. ');
     }
+    if (!Number(item.estimatedDuration)) {
+      const words = item.voiceover.split(/\s+/).filter(Boolean).length;
+      const type = `${item.contentType || ''} ${item.contentFormat || ''} ${item.pillar || ''} ${item.framework || ''}`.toLowerCase();
+      const min = /hist|caso|story|detr[aá]s/.test(type) ? 28 : /tutorial|educ|paso|gu[ií]a/.test(type) ? 22 : /compar|mito|debate|opini/.test(type) ? 16 : 11;
+      const max = /hist|caso|story|detr[aá]s/.test(type) ? 52 : /tutorial|educ|paso|gu[ií]a/.test(type) ? 38 : /compar|mito|debate|opini/.test(type) ? 27 : 18;
+      item.estimatedDuration = Math.max(min, Math.min(max, Math.round(words / 2.45 + 3)));
+    }
+    item.messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [
+      `Problema: ${p[0].slice(0, 48)}`,
+      'La causa suele pasar desapercibida',
+      'Qué revisar antes de decidir',
+      'Un paso concreto para probar hoy',
+      `Resultado buscado: ${p[2].slice(0, 40)}`
+    ];
+    item.originalConcept = originalConcept;
     item.hook2 = item.bridge;
     item.scriptSections = { hook: item.hook, bridge: item.bridge, problem: item.problem, development: item.development, delivery: item.delivery, application: item.application, interaction: item.question, cta: item.cta };
     item.strategyVersion = 'ks-hook-puente-entrega-v2';
@@ -204,7 +233,6 @@
       item.voiceover = [item.hook, item.hook2, ...(item.messages || []), item.reveal].filter(Boolean).join('. ');
     }
     upgradeStrategy(item);
-    if (!Number(item.estimatedDuration)) item.estimatedDuration = Math.max(11, Math.min(52, Math.round(String(item.voiceover).split(/\s+/).filter(Boolean).length / 2.45 + 3)));
     item.score = computeScore(item);
     return item;
   }
@@ -668,6 +696,7 @@
   }
 
   const CUSTOM_DB_KEY = 'reels-factory-custom-csv-db-v1';
+  const STRATEGY_MIGRATION_KEY = 'reels-factory-strategy-migration-v1';
   const EDITS_KEY = 'reels-factory-script-edits-v1';
   const HIDDEN_KEY = 'reels-factory-script-hidden-v1';
   const DELETED_LISTS_KEY = 'reels-factory-deleted-lists-v1';
@@ -722,10 +751,31 @@
     } catch (_) {}
   }
 
+  function migrateStoredScripts() {
+    let updated = 0;
+    const report = { version: 'ks-problema-solucion-v1', startedAt: new Date().toISOString(), lists: [], updated: 0 };
+    for (const list of customLists) {
+      let listUpdated = 0;
+      list.items = list.items.map((item, idx) => {
+        const before = item.strategyVersion;
+        const next = enrichScript(item, idx);
+        if (before !== next.strategyVersion || !item.problem || !item.solution || !item.question) { listUpdated++; updated++; }
+        return next;
+      });
+      if (listUpdated) { list.updatedAt = new Date().toISOString(); report.lists.push({ id: list.id, label: list.label, updated: listUpdated }); }
+    }
+    report.updated = updated;
+    report.finishedAt = new Date().toISOString();
+    try { localStorage.setItem(STRATEGY_MIGRATION_KEY, JSON.stringify(report)); } catch (_) {}
+    if (updated) persistCustomLists();
+    return report;
+  }
+
   try { scriptEdits = JSON.parse(localStorage.getItem(EDITS_KEY) || '{}') || {}; } catch (_) { scriptEdits = {}; }
   try { hiddenScripts = new Set(JSON.parse(localStorage.getItem(HIDDEN_KEY) || '[]')); } catch (_) { hiddenScripts = new Set(); }
   try { deletedListIds = JSON.parse(localStorage.getItem(DELETED_LISTS_KEY) || '{}') || {}; } catch (_) { deletedListIds = {}; }
   loadCustomLists();
+  migrateStoredScripts();
 
   const slotNow = getTimeGreetingSlot();
   const baseThemeList = [
@@ -757,7 +807,7 @@
   /** Edita un guion (gancho, gancho2, revelación, cta, descripción, hashtags o etiqueta). */
   function updateItem(id, patch = {}) {
     const clean = {};
-    for (const k of ['hook', 'hook2', 'reveal', 'cta', 'highlight', 'description', 'hashtags', 'badge', 'pillar', 'visualStyle', 'suggestedTemplate']) {
+    for (const k of ['hook', 'hook2', 'reveal', 'cta', 'highlight', 'description', 'hashtags', 'badge', 'pillar', 'visualStyle', 'suggestedTemplate', 'problem', 'development', 'value', 'solution', 'question', 'interactionQuestion', 'contactReason']) {
       if (patch[k] !== undefined) clean[k] = String(patch[k]).trim();
     }
     if (Array.isArray(patch.messages)) clean.messages = patch.messages.map(m => String(m || '').trim()).filter(Boolean);
@@ -972,6 +1022,7 @@
     addCustomList,
     removeCustomList,
     getCustomLists,
+    migrateStoredScripts,
     all: () => getAllItems().map(x => ({ ...x })),
     pick(id, count) {
       let targetId = id || 'all';
@@ -989,10 +1040,18 @@
     csv(items) {
       const list = Array.isArray(items) ? items : getAllItems();
       const cell = v => '"' + String(v ?? '').replaceAll('"', '""') + '"';
-      return '\uFEFFgancho,gancho2,revelacion,cta,mensajes,destacado,descripcion,hashtags,etiqueta,pilar,estilo,plantilla\r\n'
+      return '\uFEFFid,tema,gancho,gancho2,problema,desarrollo,valor,solucion,preguntaInteraccion,motivoContacto,revelacion,cta,mensajes,destacado,descripcion,hashtags,etiqueta,pilar,estilo,plantilla\r\n'
         + list.map(x => [
+          x.id,
+          x.topic || x.topicId || '',
           x.hook,
           x.hook2 || '',
+          x.problem || '',
+          x.development || '',
+          x.value || '',
+          x.solution || '',
+          x.question || x.interactionQuestion || '',
+          x.contactReason || '',
           x.reveal,
           x.cta || '',
           Array.isArray(x.messages) ? x.messages.join(' | ') : '',

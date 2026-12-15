@@ -1071,9 +1071,16 @@ export function saveAgencyDB(db) {
 
 export function sanitizeClientForPublic(client) {
   if (!client) return null;
-  const { passwordHash, igCredential, ...safe } = client;
+  const { passwordHash, igCredential, metaInstagram, ...safe } = client;
   safe.igCredentialSaved = Boolean(igCredential?.data);
   safe.igCredentialSavedAt = igCredential?.savedAt || null;
+  safe.metaInstagramConnected = Boolean(metaInstagram?.accessToken);
+  safe.metaInstagramUsername = metaInstagram?.username || null;
+  safe.metaInstagramId = metaInstagram?.igUserId || null;
+  safe.metaInstagramExpiresAt = metaInstagram?.expiresAt || null;
+  safe.igApiProvider = client.igApiProvider || 'auto';
+  safe.metaTesterStatus = client.metaTester?.status || null;
+  safe.metaTesterInvitedAt = client.metaTester?.invitedAt || null;
   safe.enabledPanels = computeClientEnabledPanels(client);
   safe.botConfig = computeClientBotConfig(client);
   return safe;

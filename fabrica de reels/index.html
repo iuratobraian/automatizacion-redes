@@ -7,10 +7,10 @@
   <title>Fábrica de Reels · Estudio Editorial Pro</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Aboreto&family=Abril+Fatface&family=Alex+Brush&family=Allura&family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Bricolage+Grotesque:wght@700;800&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=DM+Serif+Display:ital@0;1&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Great+Vibes&family=Instrument+Serif:ital@0;1&family=Italiana&family=JetBrains+Mono:wght@500;700&family=Kaushan+Script&family=La+Belle+Aurore&family=Lobster&family=Marcellus&family=Montserrat+Alternates:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Mr+De+Haviland&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Pacifico&family=Parisienne&family=Permanent+Marker&family=Pinyon+Script&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Poiret+One&family=Prata&family=Raleway:wght@300;500;700&family=Righteous&family=Sacramento&family=Satisfy&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Tangerine:wght@700&family=Tenor+Sans&family=Unbounded:wght@700;900&family=Yeseva+One&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
-<body>
+<body class="ui-v2">
   <header class="topbar">
     <div class="brand">
       <div class="brandmark">F</div>
@@ -19,7 +19,10 @@
 
     <div class="top-right">
       <div class="local-pill" title="Tus videos, audios y guiones se procesan localmente"><i class="dot" aria-hidden="true"></i> Local</div>
-      <button id="uiThemeSwitch" type="button" class="top-button ui-v2-switch" title="Alternar entre diseño original (V1) y diseño minimalista optimizado (V2)">✦ Tema: V2 Pro</button>
+      <details class="menu-dropdown" id="toolsMenuDropdown">
+        <summary class="top-button">🧰 Herramientas ▾</summary>
+        <div class="dropdown-panel" id="toolsMenuPanel" role="menu"></div>
+      </details>
       <details class="menu-dropdown">
         <summary class="top-button">Proyecto ▾</summary>
         <div class="dropdown-panel" role="menu">
@@ -199,25 +202,6 @@
               <button id="shuffleOne" type="button" class="seg-btn" title="Cambiar diseño y plantilla de este reel">🎲 Estilo</button>
               <button id="shuffleScriptOne" type="button" class="seg-btn" title="Cambiar el guion de este reel usando el banco local">📝 Guion</button>
             </div>
-
-            <details class="quick-style-popover">
-              <summary class="mini-btn" title="Cambiar fuente o transición rápidamente">Aa · Animación ▾</summary>
-              <div class="preview-quick-bar" aria-label="Atajos rápidos de fuente y transición">
-                <div class="quick-ctrl-row">
-                  <span class="quick-lbl" id="quickFontTargetLbl">Fuente</span>
-                  <button id="quickFontPrev" type="button" class="quick-step-btn" title="Fuente anterior">‹</button>
-                  <select id="quickFont" aria-label="Cambiar fuente rápidamente"></select>
-                  <button id="quickFontNext" type="button" class="quick-step-btn" title="Siguiente fuente">›</button>
-                </div>
-                <div class="quick-ctrl-row">
-                  <span class="quick-lbl" id="quickTxTargetLbl">Transición</span>
-                  <button id="quickTxPrev" type="button" class="quick-step-btn" title="Transición anterior">‹</button>
-                  <select id="quickTransition" aria-label="Cambiar transición rápidamente"></select>
-                  <button id="quickTxNext" type="button" class="quick-step-btn" title="Siguiente transición">›</button>
-                </div>
-                <div class="preview-hint">Toca cualquier texto o logo en el lienzo para moverlo o editarlo.</div>
-              </div>
-            </details>
           </div>
         </div>
 
@@ -282,6 +266,19 @@
               <div class="factory-bar" role="group" aria-label="Modo fábrica">
                 <label class="checkline" title="Cada video nuevo se convierte en un reel con guion y plantilla, y cada tanda de 5+ fotos en un reel de fotos. Sin preguntas."><input id="factoryModeToggle" type="checkbox" checked> 🏭 Modo fábrica</label>
                 <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
+                <label class="checkline" title="Modo Producción Audiovisual Premium: dirección creativa propia, montaje en 6 etapas, subtítulos editoriales, música narrativa y control de calidad >= 8/10 en cada reel automático."><input id="premiumModeToggle" type="checkbox" checked> ✨ Producción Premium</label>
+                <details class="director-inline-box">
+                  <summary class="mini-btn" title="Opciones del Director automático">🎬 Director ▾</summary>
+                  <div class="director-inline-body">
+                    <label class="checkline" title="Director automático: video a pantalla completa (del cliente o de Pixabay), un texto a la vez, regalo y «solución en la descripción». Se aplica al grabar."><input id="directorModeToggle" type="checkbox"> Activar Director</label>
+                    <select id="directorStyleSelect" class="mini-btn" title="Automático: si el reel tiene un video del cliente hablando usa «Charla» (subtítulos palabra por palabra); si no, tarjetas sobre B-roll.">
+                      <option value="auto">Estilo automático</option>
+                      <option value="tarjetas">Tarjetas + B-roll</option>
+                      <option value="charla">Charla a cámara</option>
+                    </select>
+                    <button id="directorPrepareAll" type="button" class="mini-btn" title="Busca material y arma el guion de pantalla de todos los reels para verlos antes de grabar">🎬 Armar todos</button>
+                  </div>
+                </details>
                 <span id="factoryStatus" class="factory-status">Lista: subí contenido y salen los reels</span>
               </div>
             </div>
@@ -353,6 +350,9 @@
               </div>
               <input id="reelSearch" type="search" class="search-input" placeholder="Buscar reel…" aria-label="Buscar reels">
             </div>
+
+            <!-- 🎯 Estrategia del cliente (dossier + Biblia): lo arma strategy-panel.js -->
+            <div id="ksStrategyPanel" class="ks-strategy" hidden></div>
 
             <details id="ideaDetailsBox" class="idea-details">
               <summary>
@@ -439,10 +439,6 @@
                     <textarea id="editHook" rows="2" placeholder="Frase inicial que atrapa en 2 segundos…"></textarea>
                   </div>
                   <div class="field">
-                    <label for="editHook2">Segundo gancho (retención)</label>
-                    <input id="editHook2" type="text" maxlength="160" placeholder="Frase que sostiene la intriga antes de la revelación…">
-                  </div>
-                  <div class="field">
                     <label for="editReveal">Revelación / Desarrollo <span id="revealChars" class="range-val">0</span></label>
                     <textarea id="editReveal" rows="2" placeholder="Idea principal, aprendizaje o cierre…"></textarea>
                   </div>
@@ -454,43 +450,52 @@
                     <label for="editBadge">Etiqueta superior</label>
                     <input id="editBadge" type="text" maxlength="28" placeholder="Ej.: EDICIÓN 01, ESTRATEGIA">
                   </div>
-                  <div class="field">
-                    <label for="editHashtags">Hashtags</label>
-                    <input id="editHashtags" type="text" maxlength="180" placeholder="#reels #contenido #ideas">
-                  </div>
-                  <div class="field full">
-                    <label for="editMessages">Escenas / mensajes intermedios (uno por línea: problema, desarrollo, valor, solución, pregunta)</label>
-                    <textarea id="editMessages" rows="4" placeholder="Cada línea aparece en pantalla como tarjeta dinámica durante el video…"></textarea>
-                  </div>
-                  <div class="field">
-                    <label for="editContentType">Tipo de contenido (Biblia A–G)</label>
-                    <select id="editContentType">
-                      <option value="">Sin clasificar</option>
-                      <option value="A">A · Problemas cotidianos</option>
-                      <option value="B">B · Educación</option>
-                      <option value="C">C · Mitos y realidades</option>
-                      <option value="D">D · Preguntas y debates</option>
-                      <option value="E">E · Entretenimiento</option>
-                      <option value="F">F · Demostraciones</option>
-                      <option value="G">G · Historias reales</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="editSeriesName">Serie / continuidad (opcional)</label>
-                    <input id="editSeriesName" type="text" maxlength="80" placeholder="Ej.: Errores frecuentes · Ep. 2">
-                  </div>
-                  <div class="field full">
-                    <label for="editDescription">Descripción / Caption para redes</label>
-                    <textarea id="editDescription" rows="3" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts"></textarea>
-                  </div>
                 </div>
-                <div id="ksBibleSemaforo" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.55);font-size:12px"></div>
-                <details id="ksPreprodDetails" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.4)">
-                  <summary style="cursor:pointer;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:8px">
-                    <span>📋 Ficha de Pre-Producción (13 puntos · Biblia Studio KS)</span>
-                    <button id="copyPreprodBtn" type="button" class="mini-btn" style="margin-left:auto">📋 Copiar ficha</button>
-                  </summary>
-                  <div id="ksPreprodBody" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:12px"></div>
+                <details class="script-advanced-drawer">
+                  <summary>⚙️ Guion avanzado, Caption, Escenas y Biblia KS</summary>
+                  <div class="field-grid" style="margin-top:10px">
+                    <div class="field">
+                      <label for="editHook2">Segundo gancho (retención)</label>
+                      <input id="editHook2" type="text" maxlength="160" placeholder="Frase que sostiene la intriga antes de la revelación…">
+                    </div>
+                    <div class="field">
+                      <label for="editHashtags">Hashtags</label>
+                      <input id="editHashtags" type="text" maxlength="180" placeholder="#reels #contenido #ideas">
+                    </div>
+                    <div class="field full">
+                      <label for="editMessages">Escenas / mensajes intermedios (uno por línea: problema, desarrollo, valor, solución, pregunta)</label>
+                      <textarea id="editMessages" rows="4" placeholder="Cada línea aparece en pantalla como tarjeta dinámica durante el video…"></textarea>
+                    </div>
+                    <div class="field">
+                      <label for="editContentType">Tipo de contenido (Biblia A–G)</label>
+                      <select id="editContentType">
+                        <option value="">Sin clasificar</option>
+                        <option value="A">A · Problemas cotidianos</option>
+                        <option value="B">B · Educación</option>
+                        <option value="C">C · Mitos y realidades</option>
+                        <option value="D">D · Preguntas y debates</option>
+                        <option value="E">E · Entretenimiento</option>
+                        <option value="F">F · Demostraciones</option>
+                        <option value="G">G · Historias reales</option>
+                      </select>
+                    </div>
+                    <div class="field">
+                      <label for="editSeriesName">Serie / continuidad (opcional)</label>
+                      <input id="editSeriesName" type="text" maxlength="80" placeholder="Ej.: Errores frecuentes · Ep. 2">
+                    </div>
+                    <div class="field full">
+                      <label for="editDescription">Descripción / Caption para redes</label>
+                      <textarea id="editDescription" rows="3" placeholder="Texto de acompañamiento para Instagram, TikTok o Shorts"></textarea>
+                    </div>
+                  </div>
+                  <div id="ksBibleSemaforo" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.55);font-size:12px"></div>
+                  <details id="ksPreprodDetails" style="margin-top:10px;padding:10px 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:rgba(15,23,42,0.4)">
+                    <summary style="cursor:pointer;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:space-between;gap:8px">
+                      <span>📋 Ficha de Pre-Producción (13 puntos · Biblia Studio KS)</span>
+                      <button id="copyPreprodBtn" type="button" class="mini-btn" style="margin-left:auto">📋 Copiar ficha</button>
+                    </summary>
+                    <div id="ksPreprodBody" style="margin-top:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px;font-size:12px"></div>
+                  </details>
                 </details>
               </div>
             </div>
@@ -529,7 +534,7 @@
 
             <div class="tabs" role="tablist" aria-label="Categorías de diseño">
               <button id="tabBtnStyle" type="button" class="tab-btn" role="tab" aria-selected="true" aria-controls="panelStyle">Plantillas ★</button>
-              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografía (53)</button>
+              <button id="tabBtnText" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelText">Tipografía (20)</button>
               <button id="tabBtnEffects" type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="panelEffects">Cámara y Efectos</button>
             </div>
 
@@ -557,10 +562,11 @@
               <div class="tpl-filter-bar">
                 <div class="tpl-filter-group">
                   <button id="filterAllTpl" type="button" class="filter-pill active">Todas</button>
-                  <button id="filterCleanTpl" type="button" class="filter-pill">✒ Limpias</button>
-                  <button id="filterCanvaTpl" type="button" class="filter-pill">✨ Canva Pro</button>
-                  <button id="filterSimpleTpl" type="button" class="filter-pill">▫ Simples</button>
-                  <button id="filterFiltrosTpl" type="button" class="filter-pill">🎨 Con filtro</button>
+                  <button id="filterViralTpl" type="button" class="filter-pill">⚡ Viral &amp; Limpio</button>
+                  <button id="filterEditorialTpl" type="button" class="filter-pill">✒ Editorial &amp; Lujo</button>
+                  <button id="filterCardsTpl" type="button" class="filter-pill">🗂 Tarjetas &amp; CTA</button>
+                  <button id="filterCreativeTpl" type="button" class="filter-pill">✨ Creativo &amp; Canva</button>
+                  <button id="filterCinemaTpl" type="button" class="filter-pill">🎬 Cine &amp; Tech</button>
                   <button id="filterKsTpl" type="button" class="filter-pill">✦ KS+</button>
                   <button id="filterFavTpl" type="button" class="filter-pill">★ Favoritas</button>
                 </div>
@@ -875,34 +881,37 @@
                   <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
                 </div>
               </div>
-              <div id="tlKsBar" class="tl-ks-bar" aria-label="Agregar elementos de diseño a la vista previa">
-                <span class="tl-ks-label">✦ Agregar a vista previa:</span>
-                <button type="button" class="mini-btn" data-ks-add="text">🔤 Texto</button>
-                <button type="button" class="mini-btn" data-ks-add="manuscrita">✍️ Frase</button>
-                <button type="button" class="mini-btn" data-ks-add="destacado">✨ Destacado</button>
-                <button type="button" class="mini-btn" data-ks-add="button">🔘 Botón</button>
-                <button type="button" class="mini-btn" data-ks-add="badge">🏷 Etiqueta</button>
-                <button type="button" class="mini-btn" data-ks-add="icon">⭐ Ícono</button>
-                <button type="button" class="mini-btn" data-ks-add="iconRing">💠 Ícono neón</button>
-                <button type="button" class="mini-btn" data-ks-add="glowline">➖ Línea</button>
-                <button type="button" class="mini-btn" data-ks-add="logo">🅺 Logo</button>
-                <label class="tl-ks-opt" title="Oscurecer foto o video de fondo">Oscurecer <input id="tlKsShade" type="range" min="0" max="90" value="0"></label>
-                <label class="tl-ks-opt"><input id="tlKsFrame" type="checkbox"> Marco</label>
-                <label class="tl-ks-opt"><input id="tlKsStreaks" type="checkbox"> Trazos</label>
-              </div>
-              <div id="tlMotionQuickBar" class="tl-motion-bar" aria-label="Agregar modelos Motion Studio 3D con presets precargados">
-                <div class="tl-motion-head">
-                  <span class="tl-motion-label">✨ Motion Studio 3D:</span>
-                  <div id="tlMotionTabs" class="tl-motion-tabs" role="tablist">
-                    <button type="button" class="mini-btn tl-motion-tab is-active" data-motion-tab="social">Redes CTA (15)</button>
-                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="social3d">3D Premium (12)</button>
-                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="cinematic">🔤 Fuentes FX (12)</button>
-                    <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="all">Todos (39)</button>
-                  </div>
-                  <button id="tlMotionToggleBtn" type="button" class="mini-btn tl-motion-toggle" title="Mostrar u ocultar botones de Motion Studio">▾</button>
+              <details class="tl-insert-drawer">
+                <summary class="mini-btn accent-mini">➕ Agregar capas visuales (Diseño KS y Motion 3D) ▾</summary>
+                <div id="tlKsBar" class="tl-ks-bar" aria-label="Agregar elementos de diseño a la vista previa">
+                  <span class="tl-ks-label">✦ Agregar a vista previa:</span>
+                  <button type="button" class="mini-btn" data-ks-add="text">🔤 Texto</button>
+                  <button type="button" class="mini-btn" data-ks-add="manuscrita">✍️ Frase</button>
+                  <button type="button" class="mini-btn" data-ks-add="destacado">✨ Destacado</button>
+                  <button type="button" class="mini-btn" data-ks-add="button">🔘 Botón</button>
+                  <button type="button" class="mini-btn" data-ks-add="badge">🏷 Etiqueta</button>
+                  <button type="button" class="mini-btn" data-ks-add="icon">⭐ Ícono</button>
+                  <button type="button" class="mini-btn" data-ks-add="iconRing">💠 Ícono neón</button>
+                  <button type="button" class="mini-btn" data-ks-add="glowline">➖ Línea</button>
+                  <button type="button" class="mini-btn" data-ks-add="logo">🅺 Logo</button>
+                  <label class="tl-ks-opt" title="Oscurecer foto o video de fondo">Oscurecer <input id="tlKsShade" type="range" min="0" max="90" value="0"></label>
+                  <label class="tl-ks-opt"><input id="tlKsFrame" type="checkbox"> Marco</label>
+                  <label class="tl-ks-opt"><input id="tlKsStreaks" type="checkbox"> Trazos</label>
                 </div>
-                <div id="tlMotionChips" class="tl-motion-chips"></div>
-              </div>
+                <div id="tlMotionQuickBar" class="tl-motion-bar" aria-label="Agregar modelos Motion Studio 3D con presets precargados">
+                  <div class="tl-motion-head">
+                    <span class="tl-motion-label">✨ Motion Studio 3D:</span>
+                    <div id="tlMotionTabs" class="tl-motion-tabs" role="tablist">
+                      <button type="button" class="mini-btn tl-motion-tab is-active" data-motion-tab="social">Redes CTA (15)</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="social3d">3D Premium (12)</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="cinematic">🔤 Fuentes FX (12)</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="all">Todos (39)</button>
+                    </div>
+                    <button id="tlMotionToggleBtn" type="button" class="mini-btn tl-motion-toggle" title="Mostrar u ocultar botones de Motion Studio">▾</button>
+                  </div>
+                  <div id="tlMotionChips" class="tl-motion-chips"></div>
+                </div>
+              </details>
               <div id="cutTxPopover" class="cut-tx-popover" hidden>
                 <div class="cut-tx-head">
                   <strong id="cutTxTitle">⚡ Corte #1</strong>
@@ -1041,82 +1050,85 @@
             </div>
 
             <!-- AUDIO: MÚSICA, VOZ EN OFF, SUBTÍTULOS Y MEZCLADOR -->
-            <div class="audio-bar">
-              <div class="field">
-                <label for="videoSelect">Fondo base de este reel</label>
-                <select id="videoSelect">
-                  <option value="auto">Automático (rotar)</option>
-                </select>
-              </div>
-              <div class="field">
-                <label>🎵 Música de fondo <span id="audioName" class="range-val">Sin música</span></label>
-                <div class="audio-picker-row">
-                  <label class="secondary-btn" style="flex:1">
-                    Subir música
-                    <input id="audioFile" type="file" accept="audio/*" hidden>
-                  </label>
-                  <button id="clearAudio" type="button" class="secondary-btn" title="Quitar música">✕</button>
-                </div>
-              </div>
-              <div class="field">
-                <label for="musicStart">La música empieza en <span id="musicStartVal" class="range-val">0:00</span></label>
-                <input id="musicStart" type="range" min="0" max="0" step="1" value="0" disabled>
-              </div>
-              <div class="field">
-                <label>🎙 Voz en off (este reel) <span id="voiceName" class="range-val">Sin voz</span></label>
-                <div class="audio-picker-row">
-                  <label class="secondary-btn" style="flex:1">
-                    Subir voz
-                    <input id="voiceFile" type="file" accept="audio/*" hidden>
-                  </label>
-                  <button id="clearVoice" type="button" class="secondary-btn" title="Quitar voz en off">✕</button>
-                </div>
-              </div>
-              <div class="field">
-                <label>💬 Subtítulos SRT <span id="srtName" class="range-val">Sin subtítulos</span></label>
-                <div class="audio-picker-row">
-                  <label class="secondary-btn" style="flex:1">
-                    Subir .srt
-                    <input id="srtFile" type="file" accept=".srt,.vtt" hidden>
-                  </label>
-                  <button id="downloadSrt" type="button" class="secondary-btn" title="Descargar SRT">⬇</button>
-                  <button id="clearSrt" type="button" class="secondary-btn" title="Quitar subtítulos">✕</button>
-                </div>
-              </div>
-            </div>
-            <fieldset class="mixer">
-              <legend>🎚 Mezclador de volumen</legend>
-              <label for="mixVideo">Videos <span id="mixVideoVal" class="range-val">100%</span><input id="mixVideo" type="range" min="0" max="2" step="0.05" value="1"></label>
-              <label for="audioVolume">Música <span id="audioVolumeVal" class="range-val">60%</span><input id="audioVolume" type="range" min="0" max="1.5" step="0.05" value="0.6"></label>
-              <label for="mixVoice">Voz en off <span id="mixVoiceVal" class="range-val">100%</span><input id="mixVoice" type="range" min="0" max="2" step="0.05" value="1"></label>
-              <label for="mixSfx">Efectos <span id="mixSfxVal" class="range-val">75%</span><input id="mixSfx" type="range" min="0" max="1" step="0.05" value="0.75"></label>
-            </fieldset>
-            <div class="audio-bar" style="border-top:0;margin-top:0;padding-top:0">
-              <div class="field" style="grid-column:1/-1">
-                <label for="musicLibrary">🎼 Música libre de derechos <span id="musicMood" class="range-val"></span></label>
-                <div class="audio-picker-row">
-                  <select id="musicLibrary" style="flex:1">
-                    <option value="">Elegir pista original sin copyright…</option>
+            <details class="audio-mixer-drawer">
+              <summary>🎵 Música, Voz en off (VoxStudio), Subtítulos y Mezclador ▾</summary>
+              <div class="audio-bar">
+                <div class="field">
+                  <label for="videoSelect">Fondo base de este reel</label>
+                  <select id="videoSelect">
+                    <option value="auto">Automático (rotar)</option>
                   </select>
-                  <button id="musicAutoBtn" type="button" class="secondary-btn" title="Elegir otra pista según el tema">🎲 Auto</button>
                 </div>
-                <p class="hint" style="margin:6px 0 0">Pistas originales generadas por la Fábrica: no usan canciones ni muestras de terceros, por eso no generan reclamos de derechos.</p>
+                <div class="field">
+                  <label>🎵 Música de fondo <span id="audioName" class="range-val">Sin música</span></label>
+                  <div class="audio-picker-row">
+                    <label class="secondary-btn" style="flex:1">
+                      Subir música
+                      <input id="audioFile" type="file" accept="audio/*" hidden>
+                    </label>
+                    <button id="clearAudio" type="button" class="secondary-btn" title="Quitar música">✕</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label for="musicStart">La música empieza en <span id="musicStartVal" class="range-val">0:00</span></label>
+                  <input id="musicStart" type="range" min="0" max="0" step="1" value="0" disabled>
+                </div>
+                <div class="field">
+                  <label>🎙 Voz en off (este reel) <span id="voiceName" class="range-val">Sin voz</span></label>
+                  <div class="audio-picker-row">
+                    <label class="secondary-btn" style="flex:1">
+                      Subir voz
+                      <input id="voiceFile" type="file" accept="audio/*" hidden>
+                    </label>
+                    <button id="clearVoice" type="button" class="secondary-btn" title="Quitar voz en off">✕</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>💬 Subtítulos SRT <span id="srtName" class="range-val">Sin subtítulos</span></label>
+                  <div class="audio-picker-row">
+                    <label class="secondary-btn" style="flex:1">
+                      Subir .srt
+                      <input id="srtFile" type="file" accept=".srt,.vtt" hidden>
+                    </label>
+                    <button id="downloadSrt" type="button" class="secondary-btn" title="Descargar SRT">⬇</button>
+                    <button id="clearSrt" type="button" class="secondary-btn" title="Quitar subtítulos">✕</button>
+                  </div>
+                </div>
               </div>
-              <div class="field" style="grid-column:1/-1">
-                <label class="checkline"><input id="dynamicBeatsToggle" type="checkbox"> ✨ Mensajes dinámicos (ganchos y frases que entran y salen, con emojis y llamado a la acción)</label>
+              <fieldset class="mixer">
+                <legend>🎚 Mezclador de volumen</legend>
+                <label for="mixVideo">Videos <span id="mixVideoVal" class="range-val">100%</span><input id="mixVideo" type="range" min="0" max="2" step="0.05" value="1"></label>
+                <label for="audioVolume">Música <span id="audioVolumeVal" class="range-val">60%</span><input id="audioVolume" type="range" min="0" max="1.5" step="0.05" value="0.6"></label>
+                <label for="mixVoice">Voz en off <span id="mixVoiceVal" class="range-val">100%</span><input id="mixVoice" type="range" min="0" max="2" step="0.05" value="1"></label>
+                <label for="mixSfx">Efectos <span id="mixSfxVal" class="range-val">75%</span><input id="mixSfx" type="range" min="0" max="1" step="0.05" value="0.75"></label>
+              </fieldset>
+              <div class="audio-bar" style="border-top:0;margin-top:0;padding-top:0">
+                <div class="field" style="grid-column:1/-1">
+                  <label for="musicLibrary">🎼 Música libre de derechos <span id="musicMood" class="range-val"></span></label>
+                  <div class="audio-picker-row">
+                    <select id="musicLibrary" style="flex:1">
+                      <option value="">Elegir pista original sin copyright…</option>
+                    </select>
+                    <button id="musicAutoBtn" type="button" class="secondary-btn" title="Elegir otra pista según el tema">🎲 Auto</button>
+                  </div>
+                  <p class="hint" style="margin:6px 0 0">Pistas originales generadas por la Fábrica: no usan canciones ni muestras de terceros, por eso no generan reclamos de derechos.</p>
+                </div>
+                <div class="field" style="grid-column:1/-1">
+                  <label class="checkline"><input id="dynamicBeatsToggle" type="checkbox"> ✨ Mensajes dinámicos (ganchos y frases que entran y salen, con emojis y llamado a la acción)</label>
+                </div>
               </div>
-            </div>
+            </details>
             <div id="videoLibraryList" class="media-list" hidden></div>
           </div>
         </details>
 
         <!-- ETAPA 4: EXPORTACIÓN LIMPIA -->
         <article id="exportCard" class="card ws-panel">
-          <div class="card-head">
-            <span class="step">04</span>
-            <h2>Exportar reels</h2>
-            <span class="hint">Grabación local en navegador o MP4 HyperFrames</span>
-          </div>
+            <div class="card-head">
+              <span class="step">04</span>
+              <h2>Exportar reels</h2>
+              <span class="hint">Video con tus clips (WebM / PNG) o Motion Graphics puro (MP4)</span>
+            </div>
           <div class="card-body">
             <div class="export-body">
               <div class="range-pair">
@@ -1182,9 +1194,9 @@
                     </select>
                   </div>
                   <div class="field">
-                    <label for="hfBrandStyle">Estilo visual HyperFrames (50 estilos)</label>
+                    <label for="hfBrandStyle">Estilo visual HyperFrames (15 destacados + catálogo)</label>
                     <select id="hfBrandStyle">
-                      <option value="auto">🔄 Rotar automáticamente (50 estilos)</option>
+                      <option value="auto">🔄 Rotar automáticamente</option>
                     </select>
                   </div>
                   <div class="hf-actions">
@@ -1303,31 +1315,35 @@
   <audio id="bgAudio" loop preload="auto" style="display:none"></audio>
   <audio id="voiceAudio" preload="auto" style="display:none"></audio>
 
-  <script src="./ideas-library.js"></script>
-  <script src="./render-presets.js"></script>
-  <script src="./reel-dynamics.js"></script>
-  <script src="./motion-stickers.js"></script>
-  <script src="./dynamic-fx.js"></script>
-  <script src="./lottie-widgets.js"></script>
-  <script src="./music-library.js"></script>
-  <script src="./sfx-engine.js"></script>
-  <script src="./reel-renderer.js"></script>
-  <script src="./subtitles.js"></script>
-  <script src="./audio-timeline.js"></script>
-  <script src="./app.js"></script>
-  <script src="./studio-items.js"></script>
-  <script src="./studio-audio.js"></script>
-  <script src="./studio-library.js"></script>
-  <!-- Motion Studio (historias, feed y reels animados): botón "📱 Motion Studio · Historias" en la barra superior -->
-  <script src="./motion-planner.js"></script>
-  <script src="./post-designer.js"></script>
-  <script src="./motion-studio.js"></script>
-  <script src="./pixabay-panel.js"></script>
-  <script src="/agency-assets/direct-upload.js"></script>
-  <script src="/agency-assets/photo-enhance.js"></script>
-  <script src="/agency-assets/ks-templates.js"></script>
-  <script src="./client-media-panel.js"></script>
-  <script src="./ks-layer.js"></script>
-  <script src="./vox-panel.js"></script>
+  <script defer src="./ideas-library.js"></script>
+  <script defer src="./render-presets.js"></script>
+  <script defer src="./reel-dynamics.js"></script>
+  <script defer src="./motion-stickers.js"></script>
+  <script defer src="./dynamic-fx.js"></script>
+  <script defer src="./lottie-widgets.js"></script>
+  <script defer src="./music-library.js"></script>
+  <script defer src="./sfx-engine.js"></script>
+  <script defer src="./reel-renderer.js"></script>
+  <script defer src="./subtitles.js"></script>
+  <script defer src="./audio-timeline.js"></script>
+  <script defer src="./app.js"></script>
+  <script defer src="./studio-items.js"></script>
+  <script defer src="./studio-audio.js"></script>
+  <script defer src="./studio-library.js"></script>
+  <!-- Motion Studio (historias, feed y reels animados): botón en menú Herramientas -->
+  <script defer src="./motion-planner.js"></script>
+  <script defer src="./post-designer.js"></script>
+  <script defer src="./motion-studio.js"></script>
+  <script defer src="./pixabay-panel.js"></script>
+  <script defer src="/agency-assets/direct-upload.js"></script>
+  <script defer src="/agency-assets/photo-enhance.js"></script>
+  <script defer src="/agency-assets/ks-templates.js"></script>
+  <script defer src="./client-media-panel.js"></script>
+  <script defer src="./strategy-panel.js"></script>
+  <script defer src="./premium-production.js"></script>
+  <script defer src="./director-design.js"></script>
+  <script defer src="./reel-director.js"></script>
+  <script defer src="./ks-layer.js"></script>
+  <script defer src="./vox-panel.js"></script>
 </body>
 </html>

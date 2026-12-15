@@ -1,18 +1,37 @@
 import { generateVoiceWithFallback } from '../free-tts.mjs';
 import { createServer } from 'node:http';
-import { createReadStream, readFileSync, existsSync, mkdirSync, writeFileSync, statSync, rmSync } from 'node:fs';
+import { createReadStream, readFileSync, existsSync, mkdirSync, writeFileSync, statSync, rmSync, readdirSync } from 'node:fs';
 import { spawn } from 'node:child_process';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
+import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/shared/client-strategy.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/shared/pixabay.mjs';
+import { transcribeVideo } from '../video-transcribe.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/shared/factory-library-store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');
 const HF_PREVIEW_DIR = path.join(HF_DIR, 'preview');
 const HF_RENDERS_DIR = path.join(HF_DIR, 'renders');
+
+function cleanupStaleHyperframes(maxAgeMs = 24 * 3600_000) {
+  const cutoff = Date.now() - maxAgeMs;
+  for (const dir of [HF_PREVIEW_DIR, HF_RENDERS_DIR]) {
+    if (!existsSync(dir)) continue;
+    try {
+      for (const entry of readdirSync(dir)) {
+        const full = path.join(dir, entry);
+        try {
+          const st = statSync(full);
+          if (st.mtimeMs < cutoff) rmSync(full, { recursive: true, force: true });
+        } catch {}
+      }
+    } catch {}
+  }
+}
 const HOST = '127.0.0.1';
 const PORT = Number(process.env.REELS_PORT || 4173);
 const MODEL = 'gemini-2.5-flash';
@@ -44,6 +63,12 @@ function envFileValue(file, key) {
     if (!line) return '';
     return line.slice(line.indexOf('=') + 1).trim().replace(/^(['"])(.*)\1$/, '$2');
   } catch { return ''; }
+}
+
+function localPixabayKey() {
+  return pixabayKey()
+    || envFileValue(path.join(path.resolve(ROOT, '..'), '.env.local'), 'PIXABAY_API_KEY')
+    || envFileValue(path.join(path.resolve(ROOT, '..'), '.env'), 'PIXABAY_API_KEY');
 }
 
 function getGeminiKey() {
@@ -172,37 +197,52 @@ async function generateIdeas(req, res) {
   const count = Math.max(1, Math.min(25, Math.trunc(Number(input.count) || 12)));
   const brief = String(input.brief || '').trim().slice(0, 260);
   const existingHooks = extractExistingHooks(readLocalFactoryLibrary(), topicId, 25);
+  // Sin base de clientes acá: la Fábrica manda la estrategia del cliente (panel 🎯) para usar su dossier
+  const strategyClient = clientFromStrategySnapshot(input.strategy);
+  const verifiedFacts = strategyClient?.nicheDossier?.verifiedFacts || [];
   const prompt = buildReelScriptPrompt({
     count,
     topicLabel: topic,
     brief,
+    client: strategyClient,
+    preferredContentTypes: Array.isArray(input.preferredContentTypes) ? input.preferredContentTypes : [],
     ksMode,
     greeting: (topicId === 'saludo-hora' || topicId.startsWith('buen')) ? greetingSlot : '',
     existingHooks,
     platform: String(input.platform || 'instagram'),
     targetDuration: String(input.targetDuration || 'medio')
   });
+  // Si el modelo principal está saturado (503/429) se prueban otros de la misma clave
+  const GEMINI_MODELS = [...new Set([MODEL, 'gemini-2.5-flash-lite', 'gemini-2.0-flash'])];
   const tryGemini = async () => {
     if (!apiKey) throw new Error('No encontré GEMINI_API_KEY en el entorno local.');
-    const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.85, maxOutputTokens: 16384, responseMimeType: 'application/json' }
-      }),
-      signal: AbortSignal.timeout(60_000)
-    });
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) throw new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
-    const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
-    const ideas = parseReelScripts(text, count, topic, { ksMode });
-    if (!ideas.length) throw new Error('Gemini no devolvió ideas completas.');
-    return { model: MODEL, provider: 'Gemini 2.5 Flash', ideas };
+    let lastErr = null;
+    for (const model of GEMINI_MODELS) {
+      const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { temperature: 0.85, maxOutputTokens: 16384, responseMimeType: 'application/json' }
+        }),
+        signal: AbortSignal.timeout(90_000)
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        lastErr = new Error(payload?.error?.message || `Gemini respondió ${response.status}.`);
+        if ([429, 500, 503].includes(response.status)) continue;
+        throw lastErr;
+      }
+      const text = payload?.candidates?.[0]?.content?.parts?.map(part => part.text || '').join('\n') || '';
+      const ideas = parseReelScripts(text, count, topic, { ksMode, verifiedFacts });
+      if (!ideas.length) { lastErr = new Error('Gemini no devolvió ideas completas.'); continue; }
+      return { model, provider: `Gemini (${model})`, ideas };
+    }
+    throw lastErr || new Error('Gemini no respondió.');
   };
   const tryChatGPT = async () => {
     const out = await callChatGPTForIdeas({ prompt, openAiKey: process.env.OPENAI_API_KEY || '' });
-    const ideas = parseReelScripts(out.text, count, topic, { ksMode });
+    const ideas = parseReelScripts(out.text, count, topic, { ksMode, verifiedFacts });
     if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
     return { model: out.model, provider: out.provider, ideas };
   };
@@ -211,8 +251,19 @@ async function generateIdeas(req, res) {
     if (providerPref === 'chatgpt') out = await tryChatGPT();
     else if (providerPref === 'gemini') out = await tryGemini();
     else {
+      // Gemini a veces devuelve 503/429 o JSON cortado: se reintenta una vez antes del respaldo,
+      // y si todo falla se muestran ambos motivos (antes solo se veía el error del respaldo).
+      let geminiErr = null;
       try { out = await tryGemini(); }
-      catch { out = await tryChatGPT(); }
+      catch (e1) {
+        geminiErr = e1;
+        try { await new Promise(r => setTimeout(r, 2500)); out = await tryGemini(); geminiErr = null; }
+        catch (e2) { geminiErr = e2; }
+      }
+      if (!out) {
+        try { out = await tryChatGPT(); }
+        catch (e3) { throw new Error(`Gemini: ${geminiErr?.message || 'sin respuesta'} · Respaldo ChatGPT: ${e3.message}`); }
+      }
     }
     let dbSaved = { saved: false };
     if (input.saveToDb !== false && Array.isArray(out.ideas) && out.ideas.length) {
@@ -291,6 +342,7 @@ async function previewHyperframes(req, res) {
     ? buildSceneReelHtml({ ...input, width, height, isPreview: true })
     : buildHyperframesHtml({ ...input, width, height, isPreview: true });
   mkdirSync(HF_PREVIEW_DIR, { recursive: true });
+  cleanupStaleHyperframes();
   const filePath = path.join(HF_PREVIEW_DIR, 'index.html');
   writeFileSync(filePath, html, 'utf8');
   return send(res, 200, {
@@ -317,6 +369,7 @@ async function renderHyperframes(req, res) {
   const uniqueName = `${safeBase}-${Date.now().toString(36)}.mp4`;
   const jobDir = path.join(HF_RENDERS_DIR, safeBase);
   mkdirSync(jobDir, { recursive: true });
+  cleanupStaleHyperframes();
 
   const htmlPath = path.join(jobDir, 'index.html');
   const mp4Path = path.join(HF_RENDERS_DIR, uniqueName);
@@ -520,6 +573,35 @@ const server = createServer(async (req, res) => {
     saveLocalFactoryLibrary(out.library);
     return send(res, 200, { success: true, removed: out.removed, totalCustomScripts: out.customScriptsCount, totalLists: out.customListsCount, updatedAt: out.updatedAt });
   }
+  // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
+  if (req.method === 'POST' && url.pathname === '/api/agency/admin/fabrica/transcribe') {
+    const parts = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += chunk.length;
+      if (size > 300 * 1024 * 1024) return send(res, 413, { success: false, error: 'Video demasiado grande (máx. 300 MB).' });
+      parts.push(chunk);
+    }
+    try {
+      const out = await transcribeVideo(Buffer.concat(parts), { apiKey: getGeminiKey(), duration: Number(url.searchParams.get('duration')) || Infinity });
+      return send(res, 200, { success: true, ...out });
+    } catch (err) {
+      return send(res, 502, { success: false, error: err.message });
+    }
+  }
+  // Pixabay para el Director (el servidor escucha solo en 127.0.0.1; la clave sale de .env.local)
+  if (req.method === 'GET' && url.pathname === '/api/agency/admin/pixabay/search') {
+    const out = await searchPixabay({ q: url.searchParams.get('q'), kind: url.searchParams.get('kind'), page: url.searchParams.get('page'), orientation: url.searchParams.get('orientation'), lang: url.searchParams.get('lang'), key: localPixabayKey() });
+    return send(res, out.ok ? 200 : out.status, out.ok ? { success: true, total: out.total, items: out.items } : { success: false, error: out.error });
+  }
+  if (req.method === 'GET' && url.pathname === '/api/agency/admin/pixabay/file') {
+    const fileUrl = url.searchParams.get('url') || '';
+    if (!isAllowedPixabayFile(fileUrl)) return send(res, 403, { success: false, error: 'Solo archivos de pixabay.com' });
+    const up = await fetch(fileUrl, { signal: AbortSignal.timeout(120_000) }).catch(() => null);
+    if (!up?.ok) return send(res, 502, { success: false, error: `Pixabay respondió ${up?.status || 'sin conexión'}` });
+    res.writeHead(200, { 'content-type': up.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });
+    return res.end(Buffer.from(await up.arrayBuffer()));
+  }
   if (req.method === 'POST' && (url.pathname === '/api/generate-ideas' || url.pathname === '/api/fabrica-reels/generate-ideas')) return generateIdeas(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/preview') return previewHyperframes(req, res);
   if (req.method === 'POST' && url.pathname === '/api/hyperframes/render') return renderHyperframes(req, res);
@@ -543,4 +625,5 @@ const server = createServer(async (req, res) => {
   createReadStream(target).pipe(res);
 });
 
+cleanupStaleHyperframes();
 server.listen(PORT, HOST, () => console.log(`Fábrica de Reels disponible en http://${HOST}:${PORT} (HyperFrames: ${getHyperframesBin() ? 'OK' : 'no instalado'})`));

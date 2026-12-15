@@ -25,6 +25,14 @@
   }
   const cell = (inner, i, badge) => `<div style="aspect-ratio:4/5;background:${i % 2 ? '#1e2a52' : '#2a1d3f'};position:relative;overflow:hidden">${inner || ''}${badge ? `<span style="position:absolute;top:6px;right:6px;padding:1px 6px;border-radius:6px;background:#f5b942;color:#040712;font-size:10px;font-weight:700;z-index:2">${badge}</span>` : ''}</div>`;
 
+  function igConnectCard(c) {
+    const connected = Boolean(c.metaInstagramConnected || c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
+    if (connected) return '';
+    return `<div style="padding:14px;border-radius:14px;background:linear-gradient(135deg,rgba(225,29,137,0.14),rgba(245,185,66,0.12));border:1px solid rgba(245,185,66,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:12px">
+      <div style="flex:1 1 220px;font-size:13px"><strong style="font-size:14px;color:#fde68a">🔗 Conectá tu Instagram oficial</strong><br><span style="color:#cbd5e1">Seguí nuestra guía rápida en 2 pasos (sin riesgo de bloqueos).</span></div>
+      <button type="button" data-k="igconnect" style="height:42px;padding:0 16px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;cursor:pointer">🔗 Conectar Instagram (guía en 2 pasos)</button>
+    </div>`;
+  }
   function home(c, extras = true) {
     const posts = c.posts || [], today = dayOf(new Date());
     const published = posts.filter(p => p.status === 'published');
@@ -44,6 +52,7 @@
     const tabBtn = (k, l) => `<div data-k="feed:${k}" style="flex:1;padding:8px;cursor:pointer;${S.feed === k ? 'border-bottom:2px solid #f8fafc;font-weight:700' : 'color:#94a3b8'}">${l}</div>`;
     const first = approvals[0];
     return `<div style="padding:12px 16px;display:flex;flex-direction:column;gap:12px">
+      ${igConnectCard(c)}
       ${first ? `<div style="padding:12px;border-radius:14px;background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.35);display:flex;align-items:center;gap:10px">
         <div style="flex:1;font-size:13px"><strong>${approvals.length} publicación${approvals.length === 1 ? '' : 'es'} para aprobar</strong><br><span style="color:#cbd5e1">${esc(typeLabel(first))}${first.scheduledAt ? (dayOf(first.scheduledAt) === today ? ' de hoy ' : ' del ' + new Date(first.scheduledAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + hhmm(first.scheduledAt) : ''}</span></div>
         <button type="button" data-k="approve:${esc(first.id)}" style="height:44px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700">Ver</button></div>` : ''}
@@ -269,7 +278,7 @@
 
   function header(c) {
     const first = String(c.name || c.contactName || c.businessName || '').trim().split(/\s+/)[0] || 'de nuevo';
-    const connected = Boolean(c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
+    const connected = Boolean(c.metaInstagramConnected || c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
     return `<div style="height:3px;background:linear-gradient(90deg,#e11d89,#f5b942)"></div>
       <header style="display:flex;align-items:center;gap:10px;padding:12px 16px;border-bottom:1px solid rgba(255,255,255,0.08)">
         <img src="/agency-assets/karen-ks-logo.webp" alt="KS" style="height:38px;width:auto;display:block">
@@ -309,7 +318,7 @@
   }
   function deskHeader(c) {
     const first = String(c.name || c.contactName || c.businessName || '').trim().split(/\s+/)[0] || '';
-    const connected = Boolean(c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
+    const connected = Boolean(c.metaInstagramConnected || c.composioConnected || c.igConnected || c.chromeProfile?.loggedInAt || ($id('igConnectChip') && $id('igConnectChip').hidden));
     const pend = (c.posts || []).filter(p => p.status === 'pending_approval').length;
     const pic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
     return `<header class="ksc-dhead" style="display:flex;flex-direction:column;align-items:center;gap:10px;padding:16px 24px 12px">
@@ -327,7 +336,7 @@
   function deskTop(c) {
     if (S.tab !== 'todo') return '';
     return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start">
-      <div>${decisions(c)}${strategySummaryCard(c)}</div></div>`;
+      <div>${igConnectCard(c)}${decisions(c)}${strategySummaryCard(c)}</div></div>`;
   }
 
   function placeDeskExtras(on) {
