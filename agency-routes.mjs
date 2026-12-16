@@ -7,7 +7,7 @@ import { promisify } from 'util';
 import { fileURLToPath } from 'url';
 import { generateVoiceWithFallback, geminiCoolingDown } from './free-tts.mjs';
 import { getCredentialPublicKey, decryptCredential } from './ig-credentials.mjs';
-import { openClientChromeProfile, chromeProfileNameFor } from './chrome-profiles.mjs';
+import { openClientChromeProfile, chromeProfileNameFor, loginClientInChrome } from './chrome-profiles.mjs';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './fabrica de reels/hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './fabrica de reels/hyperframes-scenes.mjs';
 import {
@@ -82,6 +82,8 @@ import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
+import { planForPanel, todaysSearch, buildOutreachMessage, recommendServices, detectCountry, MESSAGE_VERSION } from './prospect-search-plan.mjs';
+import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
   resolveClientBrowserConfig,
@@ -2752,7 +2754,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   // ── TIENDACLOUD OPERATIONAL BRIDGE (LOCAL PROXY) ────────────────────────
   const TC_CONVEX_SITE = (process.env.TIENDACLOUD_CONVEX_SITE_URL || 'https://rare-pika-277.convex.site').replace(/\/+$/, '');
-  const TC_BRIDGE_KEY = process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || 'karen-tiendacloud-bridge-2026';
+  const TC_BRIDGE_KEY = process.env.TIENDACLOUD_AGENCY_BRIDGE_SECRET || ''; // definido en .env.local
 
   async function callLocalTiendaCloudBridge(endpoint, { method = 'GET', body = null } = {}) {
     const r = await fetch(`${TC_CONVEX_SITE}${endpoint}`, {
@@ -5325,6 +5327,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === clientId);
     if (!client?.igCredential?.data) return { started: false, reason: 'sin clave' };
+    // La cuenta de la agencia se conecta solo en TU Chrome (PROSPECTOS → 🔑 Conectar cuenta), nunca en el navegador bot.
+    if (client.id === db.settings?.agencyAccountClientId) return { started: false, reason: 'cuenta de la agencia: se conecta en tu Chrome' };
     const running = chromeLoginJobs.get(clientId);
     if (running?.state === 'running') return { started: false, reason: 'en curso', job: running };
     const cp = client.botBrowserProfile || client.chromeProfile || {};
@@ -6110,7 +6114,22 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   app.get('/api/agency/admin/agency-prospects', (req, res) => {
     const db = readAgencyDB();
+    // Carpetas viejas (antes de Brasil, del catálogo de servicios y de los mensajes variados): se completan y se guardan
+    const agencyName = db.settings?.agencyName || 'Karen Studio';
+    let migrated = false;
+    for (const p of db.agencyProspects || []) {
+      if (!p.country) { p.country = detectCountry(p); migrated = true; }
+      if (!p.services) { p.services = recommendServices(p, p.flags || {}); migrated = true; }
+      if (p.messageVersion !== MESSAGE_VERSION && !p.messageEdited && ['new', 'approved'].includes(p.status)) {
+        p.services = recommendServices(p, p.flags || {});
+        p.message = buildOutreachMessage(p, agencyName, { variant: p.messageVariant || 0 });
+        p.messageVersion = MESSAGE_VERSION;
+        migrated = true;
+      }
+    }
+    if (migrated) saveAgencyDB(db);
     const prospects = db.agencyProspects || [];
+    const auto = agencyProspectAutoSettings(db);
     res.json({
       success: true,
       agencyAccountClientId: db.settings?.agencyAccountClientId || '',
@@ -6118,8 +6137,156 @@ export function mountAgencyRoutes(app, orchestrator) {
       sentToday: prospects.filter(p => String(p.contactedAt || '').startsWith(todayStr())).length,
       hunting: activeProcesses.get('agency:prospect_hunt')?.status === 'running',
       dmRunning: agencyDmState.running,
+      dmLog: (activeProcesses.get('agency:dm_round')?.logs || []).slice(-6),
+      auto,
+      plan: planForPanel(new Date(), auto.countries),
+      runs: (db.agencyProspectRuns || []).slice(0, 14),
       prospects
     });
+  });
+
+  // ── Conectar la cuenta de la agencia en TU Chrome (Playwriter) con su clave cifrada ──
+  // POST { enc? }: si viene una clave nueva (cifrada en el navegador con la llave pública de esta PC) se guarda y se usa.
+  const agencyConnectJob = { state: 'idle', log: [], error: '' };
+  app.post('/api/agency/admin/agency-account/connect', (req, res) => {
+    const db = readAgencyDB();
+    const acc = agencyAccountClient(db);
+    if (!acc) return res.status(400).json({ success: false, error: 'Primero elegí la cuenta de la agencia.' });
+    if (agencyConnectJob.state === 'running') return res.json({ success: true, state: 'running' });
+    const enc = req.body?.enc;
+    if (enc?.data) {
+      acc.igCredential = { data: String(enc.data), keyId: String(enc.keyId || ''), savedAt: new Date().toISOString(), username: String(req.body?.username || acc.igHandle || '').replace(/^@/, '').slice(0, 60) };
+      saveAgencyDB(db);
+    }
+    if (!acc.igCredential?.data) return res.status(400).json({ success: false, error: 'Cargá usuario y contraseña de la cuenta de la agencia.' });
+    let cred;
+    try { cred = decryptCredential(acc.igCredential); } catch (err) { return res.status(400).json({ success: false, error: err.message }); }
+    Object.assign(agencyConnectJob, { state: 'running', log: [], error: '', startedAt: new Date().toISOString() });
+    const log = m => { agencyConnectJob.log.push(m); if (agencyConnectJob.log.length > 30) agencyConnectJob.log.shift(); console.log(`[AGENCIA @${acc.igHandle}] ${m}`); };
+    log(`🔑 Conectando @${acc.igHandle} en tu Chrome…`);
+    loginClientInChrome(acc, cred, log)
+      .then(() => {
+        agencyConnectJob.state = 'done';
+        const d = readAgencyDB();
+        const c = (d.clients || []).find(x => x.id === acc.id);
+        if (c) { c.chromeProfile = { ...(c.chromeProfile || {}), loggedInAt: new Date().toISOString(), lastError: '' }; saveAgencyDB(d); }
+      })
+      .catch(err => { agencyConnectJob.state = 'error'; agencyConnectJob.error = err.message; log('❌ ' + err.message); });
+    res.json({ success: true, state: 'running' });
+  });
+  app.get('/api/agency/admin/agency-account/connect', (req, res) => {
+    const acc = agencyAccountClient(readAgencyDB());
+    res.json({ success: true, ...agencyConnectJob, handle: acc?.igHandle || '', hasCredential: Boolean(acc?.igCredential?.data), loggedInAt: acc?.chromeProfile?.loggedInAt || '' });
+  });
+
+  // ── API oficial de Meta (Facebook Login · Business Discovery): leer prospectos sin abrir el navegador ──
+  function metaDiscoveryRedirectUri(req) {
+    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+    return String(process.env.META_DISCOVERY_REDIRECT_URI || `${proto}://${req.get('host')}/api/agency/meta-discovery/callback`).trim();
+  }
+  function metaDiscoveryPublic(db, req) {
+    const c = db.settings?.metaDiscovery || {};
+    return {
+      connected: Boolean(discoveryConfig(db)), igUsername: c.igUsername || '', igBusinessId: c.igBusinessId || '', pageName: c.pageName || '',
+      expiresAt: c.expiresAt || '', expired: Boolean(c.token && c.expiresAt && Date.parse(c.expiresAt) < Date.now()),
+      appId: c.appId || '', hasAppSecret: Boolean(c.appSecret), accounts: c.accounts || [], note: c.note || '',
+      redirectUri: req ? metaDiscoveryRedirectUri(req) : ''
+    };
+  }
+  /** Guarda el token (lo alarga a 60 días si hay App Secret) y elige la cuenta de Instagram profesional. */
+  async function saveMetaDiscoveryToken(token, { igBusinessId = '' } = {}) {
+    const db = readAgencyDB();
+    const cur = db.settings?.metaDiscovery || {};
+    let finalToken = String(token).trim();
+    let expiresAt = '';
+    let note = '';
+    if (cur.appId && cur.appSecret) {
+      try { const ll = await exchangeLongLivedUserToken({ appId: cur.appId, appSecret: cur.appSecret, token: finalToken }); finalToken = ll.token; expiresAt = ll.expiresAt; }
+      catch (err) { note = `No se pudo alargar el token (${err.message}): dura 1-2 horas.`; expiresAt = new Date(Date.now() + 3600_000).toISOString(); }
+    } else {
+      note = 'Sin App Secret el token dura 1-2 horas. Cargá App ID y App Secret para que dure 60 días.';
+      expiresAt = new Date(Date.now() + 3600_000).toISOString();
+    }
+    const accounts = await listInstagramBusinessAccounts(finalToken);
+    if (!accounts.length) throw new Error('Ese usuario de Facebook no tiene páginas con una cuenta de Instagram profesional vinculada (o faltan los permisos pages_show_list e instagram_basic).');
+    const agencyHandle = String(agencyAccountClient(db)?.igHandle || '').replace(/^@/, '').toLowerCase();
+    const pick = accounts.find(a => a.igBusinessId === igBusinessId) || accounts.find(a => a.igUsername.toLowerCase() === agencyHandle) || accounts[0];
+    const fresh = readAgencyDB();
+    fresh.settings = { ...(fresh.settings || {}), metaDiscovery: { ...(fresh.settings?.metaDiscovery || {}), token: finalToken, expiresAt, igBusinessId: pick.igBusinessId, igUsername: pick.igUsername, pageName: pick.pageName, accounts, note, connectedAt: new Date().toISOString() } };
+    saveAgencyDB(fresh);
+    return fresh;
+  }
+  app.get('/api/agency/admin/meta-discovery', (req, res) => res.json({ success: true, ...metaDiscoveryPublic(readAgencyDB(), req) }));
+  app.put('/api/agency/admin/meta-discovery', async (req, res) => {
+    try {
+      const b = req.body || {};
+      const db = readAgencyDB();
+      const cur = db.settings?.metaDiscovery || {};
+      const next = { ...cur };
+      if (b.appId !== undefined) next.appId = String(b.appId).replace(/\D/g, '').slice(0, 30);
+      if (b.appSecret) next.appSecret = String(b.appSecret).trim().slice(0, 80);
+      if (b.igBusinessId && (cur.accounts || []).some(a => a.igBusinessId === b.igBusinessId)) {
+        const a = cur.accounts.find(x => x.igBusinessId === b.igBusinessId);
+        Object.assign(next, { igBusinessId: a.igBusinessId, igUsername: a.igUsername, pageName: a.pageName });
+      }
+      db.settings = { ...(db.settings || {}), metaDiscovery: next };
+      saveAgencyDB(db);
+      const saved = b.token ? await saveMetaDiscoveryToken(b.token, { igBusinessId: b.igBusinessId }) : db;
+      res.json({ success: true, ...metaDiscoveryPublic(saved, req) });
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+  app.delete('/api/agency/admin/meta-discovery', (req, res) => {
+    const db = readAgencyDB();
+    const { appId, appSecret } = db.settings?.metaDiscovery || {};
+    db.settings = { ...(db.settings || {}), metaDiscovery: { appId, appSecret } };
+    saveAgencyDB(db);
+    res.json({ success: true, ...metaDiscoveryPublic(db, req) });
+  });
+  app.post('/api/agency/admin/meta-discovery/test', async (req, res) => {
+    const cfg = discoveryConfig(readAgencyDB());
+    if (!cfg) return res.status(400).json({ success: false, error: 'La API de Meta no está conectada (o el token venció).' });
+    const username = String(req.body?.username || '').replace(/^@/, '').trim().toLowerCase();
+    if (!/^[a-z0-9._]{1,30}$/.test(username)) return res.status(400).json({ success: false, error: 'Usuario inválido.' });
+    try {
+      const r = await discoverProfile({ igBusinessId: cfg.igBusinessId, token: cfg.token, username });
+      res.json({ success: true, ...r });
+    } catch (err) { res.status(400).json({ success: false, error: err.message }); }
+  });
+  app.get('/api/agency/admin/meta-discovery/oauth-url', (req, res) => {
+    const c = readAgencyDB().settings?.metaDiscovery || {};
+    if (!c.appId || !c.appSecret) return res.status(400).json({ success: false, error: 'Primero cargá App ID y App Secret de tu app de Meta.' });
+    const state = signMetaOAuthState({ clientId: 'meta-discovery', exp: Date.now() + 15 * 60_000, returnUrl: String(req.query.returnUrl || '') });
+    res.json({ success: true, url: facebookOAuthUrl({ appId: c.appId, redirectUri: metaDiscoveryRedirectUri(req), state }), redirectUri: metaDiscoveryRedirectUri(req) });
+  });
+  app.get('/api/agency/meta-discovery/callback', async (req, res) => {
+    const page = (msg, ok) => res.status(ok ? 200 : 400).send(`<!doctype html><meta charset="utf-8"><body style="font-family:system-ui;background:#0b1228;color:#eef0f8;display:grid;place-items:center;min-height:100vh;text-align:center"><div><h2>${ok ? '✅' : '⚠️'} ${msg}</h2><p>Podés cerrar esta pestaña y volver al panel.</p></div></body>`);
+    try {
+      const { code, state, error, error_description } = req.query;
+      if (error) return page(`Meta no autorizó: ${String(error_description || error).replace(/[<>]/g, '')}`, false);
+      const st = verifyMetaOAuthState(state);
+      if (!st || st.clientId !== 'meta-discovery' || !code) return page('El enlace venció o es inválido. Volvé a tocar "Conectar con Facebook".', false);
+      const c = readAgencyDB().settings?.metaDiscovery || {};
+      const tok = await exchangeOAuthCode({ appId: c.appId, appSecret: c.appSecret, redirectUri: metaDiscoveryRedirectUri(req), code: String(code) });
+      const saved = await saveMetaDiscoveryToken(tok.token);
+      const info = metaDiscoveryPublic(saved);
+      return page(`API de Meta conectada con @${info.igUsername}. Los prospectos ya se leen sin abrir el navegador.`, true);
+    } catch (err) { return page(`No se pudo conectar: ${String(err.message).replace(/[<>]/g, '')}`, false); }
+  });
+
+  // Búsqueda automática diaria: { enabled, hour (0-23), max }
+  app.put('/api/agency/admin/agency-prospects-auto', (req, res) => {
+    const db = readAgencyDB();
+    const cur = agencyProspectAutoSettings(db);
+    const b = req.body || {};
+    db.settings = { ...(db.settings || {}), agencyProspectAuto: {
+      ...cur,
+      ...(b.enabled !== undefined ? { enabled: Boolean(b.enabled) } : {}),
+      ...(b.hour !== undefined ? { hour: Math.max(0, Math.min(23, Number(b.hour) || 0)) } : {}),
+      ...(b.max !== undefined ? { max: Math.max(5, Math.min(60, Number(b.max) || 25)) } : {}),
+      ...(Array.isArray(b.countries) ? { countries: b.countries.filter(c => ['AR', 'BR'].includes(c)).length ? b.countries.filter(c => ['AR', 'BR'].includes(c)) : ['AR', 'BR'] } : {})
+    } };
+    saveAgencyDB(db);
+    res.json({ success: true, auto: agencyProspectAutoSettings(db) });
   });
 
   app.put('/api/agency/admin/agency-account', (req, res) => {
@@ -6133,29 +6300,48 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, agencyAccountClientId: clientId });
   });
 
-  app.post('/api/agency/admin/agency-prospects/hunt', (req, res) => {
+  function agencyProspectAutoSettings(db) {
+    const a = db.settings?.agencyProspectAuto || {};
+    const countries = Array.isArray(a.countries) && a.countries.length ? a.countries : ['AR', 'BR'];
+    return { enabled: a.enabled !== false, hour: Number.isFinite(Number(a.hour)) ? Number(a.hour) : 10, max: Number(a.max) || 25, countries, lastRunDate: a.lastRunDate || '', lastSkip: a.lastSkip || '' };
+  }
+
+  /** Lanza el buscador con la cuenta de la agencia. Sin hashtags usa el nicho del día del plan de búsqueda. */
+  function startAgencyProspectHunt({ hashtags = '', max = 25, minScore = 45, origin = 'manual' } = {}) {
     const db = readAgencyDB();
     const acc = agencyAccountClient(db);
-    if (!acc) return res.status(400).json({ success: false, error: 'Primero elegí la cuenta de la agencia.' });
+    if (!acc) return { ok: false, code: 400, error: 'Primero elegí la cuenta de la agencia.' };
     const key = 'agency:prospect_hunt';
-    if (activeProcesses.get(key)?.status === 'running') return res.status(409).json({ success: false, error: 'Ya hay una búsqueda en curso.' });
-    if (activeBrowsers.has(acc.id)) return res.status(409).json({ success: false, error: 'El perfil de la cuenta de la agencia está abierto. Cerralo primero.' });
+    if (activeProcesses.get(key)?.status === 'running') return { ok: false, code: 409, error: 'Ya hay una búsqueda en curso.' };
+    if (activeBrowsers.has(acc.id)) return { ok: false, code: 409, error: 'El perfil de la cuenta de la agencia está abierto. Cerralo primero.' };
     const cfg = resolveClientBrowserConfig(acc);
     const known = [...(db.agencyProspects || []).map(p => p.username), ...(db.clients || []).map(c => c.igHandle)].filter(Boolean);
-    const hashtags = String(req.body?.hashtags || '').slice(0, 300);
+    const plan = todaysSearch(new Date(), agencyProspectAutoSettings(db).countries);
+    const customTags = String(hashtags || '').slice(0, 300).trim();
+    const tags = customTags || plan.hashtags.join(',');
+    const agencyName = db.settings?.agencyName || 'Karen Studio';
+    const run = { id: `run_${Date.now()}`, date: new Date().toISOString(), origin, niche: customTags ? 'Hashtags elegidos a mano' : plan.nicheLabel, hashtags: tags, found: 0, status: 'running' };
+    db.agencyProspectRuns = [run, ...(db.agencyProspectRuns || [])].slice(0, 60);
+    saveAgencyDB(db);
     const args = [
       path.join(__dirname, 'agency-prospect-hunter.mjs'),
       `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`,
       ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
       ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : []),
-      `--hashtags=${hashtags}`, `--max=${Number(req.body?.max) || 25}`, `--min-score=${Number(req.body?.minScore ?? 40)}`,
+      `--hashtags=${tags}`, `--max=${Number(max) || 25}`, `--min-score=${Number(minScore ?? 45)}`,
       `--exclude=${known.join(',')}`
     ];
     activeBrowsers.set(acc.id, { status: 'prospect_hunt', startedAt: new Date().toISOString() });
     const child = spawn('node', args, { cwd: __dirname, env: process.env });
-    const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: ['🎯 Buscando negocios que necesitan marketing...'] };
+    const procInfo = { pid: child.pid, status: 'running', startedAt: new Date().toISOString(), logs: [`🎯 Buscando prospectos (${origin === 'auto' ? 'automático diario' : 'manual'}): #${tags.split(',').join(' #')}`] };
     activeProcesses.set(key, procInfo);
     let buffer = '';
+    let found = 0;
+    const saveRun = (patch) => {
+      const fresh = readAgencyDB();
+      const r = (fresh.agencyProspectRuns || []).find(x => x.id === run.id);
+      if (r) { Object.assign(r, patch); saveAgencyDB(fresh); }
+    };
     child.stdout.on('data', d => {
       buffer += d.toString();
       const lines = buffer.split('\n');
@@ -6167,8 +6353,11 @@ export function mountAgencyRoutes(app, orchestrator) {
           const fresh = readAgencyDB();
           fresh.agencyProspects = fresh.agencyProspects || [];
           if (!fresh.agencyProspects.some(x => x.username === p.username)) {
-            fresh.agencyProspects.unshift({ ...p, status: 'new', message: '', foundAt: new Date().toISOString() });
+            found++;
+            fresh.agencyProspects.unshift({ ...p, status: 'new', message: buildOutreachMessage({ ...p, niche: run.niche }, agencyName), messageVersion: MESSAGE_VERSION, foundAt: new Date().toISOString(), runId: run.id, niche: run.niche });
             fresh.agencyProspects = fresh.agencyProspects.slice(0, 1000);
+            const r = (fresh.agencyProspectRuns || []).find(x => x.id === run.id);
+            if (r) r.found = found;
             saveAgencyDB(fresh);
             appendLog(key, `➕ @${p.username} (puntaje ${p.score})`);
           }
@@ -6179,8 +6368,36 @@ export function mountAgencyRoutes(app, orchestrator) {
     child.on('close', code => {
       activeBrowsers.delete(acc.id);
       procInfo.status = code === 0 ? 'completed' : 'error';
+      saveRun({ status: code === 0 ? 'completed' : 'error', found, ...(code !== 0 ? { error: String((procInfo.logs || []).slice(-1)[0] || `código ${code}`).slice(0, 200) } : {}) });
     });
-    res.json({ success: true, message: `Buscando prospectos con @${acc.igHandle}... aparecen en la lista a medida que se encuentran.` });
+    return { ok: true, message: `Buscando prospectos con @${acc.igHandle} en #${tags.split(',').join(' #')}... aparecen como carpetas a medida que se encuentran.` };
+  }
+
+  /** Una vez por día (desde la hora elegida) busca prospectos nuevos sola. La llama el planificador. */
+  function runAgencyProspectAutoTick() {
+    const db = readAgencyDB();
+    const auto = agencyProspectAutoSettings(db);
+    const now = new Date();
+    const today = now.toISOString().slice(0, 10);
+    if (!auto.enabled || auto.lastRunDate === today || now.getHours() < auto.hour) return;
+    const r = startAgencyProspectHunt({ max: auto.max, origin: 'auto' });
+    const fresh = readAgencyDB();
+    fresh.settings = { ...(fresh.settings || {}), agencyProspectAuto: { ...(fresh.settings?.agencyProspectAuto || {}), ...(r.ok ? { lastRunDate: today, lastSkip: '' } : { lastSkip: `${now.toISOString()} · ${r.error}` }) } };
+    saveAgencyDB(fresh);
+    console.log(r.ok ? '🎯 [Prospectos] Búsqueda diaria iniciada.' : `🎯 [Prospectos] Búsqueda diaria pospuesta: ${r.error}`);
+  }
+
+  app.post('/api/agency/admin/agency-prospects/hunt', (req, res) => {
+    const r = startAgencyProspectHunt({ hashtags: req.body?.hashtags, max: req.body?.max, minScore: req.body?.minScore ?? 45, origin: 'manual' });
+    if (!r.ok) return res.status(r.code).json({ success: false, error: r.error });
+    res.json({ success: true, message: r.message });
+  });
+
+  // Ejecutar ya la búsqueda del día (mismo camino que la automática)
+  app.post('/api/agency/admin/agency-prospects/hunt-today', (req, res) => {
+    const r = startAgencyProspectHunt({ max: agencyProspectAutoSettings(readAgencyDB()).max, origin: 'plan' });
+    if (!r.ok) return res.status(r.code).json({ success: false, error: r.error });
+    res.json({ success: true, message: r.message });
   });
 
   app.put('/api/agency/admin/agency-prospects/:username', (req, res) => {
@@ -6188,11 +6405,31 @@ export function mountAgencyRoutes(app, orchestrator) {
     const p = (db.agencyProspects || []).find(x => x.username === req.params.username);
     if (!p) return res.status(404).json({ success: false, error: 'Prospecto no encontrado' });
     const { status, message, note } = req.body || {};
-    if (status && ['new', 'approved', 'contacted', 'replied', 'client', 'discarded'].includes(status)) p.status = status;
-    if (message !== undefined) p.message = String(message).slice(0, 900);
+    if (status && ['new', 'approved', 'contacted', 'replied', 'client', 'discarded'].includes(status)) {
+      // Contacto a mano (copiar y pegar): queda registrado sin descontar del tope diario de la ronda de DMs
+      if (status === 'contacted' && p.status !== 'contacted' && !p.contactedAt) p.manualContactAt = new Date().toISOString();
+      p.status = status;
+    }
+    if (message !== undefined && String(message).slice(0, 900) !== p.message) {
+      p.message = String(message).slice(0, 900);
+      p.messageEdited = true; // editado a mano: no se reescribe solo
+    }
     if (note !== undefined) p.note = String(note).slice(0, 300);
     saveAgencyDB(db);
     res.json({ success: true, prospect: p });
+  });
+
+  // 🔄 Otro mensaje: arma una versión distinta para ese prospecto
+  app.post('/api/agency/admin/agency-prospects/:username/regenerate', (req, res) => {
+    const db = readAgencyDB();
+    const p = (db.agencyProspects || []).find(x => x.username === req.params.username);
+    if (!p) return res.status(404).json({ success: false, error: 'Prospecto no encontrado' });
+    p.messageVariant = (Number(p.messageVariant) || 0) + 1;
+    p.message = buildOutreachMessage(p, db.settings?.agencyName || 'Karen Studio', { variant: p.messageVariant });
+    p.messageVersion = MESSAGE_VERSION;
+    p.messageEdited = false;
+    saveAgencyDB(db);
+    res.json({ success: true, message: p.message });
   });
 
   app.delete('/api/agency/admin/agency-prospects/:username', (req, res) => {
@@ -6231,25 +6468,39 @@ export function mountAgencyRoutes(app, orchestrator) {
           if (agencyDmState.stopRequested) { appendLog(key, '🛑 Ronda detenida.'); break; }
           const text = target.message?.trim() || buildAgencyDm(target, agencyName);
           appendLog(key, `→ @${target.username}`);
+          let lastLine = '';
+          // Se envía desde TU Chrome personal con Playwriter (el navegador bot está siendo detectado).
+          // ig-dm verifica que en tu Chrome esté abierta la cuenta de la agencia antes de escribir.
           const code = await new Promise(resolve => {
             const child = spawn('node', [
               path.join(__dirname, 'ig-dm.mjs'), `--user=${target.username}`, `--text=${text}`,
-              `--account=${acc.igHandle}`, `--profile-dir=${cfg.profileDir}`, `--session-file=${cfg.sessionFile}`,
-              ...(cfg.profileName ? [`--profile-name=${cfg.profileName}`] : []),
-              ...(cfg.executablePath ? [`--executable-path=${cfg.executablePath}`] : [])
-            ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: acc.igHandle } });
+              `--account=${acc.igHandle}`, '--my-chrome=1', `--session-file=${cfg.sessionFile}`
+            ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: acc.igHandle, KS_ROBOT_BROWSER: '0' } });
             procInfo.pid = child.pid;
-            child.stdout.on('data', d => appendLog(key, d.toString().trim()));
+            const onOut = (d, isErr) => {
+              const t = d.toString().trim();
+              if (!t) return;
+              appendLog(key, isErr ? `ERR: ${t}` : t);
+              const errLines = t.split('\n').filter(l => isErr || /\[ERROR\]/.test(l));
+              if (errLines.length) lastLine = errLines.pop().replace(/^(\[[^\]]*\]\s*)+/, '');
+            };
+            child.stdout.on('data', d => onOut(d, false));
+            child.stderr.on('data', d => onOut(d, true));
             child.on('close', resolve);
           });
           const fresh = readAgencyDB();
           const p = (fresh.agencyProspects || []).find(x => x.username === target.username);
           if (p) {
-            if (code === 0) Object.assign(p, { status: 'contacted', contactedAt: new Date().toISOString(), sentMessage: text, lastError: '' });
-            else p.lastError = `El envío falló (código ${code})`;
+            if (code === 0) Object.assign(p, { status: 'contacted', contactedAt: new Date().toISOString(), sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
+            else p.lastError = `El envío falló: ${lastLine.slice(0, 220) || `código ${code}`}`;
             saveAgencyDB(fresh);
           }
           if (code === 0) sent++;
+          // Si tu Chrome no está listo (Playwriter apagado o abierta otra cuenta) no sigue intentando con los demás
+          if (code !== 0 && /Playwriter|Salteado|Chrome|sesión/i.test(lastLine)) {
+            appendLog(key, `⏸ Ronda pausada: ${lastLine}`);
+            break;
+          }
           // Pausa humana entre mensajes (2 a 5 minutos) para no disparar los límites de Instagram
           if (target !== queue[queue.length - 1] && !agencyDmState.stopRequested) await new Promise(r => setTimeout(r, 120_000 + Math.random() * 180_000));
         }
@@ -6260,7 +6511,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         appendLog(key, `✅ Ronda terminada: ${sent}/${queue.length} enviados.`);
       }
     })();
-    res.json({ success: true, message: `Ronda iniciada: ${queue.length} DMs con pausas de 2-5 min (tope diario ${limit}).` });
+    res.json({ success: true, message: `Ronda iniciada desde tu Chrome personal (Playwriter) con @${acc.igHandle}: ${queue.length} DMs con pausas de 2-5 min (tope diario ${limit}).` });
   });
 
   app.post('/api/agency/admin/clients/:id/bot/run', (req, res) => {
@@ -8627,6 +8878,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     setInterval(() => runMetaRoundTick().catch(e => console.warn('[META-AI]', e.message)), 10 * 60_000).unref();
     setTimeout(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 5 * 60_000).unref();
     setInterval(() => runRegimeTick().catch(e => console.warn('[REGIMEN]', e.message)), 30 * 60_000).unref();
+
+    // 9. Prospectos de la agencia: una búsqueda automática por día (nicho rotativo del plan de búsqueda)
+    setTimeout(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 4 * 60_000).unref();
+    setInterval(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 20 * 60_000).unref();
 
     // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
     setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();

@@ -110,7 +110,10 @@
       blob = await r.blob();
     }
     const ext = /mpeg|mp3/.test(blob.type) ? 'mp3' : /mp4|aac/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'wav';
-    return new File([blob], `voz-${voice.toLowerCase()}-${Date.now().toString(36)}.${ext}`, { type: blob.type || 'audio/wav' });
+    const out = new File([blob], `voz-${voice.toLowerCase()}-${Date.now().toString(36)}.${ext}`, { type: blob.type || 'audio/wav' });
+    // Tiempos de cada palabra (voz gratis): los subtítulos se sincronizan exacto con lo que se escucha
+    out.wordTimings = Array.isArray(data.wordTimings) ? data.wordTimings : [];
+    return out;
   }
 
   const audioDuration = file => new Promise(resolve => {
@@ -234,7 +237,7 @@
       prev.src = URL.createObjectURL(file);
       prev.hidden = false;
       const idx = s.state.rows.findIndex(r => r.id === rowId);
-      await window.StudioAudio.setVoice(file, idx >= 0 ? idx : i);
+      await window.StudioAudio.setVoice(file, idx >= 0 ? idx : i, { text, wordTimings: file.wordTimings });
       status('✅ Voz cargada en el reel. Guardándola en el material…');
       const saved = await saveToLibrary(file, { text, voice }).catch(err => ({ saved: false, reason: err.message }));
       status((saved.saved ? '✅ Voz cargada en el reel y guardada en el material del cliente.' : `✅ Voz cargada en el reel${saved.reason && saved.reason !== 'sin-cliente' ? ` (no se pudo guardar: ${saved.reason})` : ''}.`) + (lastNote ? ` ${lastNote}` : ''));
@@ -290,7 +293,7 @@
       try {
         const file = await generateWithRetry(job.text, voice, style, t => progress(k, jobs.length, `Gemini saturado: espero y reintento (${t}/${MAX_TRIES - 1})…`));
         const idx = studio().state.rows.findIndex(r => r.id === job.id);
-        if (idx >= 0) await window.StudioAudio.setVoice(file, idx); // el reel puede haberse movido de lugar
+        if (idx >= 0) await window.StudioAudio.setVoice(file, idx, { text: job.text, wordTimings: file.wordTimings }); // el reel puede haberse movido de lugar
         await saveToLibrary(file, { text: job.text, voice }).catch(() => null);
         ok++;
         banner(`Voces listas: ${ok} de ${jobs.length}. Podés seguir editando: se van sumando solas.`);

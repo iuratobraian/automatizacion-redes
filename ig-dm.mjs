@@ -103,8 +103,24 @@ async function sendIGDM(username, message) {
     ? cliSessionFile
     : path.join(DATA_DIR, `instagram_auth_${selectedAccount}.json`);
 
-  // ── Si hay perfil de cliente de agencia, usarlo directamente ──
-  if (cliProfileDir) {
+  // ── --my-chrome=1: tu Chrome personal con Playwriter (verifica que esté abierta la cuenta correcta, sin navegador bot) ──
+  if (getCliArg('my-chrome') === '1') {
+    if (!cliAccount) { log('❌ Con --my-chrome hace falta --account (la cuenta que envía).', 'ERROR'); return false; }
+    log(`🧑‍💻 Usando tu Chrome personal (Playwriter) con @${cliAccount}...`);
+    try {
+      const launched = await launchClientBrowserContext(
+        { profileDir: cliProfileDir || 'my-chrome', sessionFile: AUTH_FILE, igHandle: cliAccount },
+        { myChrome: true }
+      );
+      context = launched.context;
+      browser = context;
+      page = launched.page;
+    } catch (e) {
+      log(`❌ ${e.message}`, 'ERROR');
+      return false;
+    }
+  } else if (cliProfileDir) {
+    // ── Si hay perfil de cliente de agencia, usarlo directamente ──
     log(`🌐 Abriendo perfil del cliente en ${cliProfileDir}${cliProfileName ? ` (${cliProfileName})` : ''}...`);
     const launched = await launchClientBrowserContext(
       { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutablePath, sessionFile: AUTH_FILE },

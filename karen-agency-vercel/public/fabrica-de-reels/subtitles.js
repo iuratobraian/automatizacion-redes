@@ -136,6 +136,53 @@
     return cues;
   }
 
+  /**
+   * Agrupa timestamps reales por palabra (WordBoundary de Edge TTS) en bloques de hasta maxWords
+   * palabras, cortando ante puntuación fuerte, pausas > 0.35s o > 34 caracteres.
+   */
+  function fromWordTimings(wordTimings = [], maxWords = 4) {
+    const clean = (Array.isArray(wordTimings) ? wordTimings : [])
+      .filter(w => w && String(w.text || '').trim() && Number.isFinite(Number(w.start)) && Number.isFinite(Number(w.end)))
+      .map(w => ({
+        text: String(w.text).trim(),
+        start: Math.max(0, Number(w.start)),
+        end: Math.max(Number(w.start) + 0.08, Number(w.end))
+      }))
+      .sort((a, b) => a.start - b.start);
+    if (!clean.length) return [];
+
+    const cues = [];
+    let group = [];
+    const flush = () => {
+      if (!group.length) return;
+      const start = round(group[0].start);
+      const end = round(Math.max(start + 0.2, group[group.length - 1].end));
+      const text = group.map(x => x.text).join(' ').replace(/\s+([.,?!;:¡¿])/g, '$1').trim();
+      if (text) cues.push({ start, end, text });
+      group = [];
+    };
+
+    for (let i = 0; i < clean.length; i++) {
+      const w = clean[i];
+      const prev = group[group.length - 1];
+      if (prev && w.start - prev.end > 0.35) flush();
+      const nextText = [...group, w].map(x => x.text).join(' ');
+      if (group.length >= maxWords || (group.length >= 2 && nextText.length > 34)) {
+        flush();
+      }
+      group.push(w);
+      if (/[.?!;:]$/.test(w.text)) flush();
+    }
+    flush();
+
+    for (let i = 0; i < cues.length - 1; i++) {
+      if (cues[i].end > cues[i + 1].start) {
+        cues[i].end = round(Math.max(cues[i].start + 0.16, cues[i + 1].start));
+      }
+    }
+    return cues;
+  }
+
   const textAt = (cues, t) => (cues || []).find(c => t >= c.start && t < c.end)?.text || '';
 
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
@@ -315,6 +362,7 @@
     splitScript,
     detectSilences,
     fromScript,
+    fromWordTimings,
     textAt,
     cueDetailAt,
     pickImportantWords,

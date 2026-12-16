@@ -208,6 +208,7 @@
       #workspaceView[data-mobile-tab]:not([data-mobile-tab="all"]) #unifiedObjectivesCard { display: none !important; }
       #workspaceView[data-mobile-tab="material"] [data-admin-sec]:not([data-admin-sec="material"]),
       #workspaceView[data-mobile-tab="pending"] [data-admin-sec]:not([data-admin-sec="pending"]),
+      #workspaceView[data-mobile-tab="published"] [data-admin-sec]:not([data-admin-sec="published"]),
       #workspaceView[data-mobile-tab="calendar"] [data-admin-sec]:not([data-admin-sec="calendar"]),
       #workspaceView[data-mobile-tab="dms"] [data-admin-sec]:not([data-admin-sec="dms"]),
       #workspaceView[data-mobile-tab="comments"] [data-admin-sec]:not([data-admin-sec="comments"]),
@@ -437,6 +438,7 @@
           <button type="button" class="ks-drawer-link is-primary" data-drawer-close onclick="document.getElementById('openComposerModalBtn')?.click()"><span>✍️ Crear Publicación</span><span>+</span></button>
           <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('material')"><span>♻️ Material del Cliente</span><span>→</span></button>
           <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('pending')"><span>📦 Pendientes</span><span>→</span></button>
+          <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('published')"><span>✅ Publicados</span><span>→</span></button>
           <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('calendar')"><span>📅 Calendario</span><span>→</span></button>
           <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('dms')"><span>💬 Bandeja DM</span><span>→</span></button>
           <button type="button" class="ks-drawer-link" data-drawer-close onclick="setAdminMobileTab('ig')"><span>📱 Vista IG &amp; Notas</span><span>→</span></button>
@@ -689,39 +691,88 @@
         </details>
       </section>
 
-      <!-- PROSPECCIÓN DE LA AGENCIA: negocios que necesitan marketing + DMs con la cuenta de la agencia -->
-      <section id="agencyProspectsCard" class="glass-card ov-tile">
-        <details id="agencyProspectsDetails">
-          <summary style="cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-            <strong class="font-serif" style="font-size:1.05rem;">🎯 Clientes potenciales para la agencia</strong>
-            <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Abrí para buscar negocios que necesitan marketing</span>
-          </summary>
-          <div id="apBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
-          <div id="apBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
-            <div class="ap-controls">
-              <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
-              <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = variados)</span><input id="apHashtags" type="text" placeholder="emprendedorasargentinas, tiendaonline, nailsargentina" /></label>
-              <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
-              <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
-            </div>
-            <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-              <button type="button" id="apHuntBtn" class="btn btn-primary btn-sm">🔎 Buscar prospectos</button>
-              <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados</button>
-              <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
-              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
-            </div>
-            <div class="gallery-pill-group" id="apFilterTabs">
-              <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
-              <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
-            </div>
-            <div id="apList" class="ap-list"></div>
-          </div>
-        </details>
+        </div>
       </section>
 
+      <!-- 🎯 SECTOR PROSPECTOS: carpetas por prospecto + búsqueda automática diaria + plan de búsqueda -->
+      <section id="agencyProspectsCard" class="glass-card" style="padding:16px 18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div>
+            <h2 class="font-serif" style="margin:0; font-size:1.15rem;">🎯 PROSPECTOS</h2>
+            <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Negocios de 🇦🇷 Argentina y 🇧🇷 Brasil que necesitan web, redes, branding o publicidad</span>
+          </div>
+        </div>
+        <div>
+          <div id="apBridgeOff" class="hidden" style="font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
+          <div id="apBody" style="display:flex; flex-direction:column; gap:12px;">
+            <!-- Cuenta de la agencia: acceso rápido para conectarla en tu Chrome -->
+            <div class="pr-auto" style="background:rgba(245,185,66,.07); border-color:rgba(245,185,66,.28);">
+              <label style="display:flex; gap:6px; align-items:center;">👤 <b>Cuenta de la agencia</b>
+                <select id="apAccountQuick" style="font-size:12px; padding:4px 8px; width:auto;"></select></label>
+              <button type="button" id="apConnectBtn" class="btn btn-gold btn-sm" style="margin-left:auto;">🔑 Conectar cuenta</button>
+              <span id="apAccountInfo" style="flex-basis:100%;"></span>
+            </div>
+
+            <!-- API oficial de Meta: leer prospectos sin abrir el navegador -->
+            <div class="pr-auto" style="background:rgba(59,130,246,.07); border-color:rgba(59,130,246,.3);">
+              <span id="apMetaInfo">🔌 API de Meta: —</span>
+              <button type="button" id="apMetaBtn" class="btn btn-outline btn-sm" style="margin-left:auto;">⚙️ Configurar API</button>
+            </div>
+
+            <!-- Automático: una búsqueda por día -->
+            <div class="pr-auto">
+              <label><input type="checkbox" id="apAutoEnabled" /> <b>Búsqueda automática diaria</b></label>
+              <label>desde las <input type="number" id="apAutoHour" min="0" max="23" value="10" /> hs</label>
+              <label>hasta <input type="number" id="apAutoMax" min="5" max="60" value="25" /> prospectos</label>
+              <label><input type="checkbox" id="apCountryAR" checked /> 🇦🇷 Argentina</label>
+              <label><input type="checkbox" id="apCountryBR" checked /> 🇧🇷 Brasil</label>
+              <span id="apAutoInfo" style="color:var(--text-muted); font-size:11.5px;"></span>
+              <button type="button" id="apHuntTodayBtn" class="btn btn-primary btn-sm" style="margin-left:auto;">▶ Buscar ahora (plan de hoy)</button>
+            </div>
+
+            <!-- El camino exacto para buscar -->
+            <details class="pr-plan" id="apPlanBox" style="padding:10px 12px; border-radius:14px; background:rgba(139,92,246,.06); border:1px solid rgba(139,92,246,.25);">
+              <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">🧭 Plan de búsqueda · el camino exacto para conseguir clientes</summary>
+              <div id="apPlanToday" class="pr-plan-today"></div>
+              <ol id="apPlanSteps"></ol>
+              <div id="apPlanRotation" style="margin-top:8px; font-size:11.5px; color:var(--text-muted);"></div>
+            </details>
+
+            <!-- Búsqueda manual y configuración -->
+            <details style="padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.08);">
+              <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">⚙️ Cuenta de la agencia, búsqueda manual y DMs</summary>
+              <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
+                <div class="ap-controls">
+                  <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
+                  <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = plan del día)</span><input id="apHashtags" type="text" placeholder="unasrosario, cafeteriaargentina, showroomargentina" /></label>
+                  <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
+                  <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
+                </div>
+                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+                  <button type="button" id="apHuntBtn" class="btn btn-outline btn-sm">🔎 Buscar con estos hashtags</button>
+                  <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados (desde tu Chrome)</button>
+                  <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
+                </div>
+                <div style="font-size:11.5px; color:var(--text-muted);">🧑‍💻 Los DMs salen desde <b>tu Chrome personal</b> con Playwriter (no del navegador bot). Antes de enviar: abrí Chrome con la cuenta de la agencia logueada en instagram.com y dejá el ícono de Playwriter en verde.</div>
+                <div id="apDmLog" class="hidden" style="font-size:11px; color:var(--text-muted); white-space:pre-line; padding:8px 10px; border-radius:10px; background:rgba(0,0,0,.2);"></div>
+              </div>
+            </details>
+
+            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+              <div class="gallery-pill-group" id="apFilterTabs">
+                <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
+                <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
+                <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
+                <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
+                <button type="button" class="btn btn-outline btn-sm" data-st="client">Clientes</button>
+                <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
+              </div>
+              <input id="apSearch" type="search" placeholder="Buscar carpeta…" style="flex:1 1 160px; font-size:12px; padding:6px 10px;" />
+              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+            </div>
+            <div id="apList" class="pr-folders ks-inner-scroll" style="max-height:460px;"></div>
+            <div id="apFolderDetail" class="hidden"></div>
+          </div>
         </div>
       </section>
 
@@ -857,6 +908,7 @@
         <button type="button" class="mobile-section-pill" onclick="showOverviewView()" style="border-color:rgba(245,185,66,.35); color:var(--gold-light);" title="Volver a Paneo">←</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="material" onclick="setAdminMobileTab('material')">♻️ Material</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="pending" onclick="setAdminMobileTab('pending')">📦 Pend.</button>
+        <button type="button" class="mobile-section-pill" data-amtab-sec="published" onclick="setAdminMobileTab('published')">✅ Pub.</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="calendar" onclick="setAdminMobileTab('calendar')">📅 Cal.</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="dms" onclick="setAdminMobileTab('dms')">💬 DMs</button>
         <button type="button" class="mobile-section-pill" data-amtab-sec="comments" onclick="setAdminMobileTab('comments')">💭 Com.</button>
@@ -1099,6 +1151,25 @@
         <div id="publishedAdsDrawer" class="hidden" style="margin-top:8px; padding-top:8px; border-top:1px solid var(--border-subtle);">
           <strong style="font-size:11px; text-transform:uppercase; display:block; margin-bottom:6px;">Marcar Publicidad Activa (Meta Ads) en Publicadas</strong>
           <div id="publishedPostsBox" class="scroll-box" style="max-height:170px;"></div>
+        </div>
+      </article>
+
+      <!-- 4A. HISTORIAL DE PUBLICACIONES REALIZADAS (ESTILO PENDIENTES) -->
+      <article id="adminPublishedSection" class="sector-card" data-admin-sec="published">
+        <div class="sector-head">
+          <h2>✅ Publicados<span class="mobile-hide-compact"> &amp; Historial</span> <span id="publishedCounterBadge" class="badge badge-success" style="font-size:10.5px; vertical-align:middle; margin-left:4px;">0</span></h2>
+          <div id="adminPublishedFilters" style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary btn-sm" data-pub-filter="all" style="padding:4px 9px; font-size:11px;">Todos</button>
+            <button type="button" class="btn btn-outline btn-sm" data-pub-filter="reel" style="padding:4px 9px; font-size:11px;">Reels</button>
+            <button type="button" class="btn btn-outline btn-sm" data-pub-filter="feed" style="padding:4px 9px; font-size:11px;">Feed</button>
+            <button type="button" class="btn btn-outline btn-sm" data-pub-filter="carousel" style="padding:4px 9px; font-size:11px;">Carrusel</button>
+            <button type="button" class="btn btn-outline btn-sm" data-pub-filter="story" style="padding:4px 9px; font-size:11px;">Stories</button>
+            <button type="button" class="btn btn-outline btn-sm" data-pub-filter="auto" style="padding:4px 9px; font-size:11px;">🤖 Auto</button>
+          </div>
+        </div>
+        <div id="publishedCardsBox" class="pending-posts-grid" style="min-height:90px;"></div>
+        <div id="publishedCardsMoreWrap" class="hidden" style="text-align:center; margin-top:4px;">
+          <button type="button" id="publishedCardsMoreBtn" class="btn btn-outline btn-sm"></button>
         </div>
       </article>
 
@@ -1771,15 +1842,17 @@
 
   <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px;">
     <h2 class="font-serif" style="margin:0 0 12px;">Alta Rápida de Cliente</h2>
-    <form id="newClientForm" style="display:flex; flex-direction:column; gap:10px;">
+    <form id="newClientForm" novalidate style="display:flex; flex-direction:column; gap:10px;">
       <input type="text" id="ncBiz" required placeholder="Nombre de la Marca" />
       <input type="text" id="ncName" required placeholder="Nombre del Contacto" />
       <input type="email" id="ncEmail" required placeholder="Email" />
       <input type="text" id="ncIg" required placeholder="@instagram" />
       <input type="text" id="ncNiche" placeholder="Rubro / Nicho" />
+      <input type="text" id="ncPass" autocomplete="new-password" placeholder="Contraseña inicial (mín. 12 caract. · dejala vacía para generar automática)" />
+      <div id="ncError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:#fecaca; font-size:12.5px;"></div>
       <div style="display:flex; gap:8px;">
         <button type="button" onclick="document.getElementById('newClientDialog').close()" class="btn btn-outline" style="flex:1;">Cancelar</button>
-        <button type="submit" class="btn btn-primary" style="flex:1;">Crear</button>
+        <button type="submit" id="ncSubmitBtn" class="btn btn-primary" style="flex:1;">Crear</button>
       </div>
     </form>
   </dialog>
@@ -1834,6 +1907,7 @@
         </div>
       </div>
       <div class="pending-form-col" style="display:flex; flex-direction:column; gap:10px;">
+        <div id="prevPublishMetaBox" class="hidden" style="padding:9px 11px; border-radius:10px; background:rgba(16,185,129,.1); border:1px solid rgba(52,211,153,.35); font-size:11.5px; line-height:1.45;"></div>
         <div id="prevRescheduleWarning" class="cal-audit-alert hidden"></div>
         <input type="hidden" id="prevPostId" />
         <div>
@@ -3140,11 +3214,24 @@
         if ($('dmQueueDetails')) $('dmQueueDetails').open = true;
       }
       if (normalizedTab === 'comments' && $('commentsInboxDetails')) $('commentsInboxDetails').open = true;
+      document.querySelectorAll(`#workspaceView [data-admin-sec="${normalizedTab}"].ks-collapse`).forEach(el => window.KarenCollapse?.open(el));
       if (!opts.skipHistory && activeClientId && $('fabricaReelsView')?.classList.contains('hidden')) {
         syncAdminUrl({ view: 'client', client: currentClient(), tab: normalizedTab, replace: true });
       }
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+
+    // ── Cajas plegables glass: Material, Pendientes, Calendario, Estadísticas y Tienda se despliegan al tocarlas ──
+    (() => {
+      const K = window.KarenCollapse;
+      if (!K) return;
+      const ws = $('workspaceView');
+      K.make(ws?.querySelector('[data-admin-sec="material"]'), { key: 'adm_material', scrollSel: '#reusableCarouselBox', scrollMax: '420px' });
+      K.make(ws?.querySelector('article[data-admin-sec="pending"]'), { key: 'adm_pending', scrollSel: '#pendingPostsBox', scrollMax: '380px' });
+      K.make($('adminInlineCalendarSection'), { key: 'adm_calendar' });
+      K.make($('adminAccountStatsSection'), { key: 'adm_stats' });
+      K.make($('adminTiendaCloudSection'), { key: 'adm_tienda' });
+    })();
 
     window.setComposerMobileMode = (mode) => {
       const grid = $('composerSplitGrid');
@@ -3207,6 +3294,7 @@
     window.enterClientSpace = (id, opts = {}) => {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
       activeClientId = id;
+      adminPublishedShowAll = false;
       $('overviewView').classList.add('hidden');
       $('workspaceView').classList.remove('hidden');
       $('drawerWorkspaceLinks')?.classList.remove('hidden');
@@ -3488,6 +3576,7 @@
         }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
       }
 
+      renderAdminPublishedCards(c);
       renderAdminObjectivesAndRequests(c);
       renderCalendarGrid();
       if (typeof window.renderAdminClientRecommendations === 'function') {
@@ -3496,6 +3585,123 @@
       if (typeof window.refreshTiendaCloudForActiveClient === 'function') {
         window.refreshTiendaCloudForActiveClient();
       }
+    }
+
+    let adminPublishedFilter = 'all';
+    let adminPublishedShowAll = false;
+
+    function formatPublishOrigin(p) {
+      const agent = String(p?.createdByAgent || '').trim();
+      if (/f[aá]brica/i.test(agent) || p?.producedReelId) return '🎬 Fábrica';
+      if (/aurora|ai|ia|gemini|bot/i.test(agent)) return `🤖 ${agent}`;
+      if (agent) return `✨ ${agent}`;
+      return '✋ Manual';
+    }
+
+    function formatPublishVia(via) {
+      const v = String(via || '').trim().toLowerCase();
+      if (v === 'meta_api') return 'Meta API';
+      if (v === 'browser') return 'Navegador';
+      if (v === 'composio') return 'Composio';
+      return via ? String(via) : '';
+    }
+
+    function renderAdminPublishedCards(c) {
+      const box = $('publishedCardsBox');
+      if (!box || !c) return;
+      const allPublished = (c.posts || [])
+        .filter(p => p.status === 'published')
+        .slice()
+        .sort((a, b) => String(b.publishedAt || b.scheduledAt || '').localeCompare(String(a.publishedAt || a.scheduledAt || '')));
+
+      if ($('publishedCounterBadge')) {
+        $('publishedCounterBadge').textContent = String(allPublished.length);
+      }
+
+      const filtered = allPublished.filter(p => {
+        if (adminPublishedFilter === 'all') return true;
+        if (adminPublishedFilter === 'auto') return Boolean(p.autoPublish || p.autoLaunchedAt);
+        const rawType = (p.type || 'feed').toLowerCase();
+        const normalized = (rawType === 'image' || rawType === 'post') ? 'feed' : rawType;
+        return normalized === adminPublishedFilter;
+      });
+
+      const visible = adminPublishedShowAll ? filtered : filtered.slice(0, 12);
+      const moreWrap = $('publishedCardsMoreWrap');
+      const moreBtn = $('publishedCardsMoreBtn');
+      if (moreWrap && moreBtn) {
+        if (filtered.length > 12) {
+          moreWrap.classList.remove('hidden');
+          moreBtn.textContent = adminPublishedShowAll ? 'Mostrar menos' : `Ver todos (${filtered.length})`;
+        } else {
+          moreWrap.classList.add('hidden');
+        }
+      }
+
+      box.innerHTML = visible.length ? visible.map(p => {
+        const pubDateRaw = p.publishedAt || p.scheduledAt || '';
+        const pubLabel = pubDateRaw ? new Date(pubDateRaw).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha';
+        const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
+        const thumbHtml = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(p, { style: 'width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;' })
+          : `<img loading="lazy" decoding="async" src="${escapeHtml(p.mediaUrl || '')}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
+        const originLabel = formatPublishOrigin(p);
+        const viaLabel = formatPublishVia(p.publishVia);
+        const isAuto = Boolean(p.autoPublish || p.autoLaunchedAt);
+        const igUrl = p.igPostUrl || p.publishedUrl || p.permalink || '';
+        const ttPublished = p.tiktok?.state === 'published';
+        const likes = Number(p.likes || p.metrics?.likes || 0);
+        const comments = Number(p.comments || p.metrics?.comments || 0);
+        const titleText = p.title || p.caption || 'Publicación';
+        return `
+        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; min-width:192px; max-width:210px; position:relative; border-color:${p.isAdActive ? 'var(--border-gold)' : 'rgba(52,211,153,.32)'};">
+          <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${escapeHtml(p.id)}')" title="Clic para ver detalle y origen">
+            ${thumbHtml}
+            <span class="badge badge-${escapeHtml(p.type || 'feed')}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${escapeHtml((p.type || 'feed').toUpperCase())}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
+            <span class="badge ${p.isAdActive ? 'badge-gold' : 'badge-success'}" style="position:absolute; top:6px; right:6px; font-size:9.5px;">${p.isAdActive ? '📣 PAUTA' : '✅'}</span>
+          </div>
+          <strong style="font-size:11.5px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(titleText)}">${escapeHtml(titleText)}</strong>
+          <div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between; gap:4px;">
+            <span>📅 ${escapeHtml(pubLabel)}</span>
+            ${(likes > 0 || comments > 0) ? `<span>❤️${likes} 💬${comments}</span>` : ''}
+          </div>
+          <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; font-size:9.5px;">
+            <span class="badge badge-pending" style="font-size:9.5px; padding:1px 6px;" title="Origen: ${escapeHtml(p.createdByAgent || 'Manual')}">${escapeHtml(originLabel)}</span>
+            ${isAuto ? '<span style="color:#6ee7b7; font-weight:600;">AUTO</span>' : ''}
+            ${viaLabel ? `<span style="color:var(--text-muted);">· ${escapeHtml(viaLabel)}</span>` : ''}
+            ${ttPublished ? '<span class="badge badge-gold" style="font-size:9px; padding:1px 5px;">TikTok ✓</span>' : ''}
+          </div>
+          <div style="display:flex; gap:4px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Vista previa y origen" onclick="openPendingPreviewModal('${escapeHtml(p.id)}')">📱</button>
+            ${igUrl ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px; text-align:center; text-decoration:none;">↗ IG</a>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; ${p.isAdActive ? 'border-color:var(--border-gold); color:var(--gold-light);' : ''}" title="${p.isAdActive ? 'Quitar de pauta' : 'Marcar en pauta'}" onclick="togglePostAdStatus('${escapeHtml(p.id)}', ${!p.isAdActive})">📣</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${escapeHtml(p.id)}')">✏️</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${escapeHtml(p.id)}')">🗑️</button>
+          </div>
+        </article>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">No hay publicaciones realizadas en este filtro.</div>';
+    }
+
+    document.querySelectorAll('#adminPublishedFilters [data-pub-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        adminPublishedFilter = btn.dataset.pubFilter || 'all';
+        adminPublishedShowAll = false;
+        document.querySelectorAll('#adminPublishedFilters [data-pub-filter]').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('btn-outline', !active);
+        });
+        const c = currentClient();
+        if (c) renderAdminPublishedCards(c);
+      });
+    });
+
+    if ($('publishedCardsMoreBtn')) {
+      $('publishedCardsMoreBtn').onclick = () => {
+        adminPublishedShowAll = !adminPublishedShowAll;
+        const c = currentClient();
+        if (c) renderAdminPublishedCards(c);
+      };
     }
 
     function renderAdminObjectivesAndRequests(c) {
@@ -4242,6 +4448,7 @@
     if ($('openCalendarModalBtn')) {
       $('openCalendarModalBtn').onclick = () => {
         renderCalendarGrid();
+        window.KarenCollapse?.open($('adminInlineCalendarSection'));
         $('adminInlineCalendarSection')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       };
     }
@@ -5095,6 +5302,35 @@
         }
       }
 
+      const metaBox = $('prevPublishMetaBox');
+      if (metaBox) {
+        if (post.status === 'published') {
+          const pubWhen = post.publishedAt ? new Date(post.publishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha registrada';
+          const originTxt = post.createdByAgent || (post.producedReelId ? 'Fábrica de Reels Studio' : 'Carga manual');
+          const modeTxt = (post.autoPublish || post.autoLaunchedAt) ? '🤖 Automática' : '✋ Manual';
+          const viaTxt = formatPublishVia(post.publishVia) || 'No especificado';
+          const igLink = post.igPostUrl || post.publishedUrl || post.permalink || '';
+          const ttLink = post.tiktok?.url || '';
+          metaBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+              <strong style="color:#6ee7b7;">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
+              <span class="badge badge-success" style="font-size:10px;">${escapeHtml(modeTxt)}</span>
+            </div>
+            <div style="color:var(--text-soft);">
+              Origen: <b>${escapeHtml(originTxt)}</b> · Canal: <b>${escapeHtml(viaTxt)}</b>
+            </div>
+            ${(igLink || ttLink) ? `<div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+              ${igLink ? `<a href="${escapeHtml(igLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↗ Ver en Instagram</a>` : ''}
+              ${ttLink ? `<a href="${escapeHtml(ttLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↗ Ver en TikTok</a>` : ''}
+            </div>` : ''}`;
+          metaBox.classList.remove('hidden');
+        } else {
+          metaBox.classList.add('hidden');
+          metaBox.innerHTML = '';
+        }
+      }
+
+      $('launchPendingPreviewBtn')?.classList.toggle('hidden', post.status === 'published');
       $('approvePendingPreviewBtn')?.classList.toggle('hidden', post.status !== 'pending_approval');
       $('pendingPreviewDialog').showModal();
     };
@@ -6429,7 +6665,7 @@
     if ($('todayInboxRefreshBtn')) $('todayInboxRefreshBtn').onclick = () => loadTodayInbox();
 
     // ── 🎯 Clientes potenciales para la agencia (corre en el puente local) ──
-    const apState = { filter: 'new', data: null, timer: null };
+    const apState = { filter: 'new', data: null, timer: null, open: null };
     async function loadAgencyProspects() {
       const off = !bridgeOnline;
       $('apBridgeOff')?.classList.toggle('hidden', !off);
@@ -6439,10 +6675,15 @@
         const res = await apiAdmin('/api/agency/admin/agency-prospects', {}, true);
         apState.data = res;
         renderAgencyProspects();
+        refreshAgencyAccountInfo();
+        refreshMetaDiscoveryInfo();
         clearTimeout(apState.timer);
         if (res.hunting || res.dmRunning) apState.timer = setTimeout(loadAgencyProspects, 5000);
       } catch (err) { $('apStatus').textContent = explainFetchError(err); }
     }
+    const AP_WEB_LABEL = { none: 'Sin link en la bio', whatsapp: 'Solo WhatsApp', social: 'Solo redes', linkhub: 'Solo Linktree', store: 'Tiene tienda', landing: 'Tiene web' };
+    const AP_FINDER = { claude: '🟠 Claude', antigravity: '🔵 Antigravity', opencode: '🟢 OpenCode', manual: '✋ A mano' };
+    const AP_STATUS_LABEL = { new: '🆕 Nuevo', approved: '✅ Aprobado', contacted: '✉️ Contactado', replied: '💬 Respondió', client: '⭐ Cliente', discarded: '🚫 Descartado' };
     function renderAgencyProspects() {
       const d = apState.data;
       if (!d) return;
@@ -6451,36 +6692,274 @@
       sel.innerHTML = '<option value="">— Elegí la cuenta que usará la agencia —</option>' +
         clients.map(c => `<option value="${escapeHtml(c.id)}" ${c.id === d.agencyAccountClientId ? 'selected' : ''}>@${escapeHtml(c.igHandle || c.businessName)}${c.igConnected ? '' : ' (sin sesión IG)'}</option>`).join('');
       $('apDailyLimit').value = d.dailyLimit;
+      $('apAccountQuick').innerHTML = sel.innerHTML.replace('— Elegí la cuenta que usará la agencia —', '— Elegí la cuenta —');
+      // Automático + plan del día
+      const auto = d.auto || {};
+      $('apAutoEnabled').checked = auto.enabled !== false;
+      $('apAutoHour').value = auto.hour ?? 10;
+      $('apAutoMax').value = auto.max ?? 25;
+      $('apCountryAR').checked = (auto.countries || ['AR', 'BR']).includes('AR');
+      $('apCountryBR').checked = (auto.countries || ['AR', 'BR']).includes('BR');
+      const dmLog = (d.dmLog || []).filter(Boolean);
+      $('apDmLog').classList.toggle('hidden', !dmLog.length);
+      $('apDmLog').textContent = dmLog.join('\n');
+      const lastRun = (d.runs || [])[0];
+      $('apAutoInfo').textContent = !d.agencyAccountClientId ? '⚠️ Elegí la cuenta de la agencia en ⚙️ para que corra sola.'
+        : auto.lastRunDate === new Date().toISOString().slice(0, 10) ? `✅ Hoy ya buscó${lastRun ? ` · ${lastRun.found || 0} nuevos` : ''}`
+        : auto.lastSkip ? `⏸ Pospuesta: ${auto.lastSkip.split(' · ').pop()}` : `Próxima: hoy desde las ${auto.hour ?? 10} hs (con la PC encendida)`;
+      const plan = d.plan;
+      if (plan) {
+        const byC = plan.today.byCountry || { AR: plan.today.hashtags };
+        $('apPlanToday').innerHTML = `📍 <b>Hoy:</b> ${escapeHtml(plan.today.nicheLabel)}<br>` +
+          Object.entries(byC).map(([c, tags]) => `${plan.countries?.[c]?.flag || ''} ${escapeHtml(plan.countries?.[c]?.label || c)} · ${escapeHtml(plan.today.cities?.[c] || '')}: ${tags.map(h => `<code>#${escapeHtml(h)}</code>`).join(' ')}`).join('<br>') +
+          (plan.services ? `<br>🧰 <b>Servicios para ofrecer:</b> ${plan.services.map(sv => `${sv.icon} ${escapeHtml(sv.label)}`).join(' · ')}` : '') +
+          (plan.minFollowers ? `<br>👥 Mínimo ${plan.minFollowers} seguidores (cuentas con comunidad que buscan crecer).` : '');
+        $('apPlanSteps').innerHTML = plan.steps.map(s => `<li><b>${escapeHtml(s.title)}:</b> ${escapeHtml(s.detail)}</li>`).join('');
+        const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+        $('apPlanRotation').innerHTML = '🔁 <b>Rotación semanal:</b> ' + plan.rotation.map((n, i) => `${days[i]}: ${escapeHtml(n.label)}`).join(' · ') +
+          ((d.runs || []).length ? `<div style="margin-top:6px;">🗂 <b>Últimas búsquedas:</b> ${(d.runs || []).slice(0, 6).map(r => `${new Date(r.date).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })} ${r.origin === 'auto' ? '🤖' : String(r.origin || '').startsWith('ia:') ? (AP_FINDER[r.origin.slice(3)] || '🧠').split(' ')[0] : '👆'} ${r.found || 0} (${escapeHtml(r.niche || '')})`).join(' · ')}</div>` : '');
+      }
       const counts = d.prospects.reduce((a, p) => (a[p.status] = (a[p.status] || 0) + 1, a), {});
       document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => {
         b.classList.toggle('active', b.dataset.st === apState.filter);
         b.textContent = `${b.textContent.replace(/\s\(\d+\)$/, '')} (${counts[b.dataset.st] || 0})`;
       });
-      $('apSummary').textContent = `${counts.new || 0} nuevos · ${counts.approved || 0} aprobados · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
-      $('apStatus').textContent = d.hunting ? '🔎 Buscando… la lista se actualiza sola.' : (d.dmRunning ? '💬 Ronda de DMs en curso…' : '');
+      $('apSummary').textContent = `${counts.new || 0} carpetas nuevas · ${counts.approved || 0} aprobadas · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
+      $('apStatus').textContent = d.hunting ? '🔎 Buscando… las carpetas aparecen solas.' : (d.dmRunning ? '💬 Ronda de DMs en curso…' : '');
       $('apStopBtn').classList.toggle('hidden', !d.dmRunning);
-      const list = d.prospects.filter(p => p.status === apState.filter);
-      $('apList').innerHTML = list.length ? list.map(p => `
-        <article class="ap-card" data-u="${escapeHtml(p.username)}">
-          <div class="ap-card-head">
-            <div><a href="https://www.instagram.com/${encodeURIComponent(p.username)}/" target="_blank" rel="noopener">@${escapeHtml(p.username)}</a>
-              <div class="ap-meta">${escapeHtml(p.fullName || '')}${p.category ? ` · ${escapeHtml(p.category)}` : ''}</div></div>
+      if (apState.open) { renderAgencyProspectFolder(apState.open); return; }
+      $('apFolderDetail').classList.add('hidden');
+      $('apList').classList.remove('hidden');
+      const q = ($('apSearch')?.value || '').trim().toLowerCase();
+      const list = d.prospects.filter(p => p.status === apState.filter)
+        .filter(p => !q || `${p.username} ${p.fullName || ''} ${p.category || ''} ${p.city || ''} ${p.niche || ''} ${p.country === 'BR' ? 'brasil br' : 'argentina ar'} ${(p.services || []).map(sv => sv.label).join(' ')}`.toLowerCase().includes(q))
+        .sort((a, b) => (b.score || 0) - (a.score || 0));
+      $('apList').innerHTML = list.length ? list.map(p => {
+        const tags = [
+          p.flags?.noWeb || ['none', 'whatsapp', 'social', 'linkhub'].includes(p.webPresence) ? '🛒 Sin tienda/landing' : (p.webPresence === 'store' ? '🔁 Pasar a TiendaCloud' : ''),
+          p.flags?.disorganized ? '🧩 IG desordenado' : '',
+          p.flags?.lowPositioning ? '📉 Mal posicionado' : ''
+        ].filter(Boolean);
+        return `<button type="button" class="pr-folder ${p.score >= 70 ? 'is-hot' : ''}" data-open="${escapeHtml(p.username)}" title="Abrir carpeta de @${escapeHtml(p.username)}">
+          <span class="pr-folder-score">${p.score}</span>
+          <span class="pr-folder-user">📁 ${p.country === 'BR' ? '🇧🇷' : '🇦🇷'} @${escapeHtml(p.username)}</span>
+          <span class="pr-folder-sub">${escapeHtml(p.category || p.fullName || 'Negocio')}${p.city ? ` · ${escapeHtml(p.city)}` : ''}</span>
+          <span class="pr-folder-sub">👥 ${Number(p.followers || 0).toLocaleString('es-AR')}${p.engagementRate != null ? ` · ${p.engagementRate}% eng.` : ''}</span>
+          ${tags.length ? `<span class="pr-folder-tags">${tags.map(t => `<span>${t}</span>`).join('')}</span>` : ''}
+          ${(p.services || []).length ? `<span class="pr-folder-sub" title="Servicios recomendados">${p.services.slice(0, 4).map(sv => sv.icon).join(' ')}</span>` : ''}
+          <span class="pr-folder-date">${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : ''} · ${AP_FINDER[p.addedBy] || '🤖 Bot'}</span>
+        </button>`;
+      }).join('') : `<div class="ap-meta" style="grid-column:1/-1; padding:12px;">${d.prospects.length ? 'No hay carpetas en esta lista.' : 'Todavía no hay prospectos. Tocá <b>▶ Buscar ahora</b> o esperá la búsqueda automática del día.'}</div>`;
+    }
+    // ── 🔑 Acceso rápido: conectar la cuenta de la agencia en tu Chrome (Playwriter) ──
+    async function refreshAgencyAccountInfo() {
+      try {
+        const j = await apiAdmin('/api/agency/admin/agency-account/connect', {}, true);
+        apState.connect = j;
+        const st = j.state === 'running' ? '⏳ conectando…' : j.state === 'error' ? '❌ no se pudo conectar' : j.loggedInAt ? `✅ conectada (${new Date(j.loggedInAt).toLocaleDateString('es-AR')})` : '';
+        $('apAccountInfo').innerHTML = j.handle
+          ? `${j.hasCredential ? '🔒 clave guardada' : '⚠️ sin clave guardada'} ${st ? '· ' + st : ''}<br><small style="color:var(--text-muted);">Las búsquedas, las IAs y los DMs usan esta cuenta en tu Chrome. ${j.hasCredential ? 'Si el Chrome abre la cuenta sin sesión, las IAs y la ronda de DMs inician sesión solas con esta clave.' : 'Guardá la clave para que se conecte sola cuando la sesión esté cerrada.'}</small>`
+          : '⚠️ Elegí la cuenta de la agencia en el selector.';
+        $('apConnectBtn').disabled = !j.handle;
+      } catch {}
+    }
+    async function openAgencyConnectDialog() {
+      const info = apState.connect || {};
+      if (!info.handle) return showToast('Primero elegí la cuenta de la agencia en ⚙️.');
+      let dlg = $('apConnectDlg');
+      if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'apConnectDlg'; dlg.className = 'ig-api-dlg'; document.body.appendChild(dlg); }
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-api-box" autocomplete="off">
+          <header><b>🔑 Conectar @${escapeHtml(info.handle)} en tu Chrome</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
+          <div class="ig-api-status ${info.hasCredential ? 'is-ok' : 'is-bad'}">${info.hasCredential ? '🔒 Ya hay una clave guardada (cifrada). Podés reconectar con ella o cargar una nueva.' : '⚠️ Todavía no hay clave guardada para esta cuenta.'}</div>
+          <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">Usuario de Instagram
+            <input id="apConnUser" type="text" value="${escapeHtml(info.handle)}" autocomplete="username" /></label>
+          <label style="display:flex; flex-direction:column; gap:4px; font-size:12px;">Contraseña
+            <input id="apConnPass" type="password" autocomplete="current-password" placeholder="${info.hasCredential ? 'Vacío = usar la clave guardada' : 'Contraseña de la cuenta'}" /></label>
+          <small style="color:var(--text-muted);">Se cifra en este navegador con la llave de tu PC: solo tu PC la puede leer. El inicio de sesión se hace en tu Chrome con Playwriter (no en el navegador bot). Si Instagram pide un código o aprobar desde el celular, hacelo en esa ventana.</small>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="apConnGo" class="btn btn-gold btn-sm">🔑 Conectar</button>
+          </div>
+          <pre id="apConnLog" class="cp-log"></pre>
+        </form>`;
+      const logEl = $('apConnLog');
+      const poll = () => {
+        const t = setInterval(async () => {
+          try {
+            const j = await apiAdmin('/api/agency/admin/agency-account/connect', {}, true);
+            logEl.textContent = (j.log || []).join('\n') + (j.state === 'error' ? `\n❌ ${j.error}` : '');
+            if (j.state !== 'running' || !dlg.open) {
+              clearInterval(t);
+              refreshAgencyAccountInfo();
+              if (j.state === 'done') showToast(`✅ @${j.handle} conectada en tu Chrome`);
+            }
+          } catch {}
+        }, 2500);
+      };
+      $('apConnGo').onclick = async () => {
+        const user = $('apConnUser').value.trim().replace(/^@/, '');
+        const pass = $('apConnPass').value;
+        try {
+          let body = {};
+          if (pass) {
+            if (!user) throw new Error('Completá el usuario.');
+            if (!window.crypto?.subtle) throw new Error('Este navegador no permite cifrar la clave.');
+            const keyInfo = await apiAdmin('/api/agency/admin/ig-cred/public-key', {}, true);
+            const unb64 = (b) => Uint8Array.from(atob(b), ch => ch.charCodeAt(0));
+            const key = await crypto.subtle.importKey('spki', unb64(keyInfo.spki), { name: 'RSA-OAEP', hash: 'SHA-256' }, false, ['encrypt']);
+            const buf = new Uint8Array(await crypto.subtle.encrypt({ name: 'RSA-OAEP' }, key, new TextEncoder().encode(JSON.stringify({ username: user, password: pass }))));
+            body = { username: user, enc: { data: btoa(String.fromCharCode(...buf)), keyId: keyInfo.keyId } };
+            $('apConnPass').value = '';
+          } else if (!info.hasCredential) throw new Error('Escribí la contraseña.');
+          await apiAdmin('/api/agency/admin/agency-account/connect', { method: 'POST', body: JSON.stringify(body) }, true);
+          logEl.textContent = '⏳ Abriendo tu Chrome e iniciando sesión…';
+          poll();
+        } catch (err) { logEl.textContent = '⚠️ ' + (err.message || err); }
+      };
+      dlg.showModal();
+      if (info.state === 'running') poll();
+    }
+
+    // ── 🔌 API oficial de Meta (Facebook Login · Business Discovery) ──
+    async function refreshMetaDiscoveryInfo() {
+      try {
+        const j = await apiAdmin('/api/agency/admin/meta-discovery', {}, true);
+        apState.meta = j;
+        $('apMetaInfo').innerHTML = j.connected
+          ? `🔌 API de Meta: <b>✅ conectada</b> con @${escapeHtml(j.igUsername)}${j.expiresAt ? ` · vence ${new Date(j.expiresAt).toLocaleDateString('es-AR')}` : ''}<br><small style="color:var(--text-muted);">Las cuentas profesionales se leen por la API (sin navegador, con engagement real). Las personales, en tu Chrome.</small>`
+          : `🔌 API de Meta: <b>${j.expired ? '⚠️ token vencido' : '⚪ sin conectar'}</b><br><small style="color:var(--text-muted);">Conectala para leer prospectos sin abrir el navegador (más rápido y sin riesgo de detección).</small>`;
+      } catch {}
+    }
+    async function openMetaDiscoveryDialog() {
+      const j = apState.meta || {};
+      let dlg = $('apMetaDlg');
+      if (!dlg) { dlg = document.createElement('dialog'); dlg.id = 'apMetaDlg'; dlg.className = 'ig-api-dlg'; document.body.appendChild(dlg); }
+      const explorer = 'https://developers.facebook.com/tools/explorer/';
+      dlg.innerHTML = `
+        <form method="dialog" class="ig-api-box" autocomplete="off" style="max-width:600px;">
+          <header><b>🔌 API oficial de Meta para prospectos</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
+          <div class="ig-api-status ${j.connected ? 'is-ok' : 'is-bad'}">${j.connected ? `✅ Conectada con @${escapeHtml(j.igUsername)} (página ${escapeHtml(j.pageName || '')})${j.expiresAt ? ` · vence ${new Date(j.expiresAt).toLocaleString('es-AR')}` : ''}` : '⚪ Sin conectar.'}${j.note ? `<br>${escapeHtml(j.note)}` : ''}</div>
+          <small style="color:var(--text-muted);">Requisito: una cuenta de Instagram <b>profesional</b> (empresa o creador) vinculada a una <b>página de Facebook</b>, y una app de Meta (developers.facebook.com) con el producto <b>Facebook Login</b>. Permisos: instagram_basic, pages_show_list, pages_read_engagement, business_management.</small>
+          <details ${j.appId ? '' : 'open'} style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+            <summary style="cursor:pointer; font-weight:700; font-size:12.5px;">1 · App de Meta (para que el acceso dure 60 días)</summary>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+              <label style="font-size:12px;">App ID <input id="apMetaAppId" type="text" value="${escapeHtml(j.appId || '')}" inputmode="numeric" /></label>
+              <label style="font-size:12px;">App Secret <input id="apMetaSecret" type="password" placeholder="${j.hasAppSecret ? '•••• guardado (vacío = no cambiar)' : 'App Secret (Configuración → Básica)'}" autocomplete="off" /></label>
+              <small style="color:var(--text-muted);">En la app → Facebook Login → Configuración → "URI de redireccionamiento de OAuth válidos", agregá:<br><code>${escapeHtml(j.redirectUri || '')}</code></small>
+              <div style="display:flex; gap:6px; flex-wrap:wrap;"><button type="button" id="apMetaSaveApp" class="btn btn-outline btn-sm">💾 Guardar app</button><button type="button" id="apMetaOauth" class="btn btn-primary btn-sm">🔵 Conectar con Facebook</button></div>
+            </div>
+          </details>
+          <details style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+            <summary style="cursor:pointer; font-weight:700; font-size:12.5px;">2 · O pegar un token (rápido)</summary>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
+              <small style="color:var(--text-muted);">Abrí el <a href="${explorer}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">Explorador de la API Graph</a>, elegí tu app, en "Permisos" agregá los 4 de arriba, tocá "Generate Access Token" y pegalo acá. Con App ID y App Secret guardados se alarga a 60 días.</small>
+              <textarea id="apMetaToken" rows="3" placeholder="EAAB…" style="font-size:12px;"></textarea>
+              <button type="button" id="apMetaSaveToken" class="btn btn-gold btn-sm">🔌 Conectar con este token</button>
+            </div>
+          </details>
+          ${(j.accounts || []).length > 1 ? `<label style="font-size:12px;">Cuenta de Instagram que consulta <select id="apMetaAccount">${j.accounts.map(a => `<option value="${escapeHtml(a.igBusinessId)}" ${a.igBusinessId === j.igBusinessId ? 'selected' : ''}>@${escapeHtml(a.igUsername)} · ${escapeHtml(a.pageName)}</option>`).join('')}</select></label>` : ''}
+          <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+            <input id="apMetaTestUser" type="text" placeholder="probar con un @ (ej. nike)" style="flex:1; font-size:12px;" />
+            <button type="button" id="apMetaTest" class="btn btn-outline btn-sm" ${j.connected ? '' : 'disabled'}>🧪 Probar</button>
+            ${j.connected ? '<button type="button" id="apMetaOff" class="btn btn-outline btn-sm">Desconectar</button>' : ''}
+          </div>
+          <pre id="apMetaLog" class="cp-log"></pre>
+        </form>`;
+      const logEl = $('apMetaLog');
+      const put = async (body, okMsg) => {
+        try {
+          const r = await apiAdmin('/api/agency/admin/meta-discovery', { method: 'PUT', body: JSON.stringify(body) }, true);
+          apState.meta = r; refreshMetaDiscoveryInfo(); showToast(okMsg); openMetaDiscoveryDialog();
+        } catch (err) { logEl.textContent = '⚠️ ' + (err.message || err); }
+      };
+      $('apMetaSaveApp').onclick = () => put({ appId: $('apMetaAppId').value.trim(), appSecret: $('apMetaSecret').value.trim() }, '💾 App de Meta guardada');
+      $('apMetaSaveToken').onclick = () => { const t = $('apMetaToken').value.trim(); if (!t) return (logEl.textContent = '⚠️ Pegá el token.'); logEl.textContent = '⏳ Conectando…'; put({ token: t }, '🔌 API de Meta conectada'); };
+      $('apMetaOauth').onclick = async () => {
+        try {
+          if ($('apMetaAppId').value.trim() !== (j.appId || '') || $('apMetaSecret').value.trim()) await apiAdmin('/api/agency/admin/meta-discovery', { method: 'PUT', body: JSON.stringify({ appId: $('apMetaAppId').value.trim(), appSecret: $('apMetaSecret').value.trim() }) }, true);
+          const r = await apiAdmin('/api/agency/admin/meta-discovery/oauth-url', {}, true);
+          window.open(r.url, '_blank', 'noopener');
+          logEl.textContent = '🔵 Se abrió Facebook en otra pestaña. Aceptá los permisos; al terminar volvé acá y tocá ✕ para actualizar.';
+        } catch (err) { logEl.textContent = '⚠️ ' + (err.message || err); }
+      };
+      $('apMetaAccount')?.addEventListener('change', e => put({ igBusinessId: e.target.value }, 'Cuenta actualizada'));
+      $('apMetaOff')?.addEventListener('click', async () => { await apiAdmin('/api/agency/admin/meta-discovery', { method: 'DELETE' }, true).catch(() => {}); refreshMetaDiscoveryInfo(); dlg.close(); showToast('API de Meta desconectada'); });
+      $('apMetaTest').onclick = async () => {
+        try {
+          const r = await apiAdmin('/api/agency/admin/meta-discovery/test', { method: 'POST', body: JSON.stringify({ username: $('apMetaTestUser').value }) }, true);
+          const p = r.profile;
+          logEl.textContent = p ? `✅ @${p.username}: ${p.followers.toLocaleString('es-AR')} seguidores · ${p.posts} posts · engagement ${p.engagementRate ?? '—'}% · último post hace ${p.daysSinceLastPost ?? '—'} días · web: ${p.externalUrl || 'sin link'}`
+            : '⚪ Esa cuenta no es profesional (o no existe): la API no la ve. Se leerá en tu Chrome.';
+        } catch (err) { logEl.textContent = '⚠️ ' + (err.message || err); }
+      };
+      dlg.addEventListener('close', refreshMetaDiscoveryInfo, { once: true });
+      dlg.showModal();
+    }
+
+    function renderAgencyProspectFolder(username) {
+      const p = (apState.data?.prospects || []).find(x => x.username === username);
+      if (!p) { apState.open = null; renderAgencyProspects(); return; }
+      $('apList').classList.add('hidden');
+      const box = $('apFolderDetail');
+      box.classList.remove('hidden');
+      const kv = (k, v) => `<div class="pr-kv">${k}<b>${v}</b></div>`;
+      const diag = p.diagnosis || {};
+      const diagItems = [...(diag.web || []), ...(diag.order || []), ...(diag.position || [])];
+      const igUrl = `https://www.instagram.com/${encodeURIComponent(p.username)}/`;
+      const safeUrl = /^https?:\/\//i.test(p.externalUrl || '') ? p.externalUrl : '';
+      box.innerHTML = `<div class="pr-detail" data-u="${escapeHtml(p.username)}">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" data-act="back">← Carpetas</button>
+            <strong style="font-size:15px;">📂 ${p.country === 'BR' ? '🇧🇷' : '🇦🇷'} @${escapeHtml(p.username)}</strong>
             <span class="ap-score ${p.score >= 70 ? 'hot' : ''}">${p.score}/100</span>
+            <span class="ap-meta">${AP_STATUS_LABEL[p.status] || ''}</span>
           </div>
-          <div class="ap-meta">👥 ${Number(p.followers || 0).toLocaleString('es-AR')} · 🖼 ${p.posts} posts${p.daysSinceLastPost != null ? ` · último hace ${p.daysSinceLastPost} d` : ''} · ${escapeHtml(p.source || '')}</div>
-          ${p.bio ? `<div class="ap-bio">${escapeHtml(p.bio)}</div>` : ''}
-          <div class="ap-reasons">${(p.reasons || []).map(r => `<span>${escapeHtml(r)}</span>`).join('')}</div>
-          ${['new', 'approved'].includes(p.status) ? `<textarea data-msg placeholder="Mensaje personalizado (vacío = se arma uno automático con su nombre y rubro)">${escapeHtml(p.message || '')}</textarea>` : ''}
-          ${p.sentMessage ? `<div class="ap-meta">✉️ ${escapeHtml(p.sentMessage)}</div>` : ''}
-          ${p.lastError ? `<div class="ap-meta" style="color:#fda4af;">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
-          <div class="ap-actions">
-            ${p.status !== 'approved' && p.status !== 'contacted' ? '<button type="button" class="btn btn-primary" data-act="approved">✅ Aprobar</button>' : ''}
-            ${p.status === 'contacted' ? '<button type="button" class="btn btn-primary" data-act="replied">💬 Respondió</button>' : ''}
-            ${p.status === 'replied' ? '<button type="button" class="btn btn-gold" data-act="client">⭐ Pasó a cliente</button>' : ''}
-            ${p.status !== 'discarded' ? '<button type="button" class="btn btn-outline" data-act="discarded">🚫 Descartar</button>' : '<button type="button" class="btn btn-outline" data-act="new">↩️ Recuperar</button>'}
-            <button type="button" class="btn btn-outline" data-act="delete" title="Borrar de la lista">🗑️</button>
-          </div>
-        </article>`).join('') : '<div class="ap-meta" style="grid-column:1/-1; padding:12px;">No hay prospectos en esta lista.</div>';
+          <a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">📸 Abrir Instagram ↗</a>
+        </div>
+        <div class="pr-detail-grid">
+          ${kv('Nombre', escapeHtml(p.fullName || '—'))}
+          ${kv('Rubro', escapeHtml(p.category || '—'))}
+          ${kv('País / ciudad', `${p.country === 'BR' ? '🇧🇷 Brasil' : '🇦🇷 Argentina'}${p.city ? ` · ${escapeHtml(p.city)}` : ''}`)}
+          ${kv('Seguidores', Number(p.followers || 0).toLocaleString('es-AR'))}
+          ${kv('Siguiendo', Number(p.following || 0).toLocaleString('es-AR'))}
+          ${kv('Publicaciones', Number(p.posts || 0).toLocaleString('es-AR'))}
+          ${kv('Engagement', p.engagementRate != null ? `${p.engagementRate}%` : '—')}
+          ${kv('Interacciones / post', p.avgInteractions != null ? p.avgInteractions : '—')}
+          ${kv('Último post', p.daysSinceLastPost != null ? `hace ${p.daysSinceLastPost} días` : '—')}
+          ${kv('Frecuencia', p.avgDaysBetweenPosts != null ? `cada ${p.avgDaysBetweenPosts} días` : '—')}
+          ${kv('Reels', p.reelsShare != null ? `${Math.round(p.reelsShare * 100)}% del feed` : '—')}
+          ${kv('Destacadas', p.highlightCount != null ? p.highlightCount : '—')}
+          ${kv('Web / tienda', escapeHtml(AP_WEB_LABEL[p.webPresence] || (p.externalUrl ? 'Con link' : 'Sin link')))}
+          ${kv('Link en bio', safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">${escapeHtml(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : '—')}
+          ${kv('Encontrado', `${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR') : '—'} · ${AP_FINDER[p.addedBy] || '🤖 Bot'}${p.source ? ` · ${escapeHtml(p.source)}` : ''}`)}
+          ${(p.contactedAt || p.manualContactAt) ? kv('Contactado', new Date(p.contactedAt || p.manualContactAt).toLocaleDateString('es-AR')) : ''}
+        </div>
+        ${p.bio ? `<div class="ap-bio" style="max-height:none; white-space:pre-line;"><b>Bio:</b> ${escapeHtml(p.bio)}</div>` : ''}
+        <div class="pr-diag"><strong style="font-size:12.5px;">🩺 Diagnóstico</strong>${diagItems.length ? diagItems.map(t => `<div>${escapeHtml(t)}</div>`).join('') : (p.reasons || []).map(t => `<div>${escapeHtml(t)}</div>`).join('')}</div>
+        ${(p.services || []).length ? `<div class="pr-diag"><strong style="font-size:12.5px;">🧰 Servicios para ofrecerle</strong>${p.services.map(sv => `<div style="background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.25); color:#a7f3d0;">${sv.icon} <b>${escapeHtml(sv.label)}</b> — ${escapeHtml(sv.why || '')}</div>`).join('')}</div>` : ''}
+        <div>
+          <strong style="font-size:12.5px;">💬 Mensaje para contactarlo ${p.country === 'BR' ? '(en portugués)' : ''}</strong>
+          <textarea data-msg style="margin-top:6px;">${escapeHtml(p.message || '')}</textarea>
+          <button type="button" class="btn btn-outline btn-sm" data-act="regen" style="margin-top:4px;">🔄 Otro mensaje</button>
+          <div class="ap-meta">Se guarda solo al salir del cuadro. Es el que se envía en la ronda de DMs (o copialo y mandalo a mano).</div>
+        </div>
+        <div>
+          <strong style="font-size:12.5px;">📝 Nota interna</strong>
+          <input data-note type="text" value="${escapeHtml(p.note || '')}" placeholder="Ej.: respondió que en marzo, llamar al local…" style="width:100%; margin-top:6px; font-size:12.5px;" />
+        </div>
+        ${p.sentMessage ? `<div class="ap-meta">✉️ Enviado: ${escapeHtml(p.sentMessage)}</div>` : ''}
+        ${p.lastError ? `<div class="ap-meta" style="color:#fda4af;">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
+        <div class="ap-actions">
+          <button type="button" class="btn btn-outline" data-act="copy">📋 Copiar mensaje</button>
+          ${p.status !== 'approved' && p.status !== 'contacted' && p.status !== 'client' ? '<button type="button" class="btn btn-primary" data-act="approved">✅ Aprobar para DM</button>' : ''}
+          ${['new', 'approved'].includes(p.status) ? '<button type="button" class="btn btn-outline" data-act="contacted">✉️ Ya lo contacté</button>' : ''}
+          ${p.status === 'contacted' ? '<button type="button" class="btn btn-primary" data-act="replied">💬 Respondió</button>' : ''}
+          ${['contacted', 'replied'].includes(p.status) ? '<button type="button" class="btn btn-gold" data-act="client">⭐ Pasó a cliente</button>' : ''}
+          ${p.status !== 'discarded' ? '<button type="button" class="btn btn-outline" data-act="discarded">🚫 Descartar</button>' : '<button type="button" class="btn btn-outline" data-act="new">↩️ Recuperar</button>'}
+          <button type="button" class="btn btn-outline" data-act="delete" title="Borrar carpeta">🗑️</button>
+        </div>
+      </div>`;
     }
     // ── Paneo general: fecha del encabezado y cajas plegables ──
     (() => {
@@ -6608,7 +7087,12 @@
       };
       $('topHomeBtn')?.addEventListener('click', () => { if (typeof showOverviewView === 'function') showOverviewView(); window.scrollTo({ top: 0, behavior: 'smooth' }); });
       $('topQueueBtn')?.addEventListener('click', () => openSection('contentQueueCard', 'contentQueueDetails'));
-      $('topProspectsBtn')?.addEventListener('click', () => openSection('agencyProspectsCard', 'agencyProspectsDetails'));
+      $('topProspectsBtn')?.addEventListener('click', () => {
+        if (typeof showOverviewView === 'function' && document.getElementById('overviewView')?.classList.contains('hidden')) showOverviewView();
+        window.KarenCollapse?.open($('agencyProspectsCard'));
+        loadAgencyProspects();
+        setTimeout(() => $('agencyProspectsCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 60);
+      });
       $('topMetaBtn')?.addEventListener('click', () => openSection('metaRoundCard', 'metaRoundDetails'));
       $('topBotsBtn')?.addEventListener('click', () => $('openBotMonitorBtn')?.click());
       $('topBridgePill')?.addEventListener('click', () => $('floatingBridgePopover')?.classList.toggle('hidden'));
@@ -6728,8 +7212,12 @@
       if (!btn) return;
       try { await apiAdmin(`/api/agency/admin/content-queue/${encodeURIComponent(btn.dataset.cqCancel)}`, { method: 'DELETE' }, true); loadContentQueue(); } catch (err) { showToast(explainFetchError(err)); }
     });
-    $('agencyProspectsDetails')?.addEventListener('toggle', e => { if (e.target.open) loadAgencyProspects(); });
-    document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => { b.onclick = () => { apState.filter = b.dataset.st; renderAgencyProspects(); }; });
+    window.KarenCollapse?.make($('agencyProspectsCard'), { key: 'adm_prospects' });
+    window.loadAgencyProspects = loadAgencyProspects;
+    $('agencyProspectsCard')?.addEventListener('ks-collapse-toggle', e => { if (e.detail.open) loadAgencyProspects(); });
+    if (!$('agencyProspectsCard')?.classList.contains('is-collapsed')) setTimeout(loadAgencyProspects, 2500);
+    document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => { b.onclick = () => { apState.filter = b.dataset.st; apState.open = null; renderAgencyProspects(); }; });
+    $('apAccountQuick').onchange = () => { $('apAccountSelect').value = $('apAccountQuick').value; $('apAccountSelect').onchange(); };
     $('apAccountSelect').onchange = async () => {
       try {
         await apiAdmin('/api/agency/admin/agency-account', { method: 'PUT', body: JSON.stringify({ clientId: $('apAccountSelect').value }) }, true);
@@ -6750,7 +7238,7 @@
       const approved = (apState.data?.prospects || []).filter(p => p.status === 'approved').length;
       const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
         title: 'Enviar DMs',
-        message: `Se enviarán DMs a ${approved} prospectos aprobados con la cuenta de la agencia, con pausas de 2 a 5 minutos entre cada uno. ¿Continuar?`,
+        message: `Se enviarán DMs a ${approved} prospectos aprobados desde tu Chrome personal (Playwriter), con la cuenta de la agencia y pausas de 2 a 5 minutos entre cada uno. Dejá Chrome abierto con esa cuenta en instagram.com y Playwriter en verde. ¿Continuar?`,
         confirmText: 'Enviar DMs'
       }) : false);
       if (!proceed) return;
@@ -6761,23 +7249,71 @@
       } catch (err) { showToast(explainFetchError(err)); }
     };
     $('apStopBtn').onclick = () => apiAdmin('/api/agency/admin/agency-prospects/dm-round', { method: 'POST', body: JSON.stringify({ stop: true }) }, true).then(r => showToast(r.message)).catch(err => showToast(explainFetchError(err)));
-    $('apList').addEventListener('click', async e => {
+    // Carpetas: abrir una carpeta muestra todos los datos del prospecto y su mensaje
+    $('apList').addEventListener('click', e => {
+      const f = e.target.closest('[data-open]');
+      if (!f) return;
+      apState.open = f.dataset.open;
+      renderAgencyProspects();
+      $('agencyProspectsCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    $('apSearch')?.addEventListener('input', () => renderAgencyProspects());
+    $('apConnectBtn')?.addEventListener('click', openAgencyConnectDialog);
+    $('apMetaBtn')?.addEventListener('click', openMetaDiscoveryDialog);
+    $('apFolderDetail').addEventListener('click', async e => {
       const btn = e.target.closest('[data-act]');
       if (!btn) return;
       const card = btn.closest('[data-u]');
       const u = card.dataset.u;
+      const act = btn.dataset.act;
+      if (act === 'back') { apState.open = null; renderAgencyProspects(); return; }
+      if (act === 'regen') {
+        try {
+          const r = await apiAdmin(`/api/agency/admin/agency-prospects/${encodeURIComponent(u)}/regenerate`, { method: 'POST', body: '{}' }, true);
+          card.querySelector('[data-msg]').value = r.message;
+          const pr = (apState.data?.prospects || []).find(x => x.username === u);
+          if (pr) Object.assign(pr, { message: r.message, messageEdited: false });
+          showToast('🔄 Mensaje nuevo');
+        } catch (err) { showToast(explainFetchError(err)); }
+        return;
+      }
+      if (act === 'copy') {
+        const text = card.querySelector('[data-msg]')?.value || '';
+        try { await navigator.clipboard.writeText(text); showToast('📋 Mensaje copiado'); } catch { showToast('No se pudo copiar: seleccioná el texto y copialo a mano'); }
+        return;
+      }
       const path = `/api/agency/admin/agency-prospects/${encodeURIComponent(u)}`;
       try {
-        if (btn.dataset.act === 'delete') await apiAdmin(path, { method: 'DELETE' }, true);
-        else await apiAdmin(path, { method: 'PUT', body: JSON.stringify({ status: btn.dataset.act, message: card.querySelector('[data-msg]')?.value }) }, true);
+        if (act === 'delete') { await apiAdmin(path, { method: 'DELETE' }, true); apState.open = null; }
+        else {
+          await apiAdmin(path, { method: 'PUT', body: JSON.stringify({ status: act, message: card.querySelector('[data-msg]')?.value, note: card.querySelector('[data-note]')?.value }) }, true);
+          apState.filter = act;
+        }
         loadAgencyProspects();
       } catch (err) { showToast(explainFetchError(err)); }
     });
-    $('apList').addEventListener('change', e => {
-      if (!e.target.matches('[data-msg]')) return;
+    $('apFolderDetail').addEventListener('change', e => {
+      if (!e.target.matches('[data-msg], [data-note]')) return;
       const u = e.target.closest('[data-u]').dataset.u;
-      apiAdmin(`/api/agency/admin/agency-prospects/${encodeURIComponent(u)}`, { method: 'PUT', body: JSON.stringify({ message: e.target.value }) }, true).catch(() => {});
+      const body = e.target.matches('[data-msg]') ? { message: e.target.value } : { note: e.target.value };
+      const p = (apState.data?.prospects || []).find(x => x.username === u);
+      if (p) Object.assign(p, body);
+      apiAdmin(`/api/agency/admin/agency-prospects/${encodeURIComponent(u)}`, { method: 'PUT', body: JSON.stringify(body) }, true).then(() => showToast('💾 Guardado')).catch(() => {});
     });
+    // Búsqueda automática diaria
+    const saveApAuto = () => apiAdmin('/api/agency/admin/agency-prospects-auto', { method: 'PUT', body: JSON.stringify({ enabled: $('apAutoEnabled').checked, hour: Number($('apAutoHour').value), max: Number($('apAutoMax').value), countries: [$('apCountryAR').checked && 'AR', $('apCountryBR').checked && 'BR'].filter(Boolean) }) }, true)
+      .then(r => { if (apState.data) apState.data.auto = r.auto; renderAgencyProspects(); showToast(r.auto.enabled ? `🤖 Búsqueda diaria activa desde las ${r.auto.hour} hs` : '⏸ Búsqueda diaria pausada'); })
+      .catch(err => showToast(explainFetchError(err)));
+    ['apAutoEnabled', 'apAutoHour', 'apAutoMax', 'apCountryAR', 'apCountryBR'].forEach(id => $(id)?.addEventListener('change', saveApAuto));
+    $('apHuntTodayBtn').onclick = async () => {
+      try {
+        const res = await apiAdmin('/api/agency/admin/agency-prospects/hunt-today', { method: 'POST', body: '{}' }, true);
+        showToast(res.message);
+        apState.filter = 'new';
+        apState.open = null;
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
     setTimeout(loadTodayInbox, 1500);
     setInterval(() => { if (!document.hidden && !activeClientId) loadTodayInbox(); }, 120_000);
 
@@ -8260,16 +8796,83 @@
       obs.observe($('composerModal'), { attributes: true, attributeFilter: ['open'] });
     }
 
-    $('newClientBtn').onclick = () => $('newClientDialog').showModal();
+    const generateTempClientPassword = () => {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const bytes = new Uint8Array(13);
+      if (window.crypto?.getRandomValues) {
+        window.crypto.getRandomValues(bytes);
+      } else {
+        for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+      }
+      return 'KS-' + Array.from(bytes, b => alphabet[b % alphabet.length]).join('');
+    };
+    const showNcError = (msg) => {
+      const el = $('ncError');
+      if (!el) return;
+      if (msg) {
+        el.textContent = msg;
+        el.classList.remove('hidden');
+      } else {
+        el.textContent = '';
+        el.classList.add('hidden');
+      }
+    };
+    $('newClientBtn').onclick = () => { showNcError(''); $('newClientDialog').showModal(); };
+    $('newClientDialog')?.addEventListener('close', () => showNcError(''));
     $('newClientForm').onsubmit = async (e) => {
       e.preventDefault();
+      showNcError('');
+      const businessName = $('ncBiz').value.trim();
+      const name = $('ncName').value.trim();
+      const email = $('ncEmail').value.trim();
+      const igHandle = $('ncIg').value.trim();
+      const niche = $('ncNiche').value.trim();
+      const rawPass = $('ncPass')?.value || '';
+
+      if (!businessName) { showNcError('Ingresá el nombre de la marca.'); $('ncBiz')?.focus(); return; }
+      if (!name) { showNcError('Ingresá el nombre del contacto.'); $('ncName')?.focus(); return; }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) { showNcError('Ingresá un email válido.'); $('ncEmail')?.focus(); return; }
+      if (!igHandle) { showNcError('Ingresá el usuario de Instagram.'); $('ncIg')?.focus(); return; }
+      if (rawPass && rawPass.length < 12) {
+        showNcError('La contraseña debe tener al menos 12 caracteres (o dejala vacía para generar una automática).');
+        $('ncPass')?.focus();
+        return;
+      }
+
+      const autoGenerated = !rawPass;
+      const password = rawPass || generateTempClientPassword();
+      const submitBtn = $('ncSubmitBtn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creando...';
+      }
+
       try {
         const res = await apiAdmin('/api/agency/quotes', {
           method: 'POST',
-          body: JSON.stringify({ businessName: $('ncBiz').value, name: $('ncName').value, email: $('ncEmail').value, igHandle: $('ncIg').value, niche: $('ncNiche').value, acceptImmediately: true })
+          body: JSON.stringify({ businessName, name, email, igHandle, niche, password, acceptImmediately: true })
         });
-        if (res.success) { $('newClientDialog').close(); showToast('Cliente creado'); await loadOverview(); enterClientSpace(res.client.id); }
-      } catch (err) { showToast(err.message); }
+        if (res?.success && res.client) {
+          $('newClientForm').reset();
+          $('newClientDialog').close();
+          showToast(autoGenerated ? `Cliente creado · Clave temporal: ${password}` : 'Cliente creado');
+          await loadOverview();
+          enterClientSpace(res.client.id);
+        } else {
+          const msg = res?.error || 'No se pudo crear el cliente.';
+          showNcError(msg);
+          showToast(msg);
+        }
+      } catch (err) {
+        const msg = explainFetchError(err);
+        showNcError(msg);
+        showToast(msg);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Crear';
+        }
+      }
     };
 
     $('saveBridgeBtn').onclick = () => { localStorage.setItem('karen_bridge_url', bridge()); loadOverview(); };

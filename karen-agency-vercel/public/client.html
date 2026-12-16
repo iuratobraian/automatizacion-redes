@@ -188,6 +188,7 @@
       #dashSection[data-mobile-tab="stats"] [data-client-sec]:not([data-client-sec="stats"]),
       #dashSection[data-mobile-tab="gallery"] [data-client-sec]:not([data-client-sec="gallery"]),
       #dashSection[data-mobile-tab="calendar"] [data-client-sec]:not([data-client-sec="calendar"]),
+      #dashSection[data-mobile-tab="published"] [data-client-sec]:not([data-client-sec="published"]),
       #dashSection[data-mobile-tab="extras"] [data-client-sec]:not([data-client-sec="extras"]),
       #dashSection[data-mobile-tab="ig"] [data-client-sec]:not([data-client-sec="ig"]),
       #dashSection[data-mobile-tab="ig"] .panel-grid > div:first-child {
@@ -319,6 +320,7 @@
       <button type="button" class="mobile-section-pill" data-cmtab="stats" onclick="setClientMobileTab('stats')">📊 Estadísticas</button>
       <button type="button" class="mobile-section-pill" data-cmtab="gallery" onclick="setClientMobileTab('gallery')">📸 Galería</button>
       <button type="button" class="mobile-section-pill" data-cmtab="calendar" onclick="setClientMobileTab('calendar')">📅 Calendario</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="published" onclick="setClientMobileTab('published')">✅ Publicados</button>
       <button type="button" class="mobile-section-pill" data-cmtab="ig" onclick="setClientMobileTab('ig')">📱 Vista IG</button>
       <button type="button" class="mobile-section-pill" data-cmtab="extras" onclick="setClientMobileTab('extras')">⚡ Extras</button>
       <button type="button" class="mobile-section-pill" onclick="document.getElementById('openClientUploadBtn')?.click()" style="border-color:rgba(245,185,66,.45); color:var(--gold-light);">📤 Subir</button>
@@ -506,6 +508,27 @@
           <div id="clientCalendarMobileAgenda" class="cal-mobile-agenda"></div>
         </section>
 
+        <!-- 3C. HISTORIAL DE PUBLICACIONES REALIZADAS -->
+        <section id="clientPublishedSection" class="glass-card reveal-section is-visible" data-client-sec="published" data-panel-key="redes" style="padding:18px 20px;">
+          <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <h2 class="font-serif" style="margin:0; font-size:1.25rem;">✅ Lo que ya se Publicó <span id="clPublishedCounterBadge" class="badge badge-success" style="font-size:11px; vertical-align:middle; margin-left:4px;">0</span></h2>
+              <p style="margin:3px 0 0; font-size:12px; color:var(--text-muted);">Historial en vivo de tus Reels, posts y carruseles publicados con fecha, origen y enlace directo.</p>
+            </div>
+            <div id="clientPublishedFilters" style="display:flex; gap:5px; flex-wrap:wrap;">
+              <button type="button" class="btn btn-primary btn-sm" data-cl-pub-filter="all" style="padding:4px 9px; font-size:11px;">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm" data-cl-pub-filter="reel" style="padding:4px 9px; font-size:11px;">Reels</button>
+              <button type="button" class="btn btn-outline btn-sm" data-cl-pub-filter="feed" style="padding:4px 9px; font-size:11px;">Feed</button>
+              <button type="button" class="btn btn-outline btn-sm" data-cl-pub-filter="carousel" style="padding:4px 9px; font-size:11px;">Carrusel</button>
+              <button type="button" class="btn btn-outline btn-sm" data-cl-pub-filter="story" style="padding:4px 9px; font-size:11px;">Stories</button>
+            </div>
+          </div>
+          <div id="clientPublishedGrid" class="pending-posts-grid" style="min-height:90px;"></div>
+          <div id="clientPublishedMoreWrap" class="hidden" style="text-align:center; margin-top:8px;">
+            <button type="button" id="clientPublishedMoreBtn" class="btn btn-outline btn-sm"></button>
+          </div>
+        </section>
+
         <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (CLIENTE) -->
         <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(520px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
@@ -526,6 +549,7 @@
           </div>
           <div id="clPostDetailMedia" style="border-radius:14px; overflow:hidden; background:#05070e; max-height:240px; display:grid; place-items:center; margin-bottom:12px;"></div>
           <p id="clPostDetailCaption" style="font-size:12.5px; color:var(--text-soft); margin:0 0 14px; line-height:1.5; max-height:100px; overflow-y:auto;"></p>
+          <div id="clPostPublishMeta" class="hidden" style="padding:9px 11px; border-radius:10px; background:rgba(16,185,129,.1); border:1px solid rgba(52,211,153,.32); font-size:11.5px; line-height:1.45; margin-bottom:12px;"></div>
           <!-- Aprobación del cliente: aprobar o pedir cambios antes de que salga -->
           <div id="clPostApprovalBox" class="hidden" style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid rgba(255,255,255,.08);">
             <strong style="font-size:12.5px;">¿Te gusta cómo quedó?</strong>
@@ -1751,6 +1775,7 @@
 
       safeRun(() => renderCarousel());
       safeRun(() => renderClientCalendar());
+      safeRun(() => renderClientPublishedSection());
       safeRun(() => renderMockup());
       safeRun(() => renderClientAccountStats());
       safeRun(() => renderClientUpsells());
@@ -2573,9 +2598,21 @@
       document.querySelectorAll('#clientMobileSectionBar [data-cmtab]').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.cmtab === normalizedTab);
       });
+      document.querySelectorAll(`#dashSection [data-client-sec="${normalizedTab}"].ks-collapse`).forEach(el => window.KarenCollapse?.open(el));
       if (!opts.skipHistory) syncClientPortalUrl(normalizedTab, false);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
+
+    // ── Cajas plegables glass: Estadísticas, Material, Calendario, Publicados y Tienda se despliegan al tocarlas ──
+    (() => {
+      const K = window.KarenCollapse;
+      if (!K) return;
+      K.make($('clientAccountStatsSection'), { key: 'cl_stats' });
+      K.make($('clientGallerySection'), { key: 'cl_material', scrollSel: '#mediaCarousel', scrollMax: '440px' });
+      K.make($('clientCalendarSection'), { key: 'cl_calendar' });
+      K.make($('clientPublishedSection'), { key: 'cl_published', scrollSel: '#clientPublishedGrid', scrollMax: '420px' });
+      K.make($('panelTienda'), { key: 'cl_tienda' });
+    })();
 
     window.addEventListener('popstate', () => {
       if (!clientData) return;
@@ -2758,6 +2795,105 @@
       }
     };
 
+    let clPublishedFilter = 'all';
+    let clPublishedShowAll = false;
+
+    function formatClientPublishOrigin(p) {
+      const agent = String(p?.createdByAgent || '').trim();
+      if (/f[aá]brica/i.test(agent) || p?.producedReelId) return '🎬 Fábrica de Reels';
+      if (/aurora|ai|ia|gemini|bot/i.test(agent)) return '🤖 Equipo & IA';
+      if (agent) return `✨ ${agent}`;
+      return '✨ Karen Studio';
+    }
+
+    function renderClientPublishedSection() {
+      const grid = $('clientPublishedGrid');
+      if (!grid || !clientData) return;
+      const allPublished = (clientData.posts || [])
+        .filter(p => p.status === 'published')
+        .slice()
+        .sort((a, b) => String(b.publishedAt || b.scheduledAt || '').localeCompare(String(a.publishedAt || a.scheduledAt || '')));
+
+      if ($('clPublishedCounterBadge')) {
+        $('clPublishedCounterBadge').textContent = String(allPublished.length);
+      }
+
+      const filtered = allPublished.filter(p => {
+        if (clPublishedFilter === 'all') return true;
+        const rawType = (p.type || 'feed').toLowerCase();
+        const normalized = (rawType === 'image' || rawType === 'post') ? 'feed' : rawType;
+        return normalized === clPublishedFilter;
+      });
+
+      const visible = clPublishedShowAll ? filtered : filtered.slice(0, 12);
+      const moreWrap = $('clientPublishedMoreWrap');
+      const moreBtn = $('clientPublishedMoreBtn');
+      if (moreWrap && moreBtn) {
+        if (filtered.length > 12) {
+          moreWrap.classList.remove('hidden');
+          moreBtn.textContent = clPublishedShowAll ? 'Mostrar menos' : `Ver todos (${filtered.length})`;
+        } else {
+          moreWrap.classList.add('hidden');
+        }
+      }
+
+      grid.innerHTML = visible.length ? visible.map(p => {
+        const pubDateRaw = p.publishedAt || p.scheduledAt || '';
+        const pubLabel = pubDateRaw ? new Date(pubDateRaw).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Publicado';
+        const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
+        const thumbHtml = window.karenPostMediaHtml
+          ? window.karenPostMediaHtml(p, { style: 'width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;' })
+          : `<img loading="lazy" decoding="async" src="${escapeHtml(p.mediaUrl || '')}" alt="" style="width:100%; height:176px; border-radius:9px; object-fit:cover; display:block;" />`;
+        const igUrl = p.igPostUrl || p.publishedUrl || p.permalink || '';
+        const originLabel = formatClientPublishOrigin(p);
+        const isAuto = Boolean(p.autoPublish || p.autoLaunchedAt);
+        const likes = Number(p.likes || p.metrics?.likes || 0);
+        const comments = Number(p.comments || p.metrics?.comments || 0);
+        const titleText = p.title || p.caption || 'Publicación';
+        return `
+        <article class="glass-card" style="padding:8px; display:flex; flex-direction:column; gap:6px; position:relative; border-color:${p.isAdActive ? 'rgba(245,185,66,.55)' : 'rgba(52,211,153,.32)'};">
+          <div style="position:relative; cursor:pointer;" onclick="openClientPostDetail('${escapeHtml(p.id)}')" title="Clic para ver detalle">
+            ${thumbHtml}
+            <span class="badge badge-${escapeHtml(p.type || 'feed')}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${escapeHtml((p.type || 'feed').toUpperCase())}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
+            ${p.isAdActive ? '<span class="badge badge-gold" style="position:absolute; top:6px; right:6px; font-size:9.5px;">📣 Pauta</span>' : '<span class="badge badge-published" style="position:absolute; top:6px; right:6px; font-size:9.5px;">✅</span>'}
+          </div>
+          <strong style="font-size:11.5px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(titleText)}">${escapeHtml(titleText)}</strong>
+          <div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between; gap:4px;">
+            <span>📅 ${escapeHtml(pubLabel)}</span>
+            ${(likes > 0 || comments > 0) ? `<span>❤️${likes} 💬${comments}</span>` : ''}
+          </div>
+          <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; font-size:9.5px;">
+            <span class="badge badge-pending" style="font-size:9.5px; padding:1px 6px;">${escapeHtml(originLabel)}</span>
+            ${isAuto ? '<span style="color:#6ee7b7; font-weight:600;">AUTO</span>' : ''}
+          </div>
+          <div style="display:flex; gap:4px;">
+            <button type="button" class="btn btn-outline btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="openClientPostDetail('${escapeHtml(p.id)}')">👁️ Ver</button>
+            ${igUrl ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px; text-align:center; text-decoration:none;">↗ Ver en IG</a>` : ''}
+          </div>
+        </article>`;
+      }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Todavía no hay publicaciones en este filtro.</div>';
+    }
+
+    document.querySelectorAll('#clientPublishedFilters [data-cl-pub-filter]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        clPublishedFilter = btn.dataset.clPubFilter || 'all';
+        clPublishedShowAll = false;
+        document.querySelectorAll('#clientPublishedFilters [data-cl-pub-filter]').forEach(b => {
+          const active = b === btn;
+          b.classList.toggle('btn-primary', active);
+          b.classList.toggle('btn-outline', !active);
+        });
+        renderClientPublishedSection();
+      });
+    });
+
+    if ($('clientPublishedMoreBtn')) {
+      $('clientPublishedMoreBtn').onclick = () => {
+        clPublishedShowAll = !clPublishedShowAll;
+        renderClientPublishedSection();
+      };
+    }
+
     window.openClientPostDetail = (postId) => {
       const post = (clientData?.posts || []).find(p => p.id === postId);
       if (!post) return;
@@ -2771,7 +2907,7 @@
         const isVid = post.type === 'reel' || (mediaUrl && /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl));
         const thumbUrl = window.karenVideoThumbUrl ? window.karenVideoThumbUrl(mediaUrl, post.thumbnailUrl) : (post.thumbnailUrl || '');
         const igHandle = String(clientData?.igHandle || '').replace(/^@+/, '').trim();
-        const pubLink = post.publishedUrl || post.permalink || (isPub && igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '');
+        const pubLink = post.igPostUrl || post.publishedUrl || post.permalink || (isPub && igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '');
         if (isVid) {
           const capImg = window.karenPostMediaHtml
             ? window.karenPostMediaHtml(post, { isVideo: true, style: 'max-width:100%; max-height:230px; object-fit:contain; display:block; border-radius:10px;' })
@@ -2782,9 +2918,33 @@
               ${pubLink ? `<a href="${escapeHtml(pubLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Ver publicación en Instagram</a>` : ''}
             </div>`;
         } else {
-          $('clPostDetailMedia').innerHTML = mediaUrl
+          const imgHtml = mediaUrl
             ? `<img loading="lazy" decoding="async" src="${escapeHtml(mediaUrl)}" alt="Vista previa" style="max-width:100%; max-height:230px; object-fit:contain; display:block;" />`
             : '<div style="padding:26px; font-size:12px; color:var(--text-muted);">Sin imagen previa adjunta</div>';
+          $('clPostDetailMedia').innerHTML = pubLink
+            ? `<div style="display:flex; flex-direction:column; align-items:center; gap:8px;">${imgHtml}<a href="${escapeHtml(pubLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">↗ Ver publicación en Instagram</a></div>`
+            : imgHtml;
+        }
+      }
+      const metaBox = $('clPostPublishMeta');
+      if (metaBox) {
+        if (isPub) {
+          const pubWhen = post.publishedAt ? new Date(post.publishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Fecha no registrada';
+          const originTxt = post.createdByAgent || (post.producedReelId ? 'Fábrica de Reels Studio' : 'Equipo Karen Studio');
+          const modeTxt = (post.autoPublish || post.autoLaunchedAt) ? '🤖 Publicación automática' : '✋ Publicación manual';
+          const channels = ['Instagram', ...(post.tiktok?.state === 'published' ? ['TikTok'] : [])].join(' + ');
+          metaBox.innerHTML = `
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
+              <strong style="color:#6ee7b7;">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
+              <span class="badge badge-published" style="font-size:10px;">${escapeHtml(modeTxt)}</span>
+            </div>
+            <div style="color:var(--text-soft);">
+              Origen: <b>${escapeHtml(originTxt)}</b> · Canal: <b>${escapeHtml(channels)}</b>
+            </div>`;
+          metaBox.classList.remove('hidden');
+        } else {
+          metaBox.classList.add('hidden');
+          metaBox.innerHTML = '';
         }
       }
       if ($('clPostNewDate')) {

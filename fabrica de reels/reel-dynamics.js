@@ -99,8 +99,8 @@
 
   const IN_ANIMS = ['pop', 'slide-left', 'slide-right', 'drop', 'zoom-punch', 'rotate', 'bounce-up'];
   const OUT_ANIMS = ['fade-slide', 'shrink', 'slide-out', 'fall'];
-  // Alturas posibles (sobre 960 px): arriba, tercio superior, medio-bajo y abajo. Más zonas = reels más distintos.
-  const ZONES = [128, 186, 250, 318, 560, 626, 690, 756, 812];
+  // Alturas seguras (sobre 960 px): por encima de la marca de agua (y≈776) y pie IG.
+  const ZONES = [128, 184, 244, 306, 520, 578, 636, 692];
   const ALIGNS = ['left', 'right', 'center', 'left-in', 'right-in'];
 
   /* Estilos de fondo de los mensajes (todos con bordes redondeados + tarjetas interactivas HyperFrames) */
@@ -312,7 +312,7 @@
       beats.push(...longList);
       const cta = resolveCtaBeat(row, index);
       const ctaDur = clamp(D * 0.12, 2, 3);
-      beats.push(mk('cta', cta.e, cta.t, Math.max(D - ctaDur - 0.1, Number(opts.to) || 0), ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([6, 7, 8], rnd), align: 'center', variant: 0 }));
+      beats.push(mk('cta', cta.e, cta.t, Math.max(D - ctaDur - 0.1, Number(opts.to) || 0), ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([5, 6, 7], rnd), align: 'center', variant: 0 }));
       cache.set(key, beats);
       return beats;
     }
@@ -348,7 +348,7 @@
 
     // 3) Llamado a la acción final real del guion
     const cta = resolveCtaBeat(row, index);
-    beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([5, 6, 7, 8, 1], rnd), align: pickFrom(['center', 'center', 'left-in', 'right-in'], rnd), variant: 0 }));
+    beats.push(mk('cta', cta.e, cta.t, ctaStart, ctaDur, { inAnim: pickFrom(['bounce-up', 'pop', 'zoom-punch'], rnd), outAnim: 'fade-slide', rain: false, zone: pickFrom([5, 6, 7, 1], rnd), align: pickFrom(['center', 'center', 'left-in', 'right-in'], rnd), variant: 0 }));
 
     cache.set(key, beats);
     return beats;
@@ -484,14 +484,17 @@
       // dx, dy y scale son los ajustes hechos a mano en la vista previa
       const userScale = Number(b.scale) || 1;
       const y = zoneY + (Number(b.dy) || 0);
-      const cx = (b.align === 'left' ? 24 + boxW / 2
+      const rawCx = (b.align === 'left' ? 24 + boxW / 2
         : b.align === 'right' ? W - 24 - boxW / 2
         : b.align === 'left-in' ? Math.min(W / 2, 70 + boxW / 2)
         : b.align === 'right-in' ? Math.max(W / 2, W - 70 - boxW / 2)
         : W / 2) + (Number(b.dx) || 0);
+      const w = boxW * userScale;
+      const h = boxH * userScale;
+      const maxRight = y > 410 ? W - 68 : W - 20;
+      const minLeft = 20;
+      const cx = clamp(rawCx, minLeft + w / 2, Math.max(minLeft + w / 2, maxRight - w / 2));
       if (opts.hitBoxes) {
-        const w = boxW * userScale;
-        const h = boxH * userScale;
         opts.hitBoxes[`beat:${b.id}`] = { x: cx - w / 2, y: y - h / 2, w, h };
       }
 

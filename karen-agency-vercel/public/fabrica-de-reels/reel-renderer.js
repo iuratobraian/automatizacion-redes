@@ -39,7 +39,13 @@
   }
 
   function setFont(ctx, size, weight, fontId, italic = false) {
-    ctx.font = `${italic ? 'italic ' : ''}${weight} ${Math.round(size)}px ${fontStack(fontId)}`;
+    // Cursivas de un solo peso: se usa su peso real (sin negrita falsa) ni inclinación sintética,
+    // y se agrandan porque su letra es ópticamente más chica.
+    const f = window.ReelPresets.fontById[fontId];
+    const w = f?.weight || weight;
+    const it = italic && !f?.script;
+    const px = Math.round(size * (f?.sizeBoost || 1));
+    ctx.font = `${it ? 'italic ' : ''}${w} ${px}px ${fontStack(fontId)}`;
   }
 
   function wrapLines(ctx, text, maxWidth, fontId, size, weight = 700, italic = false) {
@@ -104,7 +110,7 @@
     }
   }
 
-  function computeCameraMotion(t, dur, motionId, framing, preset) {
+  function computeCameraMotion(t, dur, motionId, framing, preset, globalT = t, bpm = 0) {
     const prog = clamp(t / Math.max(1, dur), 0, 1);
     const resolved = (!motionId || motionId === 'auto')
       ? (preset?.defaults?.cameraMotion || (framing === 'ken-burns' ? 'zoom-in-slow' : 'static'))
@@ -148,8 +154,15 @@
         rot = Math.sin(t * 0.75) * 0.008;
         break;
       case 'pulse-zoom': {
-        const beat = Math.pow(Math.abs(Math.sin(t * Math.PI * 1.6)), 4);
-        zoom = 1.03 + beat * 0.075;
+        // Bombeo al ritmo de la música, con el tiempo GLOBAL del reel: antes usaba el tiempo de cada
+        // clip (el latido se reiniciaba en cada corte) y latía fuerte y fijo aunque no hubiera música.
+        if (bpm > 0) {
+          const beatLen = 60 / bpm;
+          const phase = ((globalT % beatLen) + beatLen) % beatLen;
+          zoom = 1.03 + 0.022 * Math.exp(-phase / 0.12);
+        } else {
+          zoom = lerp(1.02, 1.1, prog);
+        }
         break;
       }
       case 'dutch-drift':
@@ -251,75 +264,241 @@
     ctx.rect(rx, ry, rw, rh);
     ctx.clip();
 
+    // Panel de video con escala, esquinas redondeadas y oscurecido opcional (para scroll y pilas)
+    const pane = (src, offY, k = 1, radius = 0, dim = 0) => {
+      ctx.save();
+      const cx = rx + rw / 2;
+      const cy = ry + rh / 2 + offY;
+      ctx.translate(cx, cy);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+      if (radius > 0.5) {
+        ctx.beginPath();
+        ctx.roundRect(rx, ry + offY, rw, rh, radius);
+        ctx.clip();
+      }
+      drawSingleMediaCover(ctx, src, rx, ry + offY, rw, rh, fZoom, fPanX, fPanY, rot);
+      if (dim > 0.01) {
+        ctx.fillStyle = `rgba(0,0,0,${dim.toFixed(3)})`;
+        ctx.fillRect(rx, ry + offY, rw, rh);
+      }
+      ctx.restore();
+    };
+    // Inercia de scroll de feed: arranca rápido, se pasa un pelito y se acomoda
+    const momentum = q => {
+      const c1 = 1.15;
+      const u = clamp(q, 0, 1) - 1;
+      return 1 + (c1 + 1) * u * u * u + c1 * u * u;
+    };
+
+    // Panel con desplazamiento libre (x, y), escala, radio, oscurecido y giro
+    const pane2 = (src, offX, offY, k = 1, radius = 0, dim = 0, angle = 0) => {
+      ctx.save();
+      const cx = rx + rw / 2 + offX;
+      const cy = ry + rh / 2 + offY;
+      ctx.translate(cx, cy);
+      if (angle) ctx.rotate(angle);
+      ctx.scale(k, k);
+      ctx.translate(-cx, -cy);
+      if (radius > 0.5) {
+        ctx.beginPath();
+        ctx.roundRect(rx + offX, ry + offY, rw, rh, radius);
+        ctx.clip();
+      }
+      drawSingleMediaCover(ctx, src, rx + offX, ry + offY, rw, rh, fZoom, fPanX, fPanY, rot);
+      if (dim > 0.01) {
+        ctx.fillStyle = `rgba(0,0,0,${dim.toFixed(3)})`;
+        ctx.fillRect(rx + offX, ry + offY, rw, rh);
+      }
+      ctx.restore();
+    };
+    const withBlur = (px, fn) => {
+      ctx.save();
+      if (px > 0.4) ctx.filter = `${ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : ''}blur(${px.toFixed(1)}px)`;
+      fn();
+      ctx.restore();
+    };
+    // Brillo central breve (en el pico de los zooms)
+    const glow = amount => {
+      if (amount <= 0.01) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const g = ctx.createRadialGradient(rx + rw / 2, ry + rh / 2, 0, rx + rw / 2, ry + rh / 2, Math.max(rw, rh) * 0.7);
+      g.addColorStop(0, `rgba(255,255,255,${amount.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry, rw, rh);
+      ctx.restore();
+    };
+    // Estela de luz horizontal en el pico del látigo
+    const streak = amount => {
+      if (amount <= 0.01) return;
+      ctx.save();
+      ctx.globalCompositeOperation = 'screen';
+      const g = ctx.createLinearGradient(rx, ry + rh * 0.45, rx, ry + rh * 0.55);
+      g.addColorStop(0, 'rgba(255,255,255,0)');
+      g.addColorStop(0.5, `rgba(255,255,255,${amount.toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(rx, ry + rh * 0.3, rw, rh * 0.4);
+      ctx.restore();
+    };
+
     switch (tx) {
-      case 'crossfade':
-        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+      // Scroll de feed: el clip actual sube y el siguiente entra desde abajo (como deslizar en Reels)
+      case 'scroll-down':
+      case 'scroll-up': {
+        const dir = tx === 'scroll-down' ? 1 : -1;
+        const m = momentum(p);
+        const bump = Math.sin(Math.PI * clamp(p, 0, 1));
+        const gap = 16;
+        const k = 1 - 0.06 * bump;
+        const radius = 30 * bump;
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(rx, ry, rw, rh);
         ctx.save();
-        ctx.globalAlpha = e;
-        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        if (bump > 0.25) ctx.filter = `${ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : ''}blur(${(bump * 2.4).toFixed(1)}px)`;
+        pane(prev, -dir * (rh + gap) * m, k, radius);
+        pane(cur, dir * (rh + gap) * (1 - m), k, radius);
         ctx.restore();
         break;
+      }
 
-      case 'slide-left':
-        drawSingleMediaCover(ctx, prev, rx - rw * e, ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        drawSingleMediaCover(ctx, cur, rx + rw * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
+      // Pila de tarjetas: el siguiente clip se apoya encima y el anterior se hunde
+      case 'stack-up':
+      case 'stack-down': {
+        const dir = tx === 'stack-up' ? 1 : -1;
+        const m = momentum(p);
+        pane(prev, -dir * rh * 0.12 * e, 1 - 0.08 * e, 26 * e, 0.5 * e);
+        ctx.save();
+        ctx.shadowColor = 'rgba(0,0,0,0.5)';
+        ctx.shadowBlur = 40 * (1 - e);
+        pane(cur, dir * rh * (1 - m), 1, 26 * (1 - e));
+        ctx.restore();
         break;
+      }
 
-      case 'slide-right':
-        drawSingleMediaCover(ctx, prev, rx + rw * e, ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        drawSingleMediaCover(ctx, cur, rx - rw * (1 - e), ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        break;
-
-      case 'slide-up':
-        drawSingleMediaCover(ctx, prev, rx, ry - rh * e, rw, rh, fZoom, fPanX, fPanY, rot);
-        drawSingleMediaCover(ctx, cur, rx, ry + rh * (1 - e), rw, rh, fZoom, fPanX, fPanY, rot);
-        break;
-
-      case 'whip-pan': {
-        const blurPx = Math.sin(p * Math.PI) * 7;
+      case 'whip-up':
+      case 'whip-down': {
+        const dir = tx === 'whip-up' ? 1 : -1;
+        const blurPx = Math.sin(p * Math.PI) * 8;
         ctx.save();
         if (blurPx > 0.5) ctx.filter = `${ctx.filter && ctx.filter !== 'none' ? ctx.filter + ' ' : ''}blur(${blurPx.toFixed(1)}px)`;
-        drawSingleMediaCover(ctx, prev, rx - rw * e, ry, rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
-        drawSingleMediaCover(ctx, cur, rx + rw * (1 - e), ry, rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, prev, rx, ry - dir * rh * e, rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx, ry + dir * rh * (1 - e), rw, rh, fZoom * 1.06, fPanX, fPanY, rot);
         ctx.restore();
         break;
       }
 
+      case 'slide-down':
+        drawSingleMediaCover(ctx, prev, rx, ry + rh * e, rw, rh, fZoom, fPanX, fPanY, rot);
+        drawSingleMediaCover(ctx, cur, rx, ry - rh * (1 - e), rw, rh, fZoom, fPanX, fPanY, rot);
+        break;
+
+      // Disolución moderna: el clip que se va se desenfoca y el nuevo entra enfocando con un leve zoom
+      case 'crossfade':
+        withBlur(5 * e, () => pane2(prev, 0, 0, 1 + 0.03 * e));
+        ctx.save();
+        ctx.globalAlpha = e;
+        withBlur(5 * (1 - e), () => pane2(cur, 0, 0, 1.04 - 0.04 * e));
+        ctx.restore();
+        break;
+
+      // Empuje lateral tipo tarjetas: se achican un poco, redondean y llevan desenfoque de movimiento
+      case 'slide-left':
+      case 'slide-right': {
+        const dir = tx === 'slide-left' ? 1 : -1;
+        const m = momentum(p);
+        const bump = Math.sin(Math.PI * clamp(p, 0, 1));
+        ctx.fillStyle = '#050608';
+        ctx.fillRect(rx, ry, rw, rh);
+        withBlur(bump * 3, () => {
+          pane2(prev, -dir * (rw + 14) * m, 0, 1 - 0.06 * bump, 26 * bump);
+          pane2(cur, dir * (rw + 14) * (1 - m), 0, 1 - 0.06 * bump, 26 * bump);
+        });
+        break;
+      }
+
+      case 'slide-up': {
+        const m = momentum(p);
+        withBlur(Math.sin(Math.PI * p) * 3, () => {
+          pane2(prev, 0, -rh * m);
+          pane2(cur, 0, rh * (1 - m));
+        });
+        break;
+      }
+
+      // Látigo con golpe de escala y estela de luz en el medio
+      case 'whip-pan': {
+        const bump = Math.sin(p * Math.PI);
+        withBlur(bump * 9, () => {
+          pane2(prev, -rw * e, 0, 1.06 + 0.06 * bump);
+          pane2(cur, rw * (1 - e), 0, 1.06 + 0.06 * bump);
+        });
+        streak(bump * 0.35, 'horizontal');
+        break;
+      }
+
+      // Zoom "a través": el clip se dispara hacia la cámara con desenfoque y el nuevo aterriza enfocando
       case 'zoom-in':
-        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom * (1 + e * 0.42), fPanX, fPanY, rot);
-        ctx.save();
-        ctx.globalAlpha = e;
-        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom * lerp(0.76, 1, e), fPanX, fPanY, rot);
-        ctx.restore();
-        break;
-
-      case 'zoom-out':
-        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom * lerp(1, 0.78, e), fPanX, fPanY, rot);
-        ctx.save();
-        ctx.globalAlpha = e;
-        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom * lerp(1.38, 1, e), fPanX, fPanY, rot);
-        ctx.restore();
-        break;
-
-      case 'flash-white': {
-        drawSingleMediaCover(ctx, p < 0.5 ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        const flash = Math.sin(p * Math.PI);
-        ctx.fillStyle = `rgba(255,255,255,${(flash * 0.92).toFixed(3)})`;
-        ctx.fillRect(rx, ry, rw, rh);
+      case 'zoom-out': {
+        const inward = tx === 'zoom-in';
+        const pa = clamp(p / 0.55, 0, 1);
+        const pb = clamp((p - 0.45) / 0.55, 0, 1);
+        if (p < 0.55) withBlur(10 * pa * pa, () => pane2(prev, 0, 0, inward ? 1 + 0.55 * pa * pa : 1 - 0.22 * pa));
+        if (p > 0.45) {
+          ctx.save();
+          ctx.globalAlpha = clamp((p - 0.45) / 0.15, 0, 1);
+          withBlur(10 * (1 - easeOutCubic(pb)), () => pane2(cur, 0, 0, inward ? 1.35 - 0.35 * easeOutCubic(pb) : 0.8 + 0.2 * easeOutCubic(pb)));
+          ctx.restore();
+        }
+        glow(Math.max(0, 1 - Math.abs(p - 0.5) / 0.16) * 0.45);
         break;
       }
 
+      // Giro con zoom: gira y se aleja, el nuevo entra girando al revés
+      case 'spin-zoom': {
+        const pa = clamp(p / 0.5, 0, 1);
+        const pb = easeOutCubic(clamp((p - 0.5) / 0.5, 0, 1));
+        if (p < 0.5) withBlur(8 * pa, () => pane2(prev, 0, 0, 1 + 0.45 * pa * pa, 0, 0, 0.22 * pa * pa));
+        else withBlur(8 * (1 - pb), () => pane2(cur, 0, 0, 1.45 - 0.45 * pb, 0, 0, -0.22 * (1 - pb)));
+        glow(Math.max(0, 1 - Math.abs(p - 0.5) / 0.12) * 0.3);
+        break;
+      }
+
+      // Destello de luz cálida (light leak) en vez de un blanco plano
+      case 'flash-white':
+      case 'light-leak': {
+        const peak = Math.sin(p * Math.PI);
+        pane2(p < 0.5 ? prev : cur, 0, 0, 1 + 0.04 * peak);
+        ctx.save();
+        ctx.globalCompositeOperation = 'screen';
+        const lx = tx === 'light-leak' ? rx + rw * (1.2 - 1.4 * p) : rx + rw * 0.5;
+        const lg = ctx.createRadialGradient(lx, ry + rh * 0.35, 10, lx, ry + rh * 0.35, Math.max(rw, rh) * 0.9);
+        const warm = tx === 'light-leak' ? '255,150,80' : '255,236,214';
+        lg.addColorStop(0, `rgba(255,255,255,${(peak * 0.95).toFixed(3)})`);
+        lg.addColorStop(0.35, `rgba(${warm},${(peak * 0.75).toFixed(3)})`);
+        lg.addColorStop(1, `rgba(${tx === 'light-leak' ? '255,60,120' : warm},${(peak * 0.25).toFixed(3)})`);
+        ctx.fillStyle = lg;
+        ctx.fillRect(rx, ry, rw, rh);
+        ctx.restore();
+        break;
+      }
+
+      // Fundido a negro con desenfoque y leve alejamiento (más cine)
       case 'fade-black': {
-        drawSingleMediaCover(ctx, p < 0.5 ? prev : cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
         const dark = Math.sin(p * Math.PI);
-        ctx.fillStyle = `rgba(0,0,0,${(dark * 0.96).toFixed(3)})`;
+        withBlur(dark * 6, () => pane2(p < 0.5 ? prev : cur, 0, 0, 1 - 0.04 * dark));
+        ctx.fillStyle = `rgba(0,0,0,${(dark * 0.94).toFixed(3)})`;
         ctx.fillRect(rx, ry, rw, rh);
         break;
       }
 
+      // Barrido diagonal con filo de luz
       case 'wipe-diagonal': {
-        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        const shift = (rw + rh) * e;
+        const m = easeOutCubic(p);
+        pane2(prev, 0, 0, 1 + 0.03 * m);
+        const shift = (rw + rh * 0.65) * m;
         ctx.save();
         ctx.beginPath();
         ctx.moveTo(rx, ry);
@@ -328,20 +507,46 @@
         ctx.lineTo(rx, ry + rh);
         ctx.closePath();
         ctx.clip();
-        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        pane2(cur, 0, 0, 1.04 - 0.04 * m);
         ctx.restore();
+        if (p < 0.98) {
+          ctx.save();
+          ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+          ctx.shadowColor = 'rgba(255,255,255,0.9)';
+          ctx.shadowBlur = 18;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(rx + shift, ry);
+          ctx.lineTo(rx + shift - rh * 0.65, ry + rh);
+          ctx.stroke();
+          ctx.restore();
+        }
         break;
       }
 
+      // Apertura circular con borde suave y anillo de luz
       case 'circle-reveal': {
-        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
-        const maxR = Math.hypot(rw, rh) * 0.65;
+        const m = easeOutCubic(p);
+        pane2(prev, 0, 0, 1 + 0.05 * m);
+        const maxR = Math.hypot(rw, rh) * 0.62;
+        const r = Math.max(2, maxR * m);
         ctx.save();
         ctx.beginPath();
-        ctx.arc(rx + rw / 2, ry + rh / 2, Math.max(2, maxR * e), 0, Math.PI * 2);
+        ctx.arc(rx + rw / 2, ry + rh / 2, r, 0, Math.PI * 2);
         ctx.clip();
-        drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        pane2(cur, 0, 0, 1.1 - 0.1 * m);
         ctx.restore();
+        if (p < 0.97) {
+          ctx.save();
+          ctx.strokeStyle = `rgba(255,255,255,${(0.85 * (1 - m)).toFixed(3)})`;
+          ctx.shadowColor = 'rgba(255,255,255,0.8)';
+          ctx.shadowBlur = 20;
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(rx + rw / 2, ry + rh / 2, r, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        }
         break;
       }
 
@@ -726,6 +931,42 @@
     ctx.restore();
   }
 
+  /* ---------- Dinamismo opcional (cada reel activa los que quiera) ---------- */
+  function dynamicCamera(t, o) {
+    const dyn = o.dyn || {};
+    let scale = 1, dy = 0;
+    if (dyn.punch && Array.isArray(o.cutTimes)) {
+      // Empujón de cámara de ~0.3 s justo en el corte: entra rápido y se suelta
+      for (const c of o.cutTimes) {
+        const d = t - c;
+        if (d >= 0 && d < 0.45) { scale *= 1 + 0.075 * Math.exp(-d / 0.11); break; }
+      }
+    }
+    if (dyn.breathe) {
+      // Zoom y deriva muy lentos (ciclo de 9 s): profundidad sin marear
+      const ph = (t / 9) * Math.PI * 2;
+      scale *= 1.03 + 0.03 * Math.sin(ph - Math.PI / 2);
+      dy += Math.sin(ph * 0.5) * 7;
+    }
+    return { scale, dy };
+  }
+
+  const KW_STOP = new Set(['porque', 'cuando', 'donde', 'quién', 'quien', 'cómo', 'como', 'estos', 'estas', 'aquel', 'tienen', 'tenés', 'hacer', 'mucho', 'mucha', 'muchas', 'muchos', 'siempre', 'nunca', 'entre', 'sobre', 'desde', 'hasta', 'también', 'tambien', 'cuál', 'cual', 'están', 'estás', 'puede', 'pueden', 'nuestro', 'nuestra', 'vuestro', 'mismo', 'misma', 'antes', 'después', 'despues', 'otros', 'otras', 'todos', 'todas', 'cosas', 'parece', 'veces']);
+  // Palabra clave del bloque: una cifra si hay, si no la palabra con más peso (larga y no genérica)
+  function pickKeyword(text) {
+    const words = String(text || '').split(/\s+/).map(w => w.replace(/^[¿¡"'(]+|[.,;:!?"')]+$/g, '')).filter(Boolean);
+    const num = words.find(w => /\d/.test(w));
+    if (num) return num;
+    let best = '', score = 0;
+    words.forEach((w, k) => {
+      const low = w.toLowerCase();
+      if (w.length < 5 || KW_STOP.has(low)) return;
+      const sc = w.length + (k > words.length * 0.4 ? 1.5 : 0);
+      if (sc > score) { score = sc; best = w; }
+    });
+    return best;
+  }
+
   function paintBackground(ctx, t, preset, colors, o, mediaInput) {
     const dur = Math.max(1, Number(o.duration) || 8);
     const mediaOv = o.layoutOverrides?.media || {};
@@ -750,6 +991,10 @@
           userScale: Number(mediaOv.scale) || 1
         };
 
+    // Dinamismo opcional por reel: golpe de zoom en cada corte y fondo que "respira"
+    const dynCam = dynamicCamera(t, o);
+    mediaState.userScale = (Number(mediaState.userScale) || 1) * dynCam.scale;
+    mediaState.userOffsetY = (Number(mediaState.userOffsetY) || 0) + dynCam.dy;
     const video = mediaState;
     const hasVideo = isMediaReady(mediaState.current);
     const layout = preset.layout || 'vogue';
@@ -769,7 +1014,7 @@
       const imgMotions = ['zoom-in-slow', 'zoom-out-slow', 'pan-left', 'pan-right', 'pan-up'];
       motionId = imgMotions[(mediaState.clipIndex || 0) % imgMotions.length];
     }
-    const cam = computeCameraMotion(clipT, clipDur, motionId, framing, preset);
+    const cam = computeCameraMotion(clipT, clipDur, motionId, framing, preset, t, Number(o.musicBpm) || 0);
     if (Number(mediaState.clipZoomBias) > 0 && Number(mediaState.clipZoomBias) !== 1) {
       cam.zoom *= Number(mediaState.clipZoomBias);
     }
@@ -1160,6 +1405,105 @@
   }
 
   /* Dibuja la arquitectura estructural distintiva de cada plantilla */
+  /* Cajas dinámicas: abrazan el texto que se está leyendo y viajan con él de un lugar a otro.
+   * Minimalistas a propósito: una sola idea visual por plantilla, movimiento sutil. */
+  const DYNAMIC_BOX_LAYOUTS = ['float-glass', 'ink-card', 'hairline', 'accent-bar', 'soft-spot'];
+  function drawDynamicBox(ctx, t, preset, colors, box) {
+    const layout = preset.layout;
+    const accent = colors.accent;
+    if (!(box.width > 0) || !(box.height > 0)) return;
+    const intro = easeOutCubic(clamp((t - (box.hookStart || 0)) / 0.55, 0, 1));
+    const segIn = easeOutCubic(clamp((t - (box.segStart || 0)) / 0.6, 0, 1));
+    const drift = Math.sin(t * 0.85) * 2;
+    const padX = preset.boxPadX ?? 24;
+    const padY = preset.boxPadY ?? 18;
+    const x = box.x - padX;
+    const y = box.top - padY + drift;
+    const w = box.width + padX * 2;
+    const h = box.height + padY * 2;
+    ctx.save();
+    ctx.globalAlpha = intro;
+
+    if (layout === 'float-glass') {
+      ctx.shadowColor = 'rgba(0,0,0,0.35)';
+      ctx.shadowBlur = 30;
+      ctx.shadowOffsetY = 10;
+      ctx.fillStyle = preset.boxFill || 'rgba(14,16,22,0.46)';
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 22);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      const rim = ctx.createLinearGradient(x, y, x + w, y + h);
+      rim.addColorStop(0, 'rgba(255,255,255,0.42)');
+      rim.addColorStop(0.5, 'rgba(255,255,255,0.08)');
+      rim.addColorStop(1, rgba(accent, 0.38));
+      ctx.strokeStyle = rim;
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      // Reflejo que recorre la caja al cambiar de etapa
+      const sweep = x - 60 + (w + 120) * segIn;
+      const sh = ctx.createLinearGradient(sweep - 50, y, sweep + 50, y);
+      sh.addColorStop(0, 'rgba(255,255,255,0)');
+      sh.addColorStop(0.5, `rgba(255,255,255,${0.10 * (1 - segIn)})`);
+      sh.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sh;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 22);
+      ctx.fill();
+    } else if (layout === 'ink-card') {
+      ctx.shadowColor = 'rgba(0,0,0,0.28)';
+      ctx.shadowBlur = 26;
+      ctx.shadowOffsetY = 12;
+      ctx.fillStyle = preset.boxFill || '#f6f1e9';
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, preset.boxRadius ?? 16);
+      ctx.fill();
+      ctx.shadowColor = 'transparent';
+      ctx.fillStyle = accent;
+      const tabW = 34 * segIn;
+      ctx.beginPath();
+      ctx.roundRect(preset.align === 'center' ? x + w / 2 - tabW / 2 : x + padX, y + 10, tabW, 3, 1.5);
+      ctx.fill();
+    } else if (layout === 'hairline') {
+      const len = Math.min(26, w * 0.18) * segIn + 4;
+      ctx.strokeStyle = rgba(accent, 0.9);
+      ctx.lineWidth = 1.4;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      ctx.moveTo(x, y + len); ctx.lineTo(x, y); ctx.lineTo(x + len, y);
+      ctx.moveTo(x + w - len, y); ctx.lineTo(x + w, y); ctx.lineTo(x + w, y + len);
+      ctx.moveTo(x + w, y + h - len); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w - len, y + h);
+      ctx.moveTo(x + len, y + h); ctx.lineTo(x, y + h); ctx.lineTo(x, y + h - len);
+      ctx.stroke();
+      ctx.fillStyle = rgba(accent, 0.9);
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + h + 12, 1.8 + segIn * 0.6, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (layout === 'accent-bar') {
+      const bx = box.x - 18;
+      ctx.fillStyle = rgba(accent, 0.22);
+      ctx.fillRect(bx, y + 4, 3, h - padY * 2 + 4);
+      ctx.fillStyle = accent;
+      ctx.fillRect(bx, y + 4, 3, (h - padY * 2 + 4) * segIn);
+      setFont(ctx, 10, 700, 'plus-jakarta');
+      ctx.textAlign = 'left';
+      ctx.fillStyle = rgba(accent, 0.95 * segIn);
+      ctx.fillText(String((box.segIdx || 0) + 1).padStart(2, '0'), bx, y - 6);
+    } else if (layout === 'soft-spot') {
+      const cx = x + w / 2;
+      const cy = y + h / 2;
+      const rg = ctx.createRadialGradient(cx, cy, 10, cx, cy, Math.max(w, h) * 0.75);
+      rg.addColorStop(0, preset.boxFill || 'rgba(8,8,12,0.55)');
+      rg.addColorStop(1, 'rgba(8,8,12,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(cx - w, cy - h * 1.6, w * 2, h * 3.2);
+      const lw = Math.min(90, w * 0.3) * segIn;
+      ctx.fillStyle = accent;
+      ctx.fillRect(cx - lw / 2, y + h - 6, lw, 1.6);
+    }
+    ctx.restore();
+  }
+
   function drawLayoutArchitecture(ctx, t, preset, colors, o, row, index, layoutBox, mediaBounds) {
     const layout = preset.layout || 'vogue';
     const accent = colors.accent;
@@ -1171,6 +1515,12 @@
     const slideY = (1 - enter) * 16;
     const isLowerZone = (layoutBox.top + layoutBox.height) > H * 0.52;
     const rightSafeW = isLowerZone ? W - 86 : W - 56;
+
+    if (DYNAMIC_BOX_LAYOUTS.includes(layout)) {
+      drawDynamicBox(ctx, t, preset, colors, layoutBox);
+      // Minimal: sin etiqueta superior (chocaba con la caja al moverse)
+      return { badgeHandled: true };
+    }
 
     if (layout === 'vogue') {
       ctx.save();
@@ -2264,6 +2614,12 @@
 
     switch (id) {
       case 'fade-down': dy = -26 * q; break;
+      // Texto que entra como un scroll (desde abajo o desde arriba) con inercia y un toque de desenfoque
+      case 'scroll-up': { const m = 1 - Math.pow(1 - p, 4); dy = 70 * (1 - m); blur = Math.ceil(5 * (1 - m)); alpha = clamp(p * 1.8, 0, 1); break; }
+      case 'scroll-down': { const m = 1 - Math.pow(1 - p, 4); dy = -70 * (1 - m); blur = Math.ceil(5 * (1 - m)); alpha = clamp(p * 1.8, 0, 1); break; }
+      case 'slide-up': dy = 46 * q; break;
+      case 'fade': break;
+      case 'zoom': scale = 0.82 + 0.18 * e; break;
       case 'slide-left': dx = -76 * q; break;
       case 'slide-right': dx = 76 * q; break;
       case 'zoom-in': scale = 0.72 + 0.28 * easeOutBack(p); break;
@@ -2586,6 +2942,19 @@
       };
       const ksHitBoxes = renderOpts.outHitBoxes || { media: { x: 0, y: 0, w: W, h: H } };
       paintBackground(ctx, t, cleanPreset, colors, cleanOpts, video);
+      if (video?.src || video?.current) {
+        const topScrim = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+        topScrim.addColorStop(0, 'rgba(6,8,14,0.45)');
+        topScrim.addColorStop(1, 'rgba(6,8,14,0)');
+        ctx.fillStyle = topScrim;
+        ctx.fillRect(0, 0, W, H * 0.28);
+
+        const botScrim = ctx.createLinearGradient(0, H * 0.68, 0, H);
+        botScrim.addColorStop(0, 'rgba(6,8,14,0)');
+        botScrim.addColorStop(1, 'rgba(6,8,14,0.52)');
+        ctx.fillStyle = botScrim;
+        ctx.fillRect(0, H * 0.68, W, H * 0.32);
+      }
       if (typeof renderOpts.onAfterMedia === 'function') {
         renderOpts.onAfterMedia(ctx, ksHitBoxes);
       }
@@ -2656,8 +3025,8 @@
     const align = preset.align || 'left';
     const marginX = ['bento', 'journal', 'story-card', 'film-strip'].includes(preset.layout) ? 56
       : preset.layout === 'collage-grid' ? 50 : 44;
-    const rightSafePad = align === 'left' && (o.position === 'bottom' || preset.layout === 'bento' || preset.layout === 'social-verified' || preset.layout === 'split-sheet') ? 68 : marginX;
-    const maxW = W - marginX - rightSafePad - (preset.layout === 'vogue' ? 14 : 0);
+    const rightSafePad = o.position !== 'top' || preset.layout === 'bento' || preset.layout === 'social-verified' || preset.layout === 'split-sheet' ? 66 : marginX;
+    const maxW = Math.min(W - marginX - rightSafePad - (preset.layout === 'vogue' ? 14 : 0), align === 'center' && o.position !== 'top' ? W - 116 : W);
     const x = align === 'center' ? W / 2 : marginX;
     const textScale = Number(o.textScale) || 1;
     const scale = (preset.scale || 1) * textScale;
@@ -2704,12 +3073,97 @@
 
     let posFrac = o.position === 'top' ? 0.21 : o.position === 'bottom' ? 0.62 : 0.44;
     if (preset.layout === 'viral') posFrac = 0.58;
+
+    /* --- Etapas y colocación dinámica ---
+     * El guion se cuenta en etapas (gancho → etapa 1 → etapa 2…). La caja de la plantilla abraza
+     * siempre el texto que se está leyendo, y en las plantillas dinámicas cada etapa elige su lugar
+     * (arriba / centro / abajo) esquivando los Motion activos: texto y caja se deslizan suave. */
+    const durT = Math.max(3, Number(o.duration) || 8);
+    const hookStartT = Number.isFinite(Number(o.hookStart)) && o.hookStart !== '' && o.hookStart !== null ? Number(o.hookStart) : 0.08;
+    const hookEndT = Number(o.hookDuration) > 0.2 ? hookStartT + Number(o.hookDuration) : null;
+    const soloStages = stagedReveal && hookEndT !== null
+      ? o.extraTexts.filter(b => b && b.autoRevealStage && String(b.text || '').trim() && Number(b.start) >= hookEndT - 0.35)
+        .sort((a, b) => Number(a.start) - Number(b.start))
+      : [];
+    // Alto disponible para una etapa: debajo del video (encuadres con marco) o la zona segura central.
+    // Si no entra, la letra de ESA etapa se achica hasta entrar (antes solo se ajustaba el gancho
+    // y las etapas largas quedaban cortadas por abajo con arco, círculo, celular o collage).
+    const stageMaxH = mediaBounds
+      ? Math.max(84, H - 150 - (mediaBounds.y + mediaBounds.h + 38))
+      : H - 300;
+    const stageFit = new Map();
+    const measureStage = blk => {
+      const font = blk.font || revealFont;
+      let size = rSize * clamp(Number(blk.scale) || 1, 0.45, 2.4);
+      let lines = wrapLines(ctx, String(blk.text), maxW - 18, font, size, 500, revealItalic);
+      for (let k = 0; k < 16 && lines.length * size * revLineFactor > stageMaxH && size > 11; k++) {
+        size *= 0.92;
+        lines = wrapLines(ctx, String(blk.text), maxW - 18, font, size, 500, revealItalic);
+      }
+      if (blk.id) stageFit.set(blk.id, size);
+      setFont(ctx, size, 500, font, revealItalic);
+      const wMax = lines.reduce((m, l) => Math.max(m, ctx.measureText(l).width), 0);
+      return { h: lines.length * size * revLineFactor, w: wMax, dx: Number(blk.dx) || 0, dy: Number(blk.dy) || 0 };
+    };
+    const ovEarly = o.layoutOverrides || {};
+    const hookW = (() => {
+      setFont(ctx, gSize, 800, hookFont, hookItalic);
+      let m = gLines.reduce((acc, l) => Math.max(acc, ctx.measureText(l).width), 0);
+      if (rLines.length) {
+        setFont(ctx, rSize, 500, revealFont, revealItalic);
+        m = Math.max(m, rLines.reduce((acc, l) => Math.max(acc, ctx.measureText(l).width), 0));
+      }
+      return m;
+    })();
+    const segStarts = [hookStartT, ...soloStages.map(b => Number(b.start))];
+    const segIdx = segStarts.reduce((k, s0, n) => (t >= s0 - 0.001 ? n : k), 0);
+    const segInfo = n => (n === 0
+      ? { h: blockH, w: hookW, dx: Number(ovEarly.hook?.dx) || 0, dy: Number(ovEarly.hook?.dy) || 0 }
+      : measureStage(soloStages[n - 1]));
+    const dynamicPlacement = preset.dynamicLayout === true && row.cfg?.dynamicLayout !== false && !mediaBounds && soloStages.length > 0;
+    const segPos = [];
+    if (dynamicPlacement) {
+      const slots = [0.31, 0.46, 0.61];
+      const zones = Array.isArray(o.fxZones) ? o.fxZones : [];
+      const seed = String(row.id || index).split('').reduce((n, c) => n + c.charCodeAt(0), 0);
+      for (let n = 0; n < segStarts.length; n++) {
+        const s0 = segStarts[n];
+        const s1 = segStarts[n + 1] ?? durT;
+        let best = slots[1], bestScore = Infinity;
+        slots.forEach((slot, k) => {
+          let score = ((seed + n * 7 + k * 3) % 5) * 0.12;
+          if (n === 0) score += Math.abs(slot - posFrac) * 4;
+          if (n > 0 && Math.abs(slot - segPos[n - 1]) < 0.01) score += 2.2;
+          zones.forEach(z => {
+            if (z.end > s0 && z.start < s1 && Math.abs(slot - z.y) < 0.24) score += 3;
+          });
+          if (score < bestScore) { bestScore = score; best = slot; }
+        });
+        segPos.push(best);
+      }
+    }
+    // Transición de 0.5 s entre la etapa anterior y la actual (lugar, alto y ancho de la caja)
+    const glide = segIdx > 0 ? clamp((t - segStarts[segIdx]) / 0.5, 0, 1) : 1;
+    const gEase = glide < 0.5 ? 4 * glide ** 3 : 1 - Math.pow(-2 * glide + 2, 3) / 2;
+    const curInfo = segInfo(segIdx);
+    const prevInfo = segIdx > 0 ? segInfo(segIdx - 1) : curInfo;
+    const curH = prevInfo.h + (curInfo.h - prevInfo.h) * gEase;
+    const curW = prevInfo.w + (curInfo.w - prevInfo.w) * gEase;
+    // Si la persona arrastró el texto en la vista previa, la caja lo acompaña
+    const curDx = prevInfo.dx + (curInfo.dx - prevInfo.dx) * gEase;
+    const curDy = prevInfo.dy + (curInfo.dy - prevInfo.dy) * gEase;
     let topY = clamp(H * posFrac - blockH * 0.44, 114, Math.max(114, H - 172 - blockH));
+    if (dynamicPlacement) {
+      const pos = segIdx > 0 ? segPos[segIdx - 1] + (segPos[segIdx] - segPos[segIdx - 1]) * gEase : segPos[0];
+      topY = clamp(H * pos - curH * 0.44, 118, Math.max(118, H - 176 - curH));
+    }
 
     if (mediaBounds) {
       const gapBelow = preset.layout === 'split-sheet' || preset.layout === 'collage-grid' || preset.layout === 'diagonal-split' ? 30 : 38;
       const belowMedia = mediaBounds.y + mediaBounds.h + gapBelow;
-      topY = clamp(belowMedia, 110, Math.max(110, H - 164 - blockH));
+      topY = clamp(belowMedia, 110, Math.max(110, H - 164 - (segIdx > 0 ? curH : blockH)));
+    } else if (dynamicPlacement) {
+      // ya calculado arriba
     } else if (preset.layout === 'cinema') {
       topY = clamp(H * 0.44 - blockH * 0.42, 146, H - 172 - blockH);
     } else if (preset.layout === 'magazine-cover') {
@@ -2718,12 +3172,18 @@
 
     const effectiveHookH = isTwoAct ? hookBlockH * 0.78 : hookBlockH;
     const revealStartY = topY + effectiveHookH + sepGap;
+    const inStage = segIdx > 0;
     const archInfo = drawLayoutArchitecture(ctx, t, preset, colors, o, row, index, {
-      top: topY,
-      height: effectiveHookH + sepGap + revealBlockH,
-      sepY: topY + effectiveHookH + sepGap * 0.48,
-      revealY: revealStartY,
-      revealH: revealBlockH
+      top: topY + (inStage || DYNAMIC_BOX_LAYOUTS.includes(preset.layout) ? curDy : 0),
+      height: inStage || glide < 1 ? curH : effectiveHookH + sepGap + revealBlockH,
+      sepY: inStage ? topY + curH + 6 : topY + effectiveHookH + sepGap * 0.48,
+      revealY: inStage ? topY : revealStartY,
+      revealH: inStage ? curH : revealBlockH,
+      width: curW,
+      x: (align === 'center' ? W / 2 - curW / 2 : marginX) + curDx,
+      segIdx,
+      segStart: segStarts[segIdx],
+      hookStart: hookStartT
     }, mediaBounds);
 
     let hookColor = colors.fg;
@@ -2731,6 +3191,8 @@
     if (preset.mode === 'card' || preset.mode === 'story-card') { hookColor = '#111827'; revealColor = '#4b5563'; }
     if (preset.mode === 'paper') { hookColor = '#1e242b'; revealColor = '#7f352e'; }
     if (preset.mode === 'polaroid') { hookColor = '#1b1d22'; revealColor = '#4e5563'; }
+    // Cajas claras (tarjetas dinámicas): tinta oscura fija para que siempre se lea
+    if (preset.boxInk) { hookColor = preset.boxInk; revealColor = preset.boxInkSoft || preset.boxInk; }
 
     const ov = o.layoutOverrides || {};
     if (ov.hook?.color) hookColor = ov.hook.color;
@@ -2775,6 +3237,8 @@
       }
     }
     const hookOv = { dx: Number(ov.hook?.dx) || 0, dy: Number(ov.hook?.dy) || 0, scale: clamp(Number(hookStyle.scale || ov.hook?.scale) || 1, 0.45, 2.4) };
+    // Un arrastre manual nunca saca el gancho de la zona visible (arriba 60 px, abajo la barra de IG)
+    hookOv.dy = clamp(hookOv.dy, 60 - topY, Math.max(60 - topY, H - 120 - topY - (isTwoAct ? blockH : hookBlockH) * hookOv.scale * 1.12 - 12));
     const revealOv = { dx: Number(ov.reveal?.dx) || 0, dy: Number(ov.reveal?.dy) || 0, scale: clamp(Number(revealStyle.scale || ov.reveal?.scale) || 1, 0.45, 2.4) };
     const badgeOv = { dx: Number(ov.badge?.dx) || 0, dy: Number(ov.badge?.dy) || 0, scale: clamp(Number(ov.badge?.scale) || 1, 0.5, 2.2) };
     const wmOv = { dx: Number(ov.watermark?.dx) || 0, dy: Number(ov.watermark?.dy) || 0, scale: clamp(Number(ov.watermark?.scale) || 1, 0.5, 2.5) };
@@ -2853,6 +3317,35 @@
       let globalWordIdx = 0;
       const activeWordFloat = clamp((t - startT) / Math.max(0.4, blockDur * 0.85), 0, 1) * totalWords;
 
+      const blockKeyword = o.dyn?.keyword ? pickKeyword(lines.join(' ')) : '';
+      if (blockKeyword) {
+        // Marcador que se dibuja solo detrás de la palabra clave (vale para todos los modos de texto)
+        let my = baseY;
+        lines.forEach((line, li) => {
+          setFont(ctx, size, weight, fontId, italic);
+          const lineW = ctx.measureText(line).width;
+          const ax = (align === 'center' ? x - lineW / 2 : x) + xOffset;
+          const words = line.split(' ');
+          const wIdx = words.findIndex(w => w.replace(/^[¿¡"'(]+|[.,;:!?"')]+$/g, '') === blockKeyword);
+          const cy = my + (textMode === 'boxed-lines' ? lineHeight / 2 : size / 2);
+          if (wIdx >= 0) {
+            const before = words.slice(0, wIdx).join(' ');
+            const kx = ax + (before ? ctx.measureText(`${before} `).width : 0);
+            const kw = ctx.measureText(words[wIdx]).width;
+            const mp = easeOutCubic(clamp((t - startT - 0.5 - li * 0.18) / 0.4, 0, 1));
+            if (mp > 0) {
+              ctx.save();
+              ctx.globalAlpha *= colors.isLightSurface || preset.boxInk ? 0.4 : 0.85;
+              ctx.fillStyle = colors.accent;
+              ctx.beginPath();
+              ctx.roundRect(kx - 4, cy + size * 0.04, (kw + 8) * mp, size * 0.4, 3);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+          my += lineHeight + (textMode === 'boxed-lines' ? 5 : 0);
+        });
+      }
       lines.forEach((line, li) => {
         setFont(ctx, size, weight, fontId, italic);
         const lineW = ctx.measureText(line).width;
@@ -3093,15 +3586,15 @@
         ctx.globalAlpha = lerp(1, 0.82, actBlend) * hookVisAlpha;
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookYShift + hookOv.dy, gSizeAdj * hookScale, lineHAdj * hookScale, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
+        hitBoxes.hook = measureBlockHitBox(gLines, topY + hookYShift, gSizeAdj * hookScale, lineHAdj * hookScale, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       }
       if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
         drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj * 1.04, rLineHAdj * 1.04, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
+        hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj * 1.04, rLineHAdj * 1.04, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
       }
-      hitBoxes.hook = measureBlockHitBox(gLines, topY + hookYShift, gSizeAdj * hookScale, lineHAdj * hookScale, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
-      hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj * 1.04, rLineHAdj * 1.04, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else if (isScriptOverlap) {
       const overlapY = topY + hookBlockH - Math.min(26, gSize * 0.45);
       const revBoost = ['allura', 'great-vibes', 'alex-brush', 'sacramento', 'parisienne', 'pinyon-script', 'tangerine', 'mr-de-haviland', 'dancing-script'].includes(revealFont) ? 1.48 : 1.08;
@@ -3110,6 +3603,7 @@
         ctx.globalAlpha = hookVisAlpha;
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj * 1.08, lineHAdj * 1.04, hookColor, 400, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
+        hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj * 1.08, lineHAdj * 1.04, 400, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       }
       if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
@@ -3119,24 +3613,23 @@
           : Math.max(0.45, revealStart * 0.55);
         drawStyledBlock(rLines, revStartOverlap, revealBlockDur, overlapY + revealOv.dy, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), revealColor, 400, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
+        hitBoxes.reveal = measureBlockHitBox(rLines, overlapY, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), 400, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
       }
-      hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj * 1.08, lineHAdj * 1.04, 400, hookFont, hookItalic, hookOv.dx, hookOv.dy);
-      hitBoxes.reveal = measureBlockHitBox(rLines, overlapY, rSizeAdj * revBoost, rLineHAdj * (revBoost > 1.2 ? 1.2 : 1.05), 400, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     } else {
       if (hookVisAlpha > 0.01) {
         ctx.save();
         ctx.globalAlpha = hookVisAlpha;
         drawStyledBlock(gLines, hookStart, hookBlockDur, topY + hookOv.dy, gSizeAdj, lineHAdj, hookColor, 800, hookFont, true, hookItalic, hookOv.dx, hookStyle);
         ctx.restore();
+        hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj, lineHAdj, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
       }
       if (revealVisAlpha > 0.01 && !stagedReveal) {
         ctx.save();
         ctx.globalAlpha = revealVisAlpha;
         drawStyledBlock(rLines, revealStart, revealBlockDur, revealStartY + revealOv.dy, rSizeAdj, rLineHAdj, revealColor, 500, revealFont, false, revealItalic, revIndent + revealOv.dx, revealStyle);
         ctx.restore();
+        hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj, rLineHAdj, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
       }
-      hitBoxes.hook = measureBlockHitBox(gLines, topY, gSizeAdj, lineHAdj, 800, hookFont, hookItalic, hookOv.dx, hookOv.dy);
-      hitBoxes.reveal = measureBlockHitBox(rLines, revealStartY, rSizeAdj, rLineHAdj, 500, revealFont, revealItalic, revIndent + revealOv.dx, revealOv.dy);
     }
 
     // Bloques adicionales de Gancho / Revelación con estilo y tiempo individual
@@ -3151,19 +3644,37 @@
         if (bAlpha <= 0.01) return;
         const isHookKind = blk.kind === 'hook';
         const bFont = blk.font || (isHookKind ? hookFont : revealFont);
+        const soloStage = blk.autoRevealStage && !isHookKind && hookExplicitEnd !== null && bStart >= hookExplicitEnd - 0.35;
         const bScale = clamp(Number(blk.scale) || 1, 0.45, 2.4);
-        const bSize = (isHookKind ? gSize : rSize) * bScale;
+        const bSize = soloStage && stageFit.has(blk.id) ? stageFit.get(blk.id) : (isHookKind ? gSize : rSize) * bScale;
         const bLineH = bSize * (isHookKind ? hookLineFactor : revLineFactor);
         const bText = (isHookKind && (preset.upper || o.uppercaseHook)) ? String(blk.text).toLocaleUpperCase() : String(blk.text);
         const bLines = wrapLines(ctx, bText, maxW - (isHookKind ? 8 : 18), bFont, bSize, isHookKind ? 800 : 500, isHookKind ? hookItalic : revealItalic);
-        const bColor = blk.color || (isHookKind ? hookColor : revealColor);
-        const bY = (isHookKind ? (topY + hookOv.dy) : (revealStartY + revealOv.dy)) + (Number(blk.dy) || 0);
+        // Etapa automática que vive después del gancho: ocupa el lugar del gancho (centro de la
+        // composición) en vez de quedar abajo con un hueco vacío arriba, y en tarjetas se lee oscura.
+        const bColor = blk.color || (isHookKind || soloStage ? hookColor : revealColor);
+        // La etapa solo usa SU propio desplazamiento: si se arrastró el gancho, las etapas no se van con él.
+        const bBase = isHookKind ? (topY + hookOv.dy) : soloStage ? topY : (revealStartY + revealOv.dy);
+        const bY = bBase + clamp(Number(blk.dy) || 0, 60 - bBase, Math.max(60 - bBase, H - 120 - bBase - bLines.length * bLineH));
         const bX = (isHookKind ? hookOv.dx : (revIndent + revealOv.dx)) + (Number(blk.dx) || 0);
         const box = blk.id && measureBlockHitBox(bLines, bY, bSize, bLineH, isHookKind ? 800 : 500, bFont, isHookKind ? hookItalic : revealItalic, bX, 0);
         if (box) hitBoxes[`extra:${blk.id}`] = box;
         ctx.save();
         ctx.globalAlpha = bAlpha;
-        renderTextBlock(bLines, bStart, bDur, bY, bSize, bLineH, bColor, isHookKind ? 800 : 500, bFont, isHookKind, isHookKind ? hookItalic : revealItalic, bX, blk);
+        // Entrada que sigue el movimiento: si el texto baja de lugar entra desde arriba, si sube entra desde abajo
+        let styleBlk = blk;
+        if (blk.transition === 'auto-flow') {
+          const n = soloStages.indexOf(blk) + 1;
+          let flow = 'scroll-up';
+          if (n > 0 && segPos.length > n) {
+            const delta = segPos[n] - segPos[n - 1];
+            flow = delta > 0.01 ? 'scroll-down' : delta < -0.01 ? 'scroll-up' : 'blur-in';
+          } else {
+            flow = ['scroll-up', 'blur-in', 'scroll-down', 'fade-up'][(Number(blk.stage) || 1) % 4];
+          }
+          styleBlk = { ...blk, transition: flow };
+        }
+        renderTextBlock(bLines, bStart, bDur, bY, bSize, bLineH, bColor, isHookKind ? 800 : 500, bFont, isHookKind, isHookKind ? hookItalic : revealItalic, bX, styleBlk);
         ctx.restore();
       });
     }
@@ -3172,9 +3683,13 @@
     if (o.dynamicBeats === true && window.ReelDynamics) {
       try {
         const beats = o.beats || window.ReelDynamics.beatsFor(row, index, duration, o.topicId || row.topicId || '', o.varietySeed || 0);
-        const textAvoidTop = Math.min(topY, revealStartY) - 34;
-        const textAvoidBottom = Math.max(topY + blockH, revealStartY + revealBlockH, revealStartY + rSizeAdj * 4.2) + 44;
-        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid: { y0: textAvoidTop, y1: textAvoidBottom }, hitBoxes });
+        const extraBoxes = Object.entries(hitBoxes).filter(([k, b]) => k.startsWith('extra:') && b).map(([, b]) => b);
+        const extraTop = extraBoxes.length ? Math.min(...extraBoxes.map(b => b.y)) : Infinity;
+        const extraBottom = extraBoxes.length ? Math.max(...extraBoxes.map(b => b.y + b.h)) : -Infinity;
+        const textAvoidTop = Math.min(hitBoxes.hook ? topY : Infinity, hitBoxes.reveal ? revealStartY : Infinity, extraTop) - 30;
+        const textAvoidBottom = Math.max(hitBoxes.hook ? topY + hookBlockH : -Infinity, hitBoxes.reveal ? revealStartY + revealBlockH : -Infinity, extraBottom) + 34;
+        const avoid = Number.isFinite(textAvoidTop) && textAvoidBottom > textAvoidTop ? { y0: textAvoidTop, y1: textAvoidBottom } : null;
+        window.ReelDynamics.draw(ctx, t, beats, { W, H, colors, avoid, hitBoxes });
       } catch (_) {}
     }
 
@@ -3182,6 +3697,26 @@
 
     // Transición cinematográfica de entrada de escena (estilo Canva / CapCut)
     drawSceneTransitionOverlay(ctx, t, duration, o.sceneTransition, colors);
+
+    // Barra por etapas estilo historias: un segmento por idea del guion (o por clip)
+    if (o.dyn?.storyBar) {
+      const marks = segStarts.length > 1 ? segStarts.slice() : [0, ...(Array.isArray(o.cutTimes) ? o.cutTimes : [])];
+      const bounds = marks.map((m, k) => [k === 0 ? 0 : m, marks[k + 1] ?? duration]);
+      const gapX = 5, x0 = 22, x1 = W - 22;
+      const segW = (x1 - x0 - gapX * (bounds.length - 1)) / bounds.length;
+      ctx.save();
+      bounds.forEach(([a, b], k) => {
+        const bx = x0 + k * (segW + gapX);
+        const prog = clamp((t - a) / Math.max(0.1, b - a), 0, 1);
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        ctx.beginPath(); ctx.roundRect(bx, 26, segW, 3, 1.5); ctx.fill();
+        if (prog > 0) {
+          ctx.fillStyle = '#ffffff';
+          ctx.beginPath(); ctx.roundRect(bx, 26, segW * prog, 3, 1.5); ctx.fill();
+        }
+      });
+      ctx.restore();
+    }
 
     // Barra de progreso elegante
     if (o.progressBar) {

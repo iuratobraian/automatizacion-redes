@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+/**
+ * Herramienta de PROSPECTOS para las IAs (Claude, Antigravity, OpenCode) y para usarla a mano.
+ * Todo lo que se agrega acá aparece como carpeta en el sector PROSPECTOS del admin.
+ *
+ *   node tools/prospectos.mjs plan --ia=claude              → qué le toca buscar hoy (rubro, países, ciudades, hashtags)
+ *   node tools/prospectos.mjs existe usuario1 usuario2      → cuáles ya están en la base (para no repetir)
+ *   node tools/prospectos.mjs hashtag unasrosario [--max=20] → cuentas que publican en ese hashtag (tu Chrome)
+ *   node tools/prospectos.mjs perfil usuario1 usuario2      → lee el perfil y muestra puntaje, diagnóstico y servicios (no guarda)
+ *     (perfil y agregar usan primero la API oficial de Meta si está conectada; --sin-chrome = no abrir Chrome)
+ *   node tools/prospectos.mjs agregar usuario1 usuario2 --ia=claude --fuente="Google Maps: uñas Rosario"
+ *                                                            → lee, puntúa y guarda los que califican (con mensaje listo)
+ *   node tools/prospectos.mjs resumen [--ia=claude]          → qué se agregó hoy
+ *
+ * Instagram se lee desde TU Chrome personal (Playwriter) con la cuenta de la agencia: nunca con el navegador bot.
+ * Salida en JSON para que cualquier IA la pueda leer.
+ */
+import fs from 'fs';
+import path from 'path';
+import { readAgencyDB, saveAgencyDB, DATA_DIR } from '../agency-manager.mjs';
+import { launchClientBrowserContext } from '../browser-profile-resolver.mjs';
+import { readProfile, collectAuthorsFromHashtag } from '../agency-prospect-hunter.mjs';
+import { discoverProfile, discoveryConfig } from '../meta-business-discovery.mjs';
+import { scoreProspect, detectCountry, buildOutreachMessage, assignmentFor, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
+
+const MIN_SCORE = 45;
+const USER_RE = /^[a-z0-9._]{1,30}$/;
+
+function parseArgs(argv) {
+  const flags = {};
+  const rest = [];
+  for (const a of argv) {
+    const m = a.match(/^--([^=]+)(?:=([\s\S]*))?$/);
+    if (m) flags[m[1]] = m[2] === undefined ? true : m[2];
+    else rest.push(a);
+  }
+  return { flags, rest };
+}
+const out = (obj) => console.log(JSON.stringify(obj, null, 2));
+const cleanUser = (u) => String(u || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').toLowerCase();
+const today = () => new Date().toISOString().slice(0, 10);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+
+function usernamesFrom(list) {
+  const users = [...new Set(list.flatMap(x => String(x).split(/[,\s]+/)).map(cleanUser).filter(Boolean))];
+  const bad = users.filter(u => !USER_RE.test(u));
+  if (bad.length) throw new Error(`Usuarios inválidos: ${bad.join(', ')}`);
+  return users;
+}
+
+function knownSet(db) {
+  return new Set([
+    ...(db.agencyProspects || []).map(p => String(p.username || '').toLowerCase()),
+    ...(db.clients || []).map(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase())
+  ].filter(Boolean));
+}
+
+function agencyAccount(db) {
+  const id = db.settings?.agencyAccountClientId;
+  const acc = id ? (db.clients || []).find(c => c.id === id) : null;
+  if (!acc) throw new Error('No hay cuenta de la agencia elegida. En el admin: PROSPECTOS → ⚙️ Cuenta de la agencia.');
+  return acc;
+}
+
+/**
+ * Un solo comando de prospectos por vez usa tu Chrome. Si ya hay otro corriendo, este falla al instante
+ * (en vez de quedarse "esperando su turno") para que la IA espere y no lance comandos en paralelo.
+ */
+const CLI_LOCK = path.join(DATA_DIR, 'prospectos-cli.lock');
+function takeCliLock(label) {
+  const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+  try {
+    const cur = JSON.parse(fs.readFileSync(CLI_LOCK, 'utf8'));
+    if (cur.pid !== process.pid && alive(cur.pid)) {
+      const secs = Math.round((Date.now() - cur.at) / 1000);
+      throw new Error(`OCUPADO: ya hay otro comando usando tu Chrome ("${cur.label}", hace ${secs} s). Esperá a que ese comando termine y recién ahí corré el siguiente. Los comandos que usan Chrome (hashtag, perfil, agregar) van DE A UNO, nunca en paralelo.`);
+    }
+  } catch (err) { if (/^OCUPADO/.test(err.message)) throw err; }
+  fs.mkdirSync(path.dirname(CLI_LOCK), { recursive: true });
+  fs.writeFileSync(CLI_LOCK, JSON.stringify({ pid: process.pid, label, at: Date.now() }));
+  const release = () => { try { if (JSON.parse(fs.readFileSync(CLI_LOCK, 'utf8')).pid === process.pid) fs.unlinkSync(CLI_LOCK); } catch {} };
+  process.once('exit', release);
+  return release;
+}
+
+/** Abre una pestaña en tu Chrome (Playwriter) con la cuenta de la agencia. */
+async function withInstagram(fn) {
+  const acc = agencyAccount(readAgencyDB());
+  takeCliLock(process.argv.slice(2).join(' ').slice(0, 80));
+  // Si en 10 minutos no terminó (Chrome sin conectar, Instagram colgado), corta con un error claro
+  setTimeout(() => { out({ error: 'Se cortó a los 10 minutos: tu Chrome no respondió. Revisá que esté abierto con la cuenta de la agencia en instagram.com y Playwriter en verde, y reintentá UNA vez.' }); process.exit(1); }, 10 * 60_000).unref();
+  const { context, page } = await launchClientBrowserContext(acc, { myChrome: true });
+  try {
+    if (!/instagram\.com/.test(page.url())) {
+      await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
+      await sleep(2500);
+    }
+    return await fn(page);
+  } finally {
+    await context.close().catch(() => {});
+  }
+}
+
+function scored(prof, source) {
+  const country = detectCountry(prof, source);
+  return { ok: true, ...prof, country, ...scoreProspect({ ...prof, country }) };
+}
+
+async function analyze(page, username, source = '') {
+  const prof = await readProfile(page, username);
+  if (!prof) return { username, ok: false, error: 'No se pudo leer el perfil (no existe, cambió el nombre o Instagram no respondió).' };
+  return scored(prof, source);
+}
+
+/**
+ * Lee varios perfiles: primero la API oficial de Meta (Business Discovery, sin navegador);
+ * solo las cuentas que la API no ve (personales) o si la API no está conectada, se leen en tu Chrome.
+ * stopWhen(results) permite cortar antes (ej. cuando ya se llenó el cupo del día).
+ */
+async function readMany(users, source, { stopWhen = () => false, noChrome = false } = {}) {
+  const cfg = discoveryConfig(readAgencyDB());
+  const results = [];
+  let pending = [...users];
+  let apiNote = cfg ? '' : 'API de Meta no conectada: se leyó todo en Chrome.';
+  if (cfg) {
+    const rest = [];
+    for (const u of pending) {
+      if (stopWhen(results)) break;
+      try {
+        const { profile } = await discoverProfile({ igBusinessId: cfg.igBusinessId, token: cfg.token, username: u });
+        if (profile) results.push(scored(profile, source));
+        else rest.push(u);
+      } catch (err) {
+        apiNote = `La API de Meta falló (${err.message}); el resto se leyó en Chrome.`;
+        rest.push(...pending.slice(pending.indexOf(u)));
+        break;
+      }
+    }
+    pending = rest;
+  }
+  if (pending.length && !stopWhen(results)) {
+    if (noChrome) {
+      for (const u of pending) results.push({ username: u, ok: false, error: 'No es cuenta profesional (la API no la ve) y se pidió --sin-chrome.' });
+    } else {
+      try {
+        await withInstagram(async page => {
+          for (const u of pending) {
+            if (stopWhen(results)) break;
+            results.push(await analyze(page, u, source));
+            await sleep(1500 + Math.random() * 2000);
+          }
+        });
+      } catch (err) {
+        if (/^OCUPADO/.test(err.message) && !results.length) throw err;
+        for (const u of pending.filter(x => !results.some(r => r.username === x))) results.push({ username: u, ok: false, error: `No se pudo leer en Chrome: ${err.message}` });
+      }
+    }
+  }
+  return { results, apiNote };
+}
+
+const commands = {
+  plan({ flags }) {
+    const ia = String(flags.ia || 'claude');
+    const a = assignmentFor(ia);
+    const db = readAgencyDB();
+    const addedToday = (db.agencyProspects || []).filter(p => p.addedBy === ia && String(p.foundAt || '').startsWith(today())).length;
+    out({ ...a, addedToday, remaining: Math.max(0, AI_DAILY_MAX - addedToday), minScore: MIN_SCORE, steps: SEARCH_PLAN_STEPS.map(s => `${s.title}: ${s.detail}`), playbook: 'docs/prospectos-ia-playbook.md' });
+  },
+
+  existe({ rest }) {
+    const known = knownSet(readAgencyDB());
+    const users = usernamesFrom(rest);
+    out({ existentes: users.filter(u => known.has(u)), nuevos: users.filter(u => !known.has(u)) });
+  },
+
+  async hashtag({ rest, flags }) {
+    const tag = String(rest[0] || '').replace(/^#/, '').toLowerCase();
+    if (!/^[\p{L}\p{N}_]{2,60}$/u.test(tag)) throw new Error('Pasá un hashtag válido, ej: unasrosario');
+    const known = knownSet(readAgencyDB());
+    const authors = await withInstagram(page => collectAuthorsFromHashtag(page, tag, Math.min(40, Number(flags.max) || 20)));
+    out({ hashtag: tag, nuevos: authors.filter(u => !known.has(u.toLowerCase())), yaConocidos: authors.filter(u => known.has(u.toLowerCase())) });
+  },
+
+  async perfil({ rest, flags }) {
+    const users = usernamesFrom(rest).slice(0, 25);
+    const { results, apiNote } = await readMany(users, flags.fuente || '', { noChrome: Boolean(flags['sin-chrome']) });
+    out({ nota: apiNote || undefined, perfiles: results.map(r => r.ok ? { username: r.username, fuenteDatos: r.dataSource, score: r.score, califica: r.score >= MIN_SCORE, country: r.country, followers: r.followers, engagementRate: r.engagementRate, daysSinceLastPost: r.daysSinceLastPost, webPresence: r.webPresence, reasons: r.reasons, services: r.services.map(s => s.label) } : r) });
+  },
+
+  async agregar({ rest, flags }) {
+    const ia = String(flags.ia || 'manual');
+    if (ia !== 'manual' && !AI_HUNTERS[ia]) throw new Error(`--ia debe ser: ${Object.keys(AI_HUNTERS).join(', ')} o manual`);
+    const fuente = String(flags.fuente || '').slice(0, 160);
+    const nota = String(flags.nota || '').slice(0, 300);
+    let db = readAgencyDB();
+    const known = knownSet(db);
+    const addedToday = (db.agencyProspects || []).filter(p => p.addedBy === ia && String(p.foundAt || '').startsWith(today())).length;
+    const budget = ia === 'manual' ? 25 : Math.max(0, AI_DAILY_MAX - addedToday);
+    if (!budget) return out({ agregados: [], mensaje: `Ya se agregaron ${addedToday}/${AI_DAILY_MAX} prospectos hoy con ${ia}. Mañana sigue.` });
+    const users = usernamesFrom(rest).filter(u => !known.has(u));
+    const skippedKnown = usernamesFrom(rest).filter(u => known.has(u));
+    const { results, apiNote } = await readMany(users.slice(0, 30), fuente, {
+      stopWhen: res => res.filter(r => r.ok && r.score >= MIN_SCORE).length >= budget,
+      noChrome: Boolean(flags['sin-chrome'])
+    });
+    db = readAgencyDB();
+    const agencyName = db.settings?.agencyName || 'Karen Studio';
+    const known2 = knownSet(db);
+    const added = [];
+    const rejected = [];
+    const plan = ia !== 'manual' ? assignmentFor(ia) : null;
+    for (const r of results) {
+      if (!r.ok) { rejected.push({ username: r.username, motivo: r.error }); continue; }
+      if (r.score < MIN_SCORE) { rejected.push({ username: r.username, motivo: `Puntaje ${r.score} < ${MIN_SCORE}: ${r.reasons[0] || ''}` }); continue; }
+      if (known2.has(r.username.toLowerCase())) continue;
+      const { ok, ...data } = r;
+      const prospect = {
+        ...data, status: 'new', foundAt: new Date().toISOString(), addedBy: ia,
+        source: fuente || (ia === 'manual' ? 'Agregado a mano' : `IA ${AI_HUNTERS[ia].label}`),
+        niche: plan?.nicheLabel || '', note: nota
+      };
+      prospect.message = buildOutreachMessage(prospect, agencyName);
+      prospect.messageVersion = MESSAGE_VERSION;
+      db.agencyProspects = [prospect, ...(db.agencyProspects || [])].slice(0, 1000);
+      known2.add(r.username.toLowerCase());
+      added.push({ username: r.username, score: r.score, country: r.country, services: r.services.map(s => s.label) });
+    }
+    if (results.length) {
+      db.agencyProspectRuns = [{ id: `run_${Date.now()}`, date: new Date().toISOString(), origin: `ia:${ia}`, niche: plan?.nicheLabel || fuente, hashtags: fuente, found: added.length, status: 'completed' }, ...(db.agencyProspectRuns || [])].slice(0, 60);
+      saveAgencyDB(db);
+    }
+    out({ ia, nota: apiNote || undefined, agregados: added, rechazados: rejected, yaExistian: skippedKnown, quedanHoy: Math.max(0, budget - added.length) });
+  },
+
+  resumen({ flags }) {
+    const db = readAgencyDB();
+    const list = (db.agencyProspects || []).filter(p => String(p.foundAt || '').startsWith(today()) && (!flags.ia || p.addedBy === flags.ia));
+    out({ fecha: today(), total: list.length, porIA: list.reduce((a, p) => (a[p.addedBy || 'bot'] = (a[p.addedBy || 'bot'] || 0) + 1, a), {}), prospectos: list.map(p => ({ username: p.username, score: p.score, country: p.country, addedBy: p.addedBy || 'bot' })) });
+  }
+};
+
+const [cmd, ...argv] = process.argv.slice(2);
+const { flags, rest } = parseArgs(argv);
+if (!commands[cmd]) {
+  console.error('Uso: node tools/prospectos.mjs <plan|existe|hashtag|perfil|agregar|resumen> [...] (ver encabezado del archivo)');
+  process.exit(1);
+}
+Promise.resolve().then(() => commands[cmd]({ flags, rest }))
+  .then(() => process.exit(0))
+  .catch(err => { out({ error: err.message }); process.exit(1); });

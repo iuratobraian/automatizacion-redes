@@ -29,33 +29,45 @@
     ['dancing-script', 'Dancing Script (Firma Fluida)', '"Dancing Script",Caveat,cursive'],
     ['caveat', 'Caveat (Manuscrita Editorial)', 'Caveat,Z003,cursive'],
     /* --- Monospace (1) --- */
-    ['jetbrains-mono', 'JetBrains Mono (Código Pro)', '"JetBrains Mono",Hack,"Liberation Mono",monospace']
-  ].map(([id, label, stack]) => ({ id, label, stack }));
+    ['jetbrains-mono', 'JetBrains Mono (Código Pro)', '"JetBrains Mono",Hack,"Liberation Mono",monospace'],
+    /* --- Cursivas elegantes de tendencia (letras grandes de firma) --- */
+    ['great-vibes', 'Great Vibes (Cursiva Lujo)', '"Great Vibes","Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.32 }],
+    ['allura', 'Allura (Cursiva Fina)', 'Allura,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.36 }],
+    ['parisienne', 'Parisienne (Cursiva París)', 'Parisienne,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.22 }],
+    ['pinyon-script', 'Pinyon Script (Caligrafía Clásica)', '"Pinyon Script","Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.22 }],
+    ['alex-brush', 'Alex Brush (Pincel Elegante)', '"Alex Brush","Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.3 }],
+    ['sacramento', 'Sacramento (Monoline Moderna)', 'Sacramento,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.4 }],
+    ['mrs-saint-delafield', 'Mrs Saint Delafield (Firma Autor)', '"Mrs Saint Delafield","Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.45 }],
+    ['corinthia', 'Corinthia (Firma Alta Costura)', 'Corinthia,"Dancing Script",cursive', { weight: 700, script: true, sizeBoost: 1.5 }],
+    ['ephesis', 'Ephesis (Cursiva Suave)', 'Ephesis,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.38 }],
+    ['italianno', 'Italianno (Cursiva Italiana)', 'Italianno,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.5 }],
+    ['playball', 'Playball (Cursiva Deportiva)', 'Playball,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.12 }],
+    ['yellowtail', 'Yellowtail (Retro Firma)', 'Yellowtail,"Dancing Script",cursive', { weight: 400, script: true, sizeBoost: 1.12 }],
+    ['kaushan-script', 'Kaushan Script (Pincel Bold)', '"Kaushan Script",Caveat,cursive', { weight: 400, script: true, sizeBoost: 1.08 }],
+    /* --- Display de moda (titulares grandes) --- */
+    ['dm-serif', 'DM Serif Display (Serif de Moda)', '"DM Serif Display","Playfair Display",Georgia,serif', { weight: 400 }],
+    ['gloock', 'Gloock (Serif Contraste Alto)', 'Gloock,"Playfair Display",Georgia,serif', { weight: 400 }],
+    ['italiana', 'Italiana (Fina Couture)', 'Italiana,"Cormorant Garamond",serif', { weight: 400, sizeBoost: 1.06 }],
+    ['abril-fatface', 'Abril Fatface (Póster Editorial)', '"Abril Fatface","Bodoni Moda",serif', { weight: 400 }],
+    ['young-serif', 'Young Serif (Serif Amable)', '"Young Serif",Fraunces,Georgia,serif', { weight: 400 }],
+    ['marcellus', 'Marcellus (Romana Elegante)', 'Marcellus,"Cormorant Garamond",serif', { weight: 400 }],
+    ['bricolage', 'Bricolage Grotesque (Grotesca Tendencia)', '"Bricolage Grotesque",Outfit,sans-serif'],
+    ['inter-tight', 'Inter Tight (Sans Compacta Pro)', '"Inter Tight","Plus Jakarta Sans",sans-serif'],
+    ['manrope', 'Manrope (Sans Minimal)', 'Manrope,"Plus Jakarta Sans",sans-serif']
+  ].map(([id, label, stack, extra = {}]) => ({ id, label, stack, ...extra }));
 
   const LEGACY_FONT_ALIASES = {
-    'great-vibes': 'dancing-script',
-    'alex-brush': 'dancing-script',
-    'allura': 'dancing-script',
-    'sacramento': 'dancing-script',
-    'parisienne': 'dancing-script',
     'satisfy': 'dancing-script',
-    'pinyon-script': 'dancing-script',
     'mr-de-haviland': 'dancing-script',
     'tangerine': 'dancing-script',
     'la-belle-aurore': 'caveat',
-    'kaushan-script': 'caveat',
     'pacifico': 'caveat',
     'lobster': 'caveat',
     'permanent-marker': 'anton',
-    'italiana': 'bodoni',
     'poiret-one': 'instrument-serif',
     'prata': 'playfair',
-    'marcellus': 'cormorant',
     'aboreto': 'cinzel',
     'yeseva-one': 'playfair',
-    'abril-fatface': 'bodoni',
-    'dm-serif': 'instrument-serif',
-    'bricolage': 'syne',
     'tenor-sans': 'plus-jakarta',
     'raleway': 'outfit',
     'montserrat-alt': 'montserrat',
@@ -154,7 +166,16 @@
     { id: 'fade-black', label: 'Corte a negro' },
     { id: 'wipe-diagonal', label: 'Barrido diagonal' },
     { id: 'circle-reveal', label: 'Apertura circular' },
-    { id: 'film-burn', label: 'Quemado de película (Film Burn)' }
+    { id: 'film-burn', label: 'Quemado de película (Film Burn)' },
+    { id: 'scroll-down', label: '↓ Scroll de feed (siguiente desde abajo)' },
+    { id: 'scroll-up', label: '↑ Scroll de feed (siguiente desde arriba)' },
+    { id: 'stack-up', label: '⬆ Tarjeta apilada desde abajo' },
+    { id: 'stack-down', label: '⬇ Tarjeta apilada desde arriba' },
+    { id: 'whip-up', label: '⇡ Barrido vertical rápido hacia arriba' },
+    { id: 'whip-down', label: '⇣ Barrido vertical rápido hacia abajo' },
+    { id: 'slide-down', label: 'Deslizamiento abajo' },
+    { id: 'spin-zoom', label: '🌀 Giro con zoom' },
+    { id: 'light-leak', label: '🌅 Destello de luz cálida (Light Leak)' }
   ];
 
   const LEGACY_CLIP_TX_ALIASES = {
@@ -277,13 +298,13 @@
   const templates = [
     /* === 1. VIRAL & LIMPIO (5) === */
     {
-      id: 'simple-limpio', label: 'Simple · Base Cero', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Viral & Limpio', isZeroBase: true,
+      id: 'simple-limpio', dynamicLayout: true, label: 'Simple · Base Cero', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Viral & Limpio', isZeroBase: true,
       fg: '#ffffff', secondary: '#eef1f6', accent: '#ffffff', align: 'center',
       tint: ['#111318', '#0a0b0f'], scale: 1.0,
       defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'none', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', clipTransition: 'none', textSfx: 'none', clipSfx: 'none', bgEffect: 'none', shade: 0, colorGrade: 'none', progressBar: false, autoContrast: false, position: 'center' }
     },
     {
-      id: 'kinetic-clean', label: 'Subtítulo Limpio Pro', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Viral & Limpio',
+      id: 'kinetic-clean', dynamicLayout: true, label: 'Subtítulo Limpio Pro', layout: 'kinetic-clean', mode: 'kinetic-clean', category: 'Viral & Limpio',
       fg: '#ffffff', secondary: '#e4e8f0', accent: '#ffe066', align: 'center',
       tint: ['#12151c', '#0b0d12'], scale: 1.02,
       defaults: { font: 'outfit', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'soft-halo', transition: 'fade-up', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'none', bgEffect: 'none', shade: 0.24, colorGrade: 'natural', position: 'bottom' }
@@ -294,34 +315,22 @@
       tint: ['#111319', '#1d1b29'], scale: 1.0,
       defaults: { font: 'montserrat', bodyFont: 'plus-jakarta', textMode: 'karaoke-pill', textEffect: 'hard-shadow', transition: 'pop', framing: 'full', cameraMotion: 'pulse-zoom', sceneTransition: 'zoom-burst', bgEffect: 'vignette', colorGrade: 'vivid', position: 'bottom' }
     },
-    {
-      id: 'ember', label: 'Impacto Condensado', layout: 'brutalist', mode: 'ember', category: 'Viral & Limpio',
-      fg: '#fff7f0', secondary: '#f5d0b5', accent: '#ff6e38', align: 'left', upper: true,
-      tint: ['#3a1912', '#130e14'], scale: 1.12,
-      defaults: { font: 'oswald', bodyFont: 'space-grotesk', textMode: 'boxed-lines', textEffect: 'hard-shadow', transition: 'slide-right', framing: 'full', cameraMotion: 'whip-enter', sceneTransition: 'wipe-diagonal', bgEffect: 'vignette', colorGrade: 'warm-cine', position: 'center' }
-    },
-    {
-      id: 'kinetic-marquee', label: 'Marquee Urbano', layout: 'marquee-tape', mode: 'marquee', category: 'Viral & Limpio',
-      fg: '#ffffff', secondary: '#e7f5c8', accent: '#c9ff4d', align: 'left', upper: true,
-      tint: ['#121417', '#1c2026'], scale: 1.06,
-      defaults: { font: 'archivo-black', bodyFont: 'space-grotesk', textMode: 'boxed-lines', textEffect: 'hard-shadow', transition: 'kinetic-pop', framing: 'full', cameraMotion: 'whip-enter', sceneTransition: 'wipe-diagonal', bgEffect: 'grid-pulse', colorGrade: 'vivid', position: 'center' }
-    },
 
     /* === 2. EDITORIAL & LUJO (5) === */
     {
-      id: 'editorial', label: 'Vogue Editorial', layout: 'vogue', mode: 'editorial', category: 'Editorial & Lujo',
+      id: 'editorial', dynamicLayout: true, label: 'Vogue Editorial', layout: 'vogue', mode: 'editorial', category: 'Editorial & Lujo',
       fg: '#fbf7f0', secondary: '#dfd2bc', accent: '#d8b26e', align: 'left',
       tint: ['#1c1613', '#0d1016'], scale: 1.05, italicHook: true,
       defaults: { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'two-act', textEffect: 'clean', transition: 'fade-up', framing: 'ken-burns', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'vignette', colorGrade: 'warm-cine', position: 'center' }
     },
     {
-      id: 'minimal', label: 'Kinfolk Minimal', layout: 'swiss-index', mode: 'minimal', category: 'Editorial & Lujo',
+      id: 'minimal', dynamicLayout: true, label: 'Kinfolk Minimal', layout: 'swiss-index', mode: 'minimal', category: 'Editorial & Lujo',
       fg: '#faf9f6', secondary: '#cfd4dc', accent: '#e2ccb2', align: 'left', italicHook: true,
       tint: ['#181a1f', '#0a0b0e'], scale: 1.02,
       defaults: { font: 'instrument-serif', bodyFont: 'space-grotesk', textMode: 'two-act', textEffect: 'clean', transition: 'ascend-mask', framing: 'ken-burns', cameraMotion: 'zoom-out-slow', sceneTransition: 'fade-black', bgEffect: 'grain', colorGrade: 'natural', position: 'center' }
     },
     {
-      id: 'cita', label: 'Cita Monumental', layout: 'monument-quote', mode: 'quote', category: 'Editorial & Lujo',
+      id: 'cita', dynamicLayout: true, label: 'Cita Monumental', layout: 'monument-quote', mode: 'quote', category: 'Editorial & Lujo',
       fg: '#fffdf9', secondary: '#e6d7c3', accent: '#e5a970', align: 'center', italicHook: true,
       tint: ['#24191c', '#10131a'], scale: 1.04,
       defaults: { font: 'cormorant', bodyFont: 'sora', textMode: 'two-act', textEffect: 'clean', transition: 'fade-up', framing: 'ken-burns', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'light-leak', colorGrade: 'warm-cine', position: 'center' }
@@ -341,66 +350,36 @@
 
     /* === 3. TARJETAS & CONVERSIÓN (5) === */
     {
-      id: 'cristal', label: 'Bento Glass Pro', layout: 'bento', mode: 'cristal', category: 'Tarjetas & Conversión',
+      id: 'cristal', dynamicLayout: true, label: 'Bento Glass Pro', layout: 'bento', mode: 'cristal', category: 'Tarjetas & Conversión',
       fg: '#f7fbff', secondary: '#cedef2', accent: '#7cc4ff', align: 'left',
       tint: ['#16293d', '#0f1629'], scale: 0.96,
       defaults: { font: 'plus-jakarta', bodyFont: 'sora', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'blur-focus', bgEffect: 'particles', colorGrade: 'cool-tech', position: 'center' }
     },
     {
-      id: 'pastel', label: 'Bento Seda Clara', layout: 'bento', mode: 'pastel', category: 'Tarjetas & Conversión',
+      id: 'pastel', dynamicLayout: true, label: 'Bento Seda Clara', layout: 'bento', mode: 'pastel', category: 'Tarjetas & Conversión',
       fg: '#211c2b', secondary: '#574c68', accent: '#c94c7c', align: 'center',
       tint: ['#f3d1dc', '#d8cdf2'], scale: 0.95,
       defaults: { font: 'fraunces', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'fade-up', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'blur-focus', bgEffect: 'particles', colorGrade: 'natural', position: 'center' }
     },
     {
-      id: 'split', label: 'Split Ficha Editorial', layout: 'split-sheet', mode: 'split', category: 'Tarjetas & Conversión',
-      fg: '#f8fafc', secondary: '#cbd5e1', accent: '#5eead4', align: 'left',
-      tint: ['#0f172a', '#090d16'], scale: 0.96,
-      defaults: { font: 'syne', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'split-top', cameraMotion: 'pan-left', sceneTransition: 'slide-up-reveal', bgEffect: 'none', colorGrade: 'natural', position: 'bottom' }
-    },
-    {
-      id: 'tarjeta', label: 'Post Verificado', layout: 'social-verified', mode: 'card', category: 'Tarjetas & Conversión',
+      id: 'tarjeta', dynamicLayout: true, label: 'Post Verificado', layout: 'social-verified', mode: 'card', category: 'Tarjetas & Conversión',
       fg: '#14171f', secondary: '#4b5563', accent: '#1d9bf0', align: 'left',
       tint: ['#181c28', '#29223a'], scale: 0.92,
       defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'slide-left', framing: 'framed-blur', cameraMotion: 'static', sceneTransition: 'none', bgEffect: 'particles', colorGrade: 'natural', position: 'center' }
     },
     {
-      id: 'story-poll', label: 'Tarjeta Story CTA', layout: 'story-card', mode: 'story-card', category: 'Tarjetas & Conversión',
+      id: 'story-poll', dynamicLayout: true, label: 'Tarjeta Story CTA', layout: 'story-card', mode: 'story-card', category: 'Tarjetas & Conversión',
       fg: '#17191f', secondary: '#4d5563', accent: '#ff4d79', align: 'center',
       tint: ['#2d153d', '#731d47'], scale: 0.92,
-      defaults: { font: 'outfit', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'kinetic-pop', framing: 'framed-blur', cameraMotion: 'pulse-zoom', sceneTransition: 'flash-white', bgEffect: 'aura-glow', colorGrade: 'vivid', position: 'center' }
+      defaults: { font: 'outfit', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'kinetic-pop', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'flash-white', bgEffect: 'aura-glow', colorGrade: 'vivid', position: 'center' }
     },
 
     /* === 4. CREATIVO & CANVA (5) === */
-    {
-      id: 'collage-moda', label: 'Collage 3 Paneles', layout: 'collage-grid', mode: 'collage-moda', category: 'Creativo & Canva',
-      fg: '#f8f2ea', secondary: '#dfd4c7', accent: '#d29c64', align: 'left', upper: true,
-      tint: ['#3a281f', '#1c344d'], scale: 0.96,
-      defaults: { font: 'oswald', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'collage-3', cameraMotion: 'pan-left', sceneTransition: 'curtain-open', bgEffect: 'grain', colorGrade: 'warm-cine', position: 'bottom' }
-    },
-    {
-      id: 'split-diagonal', label: 'Corte Diagonal', layout: 'diagonal-split', mode: 'diagonal', category: 'Creativo & Canva',
-      fg: '#ffffff', secondary: '#d8e4f5', accent: '#ff5e3a', align: 'left', upper: true,
-      tint: ['#0e1526', '#1e1026'], scale: 1.0,
-      defaults: { font: 'bebas', bodyFont: 'plus-jakarta', textMode: 'two-act', textEffect: 'hard-shadow', transition: 'slide-left', framing: 'split-top', cameraMotion: 'pan-right', sceneTransition: 'wipe-diagonal', bgEffect: 'prism-flare', colorGrade: 'vivid', position: 'bottom' }
-    },
-    {
-      id: 'polaroid', label: 'Galería Polaroid', layout: 'polaroid-luxe', mode: 'polaroid', category: 'Creativo & Canva',
-      fg: '#1b1d22', secondary: '#525866', accent: '#d94e3b', align: 'center',
-      tint: ['#241e2c', '#12151e'], scale: 0.93,
-      defaults: { font: 'fraunces', bodyFont: 'outfit', textMode: 'block', textEffect: 'clean', transition: 'pop', framing: 'polaroid', cameraMotion: 'float-handheld', sceneTransition: 'flash-white', bgEffect: 'grain', colorGrade: 'warm-cine', position: 'bottom' }
-    },
     {
       id: 'arch-window', label: 'Arco Editorial', layout: 'arch-frame', mode: 'arch', category: 'Creativo & Canva',
       fg: '#25201c', secondary: '#695b4e', accent: '#c46c49', align: 'center', italicHook: true,
       tint: ['#f2eadf', '#dfd4c4'], scale: 0.93,
       defaults: { font: 'cormorant', bodyFont: 'outfit', textMode: 'line-by-line', textEffect: 'clean', transition: 'cinema-fade', framing: 'arch', cameraMotion: 'zoom-out-slow', sceneTransition: 'iris-circle', bgEffect: 'bokeh-warm', colorGrade: 'warm-cine', position: 'bottom' }
-    },
-    {
-      id: 'phone-mockup', label: 'Showcase Móvil 3D', layout: 'device-frame', mode: 'phone-mockup', category: 'Creativo & Canva',
-      fg: '#f5f8ff', secondary: '#c9d7f0', accent: '#5be3b8', align: 'center',
-      tint: ['#10182b', '#1c2a48'], scale: 0.92,
-      defaults: { font: 'plus-jakarta', bodyFont: 'sora', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'phone-mock', cameraMotion: 'zoom-in-slow', sceneTransition: 'zoom-burst', bgEffect: 'aura-glow', colorGrade: 'cool-tech', position: 'bottom' }
     },
 
     /* === 5. CINE & TECH (5) === */
@@ -411,34 +390,106 @@
       defaults: { font: 'cinzel', bodyFont: 'cormorant', textMode: 'line-by-line', textEffect: 'outline', transition: 'blur-in', framing: 'cinema-wide', cameraMotion: 'zoom-out-slow', sceneTransition: 'film-burn', bgEffect: 'grain', colorGrade: 'warm-cine', position: 'center' }
     },
     {
-      id: 'film-strip', label: 'Carrete 35mm', layout: 'film-strip', mode: 'film-strip', category: 'Cine & Tech',
-      fg: '#faf4e8', secondary: '#e0cfa9', accent: '#f08b49', align: 'center',
-      tint: ['#171311', '#261c17'], scale: 0.94,
-      defaults: { font: 'instrument-serif', bodyFont: 'jetbrains-mono', textMode: 'two-act', textEffect: 'clean', transition: 'blur-in', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'film-burn', bgEffect: 'dust-scratches', colorGrade: 'retro-sepia', position: 'center' }
-    },
-    {
-      id: 'monocromo', label: 'Noir de Autor', layout: 'vogue', mode: 'monocromo', category: 'Cine & Tech',
+      id: 'monocromo', dynamicLayout: true, label: 'Noir de Autor', layout: 'vogue', mode: 'monocromo', category: 'Cine & Tech',
       fg: '#ffffff', secondary: '#d1d5db', accent: '#ffffff', align: 'center', italicHook: true,
       tint: ['#2b2b2b', '#0b0b0b'], scale: 1.03,
       defaults: { font: 'bodoni', bodyFont: 'sora', textMode: 'two-act', textEffect: 'clean', transition: 'cinema-fade', framing: 'cinema-wide', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'grain', colorGrade: 'noir', position: 'center' }
     },
     {
-      id: 'neon', label: 'Cyber HUD Pro', layout: 'cyber-hud', mode: 'neon', category: 'Cine & Tech',
-      fg: '#f6ffff', secondary: '#f5a8ff', accent: '#33f2ef', align: 'left',
-      tint: ['#062033', '#2d113d'], scale: 0.98,
-      defaults: { font: 'unbounded', bodyFont: 'jetbrains-mono', textMode: 'karaoke-color', textEffect: 'neon-glow', transition: 'focus-zoom', framing: 'ken-burns', cameraMotion: 'dutch-drift', sceneTransition: 'flash-white', bgEffect: 'particles', colorGrade: 'cool-tech', position: 'center' }
-    },
-    {
-      id: 'gradient-aurora', label: 'Aurora Mesh Studio', layout: 'aurora-mesh', mode: 'aurora', category: 'Cine & Tech',
+      id: 'gradient-aurora', dynamicLayout: true, label: 'Aurora Mesh Studio', layout: 'aurora-mesh', mode: 'aurora', category: 'Cine & Tech',
       fg: '#ffffff', secondary: '#e4e8ff', accent: '#7df9ff', align: 'left',
       tint: ['#2d1b69', '#0f4c75'], scale: 1.0,
       defaults: { font: 'syne', bodyFont: 'plus-jakarta', textMode: 'two-act', textEffect: 'clean', transition: 'focus-zoom', framing: 'ken-burns', cameraMotion: 'dutch-drift', sceneTransition: 'blur-focus', bgEffect: 'prism-flare', colorGrade: 'vivid', position: 'center' }
+    },
+
+    /* === 6. MINIMAL DINÁMICO: cajas que abrazan el texto y viajan con él === */
+    {
+      id: 'glass-float', dynamicLayout: true, label: 'Cristal Flotante', layout: 'float-glass', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#e8ecf4', accent: '#a5b4fc', align: 'center',
+      tint: ['#14161d', '#0b0c11'], scale: 1.22,
+      defaults: { font: 'dm-serif', bodyFont: 'manrope', textMode: 'line-by-line', textEffect: 'clean', transition: 'blur-in', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
+    },
+    {
+      id: 'ivory-card', dynamicLayout: true, label: 'Tarjeta Marfil', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#1b1714', secondary: '#4a423b', accent: '#b07a4f', align: 'center', boxFill: '#f6f0e6', boxInk: '#1b1714', boxInkSoft: '#3f3730',
+      tint: ['#201b17', '#0f0d0b'], scale: 1.18,
+      defaults: { font: 'gloock', bodyFont: 'manrope', textMode: 'line-by-line', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'zoom-out-slow', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'warm-cine', position: 'center' }
+    },
+    {
+      id: 'blush-script', dynamicLayout: true, label: 'Rubor & Firma', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#3a1f2b', secondary: '#5e3a49', accent: '#d9738f', align: 'center', boxFill: '#f8e3e8', boxInk: '#3a1f2b', boxInkSoft: '#5e3a49', boxRadius: 26,
+      tint: ['#2a1a21', '#140d11'], scale: 1.26,
+      defaults: { font: 'great-vibes', bodyFont: 'manrope', textMode: 'block', textEffect: 'clean', transition: 'cinema-fade', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'f-suave', position: 'center' }
+    },
+    {
+      id: 'sage-card', dynamicLayout: true, label: 'Salvia Serena', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#1f2a22', secondary: '#3e4c41', accent: '#6f8f73', align: 'left', boxFill: '#e3eadf', boxInk: '#1f2a22', boxInkSoft: '#3e4c41', boxRadius: 12,
+      tint: ['#18201a', '#0c100d'], scale: 1.18,
+      defaults: { font: 'italiana', bodyFont: 'inter-tight', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'full', cameraMotion: 'pan-left', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
+    },
+    {
+      id: 'cobalt-card', dynamicLayout: true, label: 'Cobalto Nítido', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#dbe4ff', accent: '#ffd166', align: 'left', boxFill: '#1f3bd6', boxInk: '#ffffff', boxInkSoft: '#e4eaff', boxRadius: 10,
+      tint: ['#0d1430', '#070a18'], scale: 1.2,
+      defaults: { font: 'bricolage', bodyFont: 'inter-tight', textMode: 'line-by-line', textEffect: 'clean', transition: 'kinetic-pop', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'none', bgEffect: 'none', colorGrade: 'vivid', position: 'center' }
+    },
+    {
+      id: 'hairline-noir', dynamicLayout: true, label: 'Hairline Noir', layout: 'hairline', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#e5e5e5', accent: '#ffffff', align: 'center',
+      tint: ['#151515', '#070707'], scale: 1.22, italicHook: true,
+      defaults: { font: 'bodoni', bodyFont: 'inter-tight', textMode: 'line-by-line', textEffect: 'clean', transition: 'blur-in', framing: 'full', cameraMotion: 'zoom-out-slow', sceneTransition: 'fade-black', bgEffect: 'grain', colorGrade: 'noir', position: 'center' }
+    },
+    {
+      id: 'hairline-gold', dynamicLayout: true, label: 'Marco Champagne', layout: 'hairline', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#fbf6ec', secondary: '#eadfc8', accent: '#d8b26e', align: 'center',
+      tint: ['#1d1913', '#0d0b08'], scale: 1.28,
+      defaults: { font: 'pinyon-script', bodyFont: 'marcellus', textMode: 'block', textEffect: 'gold-foil', transition: 'cinema-fade', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'warm-cine', position: 'center' }
+    },
+    {
+      id: 'emerald-bar', dynamicLayout: true, label: 'Barra Esmeralda', layout: 'accent-bar', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#f4fbf6', secondary: '#d3e8db', accent: '#34d399', align: 'left',
+      tint: ['#0c1f18', '#06100c'], scale: 1.2,
+      defaults: { font: 'young-serif', bodyFont: 'manrope', textMode: 'line-by-line', textEffect: 'clean', transition: 'slide-left', framing: 'full', cameraMotion: 'pan-right', sceneTransition: 'none', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
+    },
+    {
+      id: 'coral-bar', dynamicLayout: true, label: 'Coral Editorial', layout: 'accent-bar', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#ffe4dc', accent: '#ff7a59', align: 'left',
+      tint: ['#22120f', '#0f0807'], scale: 1.2,
+      defaults: { font: 'abril-fatface', bodyFont: 'inter-tight', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'none', bgEffect: 'none', colorGrade: 'vivid', position: 'center' }
+    },
+    {
+      id: 'soft-script', dynamicLayout: true, label: 'Luz Suave & Cursiva', layout: 'soft-spot', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#f2ece6', accent: '#f5c6a5', align: 'center',
+      tint: ['#1a1513', '#0b0908'], scale: 1.3,
+      defaults: { font: 'allura', bodyFont: 'manrope', textMode: 'block', textEffect: 'soft-halo', transition: 'cinema-fade', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'f-suave', position: 'center' }
+    },
+    {
+      id: 'lilac-glass', dynamicLayout: true, label: 'Lila Cristal', layout: 'float-glass', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#efe7ff', accent: '#c4b5fd', align: 'center', boxFill: 'rgba(52,32,92,0.42)',
+      tint: ['#1d1430', '#0d0918'], scale: 1.24,
+      defaults: { font: 'parisienne', bodyFont: 'manrope', textMode: 'block', textEffect: 'soft-halo', transition: 'blur-in', framing: 'full', cameraMotion: 'float-handheld', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'f-suave', position: 'center' }
+    },
+    {
+      id: 'mono-spot', dynamicLayout: true, label: 'Spot Blanco Minimal', layout: 'soft-spot', mode: 'minimal', category: 'Minimal Dinámico',
+      fg: '#ffffff', secondary: '#ececec', accent: '#ffffff', align: 'center',
+      tint: ['#121212', '#060606'], scale: 1.24,
+      defaults: { font: 'inter-tight', bodyFont: 'inter-tight', textMode: 'word', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
     }
   ];
 
   // Alias de compatibilidad: cualquier proyecto JSON o guion viejo con uno de estos IDs
   // resuelve automáticamente a su plantilla equivalente mejorada.
   const LEGACY_TEMPLATE_ALIASES = {
+    // Plantillas retiradas por rígidas o poco profesionales → su reemplazo minimal dinámico
+    'kinetic-marquee': 'cobalt-card',
+    'ember': 'coral-bar',
+    'neon': 'lilac-glass',
+    'phone-mockup': 'glass-float',
+    'film-strip': 'hairline-gold',
+    'collage-moda': 'ivory-card',
+    'split-diagonal': 'coral-bar',
+    'polaroid': 'ivory-card',
+    'split': 'emerald-bar',
     'poster': 'ember',
     'cuaderno': 'pastel',
     'clasico': 'minimal',
@@ -511,7 +562,10 @@
     ['wipe-right', 'Revelado lineal'],
     ['typewriter', 'Escritura progresiva'],
     ['stamp', 'Sello editorial'],
-    ['cinema-fade', 'Fundido lento de cine']
+    ['cinema-fade', 'Fundido lento de cine'],
+    ['auto-flow', 'Automática (sigue el movimiento)'],
+    ['scroll-up', 'Scroll desde abajo'],
+    ['scroll-down', 'Scroll desde arriba']
   ].map(([id, label]) => ({ id, label }));
 
   const LEGACY_TRANSITION_ALIASES = {
@@ -539,31 +593,33 @@
     'neon-flicker': 'focus-zoom'
   };
 
-  /* Secuencia curada que alterna las 25 plantillas reales por ritmo y categoría */
+  /* Secuencia curada: alterna plantillas minimal dinámicas (cajas que viajan con el texto)
+   * con editoriales limpias, para que cada reel del lote tenga otro color y otra tipografía. */
   const varietySequence = [
-    'editorial', 'tiktok', 'cristal', 'beauty-script', 'collage-moda',
-    'cine', 'ember', 'minimal', 'split', 'split-diagonal',
-    'neon', 'kinetic-clean', 'cita', 'tarjeta', 'polaroid',
-    'film-strip', 'kinetic-marquee', 'magazine', 'pastel', 'arch-window',
-    'monocromo', 'story-poll', 'phone-mockup', 'gradient-aurora'
+    'glass-float', 'editorial', 'ivory-card', 'kinetic-clean', 'hairline-noir',
+    'blush-script', 'cristal', 'emerald-bar', 'cita', 'cobalt-card',
+    'soft-script', 'minimal', 'sage-card', 'hairline-gold', 'tiktok',
+    'coral-bar', 'lilac-glass', 'tarjeta', 'mono-spot', 'beauty-script',
+    'pastel', 'monocromo', 'gradient-aurora', 'magazine', 'cine', 'arch-window', 'story-poll'
   ];
 
   const STYLE_PROFILE_POOLS = {
-    'impacto-viral': ['tiktok', 'kinetic-marquee', 'ember', 'kinetic-clean', 'split-diagonal'],
-    'editorial-lujo': ['editorial', 'cita', 'minimal', 'monocromo', 'beauty-script', 'magazine'],
-    'canva-dinamico': ['collage-moda', 'split-diagonal', 'story-poll', 'gradient-aurora', 'arch-window', 'polaroid'],
-    'educativo-estructurado': ['cristal', 'pastel', 'split', 'tarjeta', 'phone-mockup'],
-    'cine-storytelling': ['cine', 'film-strip', 'polaroid', 'monocromo', 'editorial'],
-    'tech-futuro': ['neon', 'gradient-aurora', 'cristal', 'phone-mockup'],
-    'ks-alto-impacto': ['editorial', 'tiktok', 'kinetic-marquee', 'gradient-aurora', 'split-diagonal'],
-    'limpio-organico': ['kinetic-clean', 'simple-limpio', 'beauty-script', 'minimal', 'polaroid']
+    'impacto-viral': ['tiktok', 'cobalt-card', 'coral-bar', 'kinetic-clean', 'mono-spot'],
+    'editorial-lujo': ['editorial', 'cita', 'hairline-gold', 'ivory-card', 'beauty-script', 'hairline-noir', 'monocromo'],
+    'canva-dinamico': ['glass-float', 'blush-script', 'lilac-glass', 'gradient-aurora', 'arch-window', 'sage-card'],
+    'educativo-estructurado': ['cristal', 'emerald-bar', 'ivory-card', 'tarjeta', 'pastel', 'cobalt-card'],
+    'cine-storytelling': ['cine', 'hairline-noir', 'soft-script', 'monocromo', 'editorial'],
+    'tech-futuro': ['glass-float', 'gradient-aurora', 'cristal', 'cobalt-card', 'lilac-glass'],
+    'ks-alto-impacto': ['editorial', 'tiktok', 'cobalt-card', 'gradient-aurora', 'coral-bar'],
+    'limpio-organico': ['kinetic-clean', 'simple-limpio', 'soft-script', 'sage-card', 'mono-spot', 'blush-script']
   };
 
   function resolveStyleId(id) {
-    const clean = String(id || '').trim();
-    return LEGACY_TEMPLATE_ALIASES[clean] || clean;
+    let clean = String(id || '').trim();
+    // Los alias pueden encadenarse (p. ej. 'poster' → 'ember' → 'coral-bar')
+    for (let k = 0; k < 4 && LEGACY_TEMPLATE_ALIASES[clean]; k++) clean = LEGACY_TEMPLATE_ALIASES[clean];
+    return clean;
   }
-
   function curatedConfigForIndex(index, seed = 0, allowedStyles = null) {
     const usable = id => templates.some(t => t.id === id) && !blockedIds.has(id);
     const customIds = templates.filter(t => t.customCreated).map(t => t.id);
@@ -580,7 +636,7 @@
     const altTransitions = ['ascend-mask', 'fade-up', 'kinetic-pop', 'focus-zoom', 'blur-in', 'wipe-right', 'pop'];
     const altTextModes = ['two-act', 'line-by-line', 'karaoke-pill', 'word', 'karaoke-color', 'boxed-lines'];
     const altFramings = ['ken-burns', 'framed-blur', 'full', 'split-top', 'cinema-wide', 'tilt-card'];
-    const altMotions = ['zoom-in-slow', 'zoom-out-slow', 'pan-left', 'pan-right', 'float-handheld', 'pulse-zoom', 'dutch-drift'];
+    const altMotions = ['zoom-in-slow', 'zoom-out-slow', 'pan-left', 'pan-right', 'float-handheld', 'dutch-drift'];
     const altSceneTx = ['fade-black', 'blur-focus', 'zoom-burst', 'curtain-open', 'iris-circle', 'wipe-diagonal', 'film-burn', 'flash-white'];
 
     const cycleRound = Math.floor((index + seed) / activePool.length);
@@ -666,8 +722,9 @@
 
   function registerLegacyTemplateAliases() {
     Object.entries(LEGACY_TEMPLATE_ALIASES).forEach(([oldId, targetId]) => {
-      if (!templateById[oldId] && templateById[targetId]) {
-        templateById[oldId] = templateById[targetId];
+      const finalId = resolveStyleId(targetId);
+      if (!templateById[oldId] && templateById[finalId]) {
+        templateById[oldId] = templateById[finalId];
       }
     });
   }

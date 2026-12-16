@@ -41,7 +41,7 @@
       colorGrades: ['f-mejorada', 'natural'],
       bgEffects: ['none', 'vignette'],
       cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
-      transitions: ['crossfade', 'slide-left', 'none'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'none'],
       subtitleStyle: 'editorial-clean',
       musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
       hookLayouts: ['editorial-poster', 'glass-headline', 'minimal-authority'],
@@ -77,7 +77,7 @@
       colorGrades: ['f-cine', 'f-suave'],
       bgEffects: ['bokeh-warm', 'vignette'],
       cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
-      transitions: ['crossfade', 'fade-black', 'none'],
+      transitions: ['crossfade', 'fade-black', 'stack-up', 'none'],
       subtitleStyle: 'organic-story',
       musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
       hookLayouts: ['cinema-band', 'glass-headline', 'editorial-poster'],
@@ -95,7 +95,7 @@
       colorGrades: ['vivid', 'cool-tech', 'duotone'],
       bgEffects: ['vignette', 'scanlines'],
       cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
-      transitions: ['whip-pan', 'flash-white', 'wipe-diagonal'],
+      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal'],
       subtitleStyle: 'contrast-strip',
       musicTracks: ['cinematic-rise', 'trap-motivacional'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'editorial-poster'],
@@ -113,7 +113,7 @@
       colorGrades: ['f-vivido', 'vivid'],
       bgEffects: ['none', 'prism-flare'],
       cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
-      transitions: ['whip-pan', 'zoom-in', 'slide-up'],
+      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up'],
       subtitleStyle: 'kinetic-duo',
       musicTracks: ['upbeat-pop', 'house-energia'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
@@ -131,7 +131,7 @@
       colorGrades: ['f-cine', 'cool-tech'],
       bgEffects: ['vignette', 'none'],
       cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
-      transitions: ['crossfade', 'slide-left', 'none'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'none'],
       subtitleStyle: 'authority-pill',
       musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
       hookLayouts: ['minimal-authority', 'editorial-poster', 'cinema-band'],
@@ -274,6 +274,98 @@
     return (comma > cut.length * 0.5 ? cut.slice(0, comma) : cut).replace(/[,;:]$/, '') + '…';
   }
 
+  /**
+   * Titular visual corto y limpio para el póster de apertura (sin "..." ni palabras colgadas).
+   */
+  function makeVisualHookHeadline(text, maxWords = 9) {
+    const clean = noEmoji(text).replace(/\s+/g, ' ').trim();
+    if (!clean) return '';
+    const firstSentence = clean.split(/(?<=[.!?])\s+/)[0] || clean;
+    const all = words(firstSentence);
+    if (all.length <= maxWords) return firstSentence.replace(/[.]+$/, '').trim();
+
+    const clauses = firstSentence.split(/[,;:]\s+|\s+(?:pero|porque|aunque|cuando|mientras|para)\s+/i).map(s => s.trim()).filter(Boolean);
+    if (clauses[0] && words(clauses[0]).length >= 4 && words(clauses[0]).length <= maxWords) {
+      return clauses[0].replace(/[,;:.]+$/, '').trim();
+    }
+
+    const danglingRe = /^(de|del|al|a|en|con|por|para|sin|sobre|entre|que|y|o|e|ni|pero|el|la|los|las|un|una|unos|unas|su|sus|tu|tus|mi|mis)$/i;
+    const picked = all.slice(0, maxWords);
+    while (picked.length > 4 && danglingRe.test(picked[picked.length - 1].replace(/[^\p{L}\d]/gu, ''))) {
+      picked.pop();
+    }
+    return picked.join(' ').replace(/[,;:.]+$/, '').trim();
+  }
+
+  function alignStagesToWordTimings(narrative, wordTimings = [], voiceDuration = 0) {
+    const stages = narrative?.stages;
+    if (!Array.isArray(stages) || !stages.length) return narrative;
+    const timings = (Array.isArray(wordTimings) ? wordTimings : [])
+      .filter(w => w && String(w.text || '').trim() && Number.isFinite(Number(w.start)) && Number.isFinite(Number(w.end)))
+      .map(w => ({ norm: String(w.text).toLowerCase().replace(/[^\p{L}\p{N}]/gu, ''), start: Number(w.start), end: Number(w.end) }))
+      .filter(w => w.norm);
+
+    if (timings.length >= 4) {
+      let cursorIdx = 0;
+      let prevEnd = 0;
+      for (let sIdx = 0; sIdx < stages.length; sIdx++) {
+        const st = stages[sIdx];
+        const stWords = words(st.narration).map(w => w.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')).filter(Boolean);
+        let matchedStart = null;
+        let matchedEnd = null;
+        let searchFrom = cursorIdx;
+        for (const sw of stWords) {
+          for (let k = searchFrom; k < Math.min(timings.length, searchFrom + 10); k++) {
+            if (timings[k].norm === sw || timings[k].norm.startsWith(sw.slice(0, 4))) {
+              if (matchedStart === null) matchedStart = timings[k].start;
+              matchedEnd = timings[k].end;
+              searchFrom = k + 1;
+              cursorIdx = k + 1;
+              break;
+            }
+          }
+        }
+        if (matchedStart !== null && matchedEnd !== null && matchedEnd > prevEnd + 0.35) {
+          st.start = round2(sIdx === 0 ? 0 : Math.max(prevEnd, matchedStart - 0.06));
+          st.end = round2(Math.max(st.start + 1.2, matchedEnd + 0.12));
+          st.dur = round2(st.end - st.start);
+          prevEnd = st.end;
+        } else {
+          st.start = round2(prevEnd);
+          st.end = round2(st.start + Math.max(1.6, st.dur));
+          st.dur = round2(st.end - st.start);
+          prevEnd = st.end;
+        }
+      }
+      if (voiceDuration > prevEnd + 0.2) {
+        const last = stages[stages.length - 1];
+        last.end = round2(voiceDuration + 0.25);
+        last.dur = round2(last.end - last.start);
+        prevEnd = last.end;
+      }
+      narrative.total = round2(prevEnd);
+    } else if (voiceDuration > 2 && Math.abs(voiceDuration - narrative.total) > 0.6) {
+      const targetTotal = round2(Math.max(narrative.total, voiceDuration + 0.35));
+      const scaleFactor = targetTotal / Math.max(1, narrative.total);
+      let cur = 0;
+      for (const st of stages) {
+        st.dur = round2(clamp(st.dur * scaleFactor, 2.0, 5.5));
+        st.start = round2(cur);
+        cur += st.dur;
+        st.end = round2(cur);
+      }
+      narrative.total = round2(cur);
+    }
+
+    const hookStage = stages[0];
+    const deliveryStage = stages.find(s => s.stage === 'ENTREGA');
+    const ctaStage = stages[stages.length - 1];
+    narrative.hookEnd = hookStage ? hookStage.end : narrative.hookEnd;
+    narrative.deliveryStart = deliveryStage ? deliveryStage.start : narrative.deliveryStart;
+    narrative.ctaStart = ctaStage ? ctaStage.start : narrative.ctaStart;
+    return narrative;
+  }
+
   function cleanUsable(text) {
     const s = noEmoji(text).replace(/\s+/g, ' ').trim();
     if (!s || GENERIC_RE.test(s)) return '';
@@ -377,11 +469,16 @@
       if (seenTexts.has(key) && stageName !== 'CTA') return;
       seenTexts.add(key);
       const wCount = words(t).length;
-      const baseDur = opts.minDur || clamp(1.4 + wCount * 0.25, 2.1, 3.6);
+      const charMinDur = Math.ceil((t.length / 19.5) * 10) / 10;
+      const baseDur = opts.minDur
+        ? Math.max(opts.minDur, Math.min(4.4, charMinDur))
+        : clamp(Math.max(1.5 + wCount * 0.28, charMinDur), 2.2, 4.4);
       stages.push({
         stage: stageName,
         narration: t,
-        headline: shortLine(opts.headline || t, stageName === 'HOOK' ? 12 : 9),
+        headline: stageName === 'HOOK'
+          ? makeVisualHookHeadline(opts.headline || t, 9)
+          : shortLine(opts.headline || t, 10),
         dur: round2(baseDur),
         jCutLead: opts.jCutLead ?? (stageName === 'HOOK' ? 0 : archetype.jCutLead),
         visualIntent: opts.visualIntent || stageName.toLowerCase(),
@@ -548,16 +645,17 @@
 
     stages.forEach((st, idx) => {
       const src = sources[idx % sources.length];
-      const fullDur = Math.max(2.5, (Number(src.duration) || 8) - 0.45);
+      const realDur = Number(src.duration) || 8;
+      const fullDur = Math.max(0.8, realDur - 0.35);
       const startFrom = Number(src.trimStartOffset || 0);
       const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
-      const needed = clamp(st.dur, 1.8, 4.2);
+      const needed = clamp(st.dur, 0.8, 4.2);
 
-      let trimStart = cur;
+      let trimStart = clamp(cur, 0, Math.max(0, fullDur - 0.5));
       if (trimStart + needed > fullDur) {
         trimStart = Math.max(0, Math.min(startFrom, fullDur - needed));
       }
-      const trimEnd = round2(Math.min(fullDur, trimStart + needed));
+      const trimEnd = round2(clamp(trimStart + needed, Math.min(fullDur, trimStart + 0.5), fullDur));
       mediaCursor.set(src.mediaIndex, trimEnd);
 
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
@@ -581,10 +679,10 @@
         : 'none';
 
       clips.push({
-        type: 'video',
+        type: src.type || 'video',
         mediaIndex: src.mediaIndex,
         trimStart: round2(trimStart),
-        trimEnd: round2(Math.max(trimStart + 1.2, trimEnd)),
+        trimEnd,
         transition,
         sfx: transition === 'none' ? 'none' : 'auto',
         cameraMotion,
@@ -596,6 +694,42 @@
         fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
       });
     });
+
+    // Asegurar que la suma de clips cubra al menos narrative.total (sin caer a fondo vacío al final si la voz dura más)
+    const totalTarget = Number(narrative.total) || 0;
+    let clipsSum = clips.reduce((s, c) => s + Math.max(0.2, c.trimEnd - c.trimStart), 0);
+    let extraIdx = 0;
+    while (totalTarget > 0 && clipsSum < totalTarget - 0.25 && clips.length < 24) {
+      const src = sources[extraIdx % sources.length];
+      const realDur = Number(src.duration) || 8;
+      const fullDur = Math.max(0.8, realDur - 0.35);
+      const needed = clamp(totalTarget - clipsSum, 0.8, 3.8);
+      const prevCur = mediaCursor.get(src.mediaIndex) || 0;
+      const trimStart = clamp(prevCur + needed <= fullDur ? prevCur : Math.max(0, fullDur - needed), 0, Math.max(0, fullDur - 0.5));
+      const trimEnd = round2(clamp(trimStart + needed, Math.min(fullDur, trimStart + 0.5), fullDur));
+      mediaCursor.set(src.mediaIndex, trimEnd);
+      const shot = scaleBias[(clips.length) % scaleBias.length];
+      const camPool = arch.cameraPool.filter(c => c !== prevCam);
+      const cameraMotion = camPool[extraIdx % camPool.length] || arch.cameraPool[0];
+      prevCam = cameraMotion;
+      clips.push({
+        type: src.type || 'video',
+        mediaIndex: src.mediaIndex,
+        trimStart: round2(trimStart),
+        trimEnd,
+        transition: 'none',
+        sfx: 'none',
+        cameraMotion,
+        zoomBias: round2(shot.zoomBias + 0.08),
+        panBiasX: shot.panBiasX,
+        panBiasY: shot.panBiasY,
+        speedRamp: 'none',
+        stage: 'ENTREGA',
+        fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
+      });
+      clipsSum += Math.max(0.2, trimEnd - trimStart);
+      extraIdx++;
+    }
 
     return clips;
   }
@@ -673,13 +807,6 @@
           inAnim: 'bounce-up', outAnim: 'fade-slide', align: 'center', zone: 5, variant: seed % 3,
           skin: st.ctaVariant === 'pregunta' ? 'card-poll' : 'btn-glow', tilt: 0, rain: false, scale: 1.36, maxTextW: 250
         });
-        if (handle && DynamicFX?.createEffect && (st.ctaVariant === 'seguir' || st.ctaVariant === 'dm')) {
-          fx.push(DynamicFX.createEffect('glass-follow-card', {
-            start: st.start + 0.15, duration: Math.max(1.6, st.dur - 0.2), x: 0.5, y: 0.34, scale: 0.96,
-            theme: 'dark', auto: true, title: handle.startsWith('@') ? handle : `@${handle}`,
-            subtitle: st.sub || 'Escribinos por privado'
-          }));
-        }
         sfx.push({ id: `pm-sfx-cta-${idx}`, preset: 'ding-bright', time: st.start + 0.08, auto: true, autoDirector: true });
       }
     });
@@ -699,8 +826,10 @@
   function buildSubtitlesFromStages(narrative, totalDur, subtitlesApi = null) {
     const stages = narrative?.stages || [];
     if (!stages.length) return [];
+    const midStages = stages.filter(st => st.stage !== 'HOOK' && st.stage !== 'CTA');
+    const activeStages = midStages.length ? midStages : stages;
     const cues = [];
-    for (const st of stages) {
+    for (const st of activeStages) {
       const chunks = subtitlesApi?.splitScript
         ? subtitlesApi.splitScript(st.narration, 4)
         : words(st.narration).reduce((acc, w, k) => {
@@ -708,14 +837,19 @@
             return acc;
           }, []).map(a => a.join(' '));
       if (!chunks.length) continue;
+      // Si un chunk es muy largo para la etapa, repartir proporcionalmente y respetar <= 21 chars/s
       const totalChars = chunks.reduce((s, c) => s + Math.max(4, c.length), 0);
       let cursor = st.start;
       chunks.forEach((txt, idx) => {
         const share = Math.max(4, txt.length) / totalChars;
-        const dur = idx === chunks.length - 1 ? Math.max(0.45, st.end - cursor) : Math.max(0.45, st.dur * share);
+        const rawDur = idx === chunks.length - 1 ? (st.end - cursor) : (st.dur * share);
+        const minReadableDur = txt.length / 21;
+        const dur = Math.max(0.55, rawDur, Math.min(minReadableDur, st.end - cursor));
         const end = Math.min(totalDur, round2(cursor + dur));
-        if (end > cursor + 0.15) {
-          cues.push({ start: round2(cursor), end, text: txt, stage: st.stage });
+        if (end > cursor + 0.18) {
+          const maxChars = Math.max(12, Math.floor((end - cursor) * 21));
+          const safeTxt = txt.length > maxChars ? `${txt.slice(0, maxChars - 1).trim()}…` : txt;
+          cues.push({ start: round2(cursor), end, text: safeTxt, stage: st.stage });
         }
         cursor = end;
       });
@@ -937,11 +1071,12 @@
         repairsApplied.push('Equilibrada mezcla voz/música, pista única y silencio estratégico');
       }
 
-      // Reparar subtítulos faltantes o colisión
+      // Reparar subtítulos faltantes, demasiado rápidos (>24 chars/s) o con colisión
       if (evalResult.scores.subtitles < 8) {
-        if (!state.subtitles?.length) {
+        const hasFast = Array.isArray(state.subtitles) && state.subtitles.some(c => c.text.length / Math.max(0.2, c.end - c.start) > 24);
+        if (!state.subtitles?.length || hasFast) {
           state.subtitles = buildSubtitlesFromStages(state.narrative, state.narrative?.total || 12, subtitlesApi);
-          repairsApplied.push('Regenerados subtítulos sincronizados por etapa');
+          repairsApplied.push(hasFast ? 'Reajustado ritmo de subtítulos (<=21 chars/s)' : 'Regenerados subtítulos sincronizados por etapa');
         }
         if (state.hitBoxes?.subtitle) {
           state.row = {
@@ -979,11 +1114,13 @@
     return res.blob();
   }
 
-  async function selectClipsForStages(i, row, narrative, bridge, log) {
-    const ownIdxs = [...new Set([
-      ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
-      ...(row.cfg && /^\d+$/.test(String(row.cfg.video)) ? [Number(row.cfg.video)] : [])
-    ])].filter(ix => bridge.videos()[ix]);
+  async function selectClipsForStages(i, row, narrative, bridge, log, { usePixabay = true, forceNewClips = false } = {}) {
+    const ownIdxs = !forceNewClips
+      ? [...new Set([
+          ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
+          ...(row.cfg && /^\d+$/.test(String(row.cfg.video)) ? [Number(row.cfg.video)] : [])
+        ])].filter(ix => bridge.videos()[ix])
+      : [];
 
     if (ownIdxs.length) {
       return ownIdxs.slice(0, MAX_VIDEO_DECODERS).map(ix => {
@@ -999,54 +1136,112 @@
       });
     }
 
+    if (!usePixabay) {
+      const imgs = bridge.images?.() || [];
+      if (imgs.length) {
+        return imgs.slice(0, MAX_VIDEO_DECODERS).map((img, idx) => ({
+          type: 'image',
+          mediaIndex: idx,
+          duration: 8,
+          trimStartOffset: 0,
+          fingerprint: `img:${img.name || idx}`,
+          width: img.naturalWidth || 1080,
+          height: img.naturalHeight || 1920
+        }));
+      }
+      return [];
+    }
+
     const clientMeta = bridge.clientMeta?.() || {};
+    const excludeFps = new Set(forceNewClips ? (row.clips || []).map(c => c.fingerprint).filter(Boolean) : []);
     const candidates = [];
     const clientId = bridge.clientId?.();
 
-    if (clientId) {
+    if (clientId && !forceNewClips) {
       try {
         const { res } = await bridge.fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media`);
         const data = await res.json().catch(() => ({}));
         for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook)) {
           const scored = scoreVisualCandidate({ ...item, isClientMedia: true }, narrative.stages[0], defaultMemory);
-          if (scored.ok) candidates.push({ ...item, source: 'client', ...scored });
+          if (scored.ok && !excludeFps.has(scored.fingerprint)) candidates.push({ ...item, source: 'client', ...scored });
         }
       } catch {}
     }
 
-    if (candidates.length < MAX_VIDEO_DECODERS) {
-      const queries = [];
-      for (const st of narrative.stages) {
-        for (const q of buildStageVisualQueries(st, row, clientMeta)) {
-          if (!queries.includes(q)) queries.push(q);
-        }
-      }
-      for (const q of queries.slice(0, 4)) {
-        if (candidates.length >= MAX_VIDEO_DECODERS * 2) break;
+    const chosen = [];
+    const usedIds = new Set();
+    for (const c of candidates) {
+      if (chosen.length >= MAX_VIDEO_DECODERS) break;
+      chosen.push(c);
+      if (c.id) usedIds.add(c.id);
+    }
+
+    if (chosen.length < MAX_VIDEO_DECODERS) {
+      const stages = narrative.stages || [];
+      const repStages = [
+        stages.find(s => s.stage === 'PROBLEMA') || stages[0],
+        stages.find(s => s.stage === 'DESARROLLO') || stages[1],
+        stages.find(s => s.stage === 'ENTREGA') || stages[Math.max(0, stages.length - 2)],
+        stages.find(s => s.stage === 'CTA') || stages[stages.length - 1]
+      ].filter(Boolean);
+      const uniqueStages = repStages.filter((s, idx, arr) => arr.indexOf(s) === idx);
+
+      for (const st of uniqueStages) {
+        if (chosen.length >= MAX_VIDEO_DECODERS) break;
+        const queries = buildStageVisualQueries(st, row, clientMeta);
+        const q = queries[0];
+        if (!q) continue;
         try {
-          log?.(`🔎 Escenas HD para "${q}"…`);
-          const qs = new URLSearchParams({ q, kind: 'video', page: '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
-          const { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
+          log?.(`🔎 Escena "${st.stage}" (${q})…`);
+          const qs = new URLSearchParams({ q, kind: 'video', page: forceNewClips ? '2' : '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
+          let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
+          if (res.status === 401 || res.status === 404) {
+            res = (await bridge.fetch(`/api/pixabay/search?${qs}`)).res;
+          }
           const data = await res.json().catch(() => ({}));
+          const stagePool = [];
           for (const it of data.items || []) {
-            if (!it.url || candidates.some(c => c.id === it.id)) continue;
-            const scored = scoreVisualCandidate(it, narrative.stages[0], defaultMemory, q);
-            if (scored.ok) candidates.push({ ...it, source: 'pixabay', ...scored });
+            if (!it.url || usedIds.has(it.id)) continue;
+            const scored = scoreVisualCandidate(it, st, defaultMemory, q);
+            if (scored.ok && !excludeFps.has(scored.fingerprint)) stagePool.push({ ...it, source: 'pixabay', ...scored });
+          }
+          stagePool.sort((a, b) => b.score - a.score);
+          if (stagePool[0]) {
+            chosen.push(stagePool[0]);
+            if (stagePool[0].id) usedIds.add(stagePool[0].id);
           }
         } catch {}
       }
     }
 
-    candidates.sort((a, b) => b.score - a.score);
-    const chosen = candidates.slice(0, MAX_VIDEO_DECODERS);
-    if (!chosen.length) return [];
+    if (!chosen.length) {
+      const imgs = bridge.images?.() || [];
+      if (imgs.length) {
+        return imgs.slice(0, MAX_VIDEO_DECODERS).map((img, idx) => ({
+          type: 'image',
+          mediaIndex: idx,
+          duration: 8,
+          trimStartOffset: 0,
+          fingerprint: `img:${img.name || idx}`,
+          width: img.naturalWidth || 1080,
+          height: img.naturalHeight || 1920
+        }));
+      }
+      return [];
+    }
 
     const files = [];
     const metaList = [];
     for (const it of chosen) {
       try {
         const proxy = it.source === 'client' ? '/api/agency/admin/media-proxy' : '/api/agency/admin/pixabay/file';
-        const blob = await blobFrom(bridge, it.urlLight || it.url, proxy);
+        let blob;
+        try {
+          blob = await blobFrom(bridge, it.urlLight || it.url, proxy);
+        } catch (err) {
+          if (it.source === 'pixabay') blob = await blobFrom(bridge, it.urlLight || it.url, '/api/pixabay/file');
+          else throw err;
+        }
         const fname = it.filename || `pixabay-${it.id || files.length}.mp4`;
         files.push(new File([blob], fname, { type: 'video/mp4' }));
         metaList.push(it);
@@ -1089,14 +1284,14 @@
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
       const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
       const file = new File([blob], `voz-premium-${i}.mp3`, { type: blob.type });
-      await bridge.setVoiceAndSubtitles(i, { file, scriptText });
+      await bridge.setVoiceAndSubtitles(i, { file, scriptText, wordTimings: data.wordTimings || [] });
       return true;
     } catch {
       return false;
     }
   }
 
-  async function prepareReel(i, { log } = {}) {
+  async function prepareReel(i, { log, usePixabay = true, useVoice = true, forceNewClips = false, rotateArchetype = false } = {}) {
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
@@ -1104,35 +1299,89 @@
     const clientMeta = bridge.clientMeta?.() || {};
     const dossier = root.KSStrategy?.get?.()?.dossier || null;
     const recent = defaultMemory.recent(6);
-    const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${i}`);
+    const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${i}`) + (rotateArchetype ? Math.floor(Math.random() * 97) + 1 : 0);
 
-    // 1. Dirección creativa propia
-    const arch = inferArchetype({ ...row, handle: bridge.handle?.() || '' }, clientMeta, defaultMemory);
-    const palette = pickAvoiding(arch.palettes, recent.map(r => r.palette), seed);
-    const font = pickAvoiding(arch.fonts, recent.map(r => r.font), seed);
+    // 1. Dirección creativa propia (respetando perfil visual del cliente salvo rotación explícita)
+    let arch = inferArchetype({ ...row, handle: bridge.handle?.() || '' }, clientMeta, defaultMemory);
+    if (rotateArchetype && row.cfg?.archetype === arch.id) {
+      const altId = ARCHETYPE_IDS.find(id => id !== row.cfg.archetype) || arch.id;
+      arch = ARCHETYPES[altId] || arch;
+    }
+    const avoidPalettes = [...recent.map(r => r.palette), ...(rotateArchetype && row.cfg?.palette ? [row.cfg.palette] : [])];
+    const avoidLayouts = [...recent.map(r => r.hookLayout), ...(rotateArchetype && row.cfg?.hookLayout ? [row.cfg.hookLayout] : [])];
+    const avoidSubStyles = [...recent.map(r => r.subtitleStyle), ...(rotateArchetype && row.cfg?.subtitleStyle ? [row.cfg.subtitleStyle] : [])];
+
+    const vp = !rotateArchetype ? clientMeta.visualProfile : null;
+    const palette = (vp?.palette && vp.palette !== 'auto') ? vp.palette : pickAvoiding(arch.palettes, avoidPalettes, seed);
+    const font = (vp?.font && vp.font !== 'auto') ? vp.font : pickAvoiding(arch.fonts, recent.map(r => r.font), seed);
     const colorGrade = pickAvoiding(arch.colorGrades, recent.map(r => r.colorGrade), seed);
     const bgEffect = pickAvoiding(arch.bgEffects, [], seed);
-    const hookLayout = pickAvoiding(arch.hookLayouts, recent.map(r => r.hookLayout), seed);
-    const subtitleStyle = pickAvoiding(
+    const hookLayout = pickAvoiding(arch.hookLayouts, avoidLayouts, seed);
+    const subtitleStyle = (vp?.subtitleStyle) ? vp.subtitleStyle : pickAvoiding(
       [arch.subtitleStyle, 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
-      recent.map(r => r.subtitleStyle),
+      avoidSubStyles,
       seed
     );
 
     // 2. Arquitectura narrativa de 6 etapas
     const narrative = parseNarrativeArchitecture({ ...row, handle: bridge.handle?.() || '' }, dossier, arch);
 
-    // 3. Escenas HD por etapa
-    const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log);
-    let clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
+    // 3. Voz neural + sincronización exacta por WordBoundary antes de cortar escenas y tarjetas
+    let hasVoice = Boolean(row.voice?.url);
+    if (useVoice) {
+      hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log);
+    } else if (row.voice) {
+      delete row.voice;
+      delete row.voiceClips;
+      delete row.voiceWordTimings;
+      delete row.subtitles;
+    }
+    if (hasVoice) {
+      alignStagesToWordTimings(narrative, row.voiceWordTimings || [], Number(row.voice?.duration) || 0);
+    }
 
-    // 4. Motion graphics explicativos
+    // 4. Escenas HD por etapa (sincronizadas con la duración real)
+    let clips;
+    if (rotateArchetype && !forceNewClips && Array.isArray(row.clips) && row.clips.length) {
+      const existingSources = [...new Set(row.clips.map(c => c.mediaIndex))].map(ix => ({
+        type: row.clips.find(c => c.mediaIndex === ix)?.type || 'video',
+        mediaIndex: ix,
+        duration: Number(bridge.videos()[ix]?.duration) || 8,
+        trimStartOffset: 0,
+        fingerprint: row.clips.find(c => c.mediaIndex === ix)?.fingerprint || `own:${ix}`
+      }));
+      clips = assembleMontageClips(existingSources, arch, narrative, defaultMemory);
+    } else {
+      const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log, { usePixabay, forceNewClips });
+      clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
+    }
+    if (typeof bridge.cloneVideo === 'function' && Array.isArray(clips) && clips.length > 1) {
+      // Si el mismo video se reutiliza saltando hacia atrás o consecutivamente, clonar su reproductor para evitar seeks bloqueantes
+      const lastEndByMedia = new Map();
+      let clonedCount = 0;
+      clips.forEach((c, idx) => {
+        if (c.type !== 'video') return;
+        const prevEnd = lastEndByMedia.get(c.mediaIndex);
+        const prevClip = idx > 0 ? clips[idx - 1] : null;
+        const needsClone = prevEnd !== undefined && (c.trimStart < prevEnd - 0.05 || prevClip?.mediaIndex === c.mediaIndex);
+        if (needsClone && clonedCount < 8) {
+          const clonedIx = bridge.cloneVideo(c.mediaIndex);
+          if (clonedIx >= 0) {
+            c.mediaIndex = clonedIx;
+            clonedCount++;
+          }
+        }
+        lastEndByMedia.set(c.mediaIndex, c.trimEnd);
+      });
+    }
+
+    // 5. Motion graphics explicativos
     let design = buildPurposefulGraphics({ ...row, handle: bridge.handle?.() || '' }, narrative, arch, {
       DynamicFX: root.DynamicFX,
       checkClaims: root.KSStrategy?.checkClaims
     });
 
-    // 5. Identidad sonora + música narrativa
+    // 6. Identidad sonora + música narrativa
     const musicTrackId = root.ReelMusic?.suggestForNarrative
       ? root.ReelMusic.suggestForNarrative({
           topicId: row.topicId || clientMeta.topic || '',
@@ -1149,8 +1398,10 @@
       ctaStart: narrative.ctaStart
     });
 
-    // 6. Subtítulos editoriales (con voz TTS si está disponible; si no, sincronizados por etapa)
-    const hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log);
+    // 7. Subtítulos editoriales: limpiar duplicación sobre el póster inicial de Hook y garantizar <= 21 chars/s
+    if (Array.isArray(row.subtitles) && row.subtitles.length) {
+      row.subtitles = row.subtitles.filter(c => c.start >= Math.max(0.4, narrative.hookEnd - 0.15));
+    }
     if (!row.subtitles?.length) {
       row.subtitles = buildSubtitlesFromStages(narrative, narrative.total, root.ReelSubtitles);
     }
@@ -1163,6 +1414,7 @@
     row.clips = clips;
     row.directorPlan = {
       premium: true,
+      hookSource: row.hook || '',
       archetype: arch.id,
       hookLayout,
       editable: true,
@@ -1196,6 +1448,8 @@
       dynamicFx: design.fx,
       beats: design.dyn,
       beatsOn: design.dyn.length > 0,
+      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x?.autoRevealStage),
+      stickers: (row.cfg?.stickers || []).filter(s => !s?.auto && !s?.autoDirector),
       customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...design.sfx],
       ksElements: [],
       speed: 1
@@ -1214,6 +1468,30 @@
       handle: bridge.handle?.() || '',
       memory: defaultMemory
     }, { memory: defaultMemory, subtitlesApi: root.ReelSubtitles });
+
+    // Sin voz en off, la historia se contaba solo con subtítulos chicos: cada etapa sin tarjeta
+    // recibe ahora una tarjeta propia (editable desde la línea de tiempo) y se quitan esos subtítulos.
+    if (!hasVoice) {
+      const covered = (a, b) => verified.design.dyn.some(d => d.start < b && d.start + d.dur > a);
+      const skins = ['rounded', 'pill', 'bubble'];
+      narrative.stages.forEach((st, idx) => {
+        if (st.stage === 'HOOK' || st.stage === 'CTA') return;
+        const a = st.start + 0.06;
+        const b = st.start + st.dur - 0.1;
+        if (b - a < 0.9 || covered(a, b)) return;
+        verified.design.dyn.push({
+          id: `pm-stage-${idx}`, kind: 'phrase', emoji: '',
+          text: shortLine(st.headline || st.narration, 11), start: round2(a), dur: round2(b - a),
+          inAnim: ['slide-left', 'zoom-punch', 'bounce-up'][idx % 3], outAnim: 'fade-slide', align: 'center',
+          zone: [2, 3, 4][idx % 3], variant: idx % 3, skin: skins[idx % skins.length], tilt: 0, rain: false,
+          scale: 1.3, maxTextW: 250
+        });
+      });
+      verified.design.dyn.sort((x, y) => x.start - y.start);
+      const cards = verified.design.dyn.filter(d => d.kind === 'phrase');
+      verified.subtitles = (verified.subtitles || row.subtitles || []).filter(c => !cards.some(d => c.start < d.start + d.dur && c.end > d.start));
+      row.subtitles = verified.subtitles;
+    }
 
     row.clips = verified.clips;
     row.directorPlan.design = verified.design;
@@ -1262,6 +1540,8 @@
     HOOK_LAYOUTS,
     createMemoryStore,
     inferArchetype,
+    makeVisualHookHeadline,
+    alignStagesToWordTimings,
     parseNarrativeArchitecture,
     buildStageVisualQueries,
     scoreVisualCandidate,

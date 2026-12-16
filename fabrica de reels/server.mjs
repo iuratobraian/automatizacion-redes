@@ -619,10 +619,16 @@ const server = createServer(async (req, res) => {
   catch { res.writeHead(400); return res.end('Bad path'); }
   const target = path.resolve(ROOT, `.${pathname === '/' ? '/index.html' : pathname}`);
   if (target !== ROOT && !target.startsWith(ROOT + path.sep)) { res.writeHead(403); return res.end('Forbidden'); }
-  if (!existsSync(target)) { res.writeHead(404); return res.end('Not found'); }
+  // Una carpeta (p. ej. /hyperframes-projects/) no es un archivo: antes el stream fallaba con EISDIR
+  // y tumbaba el servidor entero.
+  let isFile = false;
+  try { isFile = existsSync(target) && statSync(target).isFile(); } catch { isFile = false; }
+  if (!isFile) { res.writeHead(404); return res.end('Not found'); }
   res.writeHead(200, { 'content-type': MIME[path.extname(target)] || 'application/octet-stream', 'cache-control': 'no-store' });
   if (req.method === 'HEAD') return res.end();
-  createReadStream(target).pipe(res);
+  const stream = createReadStream(target);
+  stream.on('error', () => { if (!res.writableEnded) res.destroy(); });
+  stream.pipe(res);
 });
 
 cleanupStaleHyperframes();

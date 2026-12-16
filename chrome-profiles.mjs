@@ -148,10 +148,17 @@ export async function loginInstagramOnPage(page, handle, { username, password },
     };
     // El formulario puede tardar o no aparecer (pestaña en segundo plano, cookies, página en blanco): hasta 4 intentos.
     let user = null;
+    // Instagram a veces ya muestra el formulario en la página de inicio: usarlo sin navegar.
+    const formInDom = () => page.evaluate(() => {
+      const u = document.querySelector('input[name="username"], input[name="email"], input[autocomplete^="username"]');
+      return Boolean(u && document.querySelector('input[type="password"]'));
+    }).catch(() => false);
     for (let attempt = 1; attempt <= 4 && !user; attempt++) {
-      await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      if (!(attempt === 1 && await formInDom())) {
+        await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      }
       await page.bringToFront().catch(() => {});
-      await sleep(2500);
+      await sleep(2500 + attempt * 1500);
       await dismissPopups();
       // Si Instagram muestra "Continuar como…" / "Usar otro perfil", pasar al formulario normal.
       for (const t of ['Usar otro perfil', 'Switch accounts', 'Use another profile', 'Iniciar sesión', 'Log in', 'Log into another account']) {
@@ -164,10 +171,20 @@ export async function loginInstagramOnPage(page, handle, { username, password },
       const cand = page.locator(USER_SEL).first();
       try { await cand.waitFor({ state: 'visible', timeout: 20_000 }); user = cand; }
       catch {
+        // Pestaña en segundo plano: el campo existe pero Chrome no lo "pinta". Traerla al frente y probar de nuevo.
+        if (await formInDom()) {
+          await page.bringToFront().catch(() => {});
+          await page.evaluate(() => window.focus()).catch(() => {});
+          try { await cand.waitFor({ state: 'visible', timeout: 8_000 }); user = cand; break; } catch {}
+        }
         onLog(`⚠️ El formulario de Instagram no apareció (intento ${attempt}/4). Reintento…`);
+        const dir = path.join(os.tmpdir(), 'ks-chrome-login');
+        try { fs.mkdirSync(dir, { recursive: true }); } catch {}
+        try { await page.screenshot({ path: path.join(dir, `${handle}-intento${attempt}.png`), timeout: 10_000 }); } catch {}
+        // Si no se puede sacar captura, guardar al menos qué dice la página
         try {
-          const dir = path.join(os.tmpdir(), 'ks-chrome-login'); fs.mkdirSync(dir, { recursive: true });
-          await page.screenshot({ path: path.join(dir, `${handle}-intento${attempt}.png`) });
+          const info = await page.evaluate(() => `${location.href}\n${(document.body?.innerText || '(página vacía)').slice(0, 1500)}`);
+          fs.writeFileSync(path.join(dir, `${handle}-intento${attempt}.txt`), info);
         } catch {}
       }
     }

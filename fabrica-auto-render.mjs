@@ -194,10 +194,17 @@ try {
       if (tpl && c.avoidTemplates.includes(tpl) && c.preferTemplates.length) {
         row.cfg = { ...(row.cfg || {}), style: c.preferTemplates[i % c.preferTemplates.length] };
       }
+      if (st.premiumMode && row.cfg) {
+        if (Array.isArray(row.cfg.extraTexts)) row.cfg.extraTexts = row.cfg.extraTexts.filter(x => !x?.autoRevealStage);
+        if (Array.isArray(row.cfg.stickers)) row.cfg.stickers = row.cfg.stickers.filter(s => !s?.auto && !s?.autoDirector);
+      }
     });
     const templateOf = i => { try { return R.value ? String(R.value(i, 'style') || '') : ''; } catch { return ''; } };
 
     const exported = await api.exportBatch({ autoDownload: false });
+    if (st._musicPending) {
+      try { await st._musicPending; } catch {}
+    }
     const out = [];
     for (const it of exported || []) {
       if (!it?.blob) continue;
@@ -233,7 +240,17 @@ try {
       try {
         const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
         const j = await r.json().catch(() => ({}));
-        out.push({ ok: Boolean(j.success), postId: j.post?.id || '', templateId: templateOf(rowIdx), uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: j.error || (r.ok ? '' : `HTTP ${r.status}`) });
+        out.push({
+          ok: Boolean(j.success),
+          postId: j.post?.id || '',
+          templateId: templateOf(rowIdx),
+          uploadId: src.id,
+          uploadIds,
+          format: it.format || 'reel',
+          filename: it.filename,
+          premiumScore: idea.premiumEvaluation?.average ?? null,
+          error: j.error || (r.ok ? '' : `HTTP ${r.status}`)
+        });
       } catch (e) {
         out.push({ ok: false, uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
       }

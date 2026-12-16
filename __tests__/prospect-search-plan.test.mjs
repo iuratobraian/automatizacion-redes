@@ -1,0 +1,210 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  classifyWebPresence, scoreProspect, buildOutreachMessage, todaysSearch, planForPanel,
+  NICHE_ROTATION, MIN_FOLLOWERS, detectCountry, recommendServices
+} from '../prospect-search-plan.mjs';
+import { personFirstName } from '../prospect-messages.mjs';
+
+test('classifyWebPresence distingue sin web, WhatsApp, Linktree, tienda y landing', () => {
+  assert.equal(classifyWebPresence('', 'Uñas esculpidas en Rosario'), 'none');
+  assert.equal(classifyWebPresence('https://wa.me/5493410000000'), 'whatsapp');
+  assert.equal(classifyWebPresence('https://linktr.ee/minegocio'), 'linkhub');
+  assert.equal(classifyWebPresence('https://www.facebook.com/minegocio'), 'social');
+  assert.equal(classifyWebPresence('https://minegocio.mitiendanube.com'), 'store');
+  assert.equal(classifyWebPresence('https://minhaloja.nuvemshop.com.br'), 'store');
+  assert.equal(classifyWebPresence('https://minegocio.com.ar'), 'landing');
+  assert.equal(classifyWebPresence('', 'Comprá en www.minegocio.com.ar'), 'landing');
+});
+
+const base = {
+  username: 'cafe_lupe', fullName: 'Lupe Café', category: 'Cafetería', bio: 'Cafetería de especialidad 🍰',
+  isBusiness: true, followers: 2400, posts: 40, externalUrl: '', highlightCount: 0, hasContact: false,
+  daysSinceLastPost: 15, reelsShare: 0.1, engagementRate: 0.8, isPrivate: false
+};
+
+test('un negocio sin web, desordenado y mal posicionado es prospecto caliente', () => {
+  const r = scoreProspect(base);
+  assert.ok(r.score >= 70, `score ${r.score}`);
+  assert.equal(r.webPresence, 'none');
+  assert.equal(r.country, 'AR');
+  assert.ok(r.flags.noWeb && r.flags.disorganized && r.flags.lowPositioning);
+  assert.ok(r.diagnosis.web.length && r.diagnosis.order.length && r.diagnosis.position.length);
+  const ids = r.services.map(s => s.id);
+  assert.ok(ids.includes('landing') && ids.includes('redes'), ids.join(','));
+  assert.ok(!ids.includes('avatar'), `cafetería no debe recibir avatar: ${ids.join(',')}`);
+});
+
+test('si ya tiene tienda con mensualidad sigue sirviendo: se le ofrece TiendaCloud pago único', () => {
+  const r = scoreProspect({ ...base, externalUrl: 'https://lupe.mitiendanube.com' });
+  assert.ok(r.score >= 45, `score ${r.score}`);
+  assert.equal(r.services[0].id, 'tiendacloud');
+  assert.match(r.services[0].why, /pago único/);
+  const msg = buildOutreachMessage({ ...base, externalUrl: 'https://lupe.mitiendanube.com', webPresence: 'store', services: r.services });
+  assert.match(msg, /sin mensualidad/);
+});
+
+test('cuentas sin seguidores, privadas o agencias quedan afuera', () => {
+  assert.equal(scoreProspect({ ...base, followers: MIN_FOLLOWERS - 1 }).score, 0);
+  assert.equal(scoreProspect({ ...base, bio: 'Agencia de marketing digital' }).score, 0);
+  assert.equal(scoreProspect({ ...base, isPrivate: true }).score, 0);
+});
+
+test('el mensaje en español nombra problemas reales, servicios y la agencia', () => {
+  const r = scoreProspect(base);
+  const msg = buildOutreachMessage({ ...base, ...r }, 'Karen Studio');
+  assert.match(msg, /@cafe_lupe/);
+  assert.match(msg, /web propia/);
+  assert.match(msg, /15 días/);
+  assert.match(msg, /Karen Studio/);
+  assert.doesNotMatch(msg, /Hola Lupe!/, 'Lupe Café es un negocio: no se saluda como persona');
+  assert.doesNotMatch(msg, /\{\w+\}/, 'no quedan variables sin reemplazar');
+});
+
+test('saluda por el nombre solo si es una persona', () => {
+  const r = scoreProspect({ ...base, fullName: 'Sofía Pérez', username: 'nailsbysofi' });
+  assert.match(buildOutreachMessage({ ...base, ...r, fullName: 'Sofía Pérez', username: 'nailsbysofi' }), /Sofía/);
+  assert.equal(personFirstName('Barberia Popular', 'barberiapopular'), '');
+  assert.equal(personFirstName('Black Chair Barbería', 'blackchair'), '');
+  assert.equal(personFirstName('Sofía Pérez', 'nailsbysofi'), 'Sofía');
+});
+
+test('los mensajes son distintos entre prospectos y "otro mensaje" da otra versión', () => {
+  const users = ['barberiapopular', 'blackchairbarberia', 'barbershopcordoba', 'cafe_lupe', 'deco_lunar', 'nails.by.sofi', 'velas_mar', 'lupe.pasteleria'];
+  const msgs = users.map(u => { const p = { ...base, username: u, fullName: '' }; return buildOutreachMessage({ ...p, ...scoreProspect(p) }); });
+  assert.equal(new Set(msgs).size, users.length);
+  const firstSentences = new Set(msgs.map(m => m.split('.')[0].replace(/@\S+/g, '')));
+  assert.ok(firstSentences.size >= 3, `aperturas distintas: ${firstSentences.size}`);
+  const p = { ...base, ...scoreProspect(base) };
+  assert.equal(buildOutreachMessage(p), buildOutreachMessage(p), 'mismo usuario y variante = mismo mensaje');
+  assert.notEqual(buildOutreachMessage(p, 'Karen Studio', { variant: 1 }), buildOutreachMessage(p));
+});
+
+test('Brasil: detecta el país y escribe en portugués', () => {
+  const br = { ...base, username: 'unhas_da_bia', fullName: 'Bia Souza', category: 'Salão de beleza', bio: 'Unhas em gel 💅 Agende pelo WhatsApp' };
+  assert.equal(detectCountry(br, 'unhasdecoradas'), 'BR');
+  assert.equal(detectCountry(br, ''), 'BR');
+  assert.equal(detectCountry(base, 'unasrosario'), 'AR');
+  const r = scoreProspect({ ...br, country: 'BR' });
+  const msg = buildOutreachMessage({ ...br, ...r });
+  assert.match(msg, /^(Oi|Olá) Bia/);
+  assert.match(msg, /(loja online|site próprio)/);
+  assert.doesNotMatch(msg, /\b(Hola|tienda)\b/);
+});
+
+test('recommendServices sugiere SEO y publicidad cuando ya tiene web y no llega', () => {
+  const ids = recommendServices({ ...base, externalUrl: 'https://lupe.com.ar', webPresence: 'landing' }, { lowPositioning: true }).map(s => s.id);
+  assert.ok(ids.includes('seo') && ids.includes('ads'), ids.join(','));
+});
+
+test('el plan rota el nicho por día y busca en Argentina y Brasil', () => {
+  const lunes = todaysSearch(new Date(2026, 11, 14));
+  assert.equal(lunes.niche, NICHE_ROTATION[1].id);
+  assert.equal(lunes.byCountry.AR.length, 2);
+  assert.equal(lunes.byCountry.BR.length, 2);
+  assert.equal(lunes.hashtags.length, 4);
+  assert.equal(todaysSearch(new Date(2026, 11, 14), ['BR']).hashtags.length, 2);
+  const domingo = todaysSearch(new Date(2026, 11, 20));
+  assert.notEqual(domingo.niche, lunes.niche);
+  const panel = planForPanel(new Date(2026, 11, 14));
+  assert.ok(panel.steps.length >= 8);
+  assert.equal(panel.rotation.length, 7);
+  assert.equal(panel.services.length, 7);
+});
+
+test('detectCountry reconoce BH/BR por fullName, source y portugués, y no confunde español con BR', () => {
+  assert.equal(detectCountry({
+    username: 'decor.festabh',
+    fullName: 'Decor Festa BH',
+    bio: 'Transformando celebrações com locação de peças, móveis e confecção de balões',
+    source: 'DuckDuckGo: site:instagram.com decoração e velas Belo Horizonte'
+  }), 'BR');
+  assert.equal(detectCountry({
+    username: 'belaflordecoracoesbh',
+    fullName: 'Bela Flor Decorações',
+    bio: 'Pegue & Monte e Decoração de festas'
+  }), 'BR');
+  assert.equal(detectCountry({
+    username: 'mf_decoracoesbh',
+    fullName: 'ALUGUEL DE DECORAÇÃO - Belo Horizonte Mg',
+    bio: '📍 Céu Azul | Belo Horizonte - MG\n📲 Orçamentos'
+  }), 'BR');
+  assert.equal(detectCountry({
+    username: 'rosario_decoracion',
+    fullName: 'Rosario_Decoracion',
+    bio: 'Tienda física pago contra entrega para todo santo Domingo.\nEnvío para todo el país.',
+    source: 'DuckDuckGo: site:instagram.com decoración Rosario'
+  }), 'AR');
+});
+
+test('decor.festabh: negocio de alquiler/decoración de fiestas no recibe Avatar Real ni TiendaCloud', () => {
+  const decor = {
+    username: 'decor.festabh',
+    fullName: 'Decor Festa BH',
+    category: '',
+    bio: 'Producto/servicio\nTransformando celebrações com locação de peças, móveis e confecção de balões ✨\nPor Débora & Bruno\n📲 (31) 99836-4383',
+    externalUrl: 'https://linktr.ee/decorfesta',
+    followers: 9063,
+    posts: 590,
+    isBusiness: true,
+    reelsShare: 0,
+    daysSinceLastPost: 0,
+    highlightCount: 7,
+    country: 'BR',
+    niche: 'Deco, hogar y hecho a mano'
+  };
+  const r = scoreProspect(decor);
+  const ids = r.services.map(s => s.id);
+  assert.ok(!ids.includes('avatar'), `no debe ofrecer avatar: ${ids.join(',')}`);
+  assert.ok(!ids.includes('tiendacloud'), `no debe ofrecer tiendacloud: ${ids.join(',')}`);
+  assert.ok(ids.includes('landing') && ids.includes('redes'), ids.join(','));
+  const msg = buildOutreachMessage({ ...decor, ...r });
+  assert.doesNotMatch(msg, /Avatar Real/i);
+  assert.doesNotMatch(msg, /TiendaCloud/i);
+  assert.doesNotMatch(msg, /loja própria onde comprem na hora/i);
+  assert.doesNotMatch(msg, /procurando deco\b/i);
+});
+
+test('marca personal experta con pocos reels SÍ recibe Avatar Real', () => {
+  const nutri = {
+    ...base,
+    username: 'lic_carla_nutri',
+    fullName: 'Carla Gómez',
+    category: 'Nutricionista',
+    bio: 'Nutricionista clínica • Consultorio y asesoría online • Turnos por WhatsApp',
+    reelsShare: 0.1
+  };
+  const r = scoreProspect(nutri);
+  assert.ok(r.services.some(s => s.id === 'avatar'), r.services.map(s => s.id).join(','));
+});
+
+test('tienda de productos físicos (velas/deco) recibe TiendaCloud y redes, no Avatar Real', () => {
+  const shop = {
+    ...base,
+    username: 'benditorosariovelas',
+    fullName: 'Bendito Rosario | Velas artesanales',
+    category: 'Tienda de velas',
+    bio: 'Velas de soja y Refill 🕯️ Envíos a todo el país',
+    reelsShare: 0,
+    daysSinceLastPost: 20
+  };
+  const r = scoreProspect(shop);
+  const ids = r.services.map(s => s.id);
+  assert.ok(ids.includes('tiendacloud') && ids.includes('redes'), ids.join(','));
+  assert.ok(!ids.includes('avatar'), ids.join(','));
+});
+
+test('reglas de calidad: linkhub no-Linktree, threads.com, inactividad larga y sin @ duplicado', () => {
+  assert.equal(classifyWebPresence('https://www.threads.com/@rosario_decoracion', ''), 'social');
+  const taplinkMsg = buildOutreachMessage({ ...base, username: 'sobrerorosario', fullName: 'SOBRERO ROSARIO | Muebles & Deco', externalUrl: 'https://sobrerorosario.taplink.bio/', webPresence: 'linkhub' });
+  assert.doesNotMatch(taplinkMsg, /Linktree/i);
+
+  const oldMsg = buildOutreachMessage({ ...base, username: 'decoar.rosario', fullName: 'DecoAr', daysSinceLastPost: 877 });
+  assert.doesNotMatch(oldMsg, /877/);
+
+  for (const fullName of ['', 'Rosario_Decoracion']) {
+    const msg = buildOutreachMessage({ ...base, username: 'rosario_decoracion', fullName });
+    const count = (msg.match(/@rosario_decoracion/g) || []).length;
+    assert.equal(count, 1, `@username debe aparecer 1 sola vez (fue ${count}): ${msg}`);
+  }
+});

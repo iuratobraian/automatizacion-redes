@@ -54,6 +54,16 @@
     { id: 'countdown-beep', label: '⏱️ Beep cuenta regresiva' },
     { id: 'swipe-up', label: '⬆️ Deslizar arriba (Swipe)' },
     { id: 'magic-wand', label: '🪄 Varita mágica' },
+    /* --- Impacto moderno (capas + reverb) --- */
+    { id: 'impact-cinematic', label: '💥 Impacto cinematográfico (sub + reverb)' },
+    { id: 'whoosh-impact', label: '🌪️💥 Whoosh + golpe' },
+    { id: 'swipe-scroll', label: '📱 Swipe de scroll (feed)' },
+    { id: 'stack-thump', label: '🗂️ Golpe de tarjeta' },
+    { id: 'zoom-punch', label: '🎯 Punch de zoom' },
+    { id: 'glitch-stutter', label: '📺 Glitch entrecortado' },
+    { id: 'shimmer-reveal', label: '✨ Brillo elegante (Shimmer)' },
+    { id: 'deep-braam', label: '🎺 Braam profundo de tráiler' },
+    { id: 'riser-snap', label: '🚀 Riser corto + chasquido' },
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -77,24 +87,36 @@
     { id: 'marimba-hit', label: 'Marimba dinámica' },
     { id: 'finger-snap', label: 'Chasquido de dedos' },
     { id: 'swoosh', label: 'Swoosh entrada rápida' },
+    { id: 'zoom-punch', label: 'Punch de zoom (Impacto)' },
+    { id: 'shimmer-reveal', label: 'Brillo elegante (Shimmer)' },
+    { id: 'stack-thump', label: 'Golpe de tarjeta' },
     { id: 'whoosh-fast', label: 'Whoosh ultra rápido' },
     { id: 'bass-drop', label: 'Bass Drop titular' },
     { id: 'dramatic-hit', label: 'Golpe dramático (Braam)' }
   ];
 
   const transitionToSfx = {
-    'crossfade': 'whoosh',
-    'slide-left': 'swoosh',
-    'slide-right': 'swoosh',
-    'slide-up': 'swoosh',
-    'zoom-in': 'riser',
-    'zoom-out': 'whoosh',
-    'whip-pan': 'swoosh',
-    'flash-white': 'shutter',
-    'fade-black': 'whoosh',
+    'crossfade': 'whoosh-deep',
+    'slide-left': 'swipe-scroll',
+    'slide-right': 'swipe-scroll',
+    'slide-up': 'swipe-scroll',
+    'zoom-in': 'zoom-punch',
+    'zoom-out': 'whoosh-impact',
+    'whip-pan': 'whoosh-impact',
+    'flash-white': 'impact-cinematic',
+    'fade-black': 'deep-braam',
     'wipe-diagonal': 'swoosh',
-    'circle-reveal': 'pop',
-    'glitch-cut': 'glitch',
+    'circle-reveal': 'shimmer-reveal',
+    'glitch-cut': 'glitch-stutter',
+    'scroll-down': 'swipe-scroll',
+    'scroll-up': 'swipe-scroll',
+    'stack-up': 'stack-thump',
+    'stack-down': 'stack-thump',
+    'whip-up': 'whoosh-impact',
+    'whip-down': 'whoosh-impact',
+    'slide-down': 'swipe-scroll',
+    'spin-zoom': 'whoosh-impact',
+    'light-leak': 'shimmer-reveal',
     'none': 'none'
   };
 
@@ -111,6 +133,64 @@
       data[i] *= 2.8;
     }
     return buffer;
+  }
+
+  // Reverb real (respuesta al impulso generada): da cola y tamaño a los impactos
+  const revCache = new WeakMap();
+  function reverbSend(ac, out, seconds = 1.6, decay = 3, wet = 0.35) {
+    let bank = revCache.get(ac);
+    if (!bank) { bank = {}; revCache.set(ac, bank); }
+    const key = `${seconds}|${decay}`;
+    if (!bank[key]) {
+      const len = Math.max(1, Math.floor(ac.sampleRate * seconds));
+      const buf = ac.createBuffer(2, len, ac.sampleRate);
+      for (let ch = 0; ch < 2; ch++) {
+        const d = buf.getChannelData(ch);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, decay);
+      }
+      bank[key] = buf;
+    }
+    const conv = ac.createConvolver();
+    conv.buffer = bank[key];
+    const g = ac.createGain();
+    g.gain.value = wet;
+    conv.connect(g);
+    g.connect(out);
+    return conv;
+  }
+  // Oscilador con caída de tono (base de bombos, subs y golpes)
+  function pitchDrop(ac, dest, now, { type = 'sine', from = 120, to = 40, time = 0.4, peak = 0.9, release = 0.8 } = {}) {
+    const o = ac.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(from, now);
+    o.frequency.exponentialRampToValueAtTime(Math.max(20, to), now + time);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + 0.008);
+    g.gain.exponentialRampToValueAtTime(0.0008, now + release);
+    o.connect(g);
+    g.connect(dest);
+    o.start(now);
+    o.stop(now + release + 0.05);
+    return g;
+  }
+  // Ráfaga de ruido filtrado con envolvente
+  function noiseBurst(ac, dest, now, { dur = 0.25, type = 'bandpass', f0 = 800, f1 = 800, q = 1, peak = 0.6, attack = 0.005 } = {}) {
+    const src = ac.createBufferSource();
+    src.buffer = createNoiseBuffer(ac, dur + 0.05);
+    const f = ac.createBiquadFilter();
+    f.type = type;
+    f.Q.value = q;
+    f.frequency.setValueAtTime(f0, now);
+    f.frequency.exponentialRampToValueAtTime(Math.max(30, f1), now + dur);
+    const g = ac.createGain();
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.exponentialRampToValueAtTime(peak, now + Math.max(0.003, attack));
+    g.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    src.connect(f); f.connect(g); g.connect(dest);
+    src.start(now);
+    src.stop(now + dur + 0.05);
+    return g;
   }
 
   function resolveSfxId(sfxId, transitionId) {
@@ -932,6 +1012,121 @@
           osc.connect(g); g.connect(master);
           osc.start(t0); osc.stop(t0 + 0.26);
         });
+        break;
+      }
+
+      /* ===== Impacto moderno: capas + reverb ===== */
+      case 'impact-cinematic': {
+        const rev = reverbSend(ac, master, 2.2, 2.6, 0.45);
+        const sub = pitchDrop(ac, master, now, { from: 110, to: 34, time: 0.7, peak: 0.7, release: 1.3 });
+        sub.connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.35, type: 'lowpass', f0: 2400, f1: 300, q: 0.7, peak: 0.4 }).connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.05, type: 'highpass', f0: 3000, f1: 6000, q: 0.7, peak: 0.5, attack: 0.001 });
+        break;
+      }
+      case 'whoosh-impact': {
+        const rev = reverbSend(ac, master, 1.4, 3, 0.3);
+        noiseBurst(ac, master, now, { dur: 0.3, type: 'bandpass', f0: 280, f1: 3200, q: 1.6, peak: 0.7, attack: 0.22 }).connect(rev);
+        pitchDrop(ac, master, now + 0.24, { from: 95, to: 42, time: 0.3, peak: 0.85, release: 0.7 }).connect(rev);
+        noiseBurst(ac, master, now + 0.24, { dur: 0.06, type: 'highpass', f0: 2500, f1: 5000, peak: 0.35, attack: 0.001 });
+        break;
+      }
+      case 'swipe-scroll': {
+        // Deslizar de pantalla: aire suave que sube + un tic de "encaje" al final
+        noiseBurst(ac, master, now, { dur: 0.2, type: 'highpass', f0: 1400, f1: 5200, q: 0.6, peak: 0.6, attack: 0.07 });
+        noiseBurst(ac, master, now, { dur: 0.18, type: 'bandpass', f0: 500, f1: 1400, q: 1.2, peak: 0.45, attack: 0.05 });
+        const o = ac.createOscillator();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(2100, now + 0.17);
+        o.frequency.exponentialRampToValueAtTime(1500, now + 0.2);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, now + 0.17);
+        g.gain.exponentialRampToValueAtTime(0.22, now + 0.172);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.21);
+        o.connect(g); g.connect(master);
+        o.start(now + 0.17); o.stop(now + 0.23);
+        break;
+      }
+      case 'stack-thump': {
+        const rev = reverbSend(ac, master, 0.8, 4, 0.2);
+        pitchDrop(ac, master, now, { from: 160, to: 58, time: 0.16, peak: 0.9, release: 0.32 }).connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.09, type: 'bandpass', f0: 1400, f1: 900, q: 1.1, peak: 0.45, attack: 0.002 });
+        break;
+      }
+      case 'zoom-punch': {
+        const rev = reverbSend(ac, master, 1.1, 3.5, 0.28);
+        pitchDrop(ac, master, now, { from: 180, to: 44, time: 0.12, peak: 1, release: 0.45 }).connect(rev);
+        noiseBurst(ac, master, now, { dur: 0.07, type: 'highpass', f0: 1800, f1: 4200, peak: 0.45, attack: 0.001 }).connect(rev);
+        break;
+      }
+      case 'glitch-stutter': {
+        for (let k = 0; k < 7; k++) {
+          const t0 = now + k * 0.045;
+          const o = ac.createOscillator();
+          o.type = 'square';
+          o.frequency.setValueAtTime(180 + ((k * 397) % 900), t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.32, t0 + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.035);
+          o.connect(g); g.connect(master);
+          o.start(t0); o.stop(t0 + 0.04);
+          if (k % 2 === 0) noiseBurst(ac, master, t0, { dur: 0.03, type: 'highpass', f0: 3000, f1: 3000, peak: 0.45, attack: 0.001 });
+        }
+        break;
+      }
+      case 'shimmer-reveal': {
+        const rev = reverbSend(ac, master, 2.4, 2.2, 0.6);
+        [1318.5, 1760, 2093, 2637, 3136].forEach((f, k) => {
+          const t0 = now + k * 0.045;
+          const o = ac.createOscillator();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f, t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.12, t0 + 0.01);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.6);
+          o.connect(g); g.connect(master); g.connect(rev);
+          o.start(t0); o.stop(t0 + 0.65);
+        });
+        noiseBurst(ac, rev, now, { dur: 0.5, type: 'highpass', f0: 6000, f1: 9000, peak: 0.12, attack: 0.08 });
+        break;
+      }
+      case 'deep-braam': {
+        const rev = reverbSend(ac, master, 2.6, 2.4, 0.5);
+        const lp = ac.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.setValueAtTime(260, now);
+        lp.frequency.exponentialRampToValueAtTime(1100, now + 0.35);
+        lp.frequency.exponentialRampToValueAtTime(300, now + 1.4);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.36, now + 0.06);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 1.5);
+        lp.connect(g); g.connect(master); g.connect(rev);
+        [55, 55.6, 82.4].forEach(f => {
+          const o = ac.createOscillator();
+          o.type = 'sawtooth';
+          o.frequency.setValueAtTime(f, now);
+          o.connect(lp);
+          o.start(now); o.stop(now + 1.55);
+        });
+        pitchDrop(ac, master, now, { from: 70, to: 32, time: 0.8, peak: 0.5, release: 1.3 });
+        break;
+      }
+      case 'riser-snap': {
+        noiseBurst(ac, master, now, { dur: 0.42, type: 'bandpass', f0: 400, f1: 6000, q: 2, peak: 0.85, attack: 0.38 });
+        const o = ac.createOscillator();
+        o.type = 'triangle';
+        o.frequency.setValueAtTime(300, now);
+        o.frequency.exponentialRampToValueAtTime(1600, now + 0.4);
+        const g = ac.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.exponentialRampToValueAtTime(0.26, now + 0.38);
+        g.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
+        o.connect(g); g.connect(master);
+        o.start(now); o.stop(now + 0.45);
+        noiseBurst(ac, master, now + 0.42, { dur: 0.06, type: 'highpass', f0: 2500, f1: 2500, peak: 0.9, attack: 0.001 });
         break;
       }
 

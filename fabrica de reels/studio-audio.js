@@ -101,38 +101,44 @@
     return r?.voice ? TL.endOf(r.voiceClips, r.voice.duration) : 0;
   }
 
-  /** Texto del subtítulo en el segundo t. Con voz en off, sigue sus cortes y movimientos. */
+  /** Texto del subtítulo en el segundo t (reloj propio del reel, independiente de los movimientos de la voz). */
   function cueAt(t) {
     const r = row();
     if (!r?.subtitles?.length) return '';
-    if (!r.voice) return SRT.textAt(r.subtitles, t);
-    const hit = TL.playingAt(r.voiceClips, t, studio().effectiveReelDuration(studio().state.current), r.voice.duration, false);
-    return hit ? SRT.textAt(r.subtitles, hit.src) : '';
+    return SRT.textAt(r.subtitles, t);
   }
 
   /** Detalle del subtítulo activo (para animaciones de entrada/salida y resaltado selectivo). */
   function cueDetailAt(t) {
     const r = row();
     if (!r?.subtitles?.length) return null;
-    const localT = r.voice
-      ? TL.playingAt(r.voiceClips, t, studio().effectiveReelDuration(studio().state.current), r.voice.duration, false)?.src
-      : t;
-    if (localT === undefined || localT === null) return null;
-    if (typeof SRT.cueDetailAt === 'function') return SRT.cueDetailAt(r.subtitles, localT);
-    const text = SRT.textAt(r.subtitles, localT);
+    if (typeof SRT.cueDetailAt === 'function') return SRT.cueDetailAt(r.subtitles, t);
+    const text = SRT.textAt(r.subtitles, t);
     return text ? { text, enterP: 1, exitP: 1 } : null;
   }
 
-  /** Carga voz generada automáticamente y crea subtítulos SRT sincronizados con pausas reales. */
-  async function setGeneratedVoiceAndSubtitles(index, { file, scriptText = '' } = {}) {
-    const s = studio();
-    const r = s.state.rows[index];
-    if (!r || !file) return false;
-    const url = URL.createObjectURL(file);
-    const duration = await probeDuration(url);
-    if (!duration) { URL.revokeObjectURL(url); return false; }
-    r.voice = { name: file.name, url, duration };
-    r.voiceClips = [TL.newClip()];
+  /** Texto que lee la voz por defecto (el mismo que propone VoxStudio): gancho, mensajes y revelación. */
+  function defaultScriptText(r) {
+    return [r?.hook, ...(Array.isArray(r?.messages) ? r.messages : []), r?.reveal]
+      .map(x => String(x || '').replace(/\p{Extended_Pictographic}|️/gu, '').trim()).filter(Boolean)
+      .join('. ').replace(/\.\./g, '.');
+  }
+
+  /**
+   * Subtítulos en el MISMO reloj que la voz: con tiempos por palabra (voz gratis / Premium) son exactos;
+   * si no, se reparte el texto según las pausas reales del audio. Reemplaza a los subtítulos que el armado
+   * automático había hecho con las etapas del guion (esos iban en otro reloj y con otro texto).
+   */
+  async function buildVoiceSubtitles(r, file, duration, scriptText = '', wordTimings = []) {
+    if (Array.isArray(wordTimings) && wordTimings.length >= 2 && typeof SRT.fromWordTimings === 'function') {
+      r.voiceWordTimings = wordTimings;
+      r.subtitles = SRT.fromWordTimings(wordTimings, 4);
+      r.subtitlesSource = 'voice';
+      return 'palabras';
+    }
+    delete r.voiceWordTimings;
+    const text = String(scriptText || '').trim() || defaultScriptText(r);
+    if (!text || typeof SRT.fromScript !== 'function') return '';
     let silences = [];
     try {
       const AC = window.AudioContext || window.webkitAudioContext;
@@ -143,9 +149,22 @@
         ac.close?.().catch?.(() => {});
       }
     } catch {}
-    if (scriptText && typeof SRT.fromScript === 'function') {
-      r.subtitles = SRT.fromScript(scriptText, duration, silences, 4);
-    }
+    r.subtitles = SRT.fromScript(text, duration, silences, 4);
+    r.subtitlesSource = 'voice';
+    return 'pausas';
+  }
+
+  /** Carga voz generada automáticamente y crea subtítulos SRT sincronizados con pausas reales o WordBoundary. */
+  async function setGeneratedVoiceAndSubtitles(index, { file, scriptText = '', wordTimings = [] } = {}) {
+    const s = studio();
+    const r = s.state.rows[index];
+    if (!r || !file) return false;
+    const url = URL.createObjectURL(file);
+    const duration = await probeDuration(url);
+    if (!duration) { URL.revokeObjectURL(url); return false; }
+    r.voice = { name: file.name, url, duration };
+    r.voiceClips = [TL.newClip()];
+    await buildVoiceSubtitles(r, file, duration, scriptText, wordTimings);
     s.refreshTimeline();
     s.changed();
     return true;
@@ -179,7 +198,7 @@
     s.refreshTimeline();
   }
 
-  async function setVoice(file, index = null) {
+  async function setVoice(file, index = null, { text = '', wordTimings = null } = {}) {
     const s = studio();
     const r = index === null ? row() : s.state.rows[index];
     if (!r) return s.toast('Crea o selecciona un reel antes de subir la voz en off');
@@ -188,12 +207,17 @@
     if (!duration) { URL.revokeObjectURL(url); return s.toast('No pude leer ese audio'); }
     r.voice = { name: file.name, url, duration };
     r.voiceClips = [TL.newClip()];
+    // Los subtítulos se rehacen con la voz nueva (salvo un .srt que subiste vos)
+    const how = r.subtitlesSource === 'srt'
+      ? ''
+      : await buildVoiceSubtitles(r, file, duration, text, wordTimings || file.wordTimings || []);
     s.refreshTimeline();
     s.changed();
     const total = s.effectiveReelDuration(index === null ? s.state.current : index);
+    const subs = how === 'palabras' ? ' · subtítulos sincronizados palabra por palabra' : how === 'pausas' ? ' · subtítulos ajustados a las pausas de la voz' : '';
     s.toast(duration > total + 0.2
-      ? `La voz dura ${duration.toFixed(1)} s y el reel ${total.toFixed(1)} s: sumá clips para que entre completa`
-      : '🎙 Voz en off cargada');
+      ? `La voz dura ${duration.toFixed(1)} s y el reel ${total.toFixed(1)} s: sumá clips para que entre completa${subs}`
+      : `🎙 Voz en off cargada${subs}`);
   }
 
   function clearVoice() {
@@ -213,12 +237,62 @@
     const cues = SRT.parse(await file.text());
     if (!cues.length) return s.toast('Ese archivo no tiene subtítulos SRT válidos');
     r.subtitles = cues;
+    r.subtitlesSource = 'srt';
     s.refreshTimeline();
     s.changed();
     s.toast(`💬 ${cues.length} subtítulos cargados`);
   }
 
   /* ---------- Línea de tiempo e inspector ---------- */
+
+  const round2 = n => Math.round(n * 100) / 100;
+
+  function ensureSubtitleIds(r) {
+    if (!Array.isArray(r?.subtitles)) return;
+    r.subtitles.forEach((cue, idx) => {
+      if (!cue.id) cue.id = `sub_${Date.now().toString(36)}_${idx}_${Math.random().toString(36).slice(2, 5)}`;
+    });
+  }
+
+  function findSubtitle(key) {
+    const r = row();
+    if (!r?.subtitles?.length || !String(key || '').startsWith('sub:')) return null;
+    ensureSubtitleIds(r);
+    const id = String(key).slice(4);
+    return r.subtitles.find(c => c.id === id) || null;
+  }
+
+  function removeSubtitle(key) {
+    const s = studio();
+    const r = row();
+    if (!r?.subtitles?.length) return false;
+    ensureSubtitleIds(r);
+    const id = String(key || '').startsWith('sub:') ? String(key).slice(4) : String(key || '');
+    const next = r.subtitles.filter(c => c.id !== id);
+    if (next.length === r.subtitles.length) return false;
+    r.subtitles = next;
+    if (s.state.selectedTimelineLayer === `sub:${id}`) s.state.selectedTimelineLayer = null;
+    s.state.selectedTimelineLayers?.delete?.(`sub:${id}`);
+    s.refreshTimeline();
+    s.changed();
+    s.toast('Subtítulo eliminado');
+    return true;
+  }
+
+  function shiftAllSubtitles(deltaSec) {
+    const s = studio();
+    const r = row();
+    if (!r?.subtitles?.length) return;
+    const total = Math.max(3, s.effectiveReelDuration(s.state.current));
+    r.subtitles.forEach(c => {
+      const dur = Math.max(0.2, (Number(c.end) || 0) - (Number(c.start) || 0));
+      const ns = Math.max(0, Math.min(total - 0.2, round2((Number(c.start) || 0) + deltaSec)));
+      c.start = ns;
+      c.end = Math.min(total, round2(ns + dur));
+    });
+    s.refreshTimeline();
+    s.changed();
+  }
 
   function parseKey(key) {
     const [tag, kind, id] = String(key || '').split(':');
@@ -252,14 +326,26 @@
         bar.style.left = `${(clip.start / totalDur) * 100}%`;
         bar.style.width = `${(dur / totalDur) * 100}%`;
         bar.title = 'Arrastra para mover, usa los bordes para recortar';
-        bar.innerHTML = '<span class="layer-handle left"></span><span class="layer-bar-text"></span><span class="layer-bar-time"></span><span class="layer-handle right"></span>';
+        bar.innerHTML = '<span class="layer-handle left"></span><span class="layer-bar-text"></span><span class="layer-bar-time"></span><span class="layer-bar-del" title="Eliminar corte">✕</span><span class="layer-handle right"></span>';
         bar.querySelector('.layer-bar-text').textContent = `${n + 1}. ${tr.media.name}`;
         bar.querySelector('.layer-bar-time').textContent = `desde ${mmss(clip.srcIn)}`;
+        const delEl = bar.querySelector('.layer-bar-del');
+        delEl.addEventListener('pointerdown', e => e.stopPropagation());
+        delEl.onclick = e => {
+          e.stopPropagation();
+          setClips(kind, tr.clips.filter(c => c !== clip));
+          if (s.state.selectedTimelineLayer === key) s.state.selectedTimelineLayer = null;
+          s.renderLayersTimeline();
+          s.changed();
+          s.toast(`Corte de ${kind === 'music' ? 'música' : 'voz'} eliminado`);
+        };
         const orig = { ...clip };
-        s.setupLayerBarInteraction(bar, lane, {
+        const audioTr = {
           key, start: clip.start, dur, freeMove: true,
           onTimingChange: (start, d, mode) => Object.assign(clip, TL.applyDrag(orig, mode, start, d))
-        }, totalDur);
+        };
+        s.setupLayerBarInteraction(bar, lane, audioTr, totalDur);
+        s.registerTimelineBar?.(key, { bar, tr: audioTr, applyTiming: audioTr.onTimingChange });
         bar.onclick = () => { s.state.selectedTimelineLayer = key; s.renderLayersTimeline(); };
         lane.append(bar);
       });
@@ -269,28 +355,116 @@
 
     const r = row();
     if (r?.subtitles?.length) {
+      ensureSubtitleIds(r);
       const rowEl = document.createElement('div');
       rowEl.className = 'layer-track-row';
-      rowEl.innerHTML = '<div class="layer-track-label">💬 Subtítulos</div><div class="layer-track-lane"></div>';
-      const lane = rowEl.lastElementChild;
+      const lbl = document.createElement('div');
+      lbl.className = 'layer-track-label';
+      const lblTxt = document.createElement('span');
+      lblTxt.textContent = '💬 Subtítulos';
+      const shiftWrap = document.createElement('span');
+      shiftWrap.className = 'tl-sub-shift-wrap';
+      const mkShift = (txt, title, delta) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'tl-sub-shift-btn';
+        b.textContent = txt;
+        b.title = title;
+        b.onclick = e => { e.stopPropagation(); shiftAllSubtitles(delta); };
+        return b;
+      };
+      shiftWrap.append(
+        mkShift('−0.5s', 'Adelantar todos los subtítulos 0.5s', -0.5),
+        mkShift('+0.5s', 'Atrasar todos los subtítulos 0.5s', 0.5)
+      );
+      lbl.append(lblTxt, shiftWrap);
+
+      const lane = document.createElement('div');
+      lane.className = 'layer-track-lane';
+      lane.title = 'Arrastra un subtítulo para moverlo, usa sus bordes para ajustar tiempo o doble clic en espacio vacío para agregar uno';
+      lane.ondblclick = ev => {
+        if (ev.target !== lane) return;
+        const rect = lane.getBoundingClientRect();
+        if (!rect.width) return;
+        const tClick = round2(Math.max(0, Math.min(totalDur - 0.4, ((ev.clientX - rect.left) / rect.width) * totalDur)));
+        const newCue = {
+          id: `sub_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          start: tClick,
+          end: round2(Math.min(totalDur, tClick + 1.8)),
+          text: 'Nuevo subtítulo'
+        };
+        r.subtitles.push(newCue);
+        r.subtitles.sort((a, b) => a.start - b.start);
+        s.state.selectedTimelineLayer = `sub:${newCue.id}`;
+        s.renderLayersTimeline();
+        s.drawCurrent(tClick + 0.05);
+        s.changed();
+        s.toast('💬 Subtítulo agregado');
+      };
+
       r.subtitles.forEach(cue => {
-        let at = cue.start;
-        if (r.voice) {
-          const clip = r.voiceClips.find(c => cue.start >= c.srcIn && cue.start < c.srcIn + TL.clipDuration(c, totalDur, r.voice.duration, false));
-          if (!clip) return;
-          at = clip.start + (cue.start - clip.srcIn);
-        }
+        const at = Math.max(0, Number(cue.start) || 0);
         if (at >= totalDur) return;
-        const seg = document.createElement('button');
-        seg.type = 'button';
-        seg.className = 'layer-bar layer-sub';
+        const cueDur = Math.max(0.2, Math.min((Number(cue.end) || at + 0.5) - at, totalDur - at));
+        const subKey = `sub:${cue.id}`;
+        const isMulti = s.state.selectedTimelineLayers?.has?.(subKey);
+        const seg = document.createElement('div');
+        seg.role = 'button';
+        seg.tabIndex = 0;
+        seg.className = `layer-bar layer-sub is-draggable${s.state.selectedTimelineLayer === subKey ? ' active' : ''}${isMulti ? ' is-multi-selected' : ''}`;
         seg.style.left = `${(at / totalDur) * 100}%`;
-        seg.style.width = `${(Math.min(cue.end - cue.start, totalDur - at) / totalDur) * 100}%`;
-        seg.title = cue.text;
-        seg.textContent = cue.text;
-        seg.onclick = () => s.drawCurrent(at + 0.05);
+        seg.style.width = `${Math.max(2.5, (cueDur / totalDur) * 100)}%`;
+        seg.title = `${cue.text} (${at.toFixed(1)}s–${(at + cueDur).toFixed(1)}s) · Arrastra para mover, bordes para recortar, clic para editar`;
+
+        const hLeft = document.createElement('span');
+        hLeft.className = 'layer-handle left';
+        hLeft.title = 'Ajustar inicio del subtítulo';
+        const txtSpan = document.createElement('span');
+        txtSpan.className = 'layer-bar-text';
+        txtSpan.textContent = cue.text;
+        const delBtn = document.createElement('span');
+        delBtn.className = 'layer-bar-del';
+        delBtn.textContent = '✕';
+        delBtn.title = 'Eliminar este subtítulo';
+        delBtn.addEventListener('pointerdown', e => e.stopPropagation());
+        delBtn.onclick = e => {
+          e.stopPropagation();
+          removeSubtitle(subKey);
+        };
+        const hRight = document.createElement('span');
+        hRight.className = 'layer-handle right';
+        hRight.title = 'Ajustar final del subtítulo';
+        seg.append(hLeft, txtSpan, delBtn, hRight);
+
+        const subTr = {
+          key: subKey,
+          start: at,
+          dur: cueDur,
+          freeMove: true,
+          onTimingChange: (ns, nd) => {
+            cue.start = round2(Math.max(0, ns));
+            cue.end = round2(Math.min(totalDur, cue.start + Math.max(0.2, nd)));
+          }
+        };
+        s.setupLayerBarInteraction(seg, lane, subTr, totalDur);
+        s.registerTimelineBar?.(subKey, { bar: seg, tr: subTr, applyTiming: subTr.onTimingChange });
+        seg.onclick = e => {
+          if (e.ctrlKey || e.metaKey || e.shiftKey) {
+            if (s.state.selectedTimelineLayers.has(subKey)) s.state.selectedTimelineLayers.delete(subKey);
+            else {
+              if (!s.state.selectedTimelineLayers.size && s.state.selectedTimelineLayer) s.state.selectedTimelineLayers.add(s.state.selectedTimelineLayer);
+              s.state.selectedTimelineLayers.add(subKey);
+            }
+            s.renderLayersTimeline();
+            return;
+          }
+          s.state.selectedTimelineLayer = subKey;
+          s.renderLayersTimeline();
+          s.drawCurrent(at + 0.05);
+        };
         lane.append(seg);
       });
+      rowEl.append(lbl, lane);
       body.append(rowEl);
     }
   }
@@ -396,6 +570,6 @@
   }
 
   bind();
-  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, cueDetailAt, setMusic, setVoice, setGeneratedVoiceAndSubtitles, renderRows, parseKey, splitSelected, removeSelected, editSelected, refreshPanel });
+  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, cueDetailAt, setMusic, setVoice, setGeneratedVoiceAndSubtitles, renderRows, parseKey, splitSelected, removeSelected, editSelected, findSubtitle, removeSubtitle, shiftAllSubtitles, refreshPanel });
   refreshPanel();
 })();

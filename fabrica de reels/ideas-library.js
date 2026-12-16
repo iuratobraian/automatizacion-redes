@@ -27711,10 +27711,34 @@
   }
 
   /* Selección variada: prioriza guiones propios de la BD y v2, evitando repetir fórmula, pilar, estilo visual o plantilla seguidos. */
+  // Guiones usados en lotes anteriores: se dejan para el final así cada lote nuevo
+  // recorre primero los guiones guardados que todavía no se usaron.
+  const USED_KEY = 'reels-factory-script-used-v1';
+  const USED_MAX = 400;
+  function readUsed() {
+    try { return JSON.parse(localStorage.getItem(USED_KEY) || '[]') || []; } catch (_) { return []; }
+  }
+  function markUsed(ids = []) {
+    const clean = ids.map(String).filter(Boolean);
+    if (!clean.length) return;
+    const next = readUsed().filter(id => !clean.includes(id)).concat(clean).slice(-USED_MAX);
+    try { localStorage.setItem(USED_KEY, JSON.stringify(next)); } catch (_) {}
+  }
+
   function diversePick(pool, n) {
-    const custom = shuffled(pool.filter(x => x.custom));
-    const v2 = shuffled(pool.filter(x => !x.custom && x.v2));
-    const rest = shuffled(pool.filter(x => !x.custom && !x.v2));
+    const used = new Set(readUsed());
+    // Si ya se usaron todos los del grupo, se vuelve a empezar sin castigar a nadie.
+    const fresh = list => (list.every(x => used.has(x.id)) ? list : list.filter(x => !used.has(x.id)));
+    const stale = new Set();
+    const byGroup = list => {
+      const f = new Set(fresh(list));
+      const old = list.filter(x => !f.has(x));
+      old.forEach(x => stale.add(x));
+      return [...shuffled([...f]), ...shuffled(old)];
+    };
+    const custom = byGroup(pool.filter(x => x.custom));
+    const v2 = byGroup(pool.filter(x => !x.custom && x.v2));
+    const rest = byGroup(pool.filter(x => !x.custom && !x.v2));
     const candidates = [...custom, ...v2, ...rest];
     const chosen = [];
     const usedFw = new Map(), usedCta = new Map(), usedPillar = new Map(), usedStyle = new Map(), usedTpl = new Map();
@@ -27729,7 +27753,8 @@
           (usedPillar.get(c.pillar || 'educativo') || 0) * 2.5 +
           (usedStyle.get(c.visualStyle || 'impacto-viral') || 0) * 3 +
           (usedTpl.get(c.suggestedTemplate || 'editorial') || 0) * 4 +
-          (c.custom ? -1.5 : c.v2 ? 0 : 1.5);
+          (c.custom ? -1.5 : c.v2 ? 0 : 1.5) +
+          (stale.has(c) ? 6 : 0);
         if (score < bestScore) { bestScore = score; bestIdx = i; if (score <= -1.5) break; }
       }
       const [c] = candidates.splice(bestIdx, 1);
@@ -28103,6 +28128,7 @@
     removeCustomList,
     getCustomLists,
     migrateStoredScripts,
+    markUsed,
     all: () => getAllItems().map(x => ({ ...x })),
     pick(id, count) {
       let targetId = id || 'all';

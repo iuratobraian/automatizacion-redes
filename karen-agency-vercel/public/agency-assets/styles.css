@@ -3863,3 +3863,79 @@ body.ksc-on #kscBody { padding-bottom: 84px; }
   position: absolute;
   inset: 0;
 }
+
+/* ── Cajas plegables estilo glass moderno (admin + panel de cliente) ── */
+.ks-glass,
+.glass-card.ks-glass,
+.sector-card.ks-glass {
+  background:
+    linear-gradient(155deg, rgba(255, 255, 255, 0.075), rgba(255, 255, 255, 0.018) 42%, rgba(120, 140, 255, 0.035)),
+    rgba(14, 20, 44, 0.34) !important;
+  backdrop-filter: blur(26px) saturate(165%);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  border: 1px solid rgba(255, 255, 255, 0.11) !important;
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.03) !important;
+  transition: border-color .25s ease, box-shadow .25s ease, background .25s ease;
+}
+.ks-glass:hover { border-color: rgba(245, 185, 66, 0.3) !important; }
+.ks-collapse { gap: 0 !important; }
+.ks-collapse.is-collapsed { min-height: 0 !important; flex: 0 0 auto !important; }
+.ks-collapse-head { cursor: pointer; position: relative; padding-right: 34px !important; user-select: none; outline: none; }
+.ks-collapse-head:focus-visible { box-shadow: 0 0 0 2px rgba(245, 185, 66, .45); border-radius: 10px; }
+.ks-collapse.is-collapsed > .ks-collapse-head { margin-bottom: 0 !important; border-bottom-color: transparent !important; padding-bottom: 0 !important; }
+.ks-collapse-chev {
+  position: absolute; right: 0; top: 50%; transform: translateY(-50%) rotate(0deg);
+  width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%;
+  font-size: 12px; color: var(--gold-light, #f5d38a);
+  background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(255, 255, 255, 0.12);
+  transition: transform .28s cubic-bezier(.22, 1, .36, 1), background .2s;
+}
+.ks-collapse.is-collapsed .ks-collapse-chev { transform: translateY(-50%) rotate(-90deg); }
+.ks-collapse-head:hover .ks-collapse-chev { background: rgba(245, 185, 66, 0.16); }
+.ks-collapse-body { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; min-width: 0; animation: ksCollapseIn .32s cubic-bezier(.22, 1, .36, 1); }
+.ks-collapse.is-collapsed > .ks-collapse-body { display: none; }
+@keyframes ksCollapseIn { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+/* Caja con scroll interno (material del cliente, pendientes) */
+.ks-inner-scroll {
+  overflow-y: auto !important; overscroll-behavior: contain; min-height: 0 !important; flex: 0 1 auto !important;
+  padding: 8px; border-radius: 14px;
+  background: rgba(255, 255, 255, 0.025); border: 1px solid rgba(255, 255, 255, 0.07);
+  scrollbar-width: thin; scrollbar-color: rgba(245, 185, 66, .35) transparent;
+}
+.ks-inner-scroll::-webkit-scrollbar { width: 7px; }
+.ks-inner-scroll::-webkit-scrollbar-thumb { background: rgba(245, 185, 66, .32); border-radius: 8px; }
+
+/* ── Sector PROSPECTOS: carpetas por prospecto ── */
+.pr-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.pr-auto { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border-radius: 14px; background: rgba(16, 185, 129, .07); border: 1px solid rgba(16, 185, 129, .25); font-size: 12px; }
+.pr-auto label { display: flex; gap: 6px; align-items: center; }
+.pr-auto input[type="number"] { width: 64px; font-size: 12px; padding: 4px 6px; }
+.pr-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.pr-folder {
+  position: relative; text-align: left; cursor: pointer; padding: 22px 12px 12px; border-radius: 6px 14px 14px 14px;
+  background: linear-gradient(160deg, rgba(245, 185, 66, .16), rgba(245, 185, 66, .05)); border: 1px solid rgba(245, 185, 66, .28);
+  color: #fff; display: flex; flex-direction: column; gap: 4px; min-width: 0; font: inherit;
+  transition: transform .2s ease, border-color .2s ease;
+}
+.pr-folder::before {
+  content: ''; position: absolute; top: -9px; left: -1px; width: 46%; height: 12px; border-radius: 6px 10px 0 0;
+  background: rgba(245, 185, 66, .2); border: 1px solid rgba(245, 185, 66, .28); border-bottom: 0;
+}
+.pr-folder:hover { transform: translateY(-2px); border-color: rgba(245, 185, 66, .55); }
+.pr-folder.is-hot { background: linear-gradient(160deg, rgba(16, 185, 129, .18), rgba(16, 185, 129, .05)); border-color: rgba(16, 185, 129, .35); }
+.pr-folder.is-hot::before { background: rgba(16, 185, 129, .22); border-color: rgba(16, 185, 129, .35); }
+.pr-folder-user { font-weight: 800; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-folder-sub { font-size: 10.5px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pr-folder-tags { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.pr-folder-tags span { font-size: 9.5px; padding: 1px 6px; border-radius: 6px; background: rgba(255, 255, 255, .07); color: var(--text-soft, #cbd5e1); }
+.pr-folder-score { position: absolute; top: 6px; right: 8px; font-size: 10px; font-weight: 800; color: #fde68a; }
+.pr-folder-date { font-size: 9.5px; color: var(--text-muted); }
+.pr-detail { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .1); }
+.pr-detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; }
+.pr-kv { padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); font-size: 11px; color: var(--text-muted); min-width: 0; }
+.pr-kv b { display: block; color: #fff; font-size: 13px; margin-top: 2px; overflow-wrap: anywhere; }
+.pr-diag { display: flex; flex-direction: column; gap: 5px; }
+.pr-diag div { font-size: 12px; padding: 6px 10px; border-radius: 10px; background: rgba(251, 191, 36, .07); border: 1px solid rgba(251, 191, 36, .2); color: #fde68a; }
+.pr-detail textarea { font-size: 12.5px; min-height: 110px; width: 100%; }
+.pr-plan ol { margin: 6px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 12.5px; }
+.pr-plan .pr-plan-today { font-size: 12px; padding: 8px 10px; border-radius: 10px; background: rgba(139, 92, 246, .1); border: 1px solid rgba(139, 92, 246, .3); margin-top: 8px; }

@@ -7,7 +7,7 @@
   <title>Fábrica de Reels · Estudio Editorial Pro</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo+Black&family=Bebas+Neue&family=Bodoni+Moda:ital,wght@0,700;0,900;1,700&family=Caveat:wght@700&family=Cinzel:wght@400;600;800&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,600&family=Dancing+Script:wght@600;700&family=Fraunces:ital,wght@0,700;1,700&family=Instrument+Serif:ital@0;1&family=JetBrains+Mono:wght@500;700&family=Montserrat:wght@400;600;800;900&family=Oswald:wght@500;600;700&family=Outfit:wght@400;500;700;800&family=Playfair+Display:ital,wght@0,600;0,700;0,800;1,700&family=Plus+Jakarta+Sans:wght@400;500;700;800&family=Sora:wght@400;500;700;800&family=Space+Grotesk:wght@500;700&family=Syne:wght@700;800&family=Great+Vibes&family=Allura&family=Parisienne&family=Pinyon+Script&family=Alex+Brush&family=Sacramento&family=Mrs+Saint+Delafield&family=Corinthia:wght@400;700&family=Ephesis&family=Italianno&family=Playball&family=Yellowtail&family=Kaushan+Script&family=DM+Serif+Display:ital@0;1&family=Gloock&family=Italiana&family=Abril+Fatface&family=Young+Serif&family=Marcellus&family=Bricolage+Grotesque:wght@500;700;800&family=Inter+Tight:ital,wght@0,400;0,500;0,700;0,800;1,700&family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body class="ui-v2">
@@ -902,15 +902,22 @@
                   <div class="tl-motion-head">
                     <span class="tl-motion-label">✨ Motion Studio 3D:</span>
                     <div id="tlMotionTabs" class="tl-motion-tabs" role="tablist">
-                      <button type="button" class="mini-btn tl-motion-tab is-active" data-motion-tab="social">Redes CTA (15)</button>
+                      <button type="button" class="mini-btn tl-motion-tab is-active" data-motion-tab="mstudio">🎞 Escenas Motion Studio (9)</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="social">Redes CTA (15)</button>
                       <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="social3d">3D Premium (12)</button>
                       <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="cinematic">🔤 Fuentes FX (12)</button>
-                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="all">Todos (39)</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="all">Todos</button>
+                      <button type="button" class="mini-btn tl-motion-tab" data-motion-tab="favs">★ Favoritos (0)</button>
                     </div>
+                    <button id="tlMotionRerollBtn" type="button" class="mini-btn" title="Volver a elegir los modelos Motion automáticos de todo el lote, priorizando tus favoritos ★ y sin repetir">♻ Re-elegir en el lote</button>
                     <button id="tlMotionToggleBtn" type="button" class="mini-btn tl-motion-toggle" title="Mostrar u ocultar botones de Motion Studio">▾</button>
                   </div>
                   <div id="tlMotionChips" class="tl-motion-chips"></div>
                 </div>
+              </details>
+              <details class="tl-insert-drawer tl-dyn-drawer">
+                <summary class="mini-btn accent-mini">⚡ Dinamismo de este reel ▾</summary>
+                <div id="tlDynBar" class="tl-dyn-bar" aria-label="Efectos de dinamismo opcionales del reel"></div>
               </details>
               <div id="cutTxPopover" class="cut-tx-popover" hidden>
                 <div class="cut-tx-head">
@@ -1300,6 +1307,23 @@
     </div>
   </dialog>
 
+  <dialog id="batchOptionsDialog" class="modal" aria-labelledby="batchOptionsTitle">
+    <div class="modal-head">
+      <h3 id="batchOptionsTitle">🎬 Configurar lote exacto</h3>
+      <button id="batchOptionsClose" type="button" class="icon-btn" aria-label="Cerrar">×</button>
+    </div>
+    <p id="batchOptionsSummary" style="margin:6px 0 12px;opacity:.85;font-size:13px"></p>
+    <div style="display:flex;flex-direction:column;gap:10px;margin:8px 0 16px">
+      <label class="checkline"><input id="batchOptPixabay" type="checkbox" checked> Buscar y agregar videos HD automáticos de Pixabay por escena</label>
+      <label class="checkline"><input id="batchOptAutoProduce" type="checkbox" checked> Armar el lote listo para ver ahora (Producción Premium: cortes, música y subtítulos)</label>
+      <label class="checkline"><input id="batchOptVoice" type="checkbox" checked> Incluir voz en off neural sincronizada</label>
+    </div>
+    <div style="display:flex;gap:10px;justify-content:flex-end">
+      <button id="batchOptionsCancel" type="button" class="secondary-btn">Cancelar</button>
+      <button id="batchOptionsConfirm" type="button" class="bank-action">Crear lote listo</button>
+    </div>
+  </dialog>
+
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <dialog id="replaceDialog" class="modal" aria-labelledby="replaceTitle">
     <div class="modal-head">
@@ -1320,6 +1344,7 @@
   <script defer src="./reel-dynamics.js"></script>
   <script defer src="./motion-stickers.js"></script>
   <script defer src="./dynamic-fx.js"></script>
+  <script defer src="./motion-scenes-fx.js"></script>
   <script defer src="./lottie-widgets.js"></script>
   <script defer src="./music-library.js"></script>
   <script defer src="./sfx-engine.js"></script>
@@ -1343,6 +1368,7 @@
   <script defer src="./premium-production.js"></script>
   <script defer src="./director-design.js"></script>
   <script defer src="./reel-director.js"></script>
+  <script defer src="./reel-recipe.js"></script>
   <script defer src="./ks-layer.js"></script>
   <script defer src="./vox-panel.js"></script>
 </body>

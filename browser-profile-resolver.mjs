@@ -134,30 +134,73 @@ export function resolveBotBrowserConfig(client) {
   });
 }
 
+/**
+ * Si la cuenta no tiene sesión en tu Chrome pero su clave está guardada (cifrada), inicia sesión sola
+ * en un perfil de Chrome sin sesión (conectado a Playwriter). Devuelve true si quedó conectada.
+ */
+async function autoLoginInMyChrome(handle, log = m => console.log(m)) {
+  if (!handle) return false;
+  const { readAgencyDB } = await import('./agency-manager.mjs');
+  const client = (readAgencyDB().clients || []).find(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase() === handle.toLowerCase());
+  if (!client?.igCredential?.data) return false;
+  const { decryptCredential } = await import('./ig-credentials.mjs');
+  const { loginClientInChrome } = await import('./chrome-profiles.mjs');
+  log(`🔑 @${handle} no tiene sesión abierta en tu Chrome: inicio sesión con la clave guardada…`);
+  await loginClientInChrome(client, decryptCredential(client.igCredential), log);
+  return true;
+}
+
+const noCredentialHint = (handle) => ` Para que se conecte sola, cargá la clave en el admin: PROSPECTOS → 🔑 Conectar cuenta (o en el panel del cliente → 🔒 Mi Instagram) de @${handle}.`;
+
 async function openInMyChrome(handle) {
   const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
   const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
-  await ensurePlaywriterReady();
-  const browser = await chromium.connectOverCDP(await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle }));
-  const context = browser.contexts()[0];
-  const tabs = trackOpenedTabs(context);
-  const page = await context.newPage();
-  if (handle) {
-    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
-    await page.waitForTimeout(4000);
-    const detected = await detectChromeInstagramAccount(page);
-    if (!detected || detected.toLowerCase() !== handle.toLowerCase()) {
-      await tabs.closeAll();
-      await browser.close().catch(() => {});
-      releaseTurn();
-      throw new Error(detected
-        ? `⏸ Salteado: tu Chrome tiene abierta @${detected}, no @${handle}. No se hizo nada en ninguna cuenta (no trabajo en la cuenta equivocada). Se hará cuando @${handle} esté abierta en su perfil de Chrome.`
-        : `No pude confirmar la cuenta abierta en tu Chrome. Entrá a instagram.com con @${handle} y reintentá.`);
+  try {
+    await ensurePlaywriterReady();
+    let triedLogin = false;
+    for (;;) {
+      let cdpUrl;
+      try {
+        cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
+      } catch (err) {
+        // La cuenta no está abierta en ningún Chrome conectado → intentar iniciar sesión con la clave guardada
+        if (!triedLogin && handle && /no está abierta/i.test(err.message)) {
+          triedLogin = true;
+          if (await autoLoginInMyChrome(handle)) continue;
+          throw new Error(err.message + noCredentialHint(handle));
+        }
+        throw err;
+      }
+      const browser = await chromium.connectOverCDP(cdpUrl);
+      const context = browser.contexts()[0];
+      const tabs = trackOpenedTabs(context);
+      const page = await context.newPage();
+      if (handle) {
+        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+        await page.waitForTimeout(4000);
+        const detected = await detectChromeInstagramAccount(page);
+        if (!detected || detected.toLowerCase() !== handle.toLowerCase()) {
+          await tabs.closeAll();
+          await browser.close().catch(() => {});
+          // Sesión cerrada en ese perfil → iniciar sesión con la clave guardada y reintentar una vez
+          if (!detected && !triedLogin) {
+            triedLogin = true;
+            if (await autoLoginInMyChrome(handle)) continue;
+            throw new Error(`La sesión de @${handle} está cerrada en tu Chrome.${noCredentialHint(handle)}`);
+          }
+          throw new Error(detected
+            ? `⏸ Salteado: tu Chrome tiene abierta @${detected}, no @${handle}. No se hizo nada en ninguna cuenta (no trabajo en la cuenta equivocada). Se hará cuando @${handle} esté abierta en su perfil de Chrome.`
+            : `No pude confirmar la cuenta abierta en tu Chrome. Entrá a instagram.com con @${handle} y reintentá.`);
+        }
+      }
+      // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
+      context.close = async () => { releaseTurn(); await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); };
+      return { context, page, config: { myChrome: true, igHandle: handle } };
     }
+  } catch (err) {
+    releaseTurn();
+    throw err;
   }
-  // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
-  context.close = async () => { releaseTurn(); await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); };
-  return { context, page, config: { myChrome: true, igHandle: handle } };
 }
 
 export const STEALTH_BROWSER_ARGS = [

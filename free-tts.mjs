@@ -75,9 +75,32 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
   const { MsEdgeTTS, OUTPUT_FORMAT } = await loadEdge();
   const tts = new MsEdgeTTS();
   try {
-    await tts.setMetadata(m.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(xmlSafe(clean), { pitch: m.pitch, rate: addPct(m.rate, styleRate(style)) });
+    await tts.setMetadata(m.voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, { wordBoundaryEnabled: true });
+    const { audioStream, metadataStream } = tts.toStream(xmlSafe(clean), { pitch: m.pitch, rate: addPct(m.rate, styleRate(style)) });
     const chunks = [];
+    const wordTimings = [];
+    if (metadataStream) {
+      metadataStream.on('data', c => {
+        try {
+          const parsed = JSON.parse(Buffer.isBuffer(c) ? c.toString('utf8') : String(c));
+          const list = Array.isArray(parsed?.Metadata) ? parsed.Metadata : (Array.isArray(parsed) ? parsed : [parsed]);
+          for (const entry of list) {
+            if (entry?.Type !== 'WordBoundary' || !entry?.Data) continue;
+            const txt = String(entry.Data.text?.Text || '').trim();
+            const off = Number(entry.Data.Offset);
+            const dur = Number(entry.Data.Duration);
+            if (txt && Number.isFinite(off) && Number.isFinite(dur)) {
+              wordTimings.push({
+                text: txt,
+                start: Math.round((off / 1e7) * 1000) / 1000,
+                end: Math.round(((off + dur) / 1e7) * 1000) / 1000
+              });
+            }
+          }
+        } catch {}
+      });
+      metadataStream.on('error', () => {});
+    }
     await new Promise((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error('La voz de respaldo tardó demasiado.')), 60_000);
       audioStream.on('data', c => chunks.push(c));
@@ -92,7 +115,8 @@ export async function generateFreeVoice({ text, voice = 'Kore', style = '' } = {
       mimeType: 'audio/mpeg',
       durationSeconds: Math.round((buf.length * 8 / 48000) * 10) / 10, // MP3 a 48 kbps
       provider: 'microsoft-edge',
-      voiceUsed: m.voice
+      voiceUsed: m.voice,
+      wordTimings
     };
   } finally {
     try { tts.close(); } catch { /* ya cerrado */ }

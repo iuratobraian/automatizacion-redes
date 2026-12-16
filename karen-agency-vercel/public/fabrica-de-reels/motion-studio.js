@@ -549,7 +549,8 @@
         const up = await uploadMediaToClient(clientId, { filename: `historia-${String(i + 1).padStart(2, '0')}.png`, blob, type: 'image', targetFormat: 'story', notes: frames[i]?.title || '' });
         const whenIso = new Date(new Date(scheduledAt).getTime() + i * gapSec * 1000).toISOString();
         const post = await createClientPost(clientId, {
-          type: 'story', caption: '', mediaUrl: up.upload.url, scheduledAt: whenIso, autoPublish: true, status: 'scheduled'
+          type: 'story', caption: '', mediaUrl: up.upload.url, scheduledAt: whenIso, autoPublish: true, status: 'scheduled',
+          storyText: frames[i]?.title ? String(frames[i].title).slice(0, 140) : ''
         });
         await approveClientPost(clientId, post.id);
       }

@@ -655,7 +655,7 @@
           <button type="button" class="wtab" id="wtab3" onclick="goWizardStep(3)">03 · Resumen</button>
         </div>
 
-        <form id="quoteForm">
+        <form id="quoteForm" novalidate>
           <!-- PASO 1: SLIDERS (BARRITAS) -->
           <div id="wPane1" class="step-pane">
             <div class="admin-mobile-stack" style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px;">
@@ -756,7 +756,8 @@
                 <p style="margin:0; font-size:13px; color:var(--text-soft);">
                   Al confirmar, habilitamos de inmediato tu <b>Panel Cliente</b> para que puedas conocer tu espacio, cargar tus primeras referencias y coordinar con nuestra directora de cuentas la reunión de bienvenida.
                 </p>
-                <button type="submit" class="btn btn-primary" style="width:100%; padding:14px;">Crear mi Espacio &amp; Solicitar Bienvenida →</button>
+                <button type="submit" id="quoteSubmitBtn" class="btn btn-primary" style="width:100%; padding:14px;">Crear mi Espacio &amp; Solicitar Bienvenida →</button>
+                <div id="quoteError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:#fecaca; font-size:12.5px;"></div>
               </div>
             </div>
             <button type="button" class="btn btn-outline btn-sm" onclick="goWizardStep(2)">← Editar datos de marca</button>
@@ -1073,22 +1074,46 @@
 
     $('quoteForm').onsubmit = async (e) => {
       e.preventDefault();
-      if (!$('qName').value.trim() || !$('qBiz').value.trim() || !$('qEmail').value.trim()) {
+      const errBox = $('quoteError');
+      if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
+
+      const name = $('qName').value.trim();
+      const businessName = $('qBiz').value.trim();
+      const igHandle = $('qIg').value.trim();
+      const email = $('qEmail').value.trim();
+      const password = $('qPass').value;
+
+      const failStep2 = (inputId, msg) => {
         goWizardStep(2);
-        return showToast('Completá los datos de tu marca en el Paso 2');
+        $(inputId)?.focus();
+        showToast(msg);
+        return false;
+      };
+
+      if (!name) return failStep2('qName', 'Ingresá tu nombre en el Paso 2');
+      if (!businessName) return failStep2('qBiz', 'Ingresá el nombre de tu marca en el Paso 2');
+      if (!igHandle) return failStep2('qIg', 'Ingresá tu usuario de Instagram en el Paso 2');
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failStep2('qEmail', 'Ingresá un email válido en el Paso 2');
+      if (password.length < 12) return failStep2('qPass', 'Creá una contraseña de al menos 12 caracteres en el Paso 2');
+
+      const submitBtn = $('quoteSubmitBtn');
+      if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Creando tu espacio...';
       }
+
       try {
-        const res = await fetch('/api/agency/quotes', {
+        const resp = await fetch('/api/agency/quotes', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            name: $('qName').value.trim(),
-            businessName: $('qBiz').value.trim(),
-            email: $('qEmail').value.trim(),
-            igHandle: $('qIg').value.trim(),
+            name,
+            businessName,
+            email,
+            igHandle,
             niche: $('qNiche').value.trim(),
             primaryGoal: selectedGoal,
-            password: $('qPass').value,
+            password,
             acceptImmediately: true,
             plan: {
               postsPerMonth: Number($('qPosts').value),
@@ -1100,15 +1125,35 @@
               includeWebBundle: pillars.pilBundle
             }
           })
-        }).then(r => r.json());
-        if (!res.success) throw new Error(res.error);
+        });
+        const raw = await resp.text();
+        let res = {};
+        try { res = raw ? JSON.parse(raw) : {}; } catch {}
+        if (!resp.ok || !res.success) {
+          throw new Error(res.error || 'No pudimos crear tu espacio. Intentá nuevamente.');
+        }
         localStorage.setItem('karen_client_token', res.token);
+        const monthlyUSD = res.pricing?.totalUSD;
+        const priceNote = monthlyUSD ? ` (plan de US$ ${monthlyUSD}/mes)` : '';
         const box = $('quoteResult');
         box.classList.remove('hidden');
-        box.innerHTML = `✨ <b>¡Qué alegría comenzar juntos, ${res.client.name}!</b><br/>Ya preparamos el espacio exclusivo de <b>${res.client.businessName}</b> y nuestra directora de cuentas te contactará para dar el primer paso.<br/><a href="/client" class="btn btn-gold btn-sm" style="margin-top:10px;">Entrar ahora a mi Panel Privado →</a>`;
+        box.innerHTML = `✨ <b>¡Qué alegría comenzar juntos, ${res.client.name}!</b><br/>Ya preparamos el espacio exclusivo de <b>${res.client.businessName}</b>${priceNote}. Entrá a tu Panel Privado para completar el pago y coordinar la bienvenida.<br/><a href="/client" class="btn btn-gold btn-sm" style="margin-top:10px;">Entrar a mi Panel &amp; Completar el Pago →</a>`;
         showToast('¡Tu espacio dedicado ya está activo!');
-        showCelebration(`¡Felicitaciones, ${res.client.name}!`, `Gracias por elegir trabajar junto a nosotros con ${res.client.businessName}. Vamos a dar lo mejor de todo nuestro equipo para que tu negocio sea lo más exitoso posible.`);
-      } catch (err) { showToast(err.message); }
+        showCelebration(
+          `¡Felicitaciones, ${res.client.name}!`,
+          `Ya habilitamos el espacio de ${res.client.businessName}${priceNote}. Ingresá a tu Panel Privado para completar el pago y comenzar con nuestro equipo.`,
+          { href: '/client', label: 'Ir a mi Panel y completar el pago →' }
+        );
+      } catch (err) {
+        const msg = err?.message || 'No pudimos crear tu espacio. Intentá nuevamente.';
+        if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
+        showToast(msg);
+      } finally {
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Crear mi Espacio & Solicitar Bienvenida →';
+        }
+      }
     };
 
     const CATALOG_META = {
@@ -1455,9 +1500,17 @@
       } catch {}
     }
 
-    window.showCelebration = (title, body) => {
+    window.showCelebration = (title, body, cta = null) => {
       if (title) $('celTitle').textContent = title;
       if (body) $('celBody').textContent = body;
+      const actionBox = $('celAction');
+      if (actionBox) {
+        if (cta && cta.href) {
+          actionBox.innerHTML = `<a href="${cta.href}" class="btn btn-primary">${cta.label || 'Ir a mi Panel →'}</a><button type="button" onclick="$('celebrationDialog').close()" class="btn btn-outline">Cerrar</button>`;
+        } else {
+          actionBox.innerHTML = `<button type="button" onclick="$('celebrationDialog').close()" class="btn btn-primary">¡Vamos por todo! →</button>`;
+        }
+      }
       playCelebrationChime();
       $('celebrationDialog').showModal();
     };

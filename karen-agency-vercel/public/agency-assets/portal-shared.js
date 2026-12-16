@@ -831,6 +831,76 @@
     clearSession: clearAuthSession
   });
 
+  // ── Cajas plegables estilo glass: el encabezado queda visible y al tocarlo se despliega el contenido ──
+  // collapse(el, { key, open, scrollSel, scrollMax }) — key = recordar estado en este dispositivo.
+  const COLLAPSE_STORE = 'ks_collapse_state_v1';
+  const readCollapseState = () => { try { return JSON.parse(localStorage.getItem(COLLAPSE_STORE) || '{}'); } catch { return {}; } };
+  const writeCollapseState = (key, open) => {
+    if (!key) return;
+    const s = readCollapseState();
+    s[key] = open ? 1 : 0;
+    try { localStorage.setItem(COLLAPSE_STORE, JSON.stringify(s)); } catch {}
+  };
+  const INTERACTIVE = 'button, a, input, select, textarea, label, summary, [role="button"], [contenteditable]';
+  function setCollapseOpen(el, open, persist = true) {
+    if (!el || !el.classList.contains('ks-collapse')) return;
+    const was = !el.classList.contains('is-collapsed');
+    el.classList.toggle('is-collapsed', !open);
+    el.querySelector(':scope > .ks-collapse-head')?.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (persist) writeCollapseState(el.dataset.collapseKey, open);
+    if (was !== open) el.dispatchEvent(new CustomEvent('ks-collapse-toggle', { detail: { open } }));
+  }
+  function makeCollapsible(el, opts = {}) {
+    if (!el || el.classList.contains('ks-collapse')) return el;
+    const head = el.firstElementChild;
+    if (!head) return el;
+    const body = document.createElement('div');
+    body.className = 'ks-collapse-body';
+    while (head.nextSibling) body.appendChild(head.nextSibling);
+    el.appendChild(body);
+    el.classList.add('ks-collapse', 'ks-glass');
+    head.classList.add('ks-collapse-head');
+    head.setAttribute('role', 'button');
+    head.setAttribute('tabindex', '0');
+    const chev = document.createElement('span');
+    chev.className = 'ks-collapse-chev';
+    chev.setAttribute('aria-hidden', 'true');
+    chev.textContent = '▾';
+    head.appendChild(chev);
+    if (opts.key) el.dataset.collapseKey = opts.key;
+    if (opts.scrollSel) {
+      el.querySelectorAll(opts.scrollSel).forEach(box => {
+        box.classList.add('ks-inner-scroll');
+        if (opts.scrollMax) box.style.maxHeight = opts.scrollMax;
+      });
+    }
+    const saved = opts.key ? readCollapseState()[opts.key] : undefined;
+    setCollapseOpen(el, saved === undefined ? Boolean(opts.open) : saved === 1, false);
+    const toggle = () => setCollapseOpen(el, el.classList.contains('is-collapsed'));
+    head.addEventListener('click', e => {
+      if (e.target !== head && e.target.closest(INTERACTIVE) && e.target.closest(INTERACTIVE) !== head) return;
+      toggle();
+    });
+    head.addEventListener('keydown', e => {
+      if (e.target !== head || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      toggle();
+    });
+    return el;
+  }
+  // Los accesos directos que saltan a una sección ("data-goto-id", "data-top-go") también la despliegan.
+  document.addEventListener('click', e => {
+    const jump = e.target.closest?.('[data-goto-id], [data-top-go]');
+    if (!jump) return;
+    const target = document.getElementById(jump.dataset.gotoId || jump.dataset.topGo);
+    if (target) setCollapseOpen(target.closest('.ks-collapse') || target, true);
+  }, true);
+  window.KarenCollapse = Object.freeze({
+    make: makeCollapsible,
+    open: (el) => setCollapseOpen(typeof el === 'string' ? document.querySelector(el) : el, true),
+    close: (el) => setCollapseOpen(typeof el === 'string' ? document.querySelector(el) : el, false)
+  });
+
   // Boot immediately
   syncThemeFromServer();
   const bootShared = () => {

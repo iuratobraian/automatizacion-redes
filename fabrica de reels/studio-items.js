@@ -18,8 +18,13 @@
     const i = s.state.rows.indexOf(row);
     return i >= 0 && Boolean(s.autoLongTiming?.(i));
   };
-  // Reels largos: los mensajes dinámicos se encienden solos (salvo que se apaguen a mano en ese reel)
-  const beatsVisible = row => (row?.cfg?.beatsOn ?? (studio().state.dynamicBeats || isLongRow(row))) === true;
+  // Reels largos: los mensajes dinámicos se encienden solos si no hay etapas autoRevealStage activas en plantilla
+  const hasAutoRevealStages = row => !row?.cfg?.director && Array.isArray(row?.cfg?.extraTexts) && row.cfg.extraTexts.some(x => x && x.autoRevealStage && x.text);
+  const beatsVisible = row => {
+    if (Object.hasOwn(row?.cfg || {}, 'beatsOn')) return row.cfg.beatsOn === true;
+    if (hasAutoRevealStages(row)) return false;
+    return Boolean(studio().state.dynamicBeats || isLongRow(row));
+  };
 
   function autoBeats(i) {
     const { state, effectiveReelDuration } = studio();

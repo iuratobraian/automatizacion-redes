@@ -898,7 +898,7 @@
     if (ov) ov.dataset.ovMode = S.section;
     if (ws) ws.dataset.wsTab = S.tab;
     if (ws) ws.dataset.mobileTab = 'all';
-    if (showOv && S.section === 'prospectos') { const d = $id('agencyProspectsDetails'); if (d && 'open' in d) d.open = true; }
+    if (showOv && S.section === 'prospectos') { window.KarenCollapse?.open($id('agencyProspectsCard')); window.loadAgencyProspects?.(); }
     if (showOv && S.section === 'contenido') { ['contentQueueDetails', 'metaRoundDetails'].forEach(id => { const d = $id(id); if (d && 'open' in d) d.open = true; }); }
     if (showWs && S.tab === 'mensajes') ['dmInboxDetails', 'dmQueueDetails', 'commentsInboxDetails'].forEach(id => { const d = $id(id); if (d && 'open' in d) d.open = true; });
     const bots = S.section === 'bots' && !S.clientId;
@@ -1395,7 +1395,7 @@
     ov.dataset.ksdTagged = '1';
     const tag = (el, v) => { if (el) el.dataset.ovSec = v; };
     [...ov.children].forEach(ch => { if (!ch.dataset.ovSec) ch.dataset.ovSec = 'inicio'; });
-    tag($id('ovAutomations'), 'contenido prospectos');
+    tag($id('ovAutomations'), 'contenido');
     tag($id('metaRoundCard'), 'contenido');
     tag($id('contentQueueCard'), 'contenido');
     tag($id('agencyProspectsCard'), 'prospectos');

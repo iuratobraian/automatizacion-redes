@@ -416,18 +416,65 @@ function drawSub(sc, lt) {
   subEl.innerHTML = html;
 }
 
+/* Transiciones entre escenas: cada corte cambia de dirección (scroll arriba/abajo, zoom a través,
+   empuje lateral, tarjeta apilada, giro, enfoque) para que el reel nunca se sienta igual. */
+const TXS = ['scroll-up', 'zoom-through', 'slide-left', 'scroll-down', 'stack-up', 'blur-pop', 'slide-right', 'spin', 'stack-down'];
+const OV = 0.5;
+const flashEl = (() => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.9),rgba(255,255,255,0) 65%);mix-blend-mode:screen;z-index:5'; document.getElementById('stage').appendChild(f); return f; })();
+const eio = x => { x = clamp(x, 0, 1); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+function txStyle(kind, p, role) {
+  // role: 'out' (escena que se va) o 'in' (escena que entra); p = progreso 0..1 ya suavizado
+  const H = CFG.height, W = CFG.width, bump = Math.sin(Math.PI * p);
+  const card = 'scale(' + (1 - 0.06 * bump).toFixed(3) + ')';
+  switch (kind) {
+    case 'scroll-up': return role === 'out' ? { t: 'translateY(' + (-H * p).toFixed(1) + 'px) ' + card, f: 'blur(' + (bump * 3).toFixed(1) + 'px)' } : { t: 'translateY(' + (H * (1 - p)).toFixed(1) + 'px) ' + card, f: 'blur(' + (bump * 3).toFixed(1) + 'px)' };
+    case 'scroll-down': return role === 'out' ? { t: 'translateY(' + (H * p).toFixed(1) + 'px) ' + card, f: 'blur(' + (bump * 3).toFixed(1) + 'px)' } : { t: 'translateY(' + (-H * (1 - p)).toFixed(1) + 'px) ' + card, f: 'blur(' + (bump * 3).toFixed(1) + 'px)' };
+    case 'slide-left': return role === 'out' ? { t: 'translateX(' + (-W * p).toFixed(1) + 'px) ' + card } : { t: 'translateX(' + (W * (1 - p)).toFixed(1) + 'px) ' + card };
+    case 'slide-right': return role === 'out' ? { t: 'translateX(' + (W * p).toFixed(1) + 'px) ' + card } : { t: 'translateX(' + (-W * (1 - p)).toFixed(1) + 'px) ' + card };
+    case 'zoom-through': return role === 'out' ? { t: 'scale(' + (1 + 0.6 * p * p).toFixed(3) + ')', f: 'blur(' + (10 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'scale(' + (1.3 - 0.3 * p).toFixed(3) + ')', f: 'blur(' + (8 * (1 - p)).toFixed(1) + 'px)', o: p };
+    case 'stack-up': return role === 'out' ? { t: 'translateY(' + (-H * 0.08 * p).toFixed(1) + 'px) scale(' + (1 - 0.08 * p).toFixed(3) + ')', f: 'brightness(' + (1 - 0.45 * p).toFixed(2) + ')' } : { t: 'translateY(' + (H * (1 - p)).toFixed(1) + 'px)' };
+    case 'stack-down': return role === 'out' ? { t: 'translateY(' + (H * 0.08 * p).toFixed(1) + 'px) scale(' + (1 - 0.08 * p).toFixed(3) + ')', f: 'brightness(' + (1 - 0.45 * p).toFixed(2) + ')' } : { t: 'translateY(' + (-H * (1 - p)).toFixed(1) + 'px)' };
+    case 'spin': return role === 'out' ? { t: 'rotate(' + (0.25 * p).toFixed(3) + 'rad) scale(' + (1 + 0.4 * p).toFixed(3) + ')', f: 'blur(' + (6 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'rotate(' + (-0.25 * (1 - p)).toFixed(3) + 'rad) scale(' + (1.4 - 0.4 * p).toFixed(3) + ')', f: 'blur(' + (6 * (1 - p)).toFixed(1) + 'px)', o: p };
+    default: return role === 'out' ? { t: 'scale(' + (1 + 0.08 * p).toFixed(3) + ')', f: 'blur(' + (8 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'scale(' + (1.12 - 0.12 * p).toFixed(3) + ')', f: 'blur(' + (8 * (1 - p)).toFixed(1) + 'px)', o: p };
+  }
+}
+function applyStyle(el, st, extra = '') {
+  el.style.transform = (st.t || '') + extra;
+  el.style.filter = st.f || 'none';
+  el.style.opacity = st.o === undefined ? '1' : String(clamp(st.o, 0, 1));
+}
+
 function seekTo(t) {
   t = clamp(t, 0, CFG.duration - 0.001);
-  b1.style.transform = 'translate(' + (Math.sin(t * 0.5) * 80 * S).toFixed(1) + 'px,' + (Math.cos(t * 0.4) * 60 * S).toFixed(1) + 'px)';
-  b2.style.transform = 'translate(' + (Math.cos(t * 0.45) * -70 * S).toFixed(1) + 'px,' + (Math.sin(t * 0.35) * 50 * S).toFixed(1) + 'px)';
-  let active = built[built.length - 1];
-  for (const b of built) { if (t >= b.start && t < b.end) { active = b; break; } }
-  built.forEach(b => { b.o.el.style.display = b === active ? 'block' : 'none'; });
+  let ai = built.length - 1;
+  for (let k = 0; k < built.length; k++) { if (t >= built[k].start && t < built[k].end) { ai = k; break; } }
+  const active = built[ai];
   const lt = t - active.start, dur = active.s.dur;
+  const inTx = ai > 0 && lt < OV;
+  const prev = inTx ? built[ai - 1] : null;
+  // Fondo: deriva continua + "salto" de los manchones en cada corte
+  const kick = Math.exp(-Math.max(0, lt) / 0.35) * (ai > 0 ? 1 : 0);
+  b1.style.transform = 'translate(' + (Math.sin(t * 0.5) * 80 * S).toFixed(1) + 'px,' + (Math.cos(t * 0.4) * 60 * S - kick * 90 * S).toFixed(1) + 'px) scale(' + (1 + kick * 0.25).toFixed(3) + ')';
+  b2.style.transform = 'translate(' + (Math.cos(t * 0.45) * -70 * S).toFixed(1) + 'px,' + (Math.sin(t * 0.35) * 50 * S + kick * 80 * S).toFixed(1) + 'px) scale(' + (1 + kick * 0.2).toFixed(3) + ')';
+  built.forEach(b => { b.o.el.style.display = (b === active || b === prev) ? 'block' : 'none'; });
   active.o.update(lt, dur);
-  const inP = clamp(lt / 0.35, 0, 1), outP = clamp((dur - lt) / 0.3, 0, 1);
-  active.o.el.style.opacity = String(Math.min(inP * 1.5, outP));
-  active.o.el.style.transform = 'scale(' + (outP < 1 ? 1 + (1 - outP) * 0.05 : 1).toFixed(3) + ')';
+  // Cámara: acercamiento lento dentro de cada escena (nunca queda quieta)
+  const drift = ' scale(' + (1 + 0.035 * clamp(lt / dur, 0, 1)).toFixed(4) + ')';
+  if (inTx) {
+    const kind = TXS[(ai - 1) % TXS.length];
+    const p = eio(lt / OV);
+    prev.o.update(prev.s.dur - 0.01 + lt, prev.s.dur);
+    applyStyle(prev.o.el, txStyle(kind, p, 'out'));
+    applyStyle(active.o.el, txStyle(kind, p, 'in'), drift);
+    flashEl.style.opacity = kind === 'zoom-through' || kind === 'spin' ? String((Math.max(0, 1 - Math.abs(p - 0.5) / 0.18) * 0.55).toFixed(3)) : '0';
+  } else {
+    const outP = clamp((dur - lt) / 0.25, 0, 1);
+    const last = ai === built.length - 1;
+    active.o.el.style.filter = 'none';
+    active.o.el.style.opacity = String(ai === 0 ? clamp(lt / 0.3, 0, 1) : last ? Math.min(1, outP + 0.0001) : 1);
+    active.o.el.style.transform = drift.trim();
+    flashEl.style.opacity = '0';
+  }
   drawSub(active, lt);
   if (pgEl) pgEl.style.transform = 'scaleX(' + clamp(t / CFG.duration, 0, 1).toFixed(4) + ')';
 }

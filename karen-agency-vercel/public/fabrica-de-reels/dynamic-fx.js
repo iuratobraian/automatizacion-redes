@@ -3261,7 +3261,8 @@
     const item = {
       id, icon: spec.icon || '🧩', label: spec.label || 'Widget importado', desc: spec.desc || 'Widget externo convertido a Motion Studio', category: spec.category || 'Importados',
       defaultX: Number(spec.defaultX) || .5, defaultY: Number(spec.defaultY) || .42, defaultDur: Number(spec.defaultDur) || 3.2, defaultScale: Number(spec.defaultScale) || .92,
-      externalWidget: spec.externalWidget || {}, defaults: { title: '¿Cómo funciona?', subtitle: 'Te explico en un mensaje', value: 'QUIERO INFO', badge: 'MENSAJE NUEVO', theme: 'dark', ...(spec.defaults || {}) }
+      externalWidget: spec.render ? undefined : (spec.externalWidget || {}), render: typeof spec.render === 'function' ? spec.render : undefined,
+      motionScene: Boolean(spec.motionScene), defaults: { title: '¿Cómo funciona?', subtitle: 'Te explico en un mensaje', value: 'QUIERO INFO', badge: 'MENSAJE NUEVO', theme: 'dark', ...(spec.defaults || {}) }
     };
     byId[id] = item;
     const ix = CATALOG.findIndex(x => x.id === id);
@@ -3332,7 +3333,8 @@
       case 'chat-simulated': dim = renderChatStack(ctx, fx, lp, dur, pal); break;
       case 'warning-banner': dim = renderChatStack(ctx, fx, lp, dur, { ...pal, accent: '#f59e0b' }); break;
       default:
-        if (p?.socialCta) dim = renderSocialCTA(ctx, fx, lp, dur, pal);
+        if (typeof p?.render === 'function') dim = p.render(ctx, fx, lp, dur, pal) || dim;
+        else if (p?.socialCta) dim = renderSocialCTA(ctx, fx, lp, dur, pal);
         else if (p?.cinematicFx) dim = renderCinematicFX(ctx, fx, lp, dur, pal);
         else if (p?.externalWidget) dim = renderExternalWidget(ctx, fx, lp, dur, pal);
         break;
@@ -3361,64 +3363,207 @@
     return (joined || fallback).slice(0, 26);
   }
 
+  /* ---------- Favoritos y variedad entre reels del lote ---------- */
+  const FAV_KEY = 'reels-motion-favorites-v1';
+  const favs = new Set((() => {
+    try { const v = JSON.parse(localStorage.getItem(FAV_KEY) || '[]'); return Array.isArray(v) ? v : []; } catch (_) { return []; }
+  })());
+  function toggleFavorite(id) {
+    if (!byId[id]) return false;
+    if (favs.has(id)) favs.delete(id); else favs.add(id);
+    try { localStorage.setItem(FAV_KEY, JSON.stringify([...favs])); } catch (_) {}
+    try { window.dispatchEvent(new CustomEvent('reels-motion-favorites-changed')); } catch (_) {}
+    return favs.has(id);
+  }
+  const isFavorite = id => favs.has(id);
+
+  // Modelos sobrios: se leen rápido y quedan bien en cualquier rubro.
+  const SIMPLE_HEADLINE = ['warning-banner', 'emoji-3d-reaction', 'magnifier-alert', 'reaction-burst', 'script-rewrite', 'emoji-3d-orbit'];
+  const CTA_CATEGORIES = /Conversi|Interacci|Compartir|Promoci/;
+  function slotOf(id) {
+    const c = byId[id];
+    if (!c) return '';
+    if (c.socialCta || CTA_CATEGORIES.test(c.category || '') || id === 'comment-dm' || id === 'ms-keyword-cta') return 'cta';
+    if (c.category === 'Ambiente') return '';
+    return 'headline';
+  }
+  // Últimos modelos usados: el siguiente reel del lote elige otro para que no salgan todos iguales.
+  const recentPicks = [];
+  function choose(pool, slot, rnd, useFavs = true) {
+    const base = pool.filter(id => byId[id]);
+    const recent = new Set(recentPicks.slice(-6));
+    const notRecent = list => list.filter(id => !recent.has(id));
+    let list = [];
+    if (useFavs) {
+      const favPool = notRecent([...favs].filter(id => slotOf(id) === slot));
+      const matching = favPool.filter(id => base.includes(id));
+      // Favorito que encaja con el guion: casi siempre. Favorito de otro contexto: a veces, sin forzarlo.
+      if (matching.length && rnd() < 0.85) list = matching;
+      else if (favPool.length && rnd() < (slot === 'cta' ? 0.45 : 0.6)) list = favPool;
+    }
+    if (!list.length) list = notRecent(base);
+    if (!list.length) list = base;
+    const pick = list[Math.floor(rnd() * list.length) % list.length];
+    recentPicks.push(pick);
+    if (recentPicks.length > 24) recentPicks.splice(0, recentPicks.length - 24);
+    return pick;
+  }
+
   function pickContextualCTA(text, rnd) {
     const t = String(text || '').toLowerCase();
     let pool;
-    if (/guarda|guardar|save|despu[ée]s|volv[eé]/.test(t)) {
+    if (/guard|save|despu[ée]s|volv[eé]/.test(t)) {
       pool = ['crystal-save', 'save-this'];
-    } else if (/coment|palabra|escrib|dm|env[ií]o|te paso|quiero/.test(t)) {
-      pool = ['liquid-comment', 'comment-below', 'comment-dm'];
-    } else if (/compart|envi[aá]|mand[aá]|amigo|alguien|historia|repost/.test(t)) {
+    } else if (/coment|palabra|escrib|\bdm\b|env[ií]o|te paso|quiero|respond|contanos|contame/.test(t)) {
+      // "Comentá PALABRA" solo si el guion pide comentar una palabra concreta (si no, mostraría una inventada)
+      const hasKw = /[Cc]oment[áa]\s+(?:la\s+palabra\s+)?["“«']?[A-ZÁÉÍÓÚÑ0-9]{3,}(?![a-záéíóúñ])/.test(String(text || '').replace(/^.*?(?=[Cc]oment)/, ''));
+      pool = hasKw ? ['ms-keyword-cta', 'liquid-comment', 'comment-dm', 'cta-typewriter', 'ms-keyword-cta'] : ['liquid-comment', 'comment-below', 'cta-typewriter'];
+    } else if (/compart|etiquet|envi[aá]selo|mand[aá]|amig|alguien|historia|repost/.test(t)) {
       pool = ['chrome-share', 'send-someone', 'share-friends', 'hologram-repost', 'repost-loop'];
     } else if (/segu|instagram|perfil|comunidad|cuenta/.test(t)) {
       pool = ['glass-follow', 'instagram-follow', 'glass-follow-card', 'follow-us'];
-    } else if (/like|me gusta|coraz[oó]n|doble toque|apoy/.test(t)) {
+    } else if (/\blike\b|me gusta|coraz[oó]n|doble toque|apoy/.test(t)) {
       pool = ['explosive-like', 'neon-heart', 'double-tap', 'like-counter'];
-    } else if (/suscrib|youtube|canal|campan|activ[aá]|notific/.test(t)) {
+    } else if (/suscrib|youtube|canal|campan|notific/.test(t)) {
       pool = ['3d-subscribe', 'subscribe', 'neon-bell', 'notification-bell'];
-    } else if (/link|bio|enlace|web|visit[aá]|desliz|swipe|descubr/.test(t)) {
+    } else if (/\blink\b|\bbio\b|enlace|\bweb\b|visit[aá]|desliz|swipe/.test(t)) {
       pool = ['floating-link', 'link-in-bio', 'cosmic-swipe', 'swipe-up'];
     } else if (/nuevo|estreno|lanzamiento|novedad/.test(t)) {
-      pool = ['new-content'];
+      pool = ['new-content', 'magnetic-cta'];
     } else {
-      pool = ['magnetic-cta', 'glass-follow', 'crystal-save', 'explosive-like', 'liquid-comment', 'chrome-share'];
+      pool = ['magnetic-cta', 'glass-follow', 'crystal-save', 'save-this', 'comment-below', 'send-someone', 'liquid-comment', 'follow-us'];
     }
-    return pool[Math.floor(rnd() * pool.length) % pool.length];
+    return choose(pool, 'cta', rnd);
   }
 
   function pickContextualFontFx(text, style, rnd) {
     const t = `${text || ''} ${style || ''}`.toLowerCase();
     let pool;
-    if (/tech|ia|ai|dato|sistema|m[eé]trica|algoritmo|c[oó]digo|automat|cyber/.test(t)) {
-      pool = ['data-stream', 'holographic-hud', 'glitch-transmission'];
-    } else if (/impact|error|basta|romp|stop|urgent|cambi|peligro|alerta/.test(t)) {
-      pool = ['energy-impact', 'shockwave', 'electric-streak'];
-    } else if (/lujo|marca|premium|venta|dinero|[eé]xito|oro|negocio|cliente|precio/.test(t)) {
-      pool = ['golden-logo-reveal', 'chrome-typography', 'spotlight-reveal'];
+    // Con límites de palabra: antes "ia" coincidía dentro de "diferencia" o "historia".
+    if (/\b(tech|ia|ai|datos?|sistemas?|m[eé]tricas?|algoritmos?|c[oó]digo|automatiz\w*|cyber|software|app)\b/.test(t)) {
+      pool = ['data-stream', 'holographic-hud', 'glitch-transmission', 'script-rewrite', 'magnifier-alert'];
+    } else if (/\b(impacto|error(es)?|basta|romp\w*|stop|urgente|peligro|alerta|cuidado|ojo)\b/.test(t)) {
+      pool = ['warning-banner', 'energy-impact', 'shockwave', 'magnifier-alert'];
+    } else if (/\b(lujo|marca|premium|ventas?|dinero|[eé]xito|negocio|clientes?|precios?)\b/.test(t)) {
+      pool = ['golden-logo-reveal', 'chrome-typography', 'spotlight-reveal', 'emoji-3d-orbit'];
+    } else if (/\b(emoci\w*|sent\w*|ansiedad|bienestar|mente|calma|miedo|vos|te pasa|pov)\b/.test(t)) {
+      pool = ['emoji-3d-reaction', 'reaction-burst', 'spotlight-reveal', 'cinematic-headline'];
     } else {
-      pool = ['portal-reveal', 'particle-reveal', 'cinematic-headline'];
+      pool = ['cinematic-headline', 'spotlight-reveal', 'portal-reveal', 'particle-reveal', ...SIMPLE_HEADLINE];
     }
-    return pool[Math.floor(rnd() * pool.length) % pool.length];
+    return choose(pool, 'headline', rnd);
   }
 
   function pickMidProofFx(text, rnd) {
     const t = String(text || '').toLowerCase();
     // Gráficos y contadores muestran un número: solo si hay una cifra comprobada del cliente (Biblia: no inventar)
     if (verifiedFigure() && /\d+%|\d{2,}|m[eé]trica|crec|resultado|meta|d[ií]a/.test(t)) {
-      const pool = ['stats-chart', 'glass-metric', 'goal-card'];
-      return pool[Math.floor(rnd() * pool.length) % pool.length];
+      return choose(['stats-chart', 'glass-metric', 'goal-card'], 'headline', rnd, false);
     }
-    if (/viral|seguidor|comentario|mensaje|notific/.test(t)) {
-      const pool = ['double-tap', 'notification-bell', 'notif-burst'];
-      return pool[Math.floor(rnd() * pool.length) % pool.length];
-    }
+    // Antes metía "Activá la campanita" o "Doble toque" a mitad del reel: eran llamados a la acción
+    // fuera de lugar que cortaban la explicación. El medio queda para reforzar la idea.
     return null;
+  }
+
+  // Contenido del guion convertido en escenas de Motion Studio (sin inventar datos)
+  function motionScenesFromScript(row) {
+    const out = {};
+    const cap = t => { const x = String(t || '').trim().replace(/[.;]+$/, ''); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const sol = `${row.solution || ''} ${row.reveal || ''}`;
+    const m = sol.match(/(\d)\s+pasos?[^:]*:\s*([^.]+)/i);
+    let steps = m ? m[2].split(/,\s*|\s+y\s+/).map(cap).filter(x => x.length > 2).slice(0, 4) : [];
+    if (steps.length < 2 && Array.isArray(row.messages)) {
+      steps = row.messages.filter(x => /^paso\s*\d/i.test(x)).map(x => cap(x.replace(/^paso\s*\d+\s*:\s*/i, ''))).slice(0, 4);
+    }
+    if (steps.length >= 2) {
+      out['ms-checklist'] = { title: `En ${steps.length} pasos`, subtitle: steps.join(' | ') };
+      out['ms-steps'] = { title: 'Así se hace', subtitle: steps.join(' | ') };
+      if (row.question) out['ms-poll'] = { title: cutWords(row.question, 70), subtitle: steps.slice(0, 3).join(' | ') };
+    }
+    const pains = (Array.isArray(row.messages) ? row.messages : [])
+      .filter(x => /^(problema|causa|error|s[ií]ntoma)\s*:/i.test(x))
+      .map(x => cap(x.replace(/^[^:]+:\s*/, ''))).slice(0, 3);
+    if (pains.length >= 2) out['ms-list'] = { title: 'Lo que pasa hoy', subtitle: pains.join(' | ') };
+    const key = String(row.value || '').trim();
+    if (key && key.length <= 110) out['ms-quote'] = { title: key, badge: 'LA CLAVE' };
+    if (pains.length && steps.length) out['ms-versus'] = { title: 'Antes', badge: 'Después', subtitle: pains.slice(0, 2).join(' | '), value: steps.slice(0, 2).join(' | ') };
+    return out;
+  }
+
+  // Títulos cortos que dicen algo al que mira (no la etiqueta interna del guion).
+  const cutWords = (text, max) => {
+    const s = String(text || '').replace(/\s+/g, ' ').trim();
+    if (s.length <= max) return s;
+    const c = s.slice(0, max);
+    return `${c.slice(0, Math.max(c.lastIndexOf(' '), max * 0.6)).replace(/[\s,;:.-]+$/, '')}…`;
+  };
+  function headlineTitle(row, rnd) {
+    const hook = String(row.hook || '');
+    const num = hook.match(/\b(\d+)\s+(señales|pasos|errores|claves|tips|consejos|formas|razones|cosas|ideas|h[aá]bitos|mitos|preguntas|trucos)\b/i);
+    if (num) return `${num[1]} ${num[2]}`.toUpperCase();
+    if (/^\s*pov\b/i.test(hook)) return pickFrom(['POV', 'TE PASA', 'ESTO ES REAL'], rnd);
+    const mode = String(row.narrativeMode || '').toLowerCase();
+    const byMode = {
+      problema: ['OJO CON ESTO', '¿TE PASA?', 'NO ES TU CULPA'],
+      tutorial: ['TOMÁ NOTA', 'PASO A PASO', 'GUARDALO'],
+      contraste: ['MITO VS REALIDAD', 'NO ES ASÍ', 'LA VERDAD'],
+      historia: ['TE CUENTO', 'PASÓ ESTO', 'HISTORIA REAL']
+    };
+    if (/\?/.test(hook)) return pickFrom(['¿TE PASA?', 'PRESTÁ ATENCIÓN', 'OJO CON ESTO'], rnd);
+    return pickFrom(byMode[mode] || ['PRESTÁ ATENCIÓN', 'LA CLAVE', 'OJO CON ESTO'], rnd);
+  }
+  function midTitle(row, rnd) {
+    const sol = `${row.solution || ''} ${row.reveal || ''}`;
+    const steps = sol.match(/\b(\d+)\s+pasos\b/i);
+    if (steps) return `EN ${steps[1]} PASOS`;
+    return pickFrom(['LA CLAVE', 'PROBÁ ESTO', 'ASÍ SE HACE', 'EL CAMBIO'], rnd);
+  }
+  const pickFrom = (list, rnd) => list[Math.floor(rnd() * list.length) % list.length];
+
+  /* Textos de un modelo a partir del guion del reel (para agregarlo a mano ya listo, sin "@tuusuario"
+   * ni frases de ejemplo). Devuelve solo los campos que tiene sentido cambiar en ese modelo. */
+  function textsFor(presetId, row = {}) {
+    const p = byId[presetId];
+    if (!p || !row) return {};
+    const rnd = mulberry32(hashStr(`${presetId}|${row.id || ''}|${row.hook || ''}`));
+    // Palabra clave solo si el CTA la trae en MAYÚSCULAS (evita tomar "cuál" de "comentá cuál…")
+    const kw0 = extractKeyword(row.cta, '');
+    const kw = (kw0 && String(row.cta || '').includes(kw0) ? kw0 : '') || String(row.commentKeyword || '').toUpperCase();
+    const handle = clientHandle();
+    const scenes = motionScenesFromScript(row);
+    if (p.motionScene) {
+      if (scenes[presetId]) return { ...scenes[presetId] };
+      // Sin pasos ni problemas marcados en el guion: se arma con sus frases (problema, desarrollo, aplicación…)
+      const lines = [row.problem, row.development, row.bridge, row.application, row.solution]
+        .map(x => cutWords(String(x || '').split(/(?<=[.!?])\s+/)[0], 42)).filter(Boolean).slice(0, 3);
+      if (lines.length >= 2 && ['ms-list', 'ms-checklist', 'ms-steps'].includes(presetId)) {
+        return { title: presetId === 'ms-list' ? 'Lo que pasa hoy' : presetId === 'ms-steps' ? 'Así se hace' : 'Checklist', subtitle: lines.join(' | ') };
+      }
+      if (presetId === 'ms-keyword-cta') return { title: 'Comentá', value: kw || 'INFO', subtitle: cutWords(row.cta || '', 58) };
+      if (presetId === 'ms-stamp') return { title: midTitle(row, rnd).replace(/^EN\s+/, ''), subtitle: cutWords(row.value || row.solution || '', 50) };
+      if (presetId === 'ms-quote') return row.value ? { title: cutWords(row.value, 110), badge: 'LA CLAVE' } : {};
+      return {};
+    }
+    if (slotOf(presetId) === 'cta') {
+      const out = { subtitle: cutWords(row.cta || p.defaults?.subtitle || '', 58) };
+      if (['comment-below', 'liquid-comment', 'comment-dm', 'cta-typewriter'].includes(presetId) && kw) out.value = kw;
+      if (presetId === 'comment-dm') out.title = handle || 'Mensaje directo';
+      if (/@tuusuario/i.test(String(p.defaults?.value || '')) && handle) out.value = handle;
+      return out;
+    }
+    if (p.category === 'Ambiente') return {};
+    return {
+      title: headlineTitle(row, rnd),
+      subtitle: cutWords(row.bridge || row.problem || row.value || '', 56),
+      ...(['stats-chart', 'glass-metric', 'goal-card', 'gain-counter', 'growth-curve'].includes(presetId) ? { value: verifiedFigure() || p.defaults?.value || '' } : {})
+    };
   }
 
   function autoGenerateForReel(row, totalDur = 8, opts = {}) {
     if (!row) return { effects: [], sfx: [] };
     const dur = Math.max(3, Number(totalDur) || 8);
-    const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${row.topicId || ''}|${row.visualStyle || ''}`);
+    // opts.salt: al "re-elegir" cambia la semilla para que salga otra combinación
+    const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${row.topicId || ''}|${row.visualStyle || ''}|${opts.salt || 0}`);
     const rnd = mulberry32(seed);
     const kw = extractKeyword(row.cta, 'QUIERO');
     const style = String(row.visualStyle || '').toLowerCase();
@@ -3426,18 +3571,22 @@
     const fullText = [row.tema, row.hook, row.bridge, row.problem, row.development, row.value, row.solution, row.reveal, row.cta, row.badge, row.pillar].filter(Boolean).join(' ');
     const hookEnd = Number.isFinite(Number(opts.hookEnd)) ? Number(opts.hookEnd) : Math.min(3.4, dur * 0.32);
 
-    const fontFx1 = pickContextualFontFx(`${row.hook || ''} ${row.problem || ''} ${row.topicId || ''}`, style, rnd);
+    // Las listas generadas por IA se llaman "ia-<tema>": ese prefijo no significa que el reel hable de IA.
+    const topicWords = String(row.topicId || '').replace(/^ia-/, '').replace(/-/g, ' ');
+    const fontFx1 = pickContextualFontFx(`${row.hook || ''} ${row.problem || ''} ${topicWords}`, style, rnd);
     const ctaPick = pickContextualCTA(`${row.cta || ''} ${row.question || ''}`, rnd);
     const ctaDef = byId[ctaPick]?.defaults || {};
     const fontDef1 = byId[fontFx1]?.defaults || {};
     const effects = [];
 
-    // Acto 1: Fuente 3D con palabra clave contextual (zona inferior si el gancho está arriba, o superior tras el gancho)
+    // Acto 1: Fuente 3D con palabra clave contextual (si hay reveal-stages abajo, entra tras el hook arriba para no chocar)
     const act1Dur = clamp(Math.min(3.0, dur * 0.24), 2.0, 3.2);
-    const act1Start = dur >= 10
-      ? Number(clamp(Math.min(1.2, dur * 0.14), 0.3, Math.max(0.3, dur - act1Dur - 2.6)).toFixed(1))
-      : Number(clamp(Math.min(hookEnd * 0.45, dur * 0.18), 0.3, Math.max(0.3, dur - act1Dur - 2.2)).toFixed(1));
-    const act1Y = act1Start < hookEnd ? 0.76 : 0.21;
+    const act1Start = opts.hasRevealStages
+      ? Number(clamp(hookEnd + 0.25, 1.2, Math.max(1.2, dur - act1Dur - 3.8)).toFixed(1))
+      : dur >= 10
+        ? Number(clamp(Math.min(1.2, dur * 0.14), 0.3, Math.max(0.3, dur - act1Dur - 2.6)).toFixed(1))
+        : Number(clamp(Math.min(hookEnd * 0.45, dur * 0.18), 0.3, Math.max(0.3, dur - act1Dur - 2.2)).toFixed(1));
+    const act1Y = opts.hasRevealStages ? 0.22 : (act1Start < hookEnd ? 0.67 : 0.21);
 
     effects.push(createEffect(fontFx1, {
       auto: true,
@@ -3447,8 +3596,8 @@
       x: 0.5,
       y: act1Y,
       scale: 0.76,
-      title: pickShortKeyword(row, fontDef1.title || 'CLAVE PRO'),
-      subtitle: String(row.bridge || row.value || fontDef1.subtitle || '').slice(0, 56),
+      title: headlineTitle(row, rnd),
+      subtitle: cutWords(row.bridge || row.problem || row.value || fontDef1.subtitle || '', 56),
       value: kw,
       badge: String(row.pillar || fontDef1.badge || 'PRO').toUpperCase().slice(0, 16)
     }));
@@ -3462,8 +3611,16 @@
       const ctaMinStart = Math.max(midStart + midDur + 0.5, dur - 3.6);
       if (ctaMinStart + 1.8 <= dur) {
         const proofId = pickMidProofFx(fullText, rnd);
-        const fontFx2 = pickContextualFontFx(`${row.solution || ''} ${row.reveal || ''}`, style, () => (rnd() + 0.37) % 1);
-        const midId = proofId || (fontFx2 === fontFx1 ? 'cinematic-headline' : fontFx2);
+        // Escenas de Motion Studio con el contenido REAL del guion (pasos, problemas, pregunta, frase clave)
+        const scenes = motionScenesFromScript(row);
+        const sceneIds = Object.keys(scenes).filter(id => byId[id]);
+        if (!proofId && sceneIds.length && rnd() < 0.8) {
+          const sid = choose(sceneIds, 'headline', rnd);
+          const sDur = Number(clamp(Math.max(midDur, 3.6), 2.4, Math.max(2.4, dur - 3.6 - midStart - 0.4)).toFixed(1));
+          effects.push(createEffect(sid, { auto: true, theme: 'dark', start: midStart, duration: sDur, x: 0.5, y: 0.34, scale: 0.84, ...scenes[sid] }));
+          lastEnd = midStart + sDur;
+        } else {
+        const midId = proofId || pickContextualFontFx(`${row.solution || ''} ${row.reveal || ''}`, style, rnd);
         const midDef = byId[midId]?.defaults || {};
         effects.push(createEffect(midId, {
           auto: true,
@@ -3473,32 +3630,38 @@
           x: 0.5,
           y: 0.22,
           scale: 0.74,
-          title: proofId ? (midDef.title || 'RESULTADO') : pickShortKeyword({ hook: row.solution || row.reveal }, midDef.title || 'MÉTODO'),
-          subtitle: String(row.solution || row.reveal || midDef.subtitle || '').slice(0, 64),
+          title: proofId ? (midDef.title || 'RESULTADO') : midTitle(row, rnd),
+          subtitle: cutWords(row.value || row.solution || midDef.subtitle || '', 64),
           value: (['stats-chart', 'glass-metric', 'goal-card'].includes(midId) ? verifiedFigure() : '') || midDef.value || kw,
           badge: String(row.badge || midDef.badge || 'CLAVE').toUpperCase().slice(0, 16)
         }));
         lastEnd = midStart + midDur;
+        }
       }
     }
 
-    // Acto 3: CTA 3D contextual al cierre (sin superponerse con actos previos ni con barra inferior IG)
-    const ctaStart = Number(clamp(Math.max(lastEnd + 0.45, dur - 3.5), 0.8, Math.max(0.8, dur - 1.6)).toFixed(1));
-    const ctaDur = Number(clamp(dur - ctaStart, 1.5, 3.5).toFixed(1));
-    const needsKeyword = ['comment-below', 'liquid-comment', 'comment-dm', 'cta-typewriter'].includes(ctaPick);
-    effects.push(createEffect(ctaPick, {
-      auto: true,
-      theme,
-      start: ctaStart,
-      duration: ctaDur,
-      x: 0.5,
-      y: 0.78,
-      scale: 0.78,
-      title: ctaDef.title || 'SEGUIME',
-      subtitle: String(row.cta || ctaDef.subtitle || 'Te paso más info').slice(0, 58),
-      value: needsKeyword ? kw : (ctaDef.value || kw),
-      badge: ctaDef.badge || 'CTA'
-    }));
+    // Acto 3: CTA 3D contextual al cierre (sin superponerse con beats CTA, marca de agua ni barra inferior IG)
+    if (!opts.hasBeatsCta) {
+      const ctaStart = Number(clamp(Math.max(lastEnd + 0.45, dur - 3.5), 0.8, Math.max(0.8, dur - 1.6)).toFixed(1));
+      const ctaDur = Number(clamp(dur - ctaStart, 1.5, 3.5).toFixed(1));
+      const needsKeyword = ['comment-below', 'liquid-comment', 'comment-dm', 'cta-typewriter', 'ms-keyword-cta'].includes(ctaPick);
+      effects.push(createEffect(ctaPick, {
+        auto: true,
+        theme,
+        start: ctaStart,
+        duration: ctaDur,
+        x: 0.5,
+        y: 0.67,
+        scale: 0.74,
+        ...(ctaPick === 'ms-keyword-cta' ? { theme: 'dark' } : {}),
+        title: ctaPick === 'ms-keyword-cta' ? 'Comentá' : ctaPick === 'comment-dm'
+          ? (window.__reelsDirectorBridge?.handle?.() || 'Mensaje directo')
+          : (ctaDef.title || 'SEGUIME'),
+        subtitle: cutWords(row.cta || ctaDef.subtitle || 'Te paso más info', 58),
+        value: needsKeyword ? kw : (ctaDef.value || kw),
+        badge: ctaDef.badge || 'CTA'
+      }));
+    }
 
     const sfx = effects.map((fx, i) => {
       const m = byId[fx.preset];
@@ -3530,7 +3693,13 @@
     byId,
     createEffect,
     registerWidget,
+    // Utilidades de dibujo para módulos que registran widgets propios (motion-scenes-fx.js)
+    helpers: { drawCardBase, fitText, roundRectPath, easeOutCubic, easeOutBack, clamp, parseNumeric, formatEs, TEXT_FONT },
     draw,
-    autoGenerateForReel
+    autoGenerateForReel,
+    textsFor,
+    toggleFavorite,
+    isFavorite,
+    favorites: () => [...favs]
   });
 })();

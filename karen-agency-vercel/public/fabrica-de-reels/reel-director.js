@@ -249,7 +249,7 @@
       stickers: [{ id: `ch-tap-${i}`, motionPreset: 'tap-finger', emoji: '👆', x: 0.72, y: 0.83, scale: 0.6, start: ctaStart + 0.5, duration: total - ctaStart - 0.5, transition: 'pop', autoDirector: true }],
       sfx: [{ id: `ch-sfx-${i}`, preset: 'pop', time: ctaStart, auto: true, autoDirector: true }]
     };
-    row.directorPlan = { style: 'charla', editable: true, chunks, hook: shortLine(row.hook || '', 16), hookEnd, keyword: plan.keyword, total: Number(total.toFixed(2)), beats: [{ kind: 'charla', start: 0, dur: total }], design };
+    row.directorPlan = { style: 'charla', editable: true, hookSource: row.hook || '', chunks, hook: shortLine(row.hook || '', 16), hookEnd, keyword: plan.keyword, total: Number(total.toFixed(2)), beats: [{ kind: 'charla', start: 0, dur: total }], design };
     row.cfg = {
       ...(row.cfg || {}), director: true, interleaveTemplate: false, dynamicFx: [], ksElements: [], speed: 1,
       beats: design.dyn, beatsOn: true,
@@ -268,25 +268,39 @@
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.lineJoin = 'round';
+    const row = opts.row || {};
+    const hov = overrideOf(row, 'hook');
+    const sov = overrideOf(row, 'subtitle');
     if (plan.hook && t < plan.hookEnd) {
       const a = Math.min(clamp(t / 0.25, 0, 1), clamp((plan.hookEnd - t) / 0.3, 0, 1));
+      ctx.save();
       ctx.globalAlpha = a;
+      ctx.translate(W / 2 + hov.dx, H * 0.075 + hov.dy);
+      ctx.scale(hov.scale, hov.scale);
+      ctx.translate(-W / 2, -H * 0.075);
       ctx.font = `800 ${W * 0.052}px ${FONT}`;
-      const lines = wrap(ctx, plan.hook, W * 0.8);
+      const lines = wrap(ctx, hookTextOf(row, plan, plan.hook), W * 0.8);
+      const lw = Math.max(...lines.map(l => ctx.measureText(l).width));
+      registerBox(opts, 'hook', { x: W / 2 - lw / 2, y: H * 0.075, w: lw, h: lines.length * W * 0.064 }, { x: W / 2, y: H * 0.075 }, hov);
       lines.forEach((ln, k) => {
         const y = H * 0.075 + k * W * 0.064;
         ctx.lineWidth = W * 0.012; ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.strokeText(ln, W / 2, y);
         ctx.fillStyle = '#fff'; ctx.fillText(ln, W / 2, y);
       });
+      ctx.restore();
     }
     const c = plan.chunks.find(x => t >= x.start && t < x.end + 0.12);
     if (c) {
+      ctx.translate(W / 2 + sov.dx, H * 0.55 + sov.dy);
+      ctx.scale(sov.scale, sov.scale);
+      ctx.translate(-W / 2, -H * 0.55);
       const ws = words(c.text);
       const step = Math.max(0.08, (c.end - c.start) / ws.length);
       const shown = ws.filter((_, k) => t >= c.start + k * step * 0.85);
       ctx.globalAlpha = 1;
       ctx.font = `800 ${W * 0.062}px ${FONT}`;
       const lines = wrap(ctx, shown.join(' '), W * 0.78);
+      registerBox(opts, 'subtitle', { x: W * 0.11, y: H * 0.55, w: W * 0.78, h: Math.max(1, lines.length) * W * 0.076 }, { x: W / 2, y: H * 0.55 }, sov);
       lines.forEach((ln, k) => {
         const y = H * 0.55 + k * W * 0.076;
         ctx.lineWidth = W * 0.014; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(ln, W / 2, y);
@@ -384,7 +398,7 @@
     if (design) clips.forEach((c, n) => { if (n > 0) { c.transition = design.transitions[n % design.transitions.length]; c.sfx = 'auto'; } });
 
     row.clips = clips;
-    row.directorPlan = { beats: plan.beats, keyword: plan.keyword, total: Number(t.toFixed(2)), design, editable: true, fromStock: Boolean(row.__fromStock) };
+    row.directorPlan = { hookSource: row.hook || '', beats: plan.beats, keyword: plan.keyword, total: Number(t.toFixed(2)), design, editable: true, fromStock: Boolean(row.__fromStock) };
     delete row.__fromStock;
     row.cfg = {
       ...(row.cfg || {}),
@@ -431,23 +445,55 @@
   }
 
   /** Texto en caja: palabras del «destacado» en color de acento. Devuelve el alto usado. */
-  function textBox(ctx, text, { W, y, size, weight = 800, fg = '#fff', bg = 'rgba(8,10,18,0.78)', accent = '#ffd84d', highlight = '', align = 'left' }) {
-    const padX = size * 0.62, padY = size * 0.5;
-    const left = W * 0.06, maxW = W * 0.8 - padX * 2;
-    ctx.font = `${weight} ${size}px ${FONT}`;
-    const lines = wrap(ctx, text, maxW);
-    const lh = size * 1.22;
+  let lastTextBox = null;
+  // Caja de selección de una pieza del Director (misma transformación que su dibujo: mover + escalar)
+  function registerBox(opts, key, rect, anchor, ov) {
+    if (!opts?.hitBoxes || !rect) return;
+    const s = ov.scale;
+    opts.hitBoxes[key] = {
+      x: anchor.x + (rect.x - anchor.x) * s + ov.dx - 6,
+      y: anchor.y + (rect.y - anchor.y) * s + ov.dy - 6,
+      w: rect.w * s + 12,
+      h: rect.h * s + 12
+    };
+  }
+  const overrideOf = (row, key) => {
+    const o = row?.cfg?.layoutOverrides?.[key] || {};
+    return { dx: Number(o.dx) || 0, dy: Number(o.dy) || 0, scale: Math.max(0.5, Math.min(2.3, Number(o.scale) || 1)) };
+  };
+  // Si la persona cambió el gancho después de armar el reel, se muestra su texto nuevo
+  const hookTextOf = (row, plan, fallback) => (plan.hookSource !== undefined && row.hook && row.hook !== plan.hookSource ? row.hook : fallback);
+
+  function textBox(ctx, text, { W, y, size, weight = 800, fg = '#fff', bg = 'rgba(8,10,18,0.78)', accent = '#ffd84d', highlight = '', align = 'left', maxHeight = 0 }) {
+    let curSize = size;
+    let padX = curSize * 0.62, padY = curSize * 0.5;
+    const left = W * 0.06;
+    let maxW = W * 0.82 - padX * 2;
+    ctx.font = `${weight} ${curSize}px ${FONT}`;
+    let lines = wrap(ctx, text, maxW);
+    if (maxHeight > 0) {
+      for (let k = 0; k < 6 && lines.length * curSize * 1.22 + padY * 2 > maxHeight && curSize > W * 0.048; k++) {
+        curSize *= 0.9;
+        padX = curSize * 0.62;
+        padY = curSize * 0.5;
+        maxW = W * 0.82 - padX * 2;
+        ctx.font = `${weight} ${curSize}px ${FONT}`;
+        lines = wrap(ctx, text, maxW);
+      }
+    }
+    const lh = curSize * 1.22;
     const wMax = Math.max(...lines.map(l => ctx.measureText(l).width));
     const bw = wMax + padX * 2, bh = lines.length * lh + padY * 2;
-    const bx = align === 'center' ? (W * 0.84 - bw) / 2 + W * 0.03 : left;
-    box(ctx, bx, y, bw, bh, size * 0.45, bg);
+    const bx = align === 'center' ? (W - bw) / 2 : left;
+    lastTextBox = { x: bx, y, w: bw, h: bh };
+    box(ctx, bx, y, bw, bh, curSize * 0.45, bg);
     const hl = new Set(words(highlight).map(w => w.toLowerCase().replace(/[^\p{L}\d]/gu, '')).filter(w => w.length > 2));
     ctx.textBaseline = 'top';
     lines.forEach((ln, li) => {
       let x = bx + padX;
       for (const w of ln.split(' ')) {
         ctx.fillStyle = hl.has(w.toLowerCase().replace(/[^\p{L}\d]/gu, '')) ? accent : fg;
-        ctx.fillText(w, x, y + padY + li * lh + size * 0.06);
+        ctx.fillText(w, x, y + padY + li * lh + curSize * 0.06);
         x += ctx.measureText(`${w} `).width;
       }
     });
@@ -458,7 +504,7 @@
     const plan = row?.directorPlan;
     if (!plan?.beats?.length) return;
     if (plan.style === 'charla') {
-      drawCharla(ctx, plan, t, W, H, opts);
+      drawCharla(ctx, plan, t, W, H, { ...opts, row });
       if (!plan.editable && window.DirectorDesign) window.DirectorDesign.draw(ctx, row, t, W, H, opts);
       return;
     }
@@ -473,7 +519,7 @@
         ctx.fillStyle = '#fff';
         ctx.shadowColor = 'rgba(0,0,0,0.6)';
         ctx.shadowBlur = 6;
-        ctx.fillText(opts.handle.startsWith('@') ? opts.handle : `@${opts.handle}`, W * 0.06, H * 0.09);
+        ctx.fillText(opts.handle.startsWith('@') ? opts.handle : `@${opts.handle}`, W * 0.06, H * 0.068);
         ctx.restore();
       }
       return; // tarjetas, widgets y stickers los dibuja el editor (capas movibles)
@@ -544,8 +590,13 @@
 
   /** Dibuja el titular de apertura según el hookLayout elegido para cada arquetipo (sin repetir estética). */
   function drawPremiumHook(ctx, row, plan, t, W, H, opts = {}) {
-    const beat = plan.beats[0];
-    if (!beat?.text) return;
+    const beat0 = plan.beats[0];
+    if (!beat0?.text) return;
+    const beat = { ...beat0, text: hookTextOf(row, plan, beat0.text) };
+    // Movible, escalable y editable como cualquier texto (clave 'hook' del editor)
+    const ov = overrideOf(row, 'hook');
+    const anchor = { x: W * 0.06, y: H * 0.15 };
+    lastTextBox = null;
     const local = Math.max(0, t - beat.start);
     const inP = clamp(local / 0.24, 0, 1);
     const outP = clamp((beat.start + beat.dur - t) / 0.18, 0, 1);
@@ -556,34 +607,38 @@
 
     ctx.save();
     ctx.globalAlpha = Math.min(ease, outP);
-    ctx.translate(0, (1 - ease) * H * 0.015);
+    ctx.translate(ov.dx, ov.dy + (1 - ease) * H * 0.015);
+    ctx.translate(anchor.x, anchor.y);
+    ctx.scale(ov.scale, ov.scale);
+    ctx.translate(-anchor.x, -anchor.y);
     ctx.textAlign = 'left';
     ctx.shadowColor = 'transparent';
 
     if (layout === 'cinema-band') {
-      box(ctx, 0, H * 0.14, W, H * 0.18, 0, 'rgba(8,10,16,0.72)');
-      textBox(ctx, beat.text, { W, y: H * 0.16, size: W * 0.072, fg: '#faf7f2', bg: 'rgba(0,0,0,0)', accent, highlight: row.highlight, align: 'center' });
+      box(ctx, 0, H * 0.14, W, H * 0.19, 0, 'rgba(8,10,16,0.72)');
+      textBox(ctx, beat.text, { W, y: H * 0.155, size: W * 0.072, fg: '#faf7f2', bg: 'rgba(0,0,0,0)', accent, highlight: row.highlight, align: 'center', maxHeight: H * 0.17 });
     } else if (layout === 'split-accent') {
-      box(ctx, W * 0.06, H * 0.15, W * 0.016, H * 0.14, 4, accent);
-      textBox(ctx, beat.text, { W, y: H * 0.15, size: W * 0.076, fg: '#ffffff', bg: 'rgba(10,12,18,0.82)', accent, highlight: row.highlight });
+      const hb = textBox(ctx, beat.text, { W, y: H * 0.15, size: W * 0.076, fg: '#ffffff', bg: 'rgba(10,12,18,0.82)', accent, highlight: row.highlight, maxHeight: H * 0.22 });
+      box(ctx, W * 0.042, H * 0.15, W * 0.014, hb, 4, accent);
     } else if (layout === 'glass-headline') {
-      textBox(ctx, beat.text, { W, y: H * 0.155, size: W * 0.074, fg: '#ffffff', bg: 'rgba(18,22,34,0.68)', accent, highlight: row.highlight, align: 'center' });
+      textBox(ctx, beat.text, { W, y: H * 0.155, size: W * 0.074, fg: '#ffffff', bg: 'rgba(18,22,34,0.68)', accent, highlight: row.highlight, align: 'center', maxHeight: H * 0.22 });
     } else if (layout === 'minimal-authority') {
       if (badge) {
         ctx.font = `800 ${W * 0.028}px ${FONT}`;
         ctx.fillStyle = accent;
-        ctx.fillText(badge, W * 0.06, H * 0.13);
+        ctx.fillText(badge, W * 0.06, H * 0.125);
       }
-      textBox(ctx, beat.text, { W, y: H * 0.16, size: W * 0.074, fg: '#f8fafc', bg: 'rgba(10,14,22,0.88)', accent, highlight: row.highlight });
+      textBox(ctx, beat.text, { W, y: H * 0.155, size: W * 0.074, fg: '#f8fafc', bg: 'rgba(10,14,22,0.88)', accent, highlight: row.highlight, maxHeight: H * 0.22 });
     } else if (layout === 'kinetic-impact') {
-      const hb = textBox(ctx, beat.text.toUpperCase(), { W, y: H * 0.15, size: W * 0.078, fg: '#111111', bg: accent, accent: '#ffffff', highlight: row.highlight });
+      const hb = textBox(ctx, beat.text.toUpperCase(), { W, y: H * 0.15, size: W * 0.078, fg: '#111111', bg: accent, accent: '#ffffff', highlight: row.highlight, maxHeight: H * 0.22 });
       box(ctx, W * 0.06, H * 0.15 + hb + 6, W * 0.22 * Math.min(1, local / 0.45), 6, 3, '#ffffff');
     } else {
       // editorial-poster
-      const hb = textBox(ctx, beat.text, { W, y: H * 0.15, size: W * 0.078, fg: '#0b0b12', bg: 'rgba(255,255,255,0.95)', accent: '#e11d48', highlight: row.highlight });
+      const hb = textBox(ctx, beat.text, { W, y: H * 0.15, size: W * 0.078, fg: '#0b0b12', bg: 'rgba(255,255,255,0.95)', accent: '#e11d48', highlight: row.highlight, maxHeight: H * 0.22 });
       box(ctx, W * 0.06, H * 0.15 + hb - W * 0.01, W * 0.18 * Math.min(1, local / 0.55), W * 0.01, W * 0.005, accent);
     }
     ctx.restore();
+    registerBox(opts, 'hook', lastTextBox, anchor, ov);
   }
 
   /** Saca del reel todo lo que puso el Director (vuelve a la plantilla normal; lo manual se conserva). */

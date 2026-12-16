@@ -123,8 +123,8 @@
     return text ? { text, enterP: 1, exitP: 1 } : null;
   }
 
-  /** Carga voz generada automáticamente y crea subtítulos SRT sincronizados con pausas reales. */
-  async function setGeneratedVoiceAndSubtitles(index, { file, scriptText = '' } = {}) {
+  /** Carga voz generada automáticamente y crea subtítulos SRT sincronizados con pausas reales o WordBoundary. */
+  async function setGeneratedVoiceAndSubtitles(index, { file, scriptText = '', wordTimings = [] } = {}) {
     const s = studio();
     const r = s.state.rows[index];
     if (!r || !file) return false;
@@ -133,18 +133,23 @@
     if (!duration) { URL.revokeObjectURL(url); return false; }
     r.voice = { name: file.name, url, duration };
     r.voiceClips = [TL.newClip()];
-    let silences = [];
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC && typeof SRT.detectSilences === 'function') {
-        const ac = new AC();
-        const buf = await ac.decodeAudioData(await file.arrayBuffer());
-        silences = SRT.detectSilences(buf.getChannelData(0), buf.sampleRate);
-        ac.close?.().catch?.(() => {});
+    if (Array.isArray(wordTimings) && wordTimings.length >= 2 && typeof SRT.fromWordTimings === 'function') {
+      r.voiceWordTimings = wordTimings;
+      r.subtitles = SRT.fromWordTimings(wordTimings, 4);
+    } else {
+      let silences = [];
+      try {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (AC && typeof SRT.detectSilences === 'function') {
+          const ac = new AC();
+          const buf = await ac.decodeAudioData(await file.arrayBuffer());
+          silences = SRT.detectSilences(buf.getChannelData(0), buf.sampleRate);
+          ac.close?.().catch?.(() => {});
+        }
+      } catch {}
+      if (scriptText && typeof SRT.fromScript === 'function') {
+        r.subtitles = SRT.fromScript(scriptText, duration, silences, 4);
       }
-    } catch {}
-    if (scriptText && typeof SRT.fromScript === 'function') {
-      r.subtitles = SRT.fromScript(scriptText, duration, silences, 4);
     }
     s.refreshTimeline();
     s.changed();

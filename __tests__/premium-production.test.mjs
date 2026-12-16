@@ -180,3 +180,113 @@ test('gemini-growth: qualityDecision exige >= 8 en scores10 cuando está present
   });
   assert.equal(qualityDecision(good10, gate), 'approve');
 });
+
+test('Subtítulos por etapas: sin duplicar HOOK/CTA, ritmo <= 24 chars/s y auto-reparación de subtítulos rápidos', () => {
+  const nav = Premium.parseNarrativeArchitecture({
+    id: 'subs-pace',
+    hook: '¿Perdés consultas todas las semanas por no ordenar tu perfil?',
+    bridge: 'No es culpa del algoritmo ni de la hora en que subís tus videos.',
+    problem: 'Cuando el visitante entra y no entiende qué resolvés en tres segundos, se va.',
+    development: 'Primero definí tu propuesta en una frase concreta. Segundo ordená tus destacados.',
+    delivery: 'Armá tres piezas semanales: un problema frecuente, un caso real y una invitación directa.',
+    cta: 'Guardá este reel para aplicarlo hoy mismo.'
+  }, null, Premium.ARCHETYPES.autoridad);
+
+  const cues = Premium.buildSubtitlesFromStages(nav, nav.total, SRT);
+  assert.ok(cues.length >= 4);
+  assert.ok(cues.every(c => c.stage !== 'HOOK' && c.stage !== 'CTA'), 'No debe duplicar HOOK ni CTA en subtítulos');
+  for (const c of cues) {
+    const rate = c.text.length / Math.max(0.2, c.end - c.start);
+    assert.ok(rate <= 24, `Cue demasiado rápido (${rate.toFixed(1)} chars/s): "${c.text}"`);
+  }
+
+  const mem = Premium.createMemoryStore(makeMemStorage());
+  const repaired = Premium.repairAndVerify({
+    row: { id: 'fast-subs', hook: '¿Perdés consultas?', cfg: { archetype: 'autoridad' }, directorPlan: { strategicSilence: { start: 3, dur: 0.3 } } },
+    narrative: nav,
+    clips: nav.stages.map((s, k) => ({ type: 'video', mediaIndex: k % 2, trimStart: 0, trimEnd: Math.min(3.8, s.dur), transition: k % 2 === 0 ? 'crossfade' : 'none', fingerprint: `clip:${k}` })),
+    design: { fx: [], dyn: [{ id: 'd1', kind: 'cta', text: 'Guardalo' }], sfx: [{ id: 's1', preset: 'whoosh-deep', time: 0.03 }] },
+    subtitles: [{ start: 2, end: 2.5, text: 'Este texto es muchísimo más largo de lo que entra en medio segundo' }],
+    musicTrackId: 'minimal-tech',
+    mix: { video: 0.25, music: 0.28, voice: 1 },
+    hasVoice: false,
+    handle: '@karenstudio'
+  }, { memory: mem, subtitlesApi: SRT });
+
+  assert.equal(repaired.evaluation.passed, true);
+  assert.ok(repaired.subtitles.every(c => c.text.length / Math.max(0.2, c.end - c.start) <= 24));
+});
+
+test('WordBoundary y Hook visual: fromWordTimings, makeVisualHookHeadline y alignStagesToWordTimings', () => {
+  const cues = SRT.fromWordTimings([
+    { text: 'Invertís', start: 0.1, end: 0.5 },
+    { text: 'en', start: 0.52, end: 0.65 },
+    { text: 'anuncios', start: 0.68, end: 1.1 },
+    { text: 'y', start: 1.12, end: 1.2 },
+    { text: 'no', start: 1.7, end: 1.9 },
+    { text: 'llegan', start: 1.92, end: 2.3 },
+    { text: 'mensajes.', start: 2.32, end: 2.8 }
+  ], 4);
+  assert.equal(cues.length, 2);
+  assert.equal(cues[0].text, 'Invertís en anuncios y');
+  assert.equal(cues[1].text, 'no llegan mensajes.');
+
+  const h = Premium.makeVisualHookHeadline('Invertís dinero en publicidad en Meta Ads pero los mensajes de WhatsApp nunca llegan', 9);
+  assert.ok(!h.endsWith('…') && !h.endsWith('...'));
+  assert.ok(h.split(/\s+/).length <= 9);
+
+  const nav = Premium.parseNarrativeArchitecture({
+    id: 'wb-sync',
+    hook: 'Invertís en anuncios y no llegan mensajes.',
+    problem: 'Tu anuncio apunta a todos.',
+    delivery: 'Segmentá por intención real.',
+    cta: 'Guardá este video.'
+  }, null, Premium.ARCHETYPES.autoridad);
+  const wt = [
+    { text: 'Invertís', start: 0.05, end: 0.4 },
+    { text: 'en', start: 0.42, end: 0.5 },
+    { text: 'anuncios', start: 0.52, end: 0.9 },
+    { text: 'y', start: 0.92, end: 1.0 },
+    { text: 'no', start: 1.02, end: 1.15 },
+    { text: 'llegan', start: 1.17, end: 1.5 },
+    { text: 'mensajes', start: 1.52, end: 2.1 },
+    { text: 'Tu', start: 2.4, end: 2.55 },
+    { text: 'anuncio', start: 2.57, end: 2.95 },
+    { text: 'apunta', start: 2.97, end: 3.3 },
+    { text: 'a', start: 3.32, end: 3.4 },
+    { text: 'todos', start: 3.42, end: 3.9 },
+    { text: 'Segmentá', start: 4.3, end: 4.8 },
+    { text: 'por', start: 4.82, end: 5.0 },
+    { text: 'intención', start: 5.02, end: 5.5 },
+    { text: 'real', start: 5.52, end: 5.9 }
+  ];
+  Premium.alignStagesToWordTimings(nav, wt, 8.2);
+  assert.ok(nav.hookEnd >= 2.1 && nav.hookEnd <= 2.4);
+  assert.ok(nav.deliveryStart >= 4.0);
+  assert.ok(nav.total >= 8.2);
+});
+
+test('assembleMontageClips: respeta duración real en videos cortos y cubre todo narrative.total', () => {
+  const nav = Premium.parseNarrativeArchitecture({
+    id: 'short-clips',
+    hook: '¿Tu video se corta en gris?',
+    problem: 'Cuando un clip excede su duración real queda un hueco vacío.',
+    development: 'Ajustar trimEnd al límite real y repetir tomas cubre el reel completo.',
+    delivery: 'Revisá los cortes en la línea de tiempo multipista.',
+    cta: 'Guardá este tip'
+  }, null, Premium.ARCHETYPES.autoridad);
+  const shortSources = [
+    { type: 'video', mediaIndex: 0, duration: 1.6, trimStartOffset: 0, fingerprint: 'short:0' },
+    { type: 'video', mediaIndex: 1, duration: 1.9, trimStartOffset: 0, fingerprint: 'short:1' }
+  ];
+  const clips = Premium.assembleMontageClips(shortSources, Premium.ARCHETYPES.autoridad, nav);
+  assert.ok(clips.length > 0);
+  for (const c of clips) {
+    const srcDur = shortSources[c.mediaIndex].duration;
+    assert.ok(c.trimStart >= 0);
+    assert.ok(c.trimEnd <= srcDur - 0.3, `trimEnd (${c.trimEnd}) excede duración real (${srcDur})`);
+    assert.ok(c.trimEnd > c.trimStart);
+  }
+  const totalCovered = clips.reduce((s, c) => s + (c.trimEnd - c.trimStart), 0);
+  assert.ok(totalCovered >= nav.total - 0.25, `totalCovered (${totalCovered}) menor que nav.total (${nav.total})`);
+});
