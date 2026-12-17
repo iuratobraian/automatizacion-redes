@@ -13,6 +13,12 @@
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const round2 = n => Math.round(Number(n || 0) * 100) / 100;
   const words = s => String(s || '').trim().split(/\s+/).filter(Boolean);
+  // Textos de pantalla completos (sin "…"): ver script-clarity.js
+  const Clarity = root.ScriptClarity || (() => {
+    try { return typeof require === 'function' ? require('./script-clarity.js') : null; } catch { return null; }
+  })();
+  // Memoria que aprende (reel-brain.js): calidad + correcciones + métricas reales. Opcional.
+  const Brain = () => root.ReelBrain || null;
   const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
 
   const GENERIC_RE = /(por qu[eé] aparece y qu[eé] costo|qu[eé] conviene revisar primero|un cambio concreto para probar|cu[aá]ndo pedir ayuda para tu caso|^el problema:|si te pasa que .*probablemente|sin un criterio claro|decisiones peque[ñn]as que se repiten|la causa suele estar en un detalle|hay un paso que casi nadie hace|mir[aá] lo que pasa cuando|antes de elegir una soluci[oó]n|prob[aá] este orden|y no, la explicaci[oó]n m[aá]s habitual)/i;
@@ -161,6 +167,20 @@
     return list[Math.abs(seed) % list.length];
   }
 
+  /**
+   * Como pickAvoiding, pero si el bot ya aprendió qué opciones rinden mejor, elige la mejor de las
+   * que no se usaron recién (con un 20 % de exploración dentro de ReelBrain.rank).
+   */
+  function pickLearned(feature, pool, avoidList = [], seed = 0) {
+    const brain = Brain();
+    if (!brain || !Array.isArray(pool) || !pool.length) return pickAvoiding(pool, avoidList, seed);
+    const avoid = new Set((avoidList || []).filter(Boolean));
+    const fresh = pool.filter(x => !avoid.has(x));
+    const list = fresh.length ? fresh : pool;
+    if (!list.some(x => brain.known(feature, x))) return pickAvoiding(pool, avoidList, seed);
+    return brain.rank(feature, list)[0] || pickAvoiding(pool, avoidList, seed);
+  }
+
   /* ---------- 2. Memoria Anti-Repetición (Regla 1) ---------- */
   function createMemoryStore(storage = null) {
     const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -252,6 +272,12 @@
     if (clientMeta?.niche && /estet|belle|gastro|inmob/.test(String(clientMeta.niche).toLowerCase())) {
       candidates.push('comercial', 'emocional');
     }
+    // Entre los 3 arquetipos que mejor encajan con el guion, primero el que mejor rindió antes
+    const brain = Brain();
+    if (brain && candidates.length > 1) {
+      const head = [...new Set(candidates)].slice(0, 3);
+      candidates.splice(0, candidates.length, ...brain.rank('archetype', head), ...candidates.filter(c => !head.includes(c)));
+    }
     for (const id of ARCHETYPE_IDS) {
       if (!candidates.includes(id)) candidates.push(id);
     }
@@ -263,15 +289,13 @@
   }
 
   /* ---------- 3. Arquitectura de Retención en 6 Etapas (Regla 4) ---------- */
+  /** Idea completa de hasta ~maxWords palabras; nunca termina en "…" ni en una palabra colgada. */
   function shortLine(text, maxWords = 11) {
     const clean = noEmoji(text).replace(/\s+/g, ' ').trim();
     if (!clean) return '';
+    if (Clarity) return Clarity.phrase(clean, maxWords);
     const first = clean.split(/(?<=[.!?])\s+/)[0] || clean;
-    const w = words(first);
-    if (w.length <= maxWords) return first.replace(/[.]+$/, '');
-    const cut = w.slice(0, maxWords).join(' ');
-    const comma = cut.lastIndexOf(',');
-    return (comma > cut.length * 0.5 ? cut.slice(0, comma) : cut).replace(/[,;:]$/, '') + '…';
+    return first.replace(/(\s*(…|\.{2,}))+$/u, '').replace(/[.]+$/, '');
   }
 
   /**
@@ -366,15 +390,26 @@
     return narrative;
   }
 
+  /** Si la persona ya corrigió este texto antes, se usa su versión. */
+  function learnedHeadline(text) {
+    const brain = Brain();
+    return brain ? brain.rewrite(text) : text;
+  }
+
   function cleanUsable(text) {
     const s = noEmoji(text).replace(/\s+/g, ' ').trim();
     if (!s || GENERIC_RE.test(s)) return '';
     return s;
   }
 
-  function splitIntoDynamicParts(text, maxWordsPerPart = 11) {
+  /** Parte un texto en ideas completas (oración o cláusula), sin cortar a mitad de frase. */
+  function splitIntoDynamicParts(text, maxWordsPerPart = 11, maxParts = 0) {
     const clean = cleanUsable(text);
     if (!clean) return [];
+    if (Clarity) {
+      const byStep = clean.split(/\b(?=(?:Primero|Segundo|Tercero|Cuarto|Paso \d)\b)/i).join(' ').replace(/\s+/g, ' ');
+      return Clarity.splitIdeas(byStep, maxWordsPerPart, { maxParts });
+    }
     const sentences = clean.split(/(?<=[.!?])\s+|(?:\s*[;•|]\s*)|\b(?=(?:Primero|Segundo|Tercero|Cuarto|Paso \d)\b)/i)
       .map(x => x.trim()).filter(Boolean);
     const out = [];
@@ -476,9 +511,9 @@
       stages.push({
         stage: stageName,
         narration: t,
-        headline: stageName === 'HOOK'
+        headline: learnedHeadline(stageName === 'HOOK'
           ? makeVisualHookHeadline(opts.headline || t, 9)
-          : shortLine(opts.headline || t, 10),
+          : shortLine(opts.headline || t, Brain()?.wordsPerScreen?.(10) || 10)),
         dur: round2(baseDur),
         jCutLead: opts.jCutLead ?? (stageName === 'HOOK' ? 0 : archetype.jCutLead),
         visualIntent: opts.visualIntent || stageName.toLowerCase(),
@@ -499,16 +534,16 @@
 
     // 3. PROBLEMA
     if (rawProblem) {
-      const probParts = splitIntoDynamicParts(rawProblem, 12).slice(0, 2);
+      const probParts = splitIntoDynamicParts(rawProblem, 12, 2).slice(0, Clarity ? 3 : 2);
       probParts.forEach(p => pushStage('PROBLEMA', p, { visualIntent: 'relatable_pain' }));
     }
 
     // 4. DESARROLLO
-    const devParts = splitIntoDynamicParts(rawDev, 11).slice(0, 3);
+    const devParts = splitIntoDynamicParts(rawDev, 11, 3).slice(0, Clarity ? 4 : 3);
     devParts.forEach(p => pushStage('DESARROLLO', p, { visualIntent: 'context_detail' }));
 
     // 5. ENTREGA (valor real en pantalla, nunca vacío)
-    const delivParts = splitIntoDynamicParts(rawDelivery, 12).slice(0, 3);
+    const delivParts = splitIntoDynamicParts(rawDelivery, 12, 3).slice(0, Clarity ? 4 : 3);
     if (delivParts.length) {
       delivParts.forEach((p, idx) => pushStage('ENTREGA', p, {
         minDur: clamp(1.8 + words(p).length * 0.24, 2.4, 3.8),
@@ -847,9 +882,8 @@
         const dur = Math.max(0.55, rawDur, Math.min(minReadableDur, st.end - cursor));
         const end = Math.min(totalDur, round2(cursor + dur));
         if (end > cursor + 0.18) {
-          const maxChars = Math.max(12, Math.floor((end - cursor) * 21));
-          const safeTxt = txt.length > maxChars ? `${txt.slice(0, maxChars - 1).trim()}…` : txt;
-          cues.push({ start: round2(cursor), end, text: safeTxt, stage: st.stage });
+          // El subtítulo se muestra entero: cortarlo con "…" deja la frase sin sentido.
+          cues.push({ start: round2(cursor), end, text: txt, stage: st.stage });
         }
         cursor = end;
       });
@@ -963,6 +997,17 @@
     }
     if (!handle && !row.cta) {
       narrativeCoherence -= 1.0; notes.push('Cierre sin marca (@handle) ni CTA claro');
+    }
+    // Claridad: ningún texto de pantalla puede quedar cortado ("…") ni con la idea colgando
+    if (Clarity) {
+      // Los subtítulos karaoke (bloques de 4 palabras) siguen en el bloque siguiente: solo se revisa que no tengan "…"
+      const clarity = Clarity.audit([...stages.map(s => s.headline), ...stages.map(s => s.sub)]);
+      const cut = clarity.issues.filter(x => x.reason !== 'demasiado largo para leerse en pantalla')
+        .concat(subtitles.filter(c => /(…|\.{3})\s*$/.test(String(c.text || ''))).map(c => ({ text: c.text, reason: 'termina en "…"' })));
+      if (cut.length) {
+        narrativeCoherence -= Math.min(4, 2.2 + cut.length * 0.4);
+        notes.push(`Texto cortado en pantalla: «${cut[0].text}»`);
+      }
     }
 
     const scores = {
@@ -1088,6 +1133,23 @@
           };
           state.hitBoxes = null;
           repairsApplied.push('Reubicado subtítulo para eliminar colisión visual');
+        }
+      }
+
+      // Reparar textos de pantalla cortados: se rehacen como ideas completas desde la narración
+      if (evalResult.scores.narrativeCoherence < 8 && Clarity && Array.isArray(state.narrative?.stages)) {
+        let fixedTexts = 0;
+        const stagesFixed = state.narrative.stages.map(st => {
+          const next = { ...st };
+          if (Clarity.isTruncated(st.headline)) { next.headline = Clarity.phrase(st.narration || st.headline, st.stage === 'HOOK' ? 9 : 12); fixedTexts++; }
+          if (st.sub && Clarity.isTruncated(st.sub)) { next.sub = Clarity.phrase(st.sub, 8); fixedTexts++; }
+          return next;
+        });
+        const cutSubs = (state.subtitles || []).some(c => /(…|\.{3})\s*$/.test(String(c.text || '')));
+        if (fixedTexts || cutSubs) {
+          state.narrative = { ...state.narrative, stages: stagesFixed };
+          state.subtitles = buildSubtitlesFromStages(state.narrative, state.narrative?.total || 12, subtitlesApi);
+          repairsApplied.push(`Completados ${fixedTexts} texto(s) de pantalla y subtítulos que quedaban cortados`);
         }
       }
 
@@ -1348,12 +1410,12 @@
     const avoidSubStyles = [...recent.map(r => r.subtitleStyle), ...(rotateArchetype && row.cfg?.subtitleStyle ? [row.cfg.subtitleStyle] : [])];
 
     const vp = !rotateArchetype ? clientMeta.visualProfile : null;
-    const palette = (vp?.palette && vp.palette !== 'auto') ? vp.palette : pickAvoiding(arch.palettes, avoidPalettes, seed);
+    const palette = (vp?.palette && vp.palette !== 'auto') ? vp.palette : pickLearned('palette', arch.palettes, avoidPalettes, seed);
     const font = (vp?.font && vp.font !== 'auto') ? vp.font : pickAvoiding(arch.fonts, recent.map(r => r.font), seed);
     const colorGrade = pickAvoiding(arch.colorGrades, recent.map(r => r.colorGrade), seed);
     const bgEffect = pickAvoiding(arch.bgEffects, [], seed);
-    const hookLayout = pickAvoiding(arch.hookLayouts, avoidLayouts, seed);
-    const subtitleStyle = (vp?.subtitleStyle) ? vp.subtitleStyle : pickAvoiding(
+    const hookLayout = pickLearned('hookLayout', arch.hookLayouts, avoidLayouts, seed);
+    const subtitleStyle = (vp?.subtitleStyle) ? vp.subtitleStyle : pickLearned('subtitleStyle',
       [arch.subtitleStyle, 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
       avoidSubStyles,
       seed
@@ -1564,6 +1626,19 @@
       transitionSequence: row.clips.map(c => c.transition),
       clipFingerprints: row.clips.map(c => c.fingerprint)
     });
+    // El bot aprende qué decisiones dieron mejor calidad (y guarda los rasgos para cruzar métricas reales)
+    Brain()?.learnFromEvaluation({
+      id: row.id,
+      hook: row.hook,
+      archetype: arch.id,
+      hookLayout,
+      palette,
+      subtitleStyle,
+      musicTrackId,
+      template: row.cfg?.style || row.suggestedTemplate || '',
+      pillar: row.pillar || '',
+      contentTypeCode: String(row.contentTypeCode || '').charAt(0).toUpperCase()
+    }, row.premiumEvaluation.average);
 
     bridge.refresh?.(i);
     log?.(`✨ ${arch.label} · Calidad ${row.premiumEvaluation.average}/10`);

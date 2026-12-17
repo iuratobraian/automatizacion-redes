@@ -27,11 +27,9 @@
   /** Primera oración, máx. `max` palabras, sin cortar a mitad de idea si se puede. */
   function shortLine(text, max = 11) {
     const first = String(text || '').replace(/\s+/g, ' ').trim().split(/(?<=[.!?])\s+/)[0] || '';
-    const w = words(first);
-    if (w.length <= max) return first.replace(/[.]$/, '');
-    const cut = w.slice(0, max).join(' ');
-    const comma = cut.lastIndexOf(',');
-    return (comma > cut.length * 0.5 ? cut.slice(0, comma) : cut).replace(/[,;:]$/, '') + '…';
+    // Idea completa (oración o cláusula), sin "…": ver script-clarity.js
+    if (window.ScriptClarity) return window.ScriptClarity.phrase(first, max);
+    return first.replace(/(\s*(…|\.{2,}))+$/u, '').replace(/[.]$/, '');
   }
 
   function keywordFor(row) {

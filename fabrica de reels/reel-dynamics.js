@@ -146,7 +146,7 @@
         // Frase larga: usar la cláusula más corta que tenga sentido (separada por coma) o recortar
         const clauses = sentence.split(/,\s+/).filter(c => c.split(/\s+/).length >= 3);
         const best = clauses.find(c => c.split(/\s+/).length <= 11);
-        out.push(best || `${words.slice(0, 10).join(' ')}…`);
+        out.push(best || (window.ScriptClarity ? window.ScriptClarity.phrase(sentence, 11) : sentence));
       });
     return out;
   }
@@ -253,7 +253,7 @@
       if (interKey.includes(k)) { emoji = em; break; }
     }
     if (rawCta) {
-      const short = rawCta.length > 46 ? `${rawCta.slice(0, 43).trim()}…` : rawCta;
+      const short = rawCta.length > 46 && window.ScriptClarity ? window.ScriptClarity.fitChars(rawCta, 46) : rawCta;
       return { e: emoji, t: short };
     }
     return CTAS[(hashStr(row.hook || '') + index) % CTAS.length];

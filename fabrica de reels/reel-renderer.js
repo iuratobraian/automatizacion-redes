@@ -7,6 +7,12 @@
   const H = 960;
 
   const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+  // Etiquetas con ancho fijo: se resumen a una idea completa en vez de cortar la palabra al medio.
+  const clarityFit = (t, n) => {
+    const s = String(t || '');
+    if (s.length <= n) return s;
+    return window.ScriptClarity ? window.ScriptClarity.fitChars(s, n) : s.slice(0, s.lastIndexOf(' ', n) > n * 0.5 ? s.lastIndexOf(' ', n) : n);
+  };
   const lerp = (a, b, t) => a + (b - a) * t;
   const easeOutCubic = t => 1 - Math.pow(1 - clamp(t, 0, 1), 3);
   const easeOutBack = t => {
@@ -1791,7 +1797,7 @@
       if (ctaText) {
         setFont(ctx, 11, 700, 'plus-jakarta');
         ctx.fillStyle = accent;
-        ctx.fillText(ctaText.slice(0, 46), 44, cy + ch - 17);
+        ctx.fillText(clarityFit(ctaText, 46), 44, cy + ch - 17);
       }
       ctx.restore();
       return { badgeHandled: true };
@@ -2260,7 +2266,7 @@
         ctx.fillStyle = accent;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(ctaText.slice(0, 44), cx + cw / 2, cy + ch - 24.5);
+        ctx.fillText(clarityFit(ctaText, 44), cx + cw / 2, cy + ch - 24.5);
       }
       ctx.restore();
       return { badgeHandled: true };
@@ -2321,7 +2327,7 @@
         ctx.shadowBlur = 8;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(footerLabel.slice(0, 28), W / 2, by + 2);
+        ctx.fillText(clarityFit(footerLabel, 28), W / 2, by + 2);
       }
       if (handleText) {
         setFont(ctx, 16, 400, 'cormorant');
@@ -2345,7 +2351,7 @@
         ctx.shadowColor = 'rgba(0,0,0,0.5)';
         ctx.shadowBlur = 8;
         ctx.textAlign = 'center';
-        ctx.fillText(footerTop.slice(0, 34), W / 2, fy);
+        ctx.fillText(clarityFit(footerTop, 34), W / 2, fy);
       }
       ctx.shadowBlur = 0;
       ctx.strokeStyle = rgba(colors.fg, 0.72);

@@ -137,6 +137,18 @@ export function sceneTotalDuration(scenes) {
   return scenes.reduce((a, s) => a + Math.max(1.2, Number(s.dur) || 3), 0);
 }
 
+/** Subtítulo de escena: si pasa el máximo, termina en la última oración o coma completa (nunca a mitad de palabra). */
+function clipCaption(text, max = 140) {
+  const s = String(text || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= max) return s;
+  const head = s.slice(0, max);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '));
+  if (end >= max * 0.45) return head.slice(0, end + 1).trim();
+  const comma = head.lastIndexOf(', ');
+  if (comma >= max * 0.5) return head.slice(0, comma).trim();
+  return head.slice(0, head.lastIndexOf(' ')).replace(/[\s,;:.-]+$/, '').trim();
+}
+
 /** @param {{scenes:any[], brandId?:string, brand?:object, handle?:string, width?:number, height?:number, isPreview?:boolean, progressBar?:boolean}} input */
 export function buildSceneReelHtml(input = {}) {
   const width = Math.max(360, Math.min(2160, Number(input.width) || 1080));
@@ -145,7 +157,7 @@ export function buildSceneReelHtml(input = {}) {
   const scenes = (Array.isArray(input.scenes) ? input.scenes : []).slice(0, 20).map(s => ({
     type: String(s.type || 'title'),
     dur: Math.max(1.2, Math.min(12, Number(s.dur) || 3)),
-    caption: String(s.caption || '').slice(0, 140),
+    caption: clipCaption(s.caption, 140),
     emoji: s.emoji ? String(s.emoji).slice(0, 8) : '',
     data: s.data && typeof s.data === 'object' ? s.data : {}
   }));

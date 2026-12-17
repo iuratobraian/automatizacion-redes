@@ -135,7 +135,7 @@
     const userFixes = splitLines(opts.solution);
     const pains = (userPains.length ? userPains : bank.pains).slice(0, 4);
     let fixes = bank.fixes.map(([t, d]) => ({ t, d }));
-    if (userFixes.length) fixes = userFixes.slice(0, 4).map(t => ({ t: t.length > 34 ? `${t.slice(0, 32)}…` : t, d: t }));
+    if (userFixes.length) fixes = userFixes.slice(0, 4).map(t => ({ t: (window.ScriptClarity ? window.ScriptClarity.fitChars(t, 36) : t), d: t }));
     const steps = fixes.slice(0, 3);
     const title = TITLES[seed % TITLES.length](bank);
     const hook2 = HOOKS2[(seed + 1) % HOOKS2.length](bank);
@@ -149,7 +149,7 @@
      * Cada escena trae "vo" (texto natural para que VoxStudio lo lea en voz alta)
      * y su duración se calcula según cuánto tarda en leerse ese texto. */
     const pollQuestion = `¿Cuál te frena más con ${bank.noun}?`;
-    const pollOpts = pains.slice(0, 2).map(p => p.length > 26 ? `${p.slice(0, 24)}…` : p);
+    const pollOpts = pains.slice(0, 2).map(p => (window.ScriptClarity ? window.ScriptClarity.fitChars(p, 28) : p));
     const quoteText = `El problema no es falta de ganas en ${bank.noun}, sino trabajar sin un sistema claro.`;
     const scenes = [
       { type: 'title', dur: readDur(hookSentence, 2.8, 4.2), emoji: '😮', caption: hookSentence, vo: hookSentence, data: { lines: title.lines, accent: title.accent } },

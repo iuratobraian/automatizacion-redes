@@ -92,6 +92,9 @@
     return STYLE_KEYS[(hashStr(item.hook || '') + idx) % STYLE_KEYS.length];
   }
 
+  // Frase completa para pantalla (sin "…"); script-clarity.js se carga antes que este archivo.
+  const clarity = (t, n = 12) => (window.ScriptClarity ? window.ScriptClarity.phrase(t, n) : String(t || '').trim());
+
   function deriveMessages(reveal, hook2) {
     const out = [];
     const parts = String(reveal || '')
@@ -102,7 +105,7 @@
       if (out.length >= 3) break;
       if (!out.some(x => x.toLowerCase() === p.toLowerCase())) out.push(p);
     }
-    if (!out.length && hook2) out.push(hook2.slice(0, 56));
+    if (!out.length && hook2) out.push(clarity(hook2, 12));
     return out;
   }
 
@@ -155,11 +158,11 @@
       item.estimatedDuration = Math.max(min, Math.min(max, Math.round(words / 2.45 + 3)));
     }
     item.messages = Array.isArray(item.messages) && item.messages.length ? item.messages : [
-      `Problema: ${p[0].slice(0, 48)}`,
+      `Problema: ${clarity(p[0], 10)}`,
       'La causa suele pasar desapercibida',
       'Qué revisar antes de decidir',
       'Un paso concreto para probar hoy',
-      `Resultado buscado: ${p[2].slice(0, 40)}`
+      `Resultado buscado: ${clarity(p[2], 8)}`
     ];
     item.originalConcept = originalConcept;
     item.hook2 = item.bridge;
@@ -230,7 +233,7 @@
     }
     item.beatSkin = item.beatSkin || prof.beatSkin;
     if (!item.coverText) {
-      item.coverText = String(item.hook || '').split(/\s+/).slice(0, 4).join(' ');
+      item.coverText = clarity(item.hook, 6);
     }
     if (!item.pinnedComment) {
       item.pinnedComment = `¿Querés que lo adaptemos a tu caso? ${item.cta}`;
@@ -260,6 +263,8 @@
         .replace(/\.{2,}/g, m => (m.length === 2 ? '.' : m));
     }
     upgradeStrategy(item);
+    // Listas propias, CSV, IA o ediciones viejas pueden traer mensajes cortados con "…": se completan acá.
+    if (window.ScriptClarity) window.ScriptClarity.repairMessages(item);
     item.score = computeScore(item);
     return item;
   }
@@ -497,18 +502,18 @@
     "reveal": "Primero, definí una llamada a la acción clara al final. Segundo, abordá un dolor específico que duela hoy.",
     "cta": "Escribinos para recibir asesoramiento personalizado",
     "messages": [
-      "Le estás hablando a la gente equivocada o el contenido no los…",
-      "Subir videos entretenidos atrae curiosos, no clientes dispuest…",
-      "Un contenido estratégico que convierte vale más que cincuenta…",
-      "Transformar visualmente las visitas en mensajes privados requi…",
-      "¿Cuántas de tus últimas reproducciones se convirtieron en mens…"
+      "Le estás hablando a la gente equivocada o el contenido no los lleva a dar el siguiente paso",
+      "Subir videos entretenidos atrae curiosos, no clientes dispuestos a pagar por tus servicios profesionales",
+      "Un contenido estratégico que convierte vale más que cincuenta videos virales vacíos de clientes",
+      "Transformar visualmente las visitas en mensajes privados requiere cambiar el enfoque del contenido comercial",
+      "¿Cuántas de tus últimas reproducciones se convirtieron en mensajes reales de clientes?"
     ],
     "screens": [
       "Tus videos tienen muchas vistas",
       "Nadie te escribe para comprar",
       "El error está en el enfoque"
     ],
-    "voiceover": "Tus videos tienen miles de reproducciones pero nadie te escribe para contratarte.. El problema no es el algoritmo ni el horario en el que publicás.. Le estás hablando a la gente equivocada o el contenido no los lleva a dar el siguiente paso.. Subir videos entretenidos atrae curiosos, no clientes dispuestos a pagar por tus servicios profesionales.. Primero, definí una llamada a la acción clara al final. Segundo, abordá un dolor específico que duela hoy.. Aplicá esto en tu próximo reel enfocándote en un solo problema real de tu cliente ideal.. ¿Cuántas de tus últimas reproducciones se convirtieron en mensajes reales de clientes?. Escribinos para recibir asesoramiento personalizado",
+    "voiceover": "Tus videos tienen miles de reproducciones pero nadie te escribe para contratarte. El problema no es el algoritmo ni el horario en el que publicás. Le estás hablando a la gente equivocada o el contenido no los lleva a dar el siguiente paso. Subir videos entretenidos atrae curiosos, no clientes dispuestos a pagar por tus servicios profesionales. Primero, definí una llamada a la acción clara al final. Segundo, abordá un dolor específico que duela hoy. Aplicá esto en tu próximo reel enfocándote en un solo problema real de tu cliente ideal. ¿Cuántas de tus últimas reproducciones se convirtieron en mensajes reales de clientes? Escribinos para recibir asesoramiento personalizado",
     "description": "Descubrí por qué tus videos se ven pero no generan ventas y cómo solucionarlo hoy mismo.",
     "hashtags": "#marketingdigital #estrategia #ventas #emprendedores",
     "highlight": "Vistas sin ventas",
@@ -576,18 +581,18 @@
     "reveal": "Primero, devolvé la pregunta para entender su urgencia. Segundo, mostrá un resultado real anterior sin exagerar.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Cuando el cliente solo pregunta el valor y desaparece, es porq…",
-      "Si respondés 'hola, sale 50 dólares' sin indagar en su situaci…",
-      "La venta se concreta cuando el cliente siente que entendés per…",
-      "Cambiar la estructura de respuesta en los mensajes directos du…",
-      "¿Qué es lo primero que respondés cuando te preguntan precios p…"
+      "Cuando el cliente solo pregunta el valor y desaparece, es porque todavía no entendió el verdadero beneficio",
+      "Si respondés 'hola, sale 50 dólares' sin indagar en su situación, la persona corta la charla de inmediato",
+      "La venta se concreta cuando el cliente siente que entendés perfectamente su problema actual",
+      "Cambiar la estructura de respuesta en los mensajes directos duplica la tasa de cierres exitosos",
+      "¿Qué es lo primero que respondés cuando te preguntan precios por privado?"
     ],
     "screens": [
       "Nadie responde tus mensajes",
       "El error al dar precios",
       "Cómo cambiar la charla"
     ],
-    "voiceover": "Nadie te responde los mensajes privados cuando intentas cerrar una venta por Instagram.. Esto pasa porque la conversación arranca fría y enfocada únicamente en el precio del servicio.. Cuando el cliente solo pregunta el valor y desaparece, es porque todavía no entendió el verdadero beneficio.. Si respondés 'hola, sale 50 dólares' sin indagar en su situación, la persona corta la charla de inmediato.. Primero, devolvé la pregunta para entender su urgencia. Segundo, mostrá un resultado real anterior sin exagerar.. Implementá esta técnica de preguntas orientadoras en tus próximos chats comerciales de la semana.. ¿Qué es lo primero que respondés cuando te preguntan precios por privado?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "Nadie te responde los mensajes privados cuando intentas cerrar una venta por Instagram. Esto pasa porque la conversación arranca fría y enfocada únicamente en el precio del servicio. Cuando el cliente solo pregunta el valor y desaparece, es porque todavía no entendió el verdadero beneficio. Si respondés 'hola, sale 50 dólares' sin indagar en su situación, la persona corta la charla de inmediato. Primero, devolvé la pregunta para entender su urgencia. Segundo, mostrá un resultado real anterior sin exagerar. Implementá esta técnica de preguntas orientadoras en tus próximos chats comerciales de la semana. ¿Qué es lo primero que respondés cuando te preguntan precios por privado? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Aprendé a manejar los mensajes privados para transformar curiosos en clientes fieles.",
     "hashtags": "#ventasdigitales #instagramtips #negocios #estrategia",
     "highlight": "Cierres en DM",
@@ -655,10 +660,10 @@
     "reveal": "Simplificá tu mensaje principal: qué ofrecé, para quién es y qué problema exacto resuelve hoy mismo.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si tu propuesta tiene demasiada letra chica y rodeos, el usuar…",
-      "Un cliente confundido jamás saca la billetera; necesita entend…",
-      "La claridad mental en el cliente es el atajo más rápido hacia…",
-      "Una oferta directa y transparente genera confianza inmediata y…",
+      "Si tu propuesta tiene demasiada letra chica y rodeos, el usuario se aburre y abandona la página",
+      "Un cliente confundido jamás saca la billetera; necesita entender en cinco segundos qué le solucionás",
+      "La claridad mental en el cliente es el atajo más rápido hacia una facturación constante",
+      "Una oferta directa y transparente genera confianza inmediata y acelera la decisión de compra",
       "¿Tu propuesta se entiende en menos de cinco segundos de lectura?"
     ],
     "screens": [
@@ -666,7 +671,7 @@
       "Ofertas confusas espantan",
       "Simplificá tu mensaje"
     ],
-    "voiceover": "Tres señales claras de que tu oferta comercial espanta a los clientes potenciales.. Muchos emprendedores creen que la gente no compra por la crisis, cuando el verdadero freno es la confusión.. Si tu propuesta tiene demasiada letra chica y rodeos, el usuario se aburre y abandona la página.. Un cliente confundido jamás saca la billetera; necesita entender en cinco segundos qué le solucionás.. Simplificá tu mensaje principal: qué ofrecé, para quién es y qué problema exacto resuelve hoy mismo.. Revisá la biografía de tu perfil y simplificá tu propuesta principal en una sola oración.. ¿Tu propuesta se entiende en menos de cinco segundos de lectura?. Consultanos por tu caso",
+    "voiceover": "Tres señales claras de que tu oferta comercial espanta a los clientes potenciales. Muchos emprendedores creen que la gente no compra por la crisis, cuando el verdadero freno es la confusión. Si tu propuesta tiene demasiada letra chica y rodeos, el usuario se aburre y abandona la página. Un cliente confundido jamás saca la billetera; necesita entender en cinco segundos qué le solucionás. Simplificá tu mensaje principal: qué ofrecé, para quién es y qué problema exacto resuelve hoy mismo. Revisá la biografía de tu perfil y simplificá tu propuesta principal en una sola oración. ¿Tu propuesta se entiende en menos de cinco segundos de lectura? Consultanos por tu caso",
     "description": "Detectá si tus ofertas confunden a tu audiencia y aprendé a simplificarlas para vender más.",
     "hashtags": "#ofertas #conversión #marketing #emprender",
     "highlight": "Ofertas claras",
@@ -734,18 +739,18 @@
     "reveal": "Compartí capturas de chats reales de clientes satisfechos o mostrá cómo resolvés un caso difícil.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "La gente no confía en marcas nuevas si no ve evidencias claras…",
-      "Publicar solamente fotos de tus productos sin mostrar el proce…",
-      "Demostrar resultados reales atrae compradores seguros que no d…",
-      "La prueba social genuina derriba las objeciones del cliente an…",
-      "¿Mostrás habitualmente los resultados reales de tu trabajo en…"
+      "La gente no confía en marcas nuevas si no ve evidencias claras de que otras personas ya compraron",
+      "Publicar solamente fotos de tus productos sin mostrar el proceso o casos reales deja dudas en el comprador",
+      "Demostrar resultados reales atrae compradores seguros que no discuten tus honorarios",
+      "La prueba social genuina derriba las objeciones del cliente antes de que empiece a dudar",
+      "¿Mostrás habitualmente los resultados reales de tu trabajo en redes?"
     ],
     "screens": [
       "Vistas sin consultas",
       "Falta prueba social",
       "Generá confianza real"
     ],
-    "voiceover": "Tus publicaciones tienen muchas visualizaciones pero cero consultas reales de clientes.. Esto ocurre porque mostrás contenido bonito pero omitís la prueba social auténtica que genera confianza.. La gente no confía en marcas nuevas si no ve evidencias claras de que otras personas ya compraron.. Publicar solamente fotos de tus productos sin mostrar el proceso o casos reales deja dudas en el comprador.. Compartí capturas de chats reales de clientes satisfechos o mostrá cómo resolvés un caso difícil.. Subí una historia esta semana mostrando el detrás de escena de un trabajo entregado con éxito.. ¿Mostrás habitualmente los resultados reales de tu trabajo en redes?. Escribinos para recibir asesoramiento",
+    "voiceover": "Tus publicaciones tienen muchas visualizaciones pero cero consultas reales de clientes. Esto ocurre porque mostrás contenido bonito pero omitís la prueba social auténtica que genera confianza. La gente no confía en marcas nuevas si no ve evidencias claras de que otras personas ya compraron. Publicar solamente fotos de tus productos sin mostrar el proceso o casos reales deja dudas en el comprador. Compartí capturas de chats reales de clientes satisfechos o mostrá cómo resolvés un caso difícil. Subí una historia esta semana mostrando el detrás de escena de un trabajo entregado con éxito. ¿Mostrás habitualmente los resultados reales de tu trabajo en redes? Escribinos para recibir asesoramiento",
     "description": "Descubrí la importancia de la prueba social genuina para transformar espectadores en compradores.",
     "hashtags": "#pruebasocial #confianza #ventas #marketingonline",
     "highlight": "Prueba social",
@@ -813,10 +818,10 @@
     "reveal": "Reducí los pasos al mínimo: un botón visible, un mensaje directo y una promesa de valor clara.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Poner demasiados campos obligatorios o textos confusos en tu p…",
-      "Si el visitante tiene que pensar demasiado para saber qué hace…",
-      "Facilitar el contacto es la diferencia entre perder dinero o c…",
-      "Optimizar los puntos de contacto directo incrementa notablemen…",
+      "Poner demasiados campos obligatorios o textos confusos en tu página de aterrizaje ahuyenta al cliente",
+      "Si el visitante tiene que pensar demasiado para saber qué hacer, cierra la pestaña en tres segundos",
+      "Facilitar el contacto es la diferencia entre perder dinero o cerrar ventas todos los días",
+      "Optimizar los puntos de contacto directo incrementa notablemente las conversiones de tu negocio",
       "¿Sabías cuántas personas abandonan tu web antes de contactarte?"
     ],
     "screens": [
@@ -824,7 +829,7 @@
       "El error de diseño",
       "Simplificá los pasos"
     ],
-    "voiceover": "Nadie completa el formulario de tu página web ni te escribe por WhatsApp.. El diseño de tu sitio puede ser hermoso, pero si la experiencia es compleja, el usuario se va.. Poner demasiados campos obligatorios o textos confusos en tu página de aterrizaje ahuyenta al cliente.. Si el visitante tiene que pensar demasiado para saber qué hacer, cierra la pestaña en tres segundos.. Reducí los pasos al mínimo: un botón visible, un mensaje directo y una promesa de valor clara.. Entrá hoy mismo a tu web desde el celular y probá si el botón de contacto funciona rápido.. ¿Sabías cuántas personas abandonan tu web antes de contactarte?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "Nadie completa el formulario de tu página web ni te escribe por WhatsApp. El diseño de tu sitio puede ser hermoso, pero si la experiencia es compleja, el usuario se va. Poner demasiados campos obligatorios o textos confusos en tu página de aterrizaje ahuyenta al cliente. Si el visitante tiene que pensar demasiado para saber qué hacer, cierra la pestaña en tres segundos. Reducí los pasos al mínimo: un botón visible, un mensaje directo y una promesa de valor clara. Entrá hoy mismo a tu web desde el celular y probá si el botón de contacto funciona rápido. ¿Sabías cuántas personas abandonan tu web antes de contactarte? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Mejorá la conversión de tu sitio web eliminando fricciones en el proceso de contacto.",
     "hashtags": "#landingpage #web #conversiones #negocios",
     "highlight": "Página web",
@@ -892,10 +897,10 @@
     "reveal": "Identificá qué problema específico resolvés mejor que nadie y comunicá ese diferencial todos los días.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Cuando no te diferencies en el mercado, el cliente elegirá sie…",
-      "Publicar contenido genérico sin una voz propia hace que seas u…",
-      "Dejar de competir por precio es el primer paso hacia la rentab…",
-      "Un posicionamiento claro te permite cobrar lo que vale tu trab…",
+      "Cuando no te diferencies en el mercado, el cliente elegirá siempre al que cobre más barato",
+      "Publicar contenido genérico sin una voz propia hace que seas un comodín reemplazable en tu rubro",
+      "Dejar de competir por precio es el primer paso hacia la rentabilidad real de tu emprendimiento",
+      "Un posicionamiento claro te permite cobrar lo que vale tu trabajo sin perder clientes",
       "¿Por qué tus clientes te eligen a vos por sobre la competencia?"
     ],
     "screens": [
@@ -903,7 +908,7 @@
       "Competir por precios",
       "Definí tu diferencial"
     ],
-    "voiceover": "Tu marca pasa totalmente desapercibida y competís únicamente por bajar los precios.. Esto ocurre porque no tenés un posicionamiento definido y ofrecés lo mismo que el resto.. Cuando no te diferencies en el mercado, el cliente elegirá siempre al que cobre más barato.. Publicar contenido genérico sin una voz propia hace que seas un comodín reemplazable en tu rubro.. Identificá qué problema específico resolvés mejor que nadie y comunicá ese diferencial todos los días.. Escribí en tres renglones por qué un cliente debería elegirte a vos y no a tu competencia.. ¿Por qué tus clientes te eligen a vos por sobre la competencia?. Escribinos para recibir asesoramiento",
+    "voiceover": "Tu marca pasa totalmente desapercibida y competís únicamente por bajar los precios. Esto ocurre porque no tenés un posicionamiento definido y ofrecés lo mismo que el resto. Cuando no te diferencies en el mercado, el cliente elegirá siempre al que cobre más barato. Publicar contenido genérico sin una voz propia hace que seas un comodín reemplazable en tu rubro. Identificá qué problema específico resolvés mejor que nadie y comunicá ese diferencial todos los días. Escribí en tres renglones por qué un cliente debería elegirte a vos y no a tu competencia. ¿Por qué tus clientes te eligen a vos por sobre la competencia? Escribinos para recibir asesoramiento",
     "description": "Salí de la guerra de precios construyendo un posicionamiento de marca único y rentable.",
     "hashtags": "#posicionamiento #marca #estrategia #diferenciacion",
     "highlight": "Posicionamiento",
@@ -971,18 +976,18 @@
     "reveal": "Primero, segmentá por intereses precisos. Segundo, usá un creativo que hable del dolor principal.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si lanzás avisos genéricos dirigidos a todo el mundo, tirás tu…",
-      "Configurar campañas sin un objetivo claro de conversión genera…",
-      "La pauta publicitaria funciona cuando amplifica un mensaje que…",
-      "Una campaña optimizada para conversiones reales reduce el cost…",
-      "¿Tus anuncios actuales te traen consultas calificadas o solo c…"
+      "Si lanzás avisos genéricos dirigidos a todo el mundo, tirás tu presupuesto publicitario a la basura",
+      "Configurar campañas sin un objetivo claro de conversión genera clics curiosos que jamás compran",
+      "La pauta publicitaria funciona cuando amplifica un mensaje que ya demostró vender de forma orgánica",
+      "Una campaña optimizada para conversiones reales reduce el costo por cliente adquirido",
+      "¿Tus anuncios actuales te traen consultas calificadas o solo curiosos?"
     ],
     "screens": [
       "Invertís y no hay ventas",
       "Error en la pauta",
       "Optimiza tus campañas"
     ],
-    "voiceover": "Invertís dinero en publicidad en Meta Ads pero los mensajes de WhatsApp nunca llegan.. Muchos culpan al administrador de anuncios, cuando el verdadero fallo está en la estructura de la campaña.. Si lanzás avisos genéricos dirigidos a todo el mundo, tirás tu presupuesto publicitario a la basura.. Configurar campañas sin un objetivo claro de conversión genera clics curiosos que jamás compran.. Primero, segmentá por intereses precisos. Segundo, usá un creativo que hable del dolor principal.. Pausá los anuncios que solo queman presupuesto y rediseñá el gancho visual de tu campaña.. ¿Tus anuncios actuales te traen consultas calificadas o solo curiosos?. Consultanos por tu caso",
+    "voiceover": "Invertís dinero en publicidad en Meta Ads pero los mensajes de WhatsApp nunca llegan. Muchos culpan al administrador de anuncios, cuando el verdadero fallo está en la estructura de la campaña. Si lanzás avisos genéricos dirigidos a todo el mundo, tirás tu presupuesto publicitario a la basura. Configurar campañas sin un objetivo claro de conversión genera clics curiosos que jamás compran. Primero, segmentá por intereses precisos. Segundo, usá un creativo que hable del dolor principal. Pausá los anuncios que solo queman presupuesto y rediseñá el gancho visual de tu campaña. ¿Tus anuncios actuales te traen consultas calificadas o solo curiosos? Consultanos por tu caso",
     "description": "Mejorá el rendimiento de tus campañas publicitarias evitando los errores más comunes en Meta Ads.",
     "hashtags": "#metaads #publicidad #marketing #ventas",
     "highlight": "Meta Ads",
@@ -1050,10 +1055,10 @@
     "reveal": "Mostrá experiencias reales dentro del local, resuelve dudas frecuentes y genera cercanía con tu barrio.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Si tu vidriera digital es un catálogo aburrido de precios, el…",
-      "A la gente no le importan tus descuentos si antes no entienden…",
-      "El marketing local se gana mostrando la cara humana detrás del…",
-      "Humanizar el comercio local genera una comunidad fiel que elig…",
+      "Si tu vidriera digital es un catálogo aburrido de precios, el cliente local prefiere ir a la competencia",
+      "A la gente no le importan tus descuentos si antes no entienden qué problema específico les resolvéis",
+      "El marketing local se gana mostrando la cara humana detrás del mostrador",
+      "Humanizar el comercio local genera una comunidad fiel que elige comprarte por confianza y cercanía",
       "¿Qué tipo de contenido publicás más en las redes de tu local?"
     ],
     "screens": [
@@ -1061,7 +1066,7 @@
       "Basta de poner solo precios",
       "Humanizá tu marca"
     ],
-    "voiceover": "Tenés un negocio local, publicás promociones todos los días y nadie cruza la puerta.. El error clásico de los comercios es creer que la gente sale a la calle buscando ofertas constantes.. Si tu vidriera digital es un catálogo aburrido de precios, el cliente local prefiere ir a la competencia.. A la gente no le importan tus descuentos si antes no entienden qué problema específico les resolvéis.. Mostrá experiencias reales dentro del local, resuelve dudas frecuentes y genera cercanía con tu barrio.. Publicá un video mostrando cómo resolvés un problema cotidiano de tus clientes locales hoy.. ¿Qué tipo de contenido publicás más en las redes de tu local?. Escribinos para recibir asesoramiento",
+    "voiceover": "Tenés un negocio local, publicás promociones todos los días y nadie cruza la puerta. El error clásico de los comercios es creer que la gente sale a la calle buscando ofertas constantes. Si tu vidriera digital es un catálogo aburrido de precios, el cliente local prefiere ir a la competencia. A la gente no le importan tus descuentos si antes no entienden qué problema específico les resolvéis. Mostrá experiencias reales dentro del local, resuelve dudas frecuentes y genera cercanía con tu barrio. Publicá un video mostrando cómo resolvés un problema cotidiano de tus clientes locales hoy. ¿Qué tipo de contenido publicás más en las redes de tu local? Escribinos para recibir asesoramiento",
     "description": "Estrategias efectivas de marketing para comercios locales que buscan aumentar sus ventas diarias.",
     "hashtags": "#negociolocal #comercios #marketinglocal #ventas",
     "highlight": "Negocios locales",
@@ -1129,10 +1134,10 @@
     "reveal": "Arrancá planteando una duda incómoda o un problema real que tu audiencia sufra en este momento.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "El fallo ocurre cuando empezás saludando o hablando de vos mis…",
-      "Si en los primeros tres segundos el espectador no siente que e…",
-      "El éxito de un video se define en sus primeros instantes de re…",
-      "Optimizar el inicio de tus contenidos retiene a la audiencia y…",
+      "El fallo ocurre cuando empezás saludando o hablando de vos mismo en lugar de atrapar la atención",
+      "Si en los primeros tres segundos el espectador no siente que el video le habla directamente, se va",
+      "El éxito de un video se define en sus primeros instantes de reproducción",
+      "Optimizar el inicio de tus contenidos retiene a la audiencia y dispara las interacciones orgánicas",
       "¿Cuánto tiempo le dedicás a pensar el inicio de tus videos?"
     ],
     "screens": [
@@ -1140,7 +1145,7 @@
       "Pierdes audiencia al iniciar",
       "Captá su atención ya"
     ],
-    "voiceover": "Cometés un error invisible en tus primeros segundos que arruina el alcance de tus videos.. No se trata de usar efectos caros ni transiciones complicadas que consumen horas de edición.. El fallo ocurre cuando empezás saludando o hablando de vos mismo en lugar de atrapar la atención.. Si en los primeros tres segundos el espectador no siente que el video le habla directamente, se va.. Arrancá planteando una duda incómoda o un problema real que tu audiencia sufra en este momento.. Revisá tus últimos tres ganchos y fijate si empiezan atacando un dolor concreto del público.. ¿Cuánto tiempo le dedicás a pensar el inicio de tus videos?. Comentá si te pasó algo parecido",
+    "voiceover": "Cometés un error invisible en tus primeros segundos que arruina el alcance de tus videos. No se trata de usar efectos caros ni transiciones complicadas que consumen horas de edición. El fallo ocurre cuando empezás saludando o hablando de vos mismo en lugar de atrapar la atención. Si en los primeros tres segundos el espectador no siente que el video le habla directamente, se va. Arrancá planteando una duda incómoda o un problema real que tu audiencia sufra en este momento. Revisá tus últimos tres ganchos y fijate si empiezan atacando un dolor concreto del público. ¿Cuánto tiempo le dedicás a pensar el inicio de tus videos? Comentá si te pasó algo parecido",
     "description": "Evitá el error número uno en los ganchos de tus videos para retener a tu audiencia hasta el final.",
     "hashtags": "#ganchos #retencion #creadores #marketing",
     "highlight": "Ganchos efectivos",
@@ -1208,10 +1213,10 @@
     "reveal": "Dedica una hora los domingos a estructurar los temas de la semana según las dudas de tus clientes.",
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
-      "Publicar por publicar sin un propósito claro genera cansancio…",
-      "Cuando no planificás tu semana, terminás subiendo contenido al…",
-      "Un negocio organizado vende más y trabaja con mucha menos ansi…",
-      "La planificación estratégica te libera tiempo mental y asegura…",
+      "Publicar por publicar sin un propósito claro genera cansancio y cero resultados comerciales",
+      "Cuando no planificás tu semana, terminás subiendo contenido al azar que no le importa a nadie",
+      "Un negocio organizado vende más y trabaja con mucha menos ansiedad diaria",
+      "La planificación estratégica te libera tiempo mental y asegura un flujo constante de prospectos",
       "¿Planificás tus contenidos o subís cosas sobre la marcha?"
     ],
     "screens": [
@@ -1219,7 +1224,7 @@
       "Planificá tus contenidos",
       "Ahorrá tiempo y vendé"
     ],
-    "voiceover": "Improvisar tus publicaciones cada mañana es lo que mantiene tu negocio estancado.. Creer que la creatividad surge sola a las nueve de la mañana es una trampa que desgasta tu energía.. Publicar por publicar sin un propósito claro genera cansancio y cero resultados comerciales.. Cuando no planificás tu semana, terminás subiendo contenido al azar que no le importa a nadie.. Dedica una hora los domingos a estructurar los temas de la semana según las dudas de tus clientes.. Armá un bloc de notas con tres problemas frecuentes de tus compradores para usar en tus próximos posts.. ¿Planificás tus contenidos o subís cosas sobre la marcha?. Guardá este video para tenerlo presente",
+    "voiceover": "Improvisar tus publicaciones cada mañana es lo que mantiene tu negocio estancado. Creer que la creatividad surge sola a las nueve de la mañana es una trampa que desgasta tu energía. Publicar por publicar sin un propósito claro genera cansancio y cero resultados comerciales. Cuando no planificás tu semana, terminás subiendo contenido al azar que no le importa a nadie. Dedica una hora los domingos a estructurar los temas de la semana según las dudas de tus clientes. Armá un bloc de notas con tres problemas frecuentes de tus compradores para usar en tus próximos posts. ¿Planificás tus contenidos o subís cosas sobre la marcha? Guardá este video para tenerlo presente",
     "description": "Dejá de improvisar en redes sociales y descubrí el poder de la planificación estratégica de contenidos.",
     "hashtags": "#planificacion #organizacion #marketing #emprendedores",
     "highlight": "Planificación",
@@ -1287,10 +1292,10 @@
     "reveal": "Primero, identificá la queja principal de tu cliente. Segundo, mostrá el proceso de cómo lo resolvés paso a paso.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Si tu contenido solo muestra fotos lindas sin contar una trans…",
-      "La gente no compra servicios, compra el resultado de pasar de…",
-      "Un cliente entiende el valor cuando ve el camino recorrido, no…",
-      "Hacer visible el proceso genera confianza inmediata y reduce l…",
+      "Si tu contenido solo muestra fotos lindas sin contar una transformación real, nadie entiende qué problema resolvés",
+      "La gente no compra servicios, compra el resultado de pasar de un estado incómodo a uno ideal",
+      "Un cliente entiende el valor cuando ve el camino recorrido, no solo el producto final",
+      "Hacer visible el proceso genera confianza inmediata y reduce las objeciones de compra",
       "¿Qué es lo que más te cuesta mostrar de tu servicio?"
     ],
     "screens": [
@@ -1298,7 +1303,7 @@
       "Mostrá procesos reales",
       "Generá confianza genuina"
     ],
-    "voiceover": "Publicar todos los días sin ver resultados es frustrante.. Creés que el problema es el algoritmo, pero estás enfocando mal el mensaje.. Si tu contenido solo muestra fotos lindas sin contar una transformación real, nadie entiende qué problema resolvés.. La gente no compra servicios, compra el resultado de pasar de un estado incómodo a uno ideal.. Primero, identificá la queja principal de tu cliente. Segundo, mostrá el proceso de cómo lo resolvés paso a paso.. Aplicá esto en tu próximo video contando un caso de éxito real sin exagerar.. ¿Qué es lo que más te cuesta mostrar de tu servicio?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Publicar todos los días sin ver resultados es frustrante. Creés que el problema es el algoritmo, pero estás enfocando mal el mensaje. Si tu contenido solo muestra fotos lindas sin contar una transformación real, nadie entiende qué problema resolvés. La gente no compra servicios, compra el resultado de pasar de un estado incómodo a uno ideal. Primero, identificá la queja principal de tu cliente. Segundo, mostrá el proceso de cómo lo resolvés paso a paso. Aplicá esto en tu próximo video contando un caso de éxito real sin exagerar. ¿Qué es lo que más te cuesta mostrar de tu servicio? Escribinos para recibir asesoramiento personalizado.",
     "description": "Dejá de publicar a ciegas y empezá a conectar con lo que le importa a tu audiencia.",
     "hashtags": "#marketingdigital,#estrategiadecontenido,#ventas,#studioksmarketing",
     "highlight": "Estrategia de contenidos",
@@ -1366,10 +1371,10 @@
     "reveal": "Mandales un saludo genuino aportando una novedad o un consejo útil sin ofrecer nada de entrada.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Esperar que te escriban solos es el error más común en la gest…",
-      "Retomar conversaciones viejas con un mensaje cercano reactiva…",
-      "El costo de reactivar un cliente es diez veces menor que busca…",
-      "La constancia en el seguimiento convierte curiosos en comprado…",
+      "Esperar que te escriban solos es el error más común en la gestión comercial diaria",
+      "Retomar conversaciones viejas con un mensaje cercano reactiva ventas en pocos días",
+      "El costo de reactivar un cliente es diez veces menor que buscar uno nuevo desde cero",
+      "La constancia en el seguimiento convierte curiosos en compradores frecuentes",
       "¿A cuántos potenciales clientes dejaste de hablarles este mes?"
     ],
     "screens": [
@@ -1377,7 +1382,7 @@
       "Reactivación de ventas",
       "Seguimiento comercial"
     ],
-    "voiceover": "Tenés una lista de contactos antiguos que jamás te volvieron a comprar.. No perdiste esos clientes para siempre, solo dejaste de hablarles con la excusa correcta.. Esperar que te escriban solos es el error más común en la gestión comercial diaria.. Retomar conversaciones viejas con un mensaje cercano reactiva ventas en pocos días.. Mandales un saludo genuino aportando una novedad o un consejo útil sin ofrecer nada de entrada.. Revisá tu historial de chats y escribile hoy a cinco personas que consultaron y no compraron.. ¿A cuántos potenciales clientes dejaste de hablarles este mes?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Tenés una lista de contactos antiguos que jamás te volvieron a comprar. No perdiste esos clientes para siempre, solo dejaste de hablarles con la excusa correcta. Esperar que te escriban solos es el error más común en la gestión comercial diaria. Retomar conversaciones viejas con un mensaje cercano reactiva ventas en pocos días. Mandales un saludo genuino aportando una novedad o un consejo útil sin ofrecer nada de entrada. Revisá tu historial de chats y escribile hoy a cinco personas que consultaron y no compraron. ¿A cuántos potenciales clientes dejaste de hablarles este mes? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Recuperá esas consultas perdidas y transformalas en ingresos reales para tu negocio.",
     "hashtags": "#ventas,#crm,#estrategiacomercial,#emprendedores",
     "highlight": "Ventas directas",
@@ -1445,10 +1450,10 @@
     "reveal": "Primero, detectá qué objeción frena a tu cliente. Segundo, respondela en un video corto. Tercero, invitalo a charlar por privado.",
     "cta": "Comentá si te pasó algo parecido en tu cuenta.",
     "messages": [
-      "Publicar contenido entretenido sin llamados a la acción direct…",
-      "Cada posteo debe cumplir un rol específico dentro de tu embudo…",
-      "El diseño y la estética suman, pero la claridad en la propuest…",
-      "Un posicionamiento de marca sólido se mide en transacciones co…",
+      "Publicar contenido entretenido sin llamados a la acción directos atrae curiosos, no compradores",
+      "Cada posteo debe cumplir un rol específico dentro de tu embudo de conversión",
+      "El diseño y la estética suman, pero la claridad en la propuesta comercial es lo que factura",
+      "Un posicionamiento de marca sólido se mide en transacciones concretas, no en métricas de vanidad",
       "¿Qué creés que pesa más hoy: los likes o las consultas?"
     ],
     "screens": [
@@ -1456,7 +1461,7 @@
       "Objetivo: consultas reales",
       "Estrategia de conversión"
     ],
-    "voiceover": "Tener miles de seguidores no sirve de nada si tu bandeja de entrada está vacía.. Te concentraste en acumular aplausos en vez de diseñar una ruta clara hacia la venta.. Publicar contenido entretenido sin llamados a la acción directos atrae curiosos, no compradores.. Cada posteo debe cumplir un rol específico dentro de tu embudo de conversión.. Primero, detectá qué objeción frena a tu cliente. Segundo, respondela en un video corto. Tercero, invitalo a charlar por privado.. Medí tus métricas por cantidad de consultas recibidas, no por alcance total.. ¿Qué creés que pesa más hoy: los likes o las consultas?. Comentá si te pasó algo parecido en tu cuenta.",
+    "voiceover": "Tener miles de seguidores no sirve de nada si tu bandeja de entrada está vacía. Te concentraste en acumular aplausos en vez de diseñar una ruta clara hacia la venta. Publicar contenido entretenido sin llamados a la acción directos atrae curiosos, no compradores. Cada posteo debe cumplir un rol específico dentro de tu embudo de conversión. Primero, detectá qué objeción frena a tu cliente. Segundo, respondela en un video corto. Tercero, invitalo a charlar por privado. Medí tus métricas por cantidad de consultas recibidas, no por alcance total. ¿Qué creés que pesa más hoy: los likes o las consultas? Comentá si te pasó algo parecido en tu cuenta.",
     "description": "Cambiá el foco de tus redes sociales y empezá a generar clientes reales.",
     "hashtags": "#posicionamiento,#marketing,#ventasonline,#negocios",
     "highlight": "Posicionamiento",
@@ -1524,10 +1529,10 @@
     "reveal": "Implementá plantillas ágiles de respuesta y agendá recordatorios automáticos de contacto.",
     "cta": "Guardá este video para tenerlo presente en tu negocio.",
     "messages": [
-      "Atender tarde y mal arruina cualquier inversión previa que hay…",
-      "El seguimiento rápido y ordenado es el factor diferencial que…",
-      "La velocidad de respuesta muchas veces importa más que el prec…",
-      "Responder a tiempo demuestra profesionalismo y genera confianz…",
+      "Atender tarde y mal arruina cualquier inversión previa que hayas hecho en publicidad",
+      "El seguimiento rápido y ordenado es el factor diferencial que cierra contrataciones",
+      "La velocidad de respuesta muchas veces importa más que el precio del servicio",
+      "Responder a tiempo demuestra profesionalismo y genera confianza inmediata en el comprador",
       "¿Cuánto tardás en responderle a un interesado en promedio?"
     ],
     "screens": [
@@ -1535,7 +1540,7 @@
       "Clientes que se escapan",
       "Seguimiento comercial efectivo"
     ],
-    "voiceover": "Contestás una consulta de un cliente potencial y después desaparecés por días.. Ese silencio de tu parte enfría el interés y manda al cliente directo con la competencia.. Atender tarde y mal arruina cualquier inversión previa que hayas hecho en publicidad.. El seguimiento rápido y ordenado es el factor diferencial que cierra contrataciones.. Implementá plantillas ágiles de respuesta y agendá recordatorios automáticos de contacto.. Probalo esta semana con tus últimas consultas pendientes y medí la tasa de cierre.. ¿Cuánto tardás en responderle a un interesado en promedio?. Guardá este video para tenerlo presente en tu negocio.",
+    "voiceover": "Contestás una consulta de un cliente potencial y después desaparecés por días. Ese silencio de tu parte enfría el interés y manda al cliente directo con la competencia. Atender tarde y mal arruina cualquier inversión previa que hayas hecho en publicidad. El seguimiento rápido y ordenado es el factor diferencial que cierra contrataciones. Implementá plantillas ágiles de respuesta y agendá recordatorios automáticos de contacto. Probalo esta semana con tus últimas consultas pendientes y medí la tasa de cierre. ¿Cuánto tardás en responderle a un interesado en promedio? Guardá este video para tenerlo presente en tu negocio.",
     "description": "Mejorá tus tiempos de respuesta y duplicá tus chances de cerrar ventas.",
     "hashtags": "#atencionalcliente,#ventas,#productividad,#negocios",
     "highlight": "Procesos de venta",
@@ -1603,10 +1608,10 @@
     "reveal": "Primero, revisá tus chats antiguos. Segundo, ajustá la oferta. Tercero, reasigná el presupuesto con datos reales.",
     "cta": "Escribinos para recibir asesoramiento integral.",
     "messages": [
-      "Inyectar tráfico pago a una cuenta desorganizada solo acelera…",
-      "Antes de subir el presupuesto, tenés que ordenar la base de cl…",
-      "Escalar publicidad sin corregir fallas internas solo quema más…",
-      "Una campaña rentable nace de un embudo interno sólido, no de t…",
+      "Inyectar tráfico pago a una cuenta desorganizada solo acelera la pérdida de dinero",
+      "Antes de subir el presupuesto, tenés que ordenar la base de clientes y optimizar el proceso de cierre",
+      "Escalar publicidad sin corregir fallas internas solo quema más rápido tu marca",
+      "Una campaña rentable nace de un embudo interno sólido, no de tocar botones en el administrador",
       "¿Qué es lo que más te cuesta cerrar en tus ventas?"
     ],
     "screens": [
@@ -1614,7 +1619,7 @@
       "Dinero quemado en pauta",
       "Estrategia interna primero"
     ],
-    "voiceover": "Metés más presupuesto en Meta Ads pero tus ventas siguen exactamente igual.. El problema no es que falte plata para pauta, sino que tu estructura comercial hace agua.. Inyectar tráfico pago a una cuenta desorganizada solo acelera la pérdida de dinero.. Antes de subir el presupuesto, tenés que ordenar la base de clientes y optimizar el proceso de cierre.. Primero, revisá tus chats antiguos. Segundo, ajustá la oferta. Tercero, reasigná el presupuesto con datos reales.. Pausá un día la optimización técnica y concentrate en mejorar la comunicación con tus prospectos.. ¿Qué es lo que más te cuesta cerrar en tus ventas?. Escribinos para recibir asesoramiento integral.",
+    "voiceover": "Metés más presupuesto en Meta Ads pero tus ventas siguen exactamente igual. El problema no es que falte plata para pauta, sino que tu estructura comercial hace agua. Inyectar tráfico pago a una cuenta desorganizada solo acelera la pérdida de dinero. Antes de subir el presupuesto, tenés que ordenar la base de clientes y optimizar el proceso de cierre. Primero, revisá tus chats antiguos. Segundo, ajustá la oferta. Tercero, reasigná el presupuesto con datos reales. Pausá un día la optimización técnica y concentrate en mejorar la comunicación con tus prospectos. ¿Qué es lo que más te cuesta cerrar en tus ventas? Escribinos para recibir asesoramiento integral.",
     "description": "Dejá de quemar plata en publicidad y optimiza tus procesos comerciales.",
     "hashtags": "#metaads,#publicidad,#ventasdigitales,#marketing",
     "highlight": "Ads y Conversión",
@@ -1682,10 +1687,10 @@
     "reveal": "Primero, definí tu pérdida máxima por día. Segundo, cerrá la plataforma apenas la alcances. Tercero, aceptá el día negativo.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "La falta de límites estrictos de riesgo diario es la tumba sil…",
-      "El mercado castiga sin piedad la impulsividad y la falta de di…",
-      "Sobrevivir en el trading requiere gestionar la frustración tan…",
-      "Proteger el capital disponible importa mucho más que buscar la…",
+      "La falta de límites estrictos de riesgo diario es la tumba silenciosa de la mayoría de los traders",
+      "El mercado castiga sin piedad la impulsividad y la falta de disciplina emocional",
+      "Sobrevivir en el trading requiere gestionar la frustración tanto como leer las velas",
+      "Proteger el capital disponible importa mucho más que buscar la operación perfecta",
       "¿Te pasa seguido de romper tus propias reglas por calentura?"
     ],
     "screens": [
@@ -1693,7 +1698,7 @@
       "Límite diario estricto",
       "Gestión de riesgo real"
     ],
-    "voiceover": "Un solo mal trade te arruina el esfuerzo de toda la semana.. Te saliste del plan por recuperar una pérdida y terminaste quemando la cuenta.. La falta de límites estrictos de riesgo diario es la tumba silenciosa de la mayoría de los traders.. El mercado castiga sin piedad la impulsividad y la falta de disciplina emocional.. Primero, definí tu pérdida máxima por día. Segundo, cerrá la plataforma apenas la alcances. Tercero, aceptá el día negativo.. Anotá tu límite antes de abrir el primer gráfico y pegalo en tu monitor.. ¿Te pasa seguido de romper tus propias reglas por calentura?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "Un solo mal trade te arruina el esfuerzo de toda la semana. Te saliste del plan por recuperar una pérdida y terminaste quemando la cuenta. La falta de límites estrictos de riesgo diario es la tumba silenciosa de la mayoría de los traders. El mercado castiga sin piedad la impulsividad y la falta de disciplina emocional. Primero, definí tu pérdida máxima por día. Segundo, cerrá la plataforma apenas la alcances. Tercero, aceptá el día negativo. Anotá tu límite antes de abrir el primer gráfico y pegalo en tu monitor. ¿Te pasa seguido de romper tus propias reglas por calentura? Comentá QUIERO y te orientamos por privado.",
     "description": "Aprendé a ponerle un freno a las pérdidas impulsivas en tu operativa diaria.",
     "hashtags": "#trading,#gestionderiesgo,#psicologiadetrading,#inversiones",
     "highlight": "Trading profesional",
@@ -1761,10 +1766,10 @@
     "reveal": "Para cortar con esto, aplicá esta regla fija antes de entrar: definí el monto máximo a perder y cerrá la plataforma si toca el límite.",
     "cta": "Comentá si te pasó algo parecido y guardá el video para la próxima sesión.",
     "messages": [
-      "Cuando el mercado va en tu contra, el cerebro busca excusas pa…",
-      "El verdadero problema no es que la operación falle, sino negar…",
-      "El trader rentable no es el que nunca pierde, sino el que resp…",
-      "Automatizar la salida te quita el poder de decisión en frío y…",
+      "Cuando el mercado va en tu contra, el cerebro busca excusas para no aceptar el error y terminás arriesgando de más",
+      "El verdadero problema no es que la operación falle",
+      "El trader rentable no es el que nunca pierde",
+      "Automatizar la salida te quita el poder de decisión en frío y protege tu cuenta de vos mismo",
       "¿Alguna vez estiraste el stop loss esperando un rebote milagroso?"
     ],
     "screens": [
@@ -1772,7 +1777,7 @@
       "No es estrategia, es miedo a perder",
       "Poné límites automáticos y cerrá la pantalla"
     ],
-    "voiceover": "¿Por qué movés el stop loss cuando el precio se te acerca?. Creés que le das margen a la operación, pero en realidad estás alimentando el miedo a perder.. Cuando el mercado va en tu contra, el cerebro busca excusas para no aceptar el error y terminás arriesgando de más.. El verdadero problema no es que la operación falle, sino negarse a aceptar que el análisis inicial era incorrecto.. Para cortar con esto, aplicá esta regla fija antes de entrar: definí el monto máximo a perder y cerrá la plataforma si toca el límite.. No mires el gráfico en el momento de mayor tensión para evitar tomar decisiones emocionales impulsivas.. ¿Alguna vez estiraste el stop loss esperando un rebote milagroso?. Comentá si te pasó algo parecido y guardá el video para la próxima sesión.",
+    "voiceover": "¿Por qué movés el stop loss cuando el precio se te acerca? Creés que le das margen a la operación, pero en realidad estás alimentando el miedo a perder. Cuando el mercado va en tu contra, el cerebro busca excusas para no aceptar el error y terminás arriesgando de más. El verdadero problema no es que la operación falle, sino negarse a aceptar que el análisis inicial era incorrecto. Para cortar con esto, aplicá esta regla fija antes de entrar: definí el monto máximo a perder y cerrá la plataforma si toca el límite. No mires el gráfico en el momento de mayor tensión para evitar tomar decisiones emocionales impulsivas. ¿Alguna vez estiraste el stop loss esperando un rebote milagroso? Comentá si te pasó algo parecido y guardá el video para la próxima sesión.",
     "description": "Evitar mover el stop loss es clave para cuidar tu capital de trading.",
     "hashtags": "#tradingargentina #gestionderiesgo #psicotrading #traderslatam #bolsadevalores",
     "highlight": "Control de stop loss",
@@ -1840,10 +1845,10 @@
     "reveal": "Anháttase a tu plan: si hoy el activo no muestra lo que buscás, apagá la computadora.",
     "cta": "Guardá este video para recordarlo antes de operar.",
     "messages": [
-      "Si abrís posiciones sin que se cumplan tus patrones, estás apo…",
-      "Esperar horas una sola configuración requiere paciencia, algo…",
-      "El silencio operativo es parte fundamental de la rentabilidad…",
-      "Menos operaciones al mes con alta probabilidad superan siempre…",
+      "Si abrís posiciones sin que se cumplan tus patrones, estás apostando en un casino",
+      "Esperar horas una sola configuración requiere paciencia, algo que el impulso diario destruye",
+      "El silencio operativo es parte fundamental de la rentabilidad a largo plazo",
+      "Menos operaciones al mes con alta probabilidad superan siempre al exceso de clics",
       "Respondé 1 si ya lo aplicás o 2 si necesitás empezar hoy."
     ],
     "screens": [
@@ -1851,7 +1856,7 @@
       "La inactividad también es parte del plan",
       "Menos clics, más paciencia"
     ],
-    "voiceover": "¿Entrás al mercado por análisis o por la adrenalina de operar?. Muchos confunden la actividad constante con buscar oportunidades reales de ganancia.. Si abrís posiciones sin que se cumplan tus patrones, estás apostando en un casino.. Esperar horas una sola configuración requiere paciencia, algo que el impulso diario destruye.. Anháttase a tu plan: si hoy el activo no muestra lo que buscás, apagá la computadora.. La disciplina en el trading se nota en las operaciones que decidís NO hacer.. Respondé 1 si ya lo aplicás o 2 si necesitás empezar hoy.. Guardá este video para recordarlo antes de operar.",
+    "voiceover": "¿Entrás al mercado por análisis o por la adrenalina de operar? Muchos confunden la actividad constante con buscar oportunidades reales de ganancia. Si abrís posiciones sin que se cumplan tus patrones, estás apostando en un casino. Esperar horas una sola configuración requiere paciencia, algo que el impulso diario destruye. Anháttase a tu plan: si hoy el activo no muestra lo que buscás, apagá la computadora. La disciplina en el trading se nota en las operaciones que decidís NO hacer. Respondé 1 si ya lo aplicás o 2 si necesitás empezar hoy. Guardá este video para recordarlo antes de operar.",
     "description": "✅ La solución:\n1. Menos operaciones al mes con alta probabilidad superan siempre al exceso de clics.\n2. Anháttase a tu plan: si hoy el activo no muestra lo que buscás, apagá la computadora.\n3. La disciplina en el trading se nota en las operaciones que decidís NO hacer.\n\nRespondé 1 si ya lo aplicás o 2 si necesitás empezar hoy.",
     "hashtags": "#tradingdecripto #psicotrading #plandetrading #traders #mercadofinanciero",
     "highlight": "Bitácora y disciplina",
@@ -1919,10 +1924,10 @@
     "reveal": "Establecé una regla inquebrantable: superada tu pérdida máxima diaria, cerrás la plataforma sin excepciones.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Querés revancha inmediata y abrís posiciones cada vez más gran…",
-      "Una pérdida pequeña se convierte en desastre financiero solo p…",
-      "Preservar la cuenta hoy te permite seguir operando mañana cuan…",
-      "Proteger el capital de tus propios arrebatos emocionales es la…",
+      "Querés revancha inmediata y abrís posiciones cada vez más grandes sin respetar ninguna métrica",
+      "Una pérdida pequeña se convierte en desastre financiero solo por la ansiedad de querer ganarle al gráfico",
+      "Preservar la cuenta hoy te permite seguir operando mañana cuando las condiciones sean óptimas",
+      "Proteger el capital de tus propios arrebatos emocionales es la única forma de sobrevivir",
       "¿Cuál es tu mayor traba psicológica al operar?"
     ],
     "screens": [
@@ -1930,7 +1935,7 @@
       "La trampa de operar por ansiedad",
       "Poné un límite diario obligatorio"
     ],
-    "voiceover": "¿Por qué una sola mala tarde te arruina toda la semana?. El problema no es el mercado bajista, sino tu necesidad imperiosa de recuperar lo perdido al instante.. Querés revancha inmediata y abrís posiciones cada vez más grandes sin respetar ninguna métrica.. Una pérdida pequeña se convierte en desastre financiero solo por la ansiedad de querer ganarle al gráfico.. Establecé una regla inquebrantable: superada tu pérdida máxima diaria, cerrás la plataforma sin excepciones.. Anotá el límite en un papel y pegalo al lado de tu monitor para verlo todo el tiempo.. ¿Cuál es tu mayor traba psicológica al operar?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Por qué una sola mala tarde te arruina toda la semana? El problema no es el mercado bajista, sino tu necesidad imperiosa de recuperar lo perdido al instante. Querés revancha inmediata y abrís posiciones cada vez más grandes sin respetar ninguna métrica. Una pérdida pequeña se convierte en desastre financiero solo por la ansiedad de querer ganarle al gráfico. Establecé una regla inquebrantable: superada tu pérdida máxima diaria, cerrás la plataforma sin excepciones. Anotá el límite en un papel y pegalo al lado de tu monitor para verlo todo el tiempo. ¿Cuál es tu mayor traba psicológica al operar? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Cómo evitar el sobrepunteo por ansiedad y recuperar el control.",
     "hashtags": "#gestionderiesgo #tradingpsicologia #traderpro #finanzaspersonales #inversiones",
     "highlight": "Pérdida máxima diaria",
@@ -1998,10 +2003,10 @@
     "reveal": "Si estás en racha negativa, reducí tu lote al mínimo indispensable o cerrá por hoy.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Operar enojado o con bronca acumulada solo acelera la destrucc…",
-      "El sesgo de venganza nubla tu visión y te hace ver señales don…",
-      "El capital mental vale tanto o más que el dinero en tu cuenta…",
-      "Aceptar el día negativo te salva de transformar un traspié men…",
+      "Operar enojado o con bronca acumulada solo acelera la destrucción de tu capital disponible",
+      "El sesgo de venganza nubla tu visión y te hace ver señales donde solo hay ruido aleatorio",
+      "El capital mental vale tanto o más que el dinero en tu cuenta de corretaje",
+      "Aceptar el día negativo te salva de transformar un traspié menor en una catástrofe",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -2009,7 +2014,7 @@
       "No operes por venganza",
       "Alejate de las pantallas 24 horas"
     ],
-    "voiceover": "¿Sentís que el mercado te persigue apenas abrís una operación?. Venís acumulando bajas y querés meter la entrada perfecta para recuperar todo de golpe.. Operar enojado o con bronca acumulada solo acelera la destrucción de tu capital disponible.. El sesgo de venganza nubla tu visión y te hace ver señales donde solo hay ruido aleatorio.. Si estás en racha negativa, reducí tu lote al mínimo indispensable o cerrá por hoy.. Tomate al menos veinticuatro horas fuera de las pantallas para enfriar la cabeza.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "¿Sentís que el mercado te persigue apenas abrís una operación? Venís acumulando bajas y querés meter la entrada perfecta para recuperar todo de golpe. Operar enojado o con bronca acumulada solo acelera la destrucción de tu capital disponible. El sesgo de venganza nubla tu visión y te hace ver señales donde solo hay ruido aleatorio. Si estás en racha negativa, reducí tu lote al mínimo indispensable o cerrá por hoy. Tomate al menos veinticuatro horas fuera de las pantallas para enfriar la cabeza. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Compartilo con alguien que necesite saberlo.",
     "description": "✅ La solución:\n1. Aceptar el día negativo te salva de transformar un traspié menor en una catástrofe.\n2. Si estás en racha negativa, reducí tu lote al mínimo indispensable o cerrá por hoy.\n3. Tomate al menos veinticuatro horas fuera de las pantallas para enfriar la cabeza.\n\nRespondé 1 si ya lo aplicás o 2 si querés empezar hoy.",
     "hashtags": "#psicotrading #tradersargentina #controlrisk #forexlatam #inversionistas",
     "highlight": "Protección de capital",
@@ -2077,10 +2082,10 @@
     "reveal": "Usá siempre un porcentaje fijo por operación, por ejemplo el uno por ciento de tu cuenta total.",
     "cta": "Comentá \"QUIERO\" y te orientamos por privado.",
     "messages": [
-      "Variar el volumen de acuerdo a tus emociones hace que una mala…",
-      "Si arriesgas el diez por ciento por trade, en tres malas opera…",
-      "La consistencia matemática vence siempre a la suerte y al azar…",
-      "Hacer esto estandariza tu riesgo y te permite dormir tranquilo…",
+      "Variar el volumen de acuerdo a tus emociones hace que una mala racha fulmine tus ahorros",
+      "Si arriesgas el diez por ciento por trade, en tres malas operaciones quedas fuera del juego",
+      "La consistencia matemática vence siempre a la suerte y al azar en el largo plazo",
+      "Hacer esto estandariza tu riesgo y te permite dormir tranquilo sin importar la volatilidad",
       "¿Calculás tu riesgo matemático antes de cada operación?"
     ],
     "screens": [
@@ -2088,7 +2093,7 @@
       "Arriesgar al azar destruye cuentas",
       "Definí un porcentaje fijo por trade"
     ],
-    "voiceover": "¿Calculás el tamaño de tu posición o arriesgás al tuntún?. Muchos definen cuánto arriesgan recién cuando ven la operación abierta y el número asusta.. Variar el volumen de acuerdo a tus emociones hace que una mala racha fulmine tus ahorros.. Si arriesgas el diez por ciento por trade, en tres malas operaciones quedas fuera del juego.. Usá siempre un porcentaje fijo por operación, por ejemplo el uno por ciento de tu cuenta total.. Calculá el lote exacto basándote en la distancia de tu stop loss, nunca al revés.. ¿Calculás tu riesgo matemático antes de cada operación?. Comentá \"QUIERO\" y te orientamos por privado.",
+    "voiceover": "¿Calculás el tamaño de tu posición o arriesgás al tuntún? Muchos definen cuánto arriesgan recién cuando ven la operación abierta y el número asusta. Variar el volumen de acuerdo a tus emociones hace que una mala racha fulmine tus ahorros. Si arriesgas el diez por ciento por trade, en tres malas operaciones quedas fuera del juego. Usá siempre un porcentaje fijo por operación, por ejemplo el uno por ciento de tu cuenta total. Calculá el lote exacto basándote en la distancia de tu stop loss, nunca al revés. ¿Calculás tu riesgo matemático antes de cada operación? Comentá \"QUIERO\" y te orientamos por privado.",
     "description": "La regla matemática fundamental para definir el tamaño de posición.",
     "hashtags": "#tradingtips #gestionderiesgo #traderspro #invertirmejor #analisistecnico",
     "highlight": "Gestión de capital",
@@ -2156,11 +2161,11 @@
     "reveal": "Definí tu pérdida máxima antes de abrir el gráfico y cerrá la plataforma apenas alcances ese límite diario.",
     "cta": "Guardá este video para tenerlo presente en tu próxima sesión.",
     "messages": [
-      "Entrar a las sesiones de alta volatilidad sin un límite de pér…",
-      "Muchos traders operan con la esperanza de recuperar una mala r…",
-      "Los profesionales consideran que preservar el margen es mucho…",
-      "La consistencia no se trata de ganar todos los días, sino de p…",
-      "Respondé 1 si ya definís tu límite diario o 2 si querés empeza…"
+      "Entrar a las sesiones de alta volatilidad sin un límite de pérdida diaria te expone a quemar tu cuenta por pura impulsividad",
+      "Muchos traders operan con la esperanza de recuperar una mala racha",
+      "Los profesionales consideran que preservar el margen es mucho más importante que buscar operaciones perfectas",
+      "La consistencia no se trata de ganar todos los días, sino de proteger tu capital",
+      "Respondé 1 si ya definís tu límite diario o 2 si querés empezar a aplicarlo hoy"
     ],
     "screens": [
       "Protegé tu capital diario",
@@ -2168,7 +2173,7 @@
       "Define tu límite de pérdida",
       "La consistencia se basa en reglas"
     ],
-    "voiceover": "¿Por qué una sola mala tarde borra toda tu semana en sesiones de liquidez?. Creés que el mercado te persigue, pero el verdadero problema pasa por operar sin reglas claras de riesgo.. Entrar a las sesiones de alta volatilidad sin un límite de pérdida diaria te expone a quemar tu cuenta por pura impulsividad.. Muchos traders operan con la esperanza de recuperar una mala racha, duplicando el lote y arriesgando de más en cada entrada.. Definí tu pérdida máxima antes de abrir el gráfico y cerrá la plataforma apenas alcances ese límite diario.. Si tu límite diario son cincuenta dólares y los perdés en la apertura, tu sesión del día terminó por completo.. Respondé 1 si ya definís tu límite diario o 2 si querés empezar a aplicarlo hoy.. Guardá este video para tenerlo presente en tu próxima sesión.",
+    "voiceover": "¿Por qué una sola mala tarde borra toda tu semana en sesiones de liquidez? Creés que el mercado te persigue, pero el verdadero problema pasa por operar sin reglas claras de riesgo. Entrar a las sesiones de alta volatilidad sin un límite de pérdida diaria te expone a quemar tu cuenta por pura impulsividad. Muchos traders operan con la esperanza de recuperar una mala racha, duplicando el lote y arriesgando de más en cada entrada. Definí tu pérdida máxima antes de abrir el gráfico y cerrá la plataforma apenas alcances ese límite diario. Si tu límite diario son cincuenta dólares y los perdés en la apertura, tu sesión del día terminó por completo. Respondé 1 si ya definís tu límite diario o 2 si querés empezar a aplicarlo hoy. Guardá este video para tenerlo presente en tu próxima sesión.",
     "description": "Evitá quemar tu cuenta de trading aprendiendo a definir límites claros de pérdida diaria en cada sesión.",
     "hashtags": "trading,gestionderiesgo,psicotrading,forex,traders",
     "highlight": "Clave para la gestión de riesgo",
@@ -2236,10 +2241,10 @@
     "reveal": "Ponete una regla estricta: si tocas dos stop loss seguidos, cerrás la plataforma por hoy. Ninguna excepción.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu plan de riesgo.",
     "messages": [
-      "Te pasa que ves una vela rápida, entras sin análisis y en dos…",
-      "El trading impulsivo ocurre cuando el cerebro busca gratificac…",
-      "La gestión del riesgo empieza por saber cuándo apagar la panta…",
-      "Establecer límites diarios de operaciones frena la espiral de…",
+      "Te pasa que ves una vela rápida",
+      "El trading impulsivo ocurre cuando el cerebro busca gratificación inmediata para calmar la frustración de una pérdida anterior",
+      "La gestión del riesgo empieza por saber cuándo apagar la pantalla y aceptar el día en negativo",
+      "Establecer límites diarios de operaciones frena la espiral de pérdidas antes de que sea tarde",
       "¿Cuántas veces operaste por impulso esta semana?"
     ],
     "screens": [
@@ -2248,7 +2253,7 @@
       "Poné límites estrictos a tus pérdidas",
       "Protege tu capital hoy mismo"
     ],
-    "voiceover": "¿Operar por bronca para recuperar lo perdido te está quemando la cuenta?. Y no, el problema no es que el mercado te tenga bronca, es que caíste en la trampa de la revancha emocional.. Te pasa que ves una vela rápida, entras sin análisis y en dos minutos le regalas al broker lo que ganaste en toda la semana.. El trading impulsivo ocurre cuando el cerebro busca gratificación inmediata para calmar la frustración de una pérdida anterior.. Ponete una regla estricta: si tocas dos stop loss seguidos, cerrás la plataforma por hoy. Ninguna excepción.. Anota tus emociones antes de cada orden para identificar cuándo estás operando por ansiedad.. ¿Cuántas veces operaste por impulso esta semana?. Mandanos un mensaje y te contamos cómo armar tu plan de riesgo.",
+    "voiceover": "¿Operar por bronca para recuperar lo perdido te está quemando la cuenta? Y no, el problema no es que el mercado te tenga bronca, es que caíste en la trampa de la revancha emocional. Te pasa que ves una vela rápida, entras sin análisis y en dos minutos le regalas al broker lo que ganaste en toda la semana. El trading impulsivo ocurre cuando el cerebro busca gratificación inmediata para calmar la frustración de una pérdida anterior. Ponete una regla estricta: si tocas dos stop loss seguidos, cerrás la plataforma por hoy. Ninguna excepción. Anota tus emociones antes de cada orden para identificar cuándo estás operando por ansiedad. ¿Cuántas veces operaste por impulso esta semana? Mandanos un mensaje y te contamos cómo armar tu plan de riesgo.",
     "description": "Descubrí cómo frenar el trading impulsivo y proteger tu capital en los días difíciles.",
     "hashtags": "#trading #gestionderiesgo #psicologiadeltrader #traderslatino #invertirmejor",
     "highlight": "true",
@@ -2315,10 +2320,10 @@
     "reveal": "Primero: aceptá que el stop loss es un costo operativo normal. Segundo: alejate de la pantalla diez minutos.",
     "cta": "Consultanos por tu caso para mejorar tu operativa.",
     "messages": [
-      "Ves que la operación toca el nivel de pérdidas y enseguida que…",
-      "Ese impulso de venganza borra todo tu análisis previo y te dej…",
-      "Un trader profesional no busca tener razón siempre, busca gest…",
-      "Mantener la cabeza fría cuando una entrada válida toca stop es…",
+      "Ves que la operación toca el nivel de pérdidas y enseguida querés meter otra entrada para 'salvar' el día",
+      "Ese impulso de venganza borra todo tu análisis previo y te deja expuesto a perder de más",
+      "Un trader profesional no busca tener razón siempre, busca gestionar bien el riesgo cuando se equivoca",
+      "Mantener la cabeza fría cuando una entrada válida toca stop es lo único que protege tu cuenta",
       "¿Te cuesta aceptar cuando toca stop loss?"
     ],
     "screens": [
@@ -2326,7 +2331,7 @@
       "El costo operativo normal",
       "Alejate de la pantalla diez minutos"
     ],
-    "voiceover": "Creer que el stop loss es un fracaso arruina tus cuentas de trading.. El error no está en tocar el límite, sino en cómo reaccionás después de que salta.. Ves que la operación toca el nivel de pérdidas y enseguida querés meter otra entrada para 'salvar' el día.. Ese impulso de venganza borra todo tu análisis previo y te deja expuesto a perder de más.. Primero: aceptá que el stop loss es un costo operativo normal. Segundo: alejate de la pantalla diez minutos.. Validá tu entrada antes de operar y dejá que el sistema haga su trabajo sin tocar nada.. ¿Te cuesta aceptar cuando toca stop loss?. Consultanos por tu caso para mejorar tu operativa.",
+    "voiceover": "Creer que el stop loss es un fracaso arruina tus cuentas de trading. El error no está en tocar el límite, sino en cómo reaccionás después de que salta. Ves que la operación toca el nivel de pérdidas y enseguida querés meter otra entrada para 'salvar' el día. Ese impulso de venganza borra todo tu análisis previo y te deja expuesto a perder de más. Primero: aceptá que el stop loss es un costo operativo normal. Segundo: alejate de la pantalla diez minutos. Validá tu entrada antes de operar y dejá que el sistema haga su trabajo sin tocar nada. ¿Te cuesta aceptar cuando toca stop loss? Consultanos por tu caso para mejorar tu operativa.",
     "description": "Entendé por qué el stop loss es tu aliado y cómo dejar de pelearte con el mercado.",
     "hashtags": "#tradingargentina #stoploss #traderpro #gestionderiesgo",
     "coverText": "El peligro de odiar el stop loss",
@@ -2392,10 +2397,10 @@
     "reveal": "Definí tu pérdida máxima antes de arrancar la sesión y cerrá la plataforma ni bien la alcances.",
     "cta": "Escribinos para recibir asesoramiento sobre tu plan de trading.",
     "messages": [
-      "Entrás al mercado sin plan, operás de más y cuando querés acor…",
-      "La falta de reglas claras en tu bitácora hace que improvises c…",
-      "El trading rentable es aburrido porque se basa en repetir regl…",
-      "Lo que cambia el resultado es definir tu pérdida máxima diaria…",
+      "Entrás al mercado sin plan, operás de más y cuando querés acordar ya quemaste tu margen diario",
+      "La falta de reglas claras en tu bitácora hace que improvises cada movimiento según tus emociones",
+      "El trading rentable es aburrido porque se basa en repetir reglas fijas, no en emociones",
+      "Lo que cambia el resultado es definir tu pérdida máxima diaria antes de abrir el gráfico",
       "¿Tenés un límite diario de pérdidas definido?"
     ],
     "screens": [
@@ -2403,7 +2408,7 @@
       "Improvisar es quemar tu margen",
       "Definí tu pérdida máxima antes de empezar"
     ],
-    "voiceover": "¿Abrís gráficos sin definir cuánto podés perder hoy?. Operar sin un límite diario es regalarle plata al mercado por pura ansiedad.. Entrás al mercado sin plan, operás de más y cuando querés acordar ya quemaste tu margen diario.. La falta de reglas claras en tu bitácora hace que improvises cada movimiento según tus emociones.. Definí tu pérdida máxima antes de arrancar la sesión y cerrá la plataforma ni bien la alcances.. Anotá esa cifra en un papel al lado de tu pantalla y cumplila a rajatabla.. ¿Tenés un límite diario de pérdidas definido?. Escribinos para recibir asesoramiento sobre tu plan de trading.",
+    "voiceover": "¿Abrís gráficos sin definir cuánto podés perder hoy? Operar sin un límite diario es regalarle plata al mercado por pura ansiedad. Entrás al mercado sin plan, operás de más y cuando querés acordar ya quemaste tu margen diario. La falta de reglas claras en tu bitácora hace que improvises cada movimiento según tus emociones. Definí tu pérdida máxima antes de arrancar la sesión y cerrá la plataforma ni bien la alcances. Anotá esa cifra en un papel al lado de tu pantalla y cumplila a rajatabla. ¿Tenés un límite diario de pérdidas definido? Escribinos para recibir asesoramiento sobre tu plan de trading.",
     "description": "Aprendé a usar la bitácora y ponete límites claros antes de operar.",
     "hashtags": "#bitacoradetrading #traders #finanzaspersonales #inversiones",
     "coverText": "El error de operar sin límite diario",
@@ -2470,11 +2475,11 @@
     "reveal": "Paso uno: detectá qué te frena. Paso dos: protegé tu capital en semanas difíciles sin operar por revancha. Paso tres: medí y ajustá.",
     "cta": "Mandanos un mensaje y te contamos cómo armar un sistema que sí puedas cumplir.",
     "messages": [
-      "Te pasa que armás estrategias hermosas, pero en cuanto arranca…",
-      "El mercado cambia rápido y el sesgo emocional te empuja a recu…",
-      "Un plan real no evita las malas rachas, sino que limita el dañ…",
-      "Un sistema operativo estructurado que elimina la improvisación…",
-      "Lo que más me cuesta en las sesiones es… completá la frase en…"
+      "Te pasa que armás estrategias hermosas",
+      "El mercado cambia rápido y el sesgo emocional te empuja a recuperar lo perdido de forma inmediata",
+      "Un plan real no evita las malas rachas, sino que limita el daño cuando ocurren",
+      "Un sistema operativo estructurado que elimina la improvisación frente a la pantalla",
+      "Lo que más me cuesta en las sesiones es… completá la frase en los comentarios"
     ],
     "screens": [
       "Plan operativo ignorado",
@@ -2482,7 +2487,7 @@
       "Proteger el capital",
       "Sistema real de trading"
     ],
-    "voiceover": "¿Sentís que tu plan operativo es solo un papel pintado que ignorás?. Tener un PDF guardado no sirve de nada si ante el primer movimiento brusco hacés cualquiera.. Te pasa que armás estrategias hermosas, pero en cuanto arranca la sesión te gana la desesperación y operás por impulso.. El mercado cambia rápido y el sesgo emocional te empuja a recuperar lo perdido de forma inmediata.. Paso uno: detectá qué te frena. Paso dos: protegé tu capital en semanas difíciles sin operar por revancha. Paso tres: medí y ajustá.. Aplicá esta revisión al finalizar cada semana para mantener el control operativo.. Lo que más me cuesta en las sesiones es… completá la frase en los comentarios.. Mandanos un mensaje y te contamos cómo armar un sistema que sí puedas cumplir.",
+    "voiceover": "¿Sentís que tu plan operativo es solo un papel pintado que ignorás? Tener un PDF guardado no sirve de nada si ante el primer movimiento brusco hacés cualquiera. Te pasa que armás estrategias hermosas, pero en cuanto arranca la sesión te gana la desesperación y operás por impulso. El mercado cambia rápido y el sesgo emocional te empuja a recuperar lo perdido de forma inmediata. Paso uno: detectá qué te frena. Paso dos: protegé tu capital en semanas difíciles sin operar por revancha. Paso tres: medí y ajustá. Aplicá esta revisión al finalizar cada semana para mantener el control operativo. Lo que más me cuesta en las sesiones es… completá la frase en los comentarios. Mandanos un mensaje y te contamos cómo armar un sistema que sí puedas cumplir.",
     "description": "Descubrí cómo mantener tu plan operativo sin caer en operaciones por impulso durante las sesiones difíciles de trading.",
     "hashtags": "#trading,#gestionderiesgo,#psicologiadetrading,#trader",
     "highlight": "true",
@@ -2550,11 +2555,11 @@
     "reveal": "Esperá con paciencia tu configuración exacta, definí el riesgo antes de abrir la orden y aplicá el método con total constancia operativa.",
     "cta": "Escribinos para recibir asesoramiento sobre control de ansiedad en trading.",
     "messages": [
-      "Sentís que si no metés tres operaciones por hora estás perdien…",
-      "La ansiedad por recuperar lo perdido o la prisa por ver result…",
-      "El trader rentable no es el que más operaciones ejecuta, sino…",
-      "Limitar tus entradas diarias a un máximo preestablecido elimin…",
-      "¿Cuántas operaciones innecesarias abriste esta semana por pura…"
+      "Sentís que si no metés tres operaciones por hora estás perdiendo plata",
+      "La ansiedad por recuperar lo perdido o la prisa por ver resultados inmediatos arruinan cualquier lectura técnica válida que hayas hecho al inicio de la sesión",
+      "El trader rentable no es el que más operaciones ejecuta",
+      "Limitar tus entradas diarias a un máximo preestablecido elimina el ruido emocional y protege tu capital acumulado",
+      "¿Cuántas operaciones innecesarias abriste esta semana por pura ansiedad?"
     ],
     "screens": [
       "El error de operar por ansiedad",
@@ -2562,7 +2567,7 @@
       "Esperá tu configuración exacta",
       "Controlá el riesgo por sesión"
     ],
-    "voiceover": "¿Por qué operás ansioso buscando el pelotazo y terminás perdiendo todo?. El problema no es que falten oportunidades en el mercado, sino tu necesidad imperiosa de estar operando todo el tiempo sin un criterio claro.. Sentís que si no metés tres operaciones por hora estás perdiendo plata, y terminás entrando en cualquier configuración basura que te deja fuera del mercado en segundos.. La ansiedad por recuperar lo perdido o la prisa por ver resultados inmediatos arruinan cualquier lectura técnica válida que hayas hecho al inicio de la sesión.. Esperá con paciencia tu configuración exacta, definí el riesgo antes de abrir la orden y aplicá el método con total constancia operativa.. Anotá en un papel tu única estructura permitida del día y cerrá la plataforma si la tentación de operar por aburrimiento aparece.. ¿Cuántas operaciones innecesarias abriste esta semana por pura ansiedad?. Escribinos para recibir asesoramiento sobre control de ansiedad en trading.",
+    "voiceover": "¿Por qué operás ansioso buscando el pelotazo y terminás perdiendo todo? El problema no es que falten oportunidades en el mercado, sino tu necesidad imperiosa de estar operando todo el tiempo sin un criterio claro. Sentís que si no metés tres operaciones por hora estás perdiendo plata, y terminás entrando en cualquier configuración basura que te deja fuera del mercado en segundos. La ansiedad por recuperar lo perdido o la prisa por ver resultados inmediatos arruinan cualquier lectura técnica válida que hayas hecho al inicio de la sesión. Esperá con paciencia tu configuración exacta, definí el riesgo antes de abrir la orden y aplicá el método con total constancia operativa. Anotá en un papel tu única estructura permitida del día y cerrá la plataforma si la tentación de operar por aburrimiento aparece. ¿Cuántas operaciones innecesarias abriste esta semana por pura ansiedad? Escribinos para recibir asesoramiento sobre control de ansiedad en trading.",
     "description": "Descubrí cómo frenar la ansiedad al operar en los mercados financieros y protege tu capital aplicando reglas estrictas.",
     "hashtags": "#trading #psicotrading #gestionderiesgo #bolsadevalores #traderlatino",
     "highlight": "Clave para frenar la sobreoperación",
@@ -2630,10 +2635,10 @@
     "reveal": "Definí primero tu pérdida máxima diaria antes de abrir el gráfico y ajustá el lotaje según la distancia exacta del stop.",
     "cta": "Comentá si te pasó algo parecido y lo charlamos.",
     "messages": [
-      "Entrás con el mismo lote o capital a cualquier activo sin mira…",
-      "Muchos traders operan Forex, criptomonedas o índices usando si…",
-      "Un error común es promediar posiciones perdedoras; el trader c…",
-      "El secreto de la gestión de riesgo profesional no es adivinar…",
+      "Entrás con el mismo lote o capital a cualquier activo sin mirar la volatilidad ni la distancia de tu stop loss",
+      "Muchos traders operan Forex, criptomonedas o índices usando siempre el mismo importe monetario",
+      "Un error común es promediar posiciones perdedoras",
+      "El secreto de la gestión de riesgo profesional no es adivinar la dirección del mercado",
       "¿Calculás el riesgo de cada operación antes de entrar al mercado?"
     ],
     "screens": [
@@ -2641,7 +2646,7 @@
       "La volatilidad define tu posición",
       "Calculá tu riesgo antes de operar"
     ],
-    "voiceover": "¿Arriesgás exactamente el mismo porcentaje en cada operación sin importar el activo?. Calcular mal el tamaño de tu posición es la razón por la cual una sola mala racha destruye tu cuenta.. Entrás con el mismo lote o capital a cualquier activo sin mirar la volatilidad ni la distancia de tu stop loss.. Muchos traders operan Forex, criptomonedas o índices usando siempre el mismo importe monetario, ignorando que cada mercado se mueve con fuerzas totalmente distintas.. Definí primero tu pérdida máxima diaria antes de abrir el gráfico y ajustá el lotaje según la distancia exacta del stop.. Si tu límite diario son cien dólares y tu stop está a cincuenta pips, calculas el valor del lote para que esa operación valga exactamente lo planeado y nada más.. ¿Calculás el riesgo de cada operación antes de entrar al mercado?. Comentá si te pasó algo parecido y lo charlamos.",
+    "voiceover": "¿Arriesgás exactamente el mismo porcentaje en cada operación sin importar el activo? Calcular mal el tamaño de tu posición es la razón por la cual una sola mala racha destruye tu cuenta. Entrás con el mismo lote o capital a cualquier activo sin mirar la volatilidad ni la distancia de tu stop loss. Muchos traders operan Forex, criptomonedas o índices usando siempre el mismo importe monetario, ignorando que cada mercado se mueve con fuerzas totalmente distintas. Definí primero tu pérdida máxima diaria antes de abrir el gráfico y ajustá el lotaje según la distancia exacta del stop. Si tu límite diario son cien dólares y tu stop está a cincuenta pips, calculas el valor del lote para que esa operación valga exactamente lo planeado y nada más. ¿Calculás el riesgo de cada operación antes de entrar al mercado? Comentá si te pasó algo parecido y lo charlamos.",
     "description": "Descubrí cómo calcular correctamente el tamaño de tu posición en trading para proteger tu capital de las malas rachas.",
     "hashtags": "#trading,#gestionderiesgo,#forex,#psicotrading",
     "highlight": "true",
@@ -2709,18 +2714,18 @@
     "reveal": "Primero definí el nivel de invalidación. Segundo, aceptá el riesgo antes de abrir la orden.",
     "cta": "Comentá si te pasó algo parecido en tu última sesión.",
     "messages": [
-      "Querés esperar tantas señales que terminás comprando arriba y…",
-      "En vez de buscar certeza absoluta, operá según tu plan inicial…",
-      "El trading rentable se trata de gestionar pérdidas, no de acer…",
+      "Querés esperar tantas señales que terminás comprando arriba y vendiendo abajo",
+      "En vez de buscar certeza absoluta, operá según tu plan inicial de riesgo",
+      "El trading rentable se trata de gestionar pérdidas, no de acertar siempre",
       "Protegé tu capital operando con reglas fijas, no por impulso.",
-      "¿Cuántas operaciones perdiste esta semana por dudar en el ingr…"
+      "¿Cuántas operaciones perdiste esta semana por dudar en el ingreso?"
     ],
     "screens": [
       "Esperar confirmación te hace tarde",
       "El mercado no avisa dos veces",
       "Definí tu riesgo antes de entrar"
     ],
-    "voiceover": "Esperar la confirmación perfecta te hace entrar tarde y perder todo el movimiento.. Creés que así evitás riesgos, pero el mercado ya se movió sin vos.. Querés esperar tantas señales que terminás comprando arriba y vendiendo abajo.. En vez de buscar certeza absoluta, operá según tu plan inicial de riesgo.. Primero definí el nivel de invalidación. Segundo, aceptá el riesgo antes de abrir la orden.. No muevas el stop loss por miedo a perder la posición actual.. ¿Cuántas operaciones perdiste esta semana por dudar en el ingreso?. Comentá si te pasó algo parecido en tu última sesión.",
+    "voiceover": "Esperar la confirmación perfecta te hace entrar tarde y perder todo el movimiento. Creés que así evitás riesgos, pero el mercado ya se movió sin vos. Querés esperar tantas señales que terminás comprando arriba y vendiendo abajo. En vez de buscar certeza absoluta, operá según tu plan inicial de riesgo. Primero definí el nivel de invalidación. Segundo, aceptá el riesgo antes de abrir la orden. No muevas el stop loss por miedo a perder la posición actual. ¿Cuántas operaciones perdiste esta semana por dudar en el ingreso? Comentá si te pasó algo parecido en tu última sesión.",
     "description": "Aprende a dejar de dudar en tus entradas y protege tu capital.",
     "hashtags": "#trading #gestionderiesgo #bolsa #psicotrading #inversiones",
     "highlight": "Gestión de riesgo",
@@ -2788,8 +2793,8 @@
     "reveal": "Primero cerrá la plataforma por una hora. Segundo, evaluá si el mercado respeta tu estructura.",
     "cta": "Guardá este video para tenerlo presente la próxima rueda.",
     "messages": [
-      "El mercado lateral te atrapa y querés recuperar cada pérdida d…",
-      "Cuando una entrada válida toca stop, el impulso es meter otra…",
+      "El mercado lateral te atrapa y querés recuperar cada pérdida de forma inmediata",
+      "Cuando una entrada válida toca stop, el impulso es meter otra operación por bronca",
       "Operar menos veces con mejor lectura reduce el estrés diario.",
       "Mantené la calma y aceptá el resultado sin improvisar entradas.",
       "¿Qué es lo que más te cuesta frenar después de un stop?"
@@ -2799,7 +2804,7 @@
       "La revancha destruye cuentas",
       "Frenar a tiempo es ganar"
     ],
-    "voiceover": "Operar cada movimiento en sesiones de alta liquidez destruye tu cuenta sin pausa.. Pensás que estar activo te da más oportunidades, pero solo aumentás la comisión.. El mercado lateral te atrapa y querés recuperar cada pérdida de forma inmediata.. Cuando una entrada válida toca stop, el impulso es meter otra operación por bronca.. Primero cerrá la plataforma por una hora. Segundo, evaluá si el mercado respeta tu estructura.. Si el precio rompe sin volumen, no persigas el movimiento actual.. ¿Qué es lo que más te cuesta frenar después de un stop?. Guardá este video para tenerlo presente la próxima rueda.",
+    "voiceover": "Operar cada movimiento en sesiones de alta liquidez destruye tu cuenta sin pausa. Pensás que estar activo te da más oportunidades, pero solo aumentás la comisión. El mercado lateral te atrapa y querés recuperar cada pérdida de forma inmediata. Cuando una entrada válida toca stop, el impulso es meter otra operación por bronca. Primero cerrá la plataforma por una hora. Segundo, evaluá si el mercado respeta tu estructura. Si el precio rompe sin volumen, no persigas el movimiento actual. ¿Qué es lo que más te cuesta frenar después de un stop? Guardá este video para tenerlo presente la próxima rueda.",
     "description": "Evita operar por revancha y protege tu capital en momentos de alta volatilidad.",
     "hashtags": "#tradingargentina #psicotrading #traders #bolsadevalores #riesgo",
     "highlight": "Control emocional",
@@ -2867,10 +2872,10 @@
     "reveal": "Primero listá gastos fijos indispensables. Segundo, destiná un monto fijo para consumos diarios.",
     "cta": "Comentá QUIERO si querés que te orientemos por privado.",
     "messages": [
-      "Cae el dinero a tu cuenta y en pocos días ya no queda liquidez…",
-      "Revisá tus últimos movimientos bancarios: vas a ver salidas ho…",
-      "El control financiero no se trata de privarte de todo, sino de…",
-      "Construí un presupuesto realista que se adapte a tus ingresos…",
+      "Cae el dinero a tu cuenta y en pocos días ya no queda liquidez disponible",
+      "Revisá tus últimos movimientos bancarios: vas a ver salidas hormiga que ignorás por completo",
+      "El control financiero no se trata de privarte de todo, sino de decidir dónde va tu dinero",
+      "Construí un presupuesto realista que se adapte a tus ingresos reales",
       "¿En qué se te va la mayor parte del sueldo sin darte cuenta?"
     ],
     "screens": [
@@ -2878,7 +2883,7 @@
       "Gastos hormiga invisibles",
       "Armá un presupuesto real"
     ],
-    "voiceover": "Trabajás todo el mes pero el sueldo desaparece antes de pagar las cuentas.. No es que gastes en lujos, son pequeños consumos diarios que arruinan tus finanzas.. Cae el dinero a tu cuenta y en pocos días ya no queda liquidez disponible.. Revisá tus últimos movimientos bancarios: vas a ver salidas hormiga que ignorás por completo.. Primero listá gastos fijos indispensables. Segundo, destiná un monto fijo para consumos diarios.. Separá tu ahorro apenas cobrás, antes de gastar en otras cosas.. ¿En qué se te va la mayor parte del sueldo sin darte cuenta?. Comentá QUIERO si querés que te orientemos por privado.",
+    "voiceover": "Trabajás todo el mes pero el sueldo desaparece antes de pagar las cuentas. No es que gastes en lujos, son pequeños consumos diarios que arruinan tus finanzas. Cae el dinero a tu cuenta y en pocos días ya no queda liquidez disponible. Revisá tus últimos movimientos bancarios: vas a ver salidas hormiga que ignorás por completo. Primero listá gastos fijos indispensables. Segundo, destiná un monto fijo para consumos diarios. Separá tu ahorro apenas cobrás, antes de gastar en otras cosas. ¿En qué se te va la mayor parte del sueldo sin darte cuenta? Comentá QUIERO si querés que te orientemos por privado.",
     "description": "Descubre adónde va tu dinero cada mes y cómo organizarte mejor.",
     "hashtags": "#finanzaspersonales #ahorro #dinero #presupuesto #argentina",
     "highlight": "Presupuesto",
@@ -2948,10 +2953,10 @@
     "reveal": "Primero cancelá todo servicio digital que no uses hace treinta días. Segundo, anotá cada gasto durante una semana completa sin excepción.",
     "cta": "Compartilo con alguien que necesite saberlo urgentemente.",
     "messages": [
-      "Compras diarias menores que parecen insignificantes pero suman…",
-      "Cuando sumás aplicaciones de delivery, suscripciones olvidadas…",
-      "Identificar fugas libera hasta un veinte por ciento de tus ing…",
-      "Controlá tus fugas de dinero para recuperar capacidad de ahorr…",
+      "Compras diarias menores que parecen insignificantes pero suman una fortuna anual",
+      "Cuando sumás aplicaciones de delivery, suscripciones olvidadas y pequeños gustos, el déficit es enorme",
+      "Identificar fugas libera hasta un veinte por ciento de tus ingresos actuales",
+      "Controlá tus fugas de dinero para recuperar capacidad de ahorro mensual",
       "¿Cuál es tu mayor traba hoy para lograr ahorrar?"
     ],
     "screens": [
@@ -2959,7 +2964,7 @@
       "Suscripciones y delivery fantasma",
       "Controlá tus fugas de gasto"
     ],
-    "voiceover": "Tus ingresos entran bien pero sentís que el dinero se evapora sin explicación.. Creés que ganás poco, pero el verdadero problema son los gastos hormiga acumulados.. Compras diarias menores que parecen insignificantes pero suman una fortuna anual.. Cuando sumás aplicaciones de delivery, suscripciones olvidadas y pequeños gustos, el déficit es enorme.. Primero cancelá todo servicio digital que no uses hace treinta días. Segundo, anotá cada gasto durante una semana completa sin excepción.. Fijá un tope semanal para salidas y app de comida.. ¿Cuál es tu mayor traba hoy para lograr ahorrar?. Compartilo con alguien que necesite saberlo urgentemente.",
+    "voiceover": "Tus ingresos entran bien pero sentís que el dinero se evapora sin explicación. Creés que ganás poco, pero el verdadero problema son los gastos hormiga acumulados. Compras diarias menores que parecen insignificantes pero suman una fortuna anual. Cuando sumás aplicaciones de delivery, suscripciones olvidadas y pequeños gustos, el déficit es enorme. Primero cancelá todo servicio digital que no uses hace treinta días. Segundo, anotá cada gasto durante una semana completa sin excepción. Fijá un tope semanal para salidas y app de comida. ¿Cuál es tu mayor traba hoy para lograr ahorrar? Compartilo con alguien que necesite saberlo urgentemente.",
     "description": "Analiza tus fugas de dinero y aprende a retener más capital a fin de mes.",
     "hashtags": "#ahorrar #finanzas #gastoshormiga #economia #libertadfinanciera",
     "highlight": "Gastos hormiga",
@@ -3027,8 +3032,8 @@
     "reveal": "Primero separá un porcentaje automático al cobrar. Segundo, viví con el resto.",
     "cta": "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.",
     "messages": [
-      "Nunca sobra nada porque el consumo absorbe todo el ingreso dis…",
-      "El fondo de tranquilidad se arma pagándote a vos mismo apenas…",
+      "Nunca sobra nada porque el consumo absorbe todo el ingreso disponible",
+      "El fondo de tranquilidad se arma pagándote a vos mismo apenas cobrás",
       "Automatizar el ahorro elimina la necesidad de fuerza de voluntad.",
       "Construí el hábito de ahorrar antes de consumir.",
       "¿Ya separás dinero apenas cobrás tu sueldo?"
@@ -3038,7 +3043,7 @@
       "Pagate a vos primero",
       "Automatiza tu fondo de reserva"
     ],
-    "voiceover": "Gastas primero y ahorras lo que sobra, condenando tu futuro financiero.. Esperar a fin de mes para guardar dinero es el error más común.. Nunca sobra nada porque el consumo absorbe todo el ingreso disponible.. El fondo de tranquilidad se arma pagándote a vos mismo apenas cobrás.. Primero separá un porcentaje automático al cobrar. Segundo, viví con el resto.. No toques ese monto salvo una emergencia real comprobada.. ¿Ya separás dinero apenas cobrás tu sueldo?. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.",
+    "voiceover": "Gastas primero y ahorras lo que sobra, condenando tu futuro financiero. Esperar a fin de mes para guardar dinero es el error más común. Nunca sobra nada porque el consumo absorbe todo el ingreso disponible. El fondo de tranquilidad se arma pagándote a vos mismo apenas cobrás. Primero separá un porcentaje automático al cobrar. Segundo, viví con el resto. No toques ese monto salvo una emergencia real comprobada. ¿Ya separás dinero apenas cobrás tu sueldo? Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.",
     "description": "Cambia el orden de tus finanzas y empieza a ahorrar de verdad.",
     "hashtags": "#ahorrointeligente #finanzas #dinero #futuro #banco",
     "highlight": "Fondo de emergencia",
@@ -3107,8 +3112,8 @@
     "cta": "Comentá si te pasó algo parecido recientemente.",
     "messages": [
       "Consumís para calmar un mal día y arruinás tus metas de ahorro.",
-      "Pasar la tarjeta sin pensar genera un remordimiento financiero…",
-      "Esperar dos días reduce hasta un ochenta por ciento las compra…",
+      "Pasar la tarjeta sin pensar genera un remordimiento financiero inmediato",
+      "Esperar dos días reduce hasta un ochenta por ciento las compras innecesarias",
       "Frená las compras emocionales gestionando mejor tus impulsos.",
       "¿Cuál fue la última compra inútil que hiciste este mes?"
     ],
@@ -3117,7 +3122,7 @@
       "El peligro de la tarjeta guardada",
       "Esperá 48 horas antes de pagar"
     ],
-    "voiceover": "Entras a una tienda digital y comprás por impulso sin necesitar el producto.. La publicidad y la inmediatez atacan directo a tu ansiedad diaria.. Consumís para calmar un mal día y arruinás tus metas de ahorro.. Pasar la tarjeta sin pensar genera un remordimiento financiero inmediato.. Primero aplica la regla de las cuarenta y ocho horas antes de pagar. Segundo, consultá si realmente aporta valor real a tu vida.. Elimina las tarjetas guardadas en plataformas de compra online.. ¿Cuál fue la última compra inútil que hiciste este mes?. Comentá si te pasó algo parecido recientemente.",
+    "voiceover": "Entras a una tienda digital y comprás por impulso sin necesitar el producto. La publicidad y la inmediatez atacan directo a tu ansiedad diaria. Consumís para calmar un mal día y arruinás tus metas de ahorro. Pasar la tarjeta sin pensar genera un remordimiento financiero inmediato. Primero aplica la regla de las cuarenta y ocho horas antes de pagar. Segundo, consultá si realmente aporta valor real a tu vida. Elimina las tarjetas guardadas en plataformas de compra online. ¿Cuál fue la última compra inútil que hiciste este mes? Comentá si te pasó algo parecido recientemente.",
     "description": "Aprende a controlar las compras por impulso y protege tus ahorros.",
     "hashtags": "#comprasimpulsivas #consumointeligente #finanzaspersonales #tarjeta",
     "highlight": "Consumo consciente",
@@ -3185,10 +3190,10 @@
     "reveal": "Abrí el resumen de tus tarjetas hoy mismo, listá todas las suscripciones vigentes y cancelá al menos tres que no hayas usado en los últimos treinta días.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Pagás streaming, aplicaciones y servicios automáticos que ni r…",
-      "Hacés números a fin de mes y te das cuenta de que esos pequeño…",
-      "Las pequeñas fugas invisibles son las que desequilibran cualqu…",
-      "Cortar con el piloto automático financiero te devuelve el cont…",
+      "Pagás streaming, aplicaciones y servicios automáticos que ni recordás haber contratado y que casi nunca usas",
+      "Hacés números a fin de mes y te das cuenta de que esos pequeños débitos suman miles de pesos perdidos",
+      "Las pequeñas fugas invisibles son las que desequilibran cualquier presupuesto personal por más ordenado que parezca",
+      "Cortar con el piloto automático financiero te devuelve el control real de tus ingresos mensuales",
       "¿Cuántas suscripciones activas tenés en este momento sin usar?"
     ],
     "screens": [
@@ -3197,7 +3202,7 @@
       "Revisá tus suscripciones hoy",
       "Recuperá el control financiero"
     ],
-    "voiceover": "¿Trabajás todo el mes y sentís que la plata se esfuma sin explicación?. Creés que es por la inflación, pero el verdadero agujero está en tus gastos hormiga.. Pagás streaming, aplicaciones y servicios automáticos que ni recordás haber contratado y que casi nunca usas.. Hacés números a fin de mes y te das cuenta de que esos pequeños débitos suman miles de pesos perdidos.. Abrí el resumen de tus tarjetas hoy mismo, listá todas las suscripciones vigentes y cancelá al menos tres que no hayas usado en los últimos treinta días.. Destiná ese dinero recuperado directamente a un fondo de reserva automático apenas cobres.. ¿Cuántas suscripciones activas tenés en este momento sin usar?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Trabajás todo el mes y sentís que la plata se esfuma sin explicación? Creés que es por la inflación, pero el verdadero agujero está en tus gastos hormiga. Pagás streaming, aplicaciones y servicios automáticos que ni recordás haber contratado y que casi nunca usas. Hacés números a fin de mes y te das cuenta de que esos pequeños débitos suman miles de pesos perdidos. Abrí el resumen de tus tarjetas hoy mismo, listá todas las suscripciones vigentes y cancelá al menos tres que no hayas usado en los últimos treinta días. Destiná ese dinero recuperado directamente a un fondo de reserva automático apenas cobres. ¿Cuántas suscripciones activas tenés en este momento sin usar? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Descubrí cómo los pequeños gastos hormiga y suscripciones olvidadas desequilibran tu presupuesto mensual sin que te des cuenta.",
     "hashtags": "#finanzaspersonales #ahorro #gastoshormiga #educacionfinanciera #presupuesto",
     "highlight": "Gastos hormiga",
@@ -3265,10 +3270,10 @@
     "reveal": "Aplicá la regla inversa: el mismo día que cobres, apartá un porcentaje fijo para tus ahorros o pago de deudas prioritarias antes de tocar un solo peso.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Te pasas el mes renegociando deudas, estirando tarjetas y vivi…",
-      "Si esperas a que termine el mes para ahorrar, tu cerebro siemp…",
-      "Pagar primero tus objetivos de ahorro obliga al resto de tus g…",
-      "Cambiar el orden de tus prioridades financieras transforma por…",
+      "Te pasas el mes renegociando deudas, estirando tarjetas y viviendo con la soga al cuello sin poder proyectar",
+      "Si esperas a que termine el mes para ahorrar, tu cerebro siempre va a encontrar en qué gastar esos pesos",
+      "Pagar primero tus objetivos de ahorro obliga al resto de tus gastos a adaptarse a lo que realmente queda disponible",
+      "Cambiar el orden de tus prioridades financieras transforma por completo tu capacidad de generar estabilidad",
       "¿Alguna vez probaste separar el ahorro el mismo día de cobro?"
     ],
     "screens": [
@@ -3277,7 +3282,7 @@
       "Pagate a vos primero",
       "Cambiá el orden hoy"
     ],
-    "voiceover": "¿Cada vez que cobrás el sueldo ya tenés las cuentas esperando para vaciarlo?. El error clásico es pagar primero los gastos y guardar lo que sobra, que suele ser nada.. Te pasas el mes renegociando deudas, estirando tarjetas y viviendo con la soga al cuello sin poder proyectar.. Si esperas a que termine el mes para ahorrar, tu cerebro siempre va a encontrar en qué gastar esos pesos.. Aplicá la regla inversa: el mismo día que cobres, apartá un porcentaje fijo para tus ahorros o pago de deudas prioritarias antes de tocar un solo peso.. Automatizá una transferencia a otra cuenta apenas ingresen tus haberes para que la plata no esté disponible para consumos impulsivos.. ¿Alguna vez probaste separar el ahorro el mismo día de cobro?. Escribinos para recibir asesoramiento",
+    "voiceover": "¿Cada vez que cobrás el sueldo ya tenés las cuentas esperando para vaciarlo? El error clásico es pagar primero los gastos y guardar lo que sobra, que suele ser nada. Te pasas el mes renegociando deudas, estirando tarjetas y viviendo con la soga al cuello sin poder proyectar. Si esperas a que termine el mes para ahorrar, tu cerebro siempre va a encontrar en qué gastar esos pesos. Aplicá la regla inversa: el mismo día que cobres, apartá un porcentaje fijo para tus ahorros o pago de deudas prioritarias antes de tocar un solo peso. Automatizá una transferencia a otra cuenta apenas ingresen tus haberes para que la plata no esté disponible para consumos impulsivos. ¿Alguna vez probaste separar el ahorro el mismo día de cobro? Escribinos para recibir asesoramiento",
     "description": "Aprendé la regla de oro para ordenar tus deudas y empezar a ahorrar desde el primer día que cobrás.",
     "hashtags": "#deudas #ahorrointeligente #finanzas #libertadfinanciera #presupuesto",
     "highlight": "Organizar deudas",
@@ -3345,11 +3350,11 @@
     "reveal": "Hacé una lista de todas las cuotas activas que tenés, calculá qué porcentaje de tus ingresos ocupan y evitá sumar nuevos consumos hasta liquidarlas.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Financiás compras cotidianas, acumulás cuotas sin darte cuenta…",
-      "Creés que pagar el mínimo te salva el mes, pero la rueda de in…",
-      "El dinero plástico da una falsa sensación de abundancia que de…",
-      "Controlar el uso de la tarjeta frena la hemorragia financiera…",
-      "¿Qué porcentaje de tu sueldo se va hoy en pagar el resumen de…"
+      "Financiás compras cotidianas, acumulás cuotas sin darte cuenta y cuando llega el resumen te querés matar",
+      "Creés que pagar el mínimo te salva el mes",
+      "El dinero plástico da una falsa sensación de abundancia que destruye tu capacidad de ahorro a mediano plazo",
+      "Controlar el uso de la tarjeta frena la hemorragia financiera y te devuelve previsibilidad",
+      "¿Qué porcentaje de tu sueldo se va hoy en pagar el resumen de la tarjeta?"
     ],
     "screens": [
       "La tarjeta te consume",
@@ -3357,7 +3362,7 @@
       "Pagar el mínimo no sirve",
       "Recuperá tu tranquilidad"
     ],
-    "voiceover": "¿Sentís que laburás todo el mes y la tarjeta de crédito te consume los ingresos?. No es que ganes poco, es que estás usando el plástico como una extensión de tu sueldo.. Financiás compras cotidianas, acumulás cuotas sin darte cuenta y cuando llega el resumen te querés matar.. Creés que pagar el mínimo te salva el mes, pero la rueda de intereses te termina asfixiando para el próximo periodo.. Hacé una lista de todas las cuotas activas que tenés, calculá qué porcentaje de tus ingresos ocupan y evitá sumar nuevos consumos hasta liquidarlas.. Establecé un tope estricto para compras en cuotas que no supere el veinte por ciento de tu ingreso neto mensual.. ¿Qué porcentaje de tu sueldo se va hoy en pagar el resumen de la tarjeta?. Consultanos por tu caso",
+    "voiceover": "¿Sentís que laburás todo el mes y la tarjeta de crédito te consume los ingresos? No es que ganes poco, es que estás usando el plástico como una extensión de tu sueldo. Financiás compras cotidianas, acumulás cuotas sin darte cuenta y cuando llega el resumen te querés matar. Creés que pagar el mínimo te salva el mes, pero la rueda de intereses te termina asfixiando para el próximo periodo. Hacé una lista de todas las cuotas activas que tenés, calculá qué porcentaje de tus ingresos ocupan y evitá sumar nuevos consumos hasta liquidarlas. Establecé un tope estricto para compras en cuotas que no supere el veinte por ciento de tu ingreso neto mensual. ¿Qué porcentaje de tu sueldo se va hoy en pagar el resumen de la tarjeta? Consultanos por tu caso",
     "description": "Identificá por qué tu tarjeta de crédito te deja sin plata a fin de mes y cómo frenar el ciclo de endeudamiento.",
     "hashtags": "#tarjetadecredito #finanzaspersonales #deudas #banco #ahorro",
     "highlight": "Control de tarjetas",
@@ -3425,10 +3430,10 @@
     "reveal": "Calculá tu promedio de ingresos de los últimos seis meses, fijate un sueldo base realista para vos y viví siempre con ese monto, guardando los excedentes de los meses buenos.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Si sos monotributista, freelancer o comerciante, cobrás distin…",
-      "Cuando hay plata abunda el consumo, y cuando bajan las ventas…",
-      "Aprender a promediar tus ingresos evita que caigas en la tramp…",
-      "Gestionar tus ingresos irregulares elimina el estrés crónico y…",
+      "Si sos monotributista, freelancer o comerciante",
+      "Cuando hay plata abunda el consumo, y cuando bajan las ventas entras en pánico porque no hay colchón",
+      "Aprender a promediar tus ingresos evita que caigas en la trampa de gastar de más",
+      "Gestionar tus ingresos irregulares elimina el estrés crónico y te da estabilidad todo el año",
       "¿Tus ingresos cambian mes a mes o tenés un sueldo fijo?"
     ],
     "screens": [
@@ -3437,7 +3442,7 @@
       "Calculá tu sueldo base",
       "Viví con previsibilidad"
     ],
-    "voiceover": "¿Por qué por más que trabajes tus ingresos nunca alcanzan para cerrar el mes?. El problema no es la falta de esfuerzo, sino la ausencia de un sistema para ingresos variables.. Si sos monotributista, freelancer o comerciante, cobrás distinto todos los meses y gastás como si siempre fuera tu mejor temporada.. Cuando hay plata abunda el consumo, y cuando bajan las ventas entras en pánico porque no hay colchón.. Calculá tu promedio de ingresos de los últimos seis meses, fijate un sueldo base realista para vos y viví siempre con ese monto, guardando los excedentes de los meses buenos.. Armá una cuenta separada donde guardes los excesos de temporada alta para cubrir los baches de temporada baja.. ¿Tus ingresos cambian mes a mes o tenés un sueldo fijo?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "¿Por qué por más que trabajes tus ingresos nunca alcanzan para cerrar el mes? El problema no es la falta de esfuerzo, sino la ausencia de un sistema para ingresos variables. Si sos monotributista, freelancer o comerciante, cobrás distinto todos los meses y gastás como si siempre fuera tu mejor temporada. Cuando hay plata abunda el consumo, y cuando bajan las ventas entras en pánico porque no hay colchón. Calculá tu promedio de ingresos de los últimos seis meses, fijate un sueldo base realista para vos y viví siempre con ese monto, guardando los excedentes de los meses buenos. Armá una cuenta separada donde guardes los excesos de temporada alta para cubrir los baches de temporada baja. ¿Tus ingresos cambian mes a mes o tenés un sueldo fijo? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Estrategia práctica para ordenar ingresos irregulares, evitar altibajos financieros y vivir sin estrés a fin de mes.",
     "hashtags": "#monotributo #freelancer #finanzas #ingresosvariables #emprendedores",
     "highlight": "Ingresos irregulares",
@@ -3505,11 +3510,11 @@
     "reveal": "Probá el método flexible: destiná porcentajes estimativos para gastos fijos, ahorro y un rubro intocable de esparcimiento sin culpa.",
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
-      "Anotás cada centavo, te prohibís todo gusto y al menor imprevi…",
-      "Un presupuesto rígido funciona igual que una dieta extrema: te…",
-      "La constancia en tus finanzas vale mucho más que la perfección…",
-      "Un presupuesto sostenible es aquel que podés mantener en el ti…",
-      "¿Cuántas veces intentaste hacer un presupuesto y lo dejaste a…"
+      "Anotás cada centavo, te prohibís todo gusto y al menor imprevisto mandás todo al diablo",
+      "Un presupuesto rígido funciona igual que una dieta extrema",
+      "La constancia en tus finanzas vale mucho más que la perfección en una planilla de excel",
+      "Un presupuesto sostenible es aquel que podés mantener en el tiempo sin sentirte asfixiado",
+      "¿Cuántas veces intentaste hacer un presupuesto y lo dejaste a mitad de mes?"
     ],
     "screens": [
       "Presupuestos imposibles",
@@ -3517,7 +3522,7 @@
       "Método flexible sin culpas",
       "Constancia sobre perfección"
     ],
-    "voiceover": "Hacés presupuestos estrictos que terminás abandonando a la segunda semana.. Fracasás porque armás planillas imposibles de cumplir en la vida real.. Anotás cada centavo, te prohibís todo gusto y al menor imprevisto mandás todo al diablo.. Un presupuesto rígido funciona igual que una dieta extrema: te restringe tanto que genera el efecto rebote del consumo.. Probá el método flexible: destiná porcentajes estimativos para gastos fijos, ahorro y un rubro intocable de esparcimiento sin culpa.. Asignate un monto libre para salidas o gustos personales que puedas gastar como quieras sin romper las cuentas.. ¿Cuántas veces intentaste hacer un presupuesto y lo dejaste a mitad de mes?. Guardá este video para tenerlo presente",
+    "voiceover": "Hacés presupuestos estrictos que terminás abandonando a la segunda semana. Fracasás porque armás planillas imposibles de cumplir en la vida real. Anotás cada centavo, te prohibís todo gusto y al menor imprevisto mandás todo al diablo. Un presupuesto rígido funciona igual que una dieta extrema: te restringe tanto que genera el efecto rebote del consumo. Probá el método flexible: destiná porcentajes estimativos para gastos fijos, ahorro y un rubro intocable de esparcimiento sin culpa. Asignate un monto libre para salidas o gustos personales que puedas gastar como quieras sin romper las cuentas. ¿Cuántas veces intentaste hacer un presupuesto y lo dejaste a mitad de mes? Guardá este video para tenerlo presente",
     "description": "Por qué fallan los presupuestos estrictos y cómo armar un sistema financiero flexible que realmente puedas sostener.",
     "hashtags": "#presupuesto #finanzas #ahorro #habitos #dinero",
     "highlight": "Presupuesto real",
@@ -3585,10 +3590,10 @@
     "reveal": "Empezá hoy mismo juntando el equivalente a tus gastos de una sola semana en una cuenta separada y intocable.",
     "cta": "Compartilo con alguien que necesite saberlo",
     "messages": [
-      "Cualquier imprevisto médico, rotura del auto o emergencia domé…",
-      "Esperar a tener un sueldo alto para empezar a armar tu fondo d…",
-      "El fondo de tranquilidad no es plata invertida para ganar inte…",
-      "Contar con un colchón de tranquilidad cambia por completo tu n…",
+      "Cualquier imprevisto médico, rotura del auto o emergencia doméstica te obliga a endeudarte a tasas altísimas",
+      "Esperar a tener un sueldo alto para empezar a armar tu fondo de emergencia es la excusa perfecta para no arrancar nunca",
+      "El fondo de tranquilidad no es plata invertida para ganar intereses, es un seguro contra el pánico financiero",
+      "Contar con un colchón de tranquilidad cambia por completo tu nivel de paz mental frente a la incertidumbre",
       "Compartilo con alguien que necesite saberlo."
     ],
     "screens": [
@@ -3597,7 +3602,7 @@
       "Empezá con una semana",
       "Construí tu tranquilidad"
     ],
-    "voiceover": "¿Qué pasaría si mañana te quedás sin ingresos y no tenés un peso ahorrado?. Vivir al día es una apuesta peligrosa que tarde o temprano te pasa factura.. Cualquier imprevisto médico, rotura del auto o emergencia doméstica te obliga a endeudarte a tasas altísimas.. Esperar a tener un sueldo alto para empezar a armar tu fondo de emergencia es la excusa perfecta para no arrancar nunca.. Empezá hoy mismo juntando el equivalente a tus gastos de una sola semana en una cuenta separada y intocable.. Tratá de escalar ese fondo mes a mes hasta cubrir al menos tres meses de tus gastos básicos esenciales.. Compartilo con alguien que necesite saberlo.. Compartilo con alguien que necesite saberlo",
+    "voiceover": "¿Qué pasaría si mañana te quedás sin ingresos y no tenés un peso ahorrado? Vivir al día es una apuesta peligrosa que tarde o temprano te pasa factura. Cualquier imprevisto médico, rotura del auto o emergencia doméstica te obliga a endeudarte a tasas altísimas. Esperar a tener un sueldo alto para empezar a armar tu fondo de emergencia es la excusa perfecta para no arrancar nunca. Empezá hoy mismo juntando el equivalente a tus gastos de una sola semana en una cuenta separada y intocable. Tratá de escalar ese fondo mes a mes hasta cubrir al menos tres meses de tus gastos básicos esenciales. Compartilo con alguien que necesite saberlo. Compartilo con alguien que necesite saberlo",
     "description": "La importancia vital de armar un fondo de emergencia y cómo dar el primer paso sin importar cuánto ganes.",
     "hashtags": "#fondodeemergencia #ahorro #tranquilidadfinanciera #prevencion #finanzas",
     "highlight": "Fondo de emergencia",
@@ -3665,11 +3670,11 @@
     "reveal": "Segundo, cubrí tus gastos esenciales con ese piso y destiná los ingresos extras directamente al ahorro.",
     "cta": "Comentá tu respuesta y charlemos en los comentarios.",
     "messages": [
-      "Si cobrás distinto cada mes, presupuestar con montos fijos te…",
-      "Primero, calculá tu ingreso mensual más bajo del último año pa…",
-      "Un presupuesto flexible se adapta a tu realidad y evita que de…",
-      "Creá tu base de gastos mínimos hoy mismo para ordenar tus cuen…",
-      "¿Cuál es tu mayor dificultad al intentar ahorrar con ingresos…"
+      "Si cobrás distinto cada mes, presupuestar con montos fijos te empuja al fracaso y a usar los ahorros",
+      "Primero, calculá tu ingreso mensual más bajo del último año para usarlo como base fija",
+      "Un presupuesto flexible se adapta a tu realidad y evita que dependas de la suerte",
+      "Creá tu base de gastos mínimos hoy mismo para ordenar tus cuentas de forma realista",
+      "¿Cuál es tu mayor dificultad al intentar ahorrar con ingresos irregulares?"
     ],
     "screens": [
       "¿El dinero desaparece antes de tiempo?",
@@ -3677,7 +3682,7 @@
       "Calculá tu ingreso base mensual",
       "Vivido con previsibilidad real"
     ],
-    "voiceover": "¿Intentás ahorrar todos los meses pero el dinero siempre desaparece antes de tiempo?. No se trata de falta de voluntad, sino de un sistema que no contempla tus altibajos.. Si cobrás distinto cada mes, presupuestar con montos fijos te empuja al fracaso y a usar los ahorros.. Primero, calculá tu ingreso mensual más bajo del último año para usarlo como base fija.. Segundo, cubrí tus gastos esenciales con ese piso y destiná los ingresos extras directamente al ahorro.. De esta forma, vivís con previsibilidad sin importar cuánto varíe lo que ganás mes a mes.. ¿Cuál es tu mayor dificultad al intentar ahorrar con ingresos irregulares?. Comentá tu respuesta y charlemos en los comentarios.",
+    "voiceover": "¿Intentás ahorrar todos los meses pero el dinero siempre desaparece antes de tiempo? No se trata de falta de voluntad, sino de un sistema que no contempla tus altibajos. Si cobrás distinto cada mes, presupuestar con montos fijos te empuja al fracaso y a usar los ahorros. Primero, calculá tu ingreso mensual más bajo del último año para usarlo como base fija. Segundo, cubrí tus gastos esenciales con ese piso y destiná los ingresos extras directamente al ahorro. De esta forma, vivís con previsibilidad sin importar cuánto varíe lo que ganás mes a mes. ¿Cuál es tu mayor dificultad al intentar ahorrar con ingresos irregulares? Comentá tu respuesta y charlemos en los comentarios.",
     "description": "Te mostramos cómo armar un sistema de ahorro realista cuando tus ingresos varían todos los meses.",
     "hashtags": "#ahorro #finanzaspersonales #educacionfinanciera #dinero #argentina",
     "highlight": "Presupuesto flexible",
@@ -3745,10 +3750,10 @@
     "reveal": "Tratá al ahorro como un gasto fijo obligatorio más, al mismo nivel que el alquiler.",
     "cta": "Etiquetá a esa persona en los comentarios.",
     "messages": [
-      "Si esperás a que termine el mes para ahorrar lo que sobra, te…",
-      "La solución es tan simple como exigente: apartá el monto de tu…",
-      "Pagarle primero a tu futuro elimina la tentación de gastar de…",
-      "Automatizá una transferencia a tu cuenta de ahorro ni bien ing…",
+      "Si esperás a que termine el mes para ahorrar lo que sobra, te aseguro que nunca sobra nada",
+      "La solución es tan simple como exigente: apartá el monto de tu ahorro apenas cobrás",
+      "Pagarle primero a tu futuro elimina la tentación de gastar de más en pavadas",
+      "Automatizá una transferencia a tu cuenta de ahorro ni bien ingresa tu sueldo",
       "¿A quién conocés que siempre gasta lo que sobra?"
     ],
     "screens": [
@@ -3757,7 +3762,7 @@
       "Apartá el dinero apenas cobrás",
       "Pagale primero a tu futuro"
     ],
-    "voiceover": "Gastás sin pensar y a fin de mes te querés morir.. El problema no es darte un gusto, sino el orden en el que hacés las cuentas.. Si esperás a que termine el mes para ahorrar lo que sobra, te aseguro que nunca sobra nada.. La solución es tan simple como exigente: apartá el monto de tu ahorro apenas cobrás.. Tratá al ahorro como un gasto fijo obligatorio más, al mismo nivel que el alquiler.. Monto intocable los primeros cinco días del mes y gastás únicamente lo que queda.. ¿A quién conocés que siempre gasta lo que sobra?. Etiquetá a esa persona en los comentarios.",
+    "voiceover": "Gastás sin pensar y a fin de mes te querés morir. El problema no es darte un gusto, sino el orden en el que hacés las cuentas. Si esperás a que termine el mes para ahorrar lo que sobra, te aseguro que nunca sobra nada. La solución es tan simple como exigente: apartá el monto de tu ahorro apenas cobrás. Tratá al ahorro como un gasto fijo obligatorio más, al mismo nivel que el alquiler. Monto intocable los primeros cinco días del mes y gastás únicamente lo que queda. ¿A quién conocés que siempre gasta lo que sobra? Etiquetá a esa persona en los comentarios.",
     "description": "Cambiar el orden de tus finanzas es la única forma de empezar a ver resultados reales en tu cuenta.",
     "hashtags": "#ahorrar #finanzas #dinero #metas #habitosfinancieros",
     "highlight": "Regla de oro del ahorro",
@@ -3825,10 +3830,10 @@
     "reveal": "Identificá tres gastos hormiga que no te aporten felicidad real y cortalos de raíz esta semana.",
     "cta": "Lo charlamos en los comentarios.",
     "messages": [
-      "Comprar cafecitos, delivery por fiaca y suscripciones que no u…",
-      "Revisá tus últimos treinta días de movimientos bancarios y mar…",
-      "Controlar los centavos evita tener que mendigarle pesos al col…",
-      "Destiná lo ahorrado por los recortes directamente a saldar tus…",
+      "Comprar cafecitos, delivery por fiaca y suscripciones que no usás se llevan gran parte de tu sueldo",
+      "Revisá tus últimos treinta días de movimientos bancarios y marcalos con rojo",
+      "Controlar los centavos evita tener que mendigarle pesos al colchón a fin de mes",
+      "Destiná lo ahorrado por los recortes directamente a saldar tus deudas más chicas",
       "¿Cuál creés que es el gasto hormiga que más pesa en tu bolsillo?"
     ],
     "screens": [
@@ -3837,7 +3842,7 @@
       "Identificá tus fugas diarias",
       "Cortá tres gastos hormiga"
     ],
-    "voiceover": "¿Sentís que laburás todo el mes pero la plata se evapora en pavadas?. No son los grandes gastos los que te hunden, sino las pequeñas fugas diarias desatendidas.. Comprar cafecitos, delivery por fiaca y suscripciones que no usás se llevan gran parte de tu sueldo.. Revisá tus últimos treinta días de movimientos bancarios y marcalos con rojo.. Identificá tres gastos hormiga que no te aporten felicidad real y cortalos de raíz esta semana.. Ese dinero acumulado mes a mes representa un fondo de emergencia sólido sin esfuerzo.. ¿Cuál creés que es el gasto hormiga que más pesa en tu bolsillo?. Lo charlamos en los comentarios.",
+    "voiceover": "¿Sentís que laburás todo el mes pero la plata se evapora en pavadas? No son los grandes gastos los que te hunden, sino las pequeñas fugas diarias desatendidas. Comprar cafecitos, delivery por fiaca y suscripciones que no usás se llevan gran parte de tu sueldo. Revisá tus últimos treinta días de movimientos bancarios y marcalos con rojo. Identificá tres gastos hormiga que no te aporten felicidad real y cortalos de raíz esta semana. Ese dinero acumulado mes a mes representa un fondo de emergencia sólido sin esfuerzo. ¿Cuál creés que es el gasto hormiga que más pesa en tu bolsillo? Lo charlamos en los comentarios.",
     "description": "Los pequeños gastos silenciosos son los responsables de que tus finanzas estén siempre al límite.",
     "hashtags": "#gastoshormiga #finanzas #ahorro #deudas #presupuesto",
     "highlight": "Gastos hormiga",
@@ -3905,11 +3910,11 @@
     "reveal": "Creá un fondo de amortización con los meses buenos para sostener los meses malos.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Gastar en función de tu mejor mes te deja en la quiebra absolu…",
-      "Empezá por organizar tus ingresos irregulares sin estrés estab…",
-      "La estabilidad financiera no depende de ganar fortunas, sino d…",
-      "Probalo esta semana: viví con el promedio de tus últimos seis…",
-      "¿Te cuesta mantener un nivel de vida estable cuando sos tu pro…"
+      "Gastar en función de tu mejor mes te deja en la quiebra absoluta cuando llega la temporada flaca",
+      "Empezá por organizar tus ingresos irregulares sin estrés estableciendo un tope de consumo fijo",
+      "La estabilidad financiera no depende de ganar fortunas, sino de dominar la variabilidad",
+      "Probalo esta semana: viví con el promedio de tus últimos seis meses y guardá el excedente",
+      "¿Te cuesta mantener un nivel de vida estable cuando sos tu propio jefe?"
     ],
     "screens": [
       "¿Ganar más soluciona todo?",
@@ -3917,7 +3922,7 @@
       "Organiza tus ingresos variables",
       "Crea tu fondo de amortización"
     ],
-    "voiceover": "Creer que cobrar más dinero soluciona tus problemas financieros es una trampa mortal.. Cuando tus ingresos varían, duplicar la facturación solo duplica el tamaño de tus deudas si no hay método.. Gastar en función de tu mejor mes te deja en la quiebra absoluta cuando llega la temporada flaca.. Empezá por organizar tus ingresos irregulares sin estrés estableciendo un tope de consumo fijo.. Creá un fondo de amortización con los meses buenos para sostener los meses malos.. Es el cambio de hábitos más rápido que se nota en la tranquilidad de tu hogar.. ¿Te cuesta mantener un nivel de vida estable cuando sos tu propio jefe?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Creer que cobrar más dinero soluciona tus problemas financieros es una trampa mortal. Cuando tus ingresos varían, duplicar la facturación solo duplica el tamaño de tus deudas si no hay método. Gastar en función de tu mejor mes te deja en la quiebra absoluta cuando llega la temporada flaca. Empezá por organizar tus ingresos irregulares sin estrés estableciendo un tope de consumo fijo. Creá un fondo de amortización con los meses buenos para sostener los meses malos. Es el cambio de hábitos más rápido que se nota en la tranquilidad de tu hogar. ¿Te cuesta mantener un nivel de vida estable cuando sos tu propio jefe? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Los ingresos variables exigen una estrategia de administración totalmente distinta a un empleo fijo.",
     "hashtags": "#freelance #emprendedores #finanzas #ingresosvariables #dinero",
     "highlight": "Ingresos variables",
@@ -3985,10 +3990,10 @@
     "reveal": "Dejá de improvisar compras en cuotas sin saber si vas a poder afrontarlas en el invierno.",
     "cta": "Completá la frase en comentarios: Lo que más me cuesta es...",
     "messages": [
-      "Si usás el plástico como extensión de tu sueldo, cada mes vas…",
-      "Lo que cambia el resultado es separar tu ahorro apenas cobrás…",
-      "El crédito bien usado es una herramienta; mal usado, una soga…",
-      "Establecé un tope máximo de uso mensual que no supere el trein…",
+      "Si usás el plástico como extensión de tu sueldo, cada mes vas a pagar más intereses que consumo real",
+      "Lo que cambia el resultado es separar tu ahorro apenas cobrás y no con lo que sobra",
+      "El crédito bien usado es una herramienta; mal usado, una soga al cuello",
+      "Establecé un tope máximo de uso mensual que no supere el treinta por ciento de tus ingresos",
       "¿Cuál es lo que más te cuesta al momento de ordenar tus cuentas?"
     ],
     "screens": [
@@ -3997,7 +4002,7 @@
       "Separá tu ahorro al cobrar",
       "Usa el crédito con estrategia"
     ],
-    "voiceover": "Revisar el resumen de la tarjeta de crédito temblando ya debería ser señal de alerta.. Dejá de hacer más recortes improvisados en cuotas; el problema de raíz es la falta de estructura.. Si usás el plástico como extensión de tu sueldo, cada mes vas a pagar más intereses que consumo real.. Lo que cambia el resultado es separar tu ahorro apenas cobrás y no con lo que sobra.. Dejá de improvisar compras en cuotas sin saber si vas a poder afrontarlas en el invierno.. Planificá cada tarjeta como si fuera dinero en efectivo que sale hoy de tu bolsillo.. ¿Cuál es lo que más te cuesta al momento de ordenar tus cuentas?. Completá la frase en comentarios: Lo que más me cuesta es...",
+    "voiceover": "Revisar el resumen de la tarjeta de crédito temblando ya debería ser señal de alerta. Dejá de hacer más recortes improvisados en cuotas; el problema de raíz es la falta de estructura. Si usás el plástico como extensión de tu sueldo, cada mes vas a pagar más intereses que consumo real. Lo que cambia el resultado es separar tu ahorro apenas cobrás y no con lo que sobra. Dejá de improvisar compras en cuotas sin saber si vas a poder afrontarlas en el invierno. Planificá cada tarjeta como si fuera dinero en efectivo que sale hoy de tu bolsillo. ¿Cuál es lo que más te cuesta al momento de ordenar tus cuentas? Completá la frase en comentarios: Lo que más me cuesta es...",
     "description": "El uso descontrolado de las tarjetas de crédito es el principal destructor de patrimonios personales.",
     "hashtags": "#tarjetasdecredito #deudas #finanzas #ahorro #bancos",
     "highlight": "Control de tarjetas",
@@ -4065,11 +4070,11 @@
     "reveal": "Guardá esa estructura como plantilla y usala cada vez que arranques un proyecto nuevo.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Si le pedís cosas sueltas a la inteligencia artificial, te da…",
-      "Empezá por estructurar un contexto base fijo con tu rol, tu ob…",
-      "La verdadera ventaja de la IA no es la herramienta en sí, sino…",
-      "Construye tu propia biblioteca de prompts reutilizables esta m…",
-      "¿Te pasa esto seguido al usar inteligencia artificial en tu dí…"
+      "Si le pedís cosas sueltas a la inteligencia artificial, te da respuestas mediocres y terminás corrigiendo todo",
+      "Empezá por estructurar un contexto base fijo con tu rol, tu objetivo y el formato que necesitás",
+      "La verdadera ventaja de la IA no es la herramienta en sí, sino el sistema que armás alrededor",
+      "Construye tu propia biblioteca de prompts reutilizables esta misma semana",
+      "¿Te pasa esto seguido al usar inteligencia artificial en tu día a día?"
     ],
     "screens": [
       "¿Prompts manuales lentos?",
@@ -4077,7 +4082,7 @@
       "Crea tu contexto base fijo",
       "Automatiza tus tareas repetitivas"
     ],
-    "voiceover": "¿Seguís redactando prompts a mano perdiendo horas enteras cuando la IA podría hacerlos por vos?. Automatizar tareas repetitivas no es de fiaca, es entender cómo optimizar tu tiempo de trabajo.. Si le pedís cosas sueltas a la inteligencia artificial, te da respuestas mediocres y terminás corrigiendo todo.. Empezá por estructurar un contexto base fijo con tu rol, tu objetivo y el formato que necesitás.. Guardá esa estructura como plantilla y usala cada vez que arranques un proyecto nuevo.. Vas a notar cómo pasás de tardar dos horas en un reporte a terminarlo en diez minutos exactos.. ¿Te pasa esto seguido al usar inteligencia artificial en tu día a día?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "¿Seguís redactando prompts a mano perdiendo horas enteras cuando la IA podría hacerlos por vos? Automatizar tareas repetitivas no es de fiaca, es entender cómo optimizar tu tiempo de trabajo. Si le pedís cosas sueltas a la inteligencia artificial, te da respuestas mediocres y terminás corrigiendo todo. Empezá por estructurar un contexto base fijo con tu rol, tu objetivo y el formato que necesitás. Guardá esa estructura como plantilla y usala cada vez que arranques un proyecto nuevo. Vas a notar cómo pasás de tardar dos horas en un reporte a terminarlo en diez minutos exactos. ¿Te pasa esto seguido al usar inteligencia artificial en tu día a día? Comentá QUIERO y te orientamos por privado.",
     "description": "Descubrí cómo dejar de perder tiempo con la inteligencia artificial aplicando una metodología profesional.",
     "hashtags": "#inteligenciaartificial #ia #productividad #automatizacion #prompts",
     "highlight": "Productividad con IA",
@@ -4147,18 +4152,18 @@
     "reveal": "Primero, definí las tres preguntas más frecuentes que te hacen. Segundo, redactá respuestas naturales con un tono humano. Tercero, conectá una herramienta de automatización básica para derivar los datos al sistema.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Si cada cliente nuevo te escribe para pedir precios, horarios…",
-      "Muchos negocios creen que automatizar es poner un bot frío que…",
-      "Una automatización bien hecha retiene al cliente en el minuto…",
-      "Dejar de responder manualmente lo repetitivo te devuelve tiemp…",
-      "¿Cuántas horas por día le dedicás a responder mensajes repetit…"
+      "Si cada cliente nuevo te escribe para pedir precios, horarios y catálogo, y lo hacés todo a mano",
+      "Muchos negocios creen que automatizar es poner un bot frío que espanta a la gente",
+      "Una automatización bien hecha retiene al cliente en el minuto uno sin que note que hay un sistema detrás",
+      "Dejar de responder manualmente lo repetitivo te devuelve tiempo libre para vender mejor",
+      "¿Cuántas horas por día le dedicás a responder mensajes repetitivos?"
     ],
     "screens": [
       "Pierdes horas respondiendo mensajes",
       "Automatiza sin sonar robotico",
       "Recupera tu tiempo libre"
     ],
-    "voiceover": "¿Cuántas horas perdés respondiendo los mismos mensajes por WhatsApp todos los días?. Y no, no es falta de paciencia; es que estás usando la tecnología como un parche.. Si cada cliente nuevo te escribe para pedir precios, horarios y catálogo, y lo hacés todo a mano, terminás esclavo del celu.. Muchos negocios creen que automatizar es poner un bot frío que espanta a la gente, cuando en realidad se trata de ordenar el primer contacto.. Primero, definí las tres preguntas más frecuentes que te hacen. Segundo, redactá respuestas naturales con un tono humano. Tercero, conectá una herramienta de automatización básica para derivar los datos al sistema.. La clave está en que la inteligencia artificial salude y filtre, pero que la charla importante la cierres vos.. ¿Cuántas horas por día le dedicás a responder mensajes repetitivos?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Cuántas horas perdés respondiendo los mismos mensajes por WhatsApp todos los días? Y no, no es falta de paciencia; es que estás usando la tecnología como un parche. Si cada cliente nuevo te escribe para pedir precios, horarios y catálogo, y lo hacés todo a mano, terminás esclavo del celu. Muchos negocios creen que automatizar es poner un bot frío que espanta a la gente, cuando en realidad se trata de ordenar el primer contacto. Primero, definí las tres preguntas más frecuentes que te hacen. Segundo, redactá respuestas naturales con un tono humano. Tercero, conectá una herramienta de automatización básica para derivar los datos al sistema. La clave está en que la inteligencia artificial salude y filtre, pero que la charla importante la cierres vos. ¿Cuántas horas por día le dedicás a responder mensajes repetitivos? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Aprendé a automatizar las respuestas de tu negocio sin perder el trato humano con tus clientes.",
     "hashtags": "#automatizacion #whatsapp #productividad #emprendedores #negocios",
     "highlight": "Automatización real",
@@ -4226,10 +4231,10 @@
     "reveal": "Primero, definí quién es tu lector. Segundo, dale un ejemplo del tono que te gusta. Tercero, indicale qué estructura usar.",
     "cta": "Guardá este video para tenerlo presente la próxima vez que escribas.",
     "messages": [
-      "Cuando usás la IA sin un método, te entrega párrafos genéricos…",
-      "El secreto no es pedirle 'escribime un post', sino darle conte…",
-      "Un buen prompt funciona como un manual de instrucciones para u…",
-      "Pasar de corregir mil veces cada texto a obtener borradores li…",
+      "Cuando usás la IA sin un método, te entrega párrafos genéricos que no tienen nada que ver con la voz de tu marca",
+      "El secreto no es pedirle 'escribime un post', sino darle contexto",
+      "Un buen prompt funciona como un manual de instrucciones para un empleado virtual que te conoce a la perfección",
+      "Pasar de corregir mil veces cada texto a obtener borradores listos para publicar en minutos",
       "¿Te pasa que la IA te escribe cosas que jamás dirías?"
     ],
     "screens": [
@@ -4237,7 +4242,7 @@
       "Crea contenido en lotes",
       "Textos con voz propia"
     ],
-    "voiceover": "Dejá de probar prompts sueltos si querés que la inteligencia artificial cree contenido útil.. Copiar y pegar órdenes al azar solo hace que tus textos salgan repetitivos y sin alma.. Cuando usás la IA sin un método, te entrega párrafos genéricos que no tienen nada que ver con la voz de tu marca.. El secreto no es pedirle 'escribime un post', sino darle contexto, estructura y restricciones claras sobre lo que buscás.. Primero, definí quién es tu lector. Segundo, dale un ejemplo del tono que te gusta. Tercero, indicale qué estructura usar.. Ordená tus lotes de contenido dándole instrucciones fijas a la IA antes de pedirle los textos de la semana.. ¿Te pasa que la IA te escribe cosas que jamás dirías?. Guardá este video para tenerlo presente la próxima vez que escribas.",
+    "voiceover": "Dejá de probar prompts sueltos si querés que la inteligencia artificial cree contenido útil. Copiar y pegar órdenes al azar solo hace que tus textos salgan repetitivos y sin alma. Cuando usás la IA sin un método, te entrega párrafos genéricos que no tienen nada que ver con la voz de tu marca. El secreto no es pedirle 'escribime un post', sino darle contexto, estructura y restricciones claras sobre lo que buscás. Primero, definí quién es tu lector. Segundo, dale un ejemplo del tono que te gusta. Tercero, indicale qué estructura usar. Ordená tus lotes de contenido dándole instrucciones fijas a la IA antes de pedirle los textos de la semana. ¿Te pasa que la IA te escribe cosas que jamás dirías? Guardá este video para tenerlo presente la próxima vez que escribas.",
     "description": "Dejá de desperdiciar tiempo con prompts vacíos y aprendé a generar contenido por lotes con IA.",
     "hashtags": "#prompts #creaciondecontenido #inteligenciaartificial #marketingdigital #redes",
     "highlight": "Guía de Prompts",
@@ -4305,18 +4310,18 @@
     "reveal": "Primero, subí el documento a una herramienta de IA. Segundo, pedile que extraiga únicamente los tres datos clave para tu objetivo. Tercero, cruzá esa información con tus dudas actuales.",
     "cta": "Comentá si te pasó algo parecido con tus lecturas laborales.",
     "messages": [
-      "Te pasa que acumulás PDFs, artículos y métricas que guardás pa…",
-      "Analizar datos a la antigua te quita energía mental para tomar…",
-      "La clave no es leer más cantidad, sino procesar con criterio l…",
-      "Ganar claridad absoluta en segundos sobre cualquier tema compl…",
-      "¿Cuántos documentos pendientes tenés acumulados para leer esta…"
+      "Te pasa que acumulás PDFs, artículos y métricas que guardás para leer 'cuando tengas tiempo'",
+      "Analizar datos a la antigua te quita energía mental para tomar decisiones importantes en tu negocio",
+      "La clave no es leer más cantidad",
+      "Ganar claridad absoluta en segundos sobre cualquier tema complejo",
+      "¿Cuántos documentos pendientes tenés acumulados para leer esta semana?"
     ],
     "screens": [
       "No leas todo a mano",
       "Resume informes en segundos",
       "Toma mejores decisiones"
     ],
-    "voiceover": "¿Seguís leyendo informes larguísimos a mano cuando podrías resumirlos en un segundo?. Pensar que procesar información lleva horas es un hábito viejo que te hace perder velocidad.. Te pasa que acumulás PDFs, artículos y métricas que guardás para leer 'cuando tengas tiempo', y terminan quedando en el olvido.. Analizar datos a la antigua te quita energía mental para tomar decisiones importantes en tu negocio.. Primero, subí el documento a una herramienta de IA. Segundo, pedile que extraiga únicamente los tres datos clave para tu objetivo. Tercero, cruzá esa información con tus dudas actuales.. Pasás de leer diez páginas aburridas a tener un resumen ejecutivo adaptado a lo que necesitás saber ya mismo.. ¿Cuántos documentos pendientes tenés acumulados para leer esta semana?. Comentá si te pasó algo parecido con tus lecturas laborales.",
+    "voiceover": "¿Seguís leyendo informes larguísimos a mano cuando podrías resumirlos en un segundo? Pensar que procesar información lleva horas es un hábito viejo que te hace perder velocidad. Te pasa que acumulás PDFs, artículos y métricas que guardás para leer 'cuando tengas tiempo', y terminan quedando en el olvido. Analizar datos a la antigua te quita energía mental para tomar decisiones importantes en tu negocio. Primero, subí el documento a una herramienta de IA. Segundo, pedile que extraiga únicamente los tres datos clave para tu objetivo. Tercero, cruzá esa información con tus dudas actuales. Pasás de leer diez páginas aburridas a tener un resumen ejecutivo adaptado a lo que necesitás saber ya mismo. ¿Cuántos documentos pendientes tenés acumulados para leer esta semana? Comentá si te pasó algo parecido con tus lecturas laborales.",
     "description": "Optimiza tu tiempo de lectura y análisis de datos usando inteligencia artificial.",
     "hashtags": "#productividad #ia #analisisdedatos #emprender #exito",
     "highlight": "Análisis inteligente",
@@ -4384,9 +4389,9 @@
     "reveal": "Primero, detectá qué tarea te roba más tiempo diario. Segundo, investigá si se puede automatizar con una app simple. Tercero, implementala y medí cuánto tiempo recuperaste.",
     "cta": "Escribinos para recibir asesoramiento sobre automatización.",
     "messages": [
-      "Pasas el día cargando planillas, copiando datos o armando repo…",
-      "La acumulación de tareas repetitivas te deja agotado al final…",
-      "El verdadero valor de tu tiempo está en la estrategia, no en l…",
+      "Pasas el día cargando planillas",
+      "La acumulación de tareas repetitivas te deja agotado al final del día sin haber pisado el acelerador en lo importante",
+      "El verdadero valor de tu tiempo está en la estrategia, no en la repetición mecánica",
       "Reducir la carga de trabajo diario y ganar eficiencia operativa.",
       "¿Cuál es la tarea más aburrida que hacés todos los días?"
     ],
@@ -4395,7 +4400,7 @@
       "Delega tareas repetitivas",
       "Enfocate en vender mas"
     ],
-    "voiceover": "¿Cuántas horas operativas perdés por semana haciendo tareas que una máquina podría resolver?. Creer que 'hacer todo uno mismo' es sinónimo de control es la trampa que frena tu crecimiento.. Pasas el día cargando planillas, copiando datos o armando reportes manuales en lugar de pensar en cómo atraer más clientes.. La acumulación de tareas repetitivas te deja agotado al final del día sin haber pisado el acelerador en lo importante.. Primero, detectá qué tarea te roba más tiempo diario. Segundo, investigá si se puede automatizar con una app simple. Tercero, implementala y medí cuánto tiempo recuperaste.. Delegar la operatividad en la tecnología te libera la cabeza para enfocarte en facturar.. ¿Cuál es la tarea más aburrida que hacés todos los días?. Escribinos para recibir asesoramiento sobre automatización.",
+    "voiceover": "¿Cuántas horas operativas perdés por semana haciendo tareas que una máquina podría resolver? Creer que 'hacer todo uno mismo' es sinónimo de control es la trampa que frena tu crecimiento. Pasas el día cargando planillas, copiando datos o armando reportes manuales en lugar de pensar en cómo atraer más clientes. La acumulación de tareas repetitivas te deja agotado al final del día sin haber pisado el acelerador en lo importante. Primero, detectá qué tarea te roba más tiempo diario. Segundo, investigá si se puede automatizar con una app simple. Tercero, implementala y medí cuánto tiempo recuperaste. Delegar la operatividad en la tecnología te libera la cabeza para enfocarte en facturar. ¿Cuál es la tarea más aburrida que hacés todos los días? Escribinos para recibir asesoramiento sobre automatización.",
     "description": "Recupera horas de trabajo automatizando tus tareas operativas diarias.",
     "hashtags": "#automatizacion #productividad #negocios #tiempo #estrategia",
     "highlight": "Ahorro operativo",
@@ -4463,18 +4468,18 @@
     "reveal": "Primero, elegí dos herramientas que uses todos los días. Segundo, usá una plataforma visual sin código para unirlas. Tercero, hacé una prueba mandando un dato falso para verificar que funcione.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Tus herramientas no se hablan entre sí: el formulario web no s…",
-      "Perder leads porque la información no viaja de una app a otra…",
-      "Los flujos sin código democratizaron la tecnología para cualqu…",
-      "Centralizar toda la información de tu negocio de forma automát…",
-      "¿Qué aplicaciones te gustaría que se conecten automáticamente…"
+      "Tus herramientas no se hablan entre sí: el formulario web no se conecta con el WhatsApp",
+      "Perder leads porque la información no viaja de una app a otra es un error de diseño, no de capacidad",
+      "Los flujos sin código democratizaron la tecnología para cualquier emprendedor",
+      "Centralizar toda la información de tu negocio de forma automática y sin errores humanos",
+      "¿Qué aplicaciones te gustaría que se conecten automáticamente en tu negocio?"
     ],
     "screens": [
       "Crea flujos sin codigo",
       "Conecta tus aplicaciones",
       "Automatiza sin programar"
     ],
-    "voiceover": "Dejá de renegar con sistemas complejos: armá flujos de trabajo sin saber programar.. Pensar que conectar tus aplicaciones requiere un ingeniero en sistemas es un mito que te limita.. Tus herramientas no se hablan entre sí: el formulario web no se conecta con el WhatsApp, y los datos se pierden en el camino.. Perder leads porque la información no viaja de una app a otra es un error de diseño, no de capacidad.. Primero, elegí dos herramientas que uses todos los días. Segundo, usá una plataforma visual sin código para unirlas. Tercero, hacé una prueba mandando un dato falso para verificar que funcione.. Lograr que tus aplicaciones trabajen en equipo sin tocar una sola línea de código.. ¿Qué aplicaciones te gustaría que se conecten automáticamente en tu negocio?. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Dejá de renegar con sistemas complejos: armá flujos de trabajo sin saber programar. Pensar que conectar tus aplicaciones requiere un ingeniero en sistemas es un mito que te limita. Tus herramientas no se hablan entre sí: el formulario web no se conecta con el WhatsApp, y los datos se pierden en el camino. Perder leads porque la información no viaja de una app a otra es un error de diseño, no de capacidad. Primero, elegí dos herramientas que uses todos los días. Segundo, usá una plataforma visual sin código para unirlas. Tercero, hacé una prueba mandando un dato falso para verificar que funcione. Lograr que tus aplicaciones trabajen en equipo sin tocar una sola línea de código. ¿Qué aplicaciones te gustaría que se conecten automáticamente en tu negocio? Compartilo con alguien que necesite saberlo.",
     "description": "Aprendé a conectar tus herramientas digitales sin saber programar utilizando flujos sin código.",
     "hashtags": "#nocode #automatizacion #herramientasdigitales #emprendedores #software",
     "highlight": "Sin código",
@@ -4542,18 +4547,18 @@
     "reveal": "Primero, usá la IA para generar ideas o borradores iniciales. Segundo, leé el resultado con ojo crítico y sumale tu perspectiva personal. Tercero, ajustá los detalles para que reflejen exactamente lo que pensás.",
     "cta": "Comentá si te pasó algo parecido y charlamos.",
     "messages": [
-      "Si publicás textos o tomas decisiones basadas únicamente en lo…",
-      "La inteligencia artificial es una excelente asistente, pero el…",
-      "El contenido auténtico basado en criterio humano es el único q…",
-      "Mantener una voz propia y diferencial que conecte de verdad co…",
-      "¿Cuánto confías en las respuestas que te da la inteligencia ar…"
+      "Si publicás textos o tomas decisiones basadas únicamente en lo que genera el algoritmo sin revisarlo, perdés autenticidad",
+      "La inteligencia artificial es una excelente asistente",
+      "El contenido auténtico basado en criterio humano es el único que no se puede replicar",
+      "Mantener una voz propia y diferencial que conecte de verdad con tu audiencia",
+      "¿Cuánto confías en las respuestas que te da la inteligencia artificial?"
     ],
     "screens": [
       "No pierdas tu criterio humano",
       "La IA es solo una asistente",
       "Mantén tu voz propia"
     ],
-    "voiceover": "¿Seguís dejando que la IA decida todo por vos sin ponerle tu criterio humano?. Creer que la tecnología puede reemplazar tu experiencia y tu visión de negocio es un error peligroso.. Si publicás textos o tomas decisiones basadas únicamente en lo que genera el algoritmo sin revisarlo, perdés autenticidad.. La inteligencia artificial es una excelente asistente, pero el timón de tu marca lo manejás vos con tus valores y vivencias.. Primero, usá la IA para generar ideas o borradores iniciales. Segundo, leé el resultado con ojo crítico y sumale tu perspectiva personal. Tercero, ajustá los detalles para que reflejen exactamente lo que pensás.. Combinar la velocidad de la máquina con la empatía y el criterio propio.. ¿Cuánto confías en las respuestas que te da la inteligencia artificial?. Comentá si te pasó algo parecido y charlamos.",
+    "voiceover": "¿Seguís dejando que la IA decida todo por vos sin ponerle tu criterio humano? Creer que la tecnología puede reemplazar tu experiencia y tu visión de negocio es un error peligroso. Si publicás textos o tomas decisiones basadas únicamente en lo que genera el algoritmo sin revisarlo, perdés autenticidad. La inteligencia artificial es una excelente asistente, pero el timón de tu marca lo manejás vos con tus valores y vivencias. Primero, usá la IA para generar ideas o borradores iniciales. Segundo, leé el resultado con ojo crítico y sumale tu perspectiva personal. Tercero, ajustá los detalles para que reflejen exactamente lo que pensás. Combinar la velocidad de la máquina con la empatía y el criterio propio. ¿Cuánto confías en las respuestas que te da la inteligencia artificial? Comentá si te pasó algo parecido y charlamos.",
     "description": "La importancia de mantener el criterio humano al utilizar inteligencia artificial en tu negocio.",
     "hashtags": "#criteriohumano #inteligenciaartificial #estrategia #marcapersonal #negocios",
     "highlight": "Criterio Humano",
@@ -4621,11 +4626,11 @@
     "reveal": "Primero, definí quién es el destinatario exacto. Segundo, pasale ejemplos de cómo escribís habitualmente. Tercero, prohibile usar palabras cliché como 'en el mundo actual' o 'revolucionario'.",
     "cta": "Escribinos para recibir asesoramiento sobre automatización",
     "messages": [
-      "Si le decís simplemente 'escribime un post sobre mi negocio',…",
-      "Para que la inteligencia artificial entienda el tono real de t…",
-      "Una instrucción bien armada le ahorra hasta tres horas diarias…",
-      "Dejar de quemar tiempo corrigiendo borradores vacíos y empezar…",
-      "¿Qué es lo que más te cuesta lograr cuando le pedís textos a l…"
+      "Si le decís simplemente 'escribime un post sobre mi negocio', te va a devolver un párrafo genérico que no le importa a nadie",
+      "Para que la inteligencia artificial entienda el tono real de tu marca y tu estilo al hablar, tenés que darle un rol",
+      "Una instrucción bien armada le ahorra hasta tres horas diarias a cualquier emprendedor que maneja sus propias redes",
+      "Dejar de quemar tiempo corrigiendo borradores vacíos y empezar a generar contenido auténtico en minutos",
+      "¿Qué es lo que más te cuesta lograr cuando le pedís textos a la IA?"
     ],
     "screens": [
       "Textos artificiales y fríos",
@@ -4633,7 +4638,7 @@
       "Dale contexto a la IA",
       "Solución rápida"
     ],
-    "voiceover": "¿Pedís textos a la inteligencia artificial y suenan todos iguales y robóticos?. Y el problema no es la herramienta, sino la forma en que le das las órdenes para que trabaje por vos.. Si le decís simplemente 'escribime un post sobre mi negocio', te va a devolver un párrafo genérico que no le importa a nadie.. Para que la inteligencia artificial entienda el tono real de tu marca y tu estilo al hablar, tenés que darle un rol, un contexto y un público bien definido desde el primer segundo.. Primero, definí quién es el destinatario exacto. Segundo, pasale ejemplos de cómo escribís habitualmente. Tercero, prohibile usar palabras cliché como 'en el mundo actual' o 'revolucionario'.. Probá esta estructura hoy mismo antes de armar tus publicaciones semanales y vas a notar la diferencia en el resultado.. ¿Qué es lo que más te cuesta lograr cuando le pedís textos a la IA?. Escribinos para recibir asesoramiento sobre automatización",
+    "voiceover": "¿Pedís textos a la inteligencia artificial y suenan todos iguales y robóticos? Y el problema no es la herramienta, sino la forma en que le das las órdenes para que trabaje por vos. Si le decís simplemente 'escribime un post sobre mi negocio', te va a devolver un párrafo genérico que no le importa a nadie. Para que la inteligencia artificial entienda el tono real de tu marca y tu estilo al hablar, tenés que darle un rol, un contexto y un público bien definido desde el primer segundo. Primero, definí quién es el destinatario exacto. Segundo, pasale ejemplos de cómo escribís habitualmente. Tercero, prohibile usar palabras cliché como 'en el mundo actual' o 'revolucionario'. Probá esta estructura hoy mismo antes de armar tus publicaciones semanales y vas a notar la diferencia en el resultado. ¿Qué es lo que más te cuesta lograr cuando le pedís textos a la IA? Escribinos para recibir asesoramiento sobre automatización",
     "description": "Aprendé a darle instrucciones claras a la inteligencia artificial para que tus textos suenen naturales y humanos.",
     "hashtags": "#inteligenciaartificial #automatizacion #creaciondecontenido #marketingdigital #productividad",
     "highlight": "IA Útil",
@@ -4703,11 +4708,11 @@
     "reveal": "Usá la IA como un asistente de borradores: generá la estructura base, pero agregale tus ejemplos propios, tus anécdotas y tus modismos antes de salir al aire.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "La gente scrollea apenas ve estructuras repetitivas, frases ex…",
-      "Muchas marcas cometen el error de copiar y pegar directamente…",
-      "Mantener la autenticidad de tu negocio genera mayor confianza…",
-      "Transformar la herramienta en un apoyo estratégico de redacció…",
-      "Respondé 1 si usás IA para tus textos o 2 si preferís escribir…"
+      "La gente scrollea apenas ve estructuras repetitivas",
+      "Muchas marcas cometen el error de copiar y pegar directamente el resultado del generador de texto",
+      "Mantener la autenticidad de tu negocio genera mayor confianza y retención en redes sociales",
+      "Transformar la herramienta en un apoyo estratégico de redacción en lugar de un sustituto total",
+      "Respondé 1 si usás IA para tus textos o 2 si preferís escribirlos desde cero"
     ],
     "screens": [
       "Textos de IA sin revisar",
@@ -4715,7 +4720,7 @@
       "Estructuras repetitivas y aburridas",
       "Usa la IA solo como borrador"
     ],
-    "voiceover": "¿Publicás textos creados por inteligencia artificial sin revisar y crees que nadie lo nota?. Ese pequeño descuido arruina la autoridad de tu marca porque se nota a leguas que no lo escribiste vos.. La gente scrollea apenas ve estructuras repetitivas, frases exageradas y datos inventados que no se adaptan a tu realidad comercial.. Muchas marcas cometen el error de copiar y pegar directamente el resultado del generador de texto, perdiendo su voz propia.. Usá la IA como un asistente de borradores: generá la estructura base, pero agregale tus ejemplos propios, tus anécdotas y tus modismos antes de salir al aire.. Implementalo en tu próxima publicación para comprobar cómo mejora la conexión con tu audiencia.. Respondé 1 si usás IA para tus textos o 2 si preferís escribirlos desde cero.. Consultanos por tu caso",
+    "voiceover": "¿Publicás textos creados por inteligencia artificial sin revisar y crees que nadie lo nota? Ese pequeño descuido arruina la autoridad de tu marca porque se nota a leguas que no lo escribiste vos. La gente scrollea apenas ve estructuras repetitivas, frases exageradas y datos inventados que no se adaptan a tu realidad comercial. Muchas marcas cometen el error de copiar y pegar directamente el resultado del generador de texto, perdiendo su voz propia. Usá la IA como un asistente de borradores: generá la estructura base, pero agregale tus ejemplos propios, tus anécdotas y tus modismos antes de salir al aire. Implementalo en tu próxima publicación para comprobar cómo mejora la conexión con tu audiencia. Respondé 1 si usás IA para tus textos o 2 si preferís escribirlos desde cero. Consultanos por tu caso",
     "description": "Evita que tus publicaciones suenen robóticas y mejora la conexión con tus clientes adaptando los textos generados por inteligencia artificial.",
     "hashtags": "#InteligenciaArtificial,#MarketingDeContenidos,#Copywriting,#EstrategiaDigital,#Automatizacion",
     "highlight": "true",
@@ -4783,11 +4788,11 @@
     "reveal": "Primero, identificá qué tarea repetitiva te consume más energía. Segundo, armá una plantilla fija. Tercero, programá un bloque semanal exclusivo para dejar todo listo.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Terminás agotado intentando llegar a todo, improvisando public…",
-      "Cuando automatizás la recolección de ideas y la bajada de borr…",
-      "La constancia no depende de la inspiración diaria, sino de ten…",
-      "Organizar tu operación digital para trabajar con previsibilida…",
-      "¿Cuántas horas por semana perdés haciendo tareas que podría ha…"
+      "Terminás agotado intentando llegar a todo, improvisando publicaciones a último momento y con cero constancia real en redes",
+      "Cuando automatizás la recolección de ideas y la bajada de borradores con sistemas simples, liberás bloques enteros de tiempo para enfocarte en vender",
+      "La constancia no depende de la inspiración diaria, sino de tener procesos automatizados que funcionen en piloto automático",
+      "Organizar tu operación digital para trabajar con previsibilidad y menos estrés",
+      "¿Cuántas horas por semana perdés haciendo tareas que podría hacer una computadora?"
     ],
     "screens": [
       "Improvisar todos los días",
@@ -4795,7 +4800,7 @@
       "Automatizar tareas repetitivas",
       "Recuperá tus horas libres"
     ],
-    "voiceover": "¿Te la pasás apagando incendios diarios y no te queda tiempo para crear contenido?. El problema no es que te falten horas en el día, sino que hacés de forma manual tareas que la tecnología ya puede resolver por vos.. Terminás agotado intentando llegar a todo, improvisando publicaciones a último momento y con cero constancia real en redes.. Cuando automatizás la recolección de ideas y la bajada de borradores con sistemas simples, liberás bloques enteros de tiempo para enfocarte en vender.. Primero, identificá qué tarea repetitiva te consume más energía. Segundo, armá una plantilla fija. Tercero, programá un bloque semanal exclusivo para dejar todo listo.. Implementá este sistema este mismo fin de semana y medí cuántas horas libres ganaste.. ¿Cuántas horas por semana perdés haciendo tareas que podría hacer una computadora?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "¿Te la pasás apagando incendios diarios y no te queda tiempo para crear contenido? El problema no es que te falten horas en el día, sino que hacés de forma manual tareas que la tecnología ya puede resolver por vos. Terminás agotado intentando llegar a todo, improvisando publicaciones a último momento y con cero constancia real en redes. Cuando automatizás la recolección de ideas y la bajada de borradores con sistemas simples, liberás bloques enteros de tiempo para enfocarte en vender. Primero, identificá qué tarea repetitiva te consume más energía. Segundo, armá una plantilla fija. Tercero, programá un bloque semanal exclusivo para dejar todo listo. Implementá este sistema este mismo fin de semana y medí cuántas horas libres ganaste. ¿Cuántas horas por semana perdés haciendo tareas que podría hacer una computadora? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Descubrí cómo ganar horas libres en tu semana automatizando la creación de contenidos.",
     "hashtags": "#productividad #emprendedores #automatizacion #gestiondetiempo #marketing",
     "highlight": "Productividad",
@@ -4863,11 +4868,11 @@
     "reveal": "Una buena automatización suena humana, entiende el problema del cliente y guía la conversación hacia la venta sin trabarse.",
     "cta": "Escribinos para recibir asesoramiento sobre automatización.",
     "messages": [
-      "Si usás la inteligencia artificial sin darle contexto ni tono,…",
-      "Primero, definí la personalidad de tu marca. Segundo, escribí…",
-      "La clave no es que la IA conteste rápido, sino que responda ex…",
-      "Dejá de perder consultas por culpa de un bot impersonal y conf…",
-      "¿Qué es lo que más te cuesta lograr cuando usás inteligencia a…"
+      "Si usás la inteligencia artificial sin darle contexto ni tono, tus respuestas parecen un contestador automático aburrido",
+      "Primero, definí la personalidad de tu marca",
+      "La clave no es que la IA conteste rápido",
+      "Dejá de perder consultas por culpa de un bot impersonal y configurá herramientas que conecten con tu audiencia",
+      "¿Qué es lo que más te cuesta lograr cuando usás inteligencia artificial?"
     ],
     "screens": [
       "La IA suena robótica",
@@ -4875,7 +4880,7 @@
       "Configurá respuestas humanas",
       "Mejorá tu atención hoy"
     ],
-    "voiceover": "Implementaste IA en tu negocio pero responde tan robótica que espanta clientes.. Pensaste que era copiar y pegar cualquier prompt, pero terminás generando mensajes fríos que nadie lee.. Si usás la inteligencia artificial sin darle contexto ni tono, tus respuestas parecen un contestador automático aburrido.. Primero, definí la personalidad de tu marca. Segundo, escribí instrucciones claras sobre cómo debe hablarle a tus clientes. Tercero, probá el resultado antes de activarlo.. Una buena automatización suena humana, entiende el problema del cliente y guía la conversación hacia la venta sin trabarse.. Adaptá las respuestas automáticas para que usen tu vocabulario habitual y resuelvan dudas frecuentes en segundos.. ¿Qué es lo que más te cuesta lograr cuando usás inteligencia artificial?. Escribinos para recibir asesoramiento sobre automatización.",
+    "voiceover": "Implementaste IA en tu negocio pero responde tan robótica que espanta clientes. Pensaste que era copiar y pegar cualquier prompt, pero terminás generando mensajes fríos que nadie lee. Si usás la inteligencia artificial sin darle contexto ni tono, tus respuestas parecen un contestador automático aburrido. Primero, definí la personalidad de tu marca. Segundo, escribí instrucciones claras sobre cómo debe hablarle a tus clientes. Tercero, probá el resultado antes de activarlo. Una buena automatización suena humana, entiende el problema del cliente y guía la conversación hacia la venta sin trabarse. Adaptá las respuestas automáticas para que usen tu vocabulario habitual y resuelvan dudas frecuentes en segundos. ¿Qué es lo que más te cuesta lograr cuando usás inteligencia artificial? Escribinos para recibir asesoramiento sobre automatización.",
     "description": "Aprendé a configurar tus herramientas de inteligencia artificial para que suenen humanas y atraigan más clientes.",
     "hashtags": "#InteligenciaArtificial,#Automatizacion,#NegociosDigitales,#AtencionAlCliente",
     "highlight": "IA comercial",
@@ -4943,11 +4948,11 @@
     "reveal": "Alimentá al sistema con tus números reales, tus objetivos mensuales y tus principales dificultades antes de pedirle conclusiones.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si le pedís que analice tu rendimiento sin pasarle métricas co…",
-      "Para obtener reportes y conclusiones útiles, tenés que estruct…",
-      "Un buen análisis automatizado reduce el margen de error al pla…",
-      "Convertir los datos sueltos de tu negocio en informes claros p…",
-      "¿Usás la inteligencia artificial para analizar datos de tu emp…"
+      "Si le pedís que analice tu rendimiento sin pasarle métricas concretas, solo vas a recibir consejos obvios que ya sabías",
+      "Para obtener reportes y conclusiones útiles, tenés que estructurar la información previa de forma metódica y constante",
+      "Un buen análisis automatizado reduce el margen de error al planificar tus próximas campañas",
+      "Convertir los datos sueltos de tu negocio en informes claros para tomar mejores decisiones comerciales",
+      "¿Usás la inteligencia artificial para analizar datos de tu emprendimiento?"
     ],
     "screens": [
       "Análisis vacíos y obvios",
@@ -4955,7 +4960,7 @@
       "Método y constancia",
       "Mejores decisiones"
     ],
-    "voiceover": "¿Sentís que le pedís análisis a la IA y te devuelve información genérica que no sirve?. El problema no es la capacidad de cálculo de la herramienta, sino la falta de datos precisos en tu consulta.. Si le pedís que analice tu rendimiento sin pasarle métricas concretas, solo vas a recibir consejos obvios que ya sabías.. Para obtener reportes y conclusiones útiles, tenés que estructurar la información previa de forma metódica y constante.. Alimentá al sistema con tus números reales, tus objetivos mensuales y tus principales dificultades antes de pedirle conclusiones.. Etiquetá a esa persona que usa la inteligencia artificial a medias y necesita ver esto urgente.. ¿Usás la inteligencia artificial para analizar datos de tu emprendimiento?. Consultanos por tu caso",
+    "voiceover": "¿Sentís que le pedís análisis a la IA y te devuelve información genérica que no sirve? El problema no es la capacidad de cálculo de la herramienta, sino la falta de datos precisos en tu consulta. Si le pedís que analice tu rendimiento sin pasarle métricas concretas, solo vas a recibir consejos obvios que ya sabías. Para obtener reportes y conclusiones útiles, tenés que estructurar la información previa de forma metódica y constante. Alimentá al sistema con tus números reales, tus objetivos mensuales y tus principales dificultades antes de pedirle conclusiones. Etiquetá a esa persona que usa la inteligencia artificial a medias y necesita ver esto urgente. ¿Usás la inteligencia artificial para analizar datos de tu emprendimiento? Consultanos por tu caso",
     "description": "Mejorá la calidad de los análisis y reportes que obtenés utilizando inteligencia artificial.",
     "hashtags": "#analisisdedatos #ia #emprender #exito #marketing",
     "highlight": "Analítica IA",
@@ -5023,11 +5028,11 @@
     "reveal": "Primero, dibujá el recorrido ideal del cliente. Segundo, conectá paso a paso las plataformas esenciales. Tercero, hacé pruebas reales antes de activarlo.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "Perdés más tiempo reparando conexiones rotas que el que ahorra…",
-      "Muchas empresas compran herramientas de automatización creyend…",
-      "El secreto no está en usar la plataforma más cara, sino en dis…",
-      "Estructurar tus flujos de trabajo previamente transforma un do…",
-      "¿Cuántas horas a la semana perdés arreglando integraciones que…"
+      "Perdés más tiempo reparando conexiones rotas que el que ahorrarías si hicieras las tareas de manera manual",
+      "Muchas empresas compran herramientas de automatización creyendo que funcionan solas desde el primer día",
+      "El secreto no está en usar la plataforma más cara",
+      "Estructurar tus flujos de trabajo previamente transforma un dolor de cabeza técnico en un engranaje eficiente que funciona en segundo plano",
+      "¿Cuántas horas a la semana perdés arreglando integraciones que fallan?"
     ],
     "screens": [
       "Automatizaciones sin código que fallan",
@@ -5035,7 +5040,7 @@
       "Diseñá primero el recorrido",
       "Conectá paso a paso con orden"
     ],
-    "voiceover": "¿Intentaste armar automatizaciones sin código y terminaste con un embrollo que se rompe solo?. Eso pasa por conectar aplicaciones sin una lógica previa de procesos, generando fallas constantes en tus operaciones.. Perdés más tiempo reparando conexiones rotas que el que ahorrarías si hicieras las tareas de manera manual.. Muchas empresas compran herramientas de automatización creyendo que funcionan solas desde el primer día, pero la realidad es otra muy distinta.. Primero, dibujá el recorrido ideal del cliente. Segundo, conectá paso a paso las plataformas esenciales. Tercero, hacé pruebas reales antes de activarlo.. Aplicando este método simple, evitás caídas en tus sistemas y asegurás que cada dato llegue exactamente al lugar donde debe estar.. ¿Cuántas horas a la semana perdés arreglando integraciones que fallan?. Comentá si te pasó algo parecido",
+    "voiceover": "¿Intentaste armar automatizaciones sin código y terminaste con un embrollo que se rompe solo? Eso pasa por conectar aplicaciones sin una lógica previa de procesos, generando fallas constantes en tus operaciones. Perdés más tiempo reparando conexiones rotas que el que ahorrarías si hicieras las tareas de manera manual. Muchas empresas compran herramientas de automatización creyendo que funcionan solas desde el primer día, pero la realidad es otra muy distinta. Primero, dibujá el recorrido ideal del cliente. Segundo, conectá paso a paso las plataformas esenciales. Tercero, hacé pruebas reales antes de activarlo. Aplicando este método simple, evitás caídas en tus sistemas y asegurás que cada dato llegue exactamente al lugar donde debe estar. ¿Cuántas horas a la semana perdés arreglando integraciones que fallan? Comentá si te pasó algo parecido",
     "description": "Evitá que tus flujos sin código fallen constantemente con este método paso a paso para ordenar tus automatizaciones.",
     "hashtags": "#automatizacion #nocode #procesos #productividad #empresas",
     "highlight": "Automatización sin errores",
@@ -5103,18 +5108,18 @@
     "reveal": "Primero definí la personalidad de tu marca, segundo escribí ejemplos de cómo debe saludar y tercero probá el diálogo vos mismo.",
     "cta": "Comentá \"BOT\" y te mandamos una guía para redactar prompts efectivos.",
     "messages": [
-      "Cuando pegás un prompt genérico, la inteligencia artificial re…",
-      "Escribí instrucciones con un tono conversacional, sumá modismo…",
-      "La clave está en darle contexto de negocio y no solo comandos…",
-      "Una respuesta natural retiene al usuario y evita que abandone…",
-      "¿Tu asistente virtual actual suena natural o parece un robot a…"
+      "Cuando pegás un prompt genérico, la inteligencia artificial responde con formalidades vacías que generan desconfianza",
+      "Escribí instrucciones con un tono conversacional, sumá modismos locales y prohibile usar palabras técnicas",
+      "La clave está en darle contexto de negocio y no solo comandos rígidos de programación",
+      "Una respuesta natural retiene al usuario y evita que abandone el chat frustrado",
+      "¿Tu asistente virtual actual suena natural o parece un robot antiguo?"
     ],
     "screens": [
       "Atención automática robótica",
       "El error en las instrucciones",
       "Cómo lograr un tono humano"
     ],
-    "voiceover": "Tu bot de atención automática suena demasiado robótico y asusta a los clientes.. Y el problema no es la herramienta que usás, sino cómo le das las instrucciones iniciales.. Cuando pegás un prompt genérico, la inteligencia artificial responde con formalidades vacías que generan desconfianza.. Escribí instrucciones con un tono conversacional, sumá modismos locales y prohibile usar palabras técnicas.. Primero definí la personalidad de tu marca, segundo escribí ejemplos de cómo debe saludar y tercero probá el diálogo vos mismo.. Hacé que suene humano antes de conectarlo con las consultas reales de tu negocio.. ¿Tu asistente virtual actual suena natural o parece un robot antiguo?. Comentá \"BOT\" y te mandamos una guía para redactar prompts efectivos.",
+    "voiceover": "Tu bot de atención automática suena demasiado robótico y asusta a los clientes. Y el problema no es la herramienta que usás, sino cómo le das las instrucciones iniciales. Cuando pegás un prompt genérico, la inteligencia artificial responde con formalidades vacías que generan desconfianza. Escribí instrucciones con un tono conversacional, sumá modismos locales y prohibile usar palabras técnicas. Primero definí la personalidad de tu marca, segundo escribí ejemplos de cómo debe saludar y tercero probá el diálogo vos mismo. Hacé que suene humano antes de conectarlo con las consultas reales de tu negocio. ¿Tu asistente virtual actual suena natural o parece un robot antiguo? Comentá \"BOT\" y te mandamos una guía para redactar prompts efectivos.",
     "description": "Corregí el tono de tu asistente virtual y mejorá la atención al cliente con estos pasos simples.",
     "hashtags": "#Automatizacion #AtencionAlCliente #InteligenciaArtificial #Emprendedores #StudioKS",
     "highlight": "Atención humana",
@@ -5184,18 +5189,18 @@
     "reveal": "Usá la herramienta como un asistente de borradores, nunca como el responsable final de tu comunicación.",
     "cta": "Guardá este video para acordarte de revisar tus textos antes de publicar.",
     "messages": [
-      "La IA repite frases hechas, datos inventados o conceptos genér…",
-      "Antes de subir cualquier texto o imagen, pasalo por tu filtro…",
-      "El diferencial de tu marca es tu vivencia real, algo que ningu…",
-      "Vas a ganar originalidad y evitarás sonar igual a todos los de…",
-      "¿Qué es lo que más te cuesta corregir cuando usas inteligencia…"
+      "La IA repite frases hechas, datos inventados o conceptos genéricos que tu audiencia detecta al instante",
+      "Antes de subir cualquier texto o imagen, pasalo por tu filtro personal",
+      "El diferencial de tu marca es tu vivencia real, algo que ninguna tecnología puede replicar",
+      "Vas a ganar originalidad y evitarás sonar igual a todos los demás creadores de tu nicho",
+      "¿Qué es lo que más te cuesta corregir cuando usas inteligencia artificial?"
     ],
     "screens": [
       "No publiques contenido sin revisar",
       "El peligro de sonar genérico",
       "Poné tu voz propia"
     ],
-    "voiceover": "Publicar contenido creado con inteligencia artificial sin revisar es un riesgo enorme.. Muchos confían ciegamente en el primer resultado y terminan quemando su reputación digital.. La IA repite frases hechas, datos inventados o conceptos genéricos que tu audiencia detecta al instante.. Antes de subir cualquier texto o imagen, pasalo por tu filtro personal, agregá tu experiencia y cambiá la estructura.. Usá la herramienta como un asistente de borradores, nunca como el responsable final de tu comunicación.. Dedicá cinco minutos a corregir cada pieza para que mantenga tu voz propia.. ¿Qué es lo que más te cuesta corregir cuando usas inteligencia artificial?. Guardá este video para acordarte de revisar tus textos antes de publicar.",
+    "voiceover": "Publicar contenido creado con inteligencia artificial sin revisar es un riesgo enorme. Muchos confían ciegamente en el primer resultado y terminan quemando su reputación digital. La IA repite frases hechas, datos inventados o conceptos genéricos que tu audiencia detecta al instante. Antes de subir cualquier texto o imagen, pasalo por tu filtro personal, agregá tu experiencia y cambiá la estructura. Usá la herramienta como un asistente de borradores, nunca como el responsable final de tu comunicación. Dedicá cinco minutos a corregir cada pieza para que mantenga tu voz propia. ¿Qué es lo que más te cuesta corregir cuando usas inteligencia artificial? Guardá este video para acordarte de revisar tus textos antes de publicar.",
     "description": "Consejos prácticos para usar IA en tu contenido sin perder la voz de tu marca.",
     "hashtags": "#EstrategiaDigital #CreacionDeContenido #MarketingTips #StudioKS",
     "highlight": "Filtro personal",
@@ -5263,10 +5268,10 @@
     "reveal": "Implementá un embudo simple: primero generá contenido que atraiga dudas frecuentes, segundo respondé con valor y tercero ofrecé una llamada de diagnóstico.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu embudo de ventas.",
     "messages": [
-      "El problema es que dependés únicamente del boca en boca y espe…",
-      "Cuando no tenés un sistema activo para buscar clientes, tu fac…",
-      "Un negocio rentable no depende de la suerte, sino de procesos…",
-      "Pasás de mendigar clientes a recibir consultas calificadas tod…",
+      "El problema es que dependés únicamente del boca en boca y esperás que los clientes lleguen solos",
+      "Cuando no tenés un sistema activo para buscar clientes, tu facturación sube y baja sin control",
+      "Un negocio rentable no depende de la suerte, sino de procesos comerciales claros",
+      "Pasás de mendigar clientes a recibir consultas calificadas todas las semanas",
       "¿Cuántas consultas reales tuviste esta semana en tu negocio?"
     ],
     "screens": [
@@ -5274,7 +5279,7 @@
       "El peligro de depender del boca en boca",
       "Armá un sistema predecible"
     ],
-    "voiceover": "Te pasás el día respondiendo consultas pero a fin de mes no hay ventas.. Y te frustra ver que trabajás horas y horas sin ver resultados reales en tu cuenta.. El problema es que dependés únicamente del boca en boca y esperás que los clientes lleguen solos.. Cuando no tenés un sistema activo para buscar clientes, tu facturación sube y baja sin control.. Implementá un embudo simple: primero generá contenido que atraiga dudas frecuentes, segundo respondé con valor y tercero ofrecé una llamada de diagnóstico.. Ordená tus canales de venta para que trabajen incluso cuando no estás conectada.. ¿Cuántas consultas reales tuviste esta semana en tu negocio?. Mandanos un mensaje y te contamos cómo armar tu embudo de ventas.",
+    "voiceover": "Te pasás el día respondiendo consultas pero a fin de mes no hay ventas. Y te frustra ver que trabajás horas y horas sin ver resultados reales en tu cuenta. El problema es que dependés únicamente del boca en boca y esperás que los clientes lleguen solos. Cuando no tenés un sistema activo para buscar clientes, tu facturación sube y baja sin control. Implementá un embudo simple: primero generá contenido que atraiga dudas frecuentes, segundo respondé con valor y tercero ofrecé una llamada de diagnóstico. Ordená tus canales de venta para que trabajen incluso cuando no estás conectada. ¿Cuántas consultas reales tuviste esta semana en tu negocio? Mandanos un mensaje y te contamos cómo armar tu embudo de ventas.",
     "description": "Estrategia para dejar de depender del boca en boca y estructurar tus ventas.",
     "hashtags": "#Ventas #Emprendedores #Negocios #EstrategiaDeVentas #StudioKS",
     "highlight": "Embudo simple",
@@ -5342,10 +5347,10 @@
     "reveal": "Primero diagnosticá su problema, segundo explicale qué incluye tu servicio paso a paso y tercero presentá el presupuesto como una inversión.",
     "cta": "Comentá si te pasó algo parecido con tus últimos presupuestos.",
     "messages": [
-      "Cuando el cliente solo ve un número, compara por costo y elige…",
-      "Antes de pasar tarifas, tenés que educar al cliente sobre el p…",
-      "El cliente no compra barato, compra la seguridad de que vas a…",
-      "Empezás a atraer clientes dispuestos a pagar lo que realmente…",
+      "Cuando el cliente solo ve un número, compara por costo y elige al más barato sin entender tu diferencial",
+      "Antes de pasar tarifas, tenés que educar al cliente sobre el proceso",
+      "El cliente no compra barato, compra la seguridad de que vas a resolverle el problema",
+      "Empezás a atraer clientes dispuestos a pagar lo que realmente vale tu conocimiento",
       "¿Cuál es tu mayor traba a la hora de pasar presupuestos?"
     ],
     "screens": [
@@ -5353,7 +5358,7 @@
       "El error al presupuestar",
       "Mostrá valor antes del número"
     ],
-    "voiceover": "Te piden presupuesto, desaparecen al instante y sentís que tu trabajo no se valora.. Esto pasa porque estás comunicando precios antes de mostrar el verdadero valor de lo que hacés.. Cuando el cliente solo ve un número, compara por costo y elige al más barato sin entender tu diferencial.. Antes de pasar tarifas, tenés que educar al cliente sobre el proceso, el tiempo invertido y el resultado que va a lograr con vos.. Primero diagnosticá su problema, segundo explicale qué incluye tu servicio paso a paso y tercero presentá el presupuesto como una inversión.. Modificá tu forma de presupuestar y filtrá a los curiosos desde el primer contacto.. ¿Cuál es tu mayor traba a la hora de pasar presupuestos?. Comentá si te pasó algo parecido con tus últimos presupuestos.",
+    "voiceover": "Te piden presupuesto, desaparecen al instante y sentís que tu trabajo no se valora. Esto pasa porque estás comunicando precios antes de mostrar el verdadero valor de lo que hacés. Cuando el cliente solo ve un número, compara por costo y elige al más barato sin entender tu diferencial. Antes de pasar tarifas, tenés que educar al cliente sobre el proceso, el tiempo invertido y el resultado que va a lograr con vos. Primero diagnosticá su problema, segundo explicale qué incluye tu servicio paso a paso y tercero presentá el presupuesto como una inversión. Modificá tu forma de presupuestar y filtrá a los curiosos desde el primer contacto. ¿Cuál es tu mayor traba a la hora de pasar presupuestos? Comentá si te pasó algo parecido con tus últimos presupuestos.",
     "description": "Cómo evitar que los clientes desaparezcan al pasar presupuestos y valorar tus servicios.",
     "hashtags": "#Presupuestos #Servicios #Emprendedores #Negocios #StudioKS",
     "highlight": "Filtro de clientes",
@@ -5421,18 +5426,18 @@
     "reveal": "Primero lanzá una preventa, segundo medí el interés real con reservas y tercero desarrollá el servicio completo.",
     "cta": "Guardá este video para tenerlo presente antes de lanzar tu próximo servicio.",
     "messages": [
-      "Invertís tiempo y dinero en ideas que nadie te pidió, generand…",
-      "Validar significa ofrecer una versión mínima de tu servicio pa…",
-      "La validación temprana es la diferencia entre un hobby caro y…",
+      "Invertís tiempo y dinero en ideas que nadie te pidió, generando frustración y agotamiento",
+      "Validar significa ofrecer una versión mínima de tu servicio para ver si la gente realmente paga por él",
+      "La validación temprana es la diferencia entre un hobby caro y un negocio rentable",
       "Ahorrás meses de trabajo en proyectos que no iban a funcionar.",
-      "Respondé 1 si vivís apagando incendios o 2 si querés planifica…"
+      "Respondé 1 si vivís apagando incendios o 2 si querés planificar mejor"
     ],
     "screens": [
       "Apagando incendios todo el día",
       "Validá antes de invertir tiempo",
       "Cero proyectos a ciegas"
     ],
-    "voiceover": "Te pasás el día apagando incendios en lugar de hacer crecer tu negocio.. Ese desgaste diario ocurre porque salís a vender sin validar la demanda real antes.. Invertís tiempo y dinero en ideas que nadie te pidió, generando frustración y agotamiento.. Validar significa ofrecer una versión mínima de tu servicio para ver si la gente realmente paga por él.. Primero lanzá una preventa, segundo medí el interés real con reservas y tercero desarrollá el servicio completo.. Dejá de adivinar qué quiere tu público y empezá a comprobarlo con datos.. Respondé 1 si vivís apagando incendios o 2 si querés planificar mejor.. Guardá este video para tenerlo presente antes de lanzar tu próximo servicio.",
+    "voiceover": "Te pasás el día apagando incendios en lugar de hacer crecer tu negocio. Ese desgaste diario ocurre porque salís a vender sin validar la demanda real antes. Invertís tiempo y dinero en ideas que nadie te pidió, generando frustración y agotamiento. Validar significa ofrecer una versión mínima de tu servicio para ver si la gente realmente paga por él. Primero lanzá una preventa, segundo medí el interés real con reservas y tercero desarrollá el servicio completo. Dejá de adivinar qué quiere tu público y empezá a comprobarlo con datos. Respondé 1 si vivís apagando incendios o 2 si querés planificar mejor. Guardá este video para tenerlo presente antes de lanzar tu próximo servicio.",
     "description": "Cómo dejar de apagar incendios y validar tus ideas antes de invertir recursos.",
     "hashtags": "#Validacion #Negocios #Emprendedores #Planificacion #StudioKS",
     "highlight": "Prevención",
@@ -5500,10 +5505,10 @@
     "reveal": "Primero grabá tu pantalla haciendo la tarea, segundo escribí un checklist de tres pasos y tercero revisá el resultado las primeras dos veces.",
     "cta": "Escribinos para recibir asesoramiento sobre cómo ordenar tu equipo.",
     "messages": [
-      "Si le das una tarea a alguien sin explicarle el paso a paso ex…",
-      "Muchas veces creemos que el problema es la falta de compromiso…",
-      "Un proceso bien documentado reduce el margen de error operativ…",
-      "Ordená la operación interna de tu negocio creando manuales sen…",
+      "Si le das una tarea a alguien sin explicarle el paso a paso exacto, el resultado sale mal y volvés a cargarte el trabajo al hombro",
+      "Muchas veces creemos que el problema es la falta de compromiso del equipo",
+      "Un proceso bien documentado reduce el margen de error operativo en más de la mitad desde la primera semana",
+      "Ordená la operación interna de tu negocio creando manuales sencillos que cualquier persona pueda seguir sin depender de tu supervisión constante",
       "¿Cuál es la tarea que más te cuesta delegar en tu equipo?"
     ],
     "screens": [
@@ -5512,7 +5517,7 @@
       "Grabá la pantalla y hacé un checklist",
       "Escribinos para ordenar tu equipo"
     ],
-    "voiceover": "Intentás delegar tareas en tu negocio pero al final terminás haciéndolo todo vos.. Esto pasa porque querés soltar responsabilidades sin haber documentado los procesos previos.. Si le das una tarea a alguien sin explicarle el paso a paso exacto, el resultado sale mal y volvés a cargarte el trabajo al hombro.. Muchas veces creemos que el problema es la falta de compromiso del equipo, cuando en realidad es la falta de claridad en las instrucciones iniciales.. Primero grabá tu pantalla haciendo la tarea, segundo escribí un checklist de tres pasos y tercero revisá el resultado las primeras dos veces.. Implementar este sistema de documentación te ahorra horas de correcciones y frustraciones cotidianas.. ¿Cuál es la tarea que más te cuesta delegar en tu equipo?. Escribinos para recibir asesoramiento sobre cómo ordenar tu equipo.",
+    "voiceover": "Intentás delegar tareas en tu negocio pero al final terminás haciéndolo todo vos. Esto pasa porque querés soltar responsabilidades sin haber documentado los procesos previos. Si le das una tarea a alguien sin explicarle el paso a paso exacto, el resultado sale mal y volvés a cargarte el trabajo al hombro. Muchas veces creemos que el problema es la falta de compromiso del equipo, cuando en realidad es la falta de claridad en las instrucciones iniciales. Primero grabá tu pantalla haciendo la tarea, segundo escribí un checklist de tres pasos y tercero revisá el resultado las primeras dos veces. Implementar este sistema de documentación te ahorra horas de correcciones y frustraciones cotidianas. ¿Cuál es la tarea que más te cuesta delegar en tu equipo? Escribinos para recibir asesoramiento sobre cómo ordenar tu equipo.",
     "description": "Delegar tareas sin un proceso claro solo genera más trabajo para vos. Te mostramos cómo documentar tus tareas paso a paso.",
     "hashtags": "#delegar #emprendedores #productividad #gestiondeequipos #crecimiento",
     "highlight": "Método de delegación",
@@ -5580,10 +5585,10 @@
     "reveal": "Primero, respondé con una pregunta para entender qué busca. Segundo, explicá qué incluye tu servicio. Tercero, recién ahí pasá la tarifa.",
     "cta": "Mandanos un mensaje y te ayudamos a mejorar tus ventas.",
     "messages": [
-      "Cuando respondés solo con números, el cliente compara con la c…",
-      "No le diste contexto ni valor a tu trabajo antes de tirar el p…",
+      "Cuando respondés solo con números, el cliente compara con la competencia y chau",
+      "No le diste contexto ni valor a tu trabajo antes de tirar el presupuesto",
       "La gente paga más cuando entiende el proceso que hay detrás.",
-      "Dejás de quemar potenciales clientes por no saber guiar la con…",
+      "Dejás de quemar potenciales clientes por no saber guiar la conversación",
       "¿Mandás precios de una o charlás antes?"
     ],
     "screens": [
@@ -5591,7 +5596,7 @@
       "No es por caro, es por falta de contexto",
       "Cambiá tu forma de responder"
     ],
-    "voiceover": "¿Por qué te piden precio por WhatsApp y después te dejan en visto?. Creés que es por caros, pero el verdadero motivo es otro.. Cuando respondés solo con números, el cliente compara con la competencia y chau.. No le diste contexto ni valor a tu trabajo antes de tirar el presupuesto.. Primero, respondé con una pregunta para entender qué busca. Segundo, explicá qué incluye tu servicio. Tercero, recién ahí pasá la tarifa.. Implementalo hoy mismo en tu próximo mensaje de consulta.. ¿Mandás precios de una o charlás antes?. Mandanos un mensaje y te ayudamos a mejorar tus ventas.",
+    "voiceover": "¿Por qué te piden precio por WhatsApp y después te dejan en visto? Creés que es por caros, pero el verdadero motivo es otro. Cuando respondés solo con números, el cliente compara con la competencia y chau. No le diste contexto ni valor a tu trabajo antes de tirar el presupuesto. Primero, respondé con una pregunta para entender qué busca. Segundo, explicá qué incluye tu servicio. Tercero, recién ahí pasá la tarifa. Implementalo hoy mismo en tu próximo mensaje de consulta. ¿Mandás precios de una o charlás antes? Mandanos un mensaje y te ayudamos a mejorar tus ventas.",
     "description": "✅ La solución:\n1. Dejás de quemar potenciales clientes por no saber guiar la conversación.\n2. Primero, respondé con una pregunta para entender qué busca. Segundo, explicá qué incluye tu servicio. Tercero, recién ahí pasá la tarifa.\n3. Implementalo hoy mismo en tu próximo mensaje de consulta.\n\n¿Mandás precios de una o charlás antes?",
     "hashtags": "#ventas #whatsapp #emprendedores #negocios",
     "highlight": "Ventas efectivas",
@@ -5659,10 +5664,10 @@
     "reveal": "Para salir de esto, implementá bloques de horario: una hora a la mañana para urgencias, dos horas para tareas clave sin celular y un momento fijo para planificar la semana.",
     "cta": "Comentá \"ORDEN\" y charlamos sobre tu caso.",
     "messages": [
-      "Te la pasás respondiendo mensajes sueltos, armando pedidos a ú…",
-      "Cuando la operación diaria depende enteramente de tus reaccion…",
-      "Trabajar con bloques de tiempo evita la fatiga por toma consta…",
-      "La estructuración del tiempo diario basada en prioridades y no…",
+      "Te la pasás respondiendo mensajes sueltos, armando pedidos a último momento y resolviendo errores que podrías haber evitado",
+      "Cuando la operación diaria depende enteramente de tus reacciones, el negocio te consume y dejás de lado lo importante",
+      "Trabajar con bloques de tiempo evita la fatiga por toma constante de decisiones",
+      "La estructuración del tiempo diario basada en prioridades y no en urgencias",
       "¿Cuál es la tarea que más te roba tiempo en el día?"
     ],
     "screens": [
@@ -5671,7 +5676,7 @@
       "El problema es vivir reaccionando.",
       "Implementá bloques de horario efectivos."
     ],
-    "voiceover": "Pasás todo el día apagando incendios y a la noche sentís que no avanzaste nada.. El problema no es que tengas poco tiempo, sino que vivís reaccionando a las urgencias.. Te la pasás respondiendo mensajes sueltos, armando pedidos a último momento y resolviendo errores que podrías haber evitado.. Cuando la operación diaria depende enteramente de tus reacciones, el negocio te consume y dejás de lado lo importante.. Para salir de esto, implementá bloques de horario: una hora a la mañana para urgencias, dos horas para tareas clave sin celular y un momento fijo para planificar la semana.. Definí tus bloques hoy mismo en tu agenda digital o en papel.. ¿Cuál es la tarea que más te roba tiempo en el día?. Comentá \"ORDEN\" y charlamos sobre tu caso.",
+    "voiceover": "Pasás todo el día apagando incendios y a la noche sentís que no avanzaste nada. El problema no es que tengas poco tiempo, sino que vivís reaccionando a las urgencias. Te la pasás respondiendo mensajes sueltos, armando pedidos a último momento y resolviendo errores que podrías haber evitado. Cuando la operación diaria depende enteramente de tus reacciones, el negocio te consume y dejás de lado lo importante. Para salir de esto, implementá bloques de horario: una hora a la mañana para urgencias, dos horas para tareas clave sin celular y un momento fijo para planificar la semana. Definí tus bloques hoy mismo en tu agenda digital o en papel. ¿Cuál es la tarea que más te roba tiempo en el día? Comentá \"ORDEN\" y charlamos sobre tu caso.",
     "description": "Si sentís que el día no te alcanza y vivís apagando incendios, es momento de cambiar tu organización operativa con bloques de tiempo.",
     "hashtags": "#emprendimiento #gestiondelatiempo #productividad #negocios #orden",
     "highlight": "Bloques de horario",
@@ -5739,10 +5744,10 @@
     "reveal": "Definí un servicio de mayor valor, subí tus tarifas y focalizate en resolver un problema grave para pocos en vez de algo tibio para muchos.",
     "cta": "Guardá este video para revisarlo cuando armes tus tarifas.",
     "messages": [
-      "Le vendés a todo el mundo y terminás cobrando poco por temor a…",
-      "Muchos emprendedores creen que tener más clientes implica acep…",
-      "Atender a menos clientes con mayor poder adquisitivo reduce la…",
-      "Estructurar una oferta de alto valor que requiera menos volume…",
+      "Le vendés a todo el mundo y terminás cobrando poco por temor a que nadie te compre",
+      "Muchos emprendedores creen que tener más clientes implica aceptar cualquier tarifa, lo que desgasta la operación diaria",
+      "Atender a menos clientes con mayor poder adquisitivo reduce la carga operativa y mejora la rentabilidad",
+      "Estructurar una oferta de alto valor que requiera menos volumen de ventas pero mayor margen de ganancia",
       "¿Cuánto tiempo le dedicás a clientes que no valoran tu tarifa?"
     ],
     "screens": [
@@ -5750,7 +5755,7 @@
       "El error de venderle a todos",
       "Subí tus tarifas con estrategia"
     ],
-    "voiceover": "Laburás doce horas por día pero tu cuenta bancaria sigue vacía.. Trabajar más no significa ganar más si estás apuntando al público equivocado.. Le vendés a todo el mundo y terminás cobrando poco por temor a que nadie te compre.. Muchos emprendedores creen que tener más clientes implica aceptar cualquier tarifa, lo que desgasta la operación diaria.. Definí un servicio de mayor valor, subí tus tarifas y focalizate en resolver un problema grave para pocos en vez de algo tibio para muchos.. Aplicá este filtro en tu próxima propuesta comercial para descartar clientes poco rentables.. ¿Cuánto tiempo le dedicás a clientes que no valoran tu tarifa?. Guardá este video para revisarlo cuando armes tus tarifas.",
+    "voiceover": "Laburás doce horas por día pero tu cuenta bancaria sigue vacía. Trabajar más no significa ganar más si estás apuntando al público equivocado. Le vendés a todo el mundo y terminás cobrando poco por temor a que nadie te compre. Muchos emprendedores creen que tener más clientes implica aceptar cualquier tarifa, lo que desgasta la operación diaria. Definí un servicio de mayor valor, subí tus tarifas y focalizate en resolver un problema grave para pocos en vez de algo tibio para muchos. Aplicá este filtro en tu próxima propuesta comercial para descartar clientes poco rentables. ¿Cuánto tiempo le dedicás a clientes que no valoran tu tarifa? Guardá este video para revisarlo cuando armes tus tarifas.",
     "description": "Descubrí por qué trabajar más horas no soluciona tus problemas financieros y cómo empezar a cobrar lo que realmente vale tu servicio.",
     "hashtags": "#emprendimiento,#negocios,#tarifas,#escalarnegocio",
     "highlight": "Clave para escalar",
@@ -5818,11 +5823,11 @@
     "reveal": "Armá un sistema postventa simple: mandale un mensaje a los treinta días de haber comprado para ver cómo le fue, ofrecé un beneficio para su segunda compra y pedile una recomendación.",
     "cta": "Escribinos para ver cómo potenciar tus ventas recurrentes.",
     "messages": [
-      "Cerrás una venta y te olvidas del cliente hasta el año que vie…",
-      "Muchos emprendedores creen que crecer significa únicamente sum…",
-      "Retener a un cliente existente cuesta hasta siete veces menos…",
-      "Dejar de depender exclusivamente de la prospección en frío est…",
-      "Revisá tus registros del último mes: ¿tenés algún plan armado…"
+      "Cerrás una venta y te olvidas del cliente hasta el año que viene",
+      "Muchos emprendedores creen que crecer significa únicamente sumar gente nueva",
+      "Retener a un cliente existente cuesta hasta siete veces menos que adquirir uno nuevo",
+      "Dejar de depender exclusivamente de la prospección en frío estabiliza tus ingresos mensuales y mejora la rentabilidad",
+      "Revisá tus registros del último mes: ¿tenés algún plan armado para que tus clientes te vuelvan a comprar?"
     ],
     "screens": [
       "Caja estancada a pesar de vender",
@@ -5830,7 +5835,7 @@
       "El poder de la recompra",
       "Armá tu sistema postventa"
     ],
-    "voiceover": "Conseguís clientes nuevos todos los meses pero tu caja sigue estancada.. El negocio se te desarma porque gastás toda tu energía en buscar afuera y descuidás a los que ya te compraron.. Cerrás una venta y te olvidas del cliente hasta el año que viene, perdiendo la oportunidad más barata de facturar.. Muchos emprendedores creen que crecer significa únicamente sumar gente nueva, ignorando que venderle a alguien que ya confía en vos requiere diez veces menos esfuerzo.. Armá un sistema postventa simple: mandale un mensaje a los treinta días de haber comprado para ver cómo le fue, ofrecé un beneficio para su segunda compra y pedile una recomendación.. Implementá esta rutina en tu agenda semanal para que el seguimiento no dependa de tu memoria sino de un proceso establecido.. Revisá tus registros del último mes: ¿tenés algún plan armado para que tus clientes te vuelvan a comprar?. Escribinos para ver cómo potenciar tus ventas recurrentes.",
+    "voiceover": "Conseguís clientes nuevos todos los meses pero tu caja sigue estancada. El negocio se te desarma porque gastás toda tu energía en buscar afuera y descuidás a los que ya te compraron. Cerrás una venta y te olvidas del cliente hasta el año que viene, perdiendo la oportunidad más barata de facturar. Muchos emprendedores creen que crecer significa únicamente sumar gente nueva, ignorando que venderle a alguien que ya confía en vos requiere diez veces menos esfuerzo. Armá un sistema postventa simple: mandale un mensaje a los treinta días de haber comprado para ver cómo le fue, ofrecé un beneficio para su segunda compra y pedile una recomendación. Implementá esta rutina en tu agenda semanal para que el seguimiento no dependa de tu memoria sino de un proceso establecido. Revisá tus registros del último mes: ¿tenés algún plan armado para que tus clientes te vuelvan a comprar? Escribinos para ver cómo potenciar tus ventas recurrentes.",
     "description": "Descubrí por qué tu caja sigue estancada a pesar de conseguir clientes nuevos y cómo un sistema simple de postventa puede cambiar tus resultados.",
     "hashtags": "#emprendimiento #ventas #fidelizacion #negocios #marketing",
     "highlight": "Clave para retener clientes",
@@ -5898,7 +5903,7 @@
     "reveal": "Atacá un problema específico, mostrá cómo lo resolvés y poné un llamado a la acción directo.",
     "cta": "Comentá si te pasó algo parecido en tus campañas.",
     "messages": [
-      "Publicás contenido generalista que atrae curiosos en vez de co…",
+      "Publicás contenido generalista que atrae curiosos en vez de compradores reales",
       "Si tu aviso dice \"contactanos para más info\", le hablás a nadie.",
       "La calidad de los leads supera ampliamente a la cantidad.",
       "Recibís menos consultas pero de gente lista para comprar.",
@@ -5909,7 +5914,7 @@
       "El error de atraer curiosos",
       "Mejorá tus mensajes hoy"
     ],
-    "voiceover": "Invertís en publicidad pero las consultas que te llegan no sirven.. Le echas la culpa a las redes, pero el problema es tu mensaje.. Publicás contenido generalista que atrae curiosos en vez de compradores reales.. Si tu aviso dice \"contactanos para más info\", le hablás a nadie.. Atacá un problema específico, mostrá cómo lo resolvés y poné un llamado a la acción directo.. Revisá tu último anuncio y cambiale el texto hoy.. ¿Te llegan mensajes de gente que solo pregunta el precio?. Comentá si te pasó algo parecido en tus campañas.",
+    "voiceover": "Invertís en publicidad pero las consultas que te llegan no sirven. Le echas la culpa a las redes, pero el problema es tu mensaje. Publicás contenido generalista que atrae curiosos en vez de compradores reales. Si tu aviso dice \"contactanos para más info\", le hablás a nadie. Atacá un problema específico, mostrá cómo lo resolvés y poné un llamado a la acción directo. Revisá tu último anuncio y cambiale el texto hoy. ¿Te llegan mensajes de gente que solo pregunta el precio? Comentá si te pasó algo parecido en tus campañas.",
     "description": "Optimizá tus campañas publicitarias para atraer mejores clientes.",
     "hashtags": "#publicidad #leads #ventas #marketingdigital",
     "highlight": "Publicidad",
@@ -5977,7 +5982,7 @@
     "reveal": "Primero, publicá una preventa o contale tu idea a tus seguidores actuales. Segundo, medí cuántos muestran interés real pagando una seña o anotándose en una lista de espera.",
     "cta": "Compartilo con alguien que esté por lanzar un negocio.",
     "messages": [
-      "El error clásico es diseñar en soledad y enterarte tarde de qu…",
+      "El error clásico es diseñar en soledad y enterarte tarde de que no hay demanda",
       "Antes de gastar un peso, validá el interés real de tu audiencia.",
       "El mercado te dice qué quiere antes de que gastes de más.",
       "Validás tu idea sin arriesgar capital innecesariamente.",
@@ -5988,7 +5993,7 @@
       "Validá antes de invertir",
       "Ahorrá tiempo y dinero"
     ],
-    "voiceover": "¿Querés lanzar un nuevo producto sin saber si alguien lo va a comprar?. No gastes meses fabricando algo a ciegas basado solo en tu intuición.. El error clásico es diseñar en soledad y enterarte tarde de que no hay demanda.. Antes de gastar un peso, validá el interés real de tu audiencia.. Primero, publicá una preventa o contale tu idea a tus seguidores actuales. Segundo, medí cuántos muestran interés real pagando una seña o anotándose en una lista de espera.. Hacé una encuesta o historia interactiva hoy mismo.. ¿Alguna vez lanzaste algo que no se vendió?. Compartilo con alguien que esté por lanzar un negocio.",
+    "voiceover": "¿Querés lanzar un nuevo producto sin saber si alguien lo va a comprar? No gastes meses fabricando algo a ciegas basado solo en tu intuición. El error clásico es diseñar en soledad y enterarte tarde de que no hay demanda. Antes de gastar un peso, validá el interés real de tu audiencia. Primero, publicá una preventa o contale tu idea a tus seguidores actuales. Segundo, medí cuántos muestran interés real pagando una seña o anotándose en una lista de espera. Hacé una encuesta o historia interactiva hoy mismo. ¿Alguna vez lanzaste algo que no se vendió? Compartilo con alguien que esté por lanzar un negocio.",
     "description": "✅ La solución:\n1. Validás tu idea sin arriesgar capital innecesariamente.\n2. Primero, publicá una preventa o contale tu idea a tus seguidores actuales. Segundo, medí cuántos muestran interés real pagando una seña o anotándose en una lista de espera.\n3. Hacé una encuesta o historia interactiva hoy mismo.\n\n¿Alguna vez lanzaste algo que no se vendió?",
     "hashtags": "#emprender #negocios #validar #estrategia",
     "highlight": "Validación",
@@ -6056,10 +6061,10 @@
     "reveal": "Primero, escribile a los que te compraron este mes para saber cómo les fue. Segundo, convertí esa charla en un testimonio o pedido de referido.",
     "cta": "Comentá tu respuesta y guardá este video.",
     "messages": [
-      "Si ignorás al cliente una vez cerrada la venta, perdés la fuen…",
-      "La atención post-venta real no es mandar un mensaje genérico p…",
-      "Un cliente contento que te recomienda vale cinco veces más que…",
-      "Crear un sistema de seguimiento post-venta que fidelice y gene…",
+      "Si ignorás al cliente una vez cerrada la venta, perdés la fuente más barata de nuevos ingresos",
+      "La atención post-venta real no es mandar un mensaje genérico preguntando si llegó todo bien",
+      "Un cliente contento que te recomienda vale cinco veces más que uno nuevo que llegó por publicidad",
+      "Crear un sistema de seguimiento post-venta que fidelice y genere recomendaciones automáticas",
       "Completá la frase: Lo que más me cuesta de la post-venta es…"
     ],
     "screens": [
@@ -6067,7 +6072,7 @@
       "La post-venta genera recompras",
       "Diseñá un sistema simple"
     ],
-    "voiceover": "Gastás energía vendiendo, pero nadie vuelve a comprarte ni te recomienda.. El error común es pensar que el trabajo termina cuando entregás el producto o servicio.. Si ignorás al cliente una vez cerrada la venta, perdés la fuente más barata de nuevos ingresos.. La atención post-venta real no es mandar un mensaje genérico preguntando si llegó todo bien.. Primero, escribile a los que te compraron este mes para saber cómo les fue. Segundo, convertí esa charla en un testimonio o pedido de referido.. Medí cuántos clientes de este mes volvieron a comprarte o te trajeron a alguien nuevo.. Completá la frase: Lo que más me cuesta de la post-venta es…. Comentá tu respuesta y guardá este video.",
+    "voiceover": "Gastás energía vendiendo, pero nadie vuelve a comprarte ni te recomienda. El error común es pensar que el trabajo termina cuando entregás el producto o servicio. Si ignorás al cliente una vez cerrada la venta, perdés la fuente más barata de nuevos ingresos. La atención post-venta real no es mandar un mensaje genérico preguntando si llegó todo bien. Primero, escribile a los que te compraron este mes para saber cómo les fue. Segundo, convertí esa charla en un testimonio o pedido de referido. Medí cuántos clientes de este mes volvieron a comprarte o te trajeron a alguien nuevo. Completá la frase: Lo que más me cuesta de la post-venta es…. Comentá tu respuesta y guardá este video.",
     "description": "¿Qué hacés con tus clientes después de que te compran? Descubrí cómo transformar la post-venta en tu mejor estrategia.",
     "hashtags": "#emprendedores #ventas #fidelizacion #negocios #argentina",
     "highlight": "Atención post-venta",
@@ -6135,10 +6140,10 @@
     "reveal": "Primero, grabá en video tu pantalla haciendo la tarea. Segundo, armá un paso a paso escrito. Tercero, asignalo con fecha límite.",
     "cta": "Etiquetá a esa persona que necesita ver esto.",
     "messages": [
-      "Si no das instrucciones claras ni revisas procesos, la otra pe…",
-      "Delegar sin método genera frustración y la falsa sensación de…",
-      "El tiempo que invertís hoy en documentar un proceso te ahorra…",
-      "Sistematizar tus procesos internos para que tu equipo ejecute…",
+      "Si no das instrucciones claras ni revisas procesos, la otra persona se equivoca y volvés a cargar con todo",
+      "Delegar sin método genera frustración y la falsa sensación de que nadie puede hacer las cosas como vos",
+      "El tiempo que invertís hoy en documentar un proceso te ahorra diez horas de correcciones el mes que viene",
+      "Sistematizar tus procesos internos para que tu equipo ejecute con autonomía total",
       "¿Cuál es la tarea que más te cuesta delegar a otros?"
     ],
     "screens": [
@@ -6146,7 +6151,7 @@
       "Documentá cada proceso",
       "Ganá tiempo real"
     ],
-    "voiceover": "Intentás delegar tareas en tu negocio y terminás haciendo todo el doble.. Creer que delegar es soltar una tarea y esperar resultados mágicos es el problema principal.. Si no das instrucciones claras ni revisas procesos, la otra persona se equivoca y volvés a cargar con todo.. Delegar sin método genera frustración y la falsa sensación de que nadie puede hacer las cosas como vos.. Primero, grabá en video tu pantalla haciendo la tarea. Segundo, armá un paso a paso escrito. Tercero, asignalo con fecha límite.. Probá delegar una sola tarea repetitiva esta semana usando este método documentado.. ¿Cuál es la tarea que más te cuesta delegar a otros?. Etiquetá a esa persona que necesita ver esto.",
+    "voiceover": "Intentás delegar tareas en tu negocio y terminás haciendo todo el doble. Creer que delegar es soltar una tarea y esperar resultados mágicos es el problema principal. Si no das instrucciones claras ni revisas procesos, la otra persona se equivoca y volvés a cargar con todo. Delegar sin método genera frustración y la falsa sensación de que nadie puede hacer las cosas como vos. Primero, grabá en video tu pantalla haciendo la tarea. Segundo, armá un paso a paso escrito. Tercero, asignalo con fecha límite. Probá delegar una sola tarea repetitiva esta semana usando este método documentado. ¿Cuál es la tarea que más te cuesta delegar a otros? Etiquetá a esa persona que necesita ver esto.",
     "description": "Delegar no es solo soltar trabajo, es crear sistemas para que otros puedan hacerlo bien.",
     "hashtags": "#delegar #productividad #emprendedores #negocios #gestion",
     "highlight": "Delegar con éxito",
@@ -6214,11 +6219,11 @@
     "reveal": "Primero, armá propuestas que expliquen qué problema exacto resolvés. Segundo, implementá un seguimiento formal a las cuarenta y ocho horas.",
     "cta": "Escribinos para recibir asesoramiento y mejorar tus cierres de venta.",
     "messages": [
-      "Si solo enviás un número suelto sin justificar el valor, el cl…",
-      "La mayoría cree que un presupuesto es solo una cotización cuan…",
-      "Un cliente entiende el precio cuando tiene claro el costo de n…",
-      "Transformar tus cotizaciones en propuestas de valor estructura…",
-      "Revisá tu último presupuesto enviado: ¿justificaba el valor o…"
+      "Si solo enviás un número suelto sin justificar el valor, el cliente compara por costo y te ignora por completo",
+      "La mayoría cree que un presupuesto es solo una cotización cuando en realidad es una herramienta de venta",
+      "Un cliente entiende el precio cuando tiene claro el costo de no resolver su problema",
+      "Transformar tus cotizaciones en propuestas de valor estructuradas",
+      "Revisá tu último presupuesto enviado: ¿justificaba el valor o solo mostraba un precio?"
     ],
     "screens": [
       "Presupuestos sin respuesta",
@@ -6226,7 +6231,7 @@
       "Justificá el valor",
       "Seguimiento a las 48 horas"
     ],
-    "voiceover": "Mandás presupuestos y del otro lado se hace un silencio total.. Pensar que tus precios son caros o que la gente no tiene plata suele ser una falsa conclusión.. Si solo enviás un número suelto sin justificar el valor, el cliente compara por costo y te ignora por completo.. La mayoría cree que un presupuesto es solo una cotización cuando en realidad es una herramienta de venta.. Primero, armá propuestas que expliquen qué problema exacto resolvés. Segundo, implementá un seguimiento formal a las cuarenta y ocho horas.. Adjuntá siempre un desglose claro de los beneficios que obtiene al contratarte hoy mismo.. Revisá tu último presupuesto enviado: ¿justificaba el valor o solo mostraba un precio?. Escribinos para recibir asesoramiento y mejorar tus cierres de venta.",
+    "voiceover": "Mandás presupuestos y del otro lado se hace un silencio total. Pensar que tus precios son caros o que la gente no tiene plata suele ser una falsa conclusión. Si solo enviás un número suelto sin justificar el valor, el cliente compara por costo y te ignora por completo. La mayoría cree que un presupuesto es solo una cotización cuando en realidad es una herramienta de venta. Primero, armá propuestas que expliquen qué problema exacto resolvés. Segundo, implementá un seguimiento formal a las cuarenta y ocho horas. Adjuntá siempre un desglose claro de los beneficios que obtiene al contratarte hoy mismo. Revisá tu último presupuesto enviado: ¿justificaba el valor o solo mostraba un precio? Escribinos para recibir asesoramiento y mejorar tus cierres de venta.",
     "description": "Descubrí por qué tus presupuestos quedan sin respuesta y cómo estructurar propuestas comerciales que cierren más ventas.",
     "hashtags": "#Emprendimiento #Ventas #Negocios #Presupuestos #EstrategiaComercial",
     "highlight": "Propuestas efectivas",
@@ -6294,10 +6299,10 @@
     "reveal": "Primero, identificá a tus últimos tres clientes felices. Segundo, pediles explícitamente que te recomienden a un conocido.",
     "cta": "Probalo esta semana y contanos cómo te fue.",
     "messages": [
-      "Pasás horas acomodando planillas y stock, pero te olvidás de a…",
-      "Un negocio prolijo sin nuevos clientes activos se estanca lent…",
-      "El boca en boca digital se diseña, no se espera sentado a que…",
-      "Combinar procesos internos ordenados con una estrategia activa…",
+      "Pasás horas acomodando planillas y stock, pero te olvidás de activar la rueda de recomendaciones",
+      "Un negocio prolijo sin nuevos clientes activos se estanca lentamente por más orden que tenga",
+      "El boca en boca digital se diseña, no se espera sentado a que ocurra por casualidad",
+      "Combinar procesos internos ordenados con una estrategia activa de referidos",
       "¿Cuántos clientes te recomendaron este mes?"
     ],
     "screens": [
@@ -6305,7 +6310,7 @@
       "Activá tus clientes felices",
       "El poder de los referidos"
     ],
-    "voiceover": "Tenés todo ordenado en tu negocio pero las ventas siguen sin despegar.. Creer que el orden administrativo reemplaza a la estrategia comercial es un error muy común.. Pasás horas acomodando planillas y stock, pero te olvidás de activar la rueda de recomendaciones.. Un negocio prolijo sin nuevos clientes activos se estanca lentamente por más orden que tenga.. Primero, identificá a tus últimos tres clientes felices. Segundo, pediles explícitamente que te recomienden a un conocido.. Mandale un mensaje hoy mismo a un cliente satisfecho pidiéndole un contacto.. ¿Cuántos clientes te recomendaron este mes?. Probalo esta semana y contanos cómo te fue.",
+    "voiceover": "Tenés todo ordenado en tu negocio pero las ventas siguen sin despegar. Creer que el orden administrativo reemplaza a la estrategia comercial es un error muy común. Pasás horas acomodando planillas y stock, pero te olvidás de activar la rueda de recomendaciones. Un negocio prolijo sin nuevos clientes activos se estanca lentamente por más orden que tenga. Primero, identificá a tus últimos tres clientes felices. Segundo, pediles explícitamente que te recomienden a un conocido. Mandale un mensaje hoy mismo a un cliente satisfecho pidiéndole un contacto. ¿Cuántos clientes te recomendaron este mes? Probalo esta semana y contanos cómo te fue.",
     "description": "El orden es necesario, pero sin ventas no hay negocio. Aprendé a activar tus referidos.",
     "hashtags": "#negocios #ventas #referidos #estrategia #emprendimiento",
     "highlight": "Procesos y ventas",
@@ -6373,10 +6378,10 @@
     "reveal": "Primero, frená la improvisación. Segundo, armá una rutina semanal para rescatar esos presupuestos fríos con una plantilla.",
     "cta": "Guardá este video para tenerlo presente y comentá tu respuesta.",
     "messages": [
-      "Si improvisas soluciones cuando querés crecer, duplicás el cao…",
-      "Cuando aumentan las consultas, los presupuestos viejos quedan…",
-      "Escalar no es trabajar más horas, es mejorar los procesos y re…",
-      "Implementar un sistema de seguimiento comercial que recupere v…",
+      "Si improvisas soluciones cuando querés crecer, duplicás el caos en lugar de duplicar los ingresos",
+      "Cuando aumentan las consultas, los presupuestos viejos quedan en el olvido y perdés dinero todos los días",
+      "Escalar no es trabajar más horas, es mejorar los procesos y recuperar oportunidades perdidas",
+      "Implementar un sistema de seguimiento comercial que recupere ventas sin requerir más tiempo tuyo",
       "Completá la frase: Lo que más me cuesta al intentar crecer es…"
     ],
     "screens": [
@@ -6384,7 +6389,7 @@
       "Recuperá presupuestos fríos",
       "Sistematiza tus ventas"
     ],
-    "voiceover": "Intentás escalar tu emprendimiento metiendo más horas y terminás colapsando.. Pensar que escalar significa hacer más de lo mismo pero más rápido es una trampa mortal.. Si improvisas soluciones cuando querés crecer, duplicás el caos en lugar de duplicar los ingresos.. Cuando aumentan las consultas, los presupuestos viejos quedan en el olvido y perdés dinero todos los días.. Primero, frená la improvisación. Segundo, armá una rutina semanal para rescatar esos presupuestos fríos con una plantilla.. Agendá dos horas esta semana exclusivamente para reactivar contactos que no respondieron.. Completá la frase: Lo que más me cuesta al intentar crecer es…. Guardá este video para tenerlo presente y comentá tu respuesta.",
+    "voiceover": "Intentás escalar tu emprendimiento metiendo más horas y terminás colapsando. Pensar que escalar significa hacer más de lo mismo pero más rápido es una trampa mortal. Si improvisas soluciones cuando querés crecer, duplicás el caos en lugar de duplicar los ingresos. Cuando aumentan las consultas, los presupuestos viejos quedan en el olvido y perdés dinero todos los días. Primero, frená la improvisación. Segundo, armá una rutina semanal para rescatar esos presupuestos fríos con una plantilla. Agendá dos horas esta semana exclusivamente para reactivar contactos que no respondieron. Completá la frase: Lo que más me cuesta al intentar crecer es…. Guardá este video para tenerlo presente y comentá tu respuesta.",
     "description": "Dejá de quemarte intentando escalar a los ponchazos. Descubrí cómo recuperar presupuestos perdidos.",
     "hashtags": "#escalar #negocios #productividad #emprendedores #ventas",
     "highlight": "Escalar con método",
@@ -6452,10 +6457,10 @@
     "reveal": "Primero, definí una sola tarea clave la noche anterior. Segundo, ejecutala antes del mediodía sin abrir redes sociales.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Te la pasás apagando incendios y respondiendo urgencias ajenas…",
-      "Si empezás el día revisando notificaciones, ya le entregaste t…",
-      "Avanzar una hora en lo estratégico vale más que pasar seis hor…",
-      "Un método de planificación diaria enfocado en impacto real y n…",
+      "Te la pasás apagando incendios y respondiendo urgencias ajenas, descuidando lo realmente importante de tu proyecto",
+      "Si empezás el día revisando notificaciones, ya le entregaste tu atención y tu energía a los planes de otros",
+      "Avanzar una hora en lo estratégico vale más que pasar seis horas completando pendientes menores",
+      "Un método de planificación diaria enfocado en impacto real y no en acumulación de tareas",
       "¿Te pasa esto seguido de terminar el día agotado sin avanzar?"
     ],
     "screens": [
@@ -6463,7 +6468,7 @@
       "Atacá lo importante primero",
       "Recuperá el control de tu día"
     ],
-    "voiceover": "Terminás el día con la sensación de haber hecho mil cosas y cero avances.. Creer que la productividad pasa por tachar ítems insignificantes de una lista infinita es un error.. Te la pasás apagando incendios y respondiendo urgencias ajenas, descuidando lo realmente importante de tu proyecto.. Si empezás el día revisando notificaciones, ya le entregaste tu atención y tu energía a los planes de otros.. Primero, definí una sola tarea clave la noche anterior. Segundo, ejecutala antes del mediodía sin abrir redes sociales.. Probá bloquear las primeras dos horas de tu mañana para avanzar solo en tu prioridad.. ¿Te pasa esto seguido de terminar el día agotado sin avanzar?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "Terminás el día con la sensación de haber hecho mil cosas y cero avances. Creer que la productividad pasa por tachar ítems insignificantes de una lista infinita es un error. Te la pasás apagando incendios y respondiendo urgencias ajenas, descuidando lo realmente importante de tu proyecto. Si empezás el día revisando notificaciones, ya le entregaste tu atención y tu energía a los planes de otros. Primero, definí una sola tarea clave la noche anterior. Segundo, ejecutala antes del mediodía sin abrir redes sociales. Probá bloquear las primeras dos horas de tu mañana para avanzar solo en tu prioridad. ¿Te pasa esto seguido de terminar el día agotado sin avanzar? Comentá QUIERO y te orientamos por privado.",
     "description": "Dejá de sentir que el día se te pasa sin lograr tus metas reales. Aplicá este filtro de productividad.",
     "hashtags": "#productividad #organizacion #habitos #emprendedores #enfoque",
     "highlight": "Planificación semanal",
@@ -6533,9 +6538,9 @@
     "reveal": "Aplicá este método: elegí como máximo tres prioridades la noche anterior y bloqueá una hora y media a primera hora para trabajar sin mirar el celular.",
     "cta": "Comentá abajo y te leemos.",
     "messages": [
-      "Te la pasas contestando mensajes, ordenando la bandeja de entr…",
-      "Cuando llega la tarde, el proyecto que realmente importa sigue…",
-      "Trabajar con foco profundo te permite resolver en sesenta minu…"
+      "Te la pasas contestando mensajes",
+      "Cuando llega la tarde, el proyecto que realmente importa sigue exactamente igual que a la mañana",
+      "Trabajar con foco profundo te permite resolver en sesenta minutos lo que antes te llevaba toda la jornada"
     ],
     "screens": [
       "Trabajar todo el día sin avanzar",
@@ -6543,7 +6548,7 @@
       "Elegir tres prioridades diarias",
       "Bloquear tiempo de foco profundo"
     ],
-    "voiceover": "¿Por qué pasas todo el día trabajando y nunca hacés lo importante?. El problema no es que te falte tiempo, sino que confundís tachar pendientes con avanzar de verdad.. Te la pasas contestando mensajes, ordenando la bandeja de entrada o haciendo tareas menores para sentir que hacés algo.. Cuando llega la tarde, el proyecto que realmente importa sigue exactamente igual que a la mañana.. Aplicá este método: elegí como máximo tres prioridades la noche anterior y bloqueá una hora y media a primera hora para trabajar sin mirar el celular.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos?. Comentá abajo y te leemos.",
+    "voiceover": "¿Por qué pasas todo el día trabajando y nunca hacés lo importante? El problema no es que te falte tiempo, sino que confundís tachar pendientes con avanzar de verdad. Te la pasas contestando mensajes, ordenando la bandeja de entrada o haciendo tareas menores para sentir que hacés algo. Cuando llega la tarde, el proyecto que realmente importa sigue exactamente igual que a la mañana. Aplicá este método: elegí como máximo tres prioridades la noche anterior y bloqueá una hora y media a primera hora para trabajar sin mirar el celular. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos? Comentá abajo y te leemos.",
     "description": "Descubrí por qué pasas el día ocupado pero sin avanzar en lo importante y cómo solucionarlo con bloques de foco profundo.",
     "hashtags": "#productividad,#gestiondetiempo,#emprendedores,#focoprofundo",
     "highlight": "Foco profundo",
@@ -6611,9 +6616,9 @@
     "reveal": "Convertí tus metas grandes en un paso diario chiquito y hacelo lo primero que hagas.",
     "cta": "Dejá tu número en los comentarios.",
     "messages": [
-      "Arrancás el día corriendo y terminás agotado sin saber exactam…",
-      "La clave está en cortar las distracciones y enfocar la energía…",
-      "Menos multitarea y más ejecución directa cambian por completo…"
+      "Arrancás el día corriendo y terminás agotado sin saber exactamente qué lograste",
+      "La clave está en cortar las distracciones y enfocar la energía en una sola meta por vez",
+      "Menos multitarea y más ejecución directa cambian por completo tu semana"
     ],
     "screens": [
       "Estar ocupado no es avanzar",
@@ -6621,7 +6626,7 @@
       "Pasos chicos y concretos",
       "Ejecutá antes de dudar"
     ],
-    "voiceover": "La diferencia entre estar ocupado y avanzar de verdad es alarmante.. Hacer muchas cosas a la vez solo te deja agotado sin ver resultados concretos en tus proyectos.. Arrancás el día corriendo y terminás agotado sin saber exactamente qué lograste.. La clave está en cortar las distracciones y enfocar la energía en una sola meta por vez.. Convertí tus metas grandes en un paso diario chiquito y hacelo lo primero que hagas.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos?. Dejá tu número en los comentarios.",
+    "voiceover": "La diferencia entre estar ocupado y avanzar de verdad es alarmante. Hacer muchas cosas a la vez solo te deja agotado sin ver resultados concretos en tus proyectos. Arrancás el día corriendo y terminás agotado sin saber exactamente qué lograste. La clave está en cortar las distracciones y enfocar la energía en una sola meta por vez. Convertí tus metas grandes en un paso diario chiquito y hacelo lo primero que hagas. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos? Dejá tu número en los comentarios.",
     "description": "Aprendé a diferenciar entre estar ocupado y avanzar realmente en tus objetivos diarios.",
     "hashtags": "#productividad,#metas,#enfoque,#habitos",
     "highlight": "Acción real",
@@ -6689,10 +6694,10 @@
     "reveal": "La solución es blindar la mañana: terminá las tareas complejas antes del mediodía sin entrar a redes ni abrir el correo.",
     "cta": "Guardá este video para acordarte mañana.",
     "messages": [
-      "Gastas tus mejores horas contestando urgencias ajenas y dejás…",
-      "Cuando abrimos el correo o el chat apenas arrancamos el día, l…",
-      "La energía cognitiva es un recurso limitado que se agota con c…",
-      "Bloquear la primera franja horaria del día para tu trabajo pro…",
+      "Gastas tus mejores horas contestando urgencias ajenas y dejás tus proyectos para cuando ya no te queda resto",
+      "Cuando abrimos el correo o el chat apenas arrancamos el día, le entregamos nuestro enfoque a las prioridades de otros",
+      "La energía cognitiva es un recurso limitado que se agota con cada decisión trivial que tomamos",
+      "Bloquear la primera franja horaria del día para tu trabajo profundo cambia por completo tus resultados",
       "¿Qué tarea dejás siempre para el final del día?"
     ],
     "screens": [
@@ -6701,7 +6706,7 @@
       "Blindar la mañana",
       "Guardá el video"
     ],
-    "voiceover": "¿Terminás el día agotado sintiendo que no hiciste nada productivo?. El cansancio mental al final de la tarde suele ser síntoma de mala distribución de energía, no de falta de esfuerzo.. Gastas tus mejores horas contestando urgencias ajenas y dejás tus proyectos para cuando ya no te queda resto.. Cuando abrimos el correo o el chat apenas arrancamos el día, le entregamos nuestro enfoque a las prioridades de otros.. La solución es blindar la mañana: terminá las tareas complejas antes del mediodía sin entrar a redes ni abrir el correo.. Definí una sola tarea pesada la noche anterior y abalanzate sobre ella antes de mirar cualquier notificación.. ¿Qué tarea dejás siempre para el final del día?. Guardá este video para acordarte mañana.",
+    "voiceover": "¿Terminás el día agotado sintiendo que no hiciste nada productivo? El cansancio mental al final de la tarde suele ser síntoma de mala distribución de energía, no de falta de esfuerzo. Gastas tus mejores horas contestando urgencias ajenas y dejás tus proyectos para cuando ya no te queda resto. Cuando abrimos el correo o el chat apenas arrancamos el día, le entregamos nuestro enfoque a las prioridades de otros. La solución es blindar la mañana: terminá las tareas complejas antes del mediodía sin entrar a redes ni abrir el correo. Definí una sola tarea pesada la noche anterior y abalanzate sobre ella antes de mirar cualquier notificación. ¿Qué tarea dejás siempre para el final del día? Guardá este video para acordarte mañana.",
     "description": "Descubrí por qué tu energía se agota tan rápido y cómo blindar tus mañanas para lograr más.",
     "hashtags": "#productividad #habitos #gestiondetiempo #trabajoprofundo #organizacion",
     "coverText": "Cansado al final del día",
@@ -6768,9 +6773,9 @@
     "reveal": "Elegí solo tres prioridades reales al empezar el día, anótalas y compromentete a tacharlas sin negociar.",
     "cta": "Comentá tu número abajo.",
     "messages": [
-      "Te propones metas gigantescas sin definir el primer paso, y el…",
-      "Terminás limpiando el escritorio o viendo videos para evitar e…",
-      "Reducir las opciones diarias elimina la fatiga por decisión y…"
+      "Te propones metas gigantescas sin definir el primer paso, y el cerebro se paraliza ante la duda",
+      "Terminás limpiando el escritorio o viendo videos para evitar encarar eso que te pesa",
+      "Reducir las opciones diarias elimina la fatiga por decisión y acelera la acción"
     ],
     "screens": [
       "Por qué postergamos lo importante",
@@ -6778,7 +6783,7 @@
       "Elegir solo tres prioridades",
       "Eliminar la fatiga por decisión"
     ],
-    "voiceover": "¿Por qué postergás lo importante y terminás haciendo cualquier otra cosa?. Procrastinar no es vagancia, es una señal de que tus objetivos diarios son demasiado vagos o abrumadores.. Te propones metas gigantescas sin definir el primer paso, y el cerebro se paraliza ante la duda.. Terminás limpiando el escritorio o viendo videos para evitar encarar eso que te pesa.. Elegí solo tres prioridades reales al empezar el día, anótalas y compromentete a tacharlas sin negociar.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos?. Comentá tu número abajo.",
+    "voiceover": "¿Por qué postergás lo importante y terminás haciendo cualquier otra cosa? Procrastinar no es vagancia, es una señal de que tus objetivos diarios son demasiado vagos o abrumadores. Te propones metas gigantescas sin definir el primer paso, y el cerebro se paraliza ante la duda. Terminás limpiando el escritorio o viendo videos para evitar encarar eso que te pesa. Elegí solo tres prioridades reales al empezar el día, anótalas y compromentete a tacharlas sin negociar. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos? Comentá tu número abajo.",
     "description": "Entendé por qué procrastinás y cómo superarlo eligiendo tres prioridades claras.",
     "hashtags": "#procrastinacion,#habitos,#enfoque,#metas",
     "highlight": "Prioridades",
@@ -6846,9 +6851,9 @@
     "reveal": "Empezá rompiendo tus metas grandes en pasos diarios tan chicos que sea imposible decir que no.",
     "cta": "Mandanos un mensaje privado.",
     "messages": [
-      "Pasaste ocho horas respondiendo urgencias que otros generaron…",
-      "El día se te fue entre notificaciones, reuniones innecesarias…",
-      "La consistencia de pequeños pasos diarios supera por escándalo…"
+      "Pasaste ocho horas respondiendo urgencias que otros generaron y no tocaste tus metas clave",
+      "El día se te fue entre notificaciones, reuniones innecesarias y apagar pequeños incendios",
+      "La consistencia de pequeños pasos diarios supera por escándalo a los arrebatos de inspiración esporádicos"
     ],
     "screens": [
       "Cierre del día con culpa",
@@ -6856,7 +6861,7 @@
       "Romper metas en pasos chicos",
       "La magia de la consistencia"
     ],
-    "voiceover": "La diferencia entre estar ocupado y avanzar se nota en el cierre del día.. Si revisás tu agenda a las ocho de la noche y sentís culpa, es porque confundiste movimiento con progreso.. Pasaste ocho horas respondiendo urgencias que otros generaron y no tocaste tus metas clave.. El día se te fue entre notificaciones, reuniones innecesarias y apagar pequeños incendios.. Empezá rompiendo tus metas grandes en pasos diarios tan chicos que sea imposible decir que no.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos?. Mandanos un mensaje privado.",
+    "voiceover": "La diferencia entre estar ocupado y avanzar se nota en el cierre del día. Si revisás tu agenda a las ocho de la noche y sentís culpa, es porque confundiste movimiento con progreso. Pasaste ocho horas respondiendo urgencias que otros generaron y no tocaste tus metas clave. El día se te fue entre notificaciones, reuniones innecesarias y apagar pequeños incendios. Empezá rompiendo tus metas grandes en pasos diarios tan chicos que sea imposible decir que no. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos? Mandanos un mensaje privado.",
     "description": "Evaluá cómo terminás tus días y aprendé a transformar el movimiento en verdadero progreso.",
     "hashtags": "#productividad,#rutina,#emprendedores,#crecimiento",
     "highlight": "Cierre de día",
@@ -6924,9 +6929,9 @@
     "reveal": "Poné como regla terminar lo importante antes del mediodía y bloqueá ese rato en tu calendario.",
     "cta": "Comentá tu respuesta.",
     "messages": [
-      "Aceptas reuniones sin agenda previa y terminás discutiendo tem…",
-      "Cuando querés acordar, se te fue el bloque horario más fresco…",
-      "Proteger tu mañana de interrupciones multiplica directamente l…"
+      "Aceptas reuniones sin agenda previa y terminás discutiendo temas que no llevan a ninguna conclusión",
+      "Cuando querés acordar, se te fue el bloque horario más fresco del día en charlas improductivas",
+      "Proteger tu mañana de interrupciones multiplica directamente la rentabilidad de tu negocio"
     ],
     "screens": [
       "Reuniones que no sirven para nada",
@@ -6934,7 +6939,7 @@
       "Terminar lo importante temprano",
       "Proteger tu tiempo clave"
     ],
-    "voiceover": "¿Terminás el día agotado sintiendo que perdiste horas en reuniones inútiles?. Muchas videollamadas podrían resolverse con un mensaje de texto, pero terminan consumiendo tu mañana.. Aceptas reuniones sin agenda previa y terminás discutiendo temas que no llevan a ninguna conclusión.. Cuando querés acordar, se te fue el bloque horario más fresco del día en charlas improductivas.. Poné como regla terminar lo importante antes del mediodía y bloqueá ese rato en tu calendario.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos?. Comentá tu respuesta.",
+    "voiceover": "¿Terminás el día agotado sintiendo que perdiste horas en reuniones inútiles? Muchas videollamadas podrían resolverse con un mensaje de texto, pero terminan consumiendo tu mañana. Aceptas reuniones sin agenda previa y terminás discutiendo temas que no llevan a ninguna conclusión. Cuando querés acordar, se te fue el bloque horario más fresco del día en charlas improductivas. Poné como regla terminar lo importante antes del mediodía y bloqueá ese rato en tu calendario. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Cuál de estas partes te cuesta más cuando intentás resolver Productividad y Hábitos? Comentá tu respuesta.",
     "description": "Evitá que las reuniones inútiles arruinen tu productividad y protegé tus mañanas.",
     "hashtags": "#reuniones,#gestion,#tiempo,#productividad",
     "highlight": "Reuniones útiles",
@@ -7002,11 +7007,11 @@
     "reveal": "Primero, anota la noche anterior solo tres prioridades innegociables. Segundo, bloqueá la primera hora del día para la tarea más pesada. Tercero, prohibido abrir el correo hasta cumplir eso.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Te anotas diez pendientes por día, empezás cinco y terminás ap…",
-      "El secreto para romper con esto no es trabajar más horas sino…",
+      "Te anotas diez pendientes por día, empezás cinco y terminás apagando incendios",
+      "El secreto para romper con esto no es trabajar más horas sino recortar el foco",
       "Menos tareas significan más impacto real.",
       "Sistema diario de tres prioridades.",
-      "Revisá tu lista de pendientes de hoy: ¿cuántas cosas reales re…"
+      "Revisá tu lista de pendientes de hoy: ¿cuántas cosas reales resolviste?"
     ],
     "screens": [
       "Sensación de no avanzar",
@@ -7014,7 +7019,7 @@
       "La regla de tres",
       "Ordená tus prioridades"
     ],
-    "voiceover": "Terminás el día agotado pero sentís que no avanzaste en nada importante.. Creés que te falta disciplina, pero el verdadero problema es que querés abarcar todo.. Te anotas diez pendientes por día, empezás cinco y terminás apagando incendios.. El secreto para romper con esto no es trabajar más horas sino recortar el foco.. Primero, anota la noche anterior solo tres prioridades innegociables. Segundo, bloqueá la primera hora del día para la tarea más pesada. Tercero, prohibido abrir el correo hasta cumplir eso.. La constancia sostenible nace de hacer menos pero enfocado.. Revisá tu lista de pendientes de hoy: ¿cuántas cosas reales resolviste?. Escribinos para recibir asesoramiento",
+    "voiceover": "Terminás el día agotado pero sentís que no avanzaste en nada importante. Creés que te falta disciplina, pero el verdadero problema es que querés abarcar todo. Te anotas diez pendientes por día, empezás cinco y terminás apagando incendios. El secreto para romper con esto no es trabajar más horas sino recortar el foco. Primero, anota la noche anterior solo tres prioridades innegociables. Segundo, bloqueá la primera hora del día para la tarea más pesada. Tercero, prohibido abrir el correo hasta cumplir eso. La constancia sostenible nace de hacer menos pero enfocado. Revisá tu lista de pendientes de hoy: ¿cuántas cosas reales resolviste? Escribinos para recibir asesoramiento",
     "description": "Si sentís que trabajás todo el día pero no avanzás, este método te va a cambiar la rutina.",
     "hashtags": "#productividad #organizacion #emprendedores #habitos",
     "highlight": "Foco diario",
@@ -7082,11 +7087,11 @@
     "reveal": "Dividí tu meta grande en microtareas de quince minutos diarios. Anotarlas en un papel visible te obliga a ejecutarlas sin pensar demasiado.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Querés cambiar tus hábitos de golpe y tu cerebro se satura al…",
-      "La clave no es la perfección semanal, sino diseñar un sistema…",
-      "Los pequeños pasos diarios vencen a los planes perfectos que n…",
+      "Querés cambiar tus hábitos de golpe y tu cerebro se satura al primer imprevisto",
+      "La clave no es la perfección semanal, sino diseñar un sistema flexible y realista",
+      "Los pequeños pasos diarios vencen a los planes perfectos que nunca se hacen",
       "Microplanificación diaria.",
-      "Comentá si sos de los que arman agendas gigantes que nunca ter…"
+      "Comentá si sos de los que arman agendas gigantes que nunca terminan"
     ],
     "screens": [
       "Planes que se abandonan",
@@ -7094,7 +7099,7 @@
       "Microtareas diarias",
       "Constancia real"
     ],
-    "voiceover": "Planificás toda la semana con entusiasmo y al tercer día ya abandonaste.. No te pasa por falta de ganas, sino porque armás agendas imposibles de cumplir.. Querés cambiar tus hábitos de golpe y tu cerebro se satura al primer imprevisto.. La clave no es la perfección semanal, sino diseñar un sistema flexible y realista.. Dividí tu meta grande en microtareas de quince minutos diarios. Anotarlas en un papel visible te obliga a ejecutarlas sin pensar demasiado.. Menos planificación utópica y más acción constante.. Comentá si sos de los que arman agendas gigantes que nunca terminan.. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "Planificás toda la semana con entusiasmo y al tercer día ya abandonaste. No te pasa por falta de ganas, sino porque armás agendas imposibles de cumplir. Querés cambiar tus hábitos de golpe y tu cerebro se satura al primer imprevisto. La clave no es la perfección semanal, sino diseñar un sistema flexible y realista. Dividí tu meta grande en microtareas de quince minutos diarios. Anotarlas en un papel visible te obliga a ejecutarlas sin pensar demasiado. Menos planificación utópica y más acción constante. Comentá si sos de los que arman agendas gigantes que nunca terminan. Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Dejá de frustrarte con agendas imposibles y probá este sistema flexible.",
     "hashtags": "#planificacion #habitos #metas #productividad",
     "highlight": "Planificación real",
@@ -7163,10 +7168,10 @@
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
       "Dejas el celu al lado y la mínima notificación te rompe el ritmo.",
-      "Eliminar distracciones no es aguantar las ganas de mirar, es s…",
-      "El cerebro tarda quince minutos en recuperar el foco tras cada…",
+      "Eliminar distracciones no es aguantar las ganas de mirar, es sacarlas de tu vista",
+      "El cerebro tarda quince minutos en recuperar el foco tras cada interrupción",
       "Entorno libre de estímulos.",
-      "Guardá este video para tenerlo presente la próxima vez que est…"
+      "Guardá este video para tenerlo presente la próxima vez que estudies o trabajes"
     ],
     "screens": [
       "El celu cerca",
@@ -7174,7 +7179,7 @@
       "Cero distracciones",
       "Foco total"
     ],
-    "voiceover": "Intentás concentrarte pero el teléfono te arruina cada bloque de trabajo.. Creés que es falta de fuerza de voluntad, pero estás combatiendo contra una trampa de diseño.. Dejas el celu al lado y la mínima notificación te rompe el ritmo.. Eliminar distracciones no es aguantar las ganas de mirar, es sacarlas de tu vista.. Pone el teléfono en otra habitación y cerrá todas las solapas del navegador que no uses antes de arrancar.. Bloqueá dos horas sin pantallas y mirá cómo rinde tu mañana.. Guardá este video para tenerlo presente la próxima vez que estudies o trabajes.. Guardá este video para tenerlo presente",
+    "voiceover": "Intentás concentrarte pero el teléfono te arruina cada bloque de trabajo. Creés que es falta de fuerza de voluntad, pero estás combatiendo contra una trampa de diseño. Dejas el celu al lado y la mínima notificación te rompe el ritmo. Eliminar distracciones no es aguantar las ganas de mirar, es sacarlas de tu vista. Pone el teléfono en otra habitación y cerrá todas las solapas del navegador que no uses antes de arrancar. Bloqueá dos horas sin pantallas y mirá cómo rinde tu mañana. Guardá este video para tenerlo presente la próxima vez que estudies o trabajes. Guardá este video para tenerlo presente",
     "description": "Recuperá tu concentración eliminando la tentación de mirar el celu.",
     "hashtags": "#concentracion #enfoque #productividad #habitos",
     "highlight": "Foco",
@@ -7242,11 +7247,11 @@
     "reveal": "Primero, identifica qué tarea te da el mayor impacto en tu semana. Segundo, hacela primera sin mirar redes. Tercero, medí tu día por resultados reales y no por volumen.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Te la pasas respondiendo mensajes y haciendo tareas menores pa…",
-      "Estar todo el tiempo en movimiento genera una falsa sensación…",
-      "Trabajar con foco en pocas cosas reduce la fatiga mental y ace…",
-      "Definir prioridades claras evita que apagues incendios ajenos…",
-      "Lo que más te cuesta al organizar tu día es..."
+      "Te la pasas respondiendo mensajes y haciendo tareas menores para sentirte activo todo el día",
+      "Estar todo el tiempo en movimiento genera una falsa sensación de avance que te agota mentalmente",
+      "Trabajar con foco en pocas cosas reduce la fatiga mental y acelera tus objetivos reales",
+      "Definir prioridades claras evita que apagues incendios ajenos y te devuelve el control de tu agenda",
+      "Completá la frase: Lo que más te cuesta al organizar tu día es…"
     ],
     "screens": [
       "Sentís que el día vuela sin tachar pendientes",
@@ -7254,7 +7259,7 @@
       "Identificá tu tarea de mayor impacto",
       "Medí tu día por resultados reales"
     ],
-    "voiceover": "¿Por qué sentís que el día vuela y no tachaste nada importante?. El problema no es que te falte tiempo, sino que confundís estar ocupado con ser productivo.. Te la pasas respondiendo mensajes y haciendo tareas menores para sentirte activo todo el día.. Estar todo el tiempo en movimiento genera una falsa sensación de avance que te agota mentalmente.. Primero, identifica qué tarea te da el mayor impacto en tu semana. Segundo, hacela primera sin mirar redes. Tercero, medí tu día por resultados reales y no por volumen.. Probá esta estructura durante tres días seguidos y notá la diferencia en tu nivel de energía.. Lo que más te cuesta al organizar tu día es.... Escribinos para recibir asesoramiento",
+    "voiceover": "¿Por qué sentís que el día vuela y no tachaste nada importante? El problema no es que te falte tiempo, sino que confundís estar ocupado con ser productivo. Te la pasas respondiendo mensajes y haciendo tareas menores para sentirte activo todo el día. Estar todo el tiempo en movimiento genera una falsa sensación de avance que te agota mentalmente. Primero, identifica qué tarea te da el mayor impacto en tu semana. Segundo, hacela primera sin mirar redes. Tercero, medí tu día por resultados reales y no por volumen. Probá esta estructura durante tres días seguidos y notá la diferencia en tu nivel de energía. Lo que más te cuesta al organizar tu día es.... Escribinos para recibir asesoramiento",
     "description": "Dejá de confundir estar ocupado con ser productivo. Acá te mostramos cómo enfocar tus prioridades reales.",
     "hashtags": "#Productividad,#GestionDelTiempo,#Habitos,#Organizacion,#Emprendedores",
     "highlight": "Prioridades claras",
@@ -7322,11 +7327,11 @@
     "reveal": "Establecé una rutina de encendido: levantate a la misma hora, caminá diez minutos y definí tus tres prioridades antes de prender la computadora.",
     "cta": "Compartilo con alguien que necesite saberlo",
     "messages": [
-      "Empezás el día improvisando qué hacer, lo que genera fatiga me…",
+      "Empezás el día improvisando qué hacer, lo que genera fatiga mental antes del mediodía",
       "La energía no se busca, se gestiona mediante hábitos predecibles.",
       "El orden externo reduce la ansiedad interna.",
       "Rutina matutina de bajo esfuerzo.",
-      "Etiquetá a esa persona que necesita arrancar las mañanas con m…"
+      "Etiquetá a esa persona que necesita arrancar las mañanas con más energía"
     ],
     "screens": [
       "Mañanas sin energía",
@@ -7334,7 +7339,7 @@
       "Rutina de encendido",
       "Orden mental"
     ],
-    "voiceover": "Te levantas cansado y arrastrás fiaca durante toda la jornada laboral.. Pensás que es culpa de la edad o del clima, pero tu energía se drena por falta de estructura.. Empezás el día improvisando qué hacer, lo que genera fatiga mental antes del mediodía.. La energía no se busca, se gestiona mediante hábitos predecibles.. Establecé una rutina de encendido: levantate a la misma hora, caminá diez minutos y definí tus tres prioridades antes de prender la computadora.. Un inicio ordenado le ahorra decisiones a tu cerebro.. Etiquetá a esa persona que necesita arrancar las mañanas con más energía.. Compartilo con alguien que necesite saberlo",
+    "voiceover": "Te levantas cansado y arrastrás fiaca durante toda la jornada laboral. Pensás que es culpa de la edad o del clima, pero tu energía se drena por falta de estructura. Empezás el día improvisando qué hacer, lo que genera fatiga mental antes del mediodía. La energía no se busca, se gestiona mediante hábitos predecibles. Establecé una rutina de encendido: levantate a la misma hora, caminá diez minutos y definí tus tres prioridades antes de prender la computadora. Un inicio ordenado le ahorra decisiones a tu cerebro. Etiquetá a esa persona que necesita arrancar las mañanas con más energía. Compartilo con alguien que necesite saberlo",
     "description": "Recuperá tu energía diaria estructurando tus primeras horas de la mañana.",
     "hashtags": "#energia #mañanas #habitos #bienestar",
     "highlight": "Energía",
@@ -7402,8 +7407,8 @@
     "reveal": "Primero, anota lo que sí lograste avanzar. Segundo, vaciá tu mente pasando lo pendiente a mañana. Tercero, cerrá el espacio físico de trabajo.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "La lista infinita de pendientes te genera una sensación de fra…",
-      "El cierre del día es tan importante como el arranque y necesit…",
+      "La lista infinita de pendientes te genera una sensación de fracaso constante",
+      "El cierre del día es tan importante como el arranque y necesita un ritual propio",
       "Descansar sin culpa mejora el rendimiento del día siguiente.",
       "Ritual de desconexión nocturna.",
       "¿Cuál creés que pesa más en tu rutina: el trabajo o la culpa?"
@@ -7414,7 +7419,7 @@
       "Ritual de cierre",
       "Descanso real"
     ],
-    "voiceover": "Cerrás la computadora a la noche con culpa por todo lo que quedó pendiente.. Te castigás pensando que trabajaste poco, cuando el problema es que querías hacer mil cosas en un solo día.. La lista infinita de pendientes te genera una sensación de fracaso constante.. El cierre del día es tan importante como el arranque y necesita un ritual propio.. Primero, anota lo que sí lograste avanzar. Segundo, vaciá tu mente pasando lo pendiente a mañana. Tercero, cerrá el espacio físico de trabajo.. Separar el día laboral del descanso es clave para no quemarte.. ¿Cuál creés que pesa más en tu rutina: el trabajo o la culpa?. Comentá si te pasó algo parecido",
+    "voiceover": "Cerrás la computadora a la noche con culpa por todo lo que quedó pendiente. Te castigás pensando que trabajaste poco, cuando el problema es que querías hacer mil cosas en un solo día. La lista infinita de pendientes te genera una sensación de fracaso constante. El cierre del día es tan importante como el arranque y necesita un ritual propio. Primero, anota lo que sí lograste avanzar. Segundo, vaciá tu mente pasando lo pendiente a mañana. Tercero, cerrá el espacio físico de trabajo. Separar el día laboral del descanso es clave para no quemarte. ¿Cuál creés que pesa más en tu rutina: el trabajo o la culpa? Comentá si te pasó algo parecido",
     "description": "Terminá tu día sin culpa aprendiendo a cerrar tus pendientes correctamente.",
     "hashtags": "#descanso #burnout #productividad #bienestar",
     "highlight": "Desconexión",
@@ -7482,10 +7487,10 @@
     "reveal": "Primero: anota solo tres prioridades la noche anterior. Segundo: cumplilas antes de abrir el correo.",
     "cta": "Guardá este video para aplicarlo mañana mismo.",
     "messages": [
-      "Querés hacer diez cosas a la vez y terminás apagando incendios…",
-      "Elegir demasiadas tareas diarias satura tu mente y genera una…",
-      "Menos tareas completas generan más impacto que una lista inter…",
-      "Reducir el volumen diario de tareas para enfocar el 100 por ci…",
+      "Querés hacer diez cosas a la vez y terminás apagando incendios sin resolver lo estratégico",
+      "Elegir demasiadas tareas diarias satura tu mente y genera una falsa sensación de productividad",
+      "Menos tareas completas generan más impacto que una lista interminable de pendientes a medias",
+      "Reducir el volumen diario de tareas para enfocar el 100 por ciento en lo que verdaderamente importa",
       "¿Cuántas tareas de tu lista cumpliste hoy?"
     ],
     "screens": [
@@ -7494,7 +7499,7 @@
       "Elegí solo tres prioridades",
       "Ordena tu rutina"
     ],
-    "voiceover": "Terminás el día agotado pero sentís que no avanzaste en nada importante.. El problema no es que te falte tiempo, sino cómo elegís tus prioridades cada mañana.. Querés hacer diez cosas a la vez y terminás apagando incendios sin resolver lo estratégico.. Elegir demasiadas tareas diarias satura tu mente y genera una falsa sensación de productividad.. Primero: anota solo tres prioridades la noche anterior. Segundo: cumplilas antes de abrir el correo.. Focalizar tu energía en pocos frentes evita la fatiga mental y acelera los resultados reales.. ¿Cuántas tareas de tu lista cumpliste hoy?. Guardá este video para aplicarlo mañana mismo.",
+    "voiceover": "Terminás el día agotado pero sentís que no avanzaste en nada importante. El problema no es que te falte tiempo, sino cómo elegís tus prioridades cada mañana. Querés hacer diez cosas a la vez y terminás apagando incendios sin resolver lo estratégico. Elegir demasiadas tareas diarias satura tu mente y genera una falsa sensación de productividad. Primero: anota solo tres prioridades la noche anterior. Segundo: cumplilas antes de abrir el correo. Focalizar tu energía en pocos frentes evita la fatiga mental y acelera los resultados reales. ¿Cuántas tareas de tu lista cumpliste hoy? Guardá este video para aplicarlo mañana mismo.",
     "description": "El error en tu rutina matutina que te quita energía y cómo solucionarlo con tres pasos simples.",
     "hashtags": "#productividad,#habitos,#emprendedores,#gestiondetiempo",
     "highlight": "Foco real",
@@ -7562,10 +7567,10 @@
     "reveal": "Primero: exigí orden del día antes de aceptar. Segundo: proponé resolverlo por chat si no requiere debate.",
     "cta": "Comentá cuál es tu mayor obstáculo con los tiempos.",
     "messages": [
-      "Aceptás cada invitación por compromiso y terminás trabajando f…",
-      "La cultura de la reunión innecesaria fragmenta tu atención y a…",
-      "El costo oculto de una reunión es la pérdida de concentración…",
-      "Filtrar los encuentros laborales para proteger tu tiempo opera…",
+      "Aceptás cada invitación por compromiso y terminás trabajando fuera de horario para compensar",
+      "La cultura de la reunión innecesaria fragmenta tu atención y arruina cualquier intento de foco",
+      "El costo oculto de una reunión es la pérdida de concentración durante las dos horas posteriores",
+      "Filtrar los encuentros laborales para proteger tu tiempo operativo",
       "¿Cuántas horas perdés por semana en reuniones inútiles?"
     ],
     "screens": [
@@ -7574,7 +7579,7 @@
       "Protege tu tiempo",
       "Reclama tus horas"
     ],
-    "voiceover": "Pasás horas en reuniones que podrían haberse resuelto con un simple mensaje escrito.. Esto destruye tu agenda diaria y te deja sin bloques de tiempo para pensar.. Aceptás cada invitación por compromiso y terminás trabajando fuera de horario para compensar.. La cultura de la reunión innecesaria fragmenta tu atención y arruina cualquier intento de foco.. Primero: exigí orden del día antes de aceptar. Segundo: proponé resolverlo por chat si no requiere debate.. Recuperar tus mañanas te permite avanzar en proyectos reales sin interrupciones constantes.. ¿Cuántas horas perdés por semana en reuniones inútiles?. Comentá cuál es tu mayor obstáculo con los tiempos.",
+    "voiceover": "Pasás horas en reuniones que podrían haberse resuelto con un simple mensaje escrito. Esto destruye tu agenda diaria y te deja sin bloques de tiempo para pensar. Aceptás cada invitación por compromiso y terminás trabajando fuera de horario para compensar. La cultura de la reunión innecesaria fragmenta tu atención y arruina cualquier intento de foco. Primero: exigí orden del día antes de aceptar. Segundo: proponé resolverlo por chat si no requiere debate. Recuperar tus mañanas te permite avanzar en proyectos reales sin interrupciones constantes. ¿Cuántas horas perdés por semana en reuniones inútiles? Comentá cuál es tu mayor obstáculo con los tiempos.",
     "description": "Cómo dejar de perder el día en reuniones improductivas y recuperar el control de tu agenda.",
     "hashtags": "#productividad,#reuniones,#gestiondetiempo,#trabajoeficiente",
     "highlight": "Reuniones útiles",
@@ -7642,10 +7647,10 @@
     "reveal": "Primero: arranca con una pregunta incómoda o un problema directo. Segundo: elimina saludos largos.",
     "cta": "Comentá la palabra QUIERO y te orientamos por privado.",
     "messages": [
-      "Empezás saludando o con introducciones lentas que hacen que la…",
-      "El usuario decide en un parpadeo si tu contenido le aporta alg…",
-      "Un buen gancho no es engañoso: expone una verdad que tu audien…",
-      "Rediseñar los primeros segundos de cada publicación con un enf…",
+      "Empezás saludando o con introducciones lentas que hacen que la gente deslice sin piedad",
+      "El usuario decide en un parpadeo si tu contenido le aporta algo o pasa al siguiente",
+      "Un buen gancho no es engañoso: expone una verdad que tu audiencia ya está sintiendo",
+      "Rediseñar los primeros segundos de cada publicación con un enfoque directo al dolor del cliente",
       "¿En qué segundo exacto suelen abandonar tus videos?"
     ],
     "screens": [
@@ -7654,7 +7659,7 @@
       "Cambia el gancho",
       "Reten la audiencia"
     ],
-    "voiceover": "Nadie se detiene a ver tus videos porque el inicio aburre de entrada.. No importa cuánto esfuerzo le pongas a la edición si el gancho falla en los primeros segundos.. Empezás saludando o con introducciones lentas que hacen que la gente deslice sin piedad.. El usuario decide en un parpadeo si tu contenido le aporta algo o pasa al siguiente.. Primero: arranca con una pregunta incómoda o un problema directo. Segundo: elimina saludos largos.. Atraer la atención inmediata cambia por completo las métricas de retención de tu cuenta.. ¿En qué segundo exacto suelen abandonar tus videos?. Comentá la palabra QUIERO y te orientamos por privado.",
+    "voiceover": "Nadie se detiene a ver tus videos porque el inicio aburre de entrada. No importa cuánto esfuerzo le pongas a la edición si el gancho falla en los primeros segundos. Empezás saludando o con introducciones lentas que hacen que la gente deslice sin piedad. El usuario decide en un parpadeo si tu contenido le aporta algo o pasa al siguiente. Primero: arranca con una pregunta incómoda o un problema directo. Segundo: elimina saludos largos. Atraer la atención inmediata cambia por completo las métricas de retención de tu cuenta. ¿En qué segundo exacto suelen abandonar tus videos? Comentá la palabra QUIERO y te orientamos por privado.",
     "description": "Descubrí por qué tus reels pierden visualizaciones al inicio y cómo corregir tus ganchos.",
     "hashtags": "#creadoresdecontenido,#instagramtips,#marketingdigital,#reels",
     "highlight": "Ganchos efectivos",
@@ -7724,10 +7729,10 @@
     "reveal": "Primero: cerra cada post con una consigna directa. Segundo: pedile que elija entre dos opciones.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Das toda la información perfecta pero te olvidás de abrir el d…",
-      "Si no le facilitas una pregunta concreta al usuario, este cons…",
-      "La interacción no llega sola: se diseña desde el momento en qu…",
-      "Incorporar llamados a la acción conversacionales que estimulen…",
+      "Das toda la información perfecta pero te olvidás de abrir el debate o pedir una acción clara",
+      "Si no le facilitas una pregunta concreta al usuario, este consume y se va sin dejar rastro",
+      "La interacción no llega sola: se diseña desde el momento en que planteas el cierre del tema",
+      "Incorporar llamados a la acción conversacionales que estimulen la participación genuina",
       "¿Cuál es tu mayor traba a la hora de generar comunidad?"
     ],
     "screens": [
@@ -7736,7 +7741,7 @@
       "Cierra con consigna",
       "Activa tu comunidad"
     ],
-    "voiceover": "Tus publicaciones tienen cero comentarios porque la gente no sabe qué opinar.. Publicar contenido sin un cierre interactivo deja a la audiencia sin saber cómo participar.. Das toda la información perfecta pero te olvidás de abrir el debate o pedir una acción clara.. Si no le facilitas una pregunta concreta al usuario, este consume y se va sin dejar rastro.. Primero: cerra cada post con una consigna directa. Segundo: pedile que elija entre dos opciones.. Generar conversación en los comentarios aviva el algoritmo y posiciona tu marca personal.. ¿Cuál es tu mayor traba a la hora de generar comunidad?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Tus publicaciones tienen cero comentarios porque la gente no sabe qué opinar. Publicar contenido sin un cierre interactivo deja a la audiencia sin saber cómo participar. Das toda la información perfecta pero te olvidás de abrir el debate o pedir una acción clara. Si no le facilitas una pregunta concreta al usuario, este consume y se va sin dejar rastro. Primero: cerra cada post con una consigna directa. Segundo: pedile que elija entre dos opciones. Generar conversación en los comentarios aviva el algoritmo y posiciona tu marca personal. ¿Cuál es tu mayor traba a la hora de generar comunidad? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Estrategias prácticas para transformar espectadores silenciosos en una comunidad participativa.",
     "hashtags": "#comunidad,#instagram,#estrategiadigital,#creadores",
     "highlight": "Interacción",
@@ -7804,10 +7809,10 @@
     "reveal": "Primero: elegí un solo objetivo por video. Segundo: indicale al usuario exactamente dónde tocar.",
     "cta": "Escribinos para recibir asesoramiento.",
     "messages": [
-      "Pedís tres cosas distintas al mismo tiempo y el usuario se mar…",
-      "La regla de oro es una sola acción por contenido para evitar l…",
-      "Cuando el camino es simple, la audiencia actúa sin pensarlo de…",
-      "Estructurar llamados a la acción claros, cortos y directos al…",
+      "Pedís tres cosas distintas al mismo tiempo y el usuario se marea sin saber qué hacer",
+      "La regla de oro es una sola acción por contenido para evitar la parálisis por análisis",
+      "Cuando el camino es simple, la audiencia actúa sin pensarlo demasiado",
+      "Estructurar llamados a la acción claros, cortos y directos al grano",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -7816,7 +7821,7 @@
       "Simplifica el CTA",
       "Mejora tus conversiones"
     ],
-    "voiceover": "Decís todo tu mensaje perfecto pero arruinás el cierre con un llamado confuso.. Un CTA flojo o improvisado destruye la conversión de cualquier video que venía funcionando bien.. Pedís tres cosas distintas al mismo tiempo y el usuario se marea sin saber qué hacer.. La regla de oro es una sola acción por contenido para evitar la parálisis por análisis.. Primero: elegí un solo objetivo por video. Segundo: indicale al usuario exactamente dónde tocar.. Simplificar el cierre multiplica las conversiones y mejora la experiencia de quien te ve.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Escribinos para recibir asesoramiento.",
+    "voiceover": "Decís todo tu mensaje perfecto pero arruinás el cierre con un llamado confuso. Un CTA flojo o improvisado destruye la conversión de cualquier video que venía funcionando bien. Pedís tres cosas distintas al mismo tiempo y el usuario se marea sin saber qué hacer. La regla de oro es una sola acción por contenido para evitar la parálisis por análisis. Primero: elegí un solo objetivo por video. Segundo: indicale al usuario exactamente dónde tocar. Simplificar el cierre multiplica las conversiones y mejora la experiencia de quien te ve. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Escribinos para recibir asesoramiento.",
     "description": "Evitá este error frecuente en tus cierres para conseguir más conversiones reales.",
     "hashtags": "#marketing,#conversiones,#ventasdigitales,#estrategia",
     "highlight": "Cierre perfecto",
@@ -7884,10 +7889,10 @@
     "reveal": "Primero: cortá los silencios y respiraciones. Segundo: agregá zoom cada tres segundos para dinamizar.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Dejás tomas largas sin cortes y la vista del espectador se can…",
-      "Un video dinámico requiere cambios de plano, subtítulos atract…",
-      "El ritmo visual es el pegamento que evita que pasen al siguien…",
-      "Aplicar una edición fluida que mantenga el cerebro del usuario…",
+      "Dejás tomas largas sin cortes y la vista del espectador se cansa de inmediato",
+      "Un video dinámico requiere cambios de plano, subtítulos atractivos y pausas milimétricas",
+      "El ritmo visual es el pegamento que evita que pasen al siguiente competidor",
+      "Aplicar una edición fluida que mantenga el cerebro del usuario enganchado sin distracciones",
       "¿Cuánto tardas promedio en editar un solo reel?"
     ],
     "screens": [
@@ -7896,7 +7901,7 @@
       "Cortes dinámicos",
       "Reten la atención"
     ],
-    "voiceover": "Gastás horas editando videos que mueren en doscientas vistas por falta de ritmo.. El problema no es tu equipo de grabación, sino la falta de estímulos visuales en el montaje.. Dejás tomas largas sin cortes y la vista del espectador se cansa de inmediato.. Un video dinámico requiere cambios de plano, subtítulos atractivos y pausas milimétricas.. Primero: cortá los silencios y respiraciones. Segundo: agregá zoom cada tres segundos para dinamizar.. Sostener el ritmo visual retiene a la audiencia hasta el final del contenido.. ¿Cuánto tardas promedio en editar un solo reel?. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Gastás horas editando videos que mueren en doscientas vistas por falta de ritmo. El problema no es tu equipo de grabación, sino la falta de estímulos visuales en el montaje. Dejás tomas largas sin cortes y la vista del espectador se cansa de inmediato. Un video dinámico requiere cambios de plano, subtítulos atractivos y pausas milimétricas. Primero: cortá los silencios y respiraciones. Segundo: agregá zoom cada tres segundos para dinamizar. Sostener el ritmo visual retiene a la audiencia hasta el final del contenido. ¿Cuánto tardas promedio en editar un solo reel? Compartilo con alguien que necesite saberlo.",
     "description": "Claves de edición dinámica para retener espectadores y multiplicar el alcance de tus reels.",
     "hashtags": "#ediciondevideo,#reelsinstagram,#creadores,#produccion",
     "highlight": "Edición dinámica",
@@ -7964,10 +7969,10 @@
     "reveal": "Aplicá un corte de plano o un zoom cada cuatro segundos y sumá efectos de sonido sutiles.",
     "cta": "Comentá uno si ya lo aplicás o dos si querés empezar hoy.",
     "messages": [
-      "Si empezás hablando lento y sin cambios de plano, el usuario h…",
-      "La retención depende de romper el patrón visual antes de que l…",
-      "El cerebro procesa estímulos dinámicos y descarta automáticame…",
-      "Mantener el ritmo visual activo retiene a la audiencia hasta e…",
+      "Si empezás hablando lento y sin cambios de plano, el usuario hace scroll al segundo tres",
+      "La retención depende de romper el patrón visual antes de que la atención decaiga",
+      "El cerebro procesa estímulos dinámicos y descarta automáticamente los planos fijos prolongados",
+      "Mantener el ritmo visual activo retiene a la audiencia hasta el final del contenido",
       "¿Aplicás cambios de plano o grabás todo de un solo tirón?"
     ],
     "screens": [
@@ -7975,7 +7980,7 @@
       "El peligro del plano fijo",
       "Cortes que salvan tu retención"
     ],
-    "voiceover": "Tus videos quedan vacíos porque ignorás la estructura visual que engancha.. No se trata de grabar más seguido, sino de entender por qué la gente abandona.. Si empezás hablando lento y sin cambios de plano, el usuario hace scroll al segundo tres.. La retención depende de romper el patrón visual antes de que la atención decaiga.. Aplicá un corte de plano o un zoom cada cuatro segundos y sumá efectos de sonido sutiles.. Modificá tu próxima edición aplicando un cambio visual cada vez que completes una idea principal.. ¿Aplicás cambios de plano o grabás todo de un solo tirón?. Comentá uno si ya lo aplicás o dos si querés empezar hoy.",
+    "voiceover": "Tus videos quedan vacíos porque ignorás la estructura visual que engancha. No se trata de grabar más seguido, sino de entender por qué la gente abandona. Si empezás hablando lento y sin cambios de plano, el usuario hace scroll al segundo tres. La retención depende de romper el patrón visual antes de que la atención decaiga. Aplicá un corte de plano o un zoom cada cuatro segundos y sumá efectos de sonido sutiles. Modificá tu próxima edición aplicando un cambio visual cada vez que completes una idea principal. ¿Aplicás cambios de plano o grabás todo de un solo tirón? Comentá uno si ya lo aplicás o dos si querés empezar hoy.",
     "description": "Mejorá la retención de tus reels aplicando cambios visuales dinámicos.",
     "hashtags": "#creadoresdecontenido,#ediciondevideos,#instagramtips,#retencion",
     "highlight": "Edición",
@@ -8043,10 +8048,10 @@
     "reveal": "Dividí el texto en bloques de dos a tres palabras, ubícalos en el tercio inferior y resaltá solo la palabra clave con color.",
     "cta": "Comentá la palabra QUIERO y te orientamos por privado.",
     "messages": [
-      "Cometes fallos básicos al editar subtítulos que fuerzan lavist…",
-      "Primer error: mostrar oraciones enteras de golpe. Segundo: usa…",
-      "Más del setenta por ciento consume videos sin sonido, por lo q…",
-      "Un texto claro y dinámico acompaña la voz sin saturar la panta…",
+      "Cometes fallos básicos al editar subtítulos que fuerzan lavista y cortan la retención natural",
+      "Primer error: mostrar oraciones enteras de golpe",
+      "Más del setenta por ciento consume videos sin sonido, por lo que el texto es tu principal aliado",
+      "Un texto claro y dinámico acompaña la voz sin saturar la pantalla",
       "¿Te pasa seguido que intentas leer subtítulos y te marean?"
     ],
     "screens": [
@@ -8054,7 +8059,7 @@
       "Errores de lectura",
       "Cómo hacerlo bien"
     ],
-    "voiceover": "Tus subtítulos automáticos arruinan la lectura y hacen que abandonen tu video.. Poner texto gigante en el centro no sirve si la gente no llega a leerlo.. Cometes fallos básicos al editar subtítulos que fuerzan lavista y cortan la retención natural.. Primer error: mostrar oraciones enteras de golpe. Segundo: usar fuentes ilegibles sobre fondos claros. Tercero: tapar gestos importantes con las palabras.. Dividí el texto en bloques de dos a tres palabras, ubícalos en el tercio inferior y resaltá solo la palabra clave con color.. Revisá tu último reel y medí si tus subtítulos exigen esfuerzo visual para ser entendidos.. ¿Te pasa seguido que intentas leer subtítulos y te marean?. Comentá la palabra QUIERO y te orientamos por privado.",
+    "voiceover": "Tus subtítulos automáticos arruinan la lectura y hacen que abandonen tu video. Poner texto gigante en el centro no sirve si la gente no llega a leerlo. Cometes fallos básicos al editar subtítulos que fuerzan lavista y cortan la retención natural. Primer error: mostrar oraciones enteras de golpe. Segundo: usar fuentes ilegibles sobre fondos claros. Tercero: tapar gestos importantes con las palabras. Dividí el texto en bloques de dos a tres palabras, ubícalos en el tercio inferior y resaltá solo la palabra clave con color. Revisá tu último reel y medí si tus subtítulos exigen esfuerzo visual para ser entendidos. ¿Te pasa seguido que intentas leer subtítulos y te marean? Comentá la palabra QUIERO y te orientamos por privado.",
     "description": "Evita estos errores de subtitulado para retener a tu audiencia hasta el final.",
     "hashtags": "#subtitulos,#ediciondevideo,#creadores,#marketingdigital",
     "highlight": "Edición",
@@ -8124,18 +8129,18 @@
     "reveal": "Arrancá directo con la frase más fuerte, un dato sorpresivo o una pregunta incómoda sobre su día a día.",
     "cta": "Respondé uno si ya lo aplicás o dos si querés empezar hoy.",
     "messages": [
-      "Empezás tus videos saludando, titubeando o con una introducció…",
-      "Si en los primeros dos segundos no generás intriga o identific…",
-      "El algoritmo mide cuántas personas se quedan tras el primer se…",
-      "Capturar la atención de inmediato cambia por completo el alcan…",
-      "¿En cuántas vistas suelen quedarse tus publicaciones habitualm…"
+      "Empezás tus videos saludando, titubeando o con una introducción lenta que aburre al algoritmo",
+      "Si en los primeros dos segundos no generás intriga o identificación, la plataforma deja de mostrarte",
+      "El algoritmo mide cuántas personas se quedan tras el primer segundo antes de decidir viralizar",
+      "Capturar la atención de inmediato cambia por completo el alcance orgánico de tu cuenta",
+      "¿En cuántas vistas suelen quedarse tus publicaciones habitualmente?"
     ],
     "screens": [
       "Vistas estancadas",
       "El peligro del inicio lento",
       "Atrapa en dos segundos"
     ],
-    "voiceover": "Te matás subiendo reels que mueren en doscientas vistas por un error inicial.. El problema no es el tamaño de tu comunidad, sino cómo arranca tu contenido.. Empezás tus videos saludando, titubeando o con una introducción lenta que aburre al algoritmo.. Si en los primeros dos segundos no generás intriga o identificación, la plataforma deja de mostrarte.. Arrancá directo con la frase más fuerte, un dato sorpresivo o una pregunta incómoda sobre su día a día.. Cortá los primeros tres segundos de tu próximo video y empezá directamente desde la conclusión.. ¿En cuántas vistas suelen quedarse tus publicaciones habitualmente?. Respondé uno si ya lo aplicás o dos si querés empezar hoy.",
+    "voiceover": "Te matás subiendo reels que mueren en doscientas vistas por un error inicial. El problema no es el tamaño de tu comunidad, sino cómo arranca tu contenido. Empezás tus videos saludando, titubeando o con una introducción lenta que aburre al algoritmo. Si en los primeros dos segundos no generás intriga o identificación, la plataforma deja de mostrarte. Arrancá directo con la frase más fuerte, un dato sorpresivo o una pregunta incómoda sobre su día a día. Cortá los primeros tres segundos de tu próximo video y empezá directamente desde la conclusión. ¿En cuántas vistas suelen quedarse tus publicaciones habitualmente? Respondé uno si ya lo aplicás o dos si querés empezar hoy.",
     "description": "Descubrí por qué tus reels no despegan y cómo corregir el inicio.",
     "hashtags": "#algoritmo,#reelsinstagram,#creadoresdecontenido,#alcance",
     "highlight": "Estrategia",
@@ -8203,11 +8208,11 @@
     "reveal": "Primero educá sobre los dolores de tu cliente, segundo mostrá cómo los resolvéis y tercero ofrecé tu propuesta de valor.",
     "cta": "Escribinos para recibir asesoramiento y armar tu estrategia.",
     "messages": [
-      "Creés que monetizar es poner un botón de pago o subir placas d…",
-      "Muchos creadores cometen el error de ofrecer sus productos sin…",
-      "Un embudo de contenido bien estructurado vende por vos sin nec…",
-      "Diseñar un camino lógico de contenidos transforma espectadores…",
-      "Revisá tus últimas nueve publicaciones: ¿invitan a comprar o s…"
+      "Creés que monetizar es poner un botón de pago o subir placas de precios cuando nadie te conoce",
+      "Muchos creadores cometen el error de ofrecer sus productos sin antes preparar a su audiencia para la compra",
+      "Un embudo de contenido bien estructurado vende por vos sin necesidad de insistir por mensaje privado",
+      "Diseñar un camino lógico de contenidos transforma espectadores pasivos en clientes reales",
+      "Revisá tus últimas nueve publicaciones: ¿invitan a comprar o solo entretienen?"
     ],
     "screens": [
       "Monetizar redes sin estrategia de venta",
@@ -8215,7 +8220,7 @@
       "Los tres pasos para vender tus servicios",
       "Transformá espectadores en clientes reales"
     ],
-    "voiceover": "¿Intentás monetizar tus redes pero tu comunidad solo consume sin comprar nunca nada?. Acumular seguidores no sirve de nada si no estructurás un embudo claro hacia tus servicios.. Creés que monetizar es poner un botón de pago o subir placas de precios cuando nadie te conoce.. Muchos creadores cometen el error de ofrecer sus productos sin antes preparar a su audiencia para la compra.. Primero educá sobre los dolores de tu cliente, segundo mostrá cómo los resolvéis y tercero ofrecé tu propuesta de valor.. Aplicá este orden en tus próximas publicaciones para guiar a tu comunidad hacia la venta.. Revisá tus últimas nueve publicaciones: ¿invitan a comprar o solo entretienen?. Escribinos para recibir asesoramiento y armar tu estrategia.",
+    "voiceover": "¿Intentás monetizar tus redes pero tu comunidad solo consume sin comprar nunca nada? Acumular seguidores no sirve de nada si no estructurás un embudo claro hacia tus servicios. Creés que monetizar es poner un botón de pago o subir placas de precios cuando nadie te conoce. Muchos creadores cometen el error de ofrecer sus productos sin antes preparar a su audiencia para la compra. Primero educá sobre los dolores de tu cliente, segundo mostrá cómo los resolvéis y tercero ofrecé tu propuesta de valor. Aplicá este orden en tus próximas publicaciones para guiar a tu comunidad hacia la venta. Revisá tus últimas nueve publicaciones: ¿invitan a comprar o solo entretienen? Escribinos para recibir asesoramiento y armar tu estrategia.",
     "description": "Aprendé a estructurar un embudo de contenidos efectivo para transformar tus seguidores en clientes reales.",
     "hashtags": "#MonetizarRedes #CreadoresDeContenido #EstrategiaDigital #MarketingDeContenidos",
     "highlight": "Estrategia de conversión",
@@ -8283,10 +8288,10 @@
     "reveal": "Planteá una pregunta incómoda, un error frecuente o una afirmación que desafíe lo establecido.",
     "cta": "Respondé uno si sí o dos si no en los comentarios.",
     "messages": [
-      "Usás introducciones genéricas que no conectan con la urgencia…",
-      "Si arrancás hablando de vos o usando frases cliché, el cerebro…",
-      "La atención se gana atacando una fricción concreta que el usua…",
-      "Un gancho preciso detiene el dedo en la pantalla y asegura la…",
+      "Usás introducciones genéricas que no conectan con la urgencia ni la necesidad real del espectador",
+      "Si arrancás hablando de vos o usando frases cliché, el cerebro humano descarta el video por reflejo",
+      "La atención se gana atacando una fricción concreta que el usuario experimenta todos los días",
+      "Un gancho preciso detiene el dedo en la pantalla y asegura la reproducción completa",
       "¿Te pasa que empezás a hablar y la gente se va rápido?"
     ],
     "screens": [
@@ -8294,7 +8299,7 @@
       "El scroll instantáneo",
       "Detén el dedo"
     ],
-    "voiceover": "Cometes un error invisible en tus ganchos que hace que la gente haga scroll.. Elegir mal la primera frase arruina horas de grabación y edición en segundos.. Usás introducciones genéricas que no conectan con la urgencia ni la necesidad real del espectador.. Si arrancás hablando de vos o usando frases cliché, el cerebro humano descarta el video por reflejo.. Planteá una pregunta incómoda, un error frecuente o una afirmación que desafíe lo establecido.. Reescribi el inicio de tus próximos tres guiones usando una situación cotidiana como disparador.. ¿Te pasa que empezás a hablar y la gente se va rápido?. Respondé uno si sí o dos si no en los comentarios.",
+    "voiceover": "Cometes un error invisible en tus ganchos que hace que la gente haga scroll. Elegir mal la primera frase arruina horas de grabación y edición en segundos. Usás introducciones genéricas que no conectan con la urgencia ni la necesidad real del espectador. Si arrancás hablando de vos o usando frases cliché, el cerebro humano descarta el video por reflejo. Planteá una pregunta incómoda, un error frecuente o una afirmación que desafíe lo establecido. Reescribi el inicio de tus próximos tres guiones usando una situación cotidiana como disparador. ¿Te pasa que empezás a hablar y la gente se va rápido? Respondé uno si sí o dos si no en los comentarios.",
     "description": "Corregí tus ganchos y evitá que la gente ignore tus publicaciones.",
     "hashtags": "#ganchos,#creadores,#marketing,#tipsinstagram",
     "highlight": "Ganchos",
@@ -8362,10 +8367,10 @@
     "reveal": "Reemplazá el pedido vacío por una pregunta concreta sobre su experiencia o una acción puntual.",
     "cta": "Guardá este video para tenerlo presente en tu próxima grabación.",
     "messages": [
-      "Decir suscribite o dale like ya no funciona porque el usuario…",
-      "Si no le das una tarea clara y fácil de realizar, la persona s…",
-      "Las personas necesitan instrucciones exactas sobre qué hacer a…",
-      "Los llamados a la acción específicos multiplican las interacci…",
+      "Decir suscribite o dale like ya no funciona porque el usuario necesita una consigna específica",
+      "Si no le das una tarea clara y fácil de realizar, la persona simplemente desliza y se olvida",
+      "Las personas necesitan instrucciones exactas sobre qué hacer a continuación para comprometerse",
+      "Los llamados a la acción específicos multiplican las interacciones y construyen comunidad real",
       "¿Qué solés decir al final de cada uno de tus videos?"
     ],
     "screens": [
@@ -8373,7 +8378,7 @@
       "El final aburrido",
       "Acción concreta"
     ],
-    "voiceover": "Terminás tus videos pidiendo que te sigan y por eso nadie interactúa.. Un llamado a la acción genérico genera indiferencia absoluta en quien te está viendo.. Decir suscribite o dale like ya no funciona porque el usuario necesita una consigna específica.. Si no le das una tarea clara y fácil de realizar, la persona simplemente desliza y se olvida.. Reemplazá el pedido vacío por una pregunta concreta sobre su experiencia o una acción puntual.. Probalo esta semana en tus publicaciones y medí cómo cambia la respuesta de tu comunidad.. ¿Qué solés decir al final de cada uno de tus videos?. Guardá este video para tenerlo presente en tu próxima grabación.",
+    "voiceover": "Terminás tus videos pidiendo que te sigan y por eso nadie interactúa. Un llamado a la acción genérico genera indiferencia absoluta en quien te está viendo. Decir suscribite o dale like ya no funciona porque el usuario necesita una consigna específica. Si no le das una tarea clara y fácil de realizar, la persona simplemente desliza y se olvida. Reemplazá el pedido vacío por una pregunta concreta sobre su experiencia o una acción puntual. Probalo esta semana en tus publicaciones y medí cómo cambia la respuesta de tu comunidad. ¿Qué solés decir al final de cada uno de tus videos? Guardá este video para tenerlo presente en tu próxima grabación.",
     "description": "Mejorá tus cierres y lográ que tu comunidad interactúe de verdad.",
     "hashtags": "#llamadoalaaccion,#estrategia,#creadoresdecontenido,#interaccion",
     "highlight": "CTA",
@@ -8441,10 +8446,10 @@
     "reveal": "Dividí tu video en bloques: plano medio para empezar, primer plano para la idea principal y un recurso visual para cerrar.",
     "cta": "Comentá si te pasa algo parecido y te ayudamos.",
     "messages": [
-      "Si mantenés un encuadre fijo durante un minuto entero, la gent…",
-      "La retención cae porque la vista se fatiga y el cerebro busca…",
+      "Si mantenés un encuadre fijo durante un minuto entero, la gente desliza sin dudar",
+      "La retención cae porque la vista se fatiga y el cerebro busca estímulos visuales nuevos constantemente",
       "Los primeros segundos deciden si el usuario se queda o se va.",
-      "Hacer cortes y variar los planos sostiene la atención de princ…",
+      "Hacer cortes y variar los planos sostiene la atención de principio a fin",
       "Completá la frase: Lo que más me cuesta a la hora de editar es..."
     ],
     "screens": [
@@ -8453,7 +8458,7 @@
       "Sostené la atención",
       "Mezclá los encuadres"
     ],
-    "voiceover": "Grabás horas con tu celular pero el video se ve plano y aburrido.. El problema no es la cámara que usás, sino cómo estructurás los planos.. Si mantenés un encuadre fijo durante un minuto entero, la gente desliza sin dudar.. La retención cae porque la vista se fatiga y el cerebro busca estímulos visuales nuevos constantemente.. Dividí tu video en bloques: plano medio para empezar, primer plano para la idea principal y un recurso visual para cerrar.. Aplicá este cambio en tu próximo contenido para notar la diferencia de inmediato.. Completá la frase: Lo que más me cuesta a la hora de editar es.... Comentá si te pasa algo parecido y te ayudamos.",
+    "voiceover": "Grabás horas con tu celular pero el video se ve plano y aburrido. El problema no es la cámara que usás, sino cómo estructurás los planos. Si mantenés un encuadre fijo durante un minuto entero, la gente desliza sin dudar. La retención cae porque la vista se fatiga y el cerebro busca estímulos visuales nuevos constantemente. Dividí tu video en bloques: plano medio para empezar, primer plano para la idea principal y un recurso visual para cerrar. Aplicá este cambio en tu próximo contenido para notar la diferencia de inmediato. Completá la frase: Lo que más me cuesta a la hora de editar es.... Comentá si te pasa algo parecido y te ayudamos.",
     "description": "Mejorá la retención de tus videos cambiando la forma en que usás los planos.",
     "hashtags": "#creadoresdecontenido,#editarvideos,#crecimiento,#instagramtips",
     "highlight": "Edición dinámica",
@@ -8521,8 +8526,8 @@
     "reveal": "Hablá a cámara como si le contaras un secreto a un amigo en la cocina de tu casa.",
     "cta": "Etiquetá a un colega que tenga que ver esto.",
     "messages": [
-      "Querés sonar tan profesional que terminás hablando como si ley…",
-      "La naturalidad genera cercanía; el exceso de producción sin al…",
+      "Querés sonar tan profesional que terminás hablando como si leyeras un contrato",
+      "La naturalidad genera cercanía; el exceso de producción sin alma genera rechazo inmediato",
       "El público valora más la autenticidad que la perfección técnica.",
       "La conexión real supera a cualquier efecto de edición complejo.",
       "Etiquetá a esa persona que necesita escuchar esto hoy."
@@ -8533,7 +8538,7 @@
       "Naturalidad ante todo",
       "Conectá con tu audiencia"
     ],
-    "voiceover": "Tus videos tienen cortes rápidos pero la gente se va en el segundo tres.. Editar con ritmo no sirve de nada si tu voz suena robótica y acartonada.. Querés sonar tan profesional que terminás hablando como si leyeras un contrato.. La naturalidad genera cercanía; el exceso de producción sin alma genera rechazo inmediato.. Hablá a cámara como si le contaras un secreto a un amigo en la cocina de tu casa.. Sacá el guion de la pantalla y soltá la postura rígida.. Etiquetá a esa persona que necesita escuchar esto hoy.. Etiquetá a un colega que tenga que ver esto.",
+    "voiceover": "Tus videos tienen cortes rápidos pero la gente se va en el segundo tres. Editar con ritmo no sirve de nada si tu voz suena robótica y acartonada. Querés sonar tan profesional que terminás hablando como si leyeras un contrato. La naturalidad genera cercanía; el exceso de producción sin alma genera rechazo inmediato. Hablá a cámara como si le contaras un secreto a un amigo en la cocina de tu casa. Sacá el guion de la pantalla y soltá la postura rígida. Etiquetá a esa persona que necesita escuchar esto hoy. Etiquetá a un colega que tenga que ver esto.",
     "description": "La naturalidad en cámara supera a cualquier técnica de edición.",
     "hashtags": "#creadores,#comunicacion,#hablaracamara,#tips",
     "highlight": "Oratoria",
@@ -8601,10 +8606,10 @@
     "reveal": "Destacá solamente la palabra clave en color y dejá el resto con tipografía limpia y chica.",
     "cta": "Comentá tu opinión y lo charlamos.",
     "messages": [
-      "Cargás toda la pantalla de letras gigantes sin dejar respirar…",
-      "El exceso de información visual satura y hace que la persona p…",
+      "Cargás toda la pantalla de letras gigantes sin dejar respirar al espectador",
+      "El exceso de información visual satura y hace que la persona prefiera irse a otro lado",
       "La tipografía debe acompañar el mensaje, no taparlo.",
-      "Menos ruido visual significa mejor lectura y mayor tiempo de v…",
+      "Menos ruido visual significa mejor lectura y mayor tiempo de visualización",
       "¿Cuál creés que pesa más: el texto o el contenido?"
     ],
     "screens": [
@@ -8613,7 +8618,7 @@
       "Destacá palabras clave",
       "Mejorá tus subtítulos"
     ],
-    "voiceover": "¿Por qué tus subtítulos automáticos no logran retener a nadie en tus reels?. Poner texto en la pantalla ya no alcanza si el gancho visual falla por completo.. Cargás toda la pantalla de letras gigantes sin dejar respirar al espectador.. El exceso de información visual satura y hace que la persona prefiera irse a otro lado.. Destacá solamente la palabra clave en color y dejá el resto con tipografía limpia y chica.. Simplificá el diseño de tus textos desde esta misma tarde.. ¿Cuál creés que pesa más: el texto o el contenido?. Comentá tu opinión y lo charlamos.",
+    "voiceover": "¿Por qué tus subtítulos automáticos no logran retener a nadie en tus reels? Poner texto en la pantalla ya no alcanza si el gancho visual falla por completo. Cargás toda la pantalla de letras gigantes sin dejar respirar al espectador. El exceso de información visual satura y hace que la persona prefiera irse a otro lado. Destacá solamente la palabra clave en color y dejá el resto con tipografía limpia y chica. Simplificá el diseño de tus textos desde esta misma tarde. ¿Cuál creés que pesa más: el texto o el contenido? Comentá tu opinión y lo charlamos.",
     "description": "Aprendé a usar los subtítulos de forma correcta para retener a tu audiencia.",
     "hashtags": "#subtitulos,#ediciondevideo,#instagramtips,#creadores",
     "highlight": "Diseño",
@@ -8681,8 +8686,8 @@
     "reveal": "Bajá el ritmo: publicá tres veces por semana pero asegurate de que cada video tenga un problema claro y una solución útil.",
     "cta": "Guardá este video para tenerlo presente la próxima vez que te satures.",
     "messages": [
-      "Subes contenido por inercia sin pensar qué le aporta realmente…",
-      "El algoritmo premia la retención, no la acumulación de publica…",
+      "Subes contenido por inercia sin pensar qué le aporta realmente a quien te mira",
+      "El algoritmo premia la retención, no la acumulación de publicaciones vacías",
       "Planificar evita el burnout del creador de contenido.",
       "Calidad y estrategia le ganan siempre al desgaste diario.",
       "¿Cuántas veces por semana publicás actualmente?"
@@ -8693,7 +8698,7 @@
       "Más estrategia",
       "Descansá tu mente"
     ],
-    "voiceover": "Publicar todos los días te está quemando y tu cuenta sigue sin crecer.. Creés que el secreto es la cantidad cuando en realidad te estás agotando por nada.. Subes contenido por inercia sin pensar qué le aporta realmente a quien te mira.. El algoritmo premia la retención, no la acumulación de publicaciones vacías.. Bajá el ritmo: publicá tres veces por semana pero asegurate de que cada video tenga un problema claro y una solución útil.. Probalo esta semana y medí el cambio en tus métricas.. ¿Cuántas veces por semana publicás actualmente?. Guardá este video para tenerlo presente la próxima vez que te satures.",
+    "voiceover": "Publicar todos los días te está quemando y tu cuenta sigue sin crecer. Creés que el secreto es la cantidad cuando en realidad te estás agotando por nada. Subes contenido por inercia sin pensar qué le aporta realmente a quien te mira. El algoritmo premia la retención, no la acumulación de publicaciones vacías. Bajá el ritmo: publicá tres veces por semana pero asegurate de que cada video tenga un problema claro y una solución útil. Probalo esta semana y medí el cambio en tus métricas. ¿Cuántas veces por semana publicás actualmente? Guardá este video para tenerlo presente la próxima vez que te satures.",
     "description": "Cómo evitar el burnout en redes sociales sin descuidar tu crecimiento.",
     "hashtags": "#burnout,#estrategia,#creadores,#saludmental",
     "highlight": "Estrategia",
@@ -8761,8 +8766,8 @@
     "reveal": "Definí una sola temática semanal, anotá tres dudas frecuentes de tu audiencia y respondé una por video.",
     "cta": "Comentá si te pasó algo parecido.",
     "messages": [
-      "Prendes la cámara sin saber qué decir ni a quién le hablás exa…",
-      "Cuando tu mensaje es genérico, pasa desapercibido en el inicio…",
+      "Prendes la cámara sin saber qué decir ni a quién le hablás exactamente",
+      "Cuando tu mensaje es genérico, pasa desapercibido en el inicio de cualquiera",
       "Hablarle a todos es hablarle a nadie.",
       "La claridad en el mensaje atrae a la comunidad correcta.",
       "¿Qué es lo que más te cuesta definir antes de grabar?"
@@ -8773,7 +8778,7 @@
       "Definí tu mensaje",
       "Atraé clientes reales"
     ],
-    "voiceover": "Intentás aplicar mil estrategias nuevas y tus seguidores siguen siendo los mismos.. El problema no es que te falte seguir tendencias, sino que improvisas cada vez que grabas.. Prendes la cámara sin saber qué decir ni a quién le hablás exactamente.. Cuando tu mensaje es genérico, pasa desapercibido en el inicio de cualquiera.. Definí una sola temática semanal, anotá tres dudas frecuentes de tu audiencia y respondé una por video.. Ordená tus ideas antes de volver a presionar grabar.. ¿Qué es lo que más te cuesta definir antes de grabar?. Comentá si te pasó algo parecido.",
+    "voiceover": "Intentás aplicar mil estrategias nuevas y tus seguidores siguen siendo los mismos. El problema no es que te falte seguir tendencias, sino que improvisas cada vez que grabas. Prendes la cámara sin saber qué decir ni a quién le hablás exactamente. Cuando tu mensaje es genérico, pasa desapercibido en el inicio de cualquiera. Definí una sola temática semanal, anotá tres dudas frecuentes de tu audiencia y respondé una por video. Ordená tus ideas antes de volver a presionar grabar. ¿Qué es lo que más te cuesta definir antes de grabar? Comentá si te pasó algo parecido.",
     "description": "Dejá de improvisar contenido y empezá a conectar con tu cliente ideal.",
     "hashtags": "#estrategiadigital,#emprendedores,#marcapersonal,#creadores",
     "highlight": "Planificación",
@@ -8841,9 +8846,9 @@
     "reveal": "Separá un porcentaje fijo apenas cobres, aunque parezca insignificante, y automatizá esa transferencia.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Esperás tener un ingreso extraordinario para recién ahí ocupar…",
-      "El error común es creer que el músculo financiero se entrena c…",
-      "Constancia le gana a cantidad cuando hablamos de salud financi…",
+      "Esperás tener un ingreso extraordinario para recién ahí ocuparte de tus finanzas",
+      "El error común es creer que el músculo financiero se entrena con grandes sumas y no con hábitos sostenidos",
+      "Constancia le gana a cantidad cuando hablamos de salud financiera",
       "El hábito de administrar precede al crecimiento del capital.",
       "¿Te pasa esto seguido con tus ahorros?"
     ],
@@ -8853,7 +8858,7 @@
       "Automatizá tus cuentas",
       "Construí tu futuro"
     ],
-    "voiceover": "Creés que ahorrar de a poco no sirve de nada frente a la inflación.. Ese pensamiento es la trampa perfecta para no empezar nunca a ordenar tus números.. Esperás tener un ingreso extraordinario para recién ahí ocuparte de tus finanzas.. El error común es creer que el músculo financiero se entrena con grandes sumas y no con hábitos sostenidos.. Separá un porcentaje fijo apenas cobres, aunque parezca insignificante, y automatizá esa transferencia.. Hacé la prueba este mes con el monto mínimo que puedas.. ¿Te pasa esto seguido con tus ahorros?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "Creés que ahorrar de a poco no sirve de nada frente a la inflación. Ese pensamiento es la trampa perfecta para no empezar nunca a ordenar tus números. Esperás tener un ingreso extraordinario para recién ahí ocuparte de tus finanzas. El error común es creer que el músculo financiero se entrena con grandes sumas y no con hábitos sostenidos. Separá un porcentaje fijo apenas cobres, aunque parezca insignificante, y automatizá esa transferencia. Hacé la prueba este mes con el monto mínimo que puedas. ¿Te pasa esto seguido con tus ahorros? Comentá QUIERO y te orientamos por privado.",
     "description": "Aprendé a construir el hábito del ahorro sin importar cuánto ganes hoy.",
     "hashtags": "#finanzaspersonales,#ahorro,#educacionfinanciera,#dinero",
     "highlight": "Ahorro",
@@ -8923,11 +8928,11 @@
     "reveal": "Primero, separá un fondo de emergencia en una cuenta remunerada. Segundo, mové el excedente a instrumentos de corto plazo que sigan a la inflación. Tercero, revisá tus movimientos una vez por semana.",
     "cta": "Escribinos para recibir asesoramiento y ordenar tus finanzas hoy.",
     "messages": [
-      "Si tu plata duerme en el banco, la inflación se come tu poder…",
-      "Creer que mantener los pesos en la cuenta es seguro es el erro…",
-      "El costo de oportunidad de no invertir a tiempo se acumula mes…",
-      "Hacer trabajar cada peso te permite ganarle por fin a la pérdi…",
-      "¿Cuánto de tus ingresos actuales lográs poner a trabajar todos…"
+      "Si tu plata duerme en el banco, la inflación se come tu poder de compra sin que te des cuenta",
+      "Creer que mantener los pesos en la cuenta es seguro es el error más común que cometen los ahorristas hoy",
+      "El costo de oportunidad de no invertir a tiempo se acumula mes a mes de forma silenciosa",
+      "Hacer trabajar cada peso te permite ganarle por fin a la pérdida de valor constante",
+      "¿Cuánto de tus ingresos actuales lográs poner a trabajar todos los meses?"
     ],
     "screens": [
       "Ahorrás pero tu plata rinde menos",
@@ -8935,7 +8940,7 @@
       "Solución: hacé trabajar cada peso",
       "Escribinos para armar tu estrategia"
     ],
-    "voiceover": "¿Sentís que ahorrás todos los meses pero tu plata rinde cada vez menos?. No es solo que los precios suban, el problema real es que dejás tus ahorros quietos en la cuenta corriente.. Si tu plata duerme en el banco, la inflación se come tu poder de compra sin que te des cuenta.. Creer que mantener los pesos en la cuenta es seguro es el error más común que cometen los ahorristas hoy.. Primero, separá un fondo de emergencia en una cuenta remunerada. Segundo, mové el excedente a instrumentos de corto plazo que sigan a la inflación. Tercero, revisá tus movimientos una vez por semana.. La clave es automatizar la transferencia apenas cobrás para no tentarte en gastar lo que tenías pensado ahorrar.. ¿Cuánto de tus ingresos actuales lográs poner a trabajar todos los meses?. Escribinos para recibir asesoramiento y ordenar tus finanzas hoy.",
+    "voiceover": "¿Sentís que ahorrás todos los meses pero tu plata rinde cada vez menos? No es solo que los precios suban, el problema real es que dejás tus ahorros quietos en la cuenta corriente. Si tu plata duerme en el banco, la inflación se come tu poder de compra sin que te des cuenta. Creer que mantener los pesos en la cuenta es seguro es el error más común que cometen los ahorristas hoy. Primero, separá un fondo de emergencia en una cuenta remunerada. Segundo, mové el excedente a instrumentos de corto plazo que sigan a la inflación. Tercero, revisá tus movimientos una vez por semana. La clave es automatizar la transferencia apenas cobrás para no tentarte en gastar lo que tenías pensado ahorrar. ¿Cuánto de tus ingresos actuales lográs poner a trabajar todos los meses? Escribinos para recibir asesoramiento y ordenar tus finanzas hoy.",
     "description": "Descubrì por qué tus ahorros pierden valor y cómo ponerlos a trabajar desde hoy mismo.",
     "hashtags": "#finanzaspersonales #ahorros #inflacion #educacionfinanciera #invertir",
     "highlight": "Finanzas claras",
@@ -9003,11 +9008,11 @@
     "reveal": "Construí una base sólida con pocos activos que entiendas bien antes de buscar complejidad innecesaria.",
     "cta": "Comentá si te pasó algo parecido con tus inversiones.",
     "messages": [
-      "Tener un poquito de todo sin una estrategia clara solo diluye…",
-      "Muchos creen que comprar cualquier activo rompe el riesgo, per…",
-      "La diversificación real protege tu capital sin volverse un dol…",
-      "Menos ruido, más control y una visión clara de hacia dónde va…",
-      "Respondé 1 si ya diversificás con criterio o 2 si querés empez…"
+      "Tener un poquito de todo sin una estrategia clara solo diluye tus ganancias y te genera confusión",
+      "Muchos creen que comprar cualquier activo rompe el riesgo, pero terminan sin entender qué tienen en cartera",
+      "La diversificación real protege tu capital sin volverse un dolor de cabeza administrativo",
+      "Menos ruido, más control y una visión clara de hacia dónde va tu dinero",
+      "Respondé 1 si ya diversificás con criterio o 2 si querés empezar hoy"
     ],
     "screens": [
       "Invertís en diez cosas distintas",
@@ -9015,7 +9020,7 @@
       "Construí una base sólida",
       "Respondé 1 o 2 en comentarios"
     ],
-    "voiceover": "¿Invertís en diez cosas distintas pensando que así reducís todo el riesgo?. Eso se llama sobre diversificar y lo único que hace es complicarte el seguimiento sin protegerte.. Tener un poquito de todo sin una estrategia clara solo diluye tus ganancias y te genera confusión.. Muchos creen que comprar cualquier activo rompe el riesgo, pero terminan sin entender qué tienen en cartera.. Construí una base sólida con pocos activos que entiendas bien antes de buscar complejidad innecesaria.. Simplificá tu cartera enfocándote en tres instrumentos clave que respondan a tus objetivos reales.. Respondé 1 si ya diversificás con criterio o 2 si querés empezar hoy.. Comentá si te pasó algo parecido con tus inversiones.",
+    "voiceover": "¿Invertís en diez cosas distintas pensando que así reducís todo el riesgo? Eso se llama sobre diversificar y lo único que hace es complicarte el seguimiento sin protegerte. Tener un poquito de todo sin una estrategia clara solo diluye tus ganancias y te genera confusión. Muchos creen que comprar cualquier activo rompe el riesgo, pero terminan sin entender qué tienen en cartera. Construí una base sólida con pocos activos que entiendas bien antes de buscar complejidad innecesaria. Simplificá tu cartera enfocándote en tres instrumentos clave que respondan a tus objetivos reales. Respondé 1 si ya diversificás con criterio o 2 si querés empezar hoy. Comentá si te pasó algo parecido con tus inversiones.",
     "description": "Evitá el error común de la sobrediversificación y aprendé a armar una cartera simple y sólida.",
     "hashtags": "#inversiones #cartera #diversificacion #finanzas #trading",
     "highlight": "Inversiones",
@@ -9083,11 +9088,11 @@
     "reveal": "Primero, definí un horizonte temporal realista para cada objetivo. Segundo, automate los aportes mensuales. Tercero, dejá que el interés compuesto haga su trabajo sin interferir.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Esperar ganancias rápidas te lleva a tomar malas decisiones y…",
-      "Mirar el gráfico todos los días genera ansiedad y te hace oper…",
-      "La constancia supera ampliamente a los golpes de suerte ocasio…",
-      "Entender cómo el tiempo acompaña al ahorro constante transform…",
-      "¿Cuál es tu mayor traba a la hora de mantener una inversión a…"
+      "Esperar ganancias rápidas te lleva a tomar malas decisiones y vender en el peor momento posible",
+      "Mirar el gráfico todos los días genera ansiedad y te hace operar por impulso en lugar de seguir un plan",
+      "La constancia supera ampliamente a los golpes de suerte ocasionales",
+      "Entender cómo el tiempo acompaña al ahorro constante transforma por completo tus resultados a largo plazo",
+      "¿Cuál es tu mayor traba a la hora de mantener una inversión a largo plazo?"
     ],
     "screens": [
       "¿Querés resultados en semanas?",
@@ -9095,7 +9100,7 @@
       "El tiempo es tu mejor aliado",
       "Mandanos un mensaje y te contamos"
     ],
-    "voiceover": "¿Querés ver resultados en tus inversiones en cuestión de semanas y te frustrás?. El problema no es que el mercado sea injusto, es que le estás pidiendo velocidad a un proceso de paciencia.. Esperar ganancias rápidas te lleva a tomar malas decisiones y vender en el peor momento posible.. Mirar el gráfico todos los días genera ansiedad y te hace operar por impulso en lugar de seguir un plan.. Primero, definí un horizonte temporal realista para cada objetivo. Segundo, automate los aportes mensuales. Tercero, dejá que el interés compuesto haga su trabajo sin interferir.. El tiempo en el mercado siempre le gana a intentar ganarle al mercado.. ¿Cuál es tu mayor traba a la hora de mantener una inversión a largo plazo?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Querés ver resultados en tus inversiones en cuestión de semanas y te frustrás? El problema no es que el mercado sea injusto, es que le estás pidiendo velocidad a un proceso de paciencia. Esperar ganancias rápidas te lleva a tomar malas decisiones y vender en el peor momento posible. Mirar el gráfico todos los días genera ansiedad y te hace operar por impulso en lugar de seguir un plan. Primero, definí un horizonte temporal realista para cada objetivo. Segundo, automate los aportes mensuales. Tercero, dejá que el interés compuesto haga su trabajo sin interferir. El tiempo en el mercado siempre le gana a intentar ganarle al mercado. ¿Cuál es tu mayor traba a la hora de mantener una inversión a largo plazo? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Descubrí por qué la impaciencia arruina tus inversiones y cómo usar el tiempo a tu favor.",
     "hashtags": "#largo_plazo #inversion #paciencia #ahorro #finanzas",
     "highlight": "Estrategia",
@@ -9163,11 +9168,11 @@
     "reveal": "Evaluá bien los costos de mantenimiento y retiro antes de tomar cualquier decisión con tu broker.",
     "cta": "Consultanos por tu caso.",
     "messages": [
-      "Esos pequeños cargos que parecen insignificantes se comen una…",
-      "Operar sin revisar comisiones es regalar plata mes a mes sin d…",
-      "Reducir costos operativos es la forma más rápida de mejorar tu…",
-      "Elegir plataformas eficientes te asegura que cada peso ganado…",
-      "Respondé 1 si ya revisaste tus comisiones o 2 si querés empeza…"
+      "Esos pequeños cargos que parecen insignificantes se comen una parte enorme de tu rentabilidad anual",
+      "Operar sin revisar comisiones es regalar plata mes a mes sin darte cuenta",
+      "Reducir costos operativos es la forma más rápida de mejorar tu rendimiento neto",
+      "Elegir plataformas eficientes te asegura que cada peso ganado quede en tu bolsillo",
+      "Respondé 1 si ya revisaste tus comisiones o 2 si querés empezar hoy"
     ],
     "screens": [
       "¿Comisiones ocultas en tu broker?",
@@ -9175,7 +9180,7 @@
       "Evaluá los costos antes de operar",
       "Consultanos por tu caso"
     ],
-    "voiceover": "¿Sabías cuánto te están costando las comisiones ocultas en cada operación?. Muchos eligen plataformas solo por la interfaz bonita sin mirar la letra chica de los costos.. Esos pequeños cargos que parecen insignificantes se comen una parte enorme de tu rentabilidad anual.. Operar sin revisar comisiones es regalar plata mes a mes sin darte cuenta.. Evaluá bien los costos de mantenimiento y retiro antes de tomar cualquier decisión con tu broker.. Calculá el impacto real que tienen las comisiones en tus movimientos trimestrales.. Respondé 1 si ya revisaste tus comisiones o 2 si querés empezar hoy.. Consultanos por tu caso.",
+    "voiceover": "¿Sabías cuánto te están costando las comisiones ocultas en cada operación? Muchos eligen plataformas solo por la interfaz bonita sin mirar la letra chica de los costos. Esos pequeños cargos que parecen insignificantes se comen una parte enorme de tu rentabilidad anual. Operar sin revisar comisiones es regalar plata mes a mes sin darte cuenta. Evaluá bien los costos de mantenimiento y retiro antes de tomar cualquier decisión con tu broker. Calculá el impacto real que tienen las comisiones en tus movimientos trimestrales. Respondé 1 si ya revisaste tus comisiones o 2 si querés empezar hoy. Consultanos por tu caso.",
     "description": "Aprendé a detectar comisiones ocultas en tus inversiones para no perder rentabilidad.",
     "hashtags": "#broker #comisiones #costos #inversiones #finanzas",
     "highlight": "Costos",
@@ -9243,11 +9248,11 @@
     "reveal": "Empezá por construir una base sólida antes de buscar complejidad innecesaria. Dividí tu capital en tres capas: corto, mediano y largo plazo.",
     "cta": "Guardá este video para tenerlo presente.",
     "messages": [
-      "Pensar solo en el día a día te condena a apagar incendios fina…",
-      "Muchos esperan el momento político perfecto para empezar, y es…",
-      "El mejor momento para empezar a construir tu futuro financiero…",
-      "Tener un horizonte claro te da previsibilidad incluso cuando a…",
-      "¿Te pasa esto seguido de posponer tus inversiones por miedo al…"
+      "Pensar solo en el día a día te condena a apagar incendios financieros eternamente",
+      "Muchos esperan el momento político perfecto para empezar, y ese momento nunca llega",
+      "El mejor momento para empezar a construir tu futuro financiero fue hace cinco años",
+      "Tener un horizonte claro te da previsibilidad incluso cuando afuera todo parece inestable",
+      "¿Te pasa esto seguido de posponer tus inversiones por miedo al contexto?"
     ],
     "screens": [
       "¿Miedo al largo plazo?",
@@ -9255,7 +9260,7 @@
       "Construí una base sólida hoy",
       "Guardá este video"
     ],
-    "voiceover": "¿Te da vértigo pensar en inversiones a diez años en este contexto?. Creer que planificar a largo plazo es imposible en economías volátiles es el mito que frena tu crecimiento.. Pensar solo en el día a día te condena a apagar incendios financieros eternamente.. Muchos esperan el momento político perfecto para empezar, y ese momento nunca llega.. Empezá por construir una base sólida antes de buscar complejidad innecesaria. Dividí tu capital en tres capas: corto, mediano y largo plazo.. La estabilidad no se espera, se construye con disciplina mes a mes.. ¿Te pasa esto seguido de posponer tus inversiones por miedo al contexto?. Guardá este video para tenerlo presente.",
+    "voiceover": "¿Te da vértigo pensar en inversiones a diez años en este contexto? Creer que planificar a largo plazo es imposible en economías volátiles es el mito que frena tu crecimiento. Pensar solo en el día a día te condena a apagar incendios financieros eternamente. Muchos esperan el momento político perfecto para empezar, y ese momento nunca llega. Empezá por construir una base sólida antes de buscar complejidad innecesaria. Dividí tu capital en tres capas: corto, mediano y largo plazo. La estabilidad no se espera, se construye con disciplina mes a mes. ¿Te pasa esto seguido de posponer tus inversiones por miedo al contexto? Guardá este video para tenerlo presente.",
     "description": "Rompemos el mito de que no se puede planificar a largo plazo en contextos volátiles.",
     "hashtags": "#planificacion #futuro #inversion #estrategia #finanzas",
     "highlight": "Horizonte",
@@ -9323,11 +9328,11 @@
     "reveal": "Paso práctico: armá una planilla simple separando activos, pasivos y tu flujo mensual de caja.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Vivir sin saber qué tenés, qué debes y cuánto vale tu patrimon…",
-      "Muchos confunden ingresos altos con buena salud financiera, pe…",
-      "El orden patrimonial te da la paz mental que ninguna ganancia…",
-      "Entender cómo el tiempo acompaña al ahorro constante empieza p…",
-      "Respondé 1 si ya tenés tu patrimonio ordenado o 2 si querés em…"
+      "Vivir sin saber qué tenés, qué debes y cuánto vale tu patrimonio te deja sin margen de maniobra",
+      "Muchos confunden ingresos altos con buena salud financiera, pero acumulan deudas invisibles",
+      "El orden patrimonial te da la paz mental que ninguna ganancia rápida te puede dar",
+      "Entender cómo el tiempo acompaña al ahorro constante empieza por tener tus números en orden",
+      "Respondé 1 si ya tenés tu patrimonio ordenado o 2 si querés empezar hoy"
     ],
     "screens": [
       "¿Plata entra y sale sin control?",
@@ -9335,7 +9340,7 @@
       "Armá tu planilla hoy mismo",
       "Compartilo con alguien"
     ],
-    "voiceover": "¿Sentís que tu plata entra y sale sin que sepas exactamente en qué se fue?. Ese desorden patrimonial es la razón principal por la que sentís que trabajás un montón y no acumulás nada.. Vivir sin saber qué tenés, qué debes y cuánto vale tu patrimonio te deja sin margen de maniobra.. Muchos confunden ingresos altos con buena salud financiera, pero acumulan deudas invisibles.. Paso práctico: armá una planilla simple separando activos, pasivos y tu flujo mensual de caja.. Hacé un corte de caja este mismo fin de semana para saber tu punto de partida real.. Respondé 1 si ya tenés tu patrimonio ordenado o 2 si querés empezar hoy.. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "¿Sentís que tu plata entra y sale sin que sepas exactamente en qué se fue? Ese desorden patrimonial es la razón principal por la que sentís que trabajás un montón y no acumulás nada. Vivir sin saber qué tenés, qué debes y cuánto vale tu patrimonio te deja sin margen de maniobra. Muchos confunden ingresos altos con buena salud financiera, pero acumulan deudas invisibles. Paso práctico: armá una planilla simple separando activos, pasivos y tu flujo mensual de caja. Hacé un corte de caja este mismo fin de semana para saber tu punto de partida real. Respondé 1 si ya tenés tu patrimonio ordenado o 2 si querés empezar hoy. Compartilo con alguien que necesite saberlo.",
     "description": "Aprendé la importancia del orden patrimonial para dejar de perder el control de tus ingresos.",
     "hashtags": "#patrimonio #orden #finanzaspersonales #ahorro #crecimiento",
     "highlight": "Patrimonio",
@@ -9403,18 +9408,18 @@
     "reveal": "El secreto no es buscar el instrumento que más paga, sino el que se adapta al plazo real en que vas a usar esa plata.",
     "cta": "Mandanos un mensaje y te ayudamos a estructurar tus cuentas.",
     "messages": [
-      "Si invertís siguiendo consejos sueltos de internet sin calcula…",
-      "Primero analizá tu margen real mensual. Segundo, separá un fon…",
-      "Un portafolio saludable se sostiene sobre la liquidez, no sobr…",
+      "Si invertís siguiendo consejos sueltos de internet sin calcular tus gastos fijos, ante el primer imprevisto tenés que salir a vender todo perdiendo plata",
+      "Primero analizá tu margen real mensual",
+      "Un portafolio saludable se sostiene sobre la liquidez, no sobre la especulación",
       "Ordená tus prioridades financieras antes de buscar rentabilidad.",
-      "¿Cuánto tiempo podés mantener tus gastos cubiertos si hoy te q…"
+      "¿Cuánto tiempo podés mantener tus gastos cubiertos si hoy te quedás sin ingresos?"
     ],
     "screens": [
       "Invirtiendo sin calcular tus números",
       "El error que vacía tus ahorros",
       "Ordená tus cuentas antes de arriesgar"
     ],
-    "voiceover": "Metés plata en inversiones sin revisar tus números y terminás con la cuenta vacía.. Creer que cualquier rendimiento sirve es el motivo principal por el cual tus ahorros se esfuman.. Si invertís siguiendo consejos sueltos de internet sin calcular tus gastos fijos, ante el primer imprevisto tenés que salir a vender todo perdiendo plata.. Primero analizá tu margen real mensual. Segundo, separá un fondo de emergencia intocable. Recién después evaluá qué porcentaje podés arriesgar.. El secreto no es buscar el instrumento que más paga, sino el que se adapta al plazo real en que vas a usar esa plata.. No expongas tus ahorros a instrumentos volátiles si vas a necesitar el dinero antes de los próximos seis meses.. ¿Cuánto tiempo podés mantener tus gastos cubiertos si hoy te quedás sin ingresos?. Mandanos un mensaje y te ayudamos a estructurar tus cuentas.",
+    "voiceover": "Metés plata en inversiones sin revisar tus números y terminás con la cuenta vacía. Creer que cualquier rendimiento sirve es el motivo principal por el cual tus ahorros se esfuman. Si invertís siguiendo consejos sueltos de internet sin calcular tus gastos fijos, ante el primer imprevisto tenés que salir a vender todo perdiendo plata. Primero analizá tu margen real mensual. Segundo, separá un fondo de emergencia intocable. Recién después evaluá qué porcentaje podés arriesgar. El secreto no es buscar el instrumento que más paga, sino el que se adapta al plazo real en que vas a usar esa plata. No expongas tus ahorros a instrumentos volátiles si vas a necesitar el dinero antes de los próximos seis meses. ¿Cuánto tiempo podés mantener tus gastos cubiertos si hoy te quedás sin ingresos? Mandanos un mensaje y te ayudamos a estructurar tus cuentas.",
     "description": "Evitá perder plata por invertir sin estrategia. Ordená tus números antes de tomar decisiones.",
     "hashtags": "#finanzaspersonales #invertirbien #educacionfinanciera #ahorros #finanzas",
     "highlight": "Finanzas sanas",
@@ -9484,10 +9489,10 @@
     "reveal": "Antes de poner un peso en la bolsa, eliminá todo pasivo que te genere intereses diarios.",
     "cta": "Comentá si alguna vez caíste en esta trampa.",
     "messages": [
-      "Si destinás un porcentaje menor a invertir mientras pagás inte…",
-      "La matemática no falla: ningún rendimiento de mercado le gana…",
-      "El verdadero crecimiento patrimonial empieza cuando dejás de r…",
-      "Construí una base sólida liquidando obligaciones antes de busc…",
+      "Si destinás un porcentaje menor a invertir mientras pagás intereses altos en tarjetas",
+      "La matemática no falla: ningún rendimiento de mercado le gana al costo de una financiación acumulada",
+      "El verdadero crecimiento patrimonial empieza cuando dejás de regalar plata en intereses",
+      "Construí una base sólida liquidando obligaciones antes de buscar complejidad",
       "¿Qué porcentaje de tus ingresos mensualmente se va en intereses?"
     ],
     "screens": [
@@ -9495,7 +9500,7 @@
       "Interés compuesto vs. intereses negativos",
       "Sana tus finanzas hoy"
     ],
-    "voiceover": "Esperar milagros del interés compuesto mientras ignorás tus deudas es una trampa mortal.. Muchos repiten fórmulas mágicas de ahorro pero olvidan que el costo financiero los está comiendo por dentro.. Si destinás un porcentaje menor a invertir mientras pagás intereses altos en tarjetas, el balance final siempre será negativo.. La matemática no falla: ningún rendimiento de mercado le gana al costo de una financiación acumulada.. Antes de poner un peso en la bolsa, eliminá todo pasivo que te genere intereses diarios.. Atacá primero la deuda más cara y recién después destiná fondos al crecimiento a largo plazo.. ¿Qué porcentaje de tus ingresos mensualmente se va en intereses?. Comentá si alguna vez caíste en esta trampa.",
+    "voiceover": "Esperar milagros del interés compuesto mientras ignorás tus deudas es una trampa mortal. Muchos repiten fórmulas mágicas de ahorro pero olvidan que el costo financiero los está comiendo por dentro. Si destinás un porcentaje menor a invertir mientras pagás intereses altos en tarjetas, el balance final siempre será negativo. La matemática no falla: ningún rendimiento de mercado le gana al costo de una financiación acumulada. Antes de poner un peso en la bolsa, eliminá todo pasivo que te genere intereses diarios. Atacá primero la deuda más cara y recién después destiná fondos al crecimiento a largo plazo. ¿Qué porcentaje de tus ingresos mensualmente se va en intereses? Comentá si alguna vez caíste en esta trampa.",
     "description": "No dejes que las deudas destruyan el efecto del interés compuesto. Aprendé a priorizar.",
     "hashtags": "#interescompuesto #deudas #finanzasclaras #crecimiento #ahorro",
     "highlight": "Deudas Cero",
@@ -9563,10 +9568,10 @@
     "reveal": "Armá tu cartera combinando renta fija, cobertura y crecimiento según tus metas reales.",
     "cta": "Guardá este video para revisar tu cartera hoy mismo.",
     "messages": [
-      "Si tenés cinco instrumentos distintos pero todos dependen del…",
-      "La verdadera diversificación implica mezclar activos que reacc…",
-      "Menos activos bien elegidos superan siempre a una cartera caót…",
-      "Construí un criterio claro antes de seguir sumando productos f…",
+      "Si tenés cinco instrumentos distintos pero todos dependen del mismo sector económico",
+      "La verdadera diversificación implica mezclar activos que reaccionen distinto ante los mismos escenarios de mercado",
+      "Menos activos bien elegidos superan siempre a una cartera caótica e imposible de seguir",
+      "Construí un criterio claro antes de seguir sumando productos financieros",
       "¿Cuántos instrumentos diferentes tenés en tu cuenta ahora mismo?"
     ],
     "screens": [
@@ -9574,7 +9579,7 @@
       "No colecciones activos al azar",
       "Estrategia simple y efectiva"
     ],
-    "voiceover": "Diversificás comprando un poco de todo creyendo que así eliminás el riesgo?. Eso no es diversificar, es coleccionar activos al azar sin entender qué papel cumple cada uno.. Si tenés cinco instrumentos distintos pero todos dependen del mismo sector económico, ante una caída generalizada perdés por todos lados.. La verdadera diversificación implica mezclar activos que reaccionen distinto ante los mismos escenarios de mercado.. Armá tu cartera combinando renta fija, cobertura y crecimiento según tus metas reales.. Revisá tus posiciones actuales y eliminá duplicados que no aporten valor estratégico.. ¿Cuántos instrumentos diferentes tenés en tu cuenta ahora mismo?. Guardá este video para revisar tu cartera hoy mismo.",
+    "voiceover": "Diversificás comprando un poco de todo creyendo que así eliminás el riesgo? Eso no es diversificar, es coleccionar activos al azar sin entender qué papel cumple cada uno. Si tenés cinco instrumentos distintos pero todos dependen del mismo sector económico, ante una caída generalizada perdés por todos lados. La verdadera diversificación implica mezclar activos que reaccionen distinto ante los mismos escenarios de mercado. Armá tu cartera combinando renta fija, cobertura y crecimiento según tus metas reales. Revisá tus posiciones actuales y eliminá duplicados que no aporten valor estratégico. ¿Cuántos instrumentos diferentes tenés en tu cuenta ahora mismo? Guardá este video para revisar tu cartera hoy mismo.",
     "description": "La diversificación real no es tener mil cosas, sino elegir con criterio estratégico.",
     "hashtags": "#inversiones #cartera #estrategiafinanciera #activos #renta",
     "highlight": "Inversiones",
@@ -9642,11 +9647,11 @@
     "reveal": "El riesgo cero no existe; la clave es gestionarlo mediante límites claros antes de dar el paso.",
     "cta": "Comentá qué es lo que más te cuesta de este proceso.",
     "messages": [
-      "Si esperás el momento perfecto y la seguridad absoluta para in…",
-      "Muchas personas analizan cada detalle durante meses sin dar el…",
-      "Evaluar el peor escenario posible antes de decidir reduce la a…",
-      "Implementar una estrategia de evaluación de riesgos te permite…",
-      "Comentá qué es lo que más te cuesta al momento de tomar decisi…"
+      "Si esperás el momento perfecto y la seguridad absoluta para invertir, los meses pasan y tu dinero pierde poder de compra en el banco",
+      "Muchas personas analizan cada detalle durante meses sin dar el primer paso por temor al riesgo",
+      "Evaluar el peor escenario posible antes de decidir reduce la ansiedad y frena las pérdidas impulsivas",
+      "Implementar una estrategia de evaluación de riesgos te permite avanzar de forma segura",
+      "Comentá qué es lo que más te cuesta al momento de tomar decisiones financieras"
     ],
     "screens": [
       "Miedo a perder ahorros",
@@ -9654,7 +9659,7 @@
       "El riesgo cero no existe",
       "Gestioná con límites claros"
     ],
-    "voiceover": "Te paraliza tomar decisiones financieras por miedo a equivocarte y perder todos tus ahorros.. Esa parálisis por análisis te hace perder oportunidades mientras la inflación erosiona tu capital.. Si esperás el momento perfecto y la seguridad absoluta para invertir, los meses pasan y tu dinero pierde poder de compra en el banco.. Muchas personas analizan cada detalle durante meses sin dar el primer paso por temor al riesgo.. El riesgo cero no existe; la clave es gestionarlo mediante límites claros antes de dar el paso.. Definí un monto específico que estés dispuesto a gestionar y establecé un plan de acción medible.. Comentá qué es lo que más te cuesta al momento de tomar decisiones financieras.. Comentá qué es lo que más te cuesta de este proceso.",
+    "voiceover": "Te paraliza tomar decisiones financieras por miedo a equivocarte y perder todos tus ahorros. Esa parálisis por análisis te hace perder oportunidades mientras la inflación erosiona tu capital. Si esperás el momento perfecto y la seguridad absoluta para invertir, los meses pasan y tu dinero pierde poder de compra en el banco. Muchas personas analizan cada detalle durante meses sin dar el primer paso por temor al riesgo. El riesgo cero no existe; la clave es gestionarlo mediante límites claros antes de dar el paso. Definí un monto específico que estés dispuesto a gestionar y establecé un plan de acción medible. Comentá qué es lo que más te cuesta al momento de tomar decisiones financieras. Comentá qué es lo que más te cuesta de este proceso.",
     "description": "Aprende a gestionar el riesgo financiero para dejar de paralizarte y proteger tus ahorros de la inflación.",
     "hashtags": "#finanzas #inversiones #educacionfinanciera #ahorro #riesgo",
     "highlight": "Superá la parálisis por análisis",
@@ -9722,18 +9727,18 @@
     "reveal": "Destiná una parte a cobertura cambiaria y otra a instrumentos de renta con método y constancia.",
     "cta": "Etiquetá a esa persona que necesita ver este video.",
     "messages": [
-      "Si pretendés ganarle al costo de vida usando los mismos instru…",
-      "Para salir de esa trampa necesitás combinar activos que protej…",
-      "La constancia en la inversión vence siempre a los golpes de su…",
-      "Diseñá una estrategia que ponga a trabajar tu dinero de manera…",
-      "¿A quién conocés que todavía deja su plata perdiendo contra la…"
+      "Si pretendés ganarle al costo de vida usando los mismos instrumentos conservadores de siempre, tu poder adquisitivo se reduce mes a mes",
+      "Para salir de esa trampa necesitás combinar activos que protejan tu capital con un horizonte temporal realista",
+      "La constancia en la inversión vence siempre a los golpes de suerte esporádicos",
+      "Diseñá una estrategia que ponga a trabajar tu dinero de manera automática",
+      "¿A quién conocés que todavía deja su plata perdiendo contra la inflación?"
     ],
     "screens": [
       "Tu dinero perdiendo valor",
       "El error de ahorrar sin estrategia",
       "Hacé trabajar tus ahorros"
     ],
-    "voiceover": "Tus ahorros rinden menos que la inflación y sentís que estás tirando el año.. Guardar la plata bajo el colchón o en una caja de ahorro tradicional ya no es una opción segura.. Si pretendés ganarle al costo de vida usando los mismos instrumentos conservadores de siempre, tu poder adquisitivo se reduce mes a mes.. Para salir de esa trampa necesitás combinar activos que protejan tu capital con un horizonte temporal realista.. Destiná una parte a cobertura cambiaria y otra a instrumentos de renta con método y constancia.. Armá un plan de aportes automáticos mensuales para no depender de decisiones emocionales.. ¿A quién conocés que todavía deja su plata perdiendo contra la inflación?. Etiquetá a esa persona que necesita ver este video.",
+    "voiceover": "Tus ahorros rinden menos que la inflación y sentís que estás tirando el año. Guardar la plata bajo el colchón o en una caja de ahorro tradicional ya no es una opción segura. Si pretendés ganarle al costo de vida usando los mismos instrumentos conservadores de siempre, tu poder adquisitivo se reduce mes a mes. Para salir de esa trampa necesitás combinar activos que protejan tu capital con un horizonte temporal realista. Destiná una parte a cobertura cambiaria y otra a instrumentos de renta con método y constancia. Armá un plan de aportes automáticos mensuales para no depender de decisiones emocionales. ¿A quién conocés que todavía deja su plata perdiendo contra la inflación? Etiquetá a esa persona que necesita ver este video.",
     "description": "Protege tus ahorros de la inflación con una estrategia de inversión constante.",
     "hashtags": "#inflacion #ahorrar #protegercapital #inversiones #dinero",
     "highlight": "Inflación",
@@ -9801,18 +9806,18 @@
     "reveal": "Definé qué dinero no vas a tocar por los próximos tres años y ponelo a rendir en instrumentos sólidos.",
     "cta": "Comentá qué opinás y lo charlamos abajo.",
     "messages": [
-      "Si entrás al mercado buscando ganancias rápidas sin entender e…",
-      "El verdadero secreto de la riqueza acumulada es dejar que el t…",
-      "El tiempo en el mercado siempre le gana a intentar ganarle al…",
-      "Adoptá un horizonte a largo plazo respaldado por hábitos de ah…",
-      "¿Qué pesa más para vos: la ganancia rápida o la seguridad a la…"
+      "Si entrás al mercado buscando ganancias rápidas sin entender el horizonte temporal, vas a saltar de activo en activo acumulando comisiones y pérdidas",
+      "El verdadero secreto de la riqueza acumulada es dejar que el tiempo haga su trabajo con aportes sostenidos",
+      "El tiempo en el mercado siempre le gana a intentar ganarle al mercado",
+      "Adoptá un horizonte a largo plazo respaldado por hábitos de ahorro firmes",
+      "¿Qué pesa más para vos: la ganancia rápida o la seguridad a largo plazo?"
     ],
     "screens": [
       "Buscando hacerte rico rápido",
       "El error del corto plazo",
       "El poder del tiempo"
     ],
-    "voiceover": "Invertís pensando en hacerte millonario este mes y terminás vendiendo en plena caída.. Esa ansiedad por ver resultados inmediatos arruina cualquier plan a largo plazo.. Si entrás al mercado buscando ganancias rápidas sin entender el horizonte temporal, vas a saltar de activo en activo acumulando comisiones y pérdidas.. El verdadero secreto de la riqueza acumulada es dejar que el tiempo haga su trabajo con aportes sostenidos.. Definé qué dinero no vas a tocar por los próximos tres años y ponelo a rendir en instrumentos sólidos.. Olvidate de revisar la aplicación todos los días y enfocate en generar ingresos para seguir aportando.. ¿Qué pesa más para vos: la ganancia rápida o la seguridad a largo plazo?. Comentá qué opinás y lo charlamos abajo.",
+    "voiceover": "Invertís pensando en hacerte millonario este mes y terminás vendiendo en plena caída. Esa ansiedad por ver resultados inmediatos arruina cualquier plan a largo plazo. Si entrás al mercado buscando ganancias rápidas sin entender el horizonte temporal, vas a saltar de activo en activo acumulando comisiones y pérdidas. El verdadero secreto de la riqueza acumulada es dejar que el tiempo haga su trabajo con aportes sostenidos. Definé qué dinero no vas a tocar por los próximos tres años y ponelo a rendir en instrumentos sólidos. Olvidate de revisar la aplicación todos los días y enfocate en generar ingresos para seguir aportando. ¿Qué pesa más para vos: la ganancia rápida o la seguridad a largo plazo? Comentá qué opinás y lo charlamos abajo.",
     "description": "Entendé por qué el largo plazo y la paciencia son tus mejores aliados financieros.",
     "hashtags": "#largoplazo #paciencia #inversioninteligente #riqueza #habitosfinancieros",
     "highlight": "Largo Plazo",
@@ -9880,11 +9885,11 @@
     "reveal": "Primero evaluá el riesgo real antes de poner tu dinero, segundo revisá los antecedentes de la plataforma o instrumento, y tercero definí cuánto podés permitirte perder.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu plan de inversión.",
     "messages": [
-      "Decidís invertir solo porque el rendimiento prometido suena de…",
-      "Muchas personas caen en esquemas complejos porque confunden la…",
-      "La diferencia entre un inversor constante y alguien que pierde…",
-      "La clave para proteger tu dinero es priorizar la estabilidad y…",
-      "Revisá tus últimas decisiones financieras: ¿evaluaste el riesg…"
+      "Decidís invertir solo porque el rendimiento prometido suena demasiado tentador",
+      "Muchas personas caen en esquemas complejos porque confunden la popularidad de un activo con su seguridad financiera",
+      "La diferencia entre un inversor constante y alguien que pierde todo es que el primero mide los escenarios negativos antes de festejar los positivos",
+      "La clave para proteger tu dinero es priorizar la estabilidad y la gestión del riesgo por encima de la promesa de riqueza instantánea",
+      "Revisá tus últimas decisiones financieras: ¿evaluaste el riesgo o solo miraste la ganancia potencial?"
     ],
     "screens": [
       "Promesas falsas que cuestan caro",
@@ -9892,7 +9897,7 @@
       "Calculá tu riesgo antes de invertir",
       "Armá tu plan financiero seguro"
     ],
-    "voiceover": "El error al detectar promesas falsas que casi nadie nota. Creés que una gran ganancia rápida es señal de una oportunidad única, pero ignorar las señales de alerta te expone a perder tu capital.. Decidís invertir solo porque el rendimiento prometido suena demasiado tentador, sin verificar de dónde sale ese dinero ni medir el riesgo real.. Muchas personas caen en esquemas complejos porque confunden la popularidad de un activo con su seguridad financiera.. Primero evaluá el riesgo real antes de poner tu dinero, segundo revisá los antecedentes de la plataforma o instrumento, y tercero definí cuánto podés permitirte perder.. Hacé este análisis antes de cada decisión y evitá poner en juego tus ahorros por seguir una recomendación apresurada.. Revisá tus últimas decisiones financieras: ¿evaluaste el riesgo o solo miraste la ganancia potencial?. Mandanos un mensaje y te contamos cómo armar tu plan de inversión.",
+    "voiceover": "El error al detectar promesas falsas que casi nadie nota. Creés que una gran ganancia rápida es señal de una oportunidad única, pero ignorar las señales de alerta te expone a perder tu capital. Decidís invertir solo porque el rendimiento prometido suena demasiado tentador, sin verificar de dónde sale ese dinero ni medir el riesgo real. Muchas personas caen en esquemas complejos porque confunden la popularidad de un activo con su seguridad financiera. Primero evaluá el riesgo real antes de poner tu dinero, segundo revisá los antecedentes de la plataforma o instrumento, y tercero definí cuánto podés permitirte perder. Hacé este análisis antes de cada decisión y evitá poner en juego tus ahorros por seguir una recomendación apresurada. Revisá tus últimas decisiones financieras: ¿evaluaste el riesgo o solo miraste la ganancia potencial? Mandanos un mensaje y te contamos cómo armar tu plan de inversión.",
     "description": "Evitá perder dinero cayendo en falsas promesas. Aprendé a medir el riesgo antes de tomar decisiones financieras.",
     "hashtags": "#educacionfinanciera #invertirseguro #finanzaspersonales #riesgofinanciero",
     "highlight": "Evaluación de riesgo",
@@ -9960,11 +9965,11 @@
     "reveal": "Primero separá el diez por ciento para vos ni bien cobres, segundo cubrí tus gastos fijos reales y tercero viví con el resto.",
     "cta": "Escribinos para recibir asesoramiento personalizado sobre tus finanzas.",
     "messages": [
-      "Cobrás, pagás deudas, te das gustos y a fin de mes no te queda…",
-      "La ilusión de que al cobrar más vas a resolver tus problemas f…",
-      "El orden patrimonial no depende de cuánto ganás, sino de cómo…",
-      "Adoptar una estructura de distribución automatizada para cada…",
-      "Lo que más me cuesta al intentar ahorrar es…"
+      "Cobrás, pagás deudas, te das gustos y a fin de mes no te queda absolutamente nada para ahorrar",
+      "La ilusión de que al cobrar más vas a resolver tus problemas financieros hace que aumentes tus gastos al mismo ritmo, impidiendo cualquier avance real",
+      "El orden patrimonial no depende de cuánto ganás",
+      "Adoptar una estructura de distribución automatizada para cada ingreso que recibas",
+      "Completá la frase: Lo que más me cuesta al intentar ahorrar es…"
     ],
     "screens": [
       "Ingresos que no rinden",
@@ -9972,7 +9977,7 @@
       "Separá, cubrí y viví",
       "Ordená tus finanzas hoy"
     ],
-    "voiceover": "Tenés ingresos pero tu patrimonio no crece porque gastás en cualquier cosa.. Creés que ganar más es la solución, pero el verdadero agujero está en la falta de estructura.. Cobrás, pagás deudas, te das gustos y a fin de mes no te queda absolutamente nada para ahorrar.. La ilusión de que al cobrar más vas a resolver tus problemas financieros hace que aumentes tus gastos al mismo ritmo, impidiendo cualquier avance real.. Primero separá el diez por ciento para vos ni bien cobres, segundo cubrí tus gastos fijos reales y tercero viví con el resto.. Aplicá este sistema de tres pasos en cuanto recibas tu próximo ingreso para empezar a ver cambios reales en tus cuentas.. Lo que más me cuesta al intentar ahorrar es…. Escribinos para recibir asesoramiento personalizado sobre tus finanzas.",
+    "voiceover": "Tenés ingresos pero tu patrimonio no crece porque gastás en cualquier cosa. Creés que ganar más es la solución, pero el verdadero agujero está en la falta de estructura. Cobrás, pagás deudas, te das gustos y a fin de mes no te queda absolutamente nada para ahorrar. La ilusión de que al cobrar más vas a resolver tus problemas financieros hace que aumentes tus gastos al mismo ritmo, impidiendo cualquier avance real. Primero separá el diez por ciento para vos ni bien cobres, segundo cubrí tus gastos fijos reales y tercero viví con el resto. Aplicá este sistema de tres pasos en cuanto recibas tu próximo ingreso para empezar a ver cambios reales en tus cuentas. Lo que más me cuesta al intentar ahorrar es…. Escribinos para recibir asesoramiento personalizado sobre tus finanzas.",
     "description": "Descubrí por qué tus ingresos no se traducen en crecimiento patrimonial y cómo solucionarlo con una estructura simple.",
     "hashtags": "#finanzas,#ahorro,#patrimonio,#educacionfinanciera",
     "highlight": "Estructura financiera",
@@ -10040,11 +10045,11 @@
     "reveal": "Primero reconocé qué situación te incomoda, segundo ensayá una respuesta corta y firme, y tercero comunicála sin pedir disculpas.",
     "cta": "Escribinos para recibir asesoramiento y empezar tu proceso.",
     "messages": [
-      "Cada vez que alguien te pide de más o invade tu tiempo, prefer…",
-      "Ese hábito de ceder constantemente genera acumulación de resen…",
-      "Un límite claro no busca agradar a los demás, sino proteger tu…",
-      "El proceso terapéutico te otorga las herramientas para sostene…",
-      "¿Te cuesta poner límites en tu día a día o preferís evitar los…"
+      "Cada vez que alguien te pide de más o invade tu tiempo, preferís callar para evitar una discusión",
+      "Ese hábito de ceder constantemente genera acumulación de resentimiento y agota tu energía emocional",
+      "Un límite claro no busca agradar a los demás, sino proteger tu propia salud mental",
+      "El proceso terapéutico te otorga las herramientas para sostener tus decisiones sin culpa",
+      "¿Te cuesta poner límites en tu día a día o preferís evitar los conflictos?"
     ],
     "screens": [
       "Decís que vas a poner límites pero te achicás",
@@ -10052,7 +10057,7 @@
       "Tres pasos para comunicarte con firmeza",
       "Consultanos para iniciar tu terapia"
     ],
-    "voiceover": "Decís que vas a poner límites pero a la hora de hablar te achicás.. Te culpas por ser demasiado complaciente, pero el problema real es el miedo al conflicto.. Cada vez que alguien te pide de más o invade tu tiempo, preferís callar para evitar una discusión.. Ese hábito de ceder constantemente genera acumulación de resentimiento y agota tu energía emocional.. Primero reconocé qué situación te incomoda, segundo ensayá una respuesta corta y firme, y tercero comunicála sin pedir disculpas.. Decir 'no' sin justificar de más es una habilidad que se entrena con constancia.. ¿Te cuesta poner límites en tu día a día o preferís evitar los conflictos?. Escribinos para recibir asesoramiento y empezar tu proceso.",
+    "voiceover": "Decís que vas a poner límites pero a la hora de hablar te achicás. Te culpas por ser demasiado complaciente, pero el problema real es el miedo al conflicto. Cada vez que alguien te pide de más o invade tu tiempo, preferís callar para evitar una discusión. Ese hábito de ceder constantemente genera acumulación de resentimiento y agota tu energía emocional. Primero reconocé qué situación te incomoda, segundo ensayá una respuesta corta y firme, y tercero comunicála sin pedir disculpas. Decir 'no' sin justificar de más es una habilidad que se entrena con constancia. ¿Te cuesta poner límites en tu día a día o preferís evitar los conflictos? Escribinos para recibir asesoramiento y empezar tu proceso.",
     "description": "Aprende a poner límites firmes sin sentir culpa y mejora tus relaciones personales.",
     "hashtags": "#psicologia #limites #saludmental #bienestar #terapia",
     "highlight": "Límites saludables",
@@ -10120,10 +10125,10 @@
     "reveal": "Primero detectá cuándo estás tomando una decisión por miedo a la crítica, segundo replanteate si le suma a tu vida y tercero avanzá igual con imperfecciones.",
     "cta": "Mandanos un mensaje y te contamos cómo encarar tus procesos terapéuticos.",
     "messages": [
-      "Te la pasas imaginando críticas inexistentes y postergando tus…",
-      "La realidad es que la mayoría está tan ocupada con su propia v…",
-      "Quien te critica desde la tribuna nunca está arriesgando nada…",
-      "Entrenar tu mente para exponerte de a poco te libera de la nec…",
+      "Te la pasas imaginando críticas inexistentes y postergando tus metas para conformar expectativas ajenas",
+      "La realidad es que la mayoría está tan ocupada con su propia vida que tu publicación o proyecto les dura dos minutos en la cabeza",
+      "Quien te critica desde la tribuna nunca está arriesgando nada en la cancha",
+      "Entrenar tu mente para exponerte de a poco te libera de la necesidad de aprobación constante",
       "¿Qué proyecto tenés cajoneado por miedo al qué dirán?"
     ],
     "screens": [
@@ -10132,7 +10137,7 @@
       "Buscás aprobación ajena",
       "Recuperá tu libertad"
     ],
-    "voiceover": "Dejás de hacer proyectos nuevos porque te paraliza lo que vayan a opinar los demás.. Te frena el miedo al qué dirán, creyendo que cada error tuyo va a ser juzgado por todo el mundo.. Te la pasas imaginando críticas inexistentes y postergando tus metas para conformar expectativas ajenas.. La realidad es que la mayoría está tan ocupada con su propia vida que tu publicación o proyecto les dura dos minutos en la cabeza.. Primero detectá cuándo estás tomando una decisión por miedo a la crítica, segundo replanteate si le suma a tu vida y tercero avanzá igual con imperfecciones.. La autocrítica destructiva es mucho más cruel que cualquier comentario externo que puedas recibir.. ¿Qué proyecto tenés cajoneado por miedo al qué dirán?. Mandanos un mensaje y te contamos cómo encarar tus procesos terapéuticos.",
+    "voiceover": "Dejás de hacer proyectos nuevos porque te paraliza lo que vayan a opinar los demás. Te frena el miedo al qué dirán, creyendo que cada error tuyo va a ser juzgado por todo el mundo. Te la pasas imaginando críticas inexistentes y postergando tus metas para conformar expectativas ajenas. La realidad es que la mayoría está tan ocupada con su propia vida que tu publicación o proyecto les dura dos minutos en la cabeza. Primero detectá cuándo estás tomando una decisión por miedo a la crítica, segundo replanteate si le suma a tu vida y tercero avanzá igual con imperfecciones. La autocrítica destructiva es mucho más cruel que cualquier comentario externo que puedas recibir. ¿Qué proyecto tenés cajoneado por miedo al qué dirán? Mandanos un mensaje y te contamos cómo encarar tus procesos terapéuticos.",
     "description": "Superá el miedo al qué dirán y animate a mostrar lo que hacés sin culpa.",
     "hashtags": "#autoestima,#psicologia,#superacionpersonal,#saludmental,#crecimiento",
     "highlight": "Autoestima",
@@ -10200,10 +10205,10 @@
     "reveal": "Rodearte de estímulos que cuiden tu tranquilidad mental es clave para salir del estancamiento.",
     "cta": "Guardá este video y usalo para reorganizar tu próxima semana.",
     "messages": [
-      "Te la pasas apagando incendios cotidianos sin avanzar en lo qu…",
-      "Primero bloqueá media hora diaria para tus proyectos personale…",
-      "Estar ocupado no es lo mismo que ser productivo para tu bienes…",
-      "Ordenar tus prioridades te devuelve la sensación de control so…",
+      "Te la pasas apagando incendios cotidianos sin avanzar en lo que realmente te importa",
+      "Primero bloqueá media hora diaria para tus proyectos personales",
+      "Estar ocupado no es lo mismo que ser productivo para tu bienestar",
+      "Ordenar tus prioridades te devuelve la sensación de control sobre tu propio tiempo",
       "Respondé 1 si ya aplicás esto o 2 si necesitás empezar hoy."
     ],
     "screens": [
@@ -10212,7 +10217,7 @@
       "Falta de rumbo",
       "Cambiá tus hábitos"
     ],
-    "voiceover": "Sentís que pasás los días ocupado pero tu vida sigue exactamente en el mismo lugar.. No es falta de tiempo, es falta de rumbo claro y hábitos que te saquen del loop.. Te la pasas apagando incendios cotidianos sin avanzar en lo que realmente te importa.. Primero bloqueá media hora diaria para tus proyectos personales, segundo eliminá una distracción digital y tercero evaluá tus avances al final de la semana.. Rodearte de estímulos que cuiden tu tranquilidad mental es clave para salir del estancamiento.. Pequeños cambios sostenidos le ganan siempre a las grandes intenciones que duran dos días.. Respondé 1 si ya aplicás esto o 2 si necesitás empezar hoy.. Guardá este video y usalo para reorganizar tu próxima semana.",
+    "voiceover": "Sentís que pasás los días ocupado pero tu vida sigue exactamente en el mismo lugar. No es falta de tiempo, es falta de rumbo claro y hábitos que te saquen del loop. Te la pasas apagando incendios cotidianos sin avanzar en lo que realmente te importa. Primero bloqueá media hora diaria para tus proyectos personales, segundo eliminá una distracción digital y tercero evaluá tus avances al final de la semana. Rodearte de estímulos que cuiden tu tranquilidad mental es clave para salir del estancamiento. Pequeños cambios sostenidos le ganan siempre a las grandes intenciones que duran dos días. Respondé 1 si ya aplicás esto o 2 si necesitás empezar hoy. Guardá este video y usalo para reorganizar tu próxima semana.",
     "description": "Salí del estancamiento diario organizando tus prioridades y tus hábitos.",
     "hashtags": "#habitos,#productividad,#bienestar,#psicologia,#desarrollo",
     "highlight": "Hábitos",
@@ -10280,11 +10285,11 @@
     "reveal": "Primero frená y apoyá los pies firmes en el piso, segundo hacé tres respiraciones lentas exhalando largo y tercero poné la atención en una tarea física simple.",
     "cta": "Mandanos un mensaje y te contamos cómo iniciar tu proceso.",
     "messages": [
-      "Intentás calmarte pensando positivo, pero la mente busca pelig…",
-      "El sistema nervioso queda atrapado en un ciclo de supervivenci…",
-      "La regulación del sistema nervioso es un proceso biológico, no…",
-      "Entrenar la regulación somática permite que el cuerpo baje la…",
-      "¿Cuál es el síntoma físico que más se repite cuando sentís ans…"
+      "Intentás calmarte pensando positivo, pero la mente busca peligros donde no los hay y te agota",
+      "El sistema nervioso queda atrapado en un ciclo de supervivencia que ningun consejo superficial logra desactivar",
+      "La regulación del sistema nervioso es un proceso biológico, no una cuestión de fuerza de voluntad",
+      "Entrenar la regulación somática permite que el cuerpo baje la guardia progresivamente",
+      "¿Cuál es el síntoma físico que más se repite cuando sentís ansiedad?"
     ],
     "screens": [
       "Cuerpo en alerta constante",
@@ -10292,7 +10297,7 @@
       "Tres pasos para frenar",
       "Recupera la calma diaria"
     ],
-    "voiceover": "¿Te despiertas con una opresión y anticipas tragedias sin parar?. No podés apagar la ansiedad exigiendo estar tranquilo, porque el cuerpo sigue en alerta.. Intentás calmarte pensando positivo, pero la mente busca peligros donde no los hay y te agota.. El sistema nervioso queda atrapado en un ciclo de supervivencia que ningun consejo superficial logra desactivar.. Primero frená y apoyá los pies firmes en el piso, segundo hacé tres respiraciones lentas exhalando largo y tercero poné la atención en una tarea física simple.. Llevar la atención al entorno físico interrumpe el circuito de anticipación mental.. ¿Cuál es el síntoma físico que más se repite cuando sentís ansiedad?. Mandanos un mensaje y te contamos cómo iniciar tu proceso.",
+    "voiceover": "¿Te despiertas con una opresión y anticipas tragedias sin parar? No podés apagar la ansiedad exigiendo estar tranquilo, porque el cuerpo sigue en alerta. Intentás calmarte pensando positivo, pero la mente busca peligros donde no los hay y te agota. El sistema nervioso queda atrapado en un ciclo de supervivencia que ningun consejo superficial logra desactivar. Primero frená y apoyá los pies firmes en el piso, segundo hacé tres respiraciones lentas exhalando largo y tercero poné la atención en una tarea física simple. Llevar la atención al entorno físico interrumpe el circuito de anticipación mental. ¿Cuál es el síntoma físico que más se repite cuando sentís ansiedad? Mandanos un mensaje y te contamos cómo iniciar tu proceso.",
     "description": "Descubrís por qué tu mente sigue buscando peligros y cómo frenar la ansiedad desde el cuerpo.",
     "hashtags": "#ansiedad #psicologia #saludmental #bienestar",
     "highlight": "Regulación emocional",
@@ -10360,10 +10365,10 @@
     "reveal": "Dividí la tarea en una acción tan chiquita que no requiera ganas, como escribir solo una línea o abrir el archivo.",
     "cta": "Comentá si te pasó esta semana.",
     "messages": [
-      "Cuando esperás tener ganas para arrancar tus tareas diarias, t…",
-      "El cerebro busca comodidad constante y evita lo que demanda es…",
-      "La acción sostenida genera el estado mental que necesitás, nun…",
-      "Dejá de esperar el momento ideal y empezá a actuar antes de qu…",
+      "Cuando esperás tener ganas para arrancar tus tareas diarias, terminás postergando todo y acumulando culpa",
+      "El cerebro busca comodidad constante y evita lo que demanda esfuerzo si le dejamos elegir el estado de ánimo",
+      "La acción sostenida genera el estado mental que necesitás, nunca al revés",
+      "Dejá de esperar el momento ideal y empezá a actuar antes de que aparezca la motivación",
       "¿Te cuesta arrancar sin ganas?"
     ],
     "screens": [
@@ -10371,7 +10376,7 @@
       "La acción genera el impulso",
       "Empezá con pasos mínimos hoy"
     ],
-    "voiceover": "Sentís que un día estás motivado y al siguiente no querés saber nada.. No es falta de voluntad ni pereza mental. Es que dependés de cómo te sentís para actuar.. Cuando esperás tener ganas para arrancar tus tareas diarias, terminás postergando todo y acumulando culpa.. El cerebro busca comodidad constante y evita lo que demanda esfuerzo si le dejamos elegir el estado de ánimo.. Dividí la tarea en una acción tan chiquita que no requiera ganas, como escribir solo una línea o abrir el archivo.. La constancia real se construye haciendo el proceso automático, sin negociar con el humor de cada mañana.. ¿Te cuesta arrancar sin ganas?. Comentá si te pasó esta semana.",
+    "voiceover": "Sentís que un día estás motivado y al siguiente no querés saber nada. No es falta de voluntad ni pereza mental. Es que dependés de cómo te sentís para actuar. Cuando esperás tener ganas para arrancar tus tareas diarias, terminás postergando todo y acumulando culpa. El cerebro busca comodidad constante y evita lo que demanda esfuerzo si le dejamos elegir el estado de ánimo. Dividí la tarea en una acción tan chiquita que no requiera ganas, como escribir solo una línea o abrir el archivo. La constancia real se construye haciendo el proceso automático, sin negociar con el humor de cada mañana. ¿Te cuesta arrancar sin ganas? Comentá si te pasó esta semana.",
     "description": "La constancia no depende de cómo te sentís, sino de cómo estructurás tus acciones diarias.",
     "hashtags": "#psicologia #saludmental #habitos #constancia #bienestar",
     "highlight": "Constancia real",
@@ -10439,10 +10444,10 @@
     "reveal": "El primer paso para cambiarlo es notar el insulto automático, frenar un segundo y reformular la frase como si se la dijeras a alguien querido.",
     "cta": "Mandanos un mensaje y te contamos cómo encarar tu proceso.",
     "messages": [
-      "Cuando te tratás con dureza por una equivocación, generás un b…",
-      "Si un amigo te dijera lo que vos te decís a vos mismo todos lo…",
-      "La autocompasión bien entendida no es debilidad, es la base pa…",
-      "Cambiá la autocrítica por curiosidad: en vez de decirte por qu…",
+      "Cuando te tratás con dureza por una equivocación, generás un bloqueo que te impide pensar con claridad y resolver",
+      "Si un amigo te dijera lo que vos te decís a vos mismo todos los días, ya habrías cortado ese vínculo",
+      "La autocompasión bien entendida no es debilidad, es la base para sostener la salud mental a largo plazo",
+      "Cambiá la autocrítica por curiosidad: en vez de decirte por qué fallaste",
       "¿Cómo te hablás cuando cometés un error?"
     ],
     "screens": [
@@ -10450,7 +10455,7 @@
       "El diálogo interno te desgasta",
       "Cambiá castigo por curiosidad"
     ],
-    "voiceover": "Te la pasás repitiendo que hacés todo mal ante cada mínimo error cotidiano.. Ese diálogo interno tan destructivo no te hace más fuerte ni te corrige: solo te desgasta.. Cuando te tratás con dureza por una equivocación, generás un bloqueo que te impide pensar con claridad y resolver.. Si un amigo te dijera lo que vos te decís a vos mismo todos los días, ya habrías cortado ese vínculo. Sin embargo, con vos sos tu propio juez más severo.. El primer paso para cambiarlo es notar el insulto automático, frenar un segundo y reformular la frase como si se la dijeras a alguien querido.. Validar lo que sentís sin castigarte te permite pasar del enojo a la solución en mucho menos tiempo.. ¿Cómo te hablás cuando cometés un error?. Mandanos un mensaje y te contamos cómo encarar tu proceso.",
+    "voiceover": "Te la pasás repitiendo que hacés todo mal ante cada mínimo error cotidiano. Ese diálogo interno tan destructivo no te hace más fuerte ni te corrige: solo te desgasta. Cuando te tratás con dureza por una equivocación, generás un bloqueo que te impide pensar con claridad y resolver. Si un amigo te dijera lo que vos te decís a vos mismo todos los días, ya habrías cortado ese vínculo. Sin embargo, con vos sos tu propio juez más severo. El primer paso para cambiarlo es notar el insulto automático, frenar un segundo y reformular la frase como si se la dijeras a alguien querido. Validar lo que sentís sin castigarte te permite pasar del enojo a la solución en mucho menos tiempo. ¿Cómo te hablás cuando cometés un error? Mandanos un mensaje y te contamos cómo encarar tu proceso.",
     "description": "El diálogo interno define tu bienestar. Aprendé a cambiar la autocrítica destructiva por herramientas útiles.",
     "hashtags": "#autoestima #dialogointerno #saludmental #psicologia #bienestar",
     "highlight": "Diálogo interno",
@@ -10518,10 +10523,10 @@
     "reveal": "Asumí que la duda no se va a ir antes de actuar; tomá la decisión registrando el miedo pero sin dejar que decida por vos.",
     "cta": "Guardá este video para tenerlo presente cuando dudes.",
     "messages": [
-      "Creés que la valentía es no sentir dudas, cuando en realidad e…",
-      "Si dilatás una charla pendiente o un cambio importante porque…",
-      "La claridad mental no aparece antes de decidir, sino como cons…",
-      "Elegí la opción que se alinee con tus valores, aun con el estó…",
+      "Creés que la valentía es no sentir dudas, cuando en realidad es avanzar con la incomodidad a cuestas",
+      "Si dilatás una charla pendiente o un cambio importante porque querés certezas absolutas, la ansiedad crece y paraliza",
+      "La claridad mental no aparece antes de decidir, sino como consecuencia directa de haber tomado acción",
+      "Elegí la opción que se alinee con tus valores, aun con el estómago cerrado",
       "¿Qué decisión estás estirando por miedo?"
     ],
     "screens": [
@@ -10529,7 +10534,7 @@
       "Esperar certezas es una trampa",
       "Decidí con miedo pero firme"
     ],
-    "voiceover": "Sabés perfectamente qué decisión tomar, pero el cuerpo se te paraliza por completo.. Esperar el momento en que ya no tengas miedo para decidir es la trampa perfecta para no avanzar.. Creés que la valentía es no sentir dudas, cuando en realidad es avanzar con la incomodidad a cuestas.. Si dilatás una charla pendiente o un cambio importante porque querés certezas absolutas, la ansiedad crece y paraliza.. Asumí que la duda no se va a ir antes de actuar; tomá la decisión registrando el miedo pero sin dejar que decida por vos.. Poné un plazo límite para elegir y aceptá que cualquier camino elegido va a requerir asumir riesgos.. ¿Qué decisión estás estirando por miedo?. Guardá este video para tenerlo presente cuando dudes.",
+    "voiceover": "Sabés perfectamente qué decisión tomar, pero el cuerpo se te paraliza por completo. Esperar el momento en que ya no tengas miedo para decidir es la trampa perfecta para no avanzar. Creés que la valentía es no sentir dudas, cuando en realidad es avanzar con la incomodidad a cuestas. Si dilatás una charla pendiente o un cambio importante porque querés certezas absolutas, la ansiedad crece y paraliza. Asumí que la duda no se va a ir antes de actuar; tomá la decisión registrando el miedo pero sin dejar que decida por vos. Poné un plazo límite para elegir y aceptá que cualquier camino elegido va a requerir asumir riesgos. ¿Qué decisión estás estirando por miedo? Guardá este video para tenerlo presente cuando dudes.",
     "description": "Tomar decisiones difíciles requiere aceptar la incomodidad como parte del proceso de crecimiento.",
     "hashtags": "#decisiones #ansiedad #crecimiento #psicologia #valentia",
     "highlight": "Decisiones",
@@ -10597,10 +10602,10 @@
     "reveal": "Implementá una rutina nocturna de diez minutos sin pantallas, anotando en un papel todo lo que quedó pendiente para mañana.",
     "cta": "Mandanos un mensaje y te contamos cómo coordinar una consulta.",
     "messages": [
-      "Si terminás el día consumiendo pantallas o repasando pendiente…",
-      "El descanso real no ocurre por arte de magia; requiere un espa…",
-      "Un cerebro sobreestimulado no procesa vivencias, solo sobreviv…",
-      "Protegé tu momento de desconexión como un hábito innegociable…",
+      "Si terminás el día consumiendo pantallas o repasando pendientes, tu sistema nervioso sigue en alerta máxima",
+      "El descanso real no ocurre por arte de magia",
+      "Un cerebro sobreestimulado no procesa vivencias, solo sobrevive al siguiente estímulo",
+      "Protegé tu momento de desconexión como un hábito innegociable para recuperar energía mental",
       "¿Te cuesta desconectar la cabeza al dormir?"
     ],
     "screens": [
@@ -10608,7 +10613,7 @@
       "Tu cabeza sigue en alerta",
       "Bajá revoluciones antes de dormir"
     ],
-    "voiceover": "Te acostás temprano pero tu cabeza sigue trabajando a mil por hora sin frenar.. No podés descansar porque confundís estar físicamente quieto con apagar el procesamiento mental.. Si terminás el día consumiendo pantallas o repasando pendientes, tu sistema nervioso sigue en alerta máxima.. El descanso real no ocurre por arte de magia; requiere un espacio de transición donde bajes las revoluciones del día.. Implementá una rutina nocturna de diez minutos sin pantallas, anotando en un papel todo lo que quedó pendiente para mañana.. Sacar los pendientes de tu cabeza y ponerlos en palabras frena la sensación de que te vas a olvidar de algo importante.. ¿Te cuesta desconectar la cabeza al dormir?. Mandanos un mensaje y te contamos cómo coordinar una consulta.",
+    "voiceover": "Te acostás temprano pero tu cabeza sigue trabajando a mil por hora sin frenar. No podés descansar porque confundís estar físicamente quieto con apagar el procesamiento mental. Si terminás el día consumiendo pantallas o repasando pendientes, tu sistema nervioso sigue en alerta máxima. El descanso real no ocurre por arte de magia; requiere un espacio de transición donde bajes las revoluciones del día. Implementá una rutina nocturna de diez minutos sin pantallas, anotando en un papel todo lo que quedó pendiente para mañana. Sacar los pendientes de tu cabeza y ponerlos en palabras frena la sensación de que te vas a olvidar de algo importante. ¿Te cuesta desconectar la cabeza al dormir? Mandanos un mensaje y te contamos cómo coordinar una consulta.",
     "description": "El descanso mental es fundamental. Descubrì por qué no podés desconectar y cómo lograr un sueño reparador.",
     "hashtags": "#descanso #saludmental #ansiedad #sueño #psicologia",
     "highlight": "Descanso mental",
@@ -10676,10 +10681,10 @@
     "reveal": "Practicá la fórmula de expresar tu necesidad sin culpar: nombramé qué te pasa y qué proponés para adelante.",
     "cta": "Comentá 1 si te pasa o 2 si ya lo manejás.",
     "messages": [
-      "Si pensás que un límite es un ataque, vas a vivir acumulando b…",
-      "Poner un límite no es alejar al otro, sino marcar qué necesitá…",
-      "Un límite firme es un acto de honestidad emocional que mejora…",
-      "Comunicá tus necesidades con claridad y firmeza, sin pedir per…",
+      "Si pensás que un límite es un ataque, vas a vivir acumulando bronca hasta reaccionar mal con quienes querés",
+      "Poner un límite no es alejar al otro, sino marcar qué necesitás para cuidar tu energía y el vínculo",
+      "Un límite firme es un acto de honestidad emocional que mejora cualquier relación a largo plazo",
+      "Comunicá tus necesidades con claridad y firmeza, sin pedir perdón por cuidarte",
       "¿Te cuesta decir que no?"
     ],
     "screens": [
@@ -10687,7 +10692,7 @@
       "Decir que no cuida tu energía",
       "Comunicá sin culpa"
     ],
-    "voiceover": "Creés que poner límites sanos es decir que no de mala manera.. Ese error genera culpa constante y hace que termines cediendo ante los demás para evitar conflictos.. Si pensás que un límite es un ataque, vas a vivir acumulando bronca hasta reaccionar mal con quienes querés.. Poner un límite no es alejar al otro, sino marcar qué necesitás para cuidar tu energía y el vínculo.. Practicá la fórmula de expresar tu necesidad sin culpar: nombramé qué te pasa y qué proponés para adelante.. Decir que no a tiempo evita tener que aguantar situaciones que te drenan por completo.. ¿Te cuesta decir que no?. Comentá 1 si te pasa o 2 si ya lo manejás.",
+    "voiceover": "Creés que poner límites sanos es decir que no de mala manera. Ese error genera culpa constante y hace que termines cediendo ante los demás para evitar conflictos. Si pensás que un límite es un ataque, vas a vivir acumulando bronca hasta reaccionar mal con quienes querés. Poner un límite no es alejar al otro, sino marcar qué necesitás para cuidar tu energía y el vínculo. Practicá la fórmula de expresar tu necesidad sin culpar: nombramé qué te pasa y qué proponés para adelante. Decir que no a tiempo evita tener que aguantar situaciones que te drenan por completo. ¿Te cuesta decir que no? Comentá 1 si te pasa o 2 si ya lo manejás.",
     "description": "Aprender a poner límites claros es clave para mantener relaciones sanas y cuidar tu salud mental.",
     "hashtags": "#limites #asertividad #saludmental #relaciones #psicologia",
     "highlight": "Límites sanos",
@@ -10755,10 +10760,10 @@
     "reveal": "Elegí una acción pequeña y concreta que puedas hacer hoy, incluso con dudas.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Creés que la duda es señal de que no estás listo, cuando en re…",
-      "Muchas personas postergan decisiones importantes esperando ese…",
+      "Creés que la duda es señal de que no estás listo",
+      "Muchas personas postergan decisiones importantes esperando ese momento de seguridad absoluta que nunca llega",
       "Actuar con incertidumbre le quita poder a la parálisis mental.",
-      "La confianza no aparece antes de actuar, se construye a través…",
+      "La confianza no aparece antes de actuar, se construye a través de la acción",
       "¿Qué decisión venís postergando por esperar sentirte listo?"
     ],
     "screens": [
@@ -10767,7 +10772,7 @@
       "Acción imperfecta",
       "Construí confianza actuando"
     ],
-    "voiceover": "¿Sentís que querés cambiar de rumbo pero frenás por la incertidumbre?. Esperar a tener todo claro para dar un paso te mantiene atrapado.. Creés que la duda es señal de que no estás listo, cuando en realidad es parte natural de cualquier proceso de cambio.. Muchas personas postergan decisiones importantes esperando ese momento de seguridad absoluta que nunca llega.. Elegí una acción pequeña y concreta que puedas hacer hoy, incluso con dudas.. No esperes a que desaparezca el miedo para empezar a moverte.. ¿Qué decisión venís postergando por esperar sentirte listo?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "¿Sentís que querés cambiar de rumbo pero frenás por la incertidumbre? Esperar a tener todo claro para dar un paso te mantiene atrapado. Creés que la duda es señal de que no estás listo, cuando en realidad es parte natural de cualquier proceso de cambio. Muchas personas postergan decisiones importantes esperando ese momento de seguridad absoluta que nunca llega. Elegí una acción pequeña y concreta que puedas hacer hoy, incluso con dudas. No esperes a que desaparezca el miedo para empezar a moverte. ¿Qué decisión venís postergando por esperar sentirte listo? Escribinos para recibir asesoramiento personalizado.",
     "description": "Aprende por qué esperar el momento perfecto te estanca y cómo empezar a avanzar a pesar de la duda.",
     "hashtags": "#psicologia,#estancamiento,#saludmental,#desarrollopersonal,#terapia",
     "highlight": "Superar el estancamiento",
@@ -10835,10 +10840,10 @@
     "reveal": "Probá este ejercicio de tres pasos: primero, detectá qué te dijiste hoy; segundo, reformulalo como si le hablaras a un amigo; tercero, anotá una sola acción pequeña que sí puedas hacer.",
     "cta": "Comentá tu frase y guardá este video para revisarlo cuando lo necesites.",
     "messages": [
-      "Si cada vez que te equivocás te castigás con dureza, tu cerebr…",
-      "Ese nivel de exigencia constante te deja agotado y paralizado…",
-      "La seguridad no aparece de la nada; se entrena bajando el nive…",
-      "Construir confianza real requiere validarte en los pequeños in…",
+      "Si cada vez que te equivocás te castigás con dureza, tu cerebro aprende a evitar cualquier desafío nuevo",
+      "Ese nivel de exigencia constante te deja agotado y paralizado antes de arrancar",
+      "La seguridad no aparece de la nada; se entrena bajando el nivel de autoexigencia destructiva",
+      "Construir confianza real requiere validarte en los pequeños intentos diarios",
       "¿Cuál es la frase crítica que más te repetís cuando algo no sale?"
     ],
     "screens": [
@@ -10847,7 +10852,7 @@
       "Cambiá la forma de hablarte",
       "Probá estos tres pasos"
     ],
-    "voiceover": "Creés que no tenés autoconfianza, pero solo estás repitiendo un hábito mental.. El problema no es que te falte seguridad, sino cómo te hablás cuando fallás en algo.. Si cada vez que te equivocás te castigás con dureza, tu cerebro aprende a evitar cualquier desafío nuevo.. Ese nivel de exigencia constante te deja agotado y paralizado antes de arrancar.. Probá este ejercicio de tres pasos: primero, detectá qué te dijiste hoy; segundo, reformulalo como si le hablaras a un amigo; tercero, anotá una sola acción pequeña que sí puedas hacer.. Al cambiar la autocrítica por instrucciones claras, reducís la ansiedad y volvés a moverte.. ¿Cuál es la frase crítica que más te repetís cuando algo no sale?. Comentá tu frase y guardá este video para revisarlo cuando lo necesites.",
+    "voiceover": "Creés que no tenés autoconfianza, pero solo estás repitiendo un hábito mental. El problema no es que te falte seguridad, sino cómo te hablás cuando fallás en algo. Si cada vez que te equivocás te castigás con dureza, tu cerebro aprende a evitar cualquier desafío nuevo. Ese nivel de exigencia constante te deja agotado y paralizado antes de arrancar. Probá este ejercicio de tres pasos: primero, detectá qué te dijiste hoy; segundo, reformulalo como si le hablaras a un amigo; tercero, anotá una sola acción pequeña que sí puedas hacer. Al cambiar la autocrítica por instrucciones claras, reducís la ansiedad y volvés a moverte. ¿Cuál es la frase crítica que más te repetís cuando algo no sale? Comentá tu frase y guardá este video para revisarlo cuando lo necesites.",
     "description": "La autoconfianza no surge de exigirte más, sino de aprender a tratarte mejor cuando las cosas no salen como esperabas.",
     "hashtags": "#autoconfianza,#psicologia,#saludmental,#autoexigencia,#bienestar",
     "highlight": "Herramienta anti-autocrítica",
@@ -10915,10 +10920,10 @@
     "reveal": "Implementá esta rutina diaria: primero, bloqueá diez minutos sin pantallas al despertar; segundo, anotá solo tres prioridades reales; tercero, hacé una pausa corta al mediodía para respirar.",
     "cta": "Etiquetá a esa persona que necesita frenar un poco esta semana.",
     "messages": [
-      "Si vivís tapando pendientes sin frenar un minuto, tu sistema n…",
-      "Terminás el día agotado, sin poder dormir y con la sensación d…",
-      "Cuidar tu salud mental implica elegir qué entra a tu cabeza y…",
-      "La tranquilidad mental se sostiene con constancia y límites cl…",
+      "Si vivís tapando pendientes sin frenar un minuto, tu sistema nervioso se queda en alerta permanente",
+      "Terminás el día agotado, sin poder dormir y con la sensación de que nada alcanza",
+      "Cuidar tu salud mental implica elegir qué entra a tu cabeza y qué no",
+      "La tranquilidad mental se sostiene con constancia y límites claros, no con magia",
       "¿A qué hora del día sentís que la ansiedad te gana más?"
     ],
     "screens": [
@@ -10927,7 +10932,7 @@
       "Faltan hábitos con método",
       "Probá frenar diez minutos"
     ],
-    "voiceover": "Intentás calmar tu ansiedad diaria, pero hacés exactamente lo que la empeora.. Apagar la cabeza no se logra con fuerza de voluntad, sino rediseñando tus hábitos cotidianos.. Si vivís tapando pendientes sin frenar un minuto, tu sistema nervioso se queda en alerta permanente.. Terminás el día agotado, sin poder dormir y con la sensación de que nada alcanza.. Implementá esta rutina diaria: primero, bloqueá diez minutos sin pantallas al despertar; segundo, anotá solo tres prioridades reales; tercero, hacé una pausa corta al mediodía para respirar.. Ordenando tus estímulos diarios le avisás a tu mente que no hay ningún peligro urgente.. ¿A qué hora del día sentís que la ansiedad te gana más?. Etiquetá a esa persona que necesita frenar un poco esta semana.",
+    "voiceover": "Intentás calmar tu ansiedad diaria, pero hacés exactamente lo que la empeora. Apagar la cabeza no se logra con fuerza de voluntad, sino rediseñando tus hábitos cotidianos. Si vivís tapando pendientes sin frenar un minuto, tu sistema nervioso se queda en alerta permanente. Terminás el día agotado, sin poder dormir y con la sensación de que nada alcanza. Implementá esta rutina diaria: primero, bloqueá diez minutos sin pantallas al despertar; segundo, anotá solo tres prioridades reales; tercero, hacé una pausa corta al mediodía para respirar. Ordenando tus estímulos diarios le avisás a tu mente que no hay ningún peligro urgente. ¿A qué hora del día sentís que la ansiedad te gana más? Etiquetá a esa persona que necesita frenar un poco esta semana.",
     "description": "Manejar la ansiedad no depende de la suerte, sino de construir pequeños hábitos que cuiden tu tranquilidad.",
     "hashtags": "#ansiedad,#saludmental,#habitos,#bienestar,#psicologia",
     "highlight": "Rutina anti-ansiedad",
@@ -10995,10 +11000,10 @@
     "reveal": "Probá esta regla práctica: frente a una decisión que te da vueltas, definí una acción mínima y hacela en los próximos diez minutos antes de que aparezca la duda.",
     "cta": "Comentá qué te frena y guardá el video para acordarte de actuar.",
     "messages": [
-      "Te pasa con proyectos, charlas importantes o decisiones clave:…",
-      "La trampa está en creer que la confianza previa es un requisit…",
-      "Los estudios en psicología demuestran que la motivación suele…",
-      "La acción genera claridad, no al revés. Esperar el momento ide…",
+      "Te pasa con proyectos, charlas importantes o decisiones clave: le das tantas vueltas que la oportunidad pasa",
+      "La trampa está en creer que la confianza previa es un requisito obligatorio para dar el primer paso",
+      "Los estudios en psicología demuestran que la motivación suele aparecer después de haber empezado, no antes",
+      "La acción genera claridad, no al revés",
       "¿Qué decisión venís posponiendo por esperar el momento ideal?"
     ],
     "screens": [
@@ -11007,7 +11012,7 @@
       "Definí una acción mínima en diez minutos.",
       "La acción genera claridad, no al revés."
     ],
-    "voiceover": "Esperar a sentirte completamente seguro para actuar es lo que te mantiene estancado.. Creés que el miedo va a desaparecer solo antes de arrancar, y por eso nunca empezás.. Te pasa con proyectos, charlas importantes o decisiones clave: le das tantas vueltas que la oportunidad pasa.. La trampa está en creer que la confianza previa es un requisito obligatorio para dar el primer paso.. Probá esta regla práctica: frente a una decisión que te da vueltas, definí una acción mínima y hacela en los próximos diez minutos antes de que aparezca la duda.. Funciona especialmente bien cuando debés enviar un correo importante o iniciar una conversación difícil.. ¿Qué decisión venís posponiendo por esperar el momento ideal?. Comentá qué te frena y guardá el video para acordarte de actuar.",
+    "voiceover": "Esperar a sentirte completamente seguro para actuar es lo que te mantiene estancado. Creés que el miedo va a desaparecer solo antes de arrancar, y por eso nunca empezás. Te pasa con proyectos, charlas importantes o decisiones clave: le das tantas vueltas que la oportunidad pasa. La trampa está en creer que la confianza previa es un requisito obligatorio para dar el primer paso. Probá esta regla práctica: frente a una decisión que te da vueltas, definí una acción mínima y hacela en los próximos diez minutos antes de que aparezca la duda. Funciona especialmente bien cuando debés enviar un correo importante o iniciar una conversación difícil. ¿Qué decisión venís posponiendo por esperar el momento ideal? Comentá qué te frena y guardá el video para acordarte de actuar.",
     "description": "Dejá de esperar el momento perfecto. Descubrí por qué actuar con dudas es la clave para avanzar.",
     "hashtags": "#psicologia #procrastinacion #saludmental #desarrollopersonal #habitos",
     "highlight": "Clave para dejar de posponer.",
@@ -11075,10 +11080,10 @@
     "reveal": "Aplicá este cambio esta semana: definí un límite de tiempo estricto para cada tarea y publicá o entregá cuando esté 'suficientemente bueno', no perfecto.",
     "cta": "Mandanos un mensaje si querés destrabar tus proyectos esta semana.",
     "messages": [
-      "Reescribís mensajes diez veces, corregís detalles que nadie ve…",
-      "Ese desgaste mental te deja sin energía para lo importante y a…",
-      "La imperfección en acción supera siempre a la perfección guard…",
-      "Hacer las cosas en marcha vale muchísimo más que planificar un…",
+      "Reescribís mensajes diez veces, corregís detalles que nadie ve y terminás entregando tarde o no subiendo nada",
+      "Ese desgaste mental te deja sin energía para lo importante y alimenta tu frustración",
+      "La imperfección en acción supera siempre a la perfección guardada en un cajón",
+      "Hacer las cosas en marcha vale muchísimo más que planificar una obra maestra que nunca ve la luz",
       "¿Cuánto tiempo perdés puliendo detalles que nadie nota?"
     ],
     "screens": [
@@ -11087,7 +11092,7 @@
       "Entregá 'suficientemente bueno'",
       "La acción mata la duda"
     ],
-    "voiceover": "Creés que ser perfeccionista te hace mejor, pero solo te está frenando.. El perfeccionismo no es buscar la excelencia; es miedo disfrazado a que te critiquen o fallar.. Reescribís mensajes diez veces, corregís detalles que nadie ve y terminás entregando tarde o no subiendo nada.. Ese desgaste mental te deja sin energía para lo importante y alimenta tu frustración.. Aplicá este cambio esta semana: definí un límite de tiempo estricto para cada tarea y publicá o entregá cuando esté 'suficientemente bueno', no perfecto.. Vas a notar que el mundo no se cae y tu productividad sube al instante.. ¿Cuánto tiempo perdés puliendo detalles que nadie nota?. Mandanos un mensaje si querés destrabar tus proyectos esta semana.",
+    "voiceover": "Creés que ser perfeccionista te hace mejor, pero solo te está frenando. El perfeccionismo no es buscar la excelencia; es miedo disfrazado a que te critiquen o fallar. Reescribís mensajes diez veces, corregís detalles que nadie ve y terminás entregando tarde o no subiendo nada. Ese desgaste mental te deja sin energía para lo importante y alimenta tu frustración. Aplicá este cambio esta semana: definí un límite de tiempo estricto para cada tarea y publicá o entregá cuando esté 'suficientemente bueno', no perfecto. Vas a notar que el mundo no se cae y tu productividad sube al instante. ¿Cuánto tiempo perdés puliendo detalles que nadie nota? Mandanos un mensaje si querés destrabar tus proyectos esta semana.",
     "description": "El perfeccionismo es una trampa mental que te impide avanzar. Aprendé a soltar el control excesivo.",
     "hashtags": "#perfeccionismo,#psicologia,#productividad,#saludmental,#procrastinacion",
     "highlight": "Soltando el control",
@@ -11155,10 +11160,10 @@
     "reveal": "Probá este método para destrabar la decisión: primero, escribí las opciones en un papel; segundo, tirá una moneda al aire; tercero, prestá atención a qué sentiste en el segundo exacto en que cayó la moneda.",
     "cta": "Guardá este video para usar el truco de la moneda la próxima vez que dudes.",
     "messages": [
-      "Analizás pros y contras hasta altas horas de la noche, consult…",
-      "Tu mente se satura de escenarios hipotéticos que tal vez nunca…",
-      "La intuición entrenada es la herramienta más rápida para salir…",
-      "Dejá de sobrepensar y empezá a escuchar las señales físicas de…",
+      "Analizás pros y contras hasta altas horas de la noche",
+      "Tu mente se satura de escenarios hipotéticos que tal vez nunca sucedan",
+      "La intuición entrenada es la herramienta más rápida para salir del bucle mental",
+      "Dejá de sobrepensar y empezá a escuchar las señales físicas de tus elecciones",
       "¿Sos de los que sobrepiensan o decidís rápido?"
     ],
     "screens": [
@@ -11167,7 +11172,7 @@
       "Usá el truco de la moneda",
       "Tu cuerpo ya sabe"
     ],
-    "voiceover": "Tomar decisiones difíciles te agota porque intentás resolver todo con la cabeza.. Cuando tenés que elegir algo importante, le das tantas vueltas que terminás eligiendo desde el cansancio.. Analizás pros y contras hasta altas horas de la noche, consultás a cinco personas y te quedás igual o más confundido.. Tu mente se satura de escenarios hipotéticos que tal vez nunca sucedan.. Probá este método para destrabar la decisión: primero, escribí las opciones en un papel; segundo, tirá una moneda al aire; tercero, prestá atención a qué sentiste en el segundo exacto en que cayó la moneda.. Tu cuerpo suele saber lo que querés mucho antes de que tu mente lo admita.. ¿Sos de los que sobrepiensan o decidís rápido?. Guardá este video para usar el truco de la moneda la próxima vez que dudes.",
+    "voiceover": "Tomar decisiones difíciles te agota porque intentás resolver todo con la cabeza. Cuando tenés que elegir algo importante, le das tantas vueltas que terminás eligiendo desde el cansancio. Analizás pros y contras hasta altas horas de la noche, consultás a cinco personas y te quedás igual o más confundido. Tu mente se satura de escenarios hipotéticos que tal vez nunca sucedan. Probá este método para destrabar la decisión: primero, escribí las opciones en un papel; segundo, tirá una moneda al aire; tercero, prestá atención a qué sentiste en el segundo exacto en que cayó la moneda. Tu cuerpo suele saber lo que querés mucho antes de que tu mente lo admita. ¿Sos de los que sobrepiensan o decidís rápido? Guardá este video para usar el truco de la moneda la próxima vez que dudes.",
     "description": "Tomar decisiones no tiene por qué ser un sufrimiento mental. Aprendé a escuchar tu intuición.",
     "hashtags": "#decisiones,#psicologia,#intuicion,#saludmental,#bienestar",
     "highlight": "Método de decisión rápida",
@@ -11235,10 +11240,10 @@
     "reveal": "Cambiá el enfoque hoy mismo: primero, mostrá el detrás de escena de tu trabajo; segundo, contá un error real que cometiste y qué aprendiste; tercero, hablá a cámara sin guion eterno.",
     "cta": "Comentá QUIERO y te orientamos por privado para mejorar tus contenidos.",
     "messages": [
-      "Si te pasás horas editando videos hiperproducidos que pasan de…",
-      "Los usuarios pasan de largo cuando ven una estructura fría y c…",
-      "El contenido imperfecto pero auténtico siempre supera al comer…",
-      "Humanizar tu marca no es bajar la calidad, es mostrar a la per…",
+      "Si te pasás horas editando videos hiperproducidos que pasan desapercibidos, estás invirtiendo mal tu tiempo",
+      "Los usuarios pasan de largo cuando ven una estructura fría y corporativa que no transmite nada genuino",
+      "El contenido imperfecto pero auténtico siempre supera al comercial aburrido",
+      "Humanizar tu marca no es bajar la calidad, es mostrar a la persona detrás del proyecto",
       "¿Te cuesta mostrarte sin filtros en tus redes?"
     ],
     "screens": [
@@ -11247,7 +11252,7 @@
       "Compartí el proceso sin filtros",
       "Conectá con tu audiencia"
     ],
-    "voiceover": "Publicar contenido perfecto y sin errores ya no genera ventas ni atención.. La gente está cansada de la perfección artificial; hoy conecta lo real, lo crudo y lo humano.. Si te pasás horas editando videos hiperproducidos que pasan desapercibidos, estás invirtiendo mal tu tiempo.. Los usuarios pasan de largo cuando ven una estructura fría y corporativa que no transmite nada genuino.. Cambiá el enfoque hoy mismo: primero, mostrá el detrás de escena de tu trabajo; segundo, contá un error real que cometiste y qué aprendiste; tercero, hablá a cámara sin guion eterno.. La vulnerabilidad bien aplicada genera confianza inmediata y comentarios reales.. ¿Te cuesta mostrarte sin filtros en tus redes?. Comentá QUIERO y te orientamos por privado para mejorar tus contenidos.",
+    "voiceover": "Publicar contenido perfecto y sin errores ya no genera ventas ni atención. La gente está cansada de la perfección artificial; hoy conecta lo real, lo crudo y lo humano. Si te pasás horas editando videos hiperproducidos que pasan desapercibidos, estás invirtiendo mal tu tiempo. Los usuarios pasan de largo cuando ven una estructura fría y corporativa que no transmite nada genuino. Cambiá el enfoque hoy mismo: primero, mostrá el detrás de escena de tu trabajo; segundo, contá un error real que cometiste y qué aprendiste; tercero, hablá a cámara sin guion eterno. La vulnerabilidad bien aplicada genera confianza inmediata y comentarios reales. ¿Te cuesta mostrarte sin filtros en tus redes? Comentá QUIERO y te orientamos por privado para mejorar tus contenidos.",
     "description": "El contenido crudo y humano es la clave actual en redes sociales. Dejá de buscar la perfección.",
     "hashtags": "#marketing,#estrategia,#redessociales,#creaciondecontenido,#marcapersonal",
     "highlight": "Tendencia en contenidos",
@@ -11317,18 +11322,18 @@
     "reveal": "Primero, elegí una sola tarea diaria. Segundo, explicá en diez segundos qué problema evitás hacerla así. Tercero, mostrá el resultado directo.",
     "cta": "Guardá este video para aplicarlo en tu próxima grabación semanal.",
     "messages": [
-      "En vez de mostrar un proceso aburrido, tenés que revelar el er…",
-      "Si solo enfocás la mesa de trabajo sin contexto, el cliente ve…",
-      "El contenido corto que enseña se comparte tres veces más que e…",
-      "Transformar cada tarea rutinaria en una mini lección visual re…",
-      "¿Cuánto tiempo le dedicás a grabar videos que después no tiene…"
+      "En vez de mostrar un proceso aburrido, tenés que revelar el error detrás de ese servicio",
+      "Si solo enfocás la mesa de trabajo sin contexto, el cliente ve ruido visual y pasa de largo",
+      "El contenido corto que enseña se comparte tres veces más que el que solo muestra estética",
+      "Transformar cada tarea rutinaria en una mini lección visual retiene la atención de inmediato",
+      "¿Cuánto tiempo le dedicás a grabar videos que después no tienen visualizaciones?"
     ],
     "screens": [
       "Detrás de escena sin visitas",
       "El error del contenido vacío",
       "Cómo enseñar en quince segundos"
     ],
-    "voiceover": "Mostrás el detrás de escena de tu local y nadie te comenta nada.. Pensás que grabar cómo armás los pedidos o preparás tu espacio no sirve para nada.. En vez de mostrar un proceso aburrido, tenés que revelar el error detrás de ese servicio.. Si solo enfocás la mesa de trabajo sin contexto, el cliente ve ruido visual y pasa de largo.. Primero, elegí una sola tarea diaria. Segundo, explicá en diez segundos qué problema evitás hacerla así. Tercero, mostrá el resultado directo.. Dejá de grabar clips sin rumbo y unite a la enseñanza exprés en tus historias.. ¿Cuánto tiempo le dedicás a grabar videos que después no tienen visualizaciones?. Guardá este video para aplicarlo en tu próxima grabación semanal.",
+    "voiceover": "Mostrás el detrás de escena de tu local y nadie te comenta nada. Pensás que grabar cómo armás los pedidos o preparás tu espacio no sirve para nada. En vez de mostrar un proceso aburrido, tenés que revelar el error detrás de ese servicio. Si solo enfocás la mesa de trabajo sin contexto, el cliente ve ruido visual y pasa de largo. Primero, elegí una sola tarea diaria. Segundo, explicá en diez segundos qué problema evitás hacerla así. Tercero, mostrá el resultado directo. Dejá de grabar clips sin rumbo y unite a la enseñanza exprés en tus historias. ¿Cuánto tiempo le dedicás a grabar videos que después no tienen visualizaciones? Guardá este video para aplicarlo en tu próxima grabación semanal.",
     "description": "Transformá tu detrás de escena en contenido que realmente enseñe y enganche a tu audiencia en segundos.",
     "hashtags": "#creadordecontenido #estrategiadigital #marketingdecontenidos #studioksmarketing",
     "highlight": "Detrás de escena útil",
@@ -11396,18 +11401,18 @@
     "reveal": "Abre el debate mostrando que esa misma duda la tienen muchos en tu rubro.",
     "cta": "Comentá con un número uno si ya lo hacés o dos si empezás hoy.",
     "messages": [
-      "Responder solo con texto enfría el vínculo y frena el crecimie…",
-      "Elegí la duda más repetida de la semana y grabá un video de qu…",
-      "Las cuentas que responden en video multiplican sus interaccion…",
-      "Humanizar la respuesta genera un pico inmediato de confianza c…",
-      "¿Respondés tus comentarios por escrito o te animás al formato…"
+      "Responder solo con texto enfría el vínculo y frena el crecimiento orgánico de tu perfil",
+      "Elegí la duda más repetida de la semana y grabá un video de quince segundos directo al grano",
+      "Las cuentas que responden en video multiplican sus interacciones semanales sin gastar en pauta",
+      "Humanizar la respuesta genera un pico inmediato de confianza con tus seguidores activos",
+      "¿Respondés tus comentarios por escrito o te animás al formato en video?"
     ],
     "screens": [
       "Miedo a responder en video",
       "El peligro de usar solo texto",
       "Activá tu comunidad hoy"
     ],
-    "voiceover": "Te da vergüenza responder los comentarios de tus publicaciones con un video.. Creés que la gente busca respuestas escritas formales y por eso tu comunidad no interactúa.. Responder solo con texto enfría el vínculo y frena el crecimiento orgánico de tu perfil.. Elegí la duda más repetida de la semana y grabá un video de quince segundos directo al grano.. Abre el debate mostrando que esa misma duda la tienen muchos en tu rubro.. Activá la función de video respuesta en tu último post y mirá la reacción.. ¿Respondés tus comentarios por escrito o te animás al formato en video?. Comentá con un número uno si ya lo hacés o dos si empezás hoy.",
+    "voiceover": "Te da vergüenza responder los comentarios de tus publicaciones con un video. Creés que la gente busca respuestas escritas formales y por eso tu comunidad no interactúa. Responder solo con texto enfría el vínculo y frena el crecimiento orgánico de tu perfil. Elegí la duda más repetida de la semana y grabá un video de quince segundos directo al grano. Abre el debate mostrando que esa misma duda la tienen muchos en tu rubro. Activá la función de video respuesta en tu último post y mirá la reacción. ¿Respondés tus comentarios por escrito o te animás al formato en video? Comentá con un número uno si ya lo hacés o dos si empezás hoy.",
     "description": "Descubrí cómo usar las respuestas en video para despertar la interacción en tu comunidad de Instagram.",
     "hashtags": "#comunidad #instagramtips #crecimientoorganico #studioksmarketing",
     "highlight": "Videos respuesta",
@@ -11475,18 +11480,18 @@
     "reveal": "Primero, plantea un dilema típico de tu sector. Segundo, da tu postura sin filtro. Tercero, invita a discutir abajo.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Crear contenido sin fomentar un debate participativo hace que…",
-      "Cuando lanzas un reto o una consigna abierta, la gente se iden…",
-      "La interacción real vale diez veces más que mil visualizacione…",
-      "Generar conversación genuina posiciona tu cuenta en el algorit…",
-      "¿Cuál es la mayor traba que enfrentás al intentar que comenten…"
+      "Crear contenido sin fomentar un debate participativo hace que tu cuenta sea un monólogo aburrido",
+      "Cuando lanzas un reto o una consigna abierta, la gente se identifica y se anima a opinar",
+      "La interacción real vale diez veces más que mil visualizaciones mudas en tus historias",
+      "Generar conversación genuina posiciona tu cuenta en el algoritmo de manera orgánica y rápida",
+      "¿Cuál es la mayor traba que enfrentás al intentar que comenten tus posteos?"
     ],
     "screens": [
       "Nadie comenta tus posteos",
       "El error del monólogo comercial",
       "Generá conversación real"
     ],
-    "voiceover": "Nadie comenta tus publicaciones porque hablas de vos y no de tu cliente.. Subís fotos perfectas pero ignoras por completo los problemas reales de quienes te compran.. Crear contenido sin fomentar un debate participativo hace que tu cuenta sea un monólogo aburrido.. Cuando lanzas un reto o una consigna abierta, la gente se identifica y se anima a opinar.. Primero, plantea un dilema típico de tu sector. Segundo, da tu postura sin filtro. Tercero, invita a discutir abajo.. Probá esta semana armar un post con una consigna donde tu cliente deba elegir una opción.. ¿Cuál es la mayor traba que enfrentás al intentar que comenten tus posteos?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Nadie comenta tus publicaciones porque hablas de vos y no de tu cliente. Subís fotos perfectas pero ignoras por completo los problemas reales de quienes te compran. Crear contenido sin fomentar un debate participativo hace que tu cuenta sea un monólogo aburrido. Cuando lanzas un reto o una consigna abierta, la gente se identifica y se anima a opinar. Primero, plantea un dilema típico de tu sector. Segundo, da tu postura sin filtro. Tercero, invita a discutir abajo. Probá esta semana armar un post con una consigna donde tu cliente deba elegir una opción. ¿Cuál es la mayor traba que enfrentás al intentar que comenten tus posteos? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Aprendé a usar retos participativos para generar una conversación real y activa con tu audiencia.",
     "hashtags": "#engagement #estrategiadigital #marcapersonal #studioksmarketing",
     "highlight": "Retos y debate",
@@ -11554,10 +11559,10 @@
     "reveal": "Primero, enseñá el problema inicial. Segundo, aplicá la herramienta clave. Tercero, mostrá el cambio.",
     "cta": "Comentá si te pasó algo parecido con tus publicaciones.",
     "messages": [
-      "La gente piensa que es magia o publicidad falsa porque no ven…",
-      "En menos de quince segundos tenés que mostrar el punto de part…",
-      "Un antes y un después explicado educa al cliente y lo prepara…",
-      "Demostrar el método detrás del cambio rompe las objeciones de…",
+      "La gente piensa que es magia o publicidad falsa porque no ven el camino recorrido",
+      "En menos de quince segundos tenés que mostrar el punto de partida y el error que corregiste",
+      "Un antes y un después explicado educa al cliente y lo prepara para contratarte",
+      "Demostrar el método detrás del cambio rompe las objeciones de compra al instante",
       "Respondé uno si ya usás este formato o dos si querés empezar hoy."
     ],
     "screens": [
@@ -11565,7 +11570,7 @@
       "El peligro de mostrar solo el final",
       "Enseña en quince segundos"
     ],
-    "voiceover": "Mostrás tus resultados finales pero nadie entiende cómo carajo los lograste.. Publicar un antes y un después sin explicar el proceso genera desconfianza en el cliente.. La gente piensa que es magia o publicidad falsa porque no ven el camino recorrido.. En menos de quince segundos tenés que mostrar el punto de partida y el error que corregiste.. Primero, enseñá el problema inicial. Segundo, aplicá la herramienta clave. Tercero, mostrá el cambio.. Simplificá tus casos de éxito en videos ultra cortos y didácticos para tus redes.. Respondé uno si ya usás este formato o dos si querés empezar hoy.. Comentá si te pasó algo parecido con tus publicaciones.",
+    "voiceover": "Mostrás tus resultados finales pero nadie entiende cómo carajo los lograste. Publicar un antes y un después sin explicar el proceso genera desconfianza en el cliente. La gente piensa que es magia o publicidad falsa porque no ven el camino recorrido. En menos de quince segundos tenés que mostrar el punto de partida y el error que corregiste. Primero, enseñá el problema inicial. Segundo, aplicá la herramienta clave. Tercero, mostrá el cambio. Simplificá tus casos de éxito en videos ultra cortos y didácticos para tus redes. Respondé uno si ya usás este formato o dos si querés empezar hoy. Comentá si te pasó algo parecido con tus publicaciones.",
     "description": "Descubrí cómo adaptar el clásico antes y después para enseñar y generar conversiones reales.",
     "hashtags": "#antesydespues #marketingdigital #ventas #studioksmarketing",
     "highlight": "Antes y después",
@@ -11633,10 +11638,10 @@
     "reveal": "Primero, nombrá el mito que todos repiten. Segundo, explicá por qué está mal. Tercero, da tu solución.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Si tu contenido es neutral y genérico, el cliente potencial el…",
-      "Tenés que tomar una postura firme sobre un tema polémico de tu…",
-      "La diferenciación basada en criterio propio genera autoridad i…",
-      "Adoptar una opinión experta filtra a los curiosos y atrae clie…",
+      "Si tu contenido es neutral y genérico, el cliente potencial elige al primero que ve por precio",
+      "Tenés que tomar una postura firme sobre un tema polémico de tu nicho y defenderla",
+      "La diferenciación basada en criterio propio genera autoridad inmediata en redes sociales",
+      "Adoptar una opinión experta filtra a los curiosos y atrae clientes listos para invertir",
       "¿Te pasa esto seguido con tu competencia en Instagram?"
     ],
     "screens": [
@@ -11644,7 +11649,7 @@
       "El peligro de ser neutral",
       "Opiniones fundadas de nicho"
     ],
-    "voiceover": "Decís lo mismo que todos en tu rubro y por eso nadie te contrata.. Copiar las tendencias de moda sin opinar con fundamentos te hace invisible frente a la competencia.. Si tu contenido es neutral y genérico, el cliente potencial elige al primero que ve por precio.. Tenés que tomar una postura firme sobre un tema polémico de tu nicho y defenderla.. Primero, nombrá el mito que todos repiten. Segundo, explicá por qué está mal. Tercero, da tu solución.. Analizá qué se dice en tu mercado que no sea verdad y salí a rebatirlo con argumentos.. ¿Te pasa esto seguido con tu competencia en Instagram?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "Decís lo mismo que todos en tu rubro y por eso nadie te contrata. Copiar las tendencias de moda sin opinar con fundamentos te hace invisible frente a la competencia. Si tu contenido es neutral y genérico, el cliente potencial elige al primero que ve por precio. Tenés que tomar una postura firme sobre un tema polémico de tu nicho y defenderla. Primero, nombrá el mito que todos repiten. Segundo, explicá por qué está mal. Tercero, da tu solución. Analizá qué se dice en tu mercado que no sea verdad y salí a rebatirlo con argumentos. ¿Te pasa esto seguido con tu competencia en Instagram? Comentá QUIERO y te orientamos por privado.",
     "description": "Aprende a usar opiniones fundadas de nicho para diferenciarte de la competencia y atraer mejores clientes.",
     "hashtags": "#autoridad #estrategia #diferenciacion #studioksmarketing",
     "highlight": "Opinión experta",
@@ -11712,10 +11717,10 @@
     "reveal": "Primero, agrupa tus métricas clave. Segundo, destaca el aprendizaje principal. Tercero, planifica la mejora.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "La falta de un resumen semanal te impide ver qué funcionó y qu…",
-      "Mostrar un balance rápido de lo que pasó en tu negocio conecta…",
-      "Los emprendedores organizados duplican sus resultados reducien…",
-      "Ordenar tu análisis semanal te devuelve el control y optimiza…",
+      "La falta de un resumen semanal te impide ver qué funcionó y qué debes descartar",
+      "Mostrar un balance rápido de lo que pasó en tu negocio conecta de verdad con la audiencia",
+      "Los emprendedores organizados duplican sus resultados reduciendo a la mitad su esfuerzo digital",
+      "Ordenar tu análisis semanal te devuelve el control y optimiza cada hora que invertís en crear",
       "¿Hacés un balance de tus redes al terminar cada semana?"
     ],
     "screens": [
@@ -11723,7 +11728,7 @@
       "El error de improvisar",
       "Resumen semanal real"
     ],
-    "voiceover": "Terminás la semana agotado y sentís que tus redes sociales no rindieron nada.. Publicás contenido sin orden, improvisando todos los días y quemando energía en vano.. La falta de un resumen semanal te impide ver qué funcionó y qué debes descartar.. Mostrar un balance rápido de lo que pasó en tu negocio conecta de verdad con la audiencia.. Primero, agrupa tus métricas clave. Segundo, destaca el aprendizaje principal. Tercero, planifica la mejora.. Implementá un cierre semanal sincero mostrando el proceso real sin filtros forzados.. ¿Hacés un balance de tus redes al terminar cada semana?. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Terminás la semana agotado y sentís que tus redes sociales no rindieron nada. Publicás contenido sin orden, improvisando todos los días y quemando energía en vano. La falta de un resumen semanal te impide ver qué funcionó y qué debes descartar. Mostrar un balance rápido de lo que pasó en tu negocio conecta de verdad con la audiencia. Primero, agrupa tus métricas clave. Segundo, destaca el aprendizaje principal. Tercero, planifica la mejora. Implementá un cierre semanal sincero mostrando el proceso real sin filtros forzados. ¿Hacés un balance de tus redes al terminar cada semana? Compartilo con alguien que necesite saberlo.",
     "description": "Aprendé a estructurar un resumen semanal de tu negocio para conectar con tu audiencia y optimizar resultados.",
     "hashtags": "#productividad #emprendedores #organizacion #studioksmarketing",
     "highlight": "Balance semanal",
@@ -11791,10 +11796,10 @@
     "reveal": "Primero, definí un dilema diario de tu nicho. Segundo, dale postura propia a tu marca. Tercero, cerrá con la enseñanza práctica que soluciona el conflicto.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Si lanzás un debate vacío sin atarlo a un problema real de tu…",
-      "En lugar de preguntar qué prefieren de forma abstracta, plante…",
-      "Los debates bien enfocados generan guardados masivos porque re…",
-      "Transformar dilemas comunes en mini clases prácticas de quince…",
+      "Si lanzás un debate vacío sin atarlo a un problema real de tu servicio, la gente vota",
+      "En lugar de preguntar qué prefieren de forma abstracta",
+      "Los debates bien enfocados generan guardados masivos porque revelan verdades incómodas del sector",
+      "Transformar dilemas comunes en mini clases prácticas de quince segundos que educan y posicionan tu experiencia",
       "¿Qué opción elegís vos cuando tenés que decidir qué publicar?"
     ],
     "screens": [
@@ -11803,7 +11808,7 @@
       "Llevá la opción a tu nicho",
       "Enseñanza práctica al instante"
     ],
-    "voiceover": "¿Elegir entre dos opciones en tus videos te confunde en vez de ayudarte?. Muchos creen que usar dinámicas de debates tipo A o B es solo juego, pero usados sin estrategia alejan a tus clientes.. Si lanzás un debate vacío sin atarlo a un problema real de tu servicio, la gente vota pero nadie te compra.. En lugar de preguntar qué prefieren de forma abstracta, planteá dos errores comunes que cometen al intentar resolver un dolor típico.. Primero, definí un dilema diario de tu nicho. Segundo, dale postura propia a tu marca. Tercero, cerrá con la enseñanza práctica que soluciona el conflicto.. Llevá este formato a tus historias o reels para filtrar curiosos y atraer compradores reales.. ¿Qué opción elegís vos cuando tenés que decidir qué publicar?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "¿Elegir entre dos opciones en tus videos te confunde en vez de ayudarte? Muchos creen que usar dinámicas de debates tipo A o B es solo juego, pero usados sin estrategia alejan a tus clientes. Si lanzás un debate vacío sin atarlo a un problema real de tu servicio, la gente vota pero nadie te compra. En lugar de preguntar qué prefieren de forma abstracta, planteá dos errores comunes que cometen al intentar resolver un dolor típico. Primero, definí un dilema diario de tu nicho. Segundo, dale postura propia a tu marca. Tercero, cerrá con la enseñanza práctica que soluciona el conflicto. Llevá este formato a tus historias o reels para filtrar curiosos y atraer compradores reales. ¿Qué opción elegís vos cuando tenés que decidir qué publicar? Comentá QUIERO y te orientamos por privado.",
     "description": "Descubrí cómo usar debates estratégicos en tus redes para educar y vender más.",
     "hashtags": "#MarketingDigital #EstrategiaDeContenidos #Emprendedores #RedesSociales #StudioKS",
     "highlight": "Estrategias de contenido",
@@ -11871,11 +11876,11 @@
     "reveal": "Tomá una tendencia actual, extrae el concepto central y adaptalo directo al problema que tu servicio resuelve todos los días.",
     "cta": "Respondé 1 si te pasa o 2 si querés cambiarlo.",
     "messages": [
-      "Si prendés la cámara a hablar de cualquier cosa, el potencial…",
-      "El contenido crudo funciona solo si expone una solución clara…",
-      "La naturalidad sin método es solo ruido en el feed de tus segu…",
-      "Unificar autenticidad con estructura comercial para que cada v…",
-      "¿Te pasa que grabás mucho pero nadie te consulta por tus servi…"
+      "Si prendés la cámara a hablar de cualquier cosa, el potencial cliente se aburre y se va a la competencia",
+      "El contenido crudo funciona solo si expone una solución clara a un dolor del cliente, no si es tu monólogo interno",
+      "La naturalidad sin método es solo ruido en el feed de tus seguidores",
+      "Unificar autenticidad con estructura comercial para que cada video natural también sea una herramienta de venta",
+      "¿Te pasa que grabás mucho pero nadie te consulta por tus servicios?"
     ],
     "screens": [
       "Cuidado con el video sin filtro",
@@ -11883,7 +11888,7 @@
       "Autenticidad con método real",
       "Convertí vistas en consultas"
     ],
-    "voiceover": "Grabar videos sin filtro creyendo que eso es contenido humano arruina tu marca.. Mostrar tu día a día sin guion ni propósito no genera cercanía, genera rechazo y desorden visual.. Si prendés la cámara a hablar de cualquier cosa, el potencial cliente se aburre y se va a la competencia.. El contenido crudo funciona solo si expone una solución clara a un dolor del cliente, no si es tu monólogo interno.. Tomá una tendencia actual, extrae el concepto central y adaptalo directo al problema que tu servicio resuelve todos los días.. Revisá tus últimos videos y fijate cuáles aportan valor real más allá de mostrar tu cara.. ¿Te pasa que grabás mucho pero nadie te consulta por tus servicios?. Respondé 1 si te pasa o 2 si querés cambiarlo.",
+    "voiceover": "Grabar videos sin filtro creyendo que eso es contenido humano arruina tu marca. Mostrar tu día a día sin guion ni propósito no genera cercanía, genera rechazo y desorden visual. Si prendés la cámara a hablar de cualquier cosa, el potencial cliente se aburre y se va a la competencia. El contenido crudo funciona solo si expone una solución clara a un dolor del cliente, no si es tu monólogo interno. Tomá una tendencia actual, extrae el concepto central y adaptalo directo al problema que tu servicio resuelve todos los días. Revisá tus últimos videos y fijate cuáles aportan valor real más allá de mostrar tu cara. ¿Te pasa que grabás mucho pero nadie te consulta por tus servicios? Respondé 1 si te pasa o 2 si querés cambiarlo.",
     "description": "Evitá este error común al hacer contenido orgánico y empezá a generar resultados.",
     "hashtags": "#CreacionDeContenido #InstagramTips #Emprendimiento #MarketingParaNegocios #StudioKS",
     "highlight": "Errores comunes",
@@ -11951,11 +11956,11 @@
     "reveal": "Elegí la pregunta más frecuente de la semana, estructurá la respuesta en tres puntos y grabala de corrido.",
     "cta": "Probalo esta semana y contanos cómo te fue.",
     "messages": [
-      "Si contestás por cumplir, perdés la oportunidad de transformar…",
-      "Mostrá el proceso real de cómo resolvés un caso, pero con estr…",
-      "La espontaneidad planificada es el secreto de las cuentas que…",
-      "Sistema ágil para responder dudas frecuentes convirtiéndolas e…",
-      "¿Te cuesta mantener la atención cuando respondés preguntas en…"
+      "Si contestás por cumplir, perdés la oportunidad de transformar esa duda en un gancho potente para clientes nuevos",
+      "Mostrá el proceso real de cómo resolvés un caso, pero con estructura previa, sin guiones robóticamente forzados",
+      "La espontaneidad planificada es el secreto de las cuentas que más facturan",
+      "Sistema ágil para responder dudas frecuentes convirtiéndolas en piezas clave de atracción",
+      "¿Te cuesta mantener la atención cuando respondés preguntas en video?"
     ],
     "screens": [
       "Respuestas que aburren",
@@ -11963,7 +11968,7 @@
       "Mostrá tu proceso real",
       "Retené a tu audiencia"
     ],
-    "voiceover": "¿Respondés comentarios haciendo videos improvisados que nadie termina de entender?. Improvisar respuestas frente a la cámara solo demuestra falta de preparación y cansa a tu audiencia.. Si contestás por cumplir, perdés la oportunidad de transformar esa duda en un gancho potente para clientes nuevos.. Mostrá el proceso real de cómo resolvés un caso, pero con estructura previa, sin guiones robóticamente forzados.. Elegí la pregunta más frecuente de la semana, estructurá la respuesta en tres puntos y grabala de corrido.. Aplicá este método en tu próxima respuesta en video y mirá cómo sube la retención.. ¿Te cuesta mantener la atención cuando respondés preguntas en video?. Probalo esta semana y contanos cómo te fue.",
+    "voiceover": "¿Respondés comentarios haciendo videos improvisados que nadie termina de entender? Improvisar respuestas frente a la cámara solo demuestra falta de preparación y cansa a tu audiencia. Si contestás por cumplir, perdés la oportunidad de transformar esa duda en un gancho potente para clientes nuevos. Mostrá el proceso real de cómo resolvés un caso, pero con estructura previa, sin guiones robóticamente forzados. Elegí la pregunta más frecuente de la semana, estructurá la respuesta en tres puntos y grabala de corrido. Aplicá este método en tu próxima respuesta en video y mirá cómo sube la retención. ¿Te cuesta mantener la atención cuando respondés preguntas en video? Probalo esta semana y contanos cómo te fue.",
     "description": "Mezclá espontaneidad y método para responder comentarios en video con éxito.",
     "hashtags": "#Engagement #EstrategiaDigital #CommunityManager #StudioKS #Negocios",
     "highlight": "Tips rápidos",
@@ -12031,10 +12036,10 @@
     "reveal": "Paso uno: detectá qué traba a tu cliente. Paso dos: contá una enseñanza práctica en menos de quince segundos. Paso tres: medí qué formato retuvo más y ajustá.",
     "cta": "Completá la frase: Lo que más me cuesta es...",
     "messages": [
-      "Si publicás cápsulas sin un mensaje claro, la gente pasa de la…",
-      "Tomá un solo problema complejo de tu cliente ideal y destripal…",
-      "Menos tiempo en pantalla exige mayor precisión en el mensaje q…",
-      "Metodología para condensar alto valor en segundos sin perder c…",
+      "Si publicás cápsulas sin un mensaje claro, la gente pasa de largo sin entender qué vendés ni qué problema solucionás",
+      "Tomá un solo problema complejo de tu cliente ideal y destripalo usando micro-historias con una enseñanza directa",
+      "Menos tiempo en pantalla exige mayor precisión en el mensaje que transmitís",
+      "Metodología para condensar alto valor en segundos sin perder claridad ni autoridad",
       "¿Qué es lo que más te cuesta resumir en pocos segundos?"
     ],
     "screens": [
@@ -12043,7 +12048,7 @@
       "Diagnosticá tu traba principal",
       "Enseñanza práctica al hueso"
     ],
-    "voiceover": "Intentar resumir todo tu negocio en micro-historias de doce segundos es un error.. Creer que por ser cortito el video se vuelve viral te hace perder el foco y quemar temas valiosos.. Si publicás cápsulas sin un mensaje claro, la gente pasa de largo sin entender qué vendés ni qué problema solucionás.. Tomá un solo problema complejo de tu cliente ideal y destripalo usando micro-historias con una enseñanza directa.. Paso uno: detectá qué traba a tu cliente. Paso dos: contá una enseñanza práctica en menos de quince segundos. Paso tres: medí qué formato retuvo más y ajustá.. Diseñá una secuencia semanal basada en micro-aprendizajes específicos de tu nicho.. ¿Qué es lo que más te cuesta resumir en pocos segundos?. Completá la frase: Lo que más me cuesta es...",
+    "voiceover": "Intentar resumir todo tu negocio en micro-historias de doce segundos es un error. Creer que por ser cortito el video se vuelve viral te hace perder el foco y quemar temas valiosos. Si publicás cápsulas sin un mensaje claro, la gente pasa de largo sin entender qué vendés ni qué problema solucionás. Tomá un solo problema complejo de tu cliente ideal y destripalo usando micro-historias con una enseñanza directa. Paso uno: detectá qué traba a tu cliente. Paso dos: contá una enseñanza práctica en menos de quince segundos. Paso tres: medí qué formato retuvo más y ajustá. Diseñá una secuencia semanal basada en micro-aprendizajes específicos de tu nicho. ¿Qué es lo que más te cuesta resumir en pocos segundos? Completá la frase: Lo que más me cuesta es...",
     "description": "Aprendé a dominar las micro-historias sin perder efectividad comercial.",
     "hashtags": "#ReelsEducativos #MarketingEstrategico #SocialMediaTips #StudioKS #Emprender",
     "highlight": "Micro contenidos",
@@ -12111,10 +12116,10 @@
     "reveal": "Primero, identificá la falla común. Segundo, adaptá el formato participativo directo a tu rubro. Tercero, guialos con constancia para que completen la consigna.",
     "cta": "Etiquetá a esa persona que tiene que ver esto.",
     "messages": [
-      "Si lanzás retos genéricos que no conectan con la frustración d…",
-      "Un reto funciona cuando ataca un hábito incorrecto que tu clie…",
-      "La interacción genuina se construye desafiando mitos, no pidie…",
-      "Estrategia para transformar espectadores pasivos en una comuni…",
+      "Si lanzás retos genéricos que no conectan con la frustración diaria de tu audiencia, el posteo muere con cero comentarios",
+      "Un reto funciona cuando ataca un hábito incorrecto que tu cliente comete creyendo que está bien",
+      "La interacción genuina se construye desafiando mitos, no pidiendo likes por compromiso",
+      "Estrategia para transformar espectadores pasivos en una comunidad activa que interactúa con tu marca",
       "¿A quién conocés que siempre hace dinámicas y nadie le contesta?"
     ],
     "screens": [
@@ -12123,7 +12128,7 @@
       "Atacá el hábito incorrecto",
       "Activá tu comunidad real"
     ],
-    "voiceover": "¿Hacés dinámicas participativas en tus redes y nadie te responde nada?. No es mala suerte ni culpa del algoritmo; estás pidiendo interacción sin ofrecer una razón real para participar.. Si lanzás retos genéricos que no conectan con la frustración diaria de tu audiencia, el posteo muere con cero comentarios.. Un reto funciona cuando ataca un hábito incorrecto que tu cliente comete creyendo que está bien.. Primero, identificá la falla común. Segundo, adaptá el formato participativo directo a tu rubro. Tercero, guialos con constancia para que completen la consigna.. Probá esta estructura en tus historias para reactivar la conversación con tus seguidores.. ¿A quién conocés que siempre hace dinámicas y nadie le contesta?. Etiquetá a esa persona que tiene que ver esto.",
+    "voiceover": "¿Hacés dinámicas participativas en tus redes y nadie te responde nada? No es mala suerte ni culpa del algoritmo; estás pidiendo interacción sin ofrecer una razón real para participar. Si lanzás retos genéricos que no conectan con la frustración diaria de tu audiencia, el posteo muere con cero comentarios. Un reto funciona cuando ataca un hábito incorrecto que tu cliente comete creyendo que está bien. Primero, identificá la falla común. Segundo, adaptá el formato participativo directo a tu rubro. Tercero, guialos con constancia para que completen la consigna. Probá esta estructura en tus historias para reactivar la conversación con tus seguidores. ¿A quién conocés que siempre hace dinámicas y nadie le contesta? Etiquetá a esa persona que tiene que ver esto.",
     "description": "Descubrí por qué tus dinámicas fallan y cómo corregirlas para generar comunidad.",
     "hashtags": "#ComunidadInstagram #EstrategiaDigital #CrecimientoOrganico #StudioKS #Marketing",
     "highlight": "Dinámicas",
@@ -12191,10 +12196,10 @@
     "reveal": "Contrastá el método viejo que todos aplican con la perspectiva nueva que vos proponés basándote en la práctica diaria.",
     "cta": "Lo charlamos en los comentarios.",
     "messages": [
-      "Si tirás opiniones al aire sin anclarlas en un problema real d…",
-      "Mostrá el trasfondo de por qué la forma tradicional de hacer l…",
-      "Decir lo que nadie se anima a decir en tu sector filtra curios…",
-      "Construcción de autoridad a través de opiniones fundadas que p…",
+      "Si tirás opiniones al aire sin anclarlas en un problema real de tu público, solo generás debate vacío sin clientes nuevos",
+      "Mostrá el trasfondo de por qué la forma tradicional de hacer las cosas en tu rubro ya no da resultados",
+      "Decir lo que nadie se anima a decir en tu sector filtra curiosos y atrae compradores leales",
+      "Construcción de autoridad a través de opiniones fundadas que polarizan sanamente y atraen al cliente correcto",
       "¿Cuál creés que pesa más al opinar: la experiencia o la teoría?"
     ],
     "screens": [
@@ -12203,7 +12208,7 @@
       "Exponé el trasfondo del error",
       "Posicionate como referente"
     ],
-    "voiceover": "¿Opinás sobre tu nicho con fuerza pero nadie te presta atención?. Tener una postura firme no sirve de nada si tu argumento se queda en la superficie y no choca con una creencia limitante.. Si tirás opiniones al aire sin anclarlas en un problema real de tu público, solo generás debate vacío sin clientes nuevos.. Mostrá el trasfondo de por qué la forma tradicional de hacer las cosas en tu rubro ya no da resultados.. Contrastá el método viejo que todos aplican con la perspectiva nueva que vos proponés basándote en la práctica diaria.. Llevá esta mirada crítica a tus contenidos para posicionarte como referente indiscutido.. ¿Cuál creés que pesa más al opinar: la experiencia o la teoría?. Lo charlamos en los comentarios.",
+    "voiceover": "¿Opinás sobre tu nicho con fuerza pero nadie te presta atención? Tener una postura firme no sirve de nada si tu argumento se queda en la superficie y no choca con una creencia limitante. Si tirás opiniones al aire sin anclarlas en un problema real de tu público, solo generás debate vacío sin clientes nuevos. Mostrá el trasfondo de por qué la forma tradicional de hacer las cosas en tu rubro ya no da resultados. Contrastá el método viejo que todos aplican con la perspectiva nueva que vos proponés basándote en la práctica diaria. Llevá esta mirada crítica a tus contenidos para posicionarte como referente indiscutido. ¿Cuál creés que pesa más al opinar: la experiencia o la teoría? Lo charlamos en los comentarios.",
     "description": "Aprendé a dar opiniones de valor que posicionen tu negocio y atraigan clientes.",
     "hashtags": "#AutoridadDeMarca #MarketingEstrategico #Posicionamiento #StudioKS #Emprendedores",
     "highlight": "Opiniones de nicho",
@@ -12271,18 +12276,18 @@
     "reveal": "Primero, nombra la frustración. Segundo, muestra el proceso breve. Tercero, aclara quién debe aplicarlo.",
     "cta": "Guardá este video para aplicarlo en tu próxima grabación.",
     "messages": [
-      "Crees que ser ultra directo es mejor, pero la gente se queda c…",
-      "En lugar de acelerar el paso a paso, enfócate en el problema e…",
-      "El contenido técnico aburre; el contenido que resuelve problem…",
-      "Un buen tutorial educa y posiciona tu servicio sin necesidad d…",
-      "Revisá tu último reel: ¿explica el problema o solo muestra cóm…"
+      "Crees que ser ultra directo es mejor, pero la gente se queda con dudas y se va",
+      "En lugar de acelerar el paso a paso, enfócate en el problema exacto que ese tutorial soluciona",
+      "El contenido técnico aburre; el contenido que resuelve problemas cotidianos convierte espectadores en clientes",
+      "Un buen tutorial educa y posiciona tu servicio sin necesidad de dar vueltas innecesarias",
+      "Revisá tu último reel: ¿explica el problema o solo muestra cómo hacés las cosas?"
     ],
     "screens": [
       "Tutoriales sin contexto no venden",
       "La gente necesita entender el porqué",
       "Conectá el proceso con un problema real"
     ],
-    "voiceover": "Grabar tutoriales rápidos sin contexto técnico espanta a tus clientes potenciales.. Mostrar cómo se hace algo sin explicar para quién es ni qué resuelve no sirve.. Crees que ser ultra directo es mejor, pero la gente se queda con dudas y se va.. En lugar de acelerar el paso a paso, enfócate en el problema exacto que ese tutorial soluciona.. Primero, nombra la frustración. Segundo, muestra el proceso breve. Tercero, aclara quién debe aplicarlo.. Adapta tus videos cortos conectando cada demostración con una necesidad real de tu audiencia.. Revisá tu último reel: ¿explica el problema o solo muestra cómo hacés las cosas?. Guardá este video para aplicarlo en tu próxima grabación.",
+    "voiceover": "Grabar tutoriales rápidos sin contexto técnico espanta a tus clientes potenciales. Mostrar cómo se hace algo sin explicar para quién es ni qué resuelve no sirve. Crees que ser ultra directo es mejor, pero la gente se queda con dudas y se va. En lugar de acelerar el paso a paso, enfócate en el problema exacto que ese tutorial soluciona. Primero, nombra la frustración. Segundo, muestra el proceso breve. Tercero, aclara quién debe aplicarlo. Adapta tus videos cortos conectando cada demostración con una necesidad real de tu audiencia. Revisá tu último reel: ¿explica el problema o solo muestra cómo hacés las cosas? Guardá este video para aplicarlo en tu próxima grabación.",
     "description": "Evitá este error común en tus tutoriales y empezá a conectar con quienes realmente necesitan tu servicio.",
     "hashtags": "#creadordecontenido #estrategiaredes #marketingparaemprendedores #videosparatiktok #tipsderedes",
     "coverText": "Error en tus tutoriales",
@@ -12349,10 +12354,10 @@
     "reveal": "Primero, analiza qué preguntan tus clientes. Segundo, diseña un contenido que responda esa duda. Tercero, mide qué generó interacción.",
     "cta": "Comentá tu mayor traba y te pasamos una recomendación.",
     "messages": [
-      "Publicás por cumplir, pero ninguna de tus publicaciones genera…",
-      "El secreto no está en hacer más cantidad de posteos, sino en e…",
-      "Una planificación inteligente ahorra horas de trabajo y atrae…",
-      "Ordenando tus prioridades semanales lográs visibilidad sin que…",
+      "Publicás por cumplir, pero ninguna de tus publicaciones genera consultas reales ni ventas",
+      "El secreto no está en hacer más cantidad de posteos, sino en entender qué busca tu cliente hoy",
+      "Una planificación inteligente ahorra horas de trabajo y atrae prospectos mucho más calificados",
+      "Ordenando tus prioridades semanales lográs visibilidad sin quemarte intentando estar en todas partes",
       "¿Qué es lo que más te cuesta resolver al planificar tu semana?"
     ],
     "screens": [
@@ -12360,7 +12365,7 @@
       "Planificá según las dudas de tus clientes",
       "Menos contenido y más estrategia"
     ],
-    "voiceover": "Organizar tu semana sin una estrategia clara solo te hace gastar tiempo en vano.. Copiar calendarios ajenos sin adaptarlos a tu negocio es el motivo por el cual no crecés.. Publicás por cumplir, pero ninguna de tus publicaciones genera consultas reales ni ventas.. El secreto no está en hacer más cantidad de posteos, sino en entender qué busca tu cliente hoy.. Primero, analiza qué preguntan tus clientes. Segundo, diseña un contenido que responda esa duda. Tercero, mide qué generó interacción.. Planificá contenidos basados en las consultas frecuentes que recibís todos los días en tu negocio.. ¿Qué es lo que más te cuesta resolver al planificar tu semana?. Comentá tu mayor traba y te pasamos una recomendación.",
+    "voiceover": "Organizar tu semana sin una estrategia clara solo te hace gastar tiempo en vano. Copiar calendarios ajenos sin adaptarlos a tu negocio es el motivo por el cual no crecés. Publicás por cumplir, pero ninguna de tus publicaciones genera consultas reales ni ventas. El secreto no está en hacer más cantidad de posteos, sino en entender qué busca tu cliente hoy. Primero, analiza qué preguntan tus clientes. Segundo, diseña un contenido que responda esa duda. Tercero, mide qué generó interacción. Planificá contenidos basados en las consultas frecuentes que recibís todos los días en tu negocio. ¿Qué es lo que más te cuesta resolver al planificar tu semana? Comentá tu mayor traba y te pasamos una recomendación.",
     "description": "Dejá de improvisar tu contenido semanal y empezá a trabajar con un propósito claro.",
     "hashtags": "#organizacion #estrategia #emprendedoresargentina #marketingdigital #crecimiento",
     "coverText": "Basta de improvisar",
@@ -12429,18 +12434,18 @@
     "reveal": "Simplificá tu rutina: limpieza suave, hidratación adecuada y protección solar diaria como base innegociable.",
     "cta": "Escribinos por privado y te orientamos con tu caso.",
     "messages": [
-      "Cargar el rostro con demasiados activos sin conocer tu tipo de…",
-      "Si usás ácidos fuertes todos los días pensando que es mejor, t…",
-      "Menos pasos bien hechos valen más que diez productos aplicados…",
-      "Una rutina minimalista y constante supera siempre a comprar cr…",
-      "¿Cuántos productos usás en tu rutina diaria sin estar segura s…"
+      "Cargar el rostro con demasiados activos sin conocer tu tipo de piel irrita y arruina la barrera cutánea",
+      "Si usás ácidos fuertes todos los días pensando que es mejor, terminás generando el efecto contrario",
+      "Menos pasos bien hechos valen más que diez productos aplicados sin criterio profesional",
+      "Una rutina minimalista y constante supera siempre a comprar cremas al azar sin asesoramiento",
+      "¿Cuántos productos usás en tu rutina diaria sin estar segura si te sirven?"
     ],
     "screens": [
       "¿Tu piel no mejora?",
       "Cuidado con mezclar tantos activos",
       "Menos productos y más constancia"
     ],
-    "voiceover": "Comprás productos caros para la cara pero tu piel sigue igual o peor.. El problema no es la marca que elegís, sino el orden en el que aplicas cada cosa.. Cargar el rostro con demasiados activos sin conocer tu tipo de piel irrita y arruina la barrera cutánea.. Si usás ácidos fuertes todos los días pensando que es mejor, terminás generando el efecto contrario.. Simplificá tu rutina: limpieza suave, hidratación adecuada y protección solar diaria como base innegociable.. Revisá los ingredientes de lo que usás antes de sumar un nuevo producto a tu tocador.. ¿Cuántos productos usás en tu rutina diaria sin estar segura si te sirven?. Escribinos por privado y te orientamos con tu caso.",
+    "voiceover": "Comprás productos caros para la cara pero tu piel sigue igual o peor. El problema no es la marca que elegís, sino el orden en el que aplicas cada cosa. Cargar el rostro con demasiados activos sin conocer tu tipo de piel irrita y arruina la barrera cutánea. Si usás ácidos fuertes todos los días pensando que es mejor, terminás generando el efecto contrario. Simplificá tu rutina: limpieza suave, hidratación adecuada y protección solar diaria como base innegociable. Revisá los ingredientes de lo que usás antes de sumar un nuevo producto a tu tocador. ¿Cuántos productos usás en tu rutina diaria sin estar segura si te sirven? Escribinos por privado y te orientamos con tu caso.",
     "description": "Descubrí por qué tu rutina de skincare no da resultados y cómo corregirlo fácilmente.",
     "hashtags": "#skincarerutina #cuidadofacial #estetica #pielsana #consejosdebelleza",
     "coverText": "Error en tu skincare",
@@ -12507,11 +12512,11 @@
     "reveal": "Para mantener los resultados por más tiempo, aplicá tres pasos diarios: primero, hidratá tu piel mañana y noche; segundo, usá factor solar obligatorio; tercero, respetá los tiempos de descanso.",
     "cta": "Escribinos para recibir asesoramiento sobre tu rutina.",
     "messages": [
-      "Ningún procedimiento de gabinete sobrevive a una mala rutina d…",
-      "Muchas personas asisten regularmente a su centro de estética p…",
-      "El mantenimiento en casa representa hasta el cincuenta por cie…",
-      "Una rutina domiciliaria adecuada es el puente entre el trabajo…",
-      "¿Cuál es tu mayor dificultad al mantener los cuidados diarios…"
+      "Ningún procedimiento de gabinete sobrevive a una mala rutina diaria, falta de hidratación y desatención del protector solar",
+      "Muchas personas asisten regularmente a su centro de estética pero descuidan los cuidados básicos cotidianos",
+      "El mantenimiento en casa representa hasta el cincuenta por ciento del éxito de cualquier procedimiento estético",
+      "Una rutina domiciliaria adecuada es el puente entre el trabajo en gabinete y la duración real en el tiempo",
+      "¿Cuál es tu mayor dificultad al mantener los cuidados diarios en casa?"
     ],
     "screens": [
       "Tratamientos que no duran",
@@ -12519,7 +12524,7 @@
       "Tres hábitos diarios esenciales",
       "Mantené tus resultados por más tiempo"
     ],
-    "voiceover": "¿Invertís en tratamientos estéticos pero a las dos semanas parece que no existieran?. El problema no es la calidad del tratamiento, sino lo que hacés al llegar a tu casa.. Ningún procedimiento de gabinete sobrevive a una mala rutina diaria, falta de hidratación y desatención del protector solar.. Muchas personas asisten regularmente a su centro de estética pero descuidan los cuidados básicos cotidianos.. Para mantener los resultados por más tiempo, aplicá tres pasos diarios: primero, hidratá tu piel mañana y noche; segundo, usá factor solar obligatorio; tercero, respetá los tiempos de descanso.. Implementá esta rutina durante las próximas dos semanas y notá cómo se extienden los efectos de tu tratamiento.. ¿Cuál es tu mayor dificultad al mantener los cuidados diarios en casa?. Escribinos para recibir asesoramiento sobre tu rutina.",
+    "voiceover": "¿Invertís en tratamientos estéticos pero a las dos semanas parece que no existieran? El problema no es la calidad del tratamiento, sino lo que hacés al llegar a tu casa. Ningún procedimiento de gabinete sobrevive a una mala rutina diaria, falta de hidratación y desatención del protector solar. Muchas personas asisten regularmente a su centro de estética pero descuidan los cuidados básicos cotidianos. Para mantener los resultados por más tiempo, aplicá tres pasos diarios: primero, hidratá tu piel mañana y noche; segundo, usá factor solar obligatorio; tercero, respetá los tiempos de descanso. Implementá esta rutina durante las próximas dos semanas y notá cómo se extienden los efectos de tu tratamiento. ¿Cuál es tu mayor dificultad al mantener los cuidados diarios en casa? Escribinos para recibir asesoramiento sobre tu rutina.",
     "description": "Descubrí por qué tus tratamientos estéticos pierden efecto rápido y qué hábitos diarios debés incorporar para sostener los resultados.",
     "hashtags": "#estetica #cuildadofacial #rutinaskincare #saluddelapiel #consejosdebelleza",
     "highlight": "Cuidados en casa",
@@ -12587,10 +12592,10 @@
     "reveal": "Bloqueá diez minutos en tu agenda esta semana para una sesión de skincare consciente o un baño relajante sin pantallas.",
     "cta": "Comentá si ya tenés planeado tu momento de descanso esta semana.",
     "messages": [
-      "Postergas tus momentos de bienestar hasta que el cuerpo te pid…",
-      "Hacer una pausa real no es perder el tiempo, es recuperar la e…",
-      "Cuidar de vos misma es el primer paso indispensable para poder…",
-      "Integrar pequeños rituales de autocuidado transforma por compl…",
+      "Postergas tus momentos de bienestar hasta que el cuerpo te pide un descanso obligado",
+      "Hacer una pausa real no es perder el tiempo, es recuperar la energía para seguir con tus responsabilidades",
+      "Cuidar de vos misma es el primer paso indispensable para poder cuidar a los demás",
+      "Integrar pequeños rituales de autocuidado transforma por completo tus niveles de estrés diario",
       "¿Hace cuánto tiempo que no te regalás un momento para vos sola?"
     ],
     "screens": [
@@ -12598,7 +12603,7 @@
       "Cuidarte no es un lujo",
       "Regalate un momento de pausa"
     ],
-    "voiceover": "Trabajás todo el día corriendo y terminas agotada sin regalarte ni cinco minutos.. Creer que cuidarte es un lujo innecesario te pasa factura en el humor y en la salud.. Postergas tus momentos de bienestar hasta que el cuerpo te pide un descanso obligado.. Hacer una pausa real no es perder el tiempo, es recuperar la energía para seguir con tus responsabilidades.. Bloqueá diez minutos en tu agenda esta semana para una sesión de skincare consciente o un baño relajante sin pantallas.. Probá desconectar hoy mismo aunque sea un ratito y notá cómo cambia tu energía.. ¿Hace cuánto tiempo que no te regalás un momento para vos sola?. Comentá si ya tenés planeado tu momento de descanso esta semana.",
+    "voiceover": "Trabajás todo el día corriendo y terminas agotada sin regalarte ni cinco minutos. Creer que cuidarte es un lujo innecesario te pasa factura en el humor y en la salud. Postergas tus momentos de bienestar hasta que el cuerpo te pide un descanso obligado. Hacer una pausa real no es perder el tiempo, es recuperar la energía para seguir con tus responsabilidades. Bloqueá diez minutos en tu agenda esta semana para una sesión de skincare consciente o un baño relajante sin pantallas. Probá desconectar hoy mismo aunque sea un ratito y notá cómo cambia tu energía. ¿Hace cuánto tiempo que no te regalás un momento para vos sola? Comentá si ya tenés planeado tu momento de descanso esta semana.",
     "description": "Un recordatorio necesario para frenar, respirar y regalarte el cuidado que te mereces.",
     "hashtags": "#autocuidado #bienestar #relax #saludmental #momentoparami",
     "coverText": "Regalate un momento",
@@ -12665,18 +12670,18 @@
     "reveal": "Primero, evalúa tus necesidades reales. Segundo, consulta con una profesional idónea. Tercero, armá un plan personalizado paso a paso.",
     "cta": "Mandanos un mensaje y charlemos sobre tus objetivos estéticos.",
     "messages": [
-      "Cada cuerpo y cada rostro reaccionan diferente; copiar lo que…",
-      "Antes de contratar cualquier servicio, es fundamental entender…",
-      "Invertir con asesoramiento profesional evita que gastes dinero…",
-      "Un tratamiento bien elegido desde el inicio garantiza resultad…",
-      "¿Alguna vez te hiciste un tratamiento sin saber si era el indi…"
+      "Cada cuerpo y cada rostro reaccionan diferente",
+      "Antes de contratar cualquier servicio, es fundamental entender qué necesita realmente tu piel y qué objetivos querés lograr",
+      "Invertir con asesoramiento profesional evita que gastes dinero en procedimientos que no son para vos",
+      "Un tratamiento bien elegido desde el inicio garantiza resultados visibles, seguros y duraderos en el tiempo",
+      "¿Alguna vez te hiciste un tratamiento sin saber si era el indicado para vos?"
     ],
     "screens": [
       "¿Elegís tratamientos por impulso?",
       "No todo sirve para todos",
       "Prioriza un diagnóstico profesional"
     ],
-    "voiceover": "Elegir un tratamiento estético por impulso o precio suele salirte caro.. Ir a hacerte algo a la clínica solo porque lo viste en oferta sin evaluar tu tipo de piel es un riesgo.. Cada cuerpo y cada rostro reaccionan diferente; copiar lo que le funcionó a otra persona puede generar efectos adversos.. Antes de contratar cualquier servicio, es fundamental entender qué necesita realmente tu piel y qué objetivos querés lograr.. Primero, evalúa tus necesidades reales. Segundo, consulta con una profesional idónea. Tercero, armá un plan personalizado paso a paso.. No te dejes llevar solo por las tendencias del momento; prioriza siempre un diagnóstico previo adecuado.. ¿Alguna vez te hiciste un tratamiento sin saber si era el indicado para vos?. Mandanos un mensaje y charlemos sobre tus objetivos estéticos.",
+    "voiceover": "Elegir un tratamiento estético por impulso o precio suele salirte caro. Ir a hacerte algo a la clínica solo porque lo viste en oferta sin evaluar tu tipo de piel es un riesgo. Cada cuerpo y cada rostro reaccionan diferente; copiar lo que le funcionó a otra persona puede generar efectos adversos. Antes de contratar cualquier servicio, es fundamental entender qué necesita realmente tu piel y qué objetivos querés lograr. Primero, evalúa tus necesidades reales. Segundo, consulta con una profesional idónea. Tercero, armá un plan personalizado paso a paso. No te dejes llevar solo por las tendencias del momento; prioriza siempre un diagnóstico previo adecuado. ¿Alguna vez te hiciste un tratamiento sin saber si era el indicado para vos? Mandanos un mensaje y charlemos sobre tus objetivos estéticos.",
     "description": "Evitá elegir tratamientos a ciegas y descubrí por qué el diagnóstico previo es clave para tu piel.",
     "hashtags": "#esteticaresponsable #diagnostico #tratamientosseguros #belleza #cuidado",
     "coverText": "Elegí bien tu tratamiento",
@@ -12743,10 +12748,10 @@
     "reveal": "En lugar de frotar, cambiá a un limpiador suave y aplicá tu tónico con suaves presiones.",
     "cta": "Guardá este video para cuidar mejor tu piel hoy.",
     "messages": [
-      "Si usas exfoliantes muy fuertes en casa creyendo que así elimi…",
-      "La piel se defiende produciendo más grasitud y perdiendo hidra…",
+      "Si usas exfoliantes muy fuertes en casa creyendo que así eliminás las impurezas, terminás dañando la barrera cutánea",
+      "La piel se defiende produciendo más grasitud y perdiendo hidratación",
       "Una piel sana no necesita descamarse para verse luminosa.",
-      "Sostener el resultado depende de respetar los tiempos de regen…",
+      "Sostener el resultado depende de respetar los tiempos de regeneración de tu piel",
       "¿Cuántas veces por semana exfoliás tu rostro?"
     ],
     "screens": [
@@ -12754,7 +12759,7 @@
       "El error del exfoliante fuerte",
       "Protegé tu barrera cutánea"
     ],
-    "voiceover": "¿Tu piel vuelve a estar opaca a los pocos días de hacerte la limpieza?. Y no, no es mala suerte ni falta de constancia con las cremas.. Si usas exfoliantes muy fuertes en casa creyendo que así eliminás las impurezas, terminás dañando la barrera cutánea.. La piel se defiende produciendo más grasitud y perdiendo hidratación, arruinando el efecto del tratamiento que te hiciste en gabinete.. En lugar de frotar, cambiá a un limpiador suave y aplicá tu tónico con suaves presiones.. Hacelo todas las noches durante una semana para ver cómo mejora la textura sin irritar.. ¿Cuántas veces por semana exfoliás tu rostro?. Guardá este video para cuidar mejor tu piel hoy.",
+    "voiceover": "¿Tu piel vuelve a estar opaca a los pocos días de hacerte la limpieza? Y no, no es mala suerte ni falta de constancia con las cremas. Si usas exfoliantes muy fuertes en casa creyendo que así eliminás las impurezas, terminás dañando la barrera cutánea. La piel se defiende produciendo más grasitud y perdiendo hidratación, arruinando el efecto del tratamiento que te hiciste en gabinete. En lugar de frotar, cambiá a un limpiador suave y aplicá tu tónico con suaves presiones. Hacelo todas las noches durante una semana para ver cómo mejora la textura sin irritar. ¿Cuántas veces por semana exfoliás tu rostro? Guardá este video para cuidar mejor tu piel hoy.",
     "description": "Evitá este error común en casa para que tus tratamientos faciales duren mucho más tiempo.",
     "hashtags": "#skincareroutine,#cuidadofacial,#esteticafacial,#tipsdebelleza",
     "highlight": "Skincare",
@@ -12822,10 +12827,10 @@
     "reveal": "Dedicale quince minutos reales a tu rutina nocturna: limpieza consciente, masajes circulares y desconexión de pantallas.",
     "cta": "Comentá QUIERO y te orientamos por privado.",
     "messages": [
-      "Queremos vernos bien, pero agendamos mil cosas y terminamos ap…",
-      "Ese estrés constante genera tensión muscular en el rostro y di…",
-      "El verdadero cuidado personal no es un lujo, es una necesidad…",
-      "Un tratamiento estético funciona el doble de bien cuando tu cu…",
+      "Queremos vernos bien, pero agendamos mil cosas y terminamos aplicando cremas apuradas antes de dormir",
+      "Ese estrés constante genera tensión muscular en el rostro y disminuye la oxigenación de los tejidos",
+      "El verdadero cuidado personal no es un lujo, es una necesidad para mantener tu energía",
+      "Un tratamiento estético funciona el doble de bien cuando tu cuerpo descansa y se relaja",
       "¿Hace cuánto no te tomás una hora solo para vos?"
     ],
     "screens": [
@@ -12833,7 +12838,7 @@
       "El estrés apaga tu rostro",
       "Regalate un momento de pausa"
     ],
-    "voiceover": "¿Sentís que el espejo te devuelve cansancio sin importar cuánto duermas?. Pasamos semanas enteras corriendo y lo primero que dejamos de lado es nuestro propio bienestar.. Queremos vernos bien, pero agendamos mil cosas y terminamos aplicando cremas apuradas antes de dormir.. Ese estrés constante genera tensión muscular en el rostro y disminuye la oxigenación de los tejidos, apagando el cutis.. Dedicale quince minutos reales a tu rutina nocturna: limpieza consciente, masajes circulares y desconexión de pantallas.. Arrancá hoy mismo armando tu propio espacio de pausa sin distracciones.. ¿Hace cuánto no te tomás una hora solo para vos?. Comentá QUIERO y te orientamos por privado.",
+    "voiceover": "¿Sentís que el espejo te devuelve cansancio sin importar cuánto duermas? Pasamos semanas enteras corriendo y lo primero que dejamos de lado es nuestro propio bienestar. Queremos vernos bien, pero agendamos mil cosas y terminamos aplicando cremas apuradas antes de dormir. Ese estrés constante genera tensión muscular en el rostro y disminuye la oxigenación de los tejidos, apagando el cutis. Dedicale quince minutos reales a tu rutina nocturna: limpieza consciente, masajes circulares y desconexión de pantallas. Arrancá hoy mismo armando tu propio espacio de pausa sin distracciones. ¿Hace cuánto no te tomás una hora solo para vos? Comentá QUIERO y te orientamos por privado.",
     "description": "Aprendé a regalarte un momento de cuidado real y devolvele la vitalidad a tu piel.",
     "hashtags": "#bienestar,#cuidadopersonal,#relax,#saludybelleza",
     "highlight": "Bienestar",
@@ -12903,10 +12908,10 @@
     "reveal": "Antes de sumar un frasco nuevo a tu placard, analizá qué le pasa a tu rostro al despertar.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Gastás plata en fórmulas antiedad cuando en realidad tu piel s…",
-      "Si aplicas activos fuertes sin un diagnóstico previo, terminas…",
-      "Menos pasos y mejor seleccionados siempre le ganan a una rutin…",
-      "Elegir el tratamiento justo para tu tipo de piel evita gastos…",
+      "Gastás plata en fórmulas antiedad cuando en realidad tu piel solo necesita hidratación y reparar su barrera",
+      "Si aplicas activos fuertes sin un diagnóstico previo, terminas generando sensibilidad, tirantez y brotes inesperados",
+      "Menos pasos y mejor seleccionados siempre le ganan a una rutina de diez productos inadecuados",
+      "Elegir el tratamiento justo para tu tipo de piel evita gastos innecesarios y acelera los resultados",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -12914,7 +12919,7 @@
       "El peligro de elegir sin diagnóstico",
       "Invertí en lo que tu piel necesita"
     ],
-    "voiceover": "¿Comprás cremas carísimas guiándote por redes y tu piel sigue igual?. El error más común es elegir productos para un problema que tu piel ni siquiera tiene.. Gastás plata en fórmulas antiedad cuando en realidad tu piel solo necesita hidratación y reparar su barrera.. Si aplicas activos fuertes sin un diagnóstico previo, terminas generando sensibilidad, tirantez y brotes inesperados.. Antes de sumar un frasco nuevo a tu placard, analizá qué le pasa a tu rostro al despertar.. Identificá si brilla demasiado, si se descama o si solo necesita calmarse.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "¿Comprás cremas carísimas guiándote por redes y tu piel sigue igual? El error más común es elegir productos para un problema que tu piel ni siquiera tiene. Gastás plata en fórmulas antiedad cuando en realidad tu piel solo necesita hidratación y reparar su barrera. Si aplicas activos fuertes sin un diagnóstico previo, terminas generando sensibilidad, tirantez y brotes inesperados. Antes de sumar un frasco nuevo a tu placard, analizá qué le pasa a tu rostro al despertar. Identificá si brilla demasiado, si se descama o si solo necesita calmarse. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Escribinos para recibir asesoramiento personalizado.",
     "description": "Descubrí cómo elegir el tratamiento adecuado para tu piel sin gastar de más en productos erróneos.",
     "hashtags": "#skincaretips,#estetica,#saluddelapiel,#consejosdebelleza",
     "highlight": "Diagnóstico",
@@ -12982,10 +12987,10 @@
     "reveal": "Sostener el resultado requiere constancia simple: doble limpieza nocturna, hidratación acorde y protección diaria sin excepciones.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Sales de hacerte una limpieza profunda o hidratación y al día…",
-      "La piel acumula residuos que bloquean los poros y anulan el tr…",
-      "La constancia le gana por goleada a cualquier tratamiento aisl…",
-      "Cuidar tu resultado en casa estira el efecto del tratamiento p…",
+      "Sales de hacerte una limpieza profunda o hidratación y al día siguiente volvés a usar maquillaje pesado sin limpiar bien o te olvidás del protector solar",
+      "La piel acumula residuos que bloquean los poros y anulan el trabajo que hizo la profesional",
+      "La constancia le gana por goleada a cualquier tratamiento aislado",
+      "Cuidar tu resultado en casa estira el efecto del tratamiento por semanas y evita que gastes de más",
       "¿Cumplís con tu rutina de noche todos los días?"
     ],
     "screens": [
@@ -12993,7 +12998,7 @@
       "El error que cometes en casa",
       "Claves para prolongar resultados"
     ],
-    "voiceover": "¿Notás que el efecto del tratamiento en gabinete se te va rapidísimo?. Pensamos que la estética hace magia sola, pero olvidamos que el 70 por ciento del resultado depende de nosotras.. Sales de hacerte una limpieza profunda o hidratación y al día siguiente volvés a usar maquillaje pesado sin limpiar bien o te olvidás del protector solar.. La piel acumula residuos que bloquean los poros y anulan el trabajo que hizo la profesional.. Sostener el resultado requiere constancia simple: doble limpieza nocturna, hidratación acorde y protección diaria sin excepciones.. Anotá tus pasos diarios y revisá cuál te estás saltando.. ¿Cumplís con tu rutina de noche todos los días?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Notás que el efecto del tratamiento en gabinete se te va rapidísimo? Pensamos que la estética hace magia sola, pero olvidamos que el 70 por ciento del resultado depende de nosotras. Sales de hacerte una limpieza profunda o hidratación y al día siguiente volvés a usar maquillaje pesado sin limpiar bien o te olvidás del protector solar. La piel acumula residuos que bloquean los poros y anulan el trabajo que hizo la profesional. Sostener el resultado requiere constancia simple: doble limpieza nocturna, hidratación acorde y protección diaria sin excepciones. Anotá tus pasos diarios y revisá cuál te estás saltando. ¿Cumplís con tu rutina de noche todos los días? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Aprendé a cuidar los resultados de tus tratamientos estéticos desde tu casa para que duren mucho más.",
     "hashtags": "#estetica,#rutinadeskincare,#bellezaysalud,#cuidadodelapiel",
     "highlight": "Tips",
@@ -13063,10 +13068,10 @@
     "reveal": "Cambiá el agua caliente por tibia, usá un limpiador syndet y aplicá tu crema hidratante con la piel aún húmeda.",
     "cta": "Guardá este video para acordarte mañana.",
     "messages": [
-      "Usar agua muy caliente y jabones comunes destruye la barrera l…",
-      "Al secar la piel de golpe, generás descamación y estimulás una…",
-      "Una buena hidratación previene arrugas prematuras mucho mejor…",
-      "Regalarte un momento de cuidado real esta semana empieza por d…",
+      "Usar agua muy caliente y jabones comunes destruye la barrera lipídica natural de tu rostro en segundos",
+      "Al secar la piel de golpe, generás descamación y estimulás una mayor producción de sebo",
+      "Una buena hidratación previene arrugas prematuras mucho mejor que cualquier crema costosa",
+      "Regalarte un momento de cuidado real esta semana empieza por dejar de agredir tu piel",
       "¿Te pasa? Respondé 1 si sí o 2 si no."
     ],
     "screens": [
@@ -13074,7 +13079,7 @@
       "El error del agua caliente",
       "Protege tu barrera natural"
     ],
-    "voiceover": "¿Sentís la piel tirante apenas salís de la ducha?. Eso pasa porque estás cometiendo un error invisible en tu rutina diaria de skincare.. Usar agua muy caliente y jabones comunes destruye la barrera lipídica natural de tu rostro en segundos.. Al secar la piel de golpe, generás descamación y estimulás una mayor producción de sebo.. Cambiá el agua caliente por tibia, usá un limpiador syndet y aplicá tu crema hidratante con la piel aún húmeda.. Probá este pequeño cambio durante tres días y sentí la diferencia.. ¿Te pasa? Respondé 1 si sí o 2 si no.. Guardá este video para acordarte mañana.",
+    "voiceover": "¿Sentís la piel tirante apenas salís de la ducha? Eso pasa porque estás cometiendo un error invisible en tu rutina diaria de skincare. Usar agua muy caliente y jabones comunes destruye la barrera lipídica natural de tu rostro en segundos. Al secar la piel de golpe, generás descamación y estimulás una mayor producción de sebo. Cambiá el agua caliente por tibia, usá un limpiador syndet y aplicá tu crema hidratante con la piel aún húmeda. Probá este pequeño cambio durante tres días y sentí la diferencia. ¿Te pasa? Respondé 1 si sí o 2 si no. Guardá este video para acordarte mañana.",
     "description": "Evitá este error común con el agua caliente para cuidar la barrera de tu piel.",
     "hashtags": "#skincaretips,#rutinafacial,#consejosdebelleza,#saludpiel",
     "highlight": "Skincare",
@@ -13142,10 +13147,10 @@
     "reveal": "Evitá tocar tu rostro por veinticuatro horas y postergá el maquillaje pesado hasta el día siguiente.",
     "cta": "Probalo esta semana y contanos cómo te fue.",
     "messages": [
-      "Tocar la cara con las manos sucias o usar maquillaje pesado en…",
-      "Los poros quedan receptivos y cualquier bacteria se convierte…",
-      "El respeto por los tiempos de recuperación asegura una piel ra…",
-      "Lo que cambia el resultado es elegir el tratamiento justo y re…",
+      "Tocar la cara con las manos sucias o usar maquillaje pesado enseguida arruina el trabajo realizado",
+      "Los poros quedan receptivos y cualquier bacteria se convierte en un brote inmediato",
+      "El respeto por los tiempos de recuperación asegura una piel radiante y sin marcas",
+      "Lo que cambia el resultado es elegir el tratamiento justo y respetar el post, no improvisar más",
       "¿Cometiste alguna vez este error post-sesión?"
     ],
     "screens": [
@@ -13153,7 +13158,7 @@
       "El error post-sesión",
       "Protegé tu rostro limpio"
     ],
-    "voiceover": "¿Te sale acné o rojeces justo a los dos días de hacerte una limpieza?. No siempre es culpa del tratamiento, muchas veces fallamos en los cuidados post-sesión.. Tocar la cara con las manos sucias o usar maquillaje pesado enseguida arruina el trabajo realizado.. Los poros quedan receptivos y cualquier bacteria se convierte en un brote inmediato.. Evitá tocar tu rostro por veinticuatro horas y postergá el maquillaje pesado hasta el día siguiente.. Agendá tus limpiezas para los días que puedas estar sin exponerte.. ¿Cometiste alguna vez este error post-sesión?. Probalo esta semana y contanos cómo te fue.",
+    "voiceover": "¿Te sale acné o rojeces justo a los dos días de hacerte una limpieza? No siempre es culpa del tratamiento, muchas veces fallamos en los cuidados post-sesión. Tocar la cara con las manos sucias o usar maquillaje pesado enseguida arruina el trabajo realizado. Los poros quedan receptivos y cualquier bacteria se convierte en un brote inmediato. Evitá tocar tu rostro por veinticuatro horas y postergá el maquillaje pesado hasta el día siguiente. Agendá tus limpiezas para los días que puedas estar sin exponerte. ¿Cometiste alguna vez este error post-sesión? Probalo esta semana y contanos cómo te fue.",
     "description": "Descubrí qué hacer después de una limpieza facial para evitar brotes y mantener el resultado.",
     "hashtags": "#limpiezafacial,#estetica,#cuidadodepiel,#tipsbelleza",
     "highlight": "Post-sesión",
@@ -13221,18 +13226,18 @@
     "reveal": "Un diagnóstico profesional evita que tires plata en cosméticos que no sirven para tu caso.",
     "cta": "Comentá cuál es el paso que más te cuesta mantener.",
     "messages": [
-      "Usar activos sin conocer tu tipo de piel real solo genera irri…",
-      "Primero evaluá tu necesidad real, segundo elegí un solo princi…",
-      "Menos pasos en tu rutina diaria aseguran mayor efectividad en…",
-      "Combinar constancia en casa con visitas periódicas al gabinete…",
-      "¿Qué producto tenés en tu placard que compraste y nunca más us…"
+      "Usar activos sin conocer tu tipo de piel real solo genera irritación y cero cambios",
+      "Primero evaluá tu necesidad real, segundo elegí un solo principio activo y tercero sé constante tres semanas",
+      "Menos pasos en tu rutina diaria aseguran mayor efectividad en menos tiempo",
+      "Combinar constancia en casa con visitas periódicas al gabinete cambia por completo la textura",
+      "¿Qué producto tenés en tu placard que compraste y nunca más usaste?"
     ],
     "screens": [
       "Gasta en cremas y sin cambios",
       "El error no es la marca",
       "Menos productos y más constancia"
     ],
-    "voiceover": "Gastás en cremas caras pero tu piel sigue apagada.. Creés que el problema es la marca del producto, pero el error está en otra parte.. Usar activos sin conocer tu tipo de piel real solo genera irritación y cero cambios.. Primero evaluá tu necesidad real, segundo elegí un solo principio activo y tercero sé constante tres semanas.. Un diagnóstico profesional evita que tires plata en cosméticos que no sirven para tu caso.. Anotá qué te aplicás todas las noches y chequeá si realmente le hace bien a tu rostro.. ¿Qué producto tenés en tu placard que compraste y nunca más usaste?. Comentá cuál es el paso que más te cuesta mantener.",
+    "voiceover": "Gastás en cremas caras pero tu piel sigue apagada. Creés que el problema es la marca del producto, pero el error está en otra parte. Usar activos sin conocer tu tipo de piel real solo genera irritación y cero cambios. Primero evaluá tu necesidad real, segundo elegí un solo principio activo y tercero sé constante tres semanas. Un diagnóstico profesional evita que tires plata en cosméticos que no sirven para tu caso. Anotá qué te aplicás todas las noches y chequeá si realmente le hace bien a tu rostro. ¿Qué producto tenés en tu placard que compraste y nunca más usaste? Comentá cuál es el paso que más te cuesta mantener.",
     "description": "Dejá de tirar plata en productos que no van con tu tipo de piel. Te contamos cómo armar una rutina efectiva.",
     "hashtags": "#skincareargentina #rutinafacial #esteticacorporal #cuidadodelapiel #saludybeleza",
     "highlight": "Rutinas",
@@ -13300,10 +13305,10 @@
     "reveal": "Un plan personalizado enfoca la energía exactamente donde hace falta mejorar.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Cada cuerpo reacciona diferente y aplicar un protocolo genéric…",
-      "Antes de contratar una sesión, pedí una evaluación para entend…",
-      "La constancia con método le gana siempre al tratamiento más ca…",
-      "Planificar con un profesional asegura que cada sesión potencie…",
+      "Cada cuerpo reacciona diferente y aplicar un protocolo genérico te hace perder tiempo y dinero",
+      "Antes de contratar una sesión, pedí una evaluación para entender qué necesita tu metabolismo y tus tejidos",
+      "La constancia con método le gana siempre al tratamiento más caro del mercado",
+      "Planificar con un profesional asegura que cada sesión potencie a la anterior",
       "¿Te guías por ofertas o por lo que necesita tu cuerpo?"
     ],
     "screens": [
@@ -13311,7 +13316,7 @@
       "Cero resultados reales",
       "Necesitás un plan a medida"
     ],
-    "voiceover": "Elegís un tratamiento estético al azar y esperás un milagro.. Así es imposible ver resultados reales en tu cuerpo.. Cada cuerpo reacciona diferente y aplicar un protocolo genérico te hace perder tiempo y dinero.. Antes de contratar una sesión, pedí una evaluación para entender qué necesita tu metabolismo y tus tejidos.. Un plan personalizado enfoca la energía exactamente donde hace falta mejorar.. Revisá tus últimas elecciones estéticas: ¿te asesoraron o solo compraste una promo?. ¿Te guías por ofertas o por lo que necesita tu cuerpo?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Elegís un tratamiento estético al azar y esperás un milagro. Así es imposible ver resultados reales en tu cuerpo. Cada cuerpo reacciona diferente y aplicar un protocolo genérico te hace perder tiempo y dinero. Antes de contratar una sesión, pedí una evaluación para entender qué necesita tu metabolismo y tus tejidos. Un plan personalizado enfoca la energía exactamente donde hace falta mejorar. Revisá tus últimas elecciones estéticas: ¿te asesoraron o solo compraste una promo? ¿Te guías por ofertas o por lo que necesita tu cuerpo? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "No elijas tratamientos por impulso. Descubrí por qué la personalización es la clave del éxito.",
     "hashtags": "#tratamientoscorporales #esteticaavanzada #cuidarse #bienestar #bajadepeso",
     "highlight": "Tratamientos",
@@ -13379,10 +13384,10 @@
     "reveal": "Una piel hidratada absorbe mejor los principios activos y frena el envejecimiento prematuro.",
     "cta": "Consultanos por tu caso.",
     "messages": [
-      "Exfoliar de más o usar ácidos sin pausa deja la piel indefensa…",
-      "Primero repará la hidratación base, segundo sumá nutrición y t…",
-      "El mejor antiage es una piel fuerte que se defiende sola de lo…",
-      "Menos exfoliación agresiva y más foco en recuperar la salud na…",
+      "Exfoliar de más o usar ácidos sin pausa deja la piel indefensa y reseca",
+      "Primero repará la hidratación base, segundo sumá nutrición y tercero incorporá el activo fuerte de noche",
+      "El mejor antiage es una piel fuerte que se defiende sola de los radicales libres",
+      "Menos exfoliación agresiva y más foco en recuperar la salud natural del tejido",
       "¿Cada cuánto cambiás los productos de tu rutina diaria?"
     ],
     "screens": [
@@ -13390,7 +13395,7 @@
       "Barrera cutánea dañada",
       "Hidratación antes de activos"
     ],
-    "voiceover": "Gastás fortunas en cremas antiage pero te olvidás de este detalle.. Si no protegés tu barrera cutánea, por más caro que sea el pote, tu piel lo desaprovecha.. Exfoliar de más o usar ácidos sin pausa deja la piel indefensa y reseca.. Primero repará la hidratación base, segundo sumá nutrición y tercero incorporá el activo fuerte de noche.. Una piel hidratada absorbe mejor los principios activos y frena el envejecimiento prematuro.. Tocate la frente: si la sentís tirante, tu rutina actual te está deshidratando.. ¿Cada cuánto cambiás los productos de tu rutina diaria?. Consultanos por tu caso.",
+    "voiceover": "Gastás fortunas en cremas antiage pero te olvidás de este detalle. Si no protegés tu barrera cutánea, por más caro que sea el pote, tu piel lo desaprovecha. Exfoliar de más o usar ácidos sin pausa deja la piel indefensa y reseca. Primero repará la hidratación base, segundo sumá nutrición y tercero incorporá el activo fuerte de noche. Una piel hidratada absorbe mejor los principios activos y frena el envejecimiento prematuro. Tocate la frente: si la sentís tirante, tu rutina actual te está deshidratando. ¿Cada cuánto cambiás los productos de tu rutina diaria? Consultanos por tu caso.",
     "description": "El secreto de una piel joven no está en gastar más, sino en cuidar la base. Te contamos cómo.",
     "hashtags": "#antiage #skincareroutine #pielseca #esteticafacial #acidohialuronico",
     "highlight": "Tips",
@@ -13458,10 +13463,10 @@
     "reveal": "Cuidar el resultado en casa duplica la duración de cualquier servicio de estética.",
     "cta": "Guardá este video para tenerlo presente.",
     "messages": [
-      "Dormir boca abajo o desmaquillarte frotando hacia abajo dobla…",
-      "Primero cambiá la forma en que pasas el algodón, segundo usá a…",
-      "El mantenimiento hogareño es el cincuenta por ciento del éxito…",
-      "Pequeños recaudos diarios mantienen tus tratamientos intactos…",
+      "Dormir boca abajo o desmaquillarte frotando hacia abajo dobla la fibra y rompe la forma",
+      "Primero cambiá la forma en que pasas el algodón",
+      "El mantenimiento hogareño es el cincuenta por ciento del éxito de tu estética",
+      "Pequeños recaudos diarios mantienen tus tratamientos intactos por semanas",
       "¿Cuánto te suele durar un lifting o laminado?"
     ],
     "screens": [
@@ -13469,7 +13474,7 @@
       "El error al desmaquillar",
       "Trucos para que duren más"
     ],
-    "voiceover": "Te hacés un lifting de pestañas y a los diez días se bajan.. No es culpa del producto: hay un hábito diario que arruina el trabajo en tiempo récord.. Dormir boca abajo o desmaquillarte frotando hacia abajo dobla la fibra y rompe la forma.. Primero cambiá la forma en que pasas el algodón, segundo usá agua micelar sin aceite y tercero cepillalas seco.. Cuidar el resultado en casa duplica la duración de cualquier servicio de estética.. Mirá cómo te desmaquillás esta noche y fijate si no estás haciendo demasiada fuerza.. ¿Cuánto te suele durar un lifting o laminado?. Guardá este video para tenerlo presente.",
+    "voiceover": "Te hacés un lifting de pestañas y a los diez días se bajan. No es culpa del producto: hay un hábito diario que arruina el trabajo en tiempo récord. Dormir boca abajo o desmaquillarte frotando hacia abajo dobla la fibra y rompe la forma. Primero cambiá la forma en que pasas el algodón, segundo usá agua micelar sin aceite y tercero cepillalas seco. Cuidar el resultado en casa duplica la duración de cualquier servicio de estética. Mirá cómo te desmaquillás esta noche y fijate si no estás haciendo demasiada fuerza. ¿Cuánto te suele durar un lifting o laminado? Guardá este video para tenerlo presente.",
     "description": "Hiciste inversión en tu mirada pero te dura poco. Mirá este error común al desmaquillar.",
     "hashtags": "#liftingdepestañas #laminadodecejas #pestañasperfectas #estetica #cuidados",
     "highlight": "Mirada",
@@ -13537,10 +13542,10 @@
     "reveal": "Un abordaje integral estimula el drenaje linfático real y rompe los nódulos de grasa localizada.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "La retención de líquidos y la mala oxigenación del tejido no s…",
-      "Primero mejorá la hidratación diaria, segundo sumá movimiento…",
-      "La combinación de masajes reductores y buena circulación es la…",
-      "Dejá de improvisar con recetas mágicas y ponete en manos de ap…",
+      "La retención de líquidos y la mala oxigenación del tejido no se resuelven solo frotando un gel",
+      "Primero mejorá la hidratación diaria, segundo sumá movimiento que active piernas y tercero combiná con aparatología específica",
+      "La combinación de masajes reductores y buena circulación es la única fórmula que funciona a largo plazo",
+      "Dejá de improvisar con recetas mágicas y ponete en manos de aparatología con sustento profesional",
       "¿Cuántas cremas milagrosas probaste este año sin resultado?"
     ],
     "screens": [
@@ -13548,7 +13553,7 @@
       "El problema es circulatorio",
       "Solución con aparatología real"
     ],
-    "voiceover": "Probaste mil dietas y cremas reductoras pero la celulitis sigue ahí.. Te la pasás comprando frascos milagrosos sin entender la raíz del problema circulatorio.. La retención de líquidos y la mala oxigenación del tejido no se resuelven solo frotando un gel.. Primero mejorá la hidratación diaria, segundo sumá movimiento que active piernas y tercero combiná con aparatología específica.. Un abordaje integral estimula el drenaje linfático real y rompe los nódulos de grasa localizada.. Presioná tu muslo: si queda la marca blanca unos segundos, tenés retención acumulada.. ¿Cuántas cremas milagrosas probaste este año sin resultado?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Probaste mil dietas y cremas reductoras pero la celulitis sigue ahí. Te la pasás comprando frascos milagrosos sin entender la raíz del problema circulatorio. La retención de líquidos y la mala oxigenación del tejido no se resuelven solo frotando un gel. Primero mejorá la hidratación diaria, segundo sumá movimiento que active piernas y tercero combiná con aparatología específica. Un abordaje integral estimula el drenaje linfático real y rompe los nódulos de grasa localizada. Presioná tu muslo: si queda la marca blanca unos segundos, tenés retención acumulada. ¿Cuántas cremas milagrosas probaste este año sin resultado? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "La celulitis no se va con cualquier crema. Entendé por qué necesitás un enfoque profesional.",
     "hashtags": "#celulitis #drenajelinfatico #masajesreductores #esteticacorporal #bienestar",
     "highlight": "Corporal",
@@ -13616,10 +13621,10 @@
     "reveal": "Un restaurante honesto destaca por la frescura de sus ingredientes y por mantener la calidad en cada servicio.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Muchos locales descuidan la cocina real por gastar todo el pre…",
-      "Primero mirá la carta y elegí la especialidad que la casa hace…",
-      "Los mejores platos caseros salen de recetas cuidadas durante a…",
-      "Visitar lugares donde la cocina es protagonista te garantiza u…",
+      "Muchos locales descuidan la cocina real por gastar todo el presupuesto en marketing visual",
+      "Primero mirá la carta y elegí la especialidad que la casa hace todos los días",
+      "Los mejores platos caseros salen de recetas cuidadas durante años, no de modas pasajeras",
+      "Visitar lugares donde la cocina es protagonista te garantiza una experiencia gastronómica inolvidable",
       "¿Te pasó de pagar carísimo un plato insulso?"
     ],
     "screens": [
@@ -13627,7 +13632,7 @@
       "Marketing engañoso en redes",
       "Elegí calidad y cocina real"
     ],
-    "voiceover": "Salís a comer, pedís un plato tentador y te llevás una gran decepción.. Las fotos hermosas en redes no siempre coinciden con lo que llega a tu mesa.. Muchos locales descuidan la cocina real por gastar todo el presupuesto en marketing visual.. Primero mirá la carta y elegí la especialidad que la casa hace todos los días, segundo evitá los platos ultra rebuscados y tercero probá los clásicos.. Un restaurante honesto destaca por la frescura de sus ingredientes y por mantener la calidad en cada servicio.. Pensá en tu última salida: ¿comiste rico o pagaste caro solo por la estética del lugar?. ¿Te pasó de pagar carísimo un plato insulso?. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Salís a comer, pedís un plato tentador y te llevás una gran decepción. Las fotos hermosas en redes no siempre coinciden con lo que llega a tu mesa. Muchos locales descuidan la cocina real por gastar todo el presupuesto en marketing visual. Primero mirá la carta y elegí la especialidad que la casa hace todos los días, segundo evitá los platos ultra rebuscados y tercero probá los clásicos. Un restaurante honesto destaca por la frescura de sus ingredientes y por mantener la calidad en cada servicio. Pensá en tu última salida: ¿comiste rico o pagaste caro solo por la estética del lugar? ¿Te pasó de pagar carísimo un plato insulso? Compartilo con alguien que necesite saberlo.",
     "description": "No te dejes engañar por fotos lindas. Te contamos cómo elegir bien dónde comer.",
     "hashtags": "#gastronomia #buenosaires #dondecomer #restauranteargentina #comidareal",
     "highlight": "Gastronomía",
@@ -13695,10 +13700,10 @@
     "reveal": "Primero, sacá la carne de la heladera media hora antes para estabilizar la temperatura. Segundo, calentá bien la sartén antes de poner una sola gota de aceite. Tercero, no muevas los alimentos constantemente para lograr una costra perfecta.",
     "cta": "Comentá cuál es tu plato frustración y te pasamos un tip extra.",
     "messages": [
-      "Cuando querés cocinar algo elaborado en casa y terminás con un…",
-      "Mirá lo que pasa en una cocina profesional: cada ingrediente e…",
-      "El verdadero secreto culinario no es la receta secreta, sino e…",
-      "Controlar la técnica básica te ahorra frustraciones y conviert…",
+      "Cuando querés cocinar algo elaborado en casa y terminás con un plato seco, sin sabor o pasado de punto, frustrás tu tiempo y tus ganas de disfrutar",
+      "Mirá lo que pasa en una cocina profesional: cada ingrediente entra en su momento exacto",
+      "El verdadero secreto culinario no es la receta secreta",
+      "Controlar la técnica básica te ahorra frustraciones y convierte una comida común en una experiencia gourmet sin salir de casa",
       "¿Cuál es el plato que más te cuesta que te salga bien en casa?"
     ],
     "screens": [
@@ -13707,7 +13712,7 @@
       "Tres pasos para mejorar tus platos",
       "Disfrutá sin cocinar"
     ],
-    "voiceover": "¿Por qué la comida casera nunca te sale igual que en un restaurante?. Muchos creen que es por el horno o los ingredientes, pero el verdadero secreto está en los tiempos de cocción y el orden de los factores.. Cuando querés cocinar algo elaborado en casa y terminás con un plato seco, sin sabor o pasado de punto, frustrás tu tiempo y tus ganas de disfrutar.. Mirá lo que pasa en una cocina profesional: cada ingrediente entra en su momento exacto, respetando temperaturas y sellados que retienen los jugos naturales.. Primero, sacá la carne de la heladera media hora antes para estabilizar la temperatura. Segundo, calentá bien la sartén antes de poner una sola gota de aceite. Tercero, no muevas los alimentos constantemente para lograr una costra perfecta.. Aplicá estos tres pasos en tu próxima cena y vas a notar una diferencia abismal en la textura y el sabor final de tus platos.. ¿Cuál es el plato que más te cuesta que te salga bien en casa?. Comentá cuál es tu plato frustración y te pasamos un tip extra.",
+    "voiceover": "¿Por qué la comida casera nunca te sale igual que en un restaurante? Muchos creen que es por el horno o los ingredientes, pero el verdadero secreto está en los tiempos de cocción y el orden de los factores. Cuando querés cocinar algo elaborado en casa y terminás con un plato seco, sin sabor o pasado de punto, frustrás tu tiempo y tus ganas de disfrutar. Mirá lo que pasa en una cocina profesional: cada ingrediente entra en su momento exacto, respetando temperaturas y sellados que retienen los jugos naturales. Primero, sacá la carne de la heladera media hora antes para estabilizar la temperatura. Segundo, calentá bien la sartén antes de poner una sola gota de aceite. Tercero, no muevas los alimentos constantemente para lograr una costra perfecta. Aplicá estos tres pasos en tu próxima cena y vas a notar una diferencia abismal en la textura y el sabor final de tus platos. ¿Cuál es el plato que más te cuesta que te salga bien en casa? Comentá cuál es tu plato frustración y te pasamos un tip extra.",
     "description": "Descubrí por qué tus platos caseros no tienen el mismo sabor y cómo solucionarlo fácilmente con estos tips de cocina profesional.",
     "hashtags": "#gastronomia #cocinaencasa #tipsdecocina #restaurante #recetasfaciles",
     "highlight": "Técnicas de cocina",
@@ -13775,10 +13780,10 @@
     "reveal": "Mandanos un mensaje directo con tu pedido antes de salir de la oficina, coordinamos el horario y lo recibís humeante en tu puerta.",
     "cta": "Mandanos un mensaje y te pasamos la carta.",
     "messages": [
-      "Terminás gastando de más en comida insulsa que llega fría y ta…",
-      "Tener resuelta la comida con un menú ágil cambia totalmente tu…",
-      "La logística eficiente asegura que tu plato llegue con la mism…",
-      "Comer rico y caliente sin moverte de casa es posible organizan…",
+      "Terminás gastando de más en comida insulsa que llega fría y tarde, solo por falta de planificación",
+      "Tener resuelta la comida con un menú ágil cambia totalmente tu noche",
+      "La logística eficiente asegura que tu plato llegue con la misma textura que en el salón",
+      "Comer rico y caliente sin moverte de casa es posible organizando tu cena en segundos",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -13787,7 +13792,7 @@
       "Coordiná tu pedido a tiempo",
       "Recibilo caliente"
     ],
-    "voiceover": "¿Llegás cansado a casa y terminás comiendo cualquier cosa por fiaca?. Dejar la cena para último momento te empuja a pedir delivery caro y demorado.. Terminás gastando de más en comida insulsa que llega fría y tarde, solo por falta de planificación.. Tener resuelta la comida con un menú ágil cambia totalmente tu noche.. Mandanos un mensaje directo con tu pedido antes de salir de la oficina, coordinamos el horario y lo recibís humeante en tu puerta.. Programá tu pedido con anticipación y ganá tiempo para descansar.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Mandanos un mensaje y te pasamos la carta.",
+    "voiceover": "¿Llegás cansado a casa y terminás comiendo cualquier cosa por fiaca? Dejar la cena para último momento te empuja a pedir delivery caro y demorado. Terminás gastando de más en comida insulsa que llega fría y tarde, solo por falta de planificación. Tener resuelta la comida con un menú ágil cambia totalmente tu noche. Mandanos un mensaje directo con tu pedido antes de salir de la oficina, coordinamos el horario y lo recibís humeante en tu puerta. Programá tu pedido con anticipación y ganá tiempo para descansar. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Mandanos un mensaje y te pasamos la carta.",
     "description": "Resolvé tu cena sin esfuerzo y recibila caliente en tu casa.",
     "hashtags": "#delivery #comidarica #cenarapida #gastronomia #pedidos",
     "highlight": "Delivery rápido",
@@ -13855,10 +13860,10 @@
     "reveal": "Primero, elegí una base tibia como nuestro volcán o crumble. Segundo, sumale un contraste frío con helado artesanal. Tercero, disfrutá el contraste de temperaturas en cada bocado.",
     "cta": "Guardá este video y tentate en tu próxima visita.",
     "messages": [
-      "Cerrar una buena cena con un postre aburrido arruina el gran m…",
-      "Cuando combinás texturas crujientes con cremosidad artesanal r…",
-      "La pastelería artesanal usa ingredientes frescos que marcan un…",
-      "Un postre bien pensado es el broche de oro indiscutido de cual…",
+      "Cerrar una buena cena con un postre aburrido arruina el gran momento culinario de la noche",
+      "Cuando combinás texturas crujientes con cremosidad artesanal recién hecha, la experiencia cambia por completo",
+      "La pastelería artesanal usa ingredientes frescos que marcan una diferencia notable en boca",
+      "Un postre bien pensado es el broche de oro indiscutido de cualquier salida",
       "¿Sos de los que dejan espacio para el postre o ya no pueden más?"
     ],
     "screens": [
@@ -13867,7 +13872,7 @@
       "Contraste de temperaturas",
       "Tentate hoy"
     ],
-    "voiceover": "¿Te pasa que vas a cenar y ningún postre te sorprende?. Estamos acostumbrados a opciones industriales repetidas que no generan ninguna emoción al terminar de comer.. Cerrar una buena cena con un postre aburrido arruina el gran momento culinario de la noche.. Cuando combinás texturas crujientes con cremosidad artesanal recién hecha, la experiencia cambia por completo.. Primero, elegí una base tibia como nuestro volcán o crumble. Segundo, sumale un contraste frío con helado artesanal. Tercero, disfrutá el contraste de temperaturas en cada bocado.. Date un gusto real con preparaciones elaboradas en el día con ingredientes nobles.. ¿Sos de los que dejan espacio para el postre o ya no pueden más?. Guardá este video y tentate en tu próxima visita.",
+    "voiceover": "¿Te pasa que vas a cenar y ningún postre te sorprende? Estamos acostumbrados a opciones industriales repetidas que no generan ninguna emoción al terminar de comer. Cerrar una buena cena con un postre aburrido arruina el gran momento culinario de la noche. Cuando combinás texturas crujientes con cremosidad artesanal recién hecha, la experiencia cambia por completo. Primero, elegí una base tibia como nuestro volcán o crumble. Segundo, sumale un contraste frío con helado artesanal. Tercero, disfrutá el contraste de temperaturas en cada bocado. Date un gusto real con preparaciones elaboradas en el día con ingredientes nobles. ¿Sos de los que dejan espacio para el postre o ya no pueden más? Guardá este video y tentate en tu próxima visita.",
     "description": "Conocé nuestros postres artesanales diseñados para cerrar tu cena de la mejor manera.",
     "hashtags": "#postres #pasteleria #dulce #gastronomia #cocinaartesanal",
     "highlight": "Especialidades dulces",
@@ -13935,10 +13940,10 @@
     "reveal": "Consultá la propuesta antes de que se agote, reservá tu mesa y disfrutá de platos elaborados con la materia prima más fresca de la jornada.",
     "cta": "Mandanos un mensaje y reservá tu lugar.",
     "messages": [
-      "Terminás pagando de más por una experiencia gastronómica genér…",
-      "Aprovechar un menú del día bien armado te garantiza frescura,…",
-      "Los menús rotativos garantizan productos frescos del día sin s…",
-      "Comer excelente sin gastar una fortuna es cuestión de aprovech…",
+      "Terminás pagando de más por una experiencia gastronómica genérica que no cumplió tus expectativas",
+      "Aprovechar un menú del día bien armado te garantiza frescura, agilidad y mejor precio",
+      "Los menús rotativos garantizan productos frescos del día sin stock estacionado",
+      "Comer excelente sin gastar una fortuna es cuestión de aprovechar las propuestas del día",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -13947,7 +13952,7 @@
       "Aprovechá el menú del día",
       "Comé fresco y rico"
     ],
-    "voiceover": "¿Querés salir a comer algo rico pero temés arrepentirte de la elección?. Elegir un lugar al azar suele terminar en platos caros, mal servicio y poca variedad real.. Terminás pagando de más por una experiencia gastronómica genérica que no cumplió tus expectativas.. Aprovechar un menú del día bien armado te garantiza frescura, agilidad y mejor precio.. Consultá la propuesta antes de que se agote, reservá tu mesa y disfrutá de platos elaborados con la materia prima más fresca de la jornada.. Planificá tu almuerzo o cena eligiendo opciones de estación.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Mandanos un mensaje y reservá tu lugar.",
+    "voiceover": "¿Querés salir a comer algo rico pero temés arrepentirte de la elección? Elegir un lugar al azar suele terminar en platos caros, mal servicio y poca variedad real. Terminás pagando de más por una experiencia gastronómica genérica que no cumplió tus expectativas. Aprovechar un menú del día bien armado te garantiza frescura, agilidad y mejor precio. Consultá la propuesta antes de que se agote, reservá tu mesa y disfrutá de platos elaborados con la materia prima más fresca de la jornada. Planificá tu almuerzo o cena eligiendo opciones de estación. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Mandanos un mensaje y reservá tu lugar.",
     "description": "Aprovechá nuestro menú del día fresco y casero antes de que se agote.",
     "hashtags": "#menudeldia #almuerzo #gastronomia #comerfuera #platosfrescos",
     "highlight": "Menú exclusivo",
@@ -14015,10 +14020,10 @@
     "reveal": "Primero, preparamos tu plato al salir el comisionado. Segundo, lo sellamos en envases herméticos que conservan el calor. Tercero, sale directo a tu domicilio sin demoras innecesarias.",
     "cta": "Mandanos un mensaje y pedí tu plato favorito.",
     "messages": [
-      "Terminás pagando un envío caro por una cena que perdió toda su…",
-      "Una logística ordenada y un empaque térmico adecuado cambian p…",
-      "El empaque correcto no es un lujo, es una necesidad para que l…",
-      "Disfrutar de platos elaborados en tu casa con la calidad del s…",
+      "Terminás pagando un envío caro por una cena que perdió toda su textura y temperatura original",
+      "Una logística ordenada y un empaque térmico adecuado cambian por completo la experiencia del delivery",
+      "El empaque correcto no es un lujo, es una necesidad para que la comida mantenga su calidad",
+      "Disfrutar de platos elaborados en tu casa con la calidad del salón es posible con un buen servicio de entrega",
       "¿Te pasa esto seguido con los deliverys tradicionales?"
     ],
     "screens": [
@@ -14027,7 +14032,7 @@
       "Empaque térmico y seguro",
       "Recibilo como en el salón"
     ],
-    "voiceover": "¿Te frustra pedir comida y que llegue fría, demorada y mal presentada?. Muchos locales acumulan pedidos sin control, colapsan la cocina y el resultado llega tarde y arruinado.. Terminás pagando un envío caro por una cena que perdió toda su textura y temperatura original.. Una logística ordenada y un empaque térmico adecuado cambian por completo la experiencia del delivery.. Primero, preparamos tu plato al salir el comisionado. Segundo, lo sellamos en envases herméticos que conservan el calor. Tercero, sale directo a tu domicilio sin demoras innecesarias.. Pedí con anticipación y asegurá que tu comida llegue en óptimas condiciones.. ¿Te pasa esto seguido con los deliverys tradicionales?. Mandanos un mensaje y pedí tu plato favorito.",
+    "voiceover": "¿Te frustra pedir comida y que llegue fría, demorada y mal presentada? Muchos locales acumulan pedidos sin control, colapsan la cocina y el resultado llega tarde y arruinado. Terminás pagando un envío caro por una cena que perdió toda su textura y temperatura original. Una logística ordenada y un empaque térmico adecuado cambian por completo la experiencia del delivery. Primero, preparamos tu plato al salir el comisionado. Segundo, lo sellamos en envases herméticos que conservan el calor. Tercero, sale directo a tu domicilio sin demoras innecesarias. Pedí con anticipación y asegurá que tu comida llegue en óptimas condiciones. ¿Te pasa esto seguido con los deliverys tradicionales? Mandanos un mensaje y pedí tu plato favorito.",
     "description": "Conocé cómo preparamos nuestros pedidos para que lleguen calientes y perfectos a tu casa.",
     "hashtags": "#deliveryseguro #comidacaliente #gastronomia #pedidosya #cenas",
     "highlight": "Logística y calidad",
@@ -14095,10 +14100,10 @@
     "reveal": "Primero, reducís los jugos propios a fuego mínimo. Segundo, incorporás cubos de manteca bien fría al final fuera del fuego. Tercero, integrás con movimientos envolventes para lograr brillo y consistencia.",
     "cta": "Guardá este video para tu próxima receta.",
     "messages": [
-      "La salsa se separa, queda grumosa y tapa el sabor real de los…",
-      "En la cocina profesional el secreto de una salsa perfecta está…",
-      "La emulsión correcta realza los sabores sin necesidad de agreg…",
-      "Dominar las bases de cocción eleva cualquier plato simple a ni…",
+      "La salsa se separa, queda grumosa y tapa el sabor real de los ingredientes principales",
+      "En la cocina profesional el secreto de una salsa perfecta está en la emulsión lenta y la reducción natural",
+      "La emulsión correcta realza los sabores sin necesidad de agregar aditivos artificiales",
+      "Dominar las bases de cocción eleva cualquier plato simple a nivel restaurante",
       "Respondé 1 si ya lo aplicás o 2 si querés empezar hoy."
     ],
     "screens": [
@@ -14107,7 +14112,7 @@
       "Aprendé la técnica de emulsión",
       "Elevá tus platos"
     ],
-    "voiceover": "¿Por qué las salsas y reducciones caseras nunca te quedan con cuerpo?. Intentás espesar con harina o almidón y terminás arruinando la textura y el sabor original.. La salsa se separa, queda grumosa y tapa el sabor real de los ingredientes principales.. En la cocina profesional el secreto de una salsa perfecta está en la emulsión lenta y la reducción natural.. Primero, reducís los jugos propios a fuego mínimo. Segundo, incorporás cubos de manteca bien fría al final fuera del fuego. Tercero, integrás con movimientos envolventes para lograr brillo y consistencia.. Aplicá esta técnica en tus pastas o carnes y vas a notar una diferencia profesional.. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy.. Guardá este video para tu próxima receta.",
+    "voiceover": "¿Por qué las salsas y reducciones caseras nunca te quedan con cuerpo? Intentás espesar con harina o almidón y terminás arruinando la textura y el sabor original. La salsa se separa, queda grumosa y tapa el sabor real de los ingredientes principales. En la cocina profesional el secreto de una salsa perfecta está en la emulsión lenta y la reducción natural. Primero, reducís los jugos propios a fuego mínimo. Segundo, incorporás cubos de manteca bien fría al final fuera del fuego. Tercero, integrás con movimientos envolventes para lograr brillo y consistencia. Aplicá esta técnica en tus pastas o carnes y vas a notar una diferencia profesional. Respondé 1 si ya lo aplicás o 2 si querés empezar hoy. Guardá este video para tu próxima receta.",
     "description": "Aprendé el secreto profesional para lograr salsas perfectas sin grumos.",
     "hashtags": "#tipsgastronomicos #salsas #cocinaproesional #recetas #gastronomia",
     "highlight": "Secretos de cocina",
@@ -14175,10 +14180,10 @@
     "reveal": "Primero, buscá lugares con menú del día rotundo. Segundo, animate a probar el plato fuera de carta. Tercero, consultá disponibilidad antes de ir.",
     "cta": "Comentá QUIERO y te mandamos la carta completa por privado.",
     "messages": [
-      "Te pasa que revisás redes, ves mil lugares iguales y terminás…",
-      "Cuando salís en pareja o con amigos, la falta de opciones orig…",
-      "Los mejores platos salen de la recomendación del chef según lo…",
-      "Disfrutar de una experiencia culinaria artesanal y diferente s…",
+      "Te pasa que revisás redes",
+      "Cuando salís en pareja o con amigos, la falta de opciones originales arruina la previa antes de arrancar",
+      "Los mejores platos salen de la recomendación del chef según los ingredientes frescos del mercado",
+      "Disfrutar de una experiencia culinaria artesanal y diferente sin sorpresas de último momento",
       "¿Cuál es tu plato infaltable cuando salís a comer afuera?"
     ],
     "screens": [
@@ -14186,7 +14191,7 @@
       "Salí de la rutina",
       "Probá algo artesanal"
     ],
-    "voiceover": "¿Querés salir a comer algo rico pero terminás pidiendo siempre lo mismo?. Cansado de la misma rutina gastronómica y de no saber dónde comer este fin de semana.. Te pasa que revisás redes, ves mil lugares iguales y terminás en el de siempre por miedo a elegir mal.. Cuando salís en pareja o con amigos, la falta de opciones originales arruina la previa antes de arrancar.. Primero, buscá lugares con menú del día rotundo. Segundo, animate a probar el plato fuera de carta. Tercero, consultá disponibilidad antes de ir.. Reservar con anticipación te asegura probar preparaciones artesanales únicas que se agotan rápido.. ¿Cuál es tu plato infaltable cuando salís a comer afuera?. Comentá QUIERO y te mandamos la carta completa por privado.",
+    "voiceover": "¿Querés salir a comer algo rico pero terminás pidiendo siempre lo mismo? Cansado de la misma rutina gastronómica y de no saber dónde comer este fin de semana. Te pasa que revisás redes, ves mil lugares iguales y terminás en el de siempre por miedo a elegir mal. Cuando salís en pareja o con amigos, la falta de opciones originales arruina la previa antes de arrancar. Primero, buscá lugares con menú del día rotundo. Segundo, animate a probar el plato fuera de carta. Tercero, consultá disponibilidad antes de ir. Reservar con anticipación te asegura probar preparaciones artesanales únicas que se agotan rápido. ¿Cuál es tu plato infaltable cuando salís a comer afuera? Comentá QUIERO y te mandamos la carta completa por privado.",
     "description": "Renová tus salidas gastronómicas con propuestas artesanales únicas y salí de la rutina de siempre.",
     "hashtags": "#gastronomia #saliracomer #buenosaires #cenar #amigos #pareja",
     "highlight": "Platos artesanales",
@@ -14256,10 +14261,10 @@
     "reveal": "Primero, elegí locales con packaging térmico adecuado. Segundo, pedí directo por sus canales oficiales. Tercero, disfrutalo apenas llega.",
     "cta": "Respondé 1 si te pasó o 2 si tuviste suerte.",
     "messages": [
-      "Creés que cualquier local maneja bien el traslado, pero la tem…",
-      "Esa hamburguesa o pasta que tanto esperabas pierde toda su gra…",
-      "Un buen sistema de delivery cuida cada detalle para que la com…",
-      "Recibir tu plato estrella caliente, intacto y con la misma cal…",
+      "Creés que cualquier local maneja bien el traslado, pero la temperatura y el envase arruinan el plato estrella",
+      "Esa hamburguesa o pasta que tanto esperabas pierde toda su gracia en el camino a tu casa",
+      "Un buen sistema de delivery cuida cada detalle para que la comida no pierda textura en el viaje",
+      "Recibir tu plato estrella caliente, intacto y con la misma calidad que en el salón",
       "¿Te pasó de recibir comida fría este mes?"
     ],
     "screens": [
@@ -14267,7 +14272,7 @@
       "El error del packaging",
       "Comé como en el local"
     ],
-    "voiceover": "Pedís delivery esperando una experiencia increíble y llega tibio y desarmado.. El error clásico al pedir comida que casi nadie nota hasta que abre el paquete.. Creés que cualquier local maneja bien el traslado, pero la temperatura y el envase arruinan el plato estrella.. Esa hamburguesa o pasta que tanto esperabas pierde toda su gracia en el camino a tu casa.. Primero, elegí locales con packaging térmico adecuado. Segundo, pedí directo por sus canales oficiales. Tercero, disfrutalo apenas llega.. Coordinar los tiempos de cocina y entrega marca la diferencia entre una cena común y una excelente.. ¿Te pasó de recibir comida fría este mes?. Respondé 1 si te pasó o 2 si tuviste suerte.",
+    "voiceover": "Pedís delivery esperando una experiencia increíble y llega tibio y desarmado. El error clásico al pedir comida que casi nadie nota hasta que abre el paquete. Creés que cualquier local maneja bien el traslado, pero la temperatura y el envase arruinan el plato estrella. Esa hamburguesa o pasta que tanto esperabas pierde toda su gracia en el camino a tu casa. Primero, elegí locales con packaging térmico adecuado. Segundo, pedí directo por sus canales oficiales. Tercero, disfrutalo apenas llega. Coordinar los tiempos de cocina y entrega marca la diferencia entre una cena común y una excelente. ¿Te pasó de recibir comida fría este mes? Respondé 1 si te pasó o 2 si tuviste suerte.",
     "description": "Descubrí por qué tu delivery a veces falla y cómo asegurarte de comer siempre excelente en casa.",
     "hashtags": "#delivery #comida #gastronomia #pedidos #cenarencasa",
     "highlight": "Plato estrella",
@@ -14335,10 +14340,10 @@
     "reveal": "Primero, dejá de improvisar con promos genéricas. Segundo, tentate con nuestra especialidad recién salida de cocina.",
     "cta": "Probalo esta semana y contanos cómo te fue.",
     "messages": [
-      "Elegís por precio y terminás comiendo algo recalentado o mal p…",
-      "La tentación de la oferta rápida te frena de probar lo que rea…",
-      "Una buena especialidad de la casa supera cualquier combo indus…",
-      "Disfrutar de sabores reales preparados en el momento justo par…",
+      "Elegís por precio y terminás comiendo algo recalentado o mal preparado",
+      "La tentación de la oferta rápida te frena de probar lo que vale la pena en el menú",
+      "Una buena especialidad de la casa supera cualquier combo industrializado",
+      "Disfrutar de sabores reales preparados en el momento justo para vos",
       "¿Te animás a cambiar de plato esta semana?"
     ],
     "screens": [
@@ -14346,7 +14351,7 @@
       "Basta de improvisar",
       "Especialidad real"
     ],
-    "voiceover": "¿Comprás promos y combos tentadores que después te decepcionan por completo?. Las ofertas engañosas en gastronomía te hacen gastar plata en platos insulsos.. Elegís por precio y terminás comiendo algo recalentado o mal preparado.. La tentación de la oferta rápida te frena de probar lo que realmente vale la pena en el menú.. Primero, dejá de improvisar con promos genéricas. Segundo, tentate con nuestra especialidad recién salida de cocina.. Invertir en calidad en lugar de cantidad cambia totalmente tu experiencia al comer.. ¿Te animás a cambiar de plato esta semana?. Probalo esta semana y contanos cómo te fue.",
+    "voiceover": "¿Comprás promos y combos tentadores que después te decepcionan por completo? Las ofertas engañosas en gastronomía te hacen gastar plata en platos insulsos. Elegís por precio y terminás comiendo algo recalentado o mal preparado. La tentación de la oferta rápida te frena de probar lo que realmente vale la pena en el menú. Primero, dejá de improvisar con promos genéricas. Segundo, tentate con nuestra especialidad recién salida de cocina. Invertir en calidad en lugar de cantidad cambia totalmente tu experiencia al comer. ¿Te animás a cambiar de plato esta semana? Probalo esta semana y contanos cómo te fue.",
     "description": "Dejá atrás las promos genéricas y animate a probar preparaciones reales hechas con dedicación.",
     "hashtags": "#promos #gastronomia #comidareal #especialidad #buenosaires",
     "highlight": "Especialidad de la casa",
@@ -14414,10 +14419,10 @@
     "reveal": "Paso 1: mirá qué te frena a decidir temprano. Paso 2: aprovechá el menú del día antes de que se agote. Paso 3: reservá tu porción por la mañana.",
     "cta": "Completá la frase: Lo que más me cuesta a la hora de almorzar es…",
     "messages": [
-      "Te quedás sin opciones ricas y terminás comiendo cualquier cos…",
-      "La falta de organización con los tiempos del almuerzo te gener…",
-      "Los menús ejecutivos más frescos se preparan en cantidades lim…",
-      "Comer sano, rico y a tiempo todos los mediodías sin frustracio…",
+      "Te quedás sin opciones ricas y terminás comiendo cualquier cosa apurado en la oficina",
+      "La falta de organización con los tiempos del almuerzo te genera estrés y mala comida",
+      "Los menús ejecutivos más frescos se preparan en cantidades limitadas",
+      "Comer sano, rico y a tiempo todos los mediodías sin frustraciones",
       "¿A qué hora suelen almorzar en tu trabajo?"
     ],
     "screens": [
@@ -14425,7 +14430,7 @@
       "El estrés del almuerzo",
       "Aprovechá a tiempo"
     ],
-    "voiceover": "¿Te pasa que vas a almorzar y justo se agota el plato que querías?. Llegar tarde al mediodía y perderte el menú del día por dudar demasiado.. Te quedás sin opciones ricas y terminás comiendo cualquier cosa apurado en la oficina.. La falta de organización con los tiempos del almuerzo te genera estrés y mala comida.. Paso 1: mirá qué te frena a decidir temprano. Paso 2: aprovechá el menú del día antes de que se agote. Paso 3: reservá tu porción por la mañana.. Anticiparte al horario pico te garantiza almorzar rico sin correr riesgos.. ¿A qué hora suelen almorzar en tu trabajo?. Completá la frase: Lo que más me cuesta a la hora de almorzar es…",
+    "voiceover": "¿Te pasa que vas a almorzar y justo se agota el plato que querías? Llegar tarde al mediodía y perderte el menú del día por dudar demasiado. Te quedás sin opciones ricas y terminás comiendo cualquier cosa apurado en la oficina. La falta de organización con los tiempos del almuerzo te genera estrés y mala comida. Paso 1: mirá qué te frena a decidir temprano. Paso 2: aprovechá el menú del día antes de que se agote. Paso 3: reservá tu porción por la mañana. Anticiparte al horario pico te garantiza almorzar rico sin correr riesgos. ¿A qué hora suelen almorzar en tu trabajo? Completá la frase: Lo que más me cuesta a la hora de almorzar es…",
     "description": "Organizá tus almuerzos y asegurá tu menú favorito antes de que se agote en el local.",
     "hashtags": "#almuerzo #menudeldia #oficina #gastronomia #mediodia",
     "highlight": "Menú ejecutivo",
@@ -14493,10 +14498,10 @@
     "reveal": "Primero, consultá si la pastelería es propia. Segundo, pedilo por mensaje y asegurate de recibirlo fresco en casa.",
     "cta": "Etiquetá a esa persona que tiene que ver esto.",
     "messages": [
-      "Creés que todos los lugares compran pastelería afuera y te res…",
-      "Ese antojo dulce del final se arruina por culpa de productos c…",
-      "La pastelería de calidad utiliza ingredientes reales y técnica…",
-      "Cerrar tus comidas con un sabor dulce, genuino y preparado en…",
+      "Creés que todos los lugares compran pastelería afuera y te resignás a comer mal",
+      "Ese antojo dulce del final se arruina por culpa de productos congelados y sin sabor real",
+      "La pastelería de calidad utiliza ingredientes reales y técnicas tradicionales",
+      "Cerrar tus comidas con un sabor dulce, genuino y preparado en el día",
       "¿Sos más de chocolate o de dulce de leche?"
     ],
     "screens": [
@@ -14504,7 +14509,7 @@
       "Terminá bien tu cena",
       "Pastelería artesanal"
     ],
-    "voiceover": "¿Pedís un postre casero y te llega algo industrial sin gracia?. La frustración de terminar una cena con un postre que no estuvo a la altura.. Creés que todos los lugares compran pastelería afuera y te resignás a comer mal.. Ese antojo dulce del final se arruina por culpa de productos congelados y sin sabor real.. Primero, consultá si la pastelería es propia. Segundo, pedilo por mensaje y asegurate de recibirlo fresco en casa.. Un buen postre artesanal eleva cualquier cena casera sin esfuerzo.. ¿Sos más de chocolate o de dulce de leche?. Etiquetá a esa persona que tiene que ver esto.",
+    "voiceover": "¿Pedís un postre casero y te llega algo industrial sin gracia? La frustración de terminar una cena con un postre que no estuvo a la altura. Creés que todos los lugares compran pastelería afuera y te resignás a comer mal. Ese antojo dulce del final se arruina por culpa de productos congelados y sin sabor real. Primero, consultá si la pastelería es propia. Segundo, pedilo por mensaje y asegurate de recibirlo fresco en casa. Un buen postre artesanal eleva cualquier cena casera sin esfuerzo. ¿Sos más de chocolate o de dulce de leche? Etiquetá a esa persona que tiene que ver esto.",
     "description": "Conocé la diferencia entre un postre industrial y uno hecho con receta casera auténtica.",
     "hashtags": "#postres #pasteleria #dulce #casero #chocolate",
     "highlight": "Postres de la casa",
@@ -14572,10 +14577,10 @@
     "reveal": "Primero, optá por locales con reparto ágil propio. Segundo, tentate con nuestra especialidad recién salida directo a tu puerta.",
     "cta": "Lo charlamos en comentarios: ¿cuál creés que pesa más, la rapidez o el sabor?",
     "messages": [
-      "Pedís sin chequear cómo gestionan los envíos y terminás renega…",
-      "Un sistema de entrega desorganizado arruina cualquier plato, p…",
-      "La eficiencia en la entrega es tan importante como la calidad…",
-      "Recibir tu comida caliente y a tiempo gracias a un sistema de…",
+      "Pedís sin chequear cómo gestionan los envíos y terminás renegando con la comida fría",
+      "Un sistema de entrega desorganizado arruina cualquier plato, por muy rico que sea",
+      "La eficiencia en la entrega es tan importante como la calidad de los ingredientes",
+      "Recibir tu comida caliente y a tiempo gracias a un sistema de pedidos optimizado",
       "¿Qué es lo que más te molesta cuando pedís delivery?"
     ],
     "screens": [
@@ -14583,7 +14588,7 @@
       "Basta de esperas eternas",
       "Comida caliente y a tiempo"
     ],
-    "voiceover": "¿Esperás una hora y media un delivery que te prometieron en treinta minutos?. La bronca de quedarte esperando con hambre mientras la logística del local falla.. Pedís sin chequear cómo gestionan los envíos y terminás renegando con la comida fría.. Un sistema de entrega desorganizado arruina cualquier plato, por muy rico que sea.. Primero, optá por locales con reparto ágil propio. Segundo, tentate con nuestra especialidad recién salida directo a tu puerta.. Coordinar cocina y delivery evita demoras innecesarias y asegura calidad.. ¿Qué es lo que más te molesta cuando pedís delivery?. Lo charlamos en comentarios: ¿cuál creés que pesa más, la rapidez o el sabor?",
+    "voiceover": "¿Esperás una hora y media un delivery que te prometieron en treinta minutos? La bronca de quedarte esperando con hambre mientras la logística del local falla. Pedís sin chequear cómo gestionan los envíos y terminás renegando con la comida fría. Un sistema de entrega desorganizado arruina cualquier plato, por muy rico que sea. Primero, optá por locales con reparto ágil propio. Segundo, tentate con nuestra especialidad recién salida directo a tu puerta. Coordinar cocina y delivery evita demoras innecesarias y asegura calidad. ¿Qué es lo que más te molesta cuando pedís delivery? Lo charlamos en comentarios: ¿cuál creés que pesa más, la rapidez o el sabor?",
     "description": "Mejorá tu experiencia de delivery eligiendo locales con logística rápida y eficiente.",
     "hashtags": "#deliveryrapido #gastronomia #pedidosya #comidacaliente #buenosaires",
     "highlight": "Delivery ágil",
@@ -14651,10 +14656,10 @@
     "reveal": "Rotá solo un veinte por ciento del menú usando los productos de estación más económicos.",
     "cta": "Comentá cuántos platos tiene tu carta y charlemos.",
     "messages": [
-      "Tus platos tardan en salir, el stock se acumula y los ingredie…",
-      "Mantener una base fija de platos fuertes permite optimizar com…",
-      "Un menú acotado acelera la decisión del comensal y aumenta la…",
-      "Simplificar tu carta mejora el servicio y reduce el desperdici…",
+      "Tus platos tardan en salir, el stock se acumula y los ingredientes clave terminan en la basura",
+      "Mantener una base fija de platos fuertes permite optimizar compras y estandarizar tiempos",
+      "Un menú acotado acelera la decisión del comensal y aumenta la rotación de mesas",
+      "Simplificar tu carta mejora el servicio y reduce el desperdicio operativo desde el primer día",
       "¿Cuántos platos diferentes tiene tu menú actual?"
     ],
     "screens": [
@@ -14662,7 +14667,7 @@
       "Optimiza tu stock y costos operativos",
       "Simplificar mejora el servicio"
     ],
-    "voiceover": "Cambiar toda la carta cada mes arruina la rentabilidad de tu restaurante.. Creés que la variedad atrae, pero solo genera confusión en la cocina y costos innecesarios.. Tus platos tardan en salir, el stock se acumula y los ingredientes clave terminan en la basura.. Mantener una base fija de platos fuertes permite optimizar compras y estandarizar tiempos.. Rotá solo un veinte por ciento del menú usando los productos de estación más económicos.. Analizá cuáles son tus tres platos más rentables y dales prioridad absoluta esta semana.. ¿Cuántos platos diferentes tiene tu menú actual?. Comentá cuántos platos tiene tu carta y charlemos.",
+    "voiceover": "Cambiar toda la carta cada mes arruina la rentabilidad de tu restaurante. Creés que la variedad atrae, pero solo genera confusión en la cocina y costos innecesarios. Tus platos tardan en salir, el stock se acumula y los ingredientes clave terminan en la basura. Mantener una base fija de platos fuertes permite optimizar compras y estandarizar tiempos. Rotá solo un veinte por ciento del menú usando los productos de estación más económicos. Analizá cuáles son tus tres platos más rentables y dales prioridad absoluta esta semana. ¿Cuántos platos diferentes tiene tu menú actual? Comentá cuántos platos tiene tu carta y charlemos.",
     "description": "Descubrí por qué cambiar toda la carta de tu restaurante afecta tus costos y cómo optimizar tu menú.",
     "hashtags": "#Gastronomia,#Restaurantes,#NegocioGastronomico,#Gestion",
     "highlight": "Menú rentable",
@@ -14730,10 +14735,10 @@
     "reveal": "Primero adaptá tu menú a opciones aptas para traslado. Segundo elegí envases con ventilación adecuada.",
     "cta": "Mandanos un mensaje privado y te ayudamos a potenciar tu local.",
     "messages": [
-      "Armás platos complejos que no soportan el viaje y el packaging…",
-      "Un envase inadecuado condensa la humedad y destruye la present…",
-      "El embalaje correcto es parte del producto y define si te vuel…",
-      "Garantizar la calidad en el domicilio fideliza al cliente y ev…",
+      "Armás platos complejos que no soportan el viaje y el packaging elegido arruina la textura",
+      "Un envase inadecuado condensa la humedad y destruye la presentación del producto principal",
+      "El embalaje correcto es parte del producto y define si te vuelven a comprar",
+      "Garantizar la calidad en el domicilio fideliza al cliente y evita que pruebe otra opción",
       "¿Qué es lo que más te cuesta resolver con el delivery?"
     ],
     "screens": [
@@ -14741,7 +14746,7 @@
       "Elegí envases con ventilación",
       "Probá tu comida media hora después"
     ],
-    "voiceover": "Tus clientes se van a la competencia porque el delivery llega frío y tarde.. No importa que tu comida sea increíble si el servicio de entrega arruina la experiencia.. Armás platos complejos que no soportan el viaje y el packaging elegido arruina la textura.. Un envase inadecuado condensa la humedad y destruye la presentación del producto principal.. Primero adaptá tu menú a opciones aptas para traslado. Segundo elegí envases con ventilación adecuada.. Pedí uno de tus platos más vendidos para llevar y probalo media hora después en tu casa.. ¿Qué es lo que más te cuesta resolver con el delivery?. Mandanos un mensaje privado y te ayudamos a potenciar tu local.",
+    "voiceover": "Tus clientes se van a la competencia porque el delivery llega frío y tarde. No importa que tu comida sea increíble si el servicio de entrega arruina la experiencia. Armás platos complejos que no soportan el viaje y el packaging elegido arruina la textura. Un envase inadecuado condensa la humedad y destruye la presentación del producto principal. Primero adaptá tu menú a opciones aptas para traslado. Segundo elegí envases con ventilación adecuada. Pedí uno de tus platos más vendidos para llevar y probalo media hora después en tu casa. ¿Qué es lo que más te cuesta resolver con el delivery? Mandanos un mensaje privado y te ayudamos a potenciar tu local.",
     "description": "Mejorá la experiencia de tu delivery y evitá que tus platos lleguen en mal estado a destino.",
     "hashtags": "#Delivery,#Gastronomia,#Emprendedores,#Negocios",
     "highlight": "Delivery exitoso",
@@ -14809,10 +14814,10 @@
     "reveal": "Anotá los pesos y repeticiones de cada sesión para superarte mínimamente semana a semana.",
     "cta": "Comentá si te sentís estancado y te contamos cómo avanzar.",
     "messages": [
-      "Hacés siempre la misma rutina, con las mismas cargas y sin un…",
-      "Tu cuerpo se adapta al esfuerzo y frena los resultados cuando…",
-      "La constancia sin estrategia solo genera cansancio acumulado s…",
-      "Aplicar sobrecarga progresiva controlada reactiva el desarroll…",
+      "Hacés siempre la misma rutina, con las mismas cargas y sin un estímulo real de progreso",
+      "Tu cuerpo se adapta al esfuerzo y frena los resultados cuando falta planificación e intensidad",
+      "La constancia sin estrategia solo genera cansancio acumulado sin cambios físicos visibles",
+      "Aplicar sobrecarga progresiva controlada reactiva el desarrollo muscular sin vivir entrenando",
       "¿Hace cuánto que hacés la misma rutina de ejercicios?"
     ],
     "screens": [
@@ -14820,7 +14825,7 @@
       "Anotá tus cargas de entrenamiento",
       "Buscá progresión semana a semana"
     ],
-    "voiceover": "Entrenás todos los días pero tu cuerpo dejó de cambiar hace meses.. Creés que la solución es pasar más horas en el gimnasio, pero el problema es otro.. Hacés siempre la misma rutina, con las mismas cargas y sin un estímulo real de progreso.. Tu cuerpo se adapta al esfuerzo y frena los resultados cuando falta planificación e intensidad.. Anotá los pesos y repeticiones de cada sesión para superarte mínimamente semana a semana.. Planificá tus ejercicios principales antes de pisar el gimnasio para no improvisar.. ¿Hace cuánto que hacés la misma rutina de ejercicios?. Comentá si te sentís estancado y te contamos cómo avanzar.",
+    "voiceover": "Entrenás todos los días pero tu cuerpo dejó de cambiar hace meses. Creés que la solución es pasar más horas en el gimnasio, pero el problema es otro. Hacés siempre la misma rutina, con las mismas cargas y sin un estímulo real de progreso. Tu cuerpo se adapta al esfuerzo y frena los resultados cuando falta planificación e intensidad. Anotá los pesos y repeticiones de cada sesión para superarte mínimamente semana a semana. Planificá tus ejercicios principales antes de pisar el gimnasio para no improvisar. ¿Hace cuánto que hacés la misma rutina de ejercicios? Comentá si te sentís estancado y te contamos cómo avanzar.",
     "description": "Rompete el estancamiento en el gimnasio aplicando la regla de la sobrecarga progresiva.",
     "hashtags": "#Fitness,#Entrenamiento,#Gym,#Musculacion",
     "highlight": "Entrenamiento",
@@ -14888,10 +14893,10 @@
     "reveal": "Primero alineá tus hombros. Segundo bloqueá el abdomen antes de iniciar el movimiento. Tercero bajá la carga hasta dominar el gesto.",
     "cta": "Guardá este video para revisar tu postura en tu próxima sesión.",
     "messages": [
-      "Curvás la columna al levantar peso por querer imitar cargas qu…",
-      "La falta de activación en el core y el mal posicionamiento de…",
-      "Una sola corrección postural puede eliminar por completo tus d…",
-      "Priorizar la técnica por sobre el peso te permite entrenar pes…",
+      "Curvás la columna al levantar peso por querer imitar cargas que todavía no podés dominar",
+      "La falta de activación en el core y el mal posicionamiento de la cadera descargas toda la tensión en las vértebras",
+      "Una sola corrección postural puede eliminar por completo tus dolores articulares",
+      "Priorizar la técnica por sobre el peso te permite entrenar pesado sin lastimarte",
       "¿Qué ejercicio te genera más dudas al realizarlo?"
     ],
     "screens": [
@@ -14899,7 +14904,7 @@
       "Bloqueá el abdomen antes de levantar",
       "Priorizá técnica antes que peso"
     ],
-    "voiceover": "Te duele la espalda baja cada vez que hacés peso muerto en el gimnasio.. Pensás que es normal sentir molestias, pero estás ejecutando mal la técnica básica.. Curvás la columna al levantar peso por querer imitar cargas que todavía no podés dominar.. La falta de activación en el core y el mal posicionamiento de la cadera descargas toda la tensión en las vértebras.. Primero alineá tus hombros. Segundo bloqueá el abdomen antes de iniciar el movimiento. Tercero bajá la carga hasta dominar el gesto.. Grabate de costado haciendo el ejercicio para detectar dónde perdés la postura correcta.. ¿Qué ejercicio te genera más dudas al realizarlo?. Guardá este video para revisar tu postura en tu próxima sesión.",
+    "voiceover": "Te duele la espalda baja cada vez que hacés peso muerto en el gimnasio. Pensás que es normal sentir molestias, pero estás ejecutando mal la técnica básica. Curvás la columna al levantar peso por querer imitar cargas que todavía no podés dominar. La falta de activación en el core y el mal posicionamiento de la cadera descargas toda la tensión en las vértebras. Primero alineá tus hombros. Segundo bloqueá el abdomen antes de iniciar el movimiento. Tercero bajá la carga hasta dominar el gesto. Grabate de costado haciendo el ejercicio para detectar dónde perdés la postura correcta. ¿Qué ejercicio te genera más dudas al realizarlo? Guardá este video para revisar tu postura en tu próxima sesión.",
     "description": "Corregí los errores más comunes en el peso muerto para evitar lesiones en la zona lumbar.",
     "hashtags": "#TecnicaGym,#PesoMuerto,#Salud,#EntrenamientoSeguro",
     "highlight": "Técnica perfecta",
@@ -14967,10 +14972,10 @@
     "reveal": "Incluí porciones adecuadas de proteínas y vegetales que te mantengan saciado durante todo el día.",
     "cta": "Comentá si te sentís identificado con esta situación.",
     "messages": [
-      "Eliminás grupos enteros de alimentos y sufrís restricciones in…",
-      "La rigidez extrema en la alimentación conduce inevitablemente…",
-      "La mejor dieta es aquella que podés sostener durante años, no…",
-      "Construir hábitos flexibles permite mantener resultados en el…",
+      "Eliminás grupos enteros de alimentos y sufrís restricciones innecesarias que generan ansiedad",
+      "La rigidez extrema en la alimentación conduce inevitablemente al efecto rebote y la frustración",
+      "La mejor dieta es aquella que podés sostener durante años, no durante un mes",
+      "Construir hábitos flexibles permite mantener resultados en el tiempo sin pasar hambre",
       "¿Cuántas veces intentaste empezar una dieta este año?"
     ],
     "screens": [
@@ -14978,7 +14983,7 @@
       "Priorizá alimentos que den saciedad",
       "Buscá hábitos sostenibles"
     ],
-    "voiceover": "Empezás una dieta estricta los lunes y la abandonas el miércoles por el hambre.. El problema no es tu falta de fuerza de voluntad, sino un enfoque nutricional insostenible.. Eliminás grupos enteros de alimentos y sufrís restricciones innecesarias que generan ansiedad.. La rigidez extrema en la alimentación conduce inevitablemente al efecto rebote y la frustración.. Incluí porciones adecuadas de proteínas y vegetales que te mantengan saciado durante todo el día.. Armá tu plato priorizando alimentos reales antes de pensar en suplementos o restricciones.. ¿Cuántas veces intentaste empezar una dieta este año?. Comentá si te sentís identificado con esta situación.",
+    "voiceover": "Empezás una dieta estricta los lunes y la abandonas el miércoles por el hambre. El problema no es tu falta de fuerza de voluntad, sino un enfoque nutricional insostenible. Eliminás grupos enteros de alimentos y sufrís restricciones innecesarias que generan ansiedad. La rigidez extrema en la alimentación conduce inevitablemente al efecto rebote y la frustración. Incluí porciones adecuadas de proteínas y vegetales que te mantengan saciado durante todo el día. Armá tu plato priorizando alimentos reales antes de pensar en suplementos o restricciones. ¿Cuántas veces intentaste empezar una dieta este año? Comentá si te sentís identificado con esta situación.",
     "description": "Entendé por qué fallan las dietas restrictivas y cómo lograr una alimentación sostenible.",
     "hashtags": "#Nutricion,#HabitosSaludables,#Bienestar,#Salud",
     "highlight": "Nutrición",
@@ -15046,10 +15051,10 @@
     "reveal": "Primero bloqueá momentos de desconexión real. Segundo ajustá tus horarios de entrenamiento según tu energía.",
     "cta": "Compartilo con alguien que necesite bajar un cambio.",
     "messages": [
-      "Querés hacer todo al mismo tiempo sin respetar tus tiempos de…",
-      "Saturar tu agenda mental y física genera un desgaste crónico q…",
-      "Descansar de forma consciente es tan importante como entrenar…",
-      "Dosificar la energía diaria mejora tu rendimiento físico y tu…",
+      "Querés hacer todo al mismo tiempo sin respetar tus tiempos de recuperación ni descanso activo",
+      "Saturar tu agenda mental y física genera un desgaste crónico que ningún café puede solucionar",
+      "Descansar de forma consciente es tan importante como entrenar duro para ver cambios",
+      "Dosificar la energía diaria mejora tu rendimiento físico y tu claridad mental",
       "¿En qué momento del día sentís que te quedás sin energía?"
     ],
     "screens": [
@@ -15057,7 +15062,7 @@
       "Organizá mejor tu energía semanal",
       "El descanso es parte del proceso"
     ],
-    "voiceover": "Te sentís agotado todo el día a pesar de dormir ocho horas seguidas.. Creés que es estrés acumulado, pero la falta de energía viene de cómo organizás tu semana.. Querés hacer todo al mismo tiempo sin respetar tus tiempos de recuperación ni descanso activo.. Saturar tu agenda mental y física genera un desgaste crónico que ningún café puede solucionar.. Primero bloqueá momentos de desconexión real. Segundo ajustá tus horarios de entrenamiento según tu energía.. Revisá tus compromisos semanales y eliminá dos actividades que no aporten valor real.. ¿En qué momento del día sentís que te quedás sin energía?. Compartilo con alguien que necesite bajar un cambio.",
+    "voiceover": "Te sentís agotado todo el día a pesar de dormir ocho horas seguidas. Creés que es estrés acumulado, pero la falta de energía viene de cómo organizás tu semana. Querés hacer todo al mismo tiempo sin respetar tus tiempos de recuperación ni descanso activo. Saturar tu agenda mental y física genera un desgaste crónico que ningún café puede solucionar. Primero bloqueá momentos de desconexión real. Segundo ajustá tus horarios de entrenamiento según tu energía. Revisá tus compromisos semanales y eliminá dos actividades que no aporten valor real. ¿En qué momento del día sentís que te quedás sin energía? Compartilo con alguien que necesite bajar un cambio.",
     "description": "Descubrí por qué la fatiga crónica arruina tus días y cómo recuperar tu energía vital.",
     "hashtags": "#Energia,#Bienestar,#SaludMental,#Descanso",
     "highlight": "Bienestar",
@@ -15126,10 +15131,10 @@
     "cta": "Comentá uno o dos según tu caso actual.",
     "messages": [
       "Quiero entrenar mejor",
-      "Si faltás al lunes, ya sentís que arruinaste la semana y dejás…",
-      "El cerebro busca la perfección o nada, y ese blanco o negro de…",
-      "Hacer un entrenamiento mínimo activa tu sistema y mantiene el…",
-      "Reducí la fricción entrenando menos tiempo pero manteniendo la…",
+      "Si faltás al lunes, ya sentís que arruinaste la semana y dejás de ir hasta el mes que viene",
+      "El cerebro busca la perfección o nada, y ese blanco o negro destruye cualquier hábito saludable",
+      "Hacer un entrenamiento mínimo activa tu sistema y mantiene el hábito intacto sin quemarte",
+      "Reducí la fricción entrenando menos tiempo pero manteniendo la frecuencia",
       "¿Te pasó de dejar todo por una semana difícil?"
     ],
     "screens": [
@@ -15138,7 +15143,7 @@
       "La regla de los quince minutos",
       "Mantén tu hábito sin extremos"
     ],
-    "voiceover": "Dejar el gimnasio porque tuviste una semana caótica es tu mayor trampa.. Creés que entrenar requiere una hora perfecta todos los días, pero así solo terminás abandonando.. Si faltás al lunes, ya sentís que arruinaste la semana y dejás de ir hasta el mes que viene.. El cerebro busca la perfección o nada, y ese blanco o negro destruye cualquier hábito saludable.. Hacé esto: si solo tenés quince minutos, hacé tres ejercicios básicos en casa y cumplí.. La constancia no se trata de hacer todo perfecto, sino de no parar por completo.. ¿Te pasó de dejar todo por una semana difícil?. Comentá uno o dos según tu caso actual.",
+    "voiceover": "Dejar el gimnasio porque tuviste una semana caótica es tu mayor trampa. Creés que entrenar requiere una hora perfecta todos los días, pero así solo terminás abandonando. Si faltás al lunes, ya sentís que arruinaste la semana y dejás de ir hasta el mes que viene. El cerebro busca la perfección o nada, y ese blanco o negro destruye cualquier hábito saludable. Hacé esto: si solo tenés quince minutos, hacé tres ejercicios básicos en casa y cumplí. La constancia no se trata de hacer todo perfecto, sino de no parar por completo. ¿Te pasó de dejar todo por una semana difícil? Comentá uno o dos según tu caso actual.",
     "description": "Mantener tu rutina incluso en semanas ocupadas es posible si dejás de buscar la perfección.",
     "hashtags": "#Fitness,#HabitosSaludables,#EntrenamientoEnCasa,#Constancia",
     "highlight": "Constancia real",
@@ -15206,18 +15211,18 @@
     "reveal": "Primer paso: sumá ocho horas de sueño de calidad. Segundo paso: ajustá tus días de descanso real.",
     "cta": "Mandanos un mensaje y te orientamos por privado.",
     "messages": [
-      "Si terminás cada sesión destruido y al día siguiente no te pod…",
-      "El músculo no crece mientras entrenas, crece mientras descansá…",
-      "Entrenar inteligente le gana siempre a entrenar agotado sin un…",
-      "Organizar el descanso estratégico evita lesiones y acelera tus…",
-      "Comentá la palabra QUIERO y te ayudamos a estructurar tus desc…"
+      "Si terminás cada sesión destruido y al día siguiente no te podés mover, no estás mejorando",
+      "El músculo no crece mientras entrenas, crece mientras descansás y te alimentás bien",
+      "Entrenar inteligente le gana siempre a entrenar agotado sin un criterio lógico",
+      "Organizar el descanso estratégico evita lesiones y acelera tus cambios físicos reales",
+      "Comentá la palabra QUIERO y te ayudamos a estructurar tus descansos"
     ],
     "screens": [
       "¿Entrenás duro y vivís cansado?",
       "El descanso es parte clave",
       "Entrená inteligente, no agotado"
     ],
-    "voiceover": "Entrenás duro pero vivís cansado porque ignorás la clave de la recuperación.. Pensás que más esfuerzo siempre da más resultados, pero tu cuerpo te está frenando.. Si terminás cada sesión destruido y al día siguiente no te podés mover, no estás mejorando.. El músculo no crece mientras entrenas, crece mientras descansás y te alimentás bien.. Primer paso: sumá ocho horas de sueño de calidad. Segundo paso: ajustá tus días de descanso real.. Dejá de meter cinco entrenamientos pesados si tu cuerpo pide pausa y buena nutrición.. Comentá la palabra QUIERO y te ayudamos a estructurar tus descansos.. Mandanos un mensaje y te orientamos por privado.",
+    "voiceover": "Entrenás duro pero vivís cansado porque ignorás la clave de la recuperación. Pensás que más esfuerzo siempre da más resultados, pero tu cuerpo te está frenando. Si terminás cada sesión destruido y al día siguiente no te podés mover, no estás mejorando. El músculo no crece mientras entrenas, crece mientras descansás y te alimentás bien. Primer paso: sumá ocho horas de sueño de calidad. Segundo paso: ajustá tus días de descanso real. Dejá de meter cinco entrenamientos pesados si tu cuerpo pide pausa y buena nutrición. Comentá la palabra QUIERO y te ayudamos a estructurar tus descansos. Mandanos un mensaje y te orientamos por privado.",
     "description": "El descanso es tan importante como el ejercicio. Aprendé a recuperar tu cuerpo para ver mejores resultados.",
     "hashtags": "#descansoyrecuperacion #entrenamientointeligente #saludfisica #fitnessargentina",
     "highlight": "Recuperación",
@@ -15285,18 +15290,18 @@
     "reveal": "Solución: implementá sesiones cortas pero hiperfocalizadas, cambiando el enfoque cada pocas semanas.",
     "cta": "Respondé uno o dos en los comentarios.",
     "messages": [
-      "Si repetís la misma rutina durante meses sin medir cargas, tu…",
-      "La motivación no cae por vaguedad, cae porque tu cerebro se ab…",
-      "Un entrenamiento corto y bien estructurado rinde el triple que…",
-      "Variar los estímulos rescata tu motivación y obliga a tus músc…",
-      "Respondé uno si ya aplicás esto o dos si necesitás cambiar tu…"
+      "Si repetís la misma rutina durante meses sin medir cargas, tu cuerpo se desacostumbra a cambiar",
+      "La motivación no cae por vaguedad, cae porque tu cerebro se aburre de la monotonía",
+      "Un entrenamiento corto y bien estructurado rinde el triple que una hora haciendo cualquier cosa",
+      "Variar los estímulos rescata tu motivación y obliga a tus músculos a responder",
+      "Respondé uno si ya aplicás esto o dos si necesitás cambiar tu rutina ya"
     ],
     "screens": [
       "¿Sentís que no avanzás?",
       "Tu cerebro se aburre",
       "Variá tus estímulos hoy"
     ],
-    "voiceover": "Vas al gimnasio con ganas pero sentís que hacés siempre lo mismo sin avanzar.. Crees que te falta disciplina, pero el verdadero problema es la falta de estímulos nuevos.. Si repetís la misma rutina durante meses sin medir cargas, tu cuerpo se desacostumbra a cambiar.. La motivación no cae por vaguedad, cae porque tu cerebro se aburre de la monotonía.. Solución: implementá sesiones cortas pero hiperfocalizadas, cambiando el enfoque cada pocas semanas.. Anotá tus marcas en cada ejercicio para saber si realmente estás progresando.. Respondé uno si ya aplicás esto o dos si necesitás cambiar tu rutina ya.. Respondé uno o dos en los comentarios.",
+    "voiceover": "Vas al gimnasio con ganas pero sentís que hacés siempre lo mismo sin avanzar. Crees que te falta disciplina, pero el verdadero problema es la falta de estímulos nuevos. Si repetís la misma rutina durante meses sin medir cargas, tu cuerpo se desacostumbra a cambiar. La motivación no cae por vaguedad, cae porque tu cerebro se aburre de la monotonía. Solución: implementá sesiones cortas pero hiperfocalizadas, cambiando el enfoque cada pocas semanas. Anotá tus marcas en cada ejercicio para saber si realmente estás progresando. Respondé uno si ya aplicás esto o dos si necesitás cambiar tu rutina ya. Respondé uno o dos en los comentarios.",
     "description": "Salí del estancamiento en el gimnasio con estos ajustes simples en tu rutina diaria.",
     "hashtags": "#estancamiento #motivacionfitness #entrenarmejor #gimnasio",
     "highlight": "Progreso",
@@ -15364,11 +15369,11 @@
     "reveal": "Empezá con dos o tres días bien cumplidos y sumá volumen a medida que tu agenda lo permita. La constancia supera siempre a la intensidad mal planificada.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Si arrancás con un nivel irreal, a los diez días colgás las za…",
-      "Muchas personas se ponen metas demasiado ambiciosas al empezar…",
-      "Un entrenamiento corto pero bien hecho vale mucho más que una…",
-      "Diseñar una estructura semanal flexible que se adapte a tus se…",
-      "Revisá tu rutina actual: ¿pudiste cumplirla esta semana o fue…"
+      "Si arrancás con un nivel irreal, a los diez días colgás las zapatillas por pura frustración",
+      "Muchas personas se ponen metas demasiado ambiciosas al empezar el año o una nueva rutina",
+      "Un entrenamiento corto pero bien hecho vale mucho más que una sesión eterna que terminás saltando por falta de tiempo",
+      "Diseñar una estructura semanal flexible que se adapte a tus semanas más ocupadas garantiza que nunca dejes de entrenar del todo",
+      "Revisá tu rutina actual: ¿pudiste cumplirla esta semana o fue demasiado ambiciosa?"
     ],
     "screens": [
       "Entrenar sin plan es tirar plata",
@@ -15376,7 +15381,7 @@
       "Empezá con pocos días",
       "La constancia le gana a la intensidad"
     ],
-    "voiceover": "Anotarte en el gimnasio sin un plan adaptado a tus horarios es tirar plata.. Creés que podés entrenar cinco veces por semana cuando apenas tenés tiempo para respirar.. Si arrancás con un nivel irreal, a los diez días colgás las zapatillas por pura frustración.. Muchas personas se ponen metas demasiado ambiciosas al empezar el año o una nueva rutina, ignorando por completo su realidad diaria, sus responsabilidades laborales y familiares.. Empezá con dos o tres días bien cumplidos y sumá volumen a medida que tu agenda lo permita. La constancia supera siempre a la intensidad mal planificada.. Anclate a días fijos en el calendario semanal que sepas que vas a poder cumplir sin negociarlo con el cansancio.. Revisá tu rutina actual: ¿pudiste cumplirla esta semana o fue demasiado ambiciosa?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Anotarte en el gimnasio sin un plan adaptado a tus horarios es tirar plata. Creés que podés entrenar cinco veces por semana cuando apenas tenés tiempo para respirar. Si arrancás con un nivel irreal, a los diez días colgás las zapatillas por pura frustración. Muchas personas se ponen metas demasiado ambiciosas al empezar el año o una nueva rutina, ignorando por completo su realidad diaria, sus responsabilidades laborales y familiares. Empezá con dos o tres días bien cumplidos y sumá volumen a medida que tu agenda lo permita. La constancia supera siempre a la intensidad mal planificada. Anclate a días fijos en el calendario semanal que sepas que vas a poder cumplir sin negociarlo con el cansancio. Revisá tu rutina actual: ¿pudiste cumplirla esta semana o fue demasiado ambiciosa? Escribinos para recibir asesoramiento personalizado.",
     "description": "¿Te cuesta mantener la constancia en el gimnasio? Descubrí cómo armar una rutina realista que se adapte a tus horarios sin frustraciones.",
     "hashtags": "#fitness #entrenamiento #rutina #constancia #salud #gimnasio",
     "highlight": "Rutinas realistas",
@@ -15444,10 +15449,10 @@
     "reveal": "Activá tu cuerpo con ejercicios compuestos rápidos apenas te levantes para ganar energía.",
     "cta": "Respondé uno si sí o dos si no en los comentarios.",
     "messages": [
-      "Te la pasás esperando el momento perfecto que nunca llega y te…",
-      "Muchas personas abandonan el entrenamiento diario porque creen…",
-      "Los movimientos multiarticulares estimulan más grupos muscular…",
-      "La constancia en bloques cortos supera ampliamente a la inacci…",
+      "Te la pasás esperando el momento perfecto que nunca llega y terminás sin hacer nada",
+      "Muchas personas abandonan el entrenamiento diario",
+      "Los movimientos multiarticulares estimulan más grupos musculares en menor tiempo",
+      "La constancia en bloques cortos supera ampliamente a la inacción prolongada",
       "¿Te cuesta mantener el hábito de entrenar todos los días?"
     ],
     "screens": [
@@ -15456,7 +15461,7 @@
       "Bloques cortos superan a la inacción",
       "Consultanos por tu caso hoy"
     ],
-    "voiceover": "Creer que entrenar poco tiempo no sirve de nada es tu peor excusa.. Pensás que si no hacés una hora completa, es mejor ni arrancar con la rutina.. Te la pasás esperando el momento perfecto que nunca llega y terminás sin hacer nada.. Muchas personas abandonan el entrenamiento diario porque creen que se necesitan al menos sesenta minutos para ver cambios reales.. Activá tu cuerpo con ejercicios compuestos rápidos apenas te levantes para ganar energía.. Realizá tres series de sentadillas y flexiones de brazos durante diez minutos cada mañana.. ¿Te cuesta mantener el hábito de entrenar todos los días?. Respondé uno si sí o dos si no en los comentarios.",
+    "voiceover": "Creer que entrenar poco tiempo no sirve de nada es tu peor excusa. Pensás que si no hacés una hora completa, es mejor ni arrancar con la rutina. Te la pasás esperando el momento perfecto que nunca llega y terminás sin hacer nada. Muchas personas abandonan el entrenamiento diario porque creen que se necesitan al menos sesenta minutos para ver cambios reales. Activá tu cuerpo con ejercicios compuestos rápidos apenas te levantes para ganar energía. Realizá tres series de sentadillas y flexiones de brazos durante diez minutos cada mañana. ¿Te cuesta mantener el hábito de entrenar todos los días? Respondé uno si sí o dos si no en los comentarios.",
     "description": "Derribá el mito de que necesitas horas en el gimnasio para entrenar bien. Descubrí cómo sumar movimiento con poco tiempo.",
     "hashtags": "#fitness #entrenamiento #salud #habitos #ejercicio",
     "highlight": "Rutinas rápidas",
@@ -15524,18 +15529,18 @@
     "reveal": "Primer paso: sumá proteína en cada plato. Segundo paso: no elimines lo que te gusta, porcioná.",
     "cta": "Probalo esta semana y contanos cómo te fue.",
     "messages": [
-      "Si sufrís cada comida, tu mente va a buscar el primer atracón…",
-      "La alimentación saludable no se trata de pasar hambre, sino de…",
-      "Los cambios graduales son los únicos que se quedan para siempr…",
-      "Comer sostenible frena el efecto rebote y te da energía real t…",
-      "Contanos en los comentarios si te pasa este ciclo de restricci…"
+      "Si sufrís cada comida, tu mente va a buscar el primer atracón apenas tengas estrés",
+      "La alimentación saludable no se trata de pasar hambre, sino de aprender a elegir mejor",
+      "Los cambios graduales son los únicos que se quedan para siempre en tu vida",
+      "Comer sostenible frena el efecto rebote y te da energía real todos los días",
+      "Contanos en los comentarios si te pasa este ciclo de restricciones"
     ],
     "screens": [
       "La dieta restrictiva no sirve",
       "El ciclo eterno de culpa",
       "Buscá sostenibilidad real"
     ],
-    "voiceover": "Hacer dieta restrictiva para arrancar la semana y abandonarla el jueves es tu ciclo eterno.. Cometés el error de prohibirte todo de golpe en vez de buscar sostenibilidad.. Si sufrís cada comida, tu mente va a buscar el primer atracón apenas tengas estrés.. La alimentación saludable no se trata de pasar hambre, sino de aprender a elegir mejor.. Primer paso: sumá proteína en cada plato. Segundo paso: no elimines lo que te gusta, porcioná.. Probalo esta semana y fijate cómo cambia tu ansiedad con la comida.. Contanos en los comentarios si te pasa este ciclo de restricciones.. Probalo esta semana y contanos cómo te fue.",
+    "voiceover": "Hacer dieta restrictiva para arrancar la semana y abandonarla el jueves es tu ciclo eterno. Cometés el error de prohibirte todo de golpe en vez de buscar sostenibilidad. Si sufrís cada comida, tu mente va a buscar el primer atracón apenas tengas estrés. La alimentación saludable no se trata de pasar hambre, sino de aprender a elegir mejor. Primer paso: sumá proteína en cada plato. Segundo paso: no elimines lo que te gusta, porcioná. Probalo esta semana y fijate cómo cambia tu ansiedad con la comida. Contanos en los comentarios si te pasa este ciclo de restricciones. Probalo esta semana y contanos cómo te fue.",
     "description": "Terminá con el efecto rebote aprendiendo a comer de forma sostenible y sin restricciones extremas.",
     "hashtags": "#alimentacionsostenible #sindietas #saludable #nutricionreal",
     "highlight": "Nutrición",
@@ -15603,18 +15608,18 @@
     "reveal": "Primero, reducí el tiempo a veinte minutos. Segundo, focalizate en ejercicios multiarticulares. Tercero, sostené la frecuencia aunque sea al mínimo.",
     "cta": "Comentá tu situación y te ayudamos a armar una rutina realista.",
     "messages": [
-      "Si pensás que una semana con poco tiempo significa no ir al gi…",
-      "El secreto no es sumar más horas cuando estás libre, sino adap…",
-      "Entrenar quince minutos intensos mantiene la adaptación neurom…",
-      "Una rutina flexible supera siempre a un plan rígido que no pod…",
-      "Completá la frase: Lo que más me frena cuando la semana se com…"
+      "Si pensás que una semana con poco tiempo significa no ir al gimnasio, terminás perdiendo el hábito cada siete días",
+      "El secreto no es sumar más horas cuando estás libre, sino adaptar las sesiones a los días caóticos",
+      "Entrenar quince minutos intensos mantiene la adaptación neuromuscular sin generar rechazo",
+      "Una rutina flexible supera siempre a un plan rígido que no podés cumplir",
+      "Completá la frase: Lo que más me frena cuando la semana se complica es…"
     ],
     "screens": [
       "La trampa de la rutina rígida",
       "Semanas ocupadas sin abandonar",
       "Entrenar menos pero mejor"
     ],
-    "voiceover": "¿Abandonás el entrenamiento apenas se te complica la semana con los horarios?. Creer que entrenar requiere dos horas diarias hace que tires la toalla ante cualquier imprevisto laboral.. Si pensás que una semana con poco tiempo significa no ir al gimnasio, terminás perdiendo el hábito cada siete días.. El secreto no es sumar más horas cuando estás libre, sino adaptar las sesiones a los días caóticos.. Primero, reducí el tiempo a veinte minutos. Segundo, focalizate en ejercicios multiarticulares. Tercero, sostené la frecuencia aunque sea al mínimo.. Menos volumen y más constancia evitan que arranques de cero todos los lunes del año.. Completá la frase: Lo que más me frena cuando la semana se complica es.... Comentá tu situación y te ayudamos a armar una rutina realista.",
+    "voiceover": "¿Abandonás el entrenamiento apenas se te complica la semana con los horarios? Creer que entrenar requiere dos horas diarias hace que tires la toalla ante cualquier imprevisto laboral. Si pensás que una semana con poco tiempo significa no ir al gimnasio, terminás perdiendo el hábito cada siete días. El secreto no es sumar más horas cuando estás libre, sino adaptar las sesiones a los días caóticos. Primero, reducí el tiempo a veinte minutos. Segundo, focalizate en ejercicios multiarticulares. Tercero, sostené la frecuencia aunque sea al mínimo. Menos volumen y más constancia evitan que arranques de cero todos los lunes del año. Completá la frase: Lo que más me frena cuando la semana se complica es.... Comentá tu situación y te ayudamos a armar una rutina realista.",
     "description": "Estrategias prácticas para mantener el hábito de entrenar incluso en semanas con poco tiempo.",
     "hashtags": "#entrenamiento #habitos #fitnessargentina #rutinagimnasio #salud",
     "highlight": "Rutina express",
@@ -15682,10 +15687,10 @@
     "reveal": "Primero, registrá tus marcas. Segundo, sumá repeticiones antes de subir peso. Tercero, descansá dos minutos reales entre series.",
     "cta": "Guardá este video para aplicarlo en tu próxima visita al gimnasio.",
     "messages": [
-      "El verdadero motivo es la falta de registro de tus cargas y la…",
-      "Anotar cada peso que levantás te muestra exactamente dónde te…",
-      "El cuerpo no responde al esfuerzo desordenado, sino al estímul…",
-      "El progreso real requiere medición constante y método estructu…",
+      "El verdadero motivo es la falta de registro de tus cargas y la pésima organización de tus descansos",
+      "Anotar cada peso que levantás te muestra exactamente dónde te estás estancando",
+      "El cuerpo no responde al esfuerzo desordenado, sino al estímulo progresivo y calculado",
+      "El progreso real requiere medición constante y método estructurado",
       "Etiquetá a esa persona que necesita entrenar con más estrategia."
     ],
     "screens": [
@@ -15693,7 +15698,7 @@
       "El peligro de entrenar a ciegas",
       "Medir para progresar"
     ],
-    "voiceover": "¿Sentís que entrenás con constancia pero tu fuerza y energía no mejoran?. Muchas veces le echás la culpa a la falta de genética o al cansancio acumulado de la semana.. El verdadero motivo es la falta de registro de tus cargas y la pésima organización de tus descansos.. Anotar cada peso que levantás te muestra exactamente dónde te estás estancando.. Primero, registrá tus marcas. Segundo, sumá repeticiones antes de subir peso. Tercero, descansá dos minutos reales entre series.. Dejar de adivinar lo que hacés en cada sesión cambia por completo tu rendimiento físico.. Etiquetá a esa persona que necesita entrenar con más estrategia.. Guardá este video para aplicarlo en tu próxima visita al gimnasio.",
+    "voiceover": "¿Sentís que entrenás con constancia pero tu fuerza y energía no mejoran? Muchas veces le echás la culpa a la falta de genética o al cansancio acumulado de la semana. El verdadero motivo es la falta de registro de tus cargas y la pésima organización de tus descansos. Anotar cada peso que levantás te muestra exactamente dónde te estás estancando. Primero, registrá tus marcas. Segundo, sumá repeticiones antes de subir peso. Tercero, descansá dos minutos reales entre series. Dejar de adivinar lo que hacés en cada sesión cambia por completo tu rendimiento físico. Etiquetá a esa persona que necesita entrenar con más estrategia. Guardá este video para aplicarlo en tu próxima visita al gimnasio.",
     "description": "Claves para destrabar tu fuerza y mejorar tu energía entrenando con método.",
     "hashtags": "#fuerza #entrenamientointeligente #gimnasio #progreso #salud",
     "highlight": "Fuerza y Energía",
@@ -15761,18 +15766,18 @@
     "reveal": "Primero, apagá pantallas una hora antes. Segundo, bajá la temperatura de la habitación. Tercero, cená liviano y con anticipación.",
     "cta": "Comentá tu respuesta y lo charlamos en los comentarios.",
     "messages": [
-      "Cenar pesado o mirar pantallas antes de dormir arruina tus fas…",
-      "Si tu cuerpo no entra en sueño profundo, tus músculos nunca te…",
-      "El tejido muscular no crece mientras entrenas, sino durante el…",
-      "Descansar mejor supera ampliamente a entrenar más horas con fa…",
-      "¿Cuál creés que afecta más tu descanso: las pantallas o la com…"
+      "Cenar pesado o mirar pantallas antes de dormir arruina tus fases de recuperación muscular",
+      "Si tu cuerpo no entra en sueño profundo, tus músculos nunca terminan de repararse del entrenamiento",
+      "El tejido muscular no crece mientras entrenas, sino durante el sueño profundo",
+      "Descansar mejor supera ampliamente a entrenar más horas con fatiga acumulada",
+      "¿Cuál creés que afecta más tu descanso: las pantallas o la comida?"
     ],
     "screens": [
       "Dormir 8 horas y despertar cansado",
       "El error oculto en tu descanso",
       "Recuperación muscular real"
     ],
-    "voiceover": "¿Te despertás más cansado de lo que te acostaste a pesar de dormir ocho horas?. Pensás que el problema es la cantidad de horas, cuando en realidad lo que falla es la calidad de tu descanso nocturno.. Cenar pesado o mirar pantallas antes de dormir arruina tus fases de recuperación muscular.. Si tu cuerpo no entra en sueño profundo, tus músculos nunca terminan de repararse del entrenamiento.. Primero, apagá pantallas una hora antes. Segundo, bajá la temperatura de la habitación. Tercero, cená liviano y con anticipación.. Optimizar el descanso es la mitad del trabajo para rendir bien al día siguiente.. ¿Cuál creés que afecta más tu descanso: las pantallas o la comida?. Comentá tu respuesta y lo charlamos en los comentarios.",
+    "voiceover": "¿Te despertás más cansado de lo que te acostaste a pesar de dormir ocho horas? Pensás que el problema es la cantidad de horas, cuando en realidad lo que falla es la calidad de tu descanso nocturno. Cenar pesado o mirar pantallas antes de dormir arruina tus fases de recuperación muscular. Si tu cuerpo no entra en sueño profundo, tus músculos nunca terminan de repararse del entrenamiento. Primero, apagá pantallas una hora antes. Segundo, bajá la temperatura de la habitación. Tercero, cená liviano y con anticipación. Optimizar el descanso es la mitad del trabajo para rendir bien al día siguiente. ¿Cuál creés que afecta más tu descanso: las pantallas o la comida? Comentá tu respuesta y lo charlamos en los comentarios.",
     "description": "Por qué no te recuperás bien al dormir y cómo mejorar el sueño para rendir más.",
     "hashtags": "#descanso #recuperacion #salud #sueño #bienestar",
     "highlight": "Descanso óptimo",
@@ -15840,10 +15845,10 @@
     "reveal": "Primero, elegí ir tres veces por semana. Segundo, focalizate en aprender tres movimientos básicos. Tercero, sumá agua y dejá los extremos.",
     "cta": "Probalo esta semana, guardá el video y contanos cómo te fue.",
     "messages": [
-      "El error clásico de principiante es querer cambiar toda tu vid…",
-      "Si tu objetivo es sostenible, tenés que construir el hábito de…",
-      "Un hábito simple mantenido durante un año supera a un mes de s…",
-      "Menos exigencia irreal y más pequeños pasos sostenibles en el…",
+      "El error clásico de principiante es querer cambiar toda tu vida de golpe en una sola semana",
+      "Si tu objetivo es sostenible, tenés que construir el hábito desde la base más simple",
+      "Un hábito simple mantenido durante un año supera a un mes de sacrificio extremo",
+      "Menos exigencia irreal y más pequeños pasos sostenibles en el tiempo",
       "¿Qué es lo que más te cuesta al momento de empezar a entrenar?"
     ],
     "screens": [
@@ -15851,7 +15856,7 @@
       "Demasiada información y parálisis",
       "Construí el hábito paso a paso"
     ],
-    "voiceover": "¿Querés arrancar a entrenar desde cero pero te abruma tanta información contradictoria?. Empezar intentando hacer una dieta perfecta y una rutina de seis días es la forma más rápida de frustrarse.. El error clásico de principiante es querer cambiar toda tu vida de golpe en una sola semana.. Si tu objetivo es sostenible, tenés que construir el hábito desde la base más simple.. Primero, elegí ir tres veces por semana. Segundo, focalizate en aprender tres movimientos básicos. Tercero, sumá agua y dejá los extremos.. Lo que más rápido se nota no es el peso que levantás, sino la constancia que lográs mantener.. ¿Qué es lo que más te cuesta al momento de empezar a entrenar?. Probalo esta semana, guardá el video y contanos cómo te fue.",
+    "voiceover": "¿Querés arrancar a entrenar desde cero pero te abruma tanta información contradictoria? Empezar intentando hacer una dieta perfecta y una rutina de seis días es la forma más rápida de frustrarse. El error clásico de principiante es querer cambiar toda tu vida de golpe en una sola semana. Si tu objetivo es sostenible, tenés que construir el hábito desde la base más simple. Primero, elegí ir tres veces por semana. Segundo, focalizate en aprender tres movimientos básicos. Tercero, sumá agua y dejá los extremos. Lo que más rápido se nota no es el peso que levantás, sino la constancia que lográs mantener. ¿Qué es lo que más te cuesta al momento de empezar a entrenar? Probalo esta semana, guardá el video y contanos cómo te fue.",
     "description": "Cómo empezar a entrenar desde cero sin caer en extremos ni frustraciones.",
     "hashtags": "#empezardecero #habitos saludables #fitnessprincipiantes #gimnasio",
     "highlight": "Principiantes",
@@ -15919,10 +15924,10 @@
     "reveal": "Primero, llevá la rutina anotada en el celu. Segundo, pedile al profe que te muestre las máquinas una sola vez. Tercero, ponete auriculares.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "La realidad es que nadie te presta atención porque cada uno es…",
-      "Dar el primer paso sin miedo requiere ir con un plan armado de…",
-      "El gimnasio es un espacio de mejora personal, no una pasarela…",
-      "El método y la planificación eliminan por completo la ansiedad…",
+      "La realidad es que nadie te presta atención porque cada uno está concentrado en su propio entrenamiento",
+      "Dar el primer paso sin miedo requiere ir con un plan armado desde casa para no dudar",
+      "El gimnasio es un espacio de mejora personal, no una pasarela de modas",
+      "El método y la planificación eliminan por completo la ansiedad social en el gimnasio",
       "Completá la frase: Lo que más me da vergüenza del gimnasio es..."
     ],
     "screens": [
@@ -15930,7 +15935,7 @@
       "Nadie te mira, todos entrenan",
       "Tu plan para ganar seguridad"
     ],
-    "voiceover": "¿Entrás al gimnasio con vergüenza sintiendo que todos te están mirando?. Ese miedo paralizante te hace improvisar ejercicios en una esquina o usar mal las máquinas.. La realidad es que nadie te presta atención porque cada uno está concentrado en su propio entrenamiento.. Dar el primer paso sin miedo requiere ir con un plan armado desde casa para no dudar.. Primero, llevá la rutina anotada en el celu. Segundo, pedile al profe que te muestre las máquinas una sola vez. Tercero, ponete auriculares.. Dejar de improvisar te da la seguridad que necesitás para ganar confianza desde el primer día.. Completá la frase: Lo que más me da vergüenza del gimnasio es.... Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Entrás al gimnasio con vergüenza sintiendo que todos te están mirando? Ese miedo paralizante te hace improvisar ejercicios en una esquina o usar mal las máquinas. La realidad es que nadie te presta atención porque cada uno está concentrado en su propio entrenamiento. Dar el primer paso sin miedo requiere ir con un plan armado desde casa para no dudar. Primero, llevá la rutina anotada en el celu. Segundo, pedile al profe que te muestre las máquinas una sola vez. Tercero, ponete auriculares. Dejar de improvisar te da la seguridad que necesitás para ganar confianza desde el primer día. Completá la frase: Lo que más me da vergüenza del gimnasio es.... Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Superá el miedo y la vergüenza de ir al gimnasio con un método simple.",
     "hashtags": "#ansiedadsocial #gimnasio #confianza #entrenar #salud",
     "highlight": "Confianza",
@@ -15998,11 +16003,11 @@
     "reveal": "Primero, pedí informes de dominio e inhibición actualizados. Segundo, revisá libre de deuda de impuestos y expensas. Tercero, hacé revisar el boleto por un escribano.",
     "cta": "Comentá QUIERO y te orientamos por privado paso a paso.",
     "messages": [
-      "Muchos compradores omiten verificar inhibiciones, embargos o d…",
-      "Firmar un boleto de compraventa sin el asesoramiento adecuado…",
-      "Un informe de dominio reciente te muestra la historia exacta d…",
-      "Contar con la documentación en regla previene litigios judicia…",
-      "¿Revisaste alguna vez los informes legales antes de avanzar co…"
+      "Muchos compradores omiten verificar inhibiciones, embargos o deudas de expensas antes de firmar el papel",
+      "Firmar un boleto de compraventa sin el asesoramiento adecuado te expone a perder el dinero entregado por vicios ocultos o problemas legales del titular",
+      "Un informe de dominio reciente te muestra la historia exacta del inmueble y evita sorpresas con embargos ocultos",
+      "Contar con la documentación en regla previene litigios judiciales prolongados y asegura una transferencia de dominio limpia y transparente",
+      "¿Revisaste alguna vez los informes legales antes de avanzar con una compra inmobiliaria?"
     ],
     "screens": [
       "Evita perder dinero al señar",
@@ -16010,7 +16015,7 @@
       "Informes de dominio e inhibicion",
       "Asesorate antes de firmar"
     ],
-    "voiceover": "¿Estás a punto de señar una propiedad sin revisar la documentación legal?. Entregar dinero entusiasmado por encontrar el lugar ideal puede convertirse en tu peor pesadilla financiera.. Muchos compradores omiten verificar inhibiciones, embargos o deudas de expensas antes de firmar el papel.. Firmar un boleto de compraventa sin el asesoramiento adecuado te expone a perder el dinero entregado por vicios ocultos o problemas legales del titular.. Primero, pedí informes de dominio e inhibición actualizados. Segundo, revisá libre de deuda de impuestos y expensas. Tercero, hacé revisar el boleto por un escribano.. Aplicá este control estricto antes de transferir cualquier seña para asegurar que la propiedad esté apta para operar comercialmente.. ¿Revisaste alguna vez los informes legales antes de avanzar con una compra inmobiliaria?. Comentá QUIERO y te orientamos por privado paso a paso.",
+    "voiceover": "¿Estás a punto de señar una propiedad sin revisar la documentación legal? Entregar dinero entusiasmado por encontrar el lugar ideal puede convertirse en tu peor pesadilla financiera. Muchos compradores omiten verificar inhibiciones, embargos o deudas de expensas antes de firmar el papel. Firmar un boleto de compraventa sin el asesoramiento adecuado te expone a perder el dinero entregado por vicios ocultos o problemas legales del titular. Primero, pedí informes de dominio e inhibición actualizados. Segundo, revisá libre de deuda de impuestos y expensas. Tercero, hacé revisar el boleto por un escribano. Aplicá este control estricto antes de transferir cualquier seña para asegurar que la propiedad esté apta para operar comercialmente. ¿Revisaste alguna vez los informes legales antes de avanzar con una compra inmobiliaria? Comentá QUIERO y te orientamos por privado paso a paso.",
     "description": "Evitá dolores de cabeza al comprar tu primera propiedad. Seguí estos pasos legales esenciales antes de entregar cualquier seña.",
     "hashtags": "#inmobiliaria,#comprarcasa,#primerapropiedad,#consejoslegales,#bienesraices",
     "highlight": "true",
@@ -16078,10 +16083,10 @@
     "reveal": "Primero, investigá operaciones reales cerradas en tu cuadra. Segundo, ajustá el valor de salida al precio de mercado real. Tercero, mejorá la iluminación y sacá fotos profesionales antes de publicarla.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Si ponés un precio basado en lo que querés ganar y no en lo qu…",
-      "Muchos propietarios aumentan las expectativas basándose en el…",
-      "Las propiedades con fotos profesionales reciben hasta un cuare…",
-      "Unificar estrategia de precio y presentación visual acelera la…",
+      "Si ponés un precio basado en lo que querés ganar y no en lo que el comprador está dispuesto a pagar hoy, la quemás",
+      "Muchos propietarios aumentan las expectativas basándose en el valor sentimental o en operaciones pasadas que ya no aplican",
+      "Las propiedades con fotos profesionales reciben hasta un cuarenta por ciento más de consultas en la primera semana",
+      "Unificar estrategia de precio y presentación visual acelera la venta significativamente",
       "¿Cuánto tiempo lleva tu propiedad publicada sin ofertas?"
     ],
     "screens": [
@@ -16089,7 +16094,7 @@
       "El error del precio inicial",
       "Pasos para vender mejor"
     ],
-    "voiceover": "¿Por qué tu propiedad lleva meses publicada y nadie te hace una oferta firme?. No es la mala suerte ni el mercado quieto, es que estás cometiendo errores básicos al ofrecerla.. Si ponés un precio basado en lo que querés ganar y no en lo que el comprador está dispuesto a pagar hoy, la quemás.. Muchos propietarios aumentan las expectativas basándose en el valor sentimental o en operaciones pasadas que ya no aplican.. Primero, investigá operaciones reales cerradas en tu cuadra. Segundo, ajustá el valor de salida al precio de mercado real. Tercero, mejorá la iluminación y sacá fotos profesionales antes de publicarla.. Aplicá esta revisión antes de renovar tu contrato con la inmobiliaria actual.. ¿Cuánto tiempo lleva tu propiedad publicada sin ofertas?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Por qué tu propiedad lleva meses publicada y nadie te hace una oferta firme? No es la mala suerte ni el mercado quieto, es que estás cometiendo errores básicos al ofrecerla. Si ponés un precio basado en lo que querés ganar y no en lo que el comprador está dispuesto a pagar hoy, la quemás. Muchos propietarios aumentan las expectativas basándose en el valor sentimental o en operaciones pasadas que ya no aplican. Primero, investigá operaciones reales cerradas en tu cuadra. Segundo, ajustá el valor de salida al precio de mercado real. Tercero, mejorá la iluminación y sacá fotos profesionales antes de publicarla. Aplicá esta revisión antes de renovar tu contrato con la inmobiliaria actual. ¿Cuánto tiempo lleva tu propiedad publicada sin ofertas? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Descubrí por qué tu propiedad no se vende y qué ajustes hacer hoy mismo.",
     "hashtags": "#inmobiliaria #vendercasa #bienesraices #consejosinmobiliarios",
     "highlight": "true",
@@ -16157,9 +16162,9 @@
     "reveal": "Exigí claridad total en cada cláusula de aumento y penalidades.",
     "cta": "Guardá este video para tenerlo presente antes de alquilar.",
     "messages": [
-      "Terminás pagando gastos extraordinarios que por ley le corresp…",
-      "Antes de poner la firma, revisá qué incluye el gasto común y q…",
-      "Contar con respaldo profesional evita que pierdas plata mes a…",
+      "Terminás pagando gastos extraordinarios que por ley le corresponden al propietario",
+      "Antes de poner la firma",
+      "Contar con respaldo profesional evita que pierdas plata mes a mes",
       "¿Te pasó alguna vez de descubrir gastos ocultos en tus expensas?"
     ],
     "screens": [
@@ -16168,7 +16173,7 @@
       "Revisá cada cláusula",
       "Evita sorpresas"
     ],
-    "voiceover": "¿Firmarías un contrato de alquiler sin leer la letra chica de las expensas?. Muchos inquilinos aceptan condiciones abusivas por la desesperación de conseguir un techo.. Terminás pagando gastos extraordinarios que por ley le corresponden al propietario.. Antes de poner la firma, revisá qué incluye el gasto común y quién se hace cargo de las reparaciones estructurales.. Exigí claridad total en cada cláusula de aumento y penalidades.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Te pasó alguna vez de descubrir gastos ocultos en tus expensas?. Guardá este video para tenerlo presente antes de alquilar.",
+    "voiceover": "¿Firmarías un contrato de alquiler sin leer la letra chica de las expensas? Muchos inquilinos aceptan condiciones abusivas por la desesperación de conseguir un techo. Terminás pagando gastos extraordinarios que por ley le corresponden al propietario. Antes de poner la firma, revisá qué incluye el gasto común y quién se hace cargo de las reparaciones estructurales. Exigí claridad total en cada cláusula de aumento y penalidades. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Te pasó alguna vez de descubrir gastos ocultos en tus expensas? Guardá este video para tenerlo presente antes de alquilar.",
     "description": "Consejos clave para inquilinos antes de firmar contratos y evitar abusos en expensas.",
     "hashtags": "#alquileres #inquilinos #contrato #expensas #inmobiliaria",
     "highlight": "Alquileres seguros",
@@ -16236,9 +16241,9 @@
     "reveal": "Primero, pedí el informe de dominio e inhibición actualizado. Segundo, verificá que los planos coincidan con la construcción real. Tercero, hacé intervenir a un escribano de confianza antes de entregar un solo peso.",
     "cta": "Escribinos para recibir asesoramiento antes de dar una seña.",
     "messages": [
-      "Te enterás tarde de que la propiedad tiene embargos, sucesione…",
-      "Un departamento puede parecer hermoso por dentro, pero si el t…",
-      "El 30 de los boletos de compraventa sufren demoras por falta d…",
+      "Te enterás tarde de que la propiedad tiene embargos, sucesiones trabadas o planos desactualizados",
+      "Un departamento puede parecer hermoso por dentro, pero si el título tiene observaciones legales",
+      "El 30 de los boletos de compraventa sufren demoras por falta de documentación previa",
       "¿Alguna vez estuviste a punto de señar y falló algo legal?"
     ],
     "screens": [
@@ -16247,7 +16252,7 @@
       "Informes dominiales obligatorios",
       "Compra segura"
     ],
-    "voiceover": "¿Te enamoraste de una propiedad antes de chequear si los papeles están en orden?. Dar una seña sin verificar la situación dominial es el camino directo a perder tus ahorros.. Te enterás tarde de que la propiedad tiene embargos, sucesiones trabadas o planos desactualizados.. Un departamento puede parecer hermoso por dentro, pero si el título tiene observaciones legales, la operación se cae o se estanca por años.. Primero, pedí el informe de dominio e inhibición actualizado. Segundo, verificá que los planos coincidan con la construcción real. Tercero, hacé intervenir a un escribano de confianza antes de entregar un solo peso.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Alguna vez estuviste a punto de señar y falló algo legal?. Escribinos para recibir asesoramiento antes de dar una seña.",
+    "voiceover": "¿Te enamoraste de una propiedad antes de chequear si los papeles están en orden? Dar una seña sin verificar la situación dominial es el camino directo a perder tus ahorros. Te enterás tarde de que la propiedad tiene embargos, sucesiones trabadas o planos desactualizados. Un departamento puede parecer hermoso por dentro, pero si el título tiene observaciones legales, la operación se cae o se estanca por años. Primero, pedí el informe de dominio e inhibición actualizado. Segundo, verificá que los planos coincidan con la construcción real. Tercero, hacé intervenir a un escribano de confianza antes de entregar un solo peso. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Alguna vez estuviste a punto de señar y falló algo legal? Escribinos para recibir asesoramiento antes de dar una seña.",
     "description": "Evitá perder dinero al comprar una propiedad revisando la documentación legal obligatoria.",
     "hashtags": "#comprarcasa #inmobiliaria #escritura #papeles #bienesraices",
     "highlight": "Papeles al día",
@@ -16316,10 +16321,10 @@
     "cta": "Comentá si te pasó algo parecido con una mudanza.",
     "messages": [
       "Analizá la zona antes de comprar.",
-      "Te mudás y descubrís problemas de transporte, falta de comerci…",
-      "Muchas veces las inmobiliarias tradicionales solo muestran las…",
-      "Una zona con buen acceso y servicios consolidados siempre mant…",
-      "Analizar el entorno de forma metódica te evita arrepentimiento…",
+      "Te mudás y descubrís problemas de transporte",
+      "Muchas veces las inmobiliarias tradicionales solo muestran las virtudes del departamento y omiten detalles clave del entorno",
+      "Una zona con buen acceso y servicios consolidados siempre mantiene mejor su valor de reventa",
+      "Analizar el entorno de forma metódica te evita arrepentimientos costosos a largo plazo",
       "¿Ya revisaste el barrio en diferentes horarios antes de comprar?"
     ],
     "screens": [
@@ -16328,7 +16333,7 @@
       "Problemas que nadie te avisa",
       "Compará zonas y expensas"
     ],
-    "voiceover": "¿Compraste en un barrio de moda solo por impulso y ahora sufrís la ubicación?. Elegir dónde invertir requiere mirar mucho más allá de la estética del edificio.. Te mudás y descubrís problemas de transporte, falta de comercios o zonas que se inundan y nadie te advirtió.. Muchas veces las inmobiliarias tradicionales solo muestran las virtudes del departamento y omiten detalles clave del entorno.. Compará tres zonas distintas, evaluá el costo real de expensas y visitá el lugar en horarios nocturnos y fines de semana.. Hacé una lista con estos tres factores antes de firmar cualquier seña.. ¿Ya revisaste el barrio en diferentes horarios antes de comprar?. Comentá si te pasó algo parecido con una mudanza.",
+    "voiceover": "¿Compraste en un barrio de moda solo por impulso y ahora sufrís la ubicación? Elegir dónde invertir requiere mirar mucho más allá de la estética del edificio. Te mudás y descubrís problemas de transporte, falta de comercios o zonas que se inundan y nadie te advirtió. Muchas veces las inmobiliarias tradicionales solo muestran las virtudes del departamento y omiten detalles clave del entorno. Compará tres zonas distintas, evaluá el costo real de expensas y visitá el lugar en horarios nocturnos y fines de semana. Hacé una lista con estos tres factores antes de firmar cualquier seña. ¿Ya revisaste el barrio en diferentes horarios antes de comprar? Comentá si te pasó algo parecido con una mudanza.",
     "description": "Elegir dónde invertir en bienes raíces va más allá de ver un lindo departamento. Analizar la zona, las expensas y el entorno te ahorra dolores de cabeza futuros.",
     "hashtags": "#inmobiliaria,#inversionesinmobiliarias,#comprarcasa,#bienesraices,#mudanza",
     "coverText": "¡Cuidado con la zona!",
@@ -16395,11 +16400,11 @@
     "reveal": "Primero, revisá marcos de puertas y zócalos buscando marcas de humedad. Segundo, probá la presión de agua de todas las canillas. Tercero, exigí ir acompañado por un profesional que detecte fallas técnicas.",
     "cta": "Compartilo con alguien que esté por comprar una propiedad.",
     "messages": [
-      "Firmas la escritura y al poco tiempo descubrís filtraciones, i…",
-      "Muchos compradores se guían solo por la estética superficial y…",
-      "Un inspector inmobiliario puede ahorrarte hasta un treinta por…",
-      "Contar con respaldo profesional evita sorpresas financieras y…",
-      "¿Te fijaste alguna vez detrás de los muebles al visitar una pr…"
+      "Firmas la escritura y al poco tiempo descubrís filtraciones, instalaciones eléctricas viejas o cañerías picadas",
+      "Muchos compradores se guían solo por la estética superficial y descuidan las instalaciones",
+      "Un inspector inmobiliario puede ahorrarte hasta un treinta por ciento del valor de la propiedad en reparaciones ocultas",
+      "Contar con respaldo profesional evita sorpresas financieras y garantiza una compra segura",
+      "¿Te fijaste alguna vez detrás de los muebles al visitar una propiedad?"
     ],
     "screens": [
       "Cuidado con la humedad oculta",
@@ -16407,7 +16412,7 @@
       "Revisá la presión del agua",
       "Asesorate con profesionales"
     ],
-    "voiceover": "¿Recorrés propiedades y te enamorás sin mirar las humedades ocultas detrás de los roperos?. En una visita rápida de veinte minutos es fácil pasar por alto detalles estructurales carísimos de arreglar.. Firmas la escritura y al poco tiempo descubrís filtraciones, instalaciones eléctricas viejas o cañerías picadas.. Muchos compradores se guían solo por la estética superficial y descuidan las instalaciones.. Primero, revisá marcos de puertas y zócalos buscando marcas de humedad. Segundo, probá la presión de agua de todas las canillas. Tercero, exigí ir acompañado por un profesional que detecte fallas técnicas.. Aplicá este método antes de realizar cualquier seña formal sobre el inmueble.. ¿Te fijaste alguna vez detrás de los muebles al visitar una propiedad?. Compartilo con alguien que esté por comprar una propiedad.",
+    "voiceover": "¿Recorrés propiedades y te enamorás sin mirar las humedades ocultas detrás de los roperos? En una visita rápida de veinte minutos es fácil pasar por alto detalles estructurales carísimos de arreglar. Firmas la escritura y al poco tiempo descubrís filtraciones, instalaciones eléctricas viejas o cañerías picadas. Muchos compradores se guían solo por la estética superficial y descuidan las instalaciones. Primero, revisá marcos de puertas y zócalos buscando marcas de humedad. Segundo, probá la presión de agua de todas las canillas. Tercero, exigí ir acompañado por un profesional que detecte fallas técnicas. Aplicá este método antes de realizar cualquier seña formal sobre el inmueble. ¿Te fijaste alguna vez detrás de los muebles al visitar una propiedad? Compartilo con alguien que esté por comprar una propiedad.",
     "description": "Evita sorpresas desagradables al comprar una propiedad siguiendo estos consejos de inspección previa.",
     "hashtags": "#Inmobiliaria,#ComprarCasa,#ConsejosInmobiliarios,#BienesRaices",
     "highlight": "Guía de inspección",
@@ -16475,10 +16480,10 @@
     "reveal": "Primero, exigí constancia de impuestos al día. Segundo, revisá inhibiciones de los titulares. Tercero, dejá todo bajo supervisión jurídica.",
     "cta": "Guardá este video y compartilo con quien necesite saberlo.",
     "messages": [
-      "Te confías en la palabra del dueño o la inmobiliaria y terminá…",
-      "Un certificado de dominio viejo o inhibiciones no declaradas p…",
-      "Anticiparse a los problemas legales reduce un 80 los dolores d…",
-      "¿Te da miedo lidiar con la burocracia de los papeles inmobilia…"
+      "Te confías en la palabra del dueño o la inmobiliaria y terminás con bloqueos registrales imposibles de destrabar",
+      "Un certificado de dominio viejo o inhibiciones no declaradas paralizan cualquier trámite en el registro de la propiedad",
+      "Anticiparse a los problemas legales reduce un 80 los dolores de cabeza en cualquier mudanza",
+      "¿Te da miedo lidiar con la burocracia de los papeles inmobiliarios?"
     ],
     "screens": [
       "Papeles al día",
@@ -16486,7 +16491,7 @@
       "Evita bloqueos registrales",
       "Gestión segura"
     ],
-    "voiceover": "¿Pensás que alquilar o comprar es solo juntar el dinero y firmar?. La falta de papeles al día destruye operaciones inmobiliarias de un día para el otro.. Te confías en la palabra del dueño o la inmobiliaria y terminás con bloqueos registrales imposibles de destrabar.. Un certificado de dominio viejo o inhibiciones no declaradas paralizan cualquier trámite en el registro de la propiedad.. Primero, exigí constancia de impuestos al día. Segundo, revisá inhibiciones de los titulares. Tercero, dejá todo bajo supervisión jurídica.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Te da miedo lidiar con la burocracia de los papeles inmobiliarios?. Guardá este video y compartilo con quien necesite saberlo.",
+    "voiceover": "¿Pensás que alquilar o comprar es solo juntar el dinero y firmar? La falta de papeles al día destruye operaciones inmobiliarias de un día para el otro. Te confías en la palabra del dueño o la inmobiliaria y terminás con bloqueos registrales imposibles de destrabar. Un certificado de dominio viejo o inhibiciones no declaradas paralizan cualquier trámite en el registro de la propiedad. Primero, exigí constancia de impuestos al día. Segundo, revisá inhibiciones de los titulares. Tercero, dejá todo bajo supervisión jurídica. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Te da miedo lidiar con la burocracia de los papeles inmobiliarios? Guardá este video y compartilo con quien necesite saberlo.",
     "description": "Importancia de mantener la documentación inmobiliaria al día antes de cualquier trato.",
     "hashtags": "#documentacion #trámites #inmobiliaria #alquiler #compraventa",
     "highlight": "Papeles seguros",
@@ -16554,18 +16559,18 @@
     "reveal": "Un buen asesoramiento inmobiliario te ayuda a filtrar propiedades descartando las que parecen una ganga pero son un dolor de cabeza financiero a largo plazo.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Si te tentás con una propiedad linda pero ignorás el estado re…",
-      "Primero, compará zonas con potencial de reventa real. Segundo,…",
-      "El precio de compra es solo el inicio; los gastos fijos mensua…",
-      "Comparar zonas, expensas y estado real sin apuros con criterio…",
-      "¿Qué es lo primero que mirás al entrar a un departamento a vis…"
+      "Si te tentás con una propiedad linda pero ignorás el estado real del edificio o las expensas ocultas",
+      "Primero, compará zonas con potencial de reventa real",
+      "El precio de compra es solo el inicio",
+      "Comparar zonas, expensas y estado real sin apuros con criterio profesional cambia por completo el resultado de tu inversión",
+      "¿Qué es lo primero que mirás al entrar a un departamento a visitar?"
     ],
     "screens": [
       "No elijas solo por estética",
       "Analizá expensas y estado real",
       "Evitá dolores de cabeza futuros"
     ],
-    "voiceover": "Recorrés propiedades todo el fin de semana y al final no sabés cuál elegir.. Elegir un departamento no pasa solo por ver qué cocina te gusta más, sino por analizar datos que a simple vista no se ven.. Si te tentás con una propiedad linda pero ignorás el estado real del edificio o las expensas ocultas, en pocos meses podés empezar a arrepentirte de la compra.. Primero, compará zonas con potencial de reventa real. Segundo, revisá el monto de expensas y el fondo de reserva del edificio. Tercero, evaluá humedades y cañerías antes de firmar cualquier seña.. Un buen asesoramiento inmobiliario te ayuda a filtrar propiedades descartando las que parecen una ganga pero son un dolor de cabeza financiero a largo plazo.. Llevá una planilla de control a cada visita con estos tres puntos clave para no dejarte llevar solo por la emoción del momento.. ¿Qué es lo primero que mirás al entrar a un departamento a visitar?. Escribinos para recibir asesoramiento",
+    "voiceover": "Recorrés propiedades todo el fin de semana y al final no sabés cuál elegir. Elegir un departamento no pasa solo por ver qué cocina te gusta más, sino por analizar datos que a simple vista no se ven. Si te tentás con una propiedad linda pero ignorás el estado real del edificio o las expensas ocultas, en pocos meses podés empezar a arrepentirte de la compra. Primero, compará zonas con potencial de reventa real. Segundo, revisá el monto de expensas y el fondo de reserva del edificio. Tercero, evaluá humedades y cañerías antes de firmar cualquier seña. Un buen asesoramiento inmobiliario te ayuda a filtrar propiedades descartando las que parecen una ganga pero son un dolor de cabeza financiero a largo plazo. Llevá una planilla de control a cada visita con estos tres puntos clave para no dejarte llevar solo por la emoción del momento. ¿Qué es lo primero que mirás al entrar a un departamento a visitar? Escribinos para recibir asesoramiento",
     "description": "Elegir una propiedad requiere método, no intuición. Te mostramos los puntos clave que tenés que revisar antes de decidir.",
     "hashtags": "#inmobiliaria #comprarpropiedad #invertirenbienesraices #inversionesinmobiliarias #asesoramientoinmobiliario",
     "highlight": "Claves de compra",
@@ -16633,10 +16638,10 @@
     "reveal": "Un error común en la primera compra es enamorarse de la propiedad y pasar por alto detalles legales que después complican la venta futura.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Si avanzas con una seña sin verificar la situación dominial o…",
-      "Primero, solicitá el estado de dominio e inhibición antes de p…",
-      "El mejor negocio inmobiliario no es el que se compra más barat…",
-      "Negociar condiciones claras con respaldo profesional es la úni…",
+      "Si avanzas con una seña sin verificar la situación dominial o sin negociar plazos claros, podés quedar atrapado en una operación llena de riesgos legales",
+      "Primero, solicitá el estado de dominio e inhibición antes de poner un peso",
+      "El mejor negocio inmobiliario no es el que se compra más barato",
+      "Negociar condiciones claras con respaldo profesional es la única forma de blindar tu inversión desde el primer día",
       "¿Ya sabías qué revisar en el título de propiedad antes de señar?"
     ],
     "screens": [
@@ -16644,7 +16649,7 @@
       "La letra chica importa más",
       "Negociá con respaldo profesional"
     ],
-    "voiceover": "Comprar tu primer departamento sin asesoramiento te puede costar años de ahorros perdidos.. Muchos creen que negociar es simplemente tirar una oferta menor al precio publicado, pero el verdadero negocio pasa por la letra chica.. Si avanzas con una seña sin verificar la situación dominial o sin negociar plazos claros, podés quedar atrapado en una operación llena de riesgos legales.. Primero, solicitá el estado de dominio e inhibición antes de poner un peso. Segundo, acordá condiciones de escritura claras y plazos flexibles. Tercero, contá con respaldo profesional para cada instancia.. Un error común en la primera compra es enamorarse de la propiedad y pasar por alto detalles legales que después complican la venta futura.. Revisá cada cláusula del boleto de compraventa con alguien que entienda del mercado inmobiliario actual.. ¿Ya sabías qué revisar en el título de propiedad antes de señar?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "Comprar tu primer departamento sin asesoramiento te puede costar años de ahorros perdidos. Muchos creen que negociar es simplemente tirar una oferta menor al precio publicado, pero el verdadero negocio pasa por la letra chica. Si avanzas con una seña sin verificar la situación dominial o sin negociar plazos claros, podés quedar atrapado en una operación llena de riesgos legales. Primero, solicitá el estado de dominio e inhibición antes de poner un peso. Segundo, acordá condiciones de escritura claras y plazos flexibles. Tercero, contá con respaldo profesional para cada instancia. Un error común en la primera compra es enamorarse de la propiedad y pasar por alto detalles legales que después complican la venta futura. Revisá cada cláusula del boleto de compraventa con alguien que entienda del mercado inmobiliario actual. ¿Ya sabías qué revisar en el título de propiedad antes de señar? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Evitá los errores más comunes al comprar tu primera propiedad. Te contamos por qué el respaldo profesional hace la diferencia.",
     "hashtags": "#primeravivienda #comprarcasa #inmobiliaria #mercadoinmobiliario #bienesraices",
     "highlight": "Primeras compras",
@@ -16712,18 +16717,18 @@
     "reveal": "Contar con un análisis previo te permite descartar oportunidades falsas y enfocar tu capital donde realmente rinde.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si comprás sin hacer una valuación real de mercado o sin verif…",
-      "Evitá improvisar: antes de poner una seña, analizá los costos…",
-      "Una mala compra inmobiliaria tarda años en revertirse debido a…",
-      "Evitar errores legales o de valuación antes de señar es lo úni…",
-      "¿Alguna vez estuviste a punto de comprar una propiedad que no…"
+      "Si comprás sin hacer una valuación real de mercado o sin verificar la situación legal, te metés en un activo iliquidable que no te da la rentabilidad esperada",
+      "Evitá improvisar: antes de poner una seña, analizá los costos de escrituración",
+      "Una mala compra inmobiliaria tarda años en revertirse debido a los costos fijos y la baja liquidez del mercado",
+      "Evitar errores legales o de valuación antes de señar es lo único que asegura una inversión inmobiliaria exitosa",
+      "¿Alguna vez estuviste a punto de comprar una propiedad que no cerraba por ningún lado?"
     ],
     "screens": [
       "Invertir sin improvisar",
       "Valuación real de mercado",
       "Cero errores legales"
     ],
-    "voiceover": "¿Querés invertir en ladrillos pero tenés miedo de elegir mal el inmueble?. Invertir con criterio no es cuestión de suerte ni de intuición, sino de analizar números fríos y evitar caer en propiedades sobrevaloradas.. Si comprás sin hacer una valuación real de mercado o sin verificar la situación legal, te metés en un activo iliquidable que no te da la rentabilidad esperada.. Evitá improvisar: antes de poner una seña, analizá los costos de escrituración, la demanda de alquileres en la zona y el estado real del título.. Contar con un análisis previo te permite descartar oportunidades falsas y enfocar tu capital donde realmente rinde.. Aplicá este filtro antes de ver propiedades esta semana y descartá lo que no tenga sustento real.. ¿Alguna vez estuviste a punto de comprar una propiedad que no cerraba por ningún lado?. Consultanos por tu caso",
+    "voiceover": "¿Querés invertir en ladrillos pero tenés miedo de elegir mal el inmueble? Invertir con criterio no es cuestión de suerte ni de intuición, sino de analizar números fríos y evitar caer en propiedades sobrevaloradas. Si comprás sin hacer una valuación real de mercado o sin verificar la situación legal, te metés en un activo iliquidable que no te da la rentabilidad esperada. Evitá improvisar: antes de poner una seña, analizá los costos de escrituración, la demanda de alquileres en la zona y el estado real del título. Contar con un análisis previo te permite descartar oportunidades falsas y enfocar tu capital donde realmente rinde. Aplicá este filtro antes de ver propiedades esta semana y descartá lo que no tenga sustento real. ¿Alguna vez estuviste a punto de comprar una propiedad que no cerraba por ningún lado? Consultanos por tu caso",
     "description": "Invertir en bienes raíces exige método. Te mostramos qué evitar antes de comprometer tu capital.",
     "hashtags": "#invertirenpropiedades #bienesraicesarg #negociosinmobiliarios #inversioninteligente",
     "highlight": "Inversión inteligente",
@@ -16791,10 +16796,10 @@
     "reveal": "Un inmueble bien presentado y con el precio alineado al mercado real se vende en la mitad de tiempo sin regalar su valor.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "Si salís al mercado con un precio inflado y fotos oscuras, que…",
-      "Paso uno: detectá qué está espantando a los interesados (¿prec…",
-      "Las propiedades que pasan más de seis meses publicadas pierden…",
-      "Reestructurar la tasación y la estrategia de presentación camb…",
+      "Si salís al mercado con un precio inflado y fotos oscuras, quemás la propiedad y los compradores reales ni siquiera la miran",
+      "Paso uno: detectá qué está espantando a los interesados (¿precio alto, mal estado o mala difusión?)",
+      "Las propiedades que pasan más de seis meses publicadas pierden hasta un quince por ciento de su valor percibido",
+      "Reestructurar la tasación y la estrategia de presentación cambia radicalmente el interés del mercado por tu propiedad",
       "Lo que más me cuesta a la hora de vender es… ¿Te pasa?"
     ],
     "screens": [
@@ -16802,7 +16807,7 @@
       "Revisá tu estrategia y precio",
       "Compará zonas y estado real"
     ],
-    "voiceover": "Publicás tu propiedad hace meses y los únicos que llaman son curiosos.. El problema no es que no haya compradores, sino que estás cometiendo errores básicos en la estrategia de exposición y precio.. Si salís al mercado con un precio inflado y fotos oscuras, quemás la propiedad y los compradores reales ni siquiera la miran.. Paso uno: detectá qué está espantando a los interesados (¿precio alto, mal estado o mala difusión?). Paso dos: compará zonas, expensas y estado real sin apuros para ajustar el valor. Paso tres: medí el resultado de las visitas semana a semana.. Un inmueble bien presentado y con el precio alineado al mercado real se vende en la mitad de tiempo sin regalar su valor.. Completá la frase en comentarios: Lo que más me cuesta a la hora de vender es…. Lo que más me cuesta a la hora de vender es… ¿Te pasa?. Comentá si te pasó algo parecido",
+    "voiceover": "Publicás tu propiedad hace meses y los únicos que llaman son curiosos. El problema no es que no haya compradores, sino que estás cometiendo errores básicos en la estrategia de exposición y precio. Si salís al mercado con un precio inflado y fotos oscuras, quemás la propiedad y los compradores reales ni siquiera la miran. Paso uno: detectá qué está espantando a los interesados (¿precio alto, mal estado o mala difusión?). Paso dos: compará zonas, expensas y estado real sin apuros para ajustar el valor. Paso tres: medí el resultado de las visitas semana a semana. Un inmueble bien presentado y con el precio alineado al mercado real se vende en la mitad de tiempo sin regalar su valor. Completá la frase en comentarios: Lo que más me cuesta a la hora de vender es…. Lo que más me cuesta a la hora de vender es… ¿Te pasa? Comentá si te pasó algo parecido",
     "description": "Si tu propiedad no se vende, algo estás haciendo mal en el proceso. Te ayudamos a destrabar la venta.",
     "hashtags": "#venderpropiedad #inmobiliaria #casas #mercadoinmobiliario #propietarios",
     "highlight": "Venta exitosa",
@@ -16870,18 +16875,18 @@
     "reveal": "Combinar una tasación realista con una negociación profesional atrae ofertas firmes en pocas semanas.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Si tasás por encima del valor de mercado basado en opiniones s…",
-      "Para salir de ese estancamiento, necesitás aplicar un análisis…",
-      "El mejor precio de salida es el que genera visitas en los prim…",
-      "Alinear la tasación real de mercado con método y constancia es…",
-      "¿Alguna vez bajaste el precio de un inmueble después de tenerl…"
+      "Si tasás por encima del valor de mercado basado en opiniones subjetivas, tu inmueble queda obsoleto frente a otras opciones competitivas",
+      "Para salir de ese estancamiento",
+      "El mejor precio de salida es el que genera visitas en los primeros quince días de publicación",
+      "Alinear la tasación real de mercado con método y constancia es la única forma de concretar la operación",
+      "¿Alguna vez bajaste el precio de un inmueble después de tenerlo meses publicado?"
     ],
     "screens": [
       "Tasación emocional vs real",
       "El mercado no perdona precios altos",
       "Negociá con método"
     ],
-    "voiceover": "Ponés tu propiedad a la venta al precio que querés y el mercado te ignora.. Muchos propietarios creen que su casa vale más por el valor emocional, pero los compradores se guían estrictamente por números reales.. Si tasás por encima del valor de mercado basado en opiniones subjetivas, tu inmueble queda obsoleto frente a otras opciones competitivas.. Para salir de ese estancamiento, necesitás aplicar un análisis comparativo de operaciones concretas cerradas en la misma zona recientemente.. Combinar una tasación realista con una negociación profesional atrae ofertas firmes en pocas semanas.. Etiquetá a esa persona que tiene una propiedad publicada hace meses y no sabe por qué no la vende.. ¿Alguna vez bajaste el precio de un inmueble después de tenerlo meses publicado?. Escribinos para recibir asesoramiento",
+    "voiceover": "Ponés tu propiedad a la venta al precio que querés y el mercado te ignora. Muchos propietarios creen que su casa vale más por el valor emocional, pero los compradores se guían estrictamente por números reales. Si tasás por encima del valor de mercado basado en opiniones subjetivas, tu inmueble queda obsoleto frente a otras opciones competitivas. Para salir de ese estancamiento, necesitás aplicar un análisis comparativo de operaciones concretas cerradas en la misma zona recientemente. Combinar una tasación realista con una negociación profesional atrae ofertas firmes en pocas semanas. Etiquetá a esa persona que tiene una propiedad publicada hace meses y no sabe por qué no la vende. ¿Alguna vez bajaste el precio de un inmueble después de tenerlo meses publicado? Escribinos para recibir asesoramiento",
     "description": "La tasación correcta es clave para vender. Dejá de lado los mitos y conocé cómo valora el mercado actual.",
     "hashtags": "#tasacion #venderescribir #inmobiliaria #bienesraices #propietarios",
     "highlight": "Tasación real",
@@ -16949,18 +16954,18 @@
     "reveal": "Revisar cada rincón con un ojo crítico evita sorpresas desagradables después de firmar la escritura.",
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
-      "Si te concentrás solo en la pintura linda o el diseño moderno,…",
-      "Antes de avanzar, prestá atención a las instalaciones eléctric…",
-      "Un peritaje visual rápido durante la visita te ahorra miles de…",
-      "Evitar errores legales o de valuación antes de señar es la dif…",
-      "¿Qué detalle oculto descubriste tarde en una propiedad que vis…"
+      "Si te concentrás solo en la pintura linda o el diseño moderno, podés terminar comprando un inmueble con filtraciones o problemas legales que arruinan tu presupuesto",
+      "Antes de avanzar, prestá atención a las instalaciones eléctricas, la presión del agua y los papeles del terreno",
+      "Un peritaje visual rápido durante la visita te ahorra miles de dólares en arreglos imprevistos",
+      "Evitar errores legales o de valuación antes de señar es la diferencia entre una gran compra y un problema eterno",
+      "¿Qué detalle oculto descubriste tarde en una propiedad que visitaste?"
     ],
     "screens": [
       "Cuidado con la primera impresión",
       "Revisá más allá de la estética",
       "Evitá sorpresas costosas"
     ],
-    "voiceover": "Te enamorás de una casa en la visita pero ignorás detalles que salen carísimos.. Recorrer una propiedad con la emoción a flor de piel hace que pases por alto problemas estructurales o vicios ocultos graves.. Si te concentrás solo en la pintura linda o el diseño moderno, podés terminar comprando un inmueble con filtraciones o problemas legales que arruinan tu presupuesto.. Antes de avanzar, prestá atención a las instalaciones eléctricas, la presión del agua y los papeles del terreno. ¿Cuál creés que pesa más al decidir?. Revisar cada rincón con un ojo crítico evita sorpresas desagradables después de firmar la escritura.. Guardá este video para tenerlo presente la próxima vez que vayas a visitar una propiedad.. ¿Qué detalle oculto descubriste tarde en una propiedad que visitaste?. Guardá este video para tenerlo presente",
+    "voiceover": "Te enamorás de una casa en la visita pero ignorás detalles que salen carísimos. Recorrer una propiedad con la emoción a flor de piel hace que pases por alto problemas estructurales o vicios ocultos graves. Si te concentrás solo en la pintura linda o el diseño moderno, podés terminar comprando un inmueble con filtraciones o problemas legales que arruinan tu presupuesto. Antes de avanzar, prestá atención a las instalaciones eléctricas, la presión del agua y los papeles del terreno. ¿Cuál creés que pesa más al decidir? Revisar cada rincón con un ojo crítico evita sorpresas desagradables después de firmar la escritura. Guardá este video para tenerlo presente la próxima vez que vayas a visitar una propiedad. ¿Qué detalle oculto descubriste tarde en una propiedad que visitaste? Guardá este video para tenerlo presente",
     "description": "No te dejes engañar por la primera impresión en una visita inmobiliaria. Descubrí qué mirar con atención.",
     "hashtags": "#visitinmobiliaria #comprarcasa #tipsinmobiliarios #bienesraices #hogar",
     "highlight": "Visita segura",
@@ -17028,18 +17033,18 @@
     "reveal": "Primero compará tres zonas similares, segundo analizá el promedio de expensas de los últimos meses y tercero chequear el estado real de los espacios comunes.",
     "cta": "Consultanos por tu caso para evaluar tu próxima compra.",
     "messages": [
-      "Comprar apurados sin comparar el valor real de mantenimiento m…",
-      "Mirás la ubicación y te encanta, pero el edificio esconde gast…",
-      "Las expensas suelen subir por encima de la inflación anual en…",
-      "Una evaluación financiera previa asegura que la inversión sea…",
-      "¿Alguna vez te tentó un departamento que después salía una for…"
+      "Comprar apurados sin comparar el valor real de mantenimiento mensual genera sorpresas impagables",
+      "Mirás la ubicación y te encanta, pero el edificio esconde gastos ocultos y cuotas extraordinarias",
+      "Las expensas suelen subir por encima de la inflación anual en edificios con pocos departamentos",
+      "Una evaluación financiera previa asegura que la inversión sea sostenible a largo plazo",
+      "¿Alguna vez te tentó un departamento que después salía una fortuna mantener?"
     ],
     "screens": [
       "Expensas ocultas",
       "El error al comprar",
       "Analizá antes de firmar"
     ],
-    "voiceover": "Enamorarte de una propiedad antes de revisar las expensas reales destruye tu bolsillo.. Muchos creen que el precio de venta es lo único importante al buscar casa.. Comprar apurados sin comparar el valor real de mantenimiento mensual genera sorpresas impagables.. Mirás la ubicación y te encanta, pero el edificio esconde gastos ocultos y cuotas extraordinarias.. Primero compará tres zonas similares, segundo analizá el promedio de expensas de los últimos meses y tercero chequear el estado real de los espacios comunes.. Hacer esto evita que pagues de más por una propiedad con problemas estructurales de costos.. ¿Alguna vez te tentó un departamento que después salía una fortuna mantener?. Consultanos por tu caso para evaluar tu próxima compra.",
+    "voiceover": "Enamorarte de una propiedad antes de revisar las expensas reales destruye tu bolsillo. Muchos creen que el precio de venta es lo único importante al buscar casa. Comprar apurados sin comparar el valor real de mantenimiento mensual genera sorpresas impagables. Mirás la ubicación y te encanta, pero el edificio esconde gastos ocultos y cuotas extraordinarias. Primero compará tres zonas similares, segundo analizá el promedio de expensas de los últimos meses y tercero chequear el estado real de los espacios comunes. Hacer esto evita que pagues de más por una propiedad con problemas estructurales de costos. ¿Alguna vez te tentó un departamento que después salía una fortuna mantener? Consultanos por tu caso para evaluar tu próxima compra.",
     "description": "Evitá sorpresas financieras en tu próxima compra inmobiliaria con este método.",
     "hashtags": "#inmobiliaria #comprarcasa #expensas #inversiones #bienesraices",
     "highlight": "Finanzas claras",
@@ -17107,18 +17112,18 @@
     "reveal": "Primero solicitá los informes de dominio e inhibición, segundo revisá el estado de impuestos municipales y tercero exigí la firma de reserva con cláusulas de devolución.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Avanzar con la compra sin verificar títulos perfectos y deudas…",
-      "Te entusiasmas con la seña rápida y después aparecen inhibicio…",
-      "Un título imperfecto puede demorar más de dos años en resolver…",
-      "Contar con respaldo profesional evita improvisaciones legales…",
-      "Revisá tus papeles pendientes: ¿sabés si la propiedad está apt…"
+      "Avanzar con la compra sin verificar títulos perfectos y deudas expone tu dinero a embargos",
+      "Te entusiasmas con la seña rápida y después aparecen inhibiciones del vendedor o sucesiones inconclusas",
+      "Un título imperfecto puede demorar más de dos años en resolverse judicialmente",
+      "Contar con respaldo profesional evita improvisaciones legales peligrosas",
+      "Revisá tus papeles pendientes: ¿sabés si la propiedad está apta crédito?"
     ],
     "screens": [
       "Peligro legal",
       "Papeles al día",
       "Protegé tu dinero"
     ],
-    "voiceover": "Firmar una reserva sin revisar la documentación legal te puede dejar sin departamento.. El error común es creer que con la seña ya está todo asegurado.. Avanzar con la compra sin verificar títulos perfectos y deudas expone tu dinero a embargos.. Te entusiasmas con la seña rápida y después aparecen inhibiciones del vendedor o sucesiones inconclusas.. Primero solicitá los informes de dominio e inhibición, segundo revisá el estado de impuestos municipales y tercero exigí la firma de reserva con cláusulas de devolución.. Esto blinda tu capital frente a estafas o vicios ocultos en los papeles.. Revisá tus papeles pendientes: ¿sabés si la propiedad está apta crédito?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Firmar una reserva sin revisar la documentación legal te puede dejar sin departamento. El error común es creer que con la seña ya está todo asegurado. Avanzar con la compra sin verificar títulos perfectos y deudas expone tu dinero a embargos. Te entusiasmas con la seña rápida y después aparecen inhibiciones del vendedor o sucesiones inconclusas. Primero solicitá los informes de dominio e inhibición, segundo revisá el estado de impuestos municipales y tercero exigí la firma de reserva con cláusulas de devolución. Esto blinda tu capital frente a estafas o vicios ocultos en los papeles. Revisá tus papeles pendientes: ¿sabés si la propiedad está apta crédito? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Claves legales para comprar una propiedad sin riesgos ocultos.",
     "hashtags": "#inmobiliaria #papeles #comprarpropiedad #asesoramiento #legal",
     "highlight": "Documentación",
@@ -17186,18 +17191,18 @@
     "reveal": "Primero elegí una base neutra de tres colores, segundo sumá una prenda protagonista y tercero combiná con accesorios versátiles.",
     "cta": "Escribinos para recibir asesoramiento.",
     "messages": [
-      "Comprar prendas sueltas por impulso genera conjuntos aislados…",
-      "Te compraste esa campera llamativa que solo podés usar con una…",
-      "El ochenta por ciento de los outfits diarios se arman con solo…",
-      "Armar un guardarropa funcional basado en pocos ítems clave ele…",
-      "Mirá tu placard hoy: ¿cuántas prendas usas realmente en la sem…"
+      "Comprar prendas sueltas por impulso genera conjuntos aislados que no combinan entre sí",
+      "Te compraste esa campera llamativa que solo podés usar con una sola remera y un solo pantalón",
+      "El ochenta por ciento de los outfits diarios se arman con solo el veinte por ciento de tu placard",
+      "Armar un guardarropa funcional basado en pocos ítems clave eleva tus looks al instante",
+      "Mirá tu placard hoy: ¿cuántas prendas usas realmente en la semana?"
     ],
     "screens": [
       "Placard lleno",
       "Nada que ponerme",
       "Solución versátil"
     ],
-    "voiceover": "Tenés el placard lleno de ropa pero nunca sabés qué ponerte para salir.. El problema no es que te falte ropa, sino cómo combinás lo que ya tenés.. Comprar prendas sueltas por impulso genera conjuntos aislados que no combinan entre sí.. Te compraste esa campera llamativa que solo podés usar con una sola remera y un solo pantalón.. Primero elegí una base neutra de tres colores, segundo sumá una prenda protagonista y tercero combiná con accesorios versátiles.. Multiplicás tus opciones diarias sin gastar de más en ropa nueva.. Mirá tu placard hoy: ¿cuántas prendas usas realmente en la semana?. Escribinos para recibir asesoramiento.",
+    "voiceover": "Tenés el placard lleno de ropa pero nunca sabés qué ponerte para salir. El problema no es que te falte ropa, sino cómo combinás lo que ya tenés. Comprar prendas sueltas por impulso genera conjuntos aislados que no combinan entre sí. Te compraste esa campera llamativa que solo podés usar con una sola remera y un solo pantalón. Primero elegí una base neutra de tres colores, segundo sumá una prenda protagonista y tercero combiná con accesorios versátiles. Multiplicás tus opciones diarias sin gastar de más en ropa nueva. Mirá tu placard hoy: ¿cuántas prendas usas realmente en la semana? Escribinos para recibir asesoramiento.",
     "description": "Aprendé a armar múltiples outfits con pocas prendas clave en tu placard.",
     "hashtags": "#moda #estilo #placard #outfits #asesoradeimagen",
     "highlight": "Estilo",
@@ -17265,18 +17270,18 @@
     "reveal": "Primero buscá una prenda tuya que te quede perfecta, segundo medila estirada sobre una mesa con una cinta métrica y tercero compará esos centímetros exactos con la tabla de talles de la tienda.",
     "cta": "Guardá este video para tenerlo presente.",
     "messages": [
-      "Cada marca tiene su propio patronaje y el talle estándar simpl…",
-      "Pedís un talle medio porque siempre usás eso, te llega, te que…",
-      "Las medidas en centímetros no mienten, las letras de los talle…",
-      "Medir tu propia ropa es el único método infalible para acertar…",
-      "Guardá este video para tenerlo presente antes de tu próxima co…"
+      "Cada marca tiene su propio patronaje y el talle estándar simplemente no existe en la realidad",
+      "Pedís un talle medio porque siempre usás eso, te llega",
+      "Las medidas en centímetros no mienten, las letras de los talles sí varían según cada fabricante",
+      "Medir tu propia ropa es el único método infalible para acertar al comprar por internet",
+      "Guardá este video para tenerlo presente antes de tu próxima compra online"
     ],
     "screens": [
       "Error de talle",
       "Compra online",
       "Medí tu ropa"
     ],
-    "voiceover": "Comprar ropa online y que te llegue un talle que no te entra es desesperante.. Confiar ciegamente en la etiqueta de S, M o L es un boleto seguro a las devoluciones.. Cada marca tiene su propio patronaje y el talle estándar simplemente no existe en la realidad.. Pedís un talle medio porque siempre usás eso, te llega, te queda ajustado y empezás el trámite eterno del cambio.. Primero buscá una prenda tuya que te quede perfecta, segundo medila estirada sobre una mesa con una cinta métrica y tercero compará esos centímetros exactos con la tabla de talles de la tienda.. Te ahorrás tiempo, bronca y dinero en envíos fallidos.. Guardá este video para tenerlo presente antes de tu próxima compra online.. Guardá este video para tenerlo presente.",
+    "voiceover": "Comprar ropa online y que te llegue un talle que no te entra es desesperante. Confiar ciegamente en la etiqueta de S, M o L es un boleto seguro a las devoluciones. Cada marca tiene su propio patronaje y el talle estándar simplemente no existe en la realidad. Pedís un talle medio porque siempre usás eso, te llega, te queda ajustado y empezás el trámite eterno del cambio. Primero buscá una prenda tuya que te quede perfecta, segundo medila estirada sobre una mesa con una cinta métrica y tercero compará esos centímetros exactos con la tabla de talles de la tienda. Te ahorrás tiempo, bronca y dinero en envíos fallidos. Guardá este video para tenerlo presente antes de tu próxima compra online. Guardá este video para tenerlo presente.",
     "description": "El truco definitivo para acertar siempre con el talle al comprar indumentaria online.",
     "hashtags": "#compras #modaonline #talles #tipsdemoda #ecommerce",
     "highlight": "Tips útiles",
@@ -17344,18 +17349,18 @@
     "reveal": "Primero separá por tipo de tejido, segundo usá siempre agua fría y tercero evitá el secarropas automático.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Lavar todo junto con programa caliente arruina las fibras elás…",
-      "Metés ese buzo delicado al lavarropas con centrifugado fuerte…",
-      "El algodón puro pierde hasta un diez por ciento de su tamaño c…",
-      "Cuidar el lavado es duplicar la vida útil de tu ropa sin esfue…",
-      "Respondé uno si lavás todo con agua fría o dos si usás centrif…"
+      "Lavar todo junto con programa caliente arruina las fibras elásticas y arruina tus prendas",
+      "Metés ese buzo delicado al lavarropas con centrifugado fuerte y sale completamente irreconocible",
+      "El algodón puro pierde hasta un diez por ciento de su tamaño con agua caliente",
+      "Cuidar el lavado es duplicar la vida útil de tu ropa sin esfuerzo extra",
+      "Respondé uno si lavás todo con agua fría o dos si usás centrifugado fuerte"
     ],
     "screens": [
       "Ropa arruinada",
       "Error de lavado",
       "Cuidá tus prendas"
     ],
-    "voiceover": "Tu remera favorita se deformó y encogió en el primer lavado.. El problema no es la calidad de la tela, sino la temperatura del agua.. Lavar todo junto con programa caliente arruina las fibras elásticas y arruina tus prendas.. Metés ese buzo delicado al lavarropas con centrifugado fuerte y sale completamente irreconocible.. Primero separá por tipo de tejido, segundo usá siempre agua fría y tercero evitá el secarropas automático.. Tus prendas mantienen el talle, el color y la textura original por mucho más tiempo.. Respondé uno si lavás todo con agua fría o dos si usás centrifugado fuerte.. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Tu remera favorita se deformó y encogió en el primer lavado. El problema no es la calidad de la tela, sino la temperatura del agua. Lavar todo junto con programa caliente arruina las fibras elásticas y arruina tus prendas. Metés ese buzo delicado al lavarropas con centrifugado fuerte y sale completamente irreconocible. Primero separá por tipo de tejido, segundo usá siempre agua fría y tercero evitá el secarropas automático. Tus prendas mantienen el talle, el color y la textura original por mucho más tiempo. Respondé uno si lavás todo con agua fría o dos si usás centrifugado fuerte. Compartilo con alguien que necesite saberlo.",
     "description": "Consejos prácticos para cuidar tus prendas y evitar que se arruinen en el lavarropas.",
     "hashtags": "#cuidado #ropa #lavarropas #tips #moda",
     "highlight": "Cuidados",
@@ -17423,10 +17428,10 @@
     "reveal": "Primero elegí una prenda base versátil como un pantalón sastrero, segundo sumá accesorios llamativos en la cartera y tercero cambiá tus zapatos planos por unos stilettos o botas altas.",
     "cta": "Escribinos para recibir asesoramiento.",
     "messages": [
-      "Ir a trabajar con un estilo demasiado rígido impide adaptarlo…",
-      "Vas con sachet formal y zapatos planos, y sentís que de noche…",
-      "Los accesorios correctos multiplican por tres la formalidad de…",
-      "Dominar la transición de día a noche optimiza tu tiempo y pote…",
+      "Ir a trabajar con un estilo demasiado rígido impide adaptarlo para la noche con pocos cambios",
+      "Vas con sachet formal y zapatos planos",
+      "Los accesorios correctos multiplican por tres la formalidad de cualquier conjunto básico",
+      "Dominar la transición de día a noche optimiza tu tiempo y potencia tu guardarropa",
       "Revisá tus próximos eventos: ¿cuánto tardás en cambiarte de look?"
     ],
     "screens": [
@@ -17434,7 +17439,7 @@
       "Look versátil",
       "Cambio rápido"
     ],
-    "voiceover": "Te invitaron a salir después de trabajar y no sabés cómo transformar tu look.. Volver a casa a cambiarte de ropa te arruina los planes y te da fiaca.. Ir a trabajar con un estilo demasiado rígido impide adaptarlo para la noche con pocos cambios.. Vas con sachet formal y zapatos planos, y sentís que de noche parecés una empleada administrativa de turno tarde.. Primero elegí una prenda base versátil como un pantalón sastrero, segundo sumá accesorios llamativos en la cartera y tercero cambiá tus zapatos planos por unos stilettos o botas altas.. Pasás de la oficina al bar en dos minutos sin cargar ropa extra.. Revisá tus próximos eventos: ¿cuánto tardás en cambiarte de look?. Escribinos para recibir asesoramiento.",
+    "voiceover": "Te invitaron a salir después de trabajar y no sabés cómo transformar tu look. Volver a casa a cambiarte de ropa te arruina los planes y te da fiaca. Ir a trabajar con un estilo demasiado rígido impide adaptarlo para la noche con pocos cambios. Vas con sachet formal y zapatos planos, y sentís que de noche parecés una empleada administrativa de turno tarde. Primero elegí una prenda base versátil como un pantalón sastrero, segundo sumá accesorios llamativos en la cartera y tercero cambiá tus zapatos planos por unos stilettos o botas altas. Pasás de la oficina al bar en dos minutos sin cargar ropa extra. Revisá tus próximos eventos: ¿cuánto tardás en cambiarte de look? Escribinos para recibir asesoramiento.",
     "description": "Estrategias simples para transformar un look de oficina en un outfit nocturno.",
     "hashtags": "#lookdenoche #oficina #estilo #outfitversatil #moda",
     "highlight": "Transformación",
@@ -17502,11 +17507,11 @@
     "reveal": "Buscá una prenda tuya que te quede perfecta, apoyala sobre una mesa bien estirada y medí de costura a costura.",
     "cta": "Guardá este video para tenerlo presente en tu próxima compra.",
     "messages": [
-      "Te terminás frustrando, haciendo devoluciones eternas y acumul…",
-      "Elegir el talle correcto sin probártelo antes parece una loter…",
-      "Las telas con spandex toleran variaciones, pero los géneros rí…",
-      "Dejá de adivinar talles y empezá a comprar con la seguridad de…",
-      "¿Medís tu ropa antes de comprar online o te jugás a que coinci…"
+      "Te terminás frustrando, haciendo devoluciones eternas y acumulando prendas que nunca usas en el placard",
+      "Elegir el talle correcto sin probártelo antes parece una lotería si no tenés una referencia real y fija en tu casa",
+      "Las telas con spandex toleran variaciones",
+      "Dejá de adivinar talles y empezá a comprar con la seguridad de que te va a calzar bien",
+      "¿Medís tu ropa antes de comprar online o te jugás a que coincida con tu talle habitual?"
     ],
     "screens": [
       "No compres por intuición",
@@ -17514,7 +17519,7 @@
       "Evitá devoluciones molestas",
       "Comprá con seguridad"
     ],
-    "voiceover": "Comprás ropa online guiándote solo por la tabla de talles y siempre te queda mal.. El problema no es tu cuerpo, sino confiar en medidas genéricas que cambian según cada marca y tela.. Te terminás frustrando, haciendo devoluciones eternas y acumulando prendas que nunca usas en el placard.. Elegir el talle correcto sin probártelo antes parece una lotería si no tenés una referencia real y fija en tu casa.. Buscá una prenda tuya que te quede perfecta, apoyala sobre una mesa bien estirada y medí de costura a costura.. Anotá esas medidas exactas en el bloc de notas de tu celu y comparalas siempre con las especificaciones de la tienda.. ¿Medís tu ropa antes de comprar online o te jugás a que coincida con tu talle habitual?. Guardá este video para tenerlo presente en tu próxima compra.",
+    "voiceover": "Comprás ropa online guiándote solo por la tabla de talles y siempre te queda mal. El problema no es tu cuerpo, sino confiar en medidas genéricas que cambian según cada marca y tela. Te terminás frustrando, haciendo devoluciones eternas y acumulando prendas que nunca usas en el placard. Elegir el talle correcto sin probártelo antes parece una lotería si no tenés una referencia real y fija en tu casa. Buscá una prenda tuya que te quede perfecta, apoyala sobre una mesa bien estirada y medí de costura a costura. Anotá esas medidas exactas en el bloc de notas de tu celu y comparalas siempre con las especificaciones de la tienda. ¿Medís tu ropa antes de comprar online o te jugás a que coincida con tu talle habitual? Guardá este video para tenerlo presente en tu próxima compra.",
     "description": "Evitá devoluciones y errores al comprar ropa online midiendo una prenda tuya en casa.",
     "hashtags": "#modafemenina #comprasoline #tallesreales #tipsdemoda #estilo",
     "coverText": "Medí tu ropa así",
@@ -17581,11 +17586,11 @@
     "reveal": "Primero, separá siempre por tipo de tela y color. Segundo, lavá del revés con agua fría y programa corto. Tercero, evitá el sol directo en prendas oscuras.",
     "cta": "Mandanos un mensaje y te contamos cómo cuidar tus prendas.",
     "messages": [
-      "Gastás plata en renovar ropa constantemente porque se arruina…",
-      "Muchas veces metemos todo junto al lavarropas sin mirar las et…",
-      "Un dato clave: el exceso de suavizante arruina las fibras elás…",
-      "Cambiar la forma en que cuidás tu ropa alarga su vida útil y e…",
-      "Revisá tu placard: ¿cuántas prendas dejaste de usar este año p…"
+      "Gastás plata en renovar ropa constantemente porque se arruina rápido y pierde el aspecto de prenda nueva",
+      "Muchas veces metemos todo junto al lavarropas sin mirar las etiquetas, usando agua tibia y centrifugado alto",
+      "Un dato clave: el exceso de suavizante arruina las fibras elásticas y hace que la ropa pierda su forma original",
+      "Cambiar la forma en que cuidás tu ropa alarga su vida útil y evita que gastes de más renovando el placard cada temporada",
+      "Revisá tu placard: ¿cuántas prendas dejaste de usar este año porque se arruinaron en el lavarropas?"
     ],
     "screens": [
       "Prendas que se arruinan rápido",
@@ -17593,7 +17598,7 @@
       "Pasos para cuidar tus telas",
       "Tu ropa impecable por más tiempo"
     ],
-    "voiceover": "¿Por qué tus prendas favoritas pierden color y forma a los pocos lavados?. Pensás que es mala calidad de la tela, pero en realidad estás cometiendo errores cotidianos al lavar y secar.. Gastás plata en renovar ropa constantemente porque se arruina rápido y pierde el aspecto de prenda nueva.. Muchas veces metemos todo junto al lavarropas sin mirar las etiquetas, usando agua tibia y centrifugado alto.. Primero, separá siempre por tipo de tela y color. Segundo, lavá del revés con agua fría y programa corto. Tercero, evitá el sol directo en prendas oscuras.. Aplicá este método en tu próximo lavado y vas a notar cómo las fibras de tus prendas se mantienen firmes por más tiempo.. Revisá tu placard: ¿cuántas prendas dejaste de usar este año porque se arruinaron en el lavarropas?. Mandanos un mensaje y te contamos cómo cuidar tus prendas.",
+    "voiceover": "¿Por qué tus prendas favoritas pierden color y forma a los pocos lavados? Pensás que es mala calidad de la tela, pero en realidad estás cometiendo errores cotidianos al lavar y secar. Gastás plata en renovar ropa constantemente porque se arruina rápido y pierde el aspecto de prenda nueva. Muchas veces metemos todo junto al lavarropas sin mirar las etiquetas, usando agua tibia y centrifugado alto. Primero, separá siempre por tipo de tela y color. Segundo, lavá del revés con agua fría y programa corto. Tercero, evitá el sol directo en prendas oscuras. Aplicá este método en tu próximo lavado y vas a notar cómo las fibras de tus prendas se mantienen firmes por más tiempo. Revisá tu placard: ¿cuántas prendas dejaste de usar este año porque se arruinaron en el lavarropas? Mandanos un mensaje y te contamos cómo cuidar tus prendas.",
     "description": "Descubrí por qué se arruina tu ropa y aprendé a cuidarla correctamente para que dure más tiempo.",
     "hashtags": "#cuidadoDeRopa,#moda,#tipsDeModa,#lavado,#estilo",
     "highlight": "Tips de lavado",
@@ -17661,11 +17666,11 @@
     "reveal": "Sumá tres capas visuales: un cinturón llamativo, unos aros geométricos y una campera liviana apoyada sobre los hombros.",
     "cta": "Compartilo con alguien que necesite sacarle más partido a su placard.",
     "messages": [
-      "Te armás un look automático todas las mañanas porque no sabés…",
-      "Te ponés un jean y una remera lisa, te mirás al espejo y sentí…",
-      "Los accesorios en tonos metálicos iluminan el rostro al instan…",
-      "Multiplicá tus opciones reales sin necesidad de gastar una for…",
-      "Respondé 1 si usás accesorios todos los días o 2 si te cuesta…"
+      "Te armás un look automático todas las mañanas",
+      "Te ponés un jean y una remera lisa",
+      "Los accesorios en tonos metálicos iluminan el rostro al instante, incluso usando una remera negra básica",
+      "Multiplicá tus opciones reales sin necesidad de gastar una fortuna en ropa nueva cada temporada",
+      "Respondé 1 si usás accesorios todos los días o 2 si te cuesta combinarlos"
     ],
     "screens": [
       "Placard lleno, nada que ponerme",
@@ -17673,7 +17678,7 @@
       "El poder de los accesorios",
       "Multiplicá tus looks"
     ],
-    "voiceover": "Tenés el placard lleno de ropa pero sentís que siempre te ponés exactamente lo mismo.. El problema no es que te falten opciones, sino que comprás prendas aisladas que no combinan entre sí.. Te armás un look automático todas las mañanas porque no sabés cómo integrar accesorios que cambien por completo un conjunto básico.. Te ponés un jean y una remera lisa, te mirás al espejo y sentís que el outfit es aburrido y deslucido.. Sumá tres capas visuales: un cinturón llamativo, unos aros geométricos y una campera liviana apoyada sobre los hombros.. Probá esta semana armar una base neutra y jugar únicamente con los complementos para transformar tu look diario.. Respondé 1 si usás accesorios todos los días o 2 si te cuesta combinarlos.. Compartilo con alguien que necesite sacarle más partido a su placard.",
+    "voiceover": "Tenés el placard lleno de ropa pero sentís que siempre te ponés exactamente lo mismo. El problema no es que te falten opciones, sino que comprás prendas aisladas que no combinan entre sí. Te armás un look automático todas las mañanas porque no sabés cómo integrar accesorios que cambien por completo un conjunto básico. Te ponés un jean y una remera lisa, te mirás al espejo y sentís que el outfit es aburrido y deslucido. Sumá tres capas visuales: un cinturón llamativo, unos aros geométricos y una campera liviana apoyada sobre los hombros. Probá esta semana armar una base neutra y jugar únicamente con los complementos para transformar tu look diario. Respondé 1 si usás accesorios todos los días o 2 si te cuesta combinarlos. Compartilo con alguien que necesite sacarle más partido a su placard.",
     "description": "Descubrí cómo usar accesorios para multiplicar tus combinaciones con pocas prendas básicas.",
     "hashtags": "#accesoriosdemoda #looksbasicos #estilopersonal #tipsdemoda #modafemenina",
     "coverText": "Multiplicá tus looks",
@@ -17740,11 +17745,11 @@
     "reveal": "Buscá en tu casa una prenda que te quede cómoda, medila estirada sobre una superficie plana y anotá los centímetros clave de sisa y largo.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Terminás perdiendo tiempo valioso haciendo filas en correo pos…",
-      "Cuando vas a un showroom o querés comprar online, elegís a ojo…",
-      "Las medidas tomadas en plano son cien por ciento más confiable…",
-      "Comprás con la tranquilidad de saber exactamente cómo te va a…",
-      "¿Cuántas veces te pasó tener que devolver una compra por elegi…"
+      "Terminás perdiendo tiempo valioso haciendo filas en correo postal para devolver prendas que te quedaron chicas o gigantes",
+      "Cuando vas a un showroom o querés comprar online, elegís a ojo y sufrís la incertidumbre de no saber si te va a entrar",
+      "Las medidas tomadas en plano son cien por ciento más confiables que guiarse únicamente por las letras S",
+      "Comprás con la tranquilidad de saber exactamente cómo te va a quedar la prenda en el cuerpo",
+      "¿Cuántas veces te pasó tener que devolver una compra por elegir mal el talle?"
     ],
     "screens": [
       "Comprar online da dudas",
@@ -17752,7 +17757,7 @@
       "Medí una prenda tuya",
       "Comprá sin errores"
     ],
-    "voiceover": "Te da fiaca comprar ropa por internet porque temés que el talle no coincida con la realidad.. La culpa no es de tu talle habitual, sino de la falta de estandarización en la industria textil actual.. Terminás perdiendo tiempo valioso haciendo filas en correo postal para devolver prendas que te quedaron chicas o gigantes.. Cuando vas a un showroom o querés comprar online, elegís a ojo y sufrís la incertidumbre de no saber si te va a entrar.. Buscá en tu casa una prenda que te quede cómoda, medila estirada sobre una superficie plana y anotá los centímetros clave de sisa y largo.. Compará esos números con la tabla de medidas del local antes de dar clic en comprar.. ¿Cuántas veces te pasó tener que devolver una compra por elegir mal el talle?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Te da fiaca comprar ropa por internet porque temés que el talle no coincida con la realidad. La culpa no es de tu talle habitual, sino de la falta de estandarización en la industria textil actual. Terminás perdiendo tiempo valioso haciendo filas en correo postal para devolver prendas que te quedaron chicas o gigantes. Cuando vas a un showroom o querés comprar online, elegís a ojo y sufrís la incertidumbre de no saber si te va a entrar. Buscá en tu casa una prenda que te quede cómoda, medila estirada sobre una superficie plana y anotá los centímetros clave de sisa y largo. Compará esos números con la tabla de medidas del local antes de dar clic en comprar. ¿Cuántas veces te pasó tener que devolver una compra por elegir mal el talle? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Aprendé a acertar siempre con el talle midiendo una prenda propia antes de comprar.",
     "hashtags": "#comprasonline #showroom #talleperfecto #modafemenina #tipsdecompras",
     "coverText": "Acertá con el talle",
@@ -17821,11 +17826,11 @@
     "reveal": "Cuidá las fibras: secá los tejidos horizontales sobre una toalla y colgá las prendas pesadas en perchas con soporte ancho.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Tus prendas pierden estructura, se deforman en el lavarropas y…",
-      "Colgás los sacos pesados en perchas finas que deforman los hom…",
-      "Los géneros de punto mojados pesan el doble; si los colgás de…",
-      "Mantené tus prendas impecables temporada tras temporada sin ga…",
-      "Respondé 1 si colgás todos tus sacos igual o 2 si querés empez…"
+      "Tus prendas pierden estructura, se deforman en el lavarropas y terminas sintiendo que tiraste la plata",
+      "Colgás los sacos pesados en perchas finas que deforman los hombros o secas tejidos de punto colgados verticalmente estirando el tramado",
+      "Los géneros de punto mojados pesan el doble; si los colgás de los breteles",
+      "Mantené tus prendas impecables temporada tras temporada sin gastar de más en renovar el placard",
+      "Respondé 1 si colgás todos tus sacos igual o 2 si querés empezar a cuidarlos bien 👇"
     ],
     "screens": [
       "Tu ropa se arruina rápido",
@@ -17833,7 +17838,7 @@
       "Cuidá las fibras textiles",
       "Placard impecable más tiempo"
     ],
-    "voiceover": "Te comprás ropa hermosa pero a los dos meses parece vieja porque pierde la forma original.. No es mala suerte ni uso excesivo, estás pasando por alto detalles fundamentales en el cuidado de los textiles.. Tus prendas pierden estructura, se deforman en el lavarropas y terminas sintiendo que tiraste la plata.. Colgás los sacos pesados en perchas finas que deforman los hombros o secas tejidos de punto colgados verticalmente estirando el tramado.. Cuidá las fibras: secá los tejidos horizontales sobre una toalla y colgá las prendas pesadas en perchas con soporte ancho.. Revisá cómo guardás tu ropa hoy mismo y hacé estos pequeños cambios para duplicar su durabilidad.. Respondé 1 si colgás todos tus sacos igual o 2 si querés empezar a cuidarlos bien 👇. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Te comprás ropa hermosa pero a los dos meses parece vieja porque pierde la forma original. No es mala suerte ni uso excesivo, estás pasando por alto detalles fundamentales en el cuidado de los textiles. Tus prendas pierden estructura, se deforman en el lavarropas y terminas sintiendo que tiraste la plata. Colgás los sacos pesados en perchas finas que deforman los hombros o secas tejidos de punto colgados verticalmente estirando el tramado. Cuidá las fibras: secá los tejidos horizontales sobre una toalla y colgá las prendas pesadas en perchas con soporte ancho. Revisá cómo guardás tu ropa hoy mismo y hacé estos pequeños cambios para duplicar su durabilidad. Respondé 1 si colgás todos tus sacos igual o 2 si querés empezar a cuidarlos bien 👇. Escribinos para recibir asesoramiento personalizado.",
     "description": "Consejos claves para cuidar tus prendas y evitar que pierdan su forma en el placard.",
     "hashtags": "#cuidado ropa #placardinteligente #tipsdemoda #estilopersonal #modasustentable",
     "coverText": "Cuidá la forma de tu ropa",
@@ -17900,11 +17905,11 @@
     "reveal": "Elegí tres prendas comodín que te encanten y combinalas esta semana con accesorios diferentes para crear nuevos outfits.",
     "cta": "Consultanos por tu caso y te asesoramos.",
     "messages": [
-      "Te frustrás frente al espejo porque probás combinaciones que n…",
-      "Salís a comprar ropa nueva buscando inspiración instantánea, p…",
-      "Menos prendas bien combinadas superan ampliamente a un placard…",
-      "Lográ versatilidad real en tu placard potenciando lo que ya te…",
-      "¿Te pasa seguido de sentir que no tenés qué ponerte aunque el…"
+      "Te frustrás frente al espejo porque probás combinaciones que no cierran y salís de casa sintiéndote incómoda",
+      "Salís a comprar ropa nueva buscando inspiración instantánea, pero terminas sumando más prendas sueltas que no combinan",
+      "Menos prendas bien combinadas superan ampliamente a un placard repleto de ropa que no dialoga entre sí",
+      "Lográ versatilidad real en tu placard potenciando lo que ya tenés en lugar de comprar por impulso",
+      "¿Te pasa seguido de sentir que no tenés qué ponerte aunque el placard esté lleno?"
     ],
     "screens": [
       "Vestite sin piloto automático",
@@ -17912,7 +17917,7 @@
       "Armá más combinaciones",
       "Sentite cómoda con tu estilo"
     ],
-    "voiceover": "Sentís que tu ropa no te representa y te vestís con piloto automático todas las mañanas.. El problema no es que no tengas estilo, sino que improvisas conjuntos sin una base de prendas clave.. Te frustrás frente al espejo porque probás combinaciones que no cierran y salís de casa sintiéndote incómoda.. Salís a comprar ropa nueva buscando inspiración instantánea, pero terminas sumando más prendas sueltas que no combinan.. Elegí tres prendas comodín que te encanten y combinalas esta semana con accesorios diferentes para crear nuevos outfits.. Probalo durante cinco días seguidos y anotá qué combinaciones te hicieron sentir más cómoda y segura.. ¿Te pasa seguido de sentir que no tenés qué ponerte aunque el placard esté lleno?. Consultanos por tu caso y te asesoramos.",
+    "voiceover": "Sentís que tu ropa no te representa y te vestís con piloto automático todas las mañanas. El problema no es que no tengas estilo, sino que improvisas conjuntos sin una base de prendas clave. Te frustrás frente al espejo porque probás combinaciones que no cierran y salís de casa sintiéndote incómoda. Salís a comprar ropa nueva buscando inspiración instantánea, pero terminas sumando más prendas sueltas que no combinan. Elegí tres prendas comodín que te encanten y combinalas esta semana con accesorios diferentes para crear nuevos outfits. Probalo durante cinco días seguidos y anotá qué combinaciones te hicieron sentir más cómoda y segura. ¿Te pasa seguido de sentir que no tenés qué ponerte aunque el placard esté lleno? Consultanos por tu caso y te asesoramos.",
     "description": "Descubrí cómo potenciar tu placard armando múltiples combinaciones con pocas prendas clave.",
     "hashtags": "#estilopersonal #modafemenina #armariofuncional #tipsdemoda #looks",
     "coverText": "Potenciá tu placard",
@@ -17979,18 +17984,18 @@
     "reveal": "Primero, buscá una prenda que te quede cómoda en casa. Segundo, estirala sobre una mesa y medila con una cinta métrica. Tercero, compará esos centímetros exactos con la tabla del local antes de comprar.",
     "cta": "Guardá este video para tenerlo presente en tu próxima compra.",
     "messages": [
-      "Elegir el talle guiándote solo por las letras S, M o L sin mir…",
-      "Cada marca tiene su propia moldería y las equivalencias cambia…",
-      "Una prenda bien medida se adapta a tu cuerpo y evita que duerm…",
-      "Medir tus propias prendas te ahorra tiempo, dinero y la frustr…",
-      "¿Qué es lo que más te cuesta calcular cuando comprás ropa por…"
+      "Elegir el talle guiándote solo por las letras S, M o L sin mirar la tabla de medidas",
+      "Cada marca tiene su propia moldería y las equivalencias cambian por completo según el fabricante",
+      "Una prenda bien medida se adapta a tu cuerpo y evita que duerma en el fondo del placard",
+      "Medir tus propias prendas te ahorra tiempo, dinero y la frustración de ir al correo a cambiar paquetes",
+      "¿Qué es lo que más te cuesta calcular cuando comprás ropa por internet?"
     ],
     "screens": [
       "No compres por letra",
       "Medí tu propia ropa",
       "Compará con la tabla"
     ],
-    "voiceover": "Comprás ropa online y cuando llega a tu casa te queda mal.. Pensás que es culpa de la marca o de tu cuerpo, pero el verdadero problema es otro.. Elegir el talle guiándote solo por las letras S, M o L sin mirar la tabla de medidas.. Cada marca tiene su propia moldería y las equivalencias cambian por completo según el fabricante.. Primero, buscá una prenda que te quede cómoda en casa. Segundo, estirala sobre una mesa y medila con una cinta métrica. Tercero, compará esos centímetros exactos con la tabla del local antes de comprar.. Hacé este ejercicio la próxima vez que cargues el carrito en tu tienda favorita para evitar devoluciones.. ¿Qué es lo que más te cuesta calcular cuando comprás ropa por internet?. Guardá este video para tenerlo presente en tu próxima compra.",
+    "voiceover": "Comprás ropa online y cuando llega a tu casa te queda mal. Pensás que es culpa de la marca o de tu cuerpo, pero el verdadero problema es otro. Elegir el talle guiándote solo por las letras S, M o L sin mirar la tabla de medidas. Cada marca tiene su propia moldería y las equivalencias cambian por completo según el fabricante. Primero, buscá una prenda que te quede cómoda en casa. Segundo, estirala sobre una mesa y medila con una cinta métrica. Tercero, compará esos centímetros exactos con la tabla del local antes de comprar. Hacé este ejercicio la próxima vez que cargues el carrito en tu tienda favorita para evitar devoluciones. ¿Qué es lo que más te cuesta calcular cuando comprás ropa por internet? Guardá este video para tenerlo presente en tu próxima compra.",
     "description": "Dejá de errarle al talle cuando comprás ropa por internet con este método súper sencillo.",
     "hashtags": "#modaarg #tipsdemoda #comprasvirtuales #estilopropio",
     "highlight": "Método de medición",
@@ -18058,10 +18063,10 @@
     "reveal": "Primero, da vuelta cada prenda antes de lavarla. Segundo, usá programas cortos y agua fría. Tercero, secala a la sombra extendida.",
     "cta": "Comentá si te pasó algo parecido.",
     "messages": [
-      "Meter todo junto sin separar por tejidos ni usar la temperatur…",
-      "Las fibras delicadas sufren el centrifugado fuerte y terminan…",
-      "La calidad de la tela se mantiene intacta si evitás el calor e…",
-      "Cuidar la temperatura y el secado triplica la vida útil de tu…",
+      "Meter todo junto sin separar por tejidos ni usar la temperatura correcta",
+      "Las fibras delicadas sufren el centrifugado fuerte y terminan arruinándose antes de tiempo",
+      "La calidad de la tela se mantiene intacta si evitás el calor excesivo en el lavado",
+      "Cuidar la temperatura y el secado triplica la vida útil de tu ropa sin esfuerzo",
       "¿A qué prenda le hiciste esto y la arruinaste sin querer?"
     ],
     "screens": [
@@ -18069,7 +18074,7 @@
       "Adiós al color",
       "Protegé tus telas"
     ],
-    "voiceover": "Tus prendas favoritas pierden color y forma a los pocos lavados.. No gastaste de más, el problema es cómo las estás tratando en el lavarropas.. Meter todo junto sin separar por tejidos ni usar la temperatura correcta.. Las fibras delicadas sufren el centrifugado fuerte y terminan arruinándose antes de tiempo.. Primero, da vuelta cada prenda antes de lavarla. Segundo, usá programas cortos y agua fría. Tercero, secala a la sombra extendida.. Aplicá este hábito con tus remeras y pantalones preferidos este mismo fin de semana.. ¿A qué prenda le hiciste esto y la arruinaste sin querer?. Comentá si te pasó algo parecido.",
+    "voiceover": "Tus prendas favoritas pierden color y forma a los pocos lavados. No gastaste de más, el problema es cómo las estás tratando en el lavarropas. Meter todo junto sin separar por tejidos ni usar la temperatura correcta. Las fibras delicadas sufren el centrifugado fuerte y terminan arruinándose antes de tiempo. Primero, da vuelta cada prenda antes de lavarla. Segundo, usá programas cortos y agua fría. Tercero, secala a la sombra extendida. Aplicá este hábito con tus remeras y pantalones preferidos este mismo fin de semana. ¿A qué prenda le hiciste esto y la arruinaste sin querer? Comentá si te pasó algo parecido.",
     "description": "Aprendé a cuidar tus prendas para que parezcan recién compradas por mucho más tiempo.",
     "hashtags": "#cuidadoderopa #tipsdemoda #lavadoperfecto #ropa",
     "highlight": "Cuidado de prendas",
@@ -18137,10 +18142,10 @@
     "reveal": "Primero, elegí una base neutra. Segundo, sumá una prenda protagonista. Tercero, completá con accesorios simples para cambiar el estilo por completo.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu guardarropa ideal.",
     "messages": [
-      "Comprar prendas sueltas que combinan con una sola cosa en luga…",
-      "Si cada remera solo sirve para un pantalón, tu placard se vuel…",
-      "Una cápsula inteligente reduce el estrés diario y maximiza el…",
-      "Multiplicar tus combinaciones con pocas prendas clave te simpl…",
+      "Comprar prendas sueltas que combinan con una sola cosa en lugar de pensar en versatilidad",
+      "Si cada remera solo sirve para un pantalón, tu placard se vuelve rígido e inflexible",
+      "Una cápsula inteligente reduce el estrés diario y maximiza el uso de lo que ya tenés",
+      "Multiplicar tus combinaciones con pocas prendas clave te simplifica las mañanas",
       "¿Cuántas prendas de tu placard usás realmente en el mes?"
     ],
     "screens": [
@@ -18148,7 +18153,7 @@
       "Nada que ponerte",
       "Menos es más"
     ],
-    "voiceover": "Tenés el placard lleno de ropa pero sentís que nunca tenés qué ponerte.. El error no es que te falte indumentaria, sino cómo armás tus conjuntos diarios.. Comprar prendas sueltas que combinan con una sola cosa en lugar de pensar en versatilidad.. Si cada remera solo sirve para un pantalón, tu placard se vuelve rígido e inflexible.. Primero, elegí una base neutra. Segundo, sumá una prenda protagonista. Tercero, completá con accesorios simples para cambiar el estilo por completo.. Armá tres looks diferentes usando el mismo pantalón base esta semana.. ¿Cuántas prendas de tu placard usás realmente en el mes?. Mandanos un mensaje y te contamos cómo armar tu guardarropa ideal.",
+    "voiceover": "Tenés el placard lleno de ropa pero sentís que nunca tenés qué ponerte. El error no es que te falte indumentaria, sino cómo armás tus conjuntos diarios. Comprar prendas sueltas que combinan con una sola cosa en lugar de pensar en versatilidad. Si cada remera solo sirve para un pantalón, tu placard se vuelve rígido e inflexible. Primero, elegí una base neutra. Segundo, sumá una prenda protagonista. Tercero, completá con accesorios simples para cambiar el estilo por completo. Armá tres looks diferentes usando el mismo pantalón base esta semana. ¿Cuántas prendas de tu placard usás realmente en el mes? Mandanos un mensaje y te contamos cómo armar tu guardarropa ideal.",
     "description": "Descubridores de looks versátiles para dejar de sufrir frente al placard todas las mañanas.",
     "hashtags": "#armario #estilo #looksdiarios #modaargentina",
     "highlight": "Versatilidad",
@@ -18216,10 +18221,10 @@
     "reveal": "Primero, medí una prenda similar que tengas en casa. Segundo, compará los centímetros de hombros y sisa. Tercero, revisá si la tela tiene spandex.",
     "cta": "Guardá este video para tenerlo presente antes de tu próxima compra.",
     "messages": [
-      "Mirar únicamente las fotos de la modelo sin leer la composició…",
-      "Una tela elastizada cede diferente a un lino puro, y eso cambi…",
-      "Saber leer una tabla de talles te da autonomía total al compra…",
-      "Verificar la moldería exacta elimina por completo las sorpresa…",
+      "Mirar únicamente las fotos de la modelo sin leer la composición de la tela ni la guía de talles",
+      "Una tela elastizada cede diferente a un lino puro",
+      "Saber leer una tabla de talles te da autonomía total al comprar por internet",
+      "Verificar la moldería exacta elimina por completo las sorpresas desagradables al abrir paquetes",
       "¿Alguna vez tuviste que regalar ropa porque no te entraba?"
     ],
     "screens": [
@@ -18227,7 +18232,7 @@
       "Medí tu ropa",
       "Cero devoluciones"
     ],
-    "voiceover": "Te enamoraste de un vestido online, lo pediste y te queda gigante.. No le prestaste atención al detalle más importante de la descripción del producto.. Mirar únicamente las fotos de la modelo sin leer la composición de la tela ni la guía de talles.. Una tela elastizada cede diferente a un lino puro, y eso cambia por completo cómo se acomoda al cuerpo.. Primero, medí una prenda similar que tengas en casa. Segundo, compará los centímetros de hombros y sisa. Tercero, revisá si la tela tiene spandex.. Revisá tus últimas compras online y fijate qué dato pasaste por alto.. ¿Alguna vez tuviste que regalar ropa porque no te entraba?. Guardá este video para tenerlo presente antes de tu próxima compra.",
+    "voiceover": "Te enamoraste de un vestido online, lo pediste y te queda gigante. No le prestaste atención al detalle más importante de la descripción del producto. Mirar únicamente las fotos de la modelo sin leer la composición de la tela ni la guía de talles. Una tela elastizada cede diferente a un lino puro, y eso cambia por completo cómo se acomoda al cuerpo. Primero, medí una prenda similar que tengas en casa. Segundo, compará los centímetros de hombros y sisa. Tercero, revisá si la tela tiene spandex. Revisá tus últimas compras online y fijate qué dato pasaste por alto. ¿Alguna vez tuviste que regalar ropa porque no te entraba? Guardá este video para tenerlo presente antes de tu próxima compra.",
     "description": "Evitá errores frecuentes al comprar indumentaria por canales digitales.",
     "hashtags": "#compras #tipsdemoda #ropanueva #virtual",
     "highlight": "Talles reales",
@@ -18295,10 +18300,10 @@
     "reveal": "Primero, apostá por una prenda con buena caída y corte limpio. Segundo, sumá un solo accesorio protagonista. Tercero, eliminá lo que sobra.",
     "cta": "Comentá si te pasó algo parecido con tus outfits.",
     "messages": [
-      "Cargar un conjunto básico con demasiados agregados sin cuidar…",
-      "Cuando la moldería y la tela acompañan tu silueta, el outfit d…",
-      "Menos ornamentos y mejor calidad textil logran un impacto visu…",
-      "Dejar respirar a la ropa con cortes correctos eleva tu estilo…",
+      "Cargar un conjunto básico con demasiados agregados sin cuidar la textura y el calce de la ropa",
+      "Cuando la moldería y la tela acompañan tu silueta, el outfit destaca por sí solo sin recargarse",
+      "Menos ornamentos y mejor calidad textil logran un impacto visual mucho más elegante",
+      "Dejar respirar a la ropa con cortes correctos eleva tu estilo de forma inmediata",
       "¿Sos de usar muchos accesorios o preferís la simplicidad?"
     ],
     "screens": [
@@ -18306,7 +18311,7 @@
       "Menos accesorios",
       "Elegancia simple"
     ],
-    "voiceover": "Gastás una fortuna en accesorios intentando levantar un look aburrido.. El problema no es que te falten collares o aros, sino la base sobre la que los ponés.. Cargar un conjunto básico con demasiados agregados sin cuidar la textura y el calce de la ropa.. Cuando la moldería y la tela acompañan tu silueta, el outfit destaca por sí solo sin recargarse.. Primero, apostá por una prenda con buena caída y corte limpio. Segundo, sumá un solo accesorio protagonista. Tercero, eliminá lo que sobra.. Probá sacarte dos accesorios de tu look de hoy y mirate al espejo.. ¿Sos de usar muchos accesorios o preferís la simplicidad?. Comentá si te pasó algo parecido con tus outfits.",
+    "voiceover": "Gastás una fortuna en accesorios intentando levantar un look aburrido. El problema no es que te falten collares o aros, sino la base sobre la que los ponés. Cargar un conjunto básico con demasiados agregados sin cuidar la textura y el calce de la ropa. Cuando la moldería y la tela acompañan tu silueta, el outfit destaca por sí solo sin recargarse. Primero, apostá por una prenda con buena caída y corte limpio. Segundo, sumá un solo accesorio protagonista. Tercero, eliminá lo que sobra. Probá sacarte dos accesorios de tu look de hoy y mirate al espejo. ¿Sos de usar muchos accesorios o preferís la simplicidad? Comentá si te pasó algo parecido con tus outfits.",
     "description": "Descubrí por qué menos es más a la hora de armar tus conjuntos diarios.",
     "hashtags": "#estiloumbas #minimalismo #outfits #moda",
     "highlight": "Estilo minimalista",
@@ -18374,10 +18379,10 @@
     "reveal": "Primero, agendá un control anual básico sin esperar síntomas. Segundo, anotá tus dudas cotidianas para consultarlas en la cita. Tercero, cumplé con los estudios indicados.",
     "cta": "Escribinos para recibir asesoramiento sobre tus controles.",
     "messages": [
-      "Posponer los chequeos de rutina anuales por falta de tiempo o…",
-      "La prevención temprana detecta desequilibrios en el cuerpo muc…",
-      "La medicina preventiva es la única herramienta real para evita…",
-      "Llegar a tiempo con controles simples te da tranquilidad y pro…",
+      "Posponer los chequeos de rutina anuales por falta de tiempo o miedo a descubrir algo",
+      "La prevención temprana detecta desequilibrios en el cuerpo mucho antes de que se conviertan en un problema grave",
+      "La medicina preventiva es la única herramienta real para evitar complicaciones a futuro",
+      "Llegar a tiempo con controles simples te da tranquilidad y protege tu calidad de vida",
       "¿Hace cuánto tiempo que no te hacés un chequeo general de rutina?"
     ],
     "screens": [
@@ -18385,7 +18390,7 @@
       "Chequeo a tiempo",
       "Prevención real"
     ],
-    "voiceover": "Esperás a sentir un dolor insoportable para recién ahí pedir turno con el médico.. Creés que ir al especialista solo sirve cuando ya estás enfermo, y ese es un riesgo enorme.. Posponer los chequeos de rutina anuales por falta de tiempo o miedo a descubrir algo.. La prevención temprana detecta desequilibrios en el cuerpo mucho antes de que se conviertan en un problema grave.. Primero, agendá un control anual básico sin esperar síntomas. Segundo, anotá tus dudas cotidianas para consultarlas en la cita. Tercero, cumplé con los estudios indicados.. Revisá cuándo fue la última vez que te hiciste análisis generales.. ¿Hace cuánto tiempo que no te hacés un chequeo general de rutina?. Escribinos para recibir asesoramiento sobre tus controles.",
+    "voiceover": "Esperás a sentir un dolor insoportable para recién ahí pedir turno con el médico. Creés que ir al especialista solo sirve cuando ya estás enfermo, y ese es un riesgo enorme. Posponer los chequeos de rutina anuales por falta de tiempo o miedo a descubrir algo. La prevención temprana detecta desequilibrios en el cuerpo mucho antes de que se conviertan en un problema grave. Primero, agendá un control anual básico sin esperar síntomas. Segundo, anotá tus dudas cotidianas para consultarlas en la cita. Tercero, cumplé con los estudios indicados. Revisá cuándo fue la última vez que te hiciste análisis generales. ¿Hace cuánto tiempo que no te hacés un chequeo general de rutina? Escribinos para recibir asesoramiento sobre tus controles.",
     "description": "Por qué la prevención médica a tiempo cambia por completo tu bienestar.",
     "hashtags": "#saludpreventiva #bienestar #medicina #cuidadopersonal",
     "highlight": "Medicina preventiva",
@@ -18453,10 +18458,10 @@
     "reveal": "Primero, frená los líquidos dos horas antes de acostarte. Segundo, distribuí el agua durante la mañana y la tarde. Tercero, cená liviano para evitar retención.",
     "cta": "Guardá este video para acordarte de frenar el agua a la noche.",
     "messages": [
-      "Te despertás tres veces por madrugada para ir al baño y al otr…",
-      "El error común es concentrar la ingesta de líquidos justo en l…",
-      "El riñón también necesita descansar y procesar líquidos en hor…",
-      "Un descanso continuo mejora tu energía y regula el metabolismo…",
+      "Te despertás tres veces por madrugada para ir al baño y al otro día arrastrás el cansancio",
+      "El error común es concentrar la ingesta de líquidos justo en las últimas horas del día",
+      "El riñón también necesita descansar y procesar líquidos en horarios diurnos",
+      "Un descanso continuo mejora tu energía y regula el metabolismo nocturno",
       "¿Cuántas veces te levantás al baño cada noche?"
     ],
     "screens": [
@@ -18464,7 +18469,7 @@
       "El error de tomar agua de noche",
       "Ordená tus horarios de hidratación"
     ],
-    "voiceover": "Tomar agua antes de dormir arruina tu descanso por completo.. Creés que hidratarte de noche es saludable, pero tu cuerpo sufre las consecuencias.. Te despertás tres veces por madrugada para ir al baño y al otro día arrastrás el cansancio.. El error común es concentrar la ingesta de líquidos justo en las últimas horas del día.. Primero, frená los líquidos dos horas antes de acostarte. Segundo, distribuí el agua durante la mañana y la tarde. Tercero, cená liviano para evitar retención.. Planificá tu hidratación diaria como un hábito ordenado y medible.. ¿Cuántas veces te levantás al baño cada noche?. Guardá este video para acordarte de frenar el agua a la noche.",
+    "voiceover": "Tomar agua antes de dormir arruina tu descanso por completo. Creés que hidratarte de noche es saludable, pero tu cuerpo sufre las consecuencias. Te despertás tres veces por madrugada para ir al baño y al otro día arrastrás el cansancio. El error común es concentrar la ingesta de líquidos justo en las últimas horas del día. Primero, frená los líquidos dos horas antes de acostarte. Segundo, distribuí el agua durante la mañana y la tarde. Tercero, cená liviano para evitar retención. Planificá tu hidratación diaria como un hábito ordenado y medible. ¿Cuántas veces te levantás al baño cada noche? Guardá este video para acordarte de frenar el agua a la noche.",
     "description": "Dejá de tomar agua tarde si querés dormir bien toda la noche.",
     "hashtags": "#salud #descanso #habitos saludables #bienestar",
     "highlight": "Hábito nocturno",
@@ -18532,10 +18537,10 @@
     "reveal": "Primero, anotá cuántas veces aparece la molestia en la semana. Segundo, identificá qué la empeora. Tercero, agendá una consulta preventiva.",
     "cta": "Comentá si te pasó algo parecido este mes.",
     "messages": [
-      "Minimizás molestias cotidianas hasta que se convierten en un p…",
+      "Minimizás molestias cotidianas hasta que se convierten en un problema crónico difícil de tratar",
       "Tomar analgésicos sin diagnóstico solo enmascara el síntoma real.",
-      "La prevención temprana reduce hasta un cincuenta por ciento la…",
-      "Atender a tiempo evita tratamientos largos y complejos más ade…",
+      "La prevención temprana reduce hasta un cincuenta por ciento las complicaciones médicas",
+      "Atender a tiempo evita tratamientos largos y complejos más adelante",
       "¿Hace cuánto que ignorás esa molestia leve?"
     ],
     "screens": [
@@ -18543,7 +18548,7 @@
       "No esperes a que sea grave",
       "Consultá a tiempo"
     ],
-    "voiceover": "¿Cuándo ir al médico por un dolor que va y viene?. Esperar a que el dolor sea insoportable es el peor camino que podés tomar.. Minimizás molestias cotidianas hasta que se convierten en un problema crónico difícil de tratar.. Tomar analgésicos sin diagnóstico solo enmascara el síntoma real.. Primero, anotá cuántas veces aparece la molestia en la semana. Segundo, identificá qué la empeora. Tercero, agendá una consulta preventiva.. No naturalices dolores que se repiten todas las semanas.. ¿Hace cuánto que ignorás esa molestia leve?. Comentá si te pasó algo parecido este mes.",
+    "voiceover": "¿Cuándo ir al médico por un dolor que va y viene? Esperar a que el dolor sea insoportable es el peor camino que podés tomar. Minimizás molestias cotidianas hasta que se convierten en un problema crónico difícil de tratar. Tomar analgésicos sin diagnóstico solo enmascara el síntoma real. Primero, anotá cuántas veces aparece la molestia en la semana. Segundo, identificá qué la empeora. Tercero, agendá una consulta preventiva. No naturalices dolores que se repiten todas las semanas. ¿Hace cuánto que ignorás esa molestia leve? Comentá si te pasó algo parecido este mes.",
     "description": "Aprende a identificar cuándo un dolor requiere atención profesional inmediata.",
     "hashtags": "#prevencion #medicina #saludpreventiva #consultamedica",
     "highlight": "Prevención",
@@ -18611,18 +18616,18 @@
     "reveal": "Primero, anotá en el celu tus síntomas y desde cuándo los tenés. Segundo, listá tus preguntas principales sin filtro. Tercero, llevá tus estudios anteriores ordenados.",
     "cta": "Mandanos un mensaje y te contamos cómo prepararte.",
     "messages": [
-      "El profesional no cuenta con toda la información y el diagnóst…",
-      "Te pasa por ir a las apuradas y confiar solo en tu memoria en…",
-      "El médico necesita datos precisos, no impresiones generales de…",
-      "Optimizar el tiempo de consulta te da respuestas claras y evit…",
-      "¿Te pasa que te acordás de lo que querías decir cuando salís d…"
+      "El profesional no cuenta con toda la información y el diagnóstico queda a mitad de camino",
+      "Te pasa por ir a las apuradas y confiar solo en tu memoria en el momento",
+      "El médico necesita datos precisos, no impresiones generales del momento",
+      "Optimizar el tiempo de consulta te da respuestas claras y evita visitas innecesarias",
+      "¿Te pasa que te acordás de lo que querías decir cuando salís del consultorio?"
     ],
     "screens": [
       "¿Te olvidás qué decirle al médico?",
       "Llegá preparado al consultorio",
       "Anotá tus síntomas hoy"
     ],
-    "voiceover": "Llegar al consultorio médico sin saber qué decir te hace perder tiempo.. Entrás, te olvidás la mitad de los síntomas y salís con más dudas que antes.. El profesional no cuenta con toda la información y el diagnóstico queda a mitad de camino.. Te pasa por ir a las apuradas y confiar solo en tu memoria en el momento.. Primero, anotá en el celu tus síntomas y desde cuándo los tenés. Segundo, listá tus preguntas principales sin filtro. Tercero, llevá tus estudios anteriores ordenados.. Llegar preparado transforma una consulta rápida en una solución real.. ¿Te pasa que te acordás de lo que querías decir cuando salís del consultorio?. Mandanos un mensaje y te contamos cómo prepararte.",
+    "voiceover": "Llegar al consultorio médico sin saber qué decir te hace perder tiempo. Entrás, te olvidás la mitad de los síntomas y salís con más dudas que antes. El profesional no cuenta con toda la información y el diagnóstico queda a mitad de camino. Te pasa por ir a las apuradas y confiar solo en tu memoria en el momento. Primero, anotá en el celu tus síntomas y desde cuándo los tenés. Segundo, listá tus preguntas principales sin filtro. Tercero, llevá tus estudios anteriores ordenados. Llegar preparado transforma una consulta rápida en una solución real. ¿Te pasa que te acordás de lo que querías decir cuando salís del consultorio? Mandanos un mensaje y te contamos cómo prepararte.",
     "description": "Guía práctica para aprovechar al máximo tu próxima consulta médica.",
     "hashtags": "#consejosalud #medico #consultorio #saludbienestar",
     "highlight": "Organización",
@@ -18690,10 +18695,10 @@
     "reveal": "Primero, evaluá tus horas reales de sueño profundo. Segundo, revisá tu nivel de hierro y vitaminas básicas. Tercero, consultá si el cansancio persiste más de dos semanas.",
     "cta": "Consultanos por tu caso si te sentís identificado.",
     "messages": [
-      "Te arrastras durante todo el día tomando café para poder mante…",
-      "El error común es naturalizar la fatiga crónica como parte de…",
-      "El cuerpo avisa mediante el agotamiento antes de manifestar un…",
-      "Detectar la causa raíz devuelve tu energía natural sin depende…",
+      "Te arrastras durante todo el día tomando café para poder mantenerte despierto",
+      "El error común es naturalizar la fatiga crónica como parte de la rutina moderna",
+      "El cuerpo avisa mediante el agotamiento antes de manifestar una patología mayor",
+      "Detectar la causa raíz devuelve tu energía natural sin depender de estimulantes",
       "¿Hace cuánto que dependés del café para arrancar el día?"
     ],
     "screens": [
@@ -18701,7 +18706,7 @@
       "No es solo estrés laboral",
       "Escuchá a tu cuerpo"
     ],
-    "voiceover": "Ignorar un cansancio extremo diario puede costar muy caro a largo plazo.. Creés que es solo estrés laboral, pero tu cuerpo está pidiendo un freno urgente.. Te arrastras durante todo el día tomando café para poder mantenerte despierto.. El error común es naturalizar la fatiga crónica como parte de la rutina moderna.. Primero, evaluá tus horas reales de sueño profundo. Segundo, revisá tu nivel de hierro y vitaminas básicas. Tercero, consultá si el cansancio persiste más de dos semanas.. Atender la fatiga a tiempo previene desajustes metabólicos severos.. ¿Hace cuánto que dependés del café para arrancar el día?. Consultanos por tu caso si te sentís identificado.",
+    "voiceover": "Ignorar un cansancio extremo diario puede costar muy caro a largo plazo. Creés que es solo estrés laboral, pero tu cuerpo está pidiendo un freno urgente. Te arrastras durante todo el día tomando café para poder mantenerte despierto. El error común es naturalizar la fatiga crónica como parte de la rutina moderna. Primero, evaluá tus horas reales de sueño profundo. Segundo, revisá tu nivel de hierro y vitaminas básicas. Tercero, consultá si el cansancio persiste más de dos semanas. Atender la fatiga a tiempo previene desajustes metabólicos severos. ¿Hace cuánto que dependés del café para arrancar el día? Consultanos por tu caso si te sentís identificado.",
     "description": "Identificá las señales de fatiga crónica antes de que afecten tu salud.",
     "hashtags": "#fatiga #saludmental #energia #bienestar",
     "highlight": "Fatiga crónica",
@@ -18769,10 +18774,10 @@
     "reveal": "Primero, abandonó las restricciones extremas que duran una semana. Segundo, buscá un plan adaptado a tus horarios reales. Tercero, medí tus avances por energía y salud, no solo por la balanza.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Sentís que tenés poca fuerza de voluntad cuando en realidad es…",
-      "Cada cuerpo responde distinto a los estímulos nutricionales y…",
-      "La nutrición real no se trata de pasar hambre, sino de educar…",
-      "El acompañamiento profesional evita lesiones, carencias y el f…",
+      "Sentís que tenés poca fuerza de voluntad cuando en realidad estás usando una estrategia equivocada",
+      "Cada cuerpo responde distinto a los estímulos nutricionales y metabólicos",
+      "La nutrición real no se trata de pasar hambre, sino de educar tu metabolismo",
+      "El acompañamiento profesional evita lesiones, carencias y el famoso efecto rebote",
       "¿Cuántas dietas probaste este último año?"
     ],
     "screens": [
@@ -18780,7 +18785,7 @@
       "El peligro del efecto rebote",
       "Buscá asesoramiento profesional"
     ],
-    "voiceover": "Hacer dieta sola sin acompañamiento profesional suele terminar en frustración.. Probaste mil métodos de internet y al final terminás recuperando el doble de peso.. Sentís que tenés poca fuerza de voluntad cuando en realidad estás usando una estrategia equivocada.. Cada cuerpo responde distinto a los estímulos nutricionales y metabólicos.. Primero, abandonó las restricciones extremas que duran una semana. Segundo, buscá un plan adaptado a tus horarios reales. Tercero, medí tus avances por energía y salud, no solo por la balanza.. Un enfoque personalizado es la única forma de sostener cambios en el tiempo.. ¿Cuántas dietas probaste este último año?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Hacer dieta sola sin acompañamiento profesional suele terminar en frustración. Probaste mil métodos de internet y al final terminás recuperando el doble de peso. Sentís que tenés poca fuerza de voluntad cuando en realidad estás usando una estrategia equivocada. Cada cuerpo responde distinto a los estímulos nutricionales y metabólicos. Primero, abandonó las restricciones extremas que duran una semana. Segundo, buscá un plan adaptado a tus horarios reales. Tercero, medí tus avances por energía y salud, no solo por la balanza. Un enfoque personalizado es la única forma de sostener cambios en el tiempo. ¿Cuántas dietas probaste este último año? Escribinos para recibir asesoramiento personalizado.",
     "description": "Por qué fallan las dietas de internet y cómo lograr resultados reales.",
     "hashtags": "#nutricion #saludable #dieta #bienestar",
     "highlight": "Salud nutricional",
@@ -18848,9 +18853,9 @@
     "reveal": "Primero, evaluá cómo dormís, comés y te movés en la semana. Segundo, sumá un hábito saludable por vez sin exigirte de más. Tercero, hacete un chequeo general preventivo este mes.",
     "cta": "Guardá este video para tener presente tu salud integral.",
     "messages": [
-      "Vivís tapando síntomas de estrés, mala alimentación y falta de…",
-      "Esperar a que aparezca una enfermedad para empezar a cuidarte…",
-      "Prevenir cuesta diez veces menos que tratar un problema crónic…",
+      "Vivís tapando síntomas de estrés, mala alimentación y falta de descanso con una sonrisa",
+      "Esperar a que aparezca una enfermedad para empezar a cuidarte es una pésima inversión",
+      "Prevenir cuesta diez veces menos que tratar un problema crónico consolidado",
       "Un enfoque preventivo te garantiza calidad de vida a largo plazo.",
       "¿Cuándo fue tu último chequeo médico general?"
     ],
@@ -18859,7 +18864,7 @@
       "No es solo no estar enfermo",
       "Empezá a prevenir hoy"
     ],
-    "voiceover": "Creer que la salud integral es solo no estar enfermo es un error.. Te sentís bien porque no te duele nada, pero tu bienestar mental y físico está al límite.. Vivís tapando síntomas de estrés, mala alimentación y falta de descanso con una sonrisa.. Esperar a que aparezca una enfermedad para empezar a cuidarte es una pésima inversión.. Primero, evaluá cómo dormís, comés y te movés en la semana. Segundo, sumá un hábito saludable por vez sin exigirte de más. Tercero, hacete un chequeo general preventivo este mes.. La salud integral se construye todos los días con pequeñas decisiones.. ¿Cuándo fue tu último chequeo médico general?. Guardá este video para tener presente tu salud integral.",
+    "voiceover": "Creer que la salud integral es solo no estar enfermo es un error. Te sentís bien porque no te duele nada, pero tu bienestar mental y físico está al límite. Vivís tapando síntomas de estrés, mala alimentación y falta de descanso con una sonrisa. Esperar a que aparezca una enfermedad para empezar a cuidarte es una pésima inversión. Primero, evaluá cómo dormís, comés y te movés en la semana. Segundo, sumá un hábito saludable por vez sin exigirte de más. Tercero, hacete un chequeo general preventivo este mes. La salud integral se construye todos los días con pequeñas decisiones. ¿Cuándo fue tu último chequeo médico general? Guardá este video para tener presente tu salud integral.",
     "description": "Descubrí qué significa realmente tener una salud integral y preventiva.",
     "hashtags": "#saludintegral #prevencion #bienestar #habitos",
     "highlight": "Salud integral",
@@ -18927,10 +18932,10 @@
     "reveal": "Primero, elegí un solo cambio diario que puedas sostener. Segundo, sumalo a una rutina que ya tengas armada. Tercero, medí tu constancia por semanas, no por días.",
     "cta": "Escribinos para recibir asesoramiento y armar tu plan a medida",
     "messages": [
-      "Si querés mejorar tu bienestar de golpe cortando todo lo que t…",
-      "Para frenar este ciclo, tenés que dejar de buscar soluciones m…",
-      "Un pequeño cambio sostenido en el tiempo genera más resultados…",
-      "La constancia le gana siempre a la intensidad cuando se trata…",
+      "Si querés mejorar tu bienestar de golpe cortando todo lo que te gusta, terminás abandonando a la semana por cansancio",
+      "Para frenar este ciclo, tenés que dejar de buscar soluciones mágicas y enfocar la energía en construir microhábitos",
+      "Un pequeño cambio sostenido en el tiempo genera más resultados que una transformación radical abandonada rápido",
+      "La constancia le gana siempre a la intensidad cuando se trata de cuidar tu salud a largo plazo",
       "¿Cuál es el hábito que más te cuesta sostener durante la semana?"
     ],
     "screens": [
@@ -18938,7 +18943,7 @@
       "La clave es la constancia",
       "Empezá con microhábitos reales"
     ],
-    "voiceover": "¿Sentís que hacés mil cosas por tu salud pero el cuerpo te pasa factura igual?. El problema no es falta de voluntad, sino arrancar con cambios extremos que duran tres días.. Si querés mejorar tu bienestar de golpe cortando todo lo que te gusta, terminás abandonando a la semana por cansancio.. Para frenar este ciclo, tenés que dejar de buscar soluciones mágicas y enfocar la energía en construir microhábitos.. Primero, elegí un solo cambio diario que puedas sostener. Segundo, sumalo a una rutina que ya tengas armada. Tercero, medí tu constancia por semanas, no por días.. Aplicá esto hoy mismo eligiendo una sola área para arrancar sin exigencias imposibles.. ¿Cuál es el hábito que más te cuesta sostener durante la semana?. Escribinos para recibir asesoramiento y armar tu plan a medida",
+    "voiceover": "¿Sentís que hacés mil cosas por tu salud pero el cuerpo te pasa factura igual? El problema no es falta de voluntad, sino arrancar con cambios extremos que duran tres días. Si querés mejorar tu bienestar de golpe cortando todo lo que te gusta, terminás abandonando a la semana por cansancio. Para frenar este ciclo, tenés que dejar de buscar soluciones mágicas y enfocar la energía en construir microhábitos. Primero, elegí un solo cambio diario que puedas sostener. Segundo, sumalo a una rutina que ya tengas armada. Tercero, medí tu constancia por semanas, no por días. Aplicá esto hoy mismo eligiendo una sola área para arrancar sin exigencias imposibles. ¿Cuál es el hábito que más te cuesta sostener durante la semana? Escribinos para recibir asesoramiento y armar tu plan a medida",
     "description": "Ordená tus hábitos sin exigencias imposibles que te hagan abandonar.",
     "hashtags": "#SaludYBienestar,#HabitosSaludables,#EstiloDeVida,#NutricionReal",
     "highlight": "Hábitos sostenibles",
@@ -19006,10 +19011,10 @@
     "reveal": "Primero, agendá tus controles anuales aunque estés bien. Segundo, anotá cualquier molestia leve para consultarla. Tercero, armá un calendario de prevención anual.",
     "cta": "Consultanos por tu caso y ponete al día con tus controles",
     "messages": [
-      "Si vas al consultorio únicamente cuando el dolor es insoportab…",
-      "La solución real implica anticiparse con chequeos periódicos y…",
-      "El mejor tratamiento siempre es el que se hace antes de que ap…",
-      "Anticiparte a los síntomas te devuelve el control absoluto sob…",
+      "Si vas al consultorio únicamente cuando el dolor es insoportable",
+      "La solución real implica anticiparse con chequeos periódicos y un seguimiento profesional constante",
+      "El mejor tratamiento siempre es el que se hace antes de que aparezca el problema",
+      "Anticiparte a los síntomas te devuelve el control absoluto sobre tu calidad de vida",
       "¿Hace cuánto tiempo que no te hacés un chequeo general?"
     ],
     "screens": [
@@ -19017,7 +19022,7 @@
       "La prevención ahorra problemas",
       "Agendá tus chequeos anuales"
     ],
-    "voiceover": "Esperar a sentirte mal para ir al médico te sale carísimo en salud y tiempo.. Creemos que la prevención es opcional hasta que el cuerpo nos obliga a parar por completo.. Si vas al consultorio únicamente cuando el dolor es insoportable, apagás incendios en vez de evitar que se armen.. La solución real implica anticiparse con chequeos periódicos y un seguimiento profesional constante.. Primero, agendá tus controles anuales aunque estés bien. Segundo, anotá cualquier molestia leve para consultarla. Tercero, armá un calendario de prevención anual.. Revisá cuándo fue tu último control médico general y anótate el próximo.. ¿Hace cuánto tiempo que no te hacés un chequeo general?. Consultanos por tu caso y ponete al día con tus controles",
+    "voiceover": "Esperar a sentirte mal para ir al médico te sale carísimo en salud y tiempo. Creemos que la prevención es opcional hasta que el cuerpo nos obliga a parar por completo. Si vas al consultorio únicamente cuando el dolor es insoportable, apagás incendios en vez de evitar que se armen. La solución real implica anticiparse con chequeos periódicos y un seguimiento profesional constante. Primero, agendá tus controles anuales aunque estés bien. Segundo, anotá cualquier molestia leve para consultarla. Tercero, armá un calendario de prevención anual. Revisá cuándo fue tu último control médico general y anótate el próximo. ¿Hace cuánto tiempo que no te hacés un chequeo general? Consultanos por tu caso y ponete al día con tus controles",
     "description": "La importancia de anticiparse mediante controles médicos preventivos.",
     "hashtags": "#PrevencionEnSalud,#MedicinaPreventiva,#CuidadoPersonal,#Bienestar",
     "highlight": "Chequeos a tiempo",
@@ -19085,10 +19090,10 @@
     "reveal": "Primero, si una molestia persiste más de una semana, consultá. Segundo, registrá intensidad y frecuencia. Tercero, sacá turno preventivo.",
     "cta": "Mandanos un mensaje y te contamos cómo agendar tu turno",
     "messages": [
-      "Esperar a que se pase solo porque 'quizás no es nada' suele em…",
-      "Aprender a escuchar las señales de alerta de tu cuerpo es clav…",
-      "Un diagnóstico temprano cambia por completo el pronóstico de c…",
-      "Validar lo que te pasa y consultar a tiempo te ahorra complica…",
+      "Esperar a que se pase solo",
+      "Aprender a escuchar las señales de alerta de tu cuerpo es clave para actuar a tiempo sin caer en la paranoia",
+      "Un diagnóstico temprano cambia por completo el pronóstico de cualquier dolencia",
+      "Validar lo que te pasa y consultar a tiempo te ahorra complicaciones futuras",
       "¿Sos de los que postergan la visita al médico por duda?"
     ],
     "screens": [
@@ -19096,7 +19101,7 @@
       "No adivines tus síntomas",
       "Llegar a tiempo cambia todo"
     ],
-    "voiceover": "¿Dudás siempre sobre el momento exacto en el que tendrías que consultar a un profesional?. Estar adivinando si un síntoma amerita consulta médica solo te genera ansiedad innecesaria.. Esperar a que se pase solo porque 'quizás no es nada' suele empeorar los cuadros y alargar la recuperación.. Aprender a escuchar las señales de alerta de tu cuerpo es clave para actuar a tiempo sin caer en la paranoia.. Primero, si una molestia persiste más de una semana, consultá. Segundo, registrá intensidad y frecuencia. Tercero, sacá turno preventivo.. No dejes pasar esa molestia que viene repitiéndose en los últimos días.. ¿Sos de los que postergan la visita al médico por duda?. Mandanos un mensaje y te contamos cómo agendar tu turno",
+    "voiceover": "¿Dudás siempre sobre el momento exacto en el que tendrías que consultar a un profesional? Estar adivinando si un síntoma amerita consulta médica solo te genera ansiedad innecesaria. Esperar a que se pase solo porque 'quizás no es nada' suele empeorar los cuadros y alargar la recuperación. Aprender a escuchar las señales de alerta de tu cuerpo es clave para actuar a tiempo sin caer en la paranoia. Primero, si una molestia persiste más de una semana, consultá. Segundo, registrá intensidad y frecuencia. Tercero, sacá turno preventivo. No dejes pasar esa molestia que viene repitiéndose en los últimos días. ¿Sos de los que postergan la visita al médico por duda? Mandanos un mensaje y te contamos cómo agendar tu turno",
     "description": "Cuándo es el momento correcto para hacer una consulta médica.",
     "hashtags": "#ConsultaMedica,#SaludIntegral,#MedicoDeCabecera,#AtencionTemprana",
     "highlight": "Cuándo consultar",
@@ -19164,10 +19169,10 @@
     "reveal": "Paso uno: detectá qué te frena o te da fiaca. Paso dos: incorporá un solo hábito diario sostenible. Paso tres: medí tus avances semanales y ajustá.",
     "cta": "Comentá si te pasó algo parecido y compartimos soluciones",
     "messages": [
-      "Si pretendés cambiar tus hábitos de la noche a la mañana con e…",
-      "Para lograr cambios reales, tenés que desarmar el proceso en p…",
-      "Los hábitos que perduran son aquellos que requieren el menor e…",
-      "Un sistema simple le gana a la motivación pasajera todos los d…",
+      "Si pretendés cambiar tus hábitos de la noche a la mañana con exigencias irreales, el fracaso está asegurado",
+      "Para lograr cambios reales, tenés que desarmar el proceso en pasos pequeños que encastren en tu día a día",
+      "Los hábitos que perduran son aquellos que requieren el menor esfuerzo de adaptación posible al principio",
+      "Un sistema simple le gana a la motivación pasajera todos los días",
       "Completá la frase: 'Lo que más me cuesta de cuidarme es…'"
     ],
     "screens": [
@@ -19175,7 +19180,7 @@
       "Cambiá el método, no fuerces",
       "Construí hábitos sostenibles"
     ],
-    "voiceover": "¿Sentís que querés cuidarte pero al tercer día abandonás todo por completo?. El error está en intentar copiar rutinas ajenas que no se adaptan a tu ritmo de vida real.. Si pretendés cambiar tus hábitos de la noche a la mañana con exigencias irreales, el fracaso está asegurado.. Para lograr cambios reales, tenés que desarmar el proceso en pasos pequeños que encastren en tu día a día.. Paso uno: detectá qué te frena o te da fiaca. Paso dos: incorporá un solo hábito diario sostenible. Paso tres: medí tus avances semanales y ajustá.. Probá esta metodología durante una semana y notá la diferencia en tu energía.. Completá la frase: 'Lo que más me cuesta de cuidarme es…'. Comentá si te pasó algo parecido y compartimos soluciones",
+    "voiceover": "¿Sentís que querés cuidarte pero al tercer día abandonás todo por completo? El error está en intentar copiar rutinas ajenas que no se adaptan a tu ritmo de vida real. Si pretendés cambiar tus hábitos de la noche a la mañana con exigencias irreales, el fracaso está asegurado. Para lograr cambios reales, tenés que desarmar el proceso en pasos pequeños que encastren en tu día a día. Paso uno: detectá qué te frena o te da fiaca. Paso dos: incorporá un solo hábito diario sostenible. Paso tres: medí tus avances semanales y ajustá. Probá esta metodología durante una semana y notá la diferencia en tu energía. Completá la frase: 'Lo que más me cuesta de cuidarme es…'. Comentá si te pasó algo parecido y compartimos soluciones",
     "description": "Cómo armar hábitos de cuidado diario que realmente puedas sostener.",
     "hashtags": "#HabitosDiarios,#BienestarPersonal,#RutinaSaludable,#SaludMentalYFisica",
     "highlight": "Hábitos diarios",
@@ -19243,10 +19248,10 @@
     "reveal": "Primero, anotá tus síntomas y dudas en el celular en la semana. Segundo, priorizá las tres cosas que sí o sí querés resolver. Tercero, registrá las indicaciones claras del profesional.",
     "cta": "Guardá este video para tenerlo presente en tu próxima consulta",
     "messages": [
-      "Improvisar el momento de atención profesional hace que desapro…",
-      "La solución no depende de la suerte, sino de ir con método, co…",
-      "El paciente que va preparado obtiene respuestas mucho más prec…",
-      "Una cita médica bien aprovechada es la base para ver mejoras r…",
+      "Improvisar el momento de atención profesional hace que desaproveches el tiempo y te quedes con incertidumbre",
+      "La solución no depende de la suerte, sino de ir con método",
+      "El paciente que va preparado obtiene respuestas mucho más precisas y útiles",
+      "Una cita médica bien aprovechada es la base para ver mejoras reales en tu salud",
       "¿Sos de los que anotan las dudas o van a improvisar?"
     ],
     "screens": [
@@ -19254,7 +19259,7 @@
       "Ir preparado cambia todo",
       "Anotá tus preguntas antes"
     ],
-    "voiceover": "¿Prepararte para una consulta o tratamiento te genera una mezcla de dudas y frustración?. Vas al médico con mil preguntas en la cabeza y salís del consultorio sin acordarte de la mitad.. Improvisar el momento de atención profesional hace que desaproveches el tiempo y te quedes con incertidumbre.. La solución no depende de la suerte, sino de ir con método, constancia y las ideas organizadas de antemano.. Primero, anotá tus síntomas y dudas en el celular en la semana. Segundo, priorizá las tres cosas que sí o sí querés resolver. Tercero, registrá las indicaciones claras del profesional.. Armá tu listado antes de tu próxima visita y mirá cómo cambia la calidad de la consulta.. ¿Sos de los que anotan las dudas o van a improvisar?. Guardá este video para tenerlo presente en tu próxima consulta",
+    "voiceover": "¿Prepararte para una consulta o tratamiento te genera una mezcla de dudas y frustración? Vas al médico con mil preguntas en la cabeza y salís del consultorio sin acordarte de la mitad. Improvisar el momento de atención profesional hace que desaproveches el tiempo y te quedes con incertidumbre. La solución no depende de la suerte, sino de ir con método, constancia y las ideas organizadas de antemano. Primero, anotá tus síntomas y dudas en el celular en la semana. Segundo, priorizá las tres cosas que sí o sí querés resolver. Tercero, registrá las indicaciones claras del profesional. Armá tu listado antes de tu próxima visita y mirá cómo cambia la calidad de la consulta. ¿Sos de los que anotan las dudas o van a improvisar? Guardá este video para tenerlo presente en tu próxima consulta",
     "description": "Cómo prepararte correctamente para aprovechar al máximo tu turno médico.",
     "hashtags": "#TurnoMedico,#ConsejosDeSalud,#AtencionMedica,#PacienteInformado",
     "highlight": "Preparación de turnos",
@@ -19322,18 +19327,18 @@
     "reveal": "Primero, evaluá si te escuchan o solo recetan rápido. Segundo, buscá un espacio donde el seguimiento sea cercano. Tercero, comprometete a sostener el proceso.",
     "cta": "Escribinos para recibir asesoramiento y charlemos sobre tu caso",
     "messages": [
-      "Si esperás resultados automáticos sin un seguimiento personali…",
-      "Un buen acompañamiento de salud requiere revisar causas de raí…",
-      "El seguimiento cercano detecta a tiempo lo que una consulta ai…",
-      "Dar con el profesional indicado y llegar a tiempo con los cont…",
-      "¿Cuál creés que pesa más en tu salud: la constancia o el profe…"
+      "Si esperás resultados automáticos sin un seguimiento personalizado, vas a seguir sintiendo que nadás contra la corriente",
+      "Un buen acompañamiento de salud requiere revisar causas de raíz, evaluar contexto y ajustar con constancia",
+      "El seguimiento cercano detecta a tiempo lo que una consulta aislada pasa por alto",
+      "Dar con el profesional indicado y llegar a tiempo con los controles cambia por completo tu bienestar",
+      "¿Cuál creés que pesa más en tu salud: la constancia o el profesional?"
     ],
     "screens": [
       "¿Tu atención te convence?",
       "El seguimiento es clave",
       "Buscá acompañamiento real"
     ],
-    "voiceover": "¿Sentís que el acompañamiento profesional que recibís no te da las respuestas que buscás?. Cambiar de profesional cada dos meses sin entender qué falló solo te hace perder tiempo valioso.. Si esperás resultados automáticos sin un seguimiento personalizado, vas a seguir sintiendo que nadás contra la corriente.. Un buen acompañamiento de salud requiere revisar causas de raíz, evaluar contexto y ajustar con constancia.. Primero, evaluá si te escuchan o solo recetan rápido. Segundo, buscá un espacio donde el seguimiento sea cercano. Tercero, comprometete a sostener el proceso.. Analizá si tu atención médica actual realmente te está dando la tranquilidad que necesitás.. ¿Cuál creés que pesa más en tu salud: la constancia o el profesional?. Escribinos para recibir asesoramiento y charlemos sobre tu caso",
+    "voiceover": "¿Sentís que el acompañamiento profesional que recibís no te da las respuestas que buscás? Cambiar de profesional cada dos meses sin entender qué falló solo te hace perder tiempo valioso. Si esperás resultados automáticos sin un seguimiento personalizado, vas a seguir sintiendo que nadás contra la corriente. Un buen acompañamiento de salud requiere revisar causas de raíz, evaluar contexto y ajustar con constancia. Primero, evaluá si te escuchan o solo recetan rápido. Segundo, buscá un espacio donde el seguimiento sea cercano. Tercero, comprometete a sostener el proceso. Analizá si tu atención médica actual realmente te está dando la tranquilidad que necesitás. ¿Cuál creés que pesa más en tu salud: la constancia o el profesional? Escribinos para recibir asesoramiento y charlemos sobre tu caso",
     "description": "Cómo elegir y aprovechar el acompañamiento profesional para tu salud.",
     "hashtags": "#AcompañamientoProfesional,#SaludYBienestar,#MedicinaIntegrativa,#AtencionPersonalizada",
     "highlight": "Acompañamiento médico",
@@ -19401,10 +19406,10 @@
     "reveal": "Empezá por registrar una sola variable por semana: cómo dormís, qué comés o cuánto te movés, sin volverte loco con cambios radicales.",
     "cta": "Comentá tu respuesta y te ayudamos a organizarlo.",
     "messages": [
-      "Tomar medicamentos o arrancar dietas estrictas sin entender qu…",
-      "Cuando tu cuerpo te avisa que algo anda mal, cambiar todo de g…",
-      "El bienestar real se construye con constancia en micro-accione…",
-      "Registrar pequeños hábitos diarios permite ver patrones reales…",
+      "Tomar medicamentos o arrancar dietas estrictas sin entender qué genera tu desequilibrio solo te frustra y agota",
+      "Cuando tu cuerpo te avisa que algo anda mal, cambiar todo de golpe no sirve",
+      "El bienestar real se construye con constancia en micro-acciones, no con esfuerzos extremos aislados",
+      "Registrar pequeños hábitos diarios permite ver patrones reales sin generar rechazo en tu rutina",
       "¿Cuál es el hábito que más te cuesta sostener en la semana?"
     ],
     "screens": [
@@ -19412,7 +19417,7 @@
       "Atacar el origen",
       "Micro-hábitos reales"
     ],
-    "voiceover": "¿Sentís que cuidás tu salud pero los malestares siguen apareciendo igual?. El problema no es que te falte voluntad, sino que atacás el síntoma y no el origen.. Tomar medicamentos o arrancar dietas estrictas sin entender qué genera tu desequilibrio solo te frustra y agota.. Cuando tu cuerpo te avisa que algo anda mal, cambiar todo de golpe no sirve. Necesitás identificar qué hábito cotidiano diario está generando esa inflamación o cansancio constante.. Empezá por registrar una sola variable por semana: cómo dormís, qué comés o cuánto te movés, sin volverte loco con cambios radicales.. Sostener un pequeño cambio durante siete días vale mucho más que hacer todo bien un solo fin de semana.. ¿Cuál es el hábito que más te cuesta sostener en la semana?. Comentá tu respuesta y te ayudamos a organizarlo.",
+    "voiceover": "¿Sentís que cuidás tu salud pero los malestares siguen apareciendo igual? El problema no es que te falte voluntad, sino que atacás el síntoma y no el origen. Tomar medicamentos o arrancar dietas estrictas sin entender qué genera tu desequilibrio solo te frustra y agota. Cuando tu cuerpo te avisa que algo anda mal, cambiar todo de golpe no sirve. Necesitás identificar qué hábito cotidiano diario está generando esa inflamación o cansancio constante. Empezá por registrar una sola variable por semana: cómo dormís, qué comés o cuánto te movés, sin volverte loco con cambios radicales. Sostener un pequeño cambio durante siete días vale mucho más que hacer todo bien un solo fin de semana. ¿Cuál es el hábito que más te cuesta sostener en la semana? Comentá tu respuesta y te ayudamos a organizarlo.",
     "description": "Cuidar tu salud no se trata de hacer cambios extremos que después no podés sostener. Descubrí cómo empezar por lo importante.",
     "hashtags": "#saludintegral #habitos saludables #bienestar #cuidadopersonal",
     "highlight": "Salud",
@@ -19480,10 +19485,10 @@
     "reveal": "Primero elegí una sola área crítica para estabilizar. Segundo, medí tus avances cada dos semanas con un profesional. Tercero, ajustá recién cuando el hábito anterior sea automático.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Arrancar el gimnasio, la dieta, el sueño perfecto y los suplem…",
-      "Lo que cambia el resultado real es tener un seguimiento cercan…",
-      "Menos improvisación y más estrategia profesional multiplican t…",
-      "Un plan guiado evita que gastes energía en cosas que tu cuerpo…",
+      "Arrancar el gimnasio, la dieta",
+      "Lo que cambia el resultado real es tener un seguimiento cercano y profesional que adapte las exigencias a tu día real, no improvisar planes bajados de internet",
+      "Menos improvisación y más estrategia profesional multiplican tus resultados de salud a largo plazo",
+      "Un plan guiado evita que gastes energía en cosas que tu cuerpo hoy no necesita",
       "¿Qué parte de tu bienestar sentís que está más desordenada hoy?"
     ],
     "screens": [
@@ -19491,7 +19496,7 @@
       "Seguimiento profesional",
       "Planes a tu medida"
     ],
-    "voiceover": "Intentar hacer de todo para mejorar tu salud física te está quemando.. Creer que bienestar es cumplir con diez rutinas a la vez es la trampa perfecta para abandonar.. Arrancar el gimnasio, la dieta, el sueño perfecto y los suplementos de golpe genera un colapso mental y físico en menos de un mes.. Lo que cambia el resultado real es tener un seguimiento cercano y profesional que adapte las exigencias a tu día real, no improvisar planes bajados de internet.. Primero elegí una sola área crítica para estabilizar. Segundo, medí tus avances cada dos semanas con un profesional. Tercero, ajustá recién cuando el hábito anterior sea automático.. La clave del bienestar integral es la personalización, no la exigencia ciega.. ¿Qué parte de tu bienestar sentís que está más desordenada hoy?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Intentar hacer de todo para mejorar tu salud física te está quemando. Creer que bienestar es cumplir con diez rutinas a la vez es la trampa perfecta para abandonar. Arrancar el gimnasio, la dieta, el sueño perfecto y los suplementos de golpe genera un colapso mental y físico en menos de un mes. Lo que cambia el resultado real es tener un seguimiento cercano y profesional que adapte las exigencias a tu día real, no improvisar planes bajados de internet. Primero elegí una sola área crítica para estabilizar. Segundo, medí tus avances cada dos semanas con un profesional. Tercero, ajustá recién cuando el hábito anterior sea automático. La clave del bienestar integral es la personalización, no la exigencia ciega. ¿Qué parte de tu bienestar sentís que está más desordenada hoy? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "El bienestar físico no se logra haciendo más cosas, sino haciendo las correctas con acompañamiento profesional.",
     "hashtags": "#bienestar #saludfisica #nutricion #profesionalesdelasalud",
     "highlight": "Bienestar",
@@ -19559,10 +19564,10 @@
     "reveal": "Antes de firmar o señar, pedí por escrito el detalle de cada etapa, los tiempos estimados y qué incluye la entrega final.",
     "cta": "Escribinos para recibir asesoramiento transparente.",
     "messages": [
-      "Cuando contratás sin entender qué incluye la propuesta, aparec…",
-      "Un presupuesto transparente detalla plazos, materiales, etapas…",
-      "Los profesionales serios desglosan su trabajo porque saben lo…",
-      "Exigir claridad desde el día uno previene dolores de cabeza y…",
+      "Cuando contratás sin entender qué incluye la propuesta, aparecen los costos ocultos",
+      "Un presupuesto transparente detalla plazos, materiales, etapas de trabajo y qué pasa si surge un imprevisto",
+      "Los profesionales serios desglosan su trabajo porque saben lo que vale su tiempo y el tuyo",
+      "Exigir claridad desde el día uno previene dolores de cabeza y discusiones con el proveedor",
       "¿Alguna vez te cobraron un adicional oculto que no esperabas?"
     ],
     "screens": [
@@ -19570,7 +19575,7 @@
       "Costos ocultos comunes",
       "Exigí claridad total"
     ],
-    "voiceover": "Firmar un presupuesto barato sin leer los detalles te termina saliendo el doble.. Elegir un servicio profesional solo por el número final es el error más común y costoso.. Cuando contratás sin entender qué incluye la propuesta, aparecen los costos ocultos, los adicionales sorpresa y las tareas que nadie pensaba hacer.. Un presupuesto transparente detalla plazos, materiales, etapas de trabajo y qué pasa si surge un imprevisto. Si te pasan un número suelto por WhatsApp, desconfiá.. Antes de firmar o señar, pedí por escrito el detalle de cada etapa, los tiempos estimados y qué incluye la entrega final.. Comparar presupuestos implica mirar el valor y el alcance, no solamente el total a pagar.. ¿Alguna vez te cobraron un adicional oculto que no esperabas?. Escribinos para recibir asesoramiento transparente.",
+    "voiceover": "Firmar un presupuesto barato sin leer los detalles te termina saliendo el doble. Elegir un servicio profesional solo por el número final es el error más común y costoso. Cuando contratás sin entender qué incluye la propuesta, aparecen los costos ocultos, los adicionales sorpresa y las tareas que nadie pensaba hacer. Un presupuesto transparente detalla plazos, materiales, etapas de trabajo y qué pasa si surge un imprevisto. Si te pasan un número suelto por WhatsApp, desconfiá. Antes de firmar o señar, pedí por escrito el detalle de cada etapa, los tiempos estimados y qué incluye la entrega final. Comparar presupuestos implica mirar el valor y el alcance, no solamente el total a pagar. ¿Alguna vez te cobraron un adicional oculto que no esperabas? Escribinos para recibir asesoramiento transparente.",
     "description": "Aprende a leer entre líneas antes de contratar un servicio profesional para evitar sorpresas desagradables en tu bolsillo.",
     "hashtags": "#servicios #presupuestos #contrataciones #consejosutiles",
     "highlight": "Servicios",
@@ -19638,10 +19643,10 @@
     "reveal": "Primero definí exactamente qué necesitás resolver. Segundo, investigá al menos dos opciones del mercado evaluando su metodología. Tercero, exigí una reunión o diagnóstico inicial antes de poner la seña.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "La urgencia te hace elegir mal, aceptar trabajos sin garantías…",
-      "Mirá cómo trabaja un profesional antes de llamarlo: revisá cas…",
-      "El costo de contratar dos veces siempre es mayor que invertir…",
-      "Tomarte cinco minutos para evaluar al proveedor te ahorra sema…",
+      "La urgencia te hace elegir mal, aceptar trabajos sin garantías y terminar pagando el doble",
+      "Mirá cómo trabaja un profesional antes de llamarlo: revisá casos previos similares",
+      "El costo de contratar dos veces siempre es mayor que invertir bien desde el principio",
+      "Tomarte cinco minutos para evaluar al proveedor te ahorra semanas de dolores de cabeza",
       "¿Cuál es tu mayor traba al momento de contratar a alguien?"
     ],
     "screens": [
@@ -19649,7 +19654,7 @@
       "Investigá antes de señar",
       "Invertí bien de entrada"
     ],
-    "voiceover": "Contratar un servicio a las apuradas sin revisar antecedentes te expone al desastre.. Pensar que cualquier profesional da lo mismo porque querés resolver ya es quemar plata.. La urgencia te hace elegir mal, aceptar trabajos sin garantías y terminar pagando el doble para que otro arregle el desastre del anterior.. Mirá cómo trabaja un profesional antes de llamarlo: revisá casos previos similares, cómo comunica sus procesos y qué respaldo ofrece si algo no sale como esperabas.. Primero definí exactamente qué necesitás resolver. Segundo, investigá al menos dos opciones del mercado evaluando su metodología. Tercero, exigí una reunión o diagnóstico inicial antes de poner la seña.. Un buen servicio se nota desde el primer contacto por la claridad y el orden con el que te atienden.. ¿Cuál es tu mayor traba al momento de contratar a alguien?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Contratar un servicio a las apuradas sin revisar antecedentes te expone al desastre. Pensar que cualquier profesional da lo mismo porque querés resolver ya es quemar plata. La urgencia te hace elegir mal, aceptar trabajos sin garantías y terminar pagando el doble para que otro arregle el desastre del anterior. Mirá cómo trabaja un profesional antes de llamarlo: revisá casos previos similares, cómo comunica sus procesos y qué respaldo ofrece si algo no sale como esperabas. Primero definí exactamente qué necesitás resolver. Segundo, investigá al menos dos opciones del mercado evaluando su metodología. Tercero, exigí una reunión o diagnóstico inicial antes de poner la seña. Un buen servicio se nota desde el primer contacto por la claridad y el orden con el que te atienden. ¿Cuál es tu mayor traba al momento de contratar a alguien? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Evita errores costosos al contratar servicios profesionales aplicando un filtro previo basado en procesos y garantías.",
     "hashtags": "#profesionales #servicios #contratacion #estrategia",
     "highlight": "Calidad",
@@ -19717,18 +19722,18 @@
     "reveal": "Elegí siempre una solución con garantía y trayectoria en vez de la opción más barata que aparece en internet.",
     "cta": "Escribinos para recibir asesoramiento.",
     "messages": [
-      "Atajar problemas con arreglos caseros o profesionales improvis…",
-      "El respaldo profesional real implica detectar la causa raíz de…",
-      "La tranquilidad de saber que algo quedó bien hecho no tiene pr…",
-      "Un trabajo bien hecho desde el inicio se paga solo porque te l…",
-      "Respondé 1 si ya aplicás soluciones definitivas o 2 si todavía…"
+      "Atajar problemas con arreglos caseros o profesionales improvisados solo estira lo inevitable y empeora el daño de fondo",
+      "El respaldo profesional real implica detectar la causa raíz del problema y aplicar un método definitivo que no requiera mantenimiento constante",
+      "La tranquilidad de saber que algo quedó bien hecho no tiene precio",
+      "Un trabajo bien hecho desde el inicio se paga solo porque te libera de preocupaciones",
+      "Respondé 1 si ya aplicás soluciones definitivas o 2 si todavía usás parches"
     ],
     "screens": [
       "Parches temporales caros",
       "Buscá respaldo profesional",
       "Soluciones definitivas"
     ],
-    "voiceover": "¿Cansado de poner parches temporales que se rompen al mes en tus proyectos?. Elegir soluciones baratas y provisorias es el camino más rápido para gastar tres veces más.. Atajar problemas con arreglos caseros o profesionales improvisados solo estira lo inevitable y empeora el daño de fondo.. El respaldo profesional real implica detectar la causa raíz del problema y aplicar un método definitivo que no requiera mantenimiento constante.. Elegí siempre una solución con garantía y trayectoria en vez de la opción más barata que aparece en internet.. Invertir en calidad es la única forma de blindar tu tiempo y tu dinero.. Respondé 1 si ya aplicás soluciones definitivas o 2 si todavía usás parches.. Escribinos para recibir asesoramiento.",
+    "voiceover": "¿Cansado de poner parches temporales que se rompen al mes en tus proyectos? Elegir soluciones baratas y provisorias es el camino más rápido para gastar tres veces más. Atajar problemas con arreglos caseros o profesionales improvisados solo estira lo inevitable y empeora el daño de fondo. El respaldo profesional real implica detectar la causa raíz del problema y aplicar un método definitivo que no requiera mantenimiento constante. Elegí siempre una solución con garantía y trayectoria en vez de la opción más barata que aparece en internet. Invertir en calidad es la única forma de blindar tu tiempo y tu dinero. Respondé 1 si ya aplicás soluciones definitivas o 2 si todavía usás parches. Escribinos para recibir asesoramiento.",
     "description": "Descubri por qué los parches temporales salen caros y cómo elegir soluciones profesionales duraderas.",
     "hashtags": "#calidad #servicios #profesionales #soluciones",
     "highlight": "Soluciones",
@@ -19796,10 +19801,10 @@
     "reveal": "Primero exigí que revisen a fondo tu situación actual. Segundo, pedí que te expliquen qué incluye el informe. Tercero, recién ahí evaluá la propuesta económica.",
     "cta": "Consultanos por tu caso y te orientamos.",
     "messages": [
-      "Aceptar presupuestos sin un diagnóstico previo detallado lleva…",
-      "Un buen diagnóstico inicial es una auditoría exacta de lo que…",
-      "Un diagnóstico profesional preciso reduce el margen de error a…",
-      "Entender el panorama completo antes de empezar te da el contro…",
+      "Aceptar presupuestos sin un diagnóstico previo detallado lleva a malos entendidos",
+      "Un buen diagnóstico inicial es una auditoría exacta de lo que pasa",
+      "Un diagnóstico profesional preciso reduce el margen de error a casi cero",
+      "Entender el panorama completo antes de empezar te da el control absoluto de tu inversión",
       "¿Cuál es tu mayor traba hoy al arrancar un proyecto nuevo?"
     ],
     "screens": [
@@ -19807,7 +19812,7 @@
       "Evitá presupuestos a ojo",
       "Controlá tu inversión"
     ],
-    "voiceover": "Pagar un diagnóstico inicial creyendo que es un gasto inútil arruina tu proyecto.. Creer que todos los profesionales deben presupuestar a ojo sin analizar tu situación es un grave error.. Aceptar presupuestos sin un diagnóstico previo detallado lleva a malos entendidos, obras interminables y presupuestos que explotan por el aire.. Un buen diagnóstico inicial es una auditoría exacta de lo que pasa. Te marca el mapa de ruta, los riesgos y los tiempos reales antes de poner un pie en la ejecución.. Primero exigí que revisen a fondo tu situación actual. Segundo, pedí que te expliquen qué incluye el informe. Tercero, recién ahí evaluá la propuesta económica.. Quien te cobra un diagnóstico valora su conocimiento técnico para evitarte pérdidas mayores.. ¿Cuál es tu mayor traba hoy al arrancar un proyecto nuevo?. Consultanos por tu caso y te orientamos.",
+    "voiceover": "Pagar un diagnóstico inicial creyendo que es un gasto inútil arruina tu proyecto. Creer que todos los profesionales deben presupuestar a ojo sin analizar tu situación es un grave error. Aceptar presupuestos sin un diagnóstico previo detallado lleva a malos entendidos, obras interminables y presupuestos que explotan por el aire. Un buen diagnóstico inicial es una auditoría exacta de lo que pasa. Te marca el mapa de ruta, los riesgos y los tiempos reales antes de poner un pie en la ejecución. Primero exigí que revisen a fondo tu situación actual. Segundo, pedí que te expliquen qué incluye el informe. Tercero, recién ahí evaluá la propuesta económica. Quien te cobra un diagnóstico valora su conocimiento técnico para evitarte pérdidas mayores. ¿Cuál es tu mayor traba hoy al arrancar un proyecto nuevo? Consultanos por tu caso y te orientamos.",
     "description": "Descubrí por qué un diagnóstico inicial profesional es el paso obligatorio para que cualquier proyecto salga bien.",
     "hashtags": "#diagnostico #proyectos #serviciosprofesionales #estrategia",
     "highlight": "Diagnóstico",
@@ -19875,18 +19880,18 @@
     "reveal": "Exigí siempre una garantía escrita por el trabajo realizado y asegurate de que usen insumos homologados.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "Cuando buscás un electricista o plomero y elegís al que cobra…",
-      "Primero revisá las calificaciones reales y pedí que te detalle…",
-      "Un trabajo bien hecho de primera previene accidentes doméstico…",
-      "Invertir un poco más de entrada te ahorra romper paredes o vol…",
-      "¿Alguna vez tuviste que llamar a alguien para arreglar un trab…"
+      "Cuando buscás un electricista o plomero y elegís al que cobra menos, suele usar materiales malos que fallan a las pocas semanas",
+      "Primero revisá las calificaciones reales y pedí que te detallen qué incluye la mano de obra antes de aceptar",
+      "Un trabajo bien hecho de primera previene accidentes domésticos graves",
+      "Invertir un poco más de entrada te ahorra romper paredes o volver a pagar emergencias",
+      "¿Alguna vez tuviste que llamar a alguien para arreglar un trabajo mal hecho?"
     ],
     "screens": [
       "Lo barato sale caro",
       "Pedí siempre garantía",
       "Evitá sorpresas"
     ],
-    "voiceover": "Contratar el servicio más barato siempre termina saliendo el doble.. Elegir por precio sin mirar la letra chica genera dolores de cabeza.. Cuando buscás un electricista o plomero y elegís al que cobra menos, suele usar materiales malos que fallan a las pocas semanas.. Primero revisá las calificaciones reales y pedí que te detallen qué incluye la mano de obra antes de aceptar.. Exigí siempre una garantía escrita por el trabajo realizado y asegurate de que usen insumos homologados.. Preguntá siempre por los antecedentes del técnico y desconfía de presupuestos muy por debajo del mercado.. ¿Alguna vez tuviste que llamar a alguien para arreglar un trabajo mal hecho?. Comentá si te pasó algo parecido",
+    "voiceover": "Contratar el servicio más barato siempre termina saliendo el doble. Elegir por precio sin mirar la letra chica genera dolores de cabeza. Cuando buscás un electricista o plomero y elegís al que cobra menos, suele usar materiales malos que fallan a las pocas semanas. Primero revisá las calificaciones reales y pedí que te detallen qué incluye la mano de obra antes de aceptar. Exigí siempre una garantía escrita por el trabajo realizado y asegurate de que usen insumos homologados. Preguntá siempre por los antecedentes del técnico y desconfía de presupuestos muy por debajo del mercado. ¿Alguna vez tuviste que llamar a alguien para arreglar un trabajo mal hecho? Comentá si te pasó algo parecido",
     "description": "Elegir mal un servicio técnico puede salirte muy caro. Te contamos qué mirar antes de contratar.",
     "hashtags": "#servicios #reparaciones #electricista #consejosutiles #mantenimiento",
     "highlight": "Calidad garantizada",
@@ -19954,10 +19959,10 @@
     "reveal": "Armá un cronograma inverso: tomá la fecha límite de entrega, restá quince días para revisión y empezá a gestionar los certificados el primer día.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Si tenés que presentar papeles legales, inmobiliarios o contab…",
-      "La mayoría cree que juntar la documentación es solo fotocopiar…",
-      "El tiempo que ahorras delegando la burocracia lo podés usar en…",
-      "Contar con acompañamiento profesional desde el día uno garanti…",
+      "Si tenés que presentar papeles legales, inmobiliarios o contables y esperás a la fecha límite",
+      "La mayoría cree que juntar la documentación es solo fotocopiar",
+      "El tiempo que ahorras delegando la burocracia lo podés usar en hacer crecer tu negocio o descansar",
+      "Contar con acompañamiento profesional desde el día uno garantiza que cada papel cumpla los requisitos sin rechazos sorpresivos",
       "¿Qué trámite pendiente te da más fiaca resolver este mes?"
     ],
     "screens": [
@@ -19965,7 +19970,7 @@
       "Organización previa",
       "Delegá y ahorrá tiempo"
     ],
-    "voiceover": "Dejar los trámites para último momento arruina cualquier planificación.. La burocracia y los plazos vencidos generan un estrés innecesario que se puede evitar.. Si tenés que presentar papeles legales, inmobiliarios o contables y esperás a la fecha límite, un error menor en un formulario te rechaza todo el expediente y perdés semanas.. La mayoría cree que juntar la documentación es solo fotocopiar, pero cada institución exige formatos específicos y vigencias actualizadas que cambian seguido.. Armá un cronograma inverso: tomá la fecha límite de entrega, restá quince días para revisión y empezá a gestionar los certificados el primer día.. Ordená los papeles en una carpeta digital y otra física antes de iniciar cualquier gestoría para no frenar el trámite a mitad de camino.. ¿Qué trámite pendiente te da más fiaca resolver este mes?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "Dejar los trámites para último momento arruina cualquier planificación. La burocracia y los plazos vencidos generan un estrés innecesario que se puede evitar. Si tenés que presentar papeles legales, inmobiliarios o contables y esperás a la fecha límite, un error menor en un formulario te rechaza todo el expediente y perdés semanas. La mayoría cree que juntar la documentación es solo fotocopiar, pero cada institución exige formatos específicos y vigencias actualizadas que cambian seguido. Armá un cronograma inverso: tomá la fecha límite de entrega, restá quince días para revisión y empezá a gestionar los certificados el primer día. Ordená los papeles en una carpeta digital y otra física antes de iniciar cualquier gestoría para no frenar el trámite a mitad de camino. ¿Qué trámite pendiente te da más fiaca resolver este mes? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "Los trámites y la burocracia pueden volverse un dolor de cabeza si no te organizás a tiempo.",
     "hashtags": "#gestoria #tramites #profesionales #organizacion #tiempos",
     "highlight": "Gestión sin estrés",
@@ -20035,18 +20040,18 @@
     "reveal": "Exigí un presupuesto cerrado por escrito que detalle materiales, mano de obra y fecha exacta de finalización.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Cuando contratás una refacción o servicio técnico y no aclarás…",
-      "Preguntá siempre qué pasa si hay demoras por clima o falta de…",
-      "La claridad en el acuerdo inicial es la base de cualquier rela…",
-      "Un contrato transparente evita discusiones y protege tu invers…",
-      "¿Te pasó alguna vez que el presupuesto final terminara siendo…"
+      "Cuando contratás una refacción o servicio técnico y no aclarás el alcance exacto, aparecen los famosos adicionales por trabajos que creías incluidos",
+      "Preguntá siempre qué pasa si hay demoras por clima o falta de materiales",
+      "La claridad en el acuerdo inicial es la base de cualquier relación comercial exitosa",
+      "Un contrato transparente evita discusiones y protege tu inversión de principio a fin",
+      "¿Te pasó alguna vez que el presupuesto final terminara siendo más caro?"
     ],
     "screens": [
       "Leé la letra chica",
       "Presupuesto cerrado",
       "Cero sorpresas"
     ],
-    "voiceover": "Firmar un contrato de servicio sin leer la letra chica es un peligro.. Las cláusulas ocultas sobre costos extra y tiempos de entrega siempre perjudican al cliente.. Cuando contratás una refacción o servicio técnico y no aclarás el alcance exacto, aparecen los famosos adicionales por trabajos que creías incluidos.. Preguntá siempre qué pasa si hay demoras por clima o falta de materiales, y quién se hace cargo de esos costos.. Exigí un presupuesto cerrado por escrito que detalle materiales, mano de obra y fecha exacta de finalización.. Revisá que el documento tenga firma, aclaración y datos fiscales de la empresa contratada.. ¿Te pasó alguna vez que el presupuesto final terminara siendo más caro?. Escribinos para recibir asesoramiento",
+    "voiceover": "Firmar un contrato de servicio sin leer la letra chica es un peligro. Las cláusulas ocultas sobre costos extra y tiempos de entrega siempre perjudican al cliente. Cuando contratás una refacción o servicio técnico y no aclarás el alcance exacto, aparecen los famosos adicionales por trabajos que creías incluidos. Preguntá siempre qué pasa si hay demoras por clima o falta de materiales, y quién se hace cargo de esos costos. Exigí un presupuesto cerrado por escrito que detalle materiales, mano de obra y fecha exacta de finalización. Revisá que el documento tenga firma, aclaración y datos fiscales de la empresa contratada. ¿Te pasó alguna vez que el presupuesto final terminara siendo más caro? Escribinos para recibir asesoramiento",
     "description": "Aprende qué preguntar antes de firmar un presupuesto para evitar costos ocultos.",
     "hashtags": "#contratos #presupuestos #consejos #negocios #transparencia",
     "highlight": "Contratos claros",
@@ -20114,18 +20119,18 @@
     "reveal": "Para evitar esto, buscá proveedores que ofrezcan canales de comunicación directos con personas reales y tiempos de respuesta garantizados por contrato.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si tenés un problema urgente con un servicio contratado y el c…",
-      "Muchos negocios tercerizan su soporte en sistemas automáticos…",
-      "La inmediatez en la resolución de conflictos distingue a los v…",
-      "Contratar servicios con soporte ágil te devuelve la tranquilid…",
-      "¿Cuánto es lo máximo que estuviste esperando una respuesta de…"
+      "Si tenés un problema urgente con un servicio contratado y el canal de atención es un bot que da vueltas, terminás perdiendo medio día sin resolver nada",
+      "Muchos negocios tercerizan su soporte en sistemas automáticos que no entienden casos particulares y repiten respuestas genéricas",
+      "La inmediatez en la resolución de conflictos distingue a los verdaderos profesionales",
+      "Contratar servicios con soporte ágil te devuelve la tranquilidad de saber que hay alguien respaldándote",
+      "¿Cuánto es lo máximo que estuviste esperando una respuesta de soporte?"
     ],
     "screens": [
       "Basta de bots lentos",
       "Soporte real",
       "Atención inmediata"
     ],
-    "voiceover": "Esperar horas una respuesta de atención al cliente quema tu paciencia.. Las empresas que demoran en dar soporte demuestran que no valoran tu tiempo.. Si tenés un problema urgente con un servicio contratado y el canal de atención es un bot que da vueltas, terminás perdiendo medio día sin resolver nada.. Muchos negocios tercerizan su soporte en sistemas automáticos que no entienden casos particulares y repiten respuestas genéricas.. Para evitar esto, buscá proveedores que ofrezcan canales de comunicación directos con personas reales y tiempos de respuesta garantizados por contrato.. Probá mandar un mensaje de prueba antes de contratar para medir cuánto tardan en contestar una consulta técnica.. ¿Cuánto es lo máximo que estuviste esperando una respuesta de soporte?. Consultanos por tu caso",
+    "voiceover": "Esperar horas una respuesta de atención al cliente quema tu paciencia. Las empresas que demoran en dar soporte demuestran que no valoran tu tiempo. Si tenés un problema urgente con un servicio contratado y el canal de atención es un bot que da vueltas, terminás perdiendo medio día sin resolver nada. Muchos negocios tercerizan su soporte en sistemas automáticos que no entienden casos particulares y repiten respuestas genéricas. Para evitar esto, buscá proveedores que ofrezcan canales de comunicación directos con personas reales y tiempos de respuesta garantizados por contrato. Probá mandar un mensaje de prueba antes de contratar para medir cuánto tardan en contestar una consulta técnica. ¿Cuánto es lo máximo que estuviste esperando una respuesta de soporte? Consultanos por tu caso",
     "description": "La falta de respuesta rápida en los servicios es un problema cotidiano. Te mostramos cómo elegir bien.",
     "hashtags": "#atencionalcliente #soporte #servicios #experiencia #calidad",
     "highlight": "Soporte 24/7",
@@ -20193,18 +20198,18 @@
     "reveal": "Saber en qué gastas cada centavo te permite controlar el presupuesto sin sobresaltos. Elegir profesionales transparentes desde el inicio te da previsibilidad financiera.",
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
-      "Cuando pedís un presupuesto y te pasan un monto total sin expl…",
-      "Exigí siempre el desglose por rubros: materiales, mano de obra…",
-      "Saber en qué gastas cada centavo te permite controlar el presu…",
-      "Elegir profesionales transparentes desde el inicio te da previ…",
-      "¿Te pasó de pagar extras que nunca figuraban en el acuerdo ini…"
+      "Cuando pedís un presupuesto y te pasan un monto total sin explicar qué incluye, al final aparecen los recargos sorpresa",
+      "Exigí siempre el desglose por rubros: materiales, mano de obra y traslados",
+      "Saber en qué gastas cada centavo te permite controlar el presupuesto sin sobresaltos",
+      "Elegir profesionales transparentes desde el inicio te da previsibilidad financiera",
+      "¿Te pasó de pagar extras que nunca figuraban en el acuerdo inicial?"
     ],
     "screens": [
       "Presupuestos transparentes",
       "Exigí desglose",
       "Cero sorpresas"
     ],
-    "voiceover": "Un presupuesto poco claro es la trampa perfecta para gastar de más.. Aceptar números sueltos sin desglose te deja sin herramientas para reclamar.. Cuando pedís un presupuesto y te pasan un monto total sin explicar qué incluye, al final aparecen los recargos sorpresa.. Exigí siempre el desglose por rubros: materiales, mano de obra y traslados.. Saber en qué gastas cada centavo te permite controlar el presupuesto sin sobresaltos. Elegir profesionales transparentes desde el inicio te da previsibilidad financiera.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Te pasó de pagar extras que nunca figuraban en el acuerdo inicial?. Guardá este video para tenerlo presente",
+    "voiceover": "Un presupuesto poco claro es la trampa perfecta para gastar de más. Aceptar números sueltos sin desglose te deja sin herramientas para reclamar. Cuando pedís un presupuesto y te pasan un monto total sin explicar qué incluye, al final aparecen los recargos sorpresa. Exigí siempre el desglose por rubros: materiales, mano de obra y traslados. Saber en qué gastas cada centavo te permite controlar el presupuesto sin sobresaltos. Elegir profesionales transparentes desde el inicio te da previsibilidad financiera. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Te pasó de pagar extras que nunca figuraban en el acuerdo inicial? Guardá este video para tenerlo presente",
     "description": "Aprendé a detectar presupuestos trampa y exigí transparencia antes de contratar.",
     "hashtags": "#presupuesto #finanzas #transparencia #consejos #servicios",
     "highlight": "Claridad total",
@@ -20272,9 +20277,9 @@
     "reveal": "Un proceso ordenado garantiza resultados predecibles y de calidad. Pedí siempre una hoja de ruta antes de arrancar.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "Si no sabés qué pasos sigue el especialista que contrataste, n…",
-      "Entender el paso a paso te permite anticiparte a los problemas…",
-      "Un proceso ordenado garantiza resultados predecibles y de cali…",
+      "Si no sabés qué pasos sigue el especialista que contrataste, no podés controlar si va por buen camino hasta que ya es tarde",
+      "Entender el paso a paso te permite anticiparte a los problemas y saber qué exigir en cada etapa del proyecto",
+      "Un proceso ordenado garantiza resultados predecibles y de calidad",
       "Pedí siempre una hoja de ruta antes de arrancar.",
       "¿Te pasó de contratar a alguien y no saber qué estaba haciendo?"
     ],
@@ -20283,7 +20288,7 @@
       "Evitá improvisar",
       "Resultados seguros"
     ],
-    "voiceover": "Contratar sin entender el proceso de trabajo es una lotería.. Improvisar la contratación de un servicio profesional casi siempre sale mal.. Si no sabés qué pasos sigue el especialista que contrataste, no podés controlar si va por buen camino hasta que ya es tarde.. Entender el paso a paso te permite anticiparte a los problemas y saber qué exigir en cada etapa del proyecto.. Un proceso ordenado garantiza resultados predecibles y de calidad. Pedí siempre una hoja de ruta antes de arrancar.. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana.. ¿Te pasó de contratar a alguien y no saber qué estaba haciendo?. Comentá si te pasó algo parecido",
+    "voiceover": "Contratar sin entender el proceso de trabajo es una lotería. Improvisar la contratación de un servicio profesional casi siempre sale mal. Si no sabés qué pasos sigue el especialista que contrataste, no podés controlar si va por buen camino hasta que ya es tarde. Entender el paso a paso te permite anticiparte a los problemas y saber qué exigir en cada etapa del proyecto. Un proceso ordenado garantiza resultados predecibles y de calidad. Pedí siempre una hoja de ruta antes de arrancar. Aplicalo así: revisá tu última acción, detectá el punto que falla y elegí un cambio concreto para probar esta semana. ¿Te pasó de contratar a alguien y no saber qué estaba haciendo? Comentá si te pasó algo parecido",
     "description": "Por qué es fundamental conocer el proceso del servicio que vas a contratar.",
     "hashtags": "#proceso #profesionales #servicios #calidad #organizacion",
     "highlight": "Paso a paso",
@@ -20351,18 +20356,18 @@
     "reveal": "Un buen profesional te da garantía escrita y te explica qué materiales usa antes de tocar nada.",
     "cta": "Comentá si te pasó algo parecido con algún arreglo.",
     "messages": [
-      "Si contratás al más económico sin revisar antecedentes, termin…",
-      "Primero evaluá el daño real, segundo pedí referencias comproba…",
-      "Lo barato sale caro cuando la mano de obra no está especializa…",
-      "Invertir bien la primera vez evita dolores de cabeza y gastos…",
-      "Completá la frase: Lo que más me cuesta al contratar un oficio…"
+      "Si contratás al más económico sin revisar antecedentes, terminás pagando de nuevo la reparación a las dos semanas",
+      "Primero evaluá el daño real, segundo pedí referencias comprobables y tercero elegí por calidad, no solo por precio",
+      "Lo barato sale caro cuando la mano de obra no está especializada en el problema",
+      "Invertir bien la primera vez evita dolores de cabeza y gastos duplicados innecesarios",
+      "Completá la frase: Lo que más me cuesta al contratar un oficio es…"
     ],
     "screens": [
       "Lo barato sale caro",
       "Evitá dobles gastos",
       "Elegí calidad y garantía"
     ],
-    "voiceover": "Intentar ahorrar contratando barato suele terminar costando el doble de plata.. El problema no es gastar, sino elegir mal el orden de las prioridades al arreglar algo.. Si contratás al más económico sin revisar antecedentes, terminás pagando de nuevo la reparación a las dos semanas.. Primero evaluá el daño real, segundo pedí referencias comprobables y tercero elegí por calidad, no solo por precio.. Un buen profesional te da garantía escrita y te explica qué materiales usa antes de tocar nada.. Aplicá este filtro antes de aceptar presupuesto en tu próxima reparación en casa.. Completá la frase: Lo que más me cuesta al contratar un oficio es.... Comentá si te pasó algo parecido con algún arreglo.",
+    "voiceover": "Intentar ahorrar contratando barato suele terminar costando el doble de plata. El problema no es gastar, sino elegir mal el orden de las prioridades al arreglar algo. Si contratás al más económico sin revisar antecedentes, terminás pagando de nuevo la reparación a las dos semanas. Primero evaluá el daño real, segundo pedí referencias comprobables y tercero elegí por calidad, no solo por precio. Un buen profesional te da garantía escrita y te explica qué materiales usa antes de tocar nada. Aplicá este filtro antes de aceptar presupuesto en tu próxima reparación en casa. Completá la frase: Lo que más me cuesta al contratar un oficio es.... Comentá si te pasó algo parecido con algún arreglo.",
     "description": "Evitá gastar dos veces por elegir mal la primera. Mirá este consejo antes de contratar un servicio.",
     "hashtags": "#oficios #reparaciones #servicios #consejos #ahorro",
     "highlight": "Clave para contratar",
@@ -20430,10 +20435,10 @@
     "reveal": "Un diagnóstico correcto ahorra tiempo y evita que el problema vuelva a aparecer.",
     "cta": "Etiquetá a esa persona que tiene que ver esto.",
     "messages": [
-      "Creer que cualquier repuesto genérico soluciona una falla comp…",
-      "Primero detectá el origen de la falla, segundo aplicá una solu…",
-      "El diagnóstico preciso es el ochenta por ciento de una reparac…",
-      "Elegir profesionales capacitados asegura durabilidad y tranqui…",
+      "Creer que cualquier repuesto genérico soluciona una falla compleja es un error común",
+      "Primero detectá el origen de la falla, segundo aplicá una solución definitiva con respaldo",
+      "El diagnóstico preciso es el ochenta por ciento de una reparación exitosa",
+      "Elegir profesionales capacitados asegura durabilidad y tranquilidad real",
       "¿Cuántas veces tuviste que arreglar lo mismo este año?"
     ],
     "screens": [
@@ -20441,7 +20446,7 @@
       "Buscá soluciones reales",
       "Diagnóstico profesional"
     ],
-    "voiceover": "Cambiar piezas a las apuradas sin revisar la causa real no sirve.. Poner parches temporales solo estira lo inevitable y te hace gastar más.. Creer que cualquier repuesto genérico soluciona una falla compleja es un error común.. Primero detectá el origen de la falla, segundo aplicá una solución definitiva con respaldo.. Un diagnóstico correcto ahorra tiempo y evita que el problema vuelva a aparecer.. Revisá si tus arreglos actuales duran meses o fallan a los pocos días.. ¿Cuántas veces tuviste que arreglar lo mismo este año?. Etiquetá a esa persona que tiene que ver esto.",
+    "voiceover": "Cambiar piezas a las apuradas sin revisar la causa real no sirve. Poner parches temporales solo estira lo inevitable y te hace gastar más. Creer que cualquier repuesto genérico soluciona una falla compleja es un error común. Primero detectá el origen de la falla, segundo aplicá una solución definitiva con respaldo. Un diagnóstico correcto ahorra tiempo y evita que el problema vuelva a aparecer. Revisá si tus arreglos actuales duran meses o fallan a los pocos días. ¿Cuántas veces tuviste que arreglar lo mismo este año? Etiquetá a esa persona que tiene que ver esto.",
     "description": "Dejá de poner parches temporales. Descubrí por qué el diagnóstico profesional cambia todo.",
     "hashtags": "#reparacion #diagnostico #servicios #profesionales #fallas",
     "highlight": "Diagnóstico real",
@@ -20509,10 +20514,10 @@
     "reveal": "La transparencia contractual protege tanto al cliente como al prestador del servicio.",
     "cta": "Comentá cuál creés que pesa más y lo charlamos.",
     "messages": [
-      "Aceptar un trabajo sin fechas claras ni detalle de materiales…",
-      "Primero exigí cronograma por escrito, segundo detallá cada mat…",
-      "El presupuesto detallado es tu mejor herramienta legal ante im…",
-      "Acuerdos claros desde el día uno garantizan entregas en tiempo…",
+      "Aceptar un trabajo sin fechas claras ni detalle de materiales genera discusiones interminables",
+      "Primero exigí cronograma por escrito, segundo detallá cada material y tercero fijá penalidades por atraso",
+      "El presupuesto detallado es tu mejor herramienta legal ante imprevistos",
+      "Acuerdos claros desde el día uno garantizan entregas en tiempo y forma",
       "¿Cuál creés que pesa más al contratar: el precio o el plazo?"
     ],
     "screens": [
@@ -20520,7 +20525,7 @@
       "Exigí plazos claros",
       "Presupuesto detallado"
     ],
-    "voiceover": "Firmar presupuestos sin leer la letra chica te deja sin defensa ante demoras.. Un malentendido con los plazos de entrega arruina cualquier proyecto desde el inicio.. Aceptar un trabajo sin fechas claras ni detalle de materiales genera discusiones interminables.. Primero exigí cronograma por escrito, segundo detallá cada material y tercero fijá penalidades por atraso.. La transparencia contractual protege tanto al cliente como al prestador del servicio.. Revisá las condiciones antes de dar el adelanto de seña.. ¿Cuál creés que pesa más al contratar: el precio o el plazo?. Comentá cuál creés que pesa más y lo charlamos.",
+    "voiceover": "Firmar presupuestos sin leer la letra chica te deja sin defensa ante demoras. Un malentendido con los plazos de entrega arruina cualquier proyecto desde el inicio. Aceptar un trabajo sin fechas claras ni detalle de materiales genera discusiones interminables. Primero exigí cronograma por escrito, segundo detallá cada material y tercero fijá penalidades por atraso. La transparencia contractual protege tanto al cliente como al prestador del servicio. Revisá las condiciones antes de dar el adelanto de seña. ¿Cuál creés que pesa más al contratar: el precio o el plazo? Comentá cuál creés que pesa más y lo charlamos.",
     "description": "Evitá discusiones por demoras o costos ocultos. Aprendé a leer presupuestos profesionales.",
     "hashtags": "#presupuesto #contratos #servicios #proyectos #plazos",
     "highlight": "Letra chica",
@@ -20588,10 +20593,10 @@
     "reveal": "Contar con el instrumental correcto reduce el margen de error a casi cero.",
     "cta": "Guardá este video para tenerlo presente.",
     "messages": [
-      "Tratar de solucionar un desperfecto casero con elementos impro…",
-      "Primero frená antes de forzar piezas, segundo usá el instrumen…",
-      "El conocimiento técnico vale más que diez intentos a prueba y…",
-      "Hacer las cosas bien desde el inicio evita costos duplicados d…",
+      "Tratar de solucionar un desperfecto casero con elementos improvisados empeora la situación",
+      "Primero frená antes de forzar piezas, segundo usá el instrumento adecuado para esa tarea específica",
+      "El conocimiento técnico vale más que diez intentos a prueba y error",
+      "Hacer las cosas bien desde el inicio evita costos duplicados de reparación",
       "¿Te pasó de romper algo por usar la herramienta equivocada?"
     ],
     "screens": [
@@ -20599,7 +20604,7 @@
       "Herramienta correcta",
       "Evitá romper más"
     ],
-    "voiceover": "Creer que cualquier herramienta sirve para todo arruina los trabajos delicados.. La improvisación técnica es la causa principal de roturas difíciles de reparar después.. Tratar de solucionar un desperfecto casero con elementos improvisados empeora la situación.. Primero frená antes de forzar piezas, segundo usá el instrumento adecuado para esa tarea específica.. Contar con el instrumental correcto reduce el margen de error a casi cero.. Probalo esta semana en tu próxima reparación menor y mirá la diferencia.. ¿Te pasó de romper algo por usar la herramienta equivocada?. Guardá este video para tenerlo presente.",
+    "voiceover": "Creer que cualquier herramienta sirve para todo arruina los trabajos delicados. La improvisación técnica es la causa principal de roturas difíciles de reparar después. Tratar de solucionar un desperfecto casero con elementos improvisados empeora la situación. Primero frená antes de forzar piezas, segundo usá el instrumento adecuado para esa tarea específica. Contar con el instrumental correcto reduce el margen de error a casi cero. Probalo esta semana en tu próxima reparación menor y mirá la diferencia. ¿Te pasó de romper algo por usar la herramienta equivocada? Guardá este video para tenerlo presente.",
     "description": "La improvisación sale cara. Usá el método correcto para cada reparación.",
     "hashtags": "#herramientas #reparaciones #tips #oficios #metodo",
     "highlight": "Evita errores",
@@ -20667,10 +20672,10 @@
     "reveal": "Decir que no a tiempo te posiciona como un profesional serio que cuida su estándar.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Si aceptás más pedidos de los que podés cumplir, bajás la cali…",
-      "Primero medí tus tiempos reales, segundo priorizá calidad sobr…",
-      "Un cliente bien atendido vale más que tres atendidos a las apu…",
-      "Elegir respaldo profesional y organización evita colapsar en t…",
+      "Si aceptás más pedidos de los que podés cumplir, bajás la calidad y entregás tarde",
+      "Primero medí tus tiempos reales, segundo priorizá calidad sobre cantidad y tercero aprendé a decir que no",
+      "Un cliente bien atendido vale más que tres atendidos a las apuradas",
+      "Elegir respaldo profesional y organización evita colapsar en temporada alta",
       "Completá la frase: Lo que más me cuesta decir en el trabajo es..."
     ],
     "screens": [
@@ -20678,7 +20683,7 @@
       "Calidad sobre cantidad",
       "Organizá tu agenda"
     ],
-    "voiceover": "Aceptar trabajos urgentes sin evaluar capacidad operativa satura tu negocio.. Querer abarcar todo por miedo a perder clientes termina dañando tu reputación.. Si aceptás más pedidos de los que podés cumplir, bajás la calidad y entregás tarde.. Primero medí tus tiempos reales, segundo priorizá calidad sobre cantidad y tercero aprendé a decir que no.. Decir que no a tiempo te posiciona como un profesional serio que cuida su estándar.. Analizá tu agenda semanal: ¿cuánto margen real de maniobra tenés?. Completá la frase: Lo que más me cuesta decir en el trabajo es.... Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Aceptar trabajos urgentes sin evaluar capacidad operativa satura tu negocio. Querer abarcar todo por miedo a perder clientes termina dañando tu reputación. Si aceptás más pedidos de los que podés cumplir, bajás la calidad y entregás tarde. Primero medí tus tiempos reales, segundo priorizá calidad sobre cantidad y tercero aprendé a decir que no. Decir que no a tiempo te posiciona como un profesional serio que cuida su estándar. Analizá tu agenda semanal: ¿cuánto margen real de maniobra tenés? Completá la frase: Lo que más me cuesta decir en el trabajo es.... Escribinos para recibir asesoramiento personalizado.",
     "description": "No satures tu capacidad operativa. Aprendé a priorizar calidad en tus servicios.",
     "hashtags": "#gestion #agenda #servicios #negocios #organizacion",
     "highlight": "Gestión eficiente",
@@ -20746,18 +20751,18 @@
     "reveal": "Un proceso de compra ágil en menos de dos minutos duplica tu tasa de conversión.",
     "cta": "Comentá QUIERO y te orientamos por privado para mejorar tu web.",
     "messages": [
-      "Si tu tienda online pide demasiados datos y tiene botones esco…",
-      "Simplificá el checkout en tres pasos: primero elegí producto,…",
-      "El diseño minimalista en e-commerce vende mucho más que las pá…",
-      "Optimizar la experiencia de usuario es clave para facturar más…",
-      "¿Abandonaste alguna compra online por culpa de una web complic…"
+      "Si tu tienda online pide demasiados datos y tiene botones escondidos, el comprador abandona el carrito",
+      "Simplificá el checkout en tres pasos: primero elegí producto, segundo cargá datos mínimos y tercero pagá seguro",
+      "El diseño minimalista en e-commerce vende mucho más que las páginas recargadas",
+      "Optimizar la experiencia de usuario es clave para facturar más todos los meses",
+      "¿Abandonaste alguna compra online por culpa de una web complicada?"
     ],
     "screens": [
       "Simplificá tu web",
       "Checkout en 2 minutos",
       "Vende más online"
     ],
-    "voiceover": "Perder ventas online porque la web es lenta o confusa frustra muchísimo.. Tener lindos productos no sirve si el cliente se marea antes de pagar.. Si tu tienda online pide demasiados datos y tiene botones escondidos, el comprador abandona el carrito.. Simplificá el checkout en tres pasos: primero elegí producto, segundo cargá datos mínimos y tercero pagá seguro.. Un proceso de compra ágil en menos de dos minutos duplica tu tasa de conversión.. Probá hoy mismo comprar en tu propia tienda desde un celular común.. ¿Abandonaste alguna compra online por culpa de una web complicada?. Comentá QUIERO y te orientamos por privado para mejorar tu web.",
+    "voiceover": "Perder ventas online porque la web es lenta o confusa frustra muchísimo. Tener lindos productos no sirve si el cliente se marea antes de pagar. Si tu tienda online pide demasiados datos y tiene botones escondidos, el comprador abandona el carrito. Simplificá el checkout en tres pasos: primero elegí producto, segundo cargá datos mínimos y tercero pagá seguro. Un proceso de compra ágil en menos de dos minutos duplica tu tasa de conversión. Probá hoy mismo comprar en tu propia tienda desde un celular común. ¿Abandonaste alguna compra online por culpa de una web complicada? Comentá QUIERO y te orientamos por privado para mejorar tu web.",
     "description": "Mejorá tu tienda online y aumentá tus ventas reduciendo los pasos de pago.",
     "hashtags": "#ecommerce #ventas #tiendaonline #ux #marketing",
     "highlight": "E-commerce ágil",
@@ -20827,10 +20832,10 @@
     "reveal": "Un tip clave que pocos miran: revisá las opiniones con fotos reales de otros compradores para ver el producto sin filtros de estudio.",
     "cta": "Comentá qué estás buscando y te pasamos las opciones ideales.",
     "messages": [
-      "Cuando comprás solo por mirar fotos lindas y precio bajo, term…",
-      "Primero, definí cuál es la tarea principal que va a resolver e…",
-      "El mejor producto no es el más caro ni el más vendido, sino el…",
-      "Compará siempre las especificaciones técnicas reales frente a…",
+      "Cuando comprás solo por mirar fotos lindas y precio bajo, terminás llevándote algo que no se adapta a lo que realmente necesitás en tu día a día",
+      "Primero, definí cuál es la tarea principal que va a resolver ese producto",
+      "El mejor producto no es el más caro ni el más vendido",
+      "Compará siempre las especificaciones técnicas reales frente a lo que promete la publicidad antes de pagar",
       "¿Cuál fue la última compra que hiciste y terminaste sin usar?"
     ],
     "screens": [
@@ -20838,7 +20843,7 @@
       "Definí tu necesidad real",
       "Evitá compras por impulso"
     ],
-    "voiceover": "¿Te cuesta decidir qué producto comprar cuando hay tantas opciones similares?. Elegir mal no es solo gastar plata, es la frustración de ver tu compra tirada en un rincón.. Cuando comprás solo por mirar fotos lindas y precio bajo, terminás llevándote algo que no se adapta a lo que realmente necesitás en tu día a día.. Primero, definí cuál es la tarea principal que va a resolver ese producto. Segundo, descartá los agregados que encarecen el precio y no vas a usar. Tercero, chequeá las medidas o especificaciones reales antes de avanzar.. Un tip clave que pocos miran: revisá las opiniones con fotos reales de otros compradores para ver el producto sin filtros de estudio.. Si querés armar una compra inteligente y sin arrepentimientos, tener un filtro previo de necesidades te ahorra dolores de cabeza.. ¿Cuál fue la última compra que hiciste y terminaste sin usar?. Comentá qué estás buscando y te pasamos las opciones ideales.",
+    "voiceover": "¿Te cuesta decidir qué producto comprar cuando hay tantas opciones similares? Elegir mal no es solo gastar plata, es la frustración de ver tu compra tirada en un rincón. Cuando comprás solo por mirar fotos lindas y precio bajo, terminás llevándote algo que no se adapta a lo que realmente necesitás en tu día a día. Primero, definí cuál es la tarea principal que va a resolver ese producto. Segundo, descartá los agregados que encarecen el precio y no vas a usar. Tercero, chequeá las medidas o especificaciones reales antes de avanzar. Un tip clave que pocos miran: revisá las opiniones con fotos reales de otros compradores para ver el producto sin filtros de estudio. Si querés armar una compra inteligente y sin arrepentimientos, tener un filtro previo de necesidades te ahorra dolores de cabeza. ¿Cuál fue la última compra que hiciste y terminaste sin usar? Comentá qué estás buscando y te pasamos las opciones ideales.",
     "description": "Elegir el producto correcto en una tienda online evita arrepentimientos. Te mostramos cómo filtrar tus opciones antes de comprar.",
     "hashtags": "#comprasinteligentes,#tiendaonline,#ecommerceargentina,#tipsdecompras",
     "highlight": "Compra inteligente",
@@ -20906,10 +20911,10 @@
     "reveal": "Un buen empaque no solo protege la mercadería: genera una experiencia de apertura que fideliza al cliente desde el primer segundo.",
     "cta": "Guardá este video para revisar cómo empaquetás tus pedidos.",
     "messages": [
-      "Muchos emprendedores mandan sus productos con packaging frágil…",
-      "Primero, evaluá el nivel de fragilidad de tu producto. Segundo…",
-      "El costo de un buen empaque es insignificante al lado de lo qu…",
-      "Elegí siempre el material de protección adecuado según el peso…",
+      "Muchos emprendedores mandan sus productos con packaging frágil para recortar costos",
+      "Primero, evaluá el nivel de fragilidad de tu producto",
+      "El costo de un buen empaque es insignificante al lado de lo que perdés reponiendo un producto roto",
+      "Elegí siempre el material de protección adecuado según el peso y material de lo que enviás",
       "¿Alguna vez te llegó un pedido roto por mala logística?"
     ],
     "screens": [
@@ -20917,7 +20922,7 @@
       "Protegé tu mercadería",
       "Mejorá tu logística"
     ],
-    "voiceover": "¿Querés que tus envíos lleguen intactos pero elegís el empaque más barato?. Ahorrar en embalaje sale caro cuando el producto llega roto y tenés que afrontar el reclamo.. Muchos emprendedores mandan sus productos con packaging frágil para recortar costos, ignorando el trato real que reciben los paquetes en el correo.. Primero, evaluá el nivel de fragilidad de tu producto. Segundo, sumá protección interna con burbujas o papel craft ajustado. Tercero, usá una caja rígida externa que soporte peso encima.. Un buen empaque no solo protege la mercadería: genera una experiencia de apertura que fideliza al cliente desde el primer segundo.. Invertir un poco más en seguridad logística reduce drásticamente las devoluciones y las malas calificaciones.. ¿Alguna vez te llegó un pedido roto por mala logística?. Guardá este video para revisar cómo empaquetás tus pedidos.",
+    "voiceover": "¿Querés que tus envíos lleguen intactos pero elegís el empaque más barato? Ahorrar en embalaje sale caro cuando el producto llega roto y tenés que afrontar el reclamo. Muchos emprendedores mandan sus productos con packaging frágil para recortar costos, ignorando el trato real que reciben los paquetes en el correo. Primero, evaluá el nivel de fragilidad de tu producto. Segundo, sumá protección interna con burbujas o papel craft ajustado. Tercero, usá una caja rígida externa que soporte peso encima. Un buen empaque no solo protege la mercadería: genera una experiencia de apertura que fideliza al cliente desde el primer segundo. Invertir un poco más en seguridad logística reduce drásticamente las devoluciones y las malas calificaciones. ¿Alguna vez te llegó un pedido roto por mala logística? Guardá este video para revisar cómo empaquetás tus pedidos.",
     "description": "Mejora el empaque de tu tienda online y evita devoluciones por daños en el transporte.",
     "hashtags": "#emprendedores,#enviosseguros,#packaging,#tiendaonline",
     "highlight": "Envíos seguros",
@@ -20985,18 +20990,18 @@
     "reveal": "Un proceso de compra rápido y sin fricciones aumenta las ventas diarias de manera automática sin invertir más en publicidad.",
     "cta": "Mandanos un mensaje y te contamos cómo optimizar tu tienda.",
     "messages": [
-      "Si tu tienda online tiene menús interminables, formularios lar…",
-      "Primero, simplificá el menú principal a un máximo de cuatro ca…",
-      "Menos clics significan más conversiones y clientes que vuelven…",
-      "Reducí los pasos del checkout al mínimo indispensable para que…",
-      "¿Cuántas veces abandonaste una compra por una web lenta o conf…"
+      "Si tu tienda online tiene menús interminables, formularios largos y pasos confusos",
+      "Primero, simplificá el menú principal a un máximo de cuatro categorías claras",
+      "Menos clics significan más conversiones y clientes que vuelven a comprar sin dudar",
+      "Reducí los pasos del checkout al mínimo indispensable para que nadie se frustre a mitad de camino",
+      "¿Cuántas veces abandonaste una compra por una web lenta o confusa?"
     ],
     "screens": [
       "Páginas web confusas",
       "Menos clics más ventas",
       "Simplificá tu checkout"
     ],
-    "voiceover": "¿Te pasa que querés comprar algo online y la web es tan confusa que terminás saliendo?. Perder clientes no es por tus precios, es porque hacerte una compra resulta un dolor de cabeza.. Si tu tienda online tiene menús interminables, formularios largos y pasos confusos, la gente abandona el carrito antes de llegar al pago.. Primero, simplificá el menú principal a un máximo de cuatro categorías claras. Segundo, habilitá la compra como invitado sin obligar a crear cuentas eternas. Tercero, mostrate accesible con los medios de pago visibles desde el inicio.. Un proceso de compra rápido y sin fricciones aumenta las ventas diarias de manera automática sin invertir más en publicidad.. Revisá tu propia web desde el celu como si fueras un cliente nuevo y anotá cuántos clics hacés para pagar.. ¿Cuántas veces abandonaste una compra por una web lenta o confusa?. Mandanos un mensaje y te contamos cómo optimizar tu tienda.",
+    "voiceover": "¿Te pasa que querés comprar algo online y la web es tan confusa que terminás saliendo? Perder clientes no es por tus precios, es porque hacerte una compra resulta un dolor de cabeza. Si tu tienda online tiene menús interminables, formularios largos y pasos confusos, la gente abandona el carrito antes de llegar al pago. Primero, simplificá el menú principal a un máximo de cuatro categorías claras. Segundo, habilitá la compra como invitado sin obligar a crear cuentas eternas. Tercero, mostrate accesible con los medios de pago visibles desde el inicio. Un proceso de compra rápido y sin fricciones aumenta las ventas diarias de manera automática sin invertir más en publicidad. Revisá tu propia web desde el celu como si fueras un cliente nuevo y anotá cuántos clics hacés para pagar. ¿Cuántas veces abandonaste una compra por una web lenta o confusa? Mandanos un mensaje y te contamos cómo optimizar tu tienda.",
     "description": "Mejora la experiencia de usuario en tu e-commerce para retener compradores y aumentar conversiones.",
     "hashtags": "#ecommerce,#ventasonline,#ux,#tiendavirtual",
     "highlight": "Checkout rápido",
@@ -21064,10 +21069,10 @@
     "reveal": "Dar opciones claras de pago le da seguridad al cliente y evita que dude a último momento.",
     "cta": "Comentá si te pasó algo parecido y lo debatimos.",
     "messages": [
-      "Muchos negocios absorben comisiones sin calcularlas bien o eli…",
-      "Primero, calculá el costo real de cada plataforma de pago. Seg…",
-      "La flexibilidad en los pagos es el factor que define si un cli…",
-      "Armá una tabla simple con los costos de cada medio de pago par…",
+      "Muchos negocios absorben comisiones sin calcularlas bien o eliminan las cuotas espantando a quienes prefieren financiar sus compras",
+      "Primero, calculá el costo real de cada plataforma de pago",
+      "La flexibilidad en los pagos es el factor que define si un cliente te compra a vos o a la competencia",
+      "Armá una tabla simple con los costos de cada medio de pago para aplicarlo sin errores",
       "¿Ofrecés descuentos por transferencia o te marean los números?"
     ],
     "screens": [
@@ -21075,7 +21080,7 @@
       "Calculá tus costos",
       "Pagos claros y seguros"
     ],
-    "voiceover": "¿Te da miedo ofrecer cuotas o transferencia por temor a desacomodar tus números?. No saber estructurar tus precios con medios de pago hace que trabajes mucho y ganes poco.. Muchos negocios absorben comisiones sin calcularlas bien o eliminan las cuotas espantando a quienes prefieren financiar sus compras.. Primero, calculá el costo real de cada plataforma de pago. Segundo, establecé un precio de lista claro y un descuento transparente por transferencia. Tercero, ofrecé cuotas pero integradas en la estructura de costos.. Dar opciones claras de pago le da seguridad al cliente y evita que dude a último momento.. Separá claramente el precio promocional del financiamiento sin descuidar tu margen de ganancia.. ¿Ofrecés descuentos por transferencia o te marean los números?. Comentá si te pasó algo parecido y lo debatimos.",
+    "voiceover": "¿Te da miedo ofrecer cuotas o transferencia por temor a desacomodar tus números? No saber estructurar tus precios con medios de pago hace que trabajes mucho y ganes poco. Muchos negocios absorben comisiones sin calcularlas bien o eliminan las cuotas espantando a quienes prefieren financiar sus compras. Primero, calculá el costo real de cada plataforma de pago. Segundo, establecé un precio de lista claro y un descuento transparente por transferencia. Tercero, ofrecé cuotas pero integradas en la estructura de costos. Dar opciones claras de pago le da seguridad al cliente y evita que dude a último momento. Separá claramente el precio promocional del financiamiento sin descuidar tu margen de ganancia. ¿Ofrecés descuentos por transferencia o te marean los números? Comentá si te pasó algo parecido y lo debatimos.",
     "description": "Organiza los medios de pago de tu tienda online para cuidar tus finanzas y atraer más ventas.",
     "hashtags": "#finanzas,#mediosdepago,#ecommercearg,#negocios",
     "highlight": "Finanzas claras",
@@ -21143,18 +21148,18 @@
     "reveal": "Facilitar la elección elimina la fricción mental y acelera la decisión de compra.",
     "cta": "Guardá este video para armar tu próxima comparativa.",
     "messages": [
-      "Cuando subís productos idénticos cambiando solo el color o mín…",
-      "Primero, armá comparativas visuales directas entre tus dos pro…",
-      "El cliente no compra características técnicas, compra el resul…",
-      "Categorizá tu oferta por beneficios específicos y no solo por…",
-      "¿Tenés productos similares que a tus clientes les cuesta difer…"
+      "Cuando subís productos idénticos cambiando solo el color o mínimos detalles sin destacar para qué sirve cada uno, el comprador se confunde y se va",
+      "Primero, armá comparativas visuales directas entre tus dos productos más vendidos",
+      "El cliente no compra características técnicas, compra el resultado que esas características le dan",
+      "Categorizá tu oferta por beneficios específicos y no solo por nombres técnicos",
+      "¿Tenés productos similares que a tus clientes les cuesta diferenciar?"
     ],
     "screens": [
       "Catálogo confuso",
       "Compará tus productos",
       "Facilitá la compra"
     ],
-    "voiceover": "¿Publicás catálogo completo sin explicar diferencias y nadie sabe qué comprar?. Atiborrar de opciones al cliente sin guiarlo genera fatiga de decisión y cero ventas.. Cuando subís productos idénticos cambiando solo el color o mínimos detalles sin destacar para qué sirve cada uno, el comprador se confunde y se va.. Primero, armá comparativas visuales directas entre tus dos productos más vendidos. Segundo, explicá qué problema resuelve cada versión. Tercero, poné un recomendador rápido según el perfil del cliente.. Facilitar la elección elimina la fricción mental y acelera la decisión de compra.. Elegí dos productos de tu tienda que parezcan iguales y armá un post mostrando las diferencias clave.. ¿Tenés productos similares que a tus clientes les cuesta diferenciar?. Guardá este video para armar tu próxima comparativa.",
+    "voiceover": "¿Publicás catálogo completo sin explicar diferencias y nadie sabe qué comprar? Atiborrar de opciones al cliente sin guiarlo genera fatiga de decisión y cero ventas. Cuando subís productos idénticos cambiando solo el color o mínimos detalles sin destacar para qué sirve cada uno, el comprador se confunde y se va. Primero, armá comparativas visuales directas entre tus dos productos más vendidos. Segundo, explicá qué problema resuelve cada versión. Tercero, poné un recomendador rápido según el perfil del cliente. Facilitar la elección elimina la fricción mental y acelera la decisión de compra. Elegí dos productos de tu tienda que parezcan iguales y armá un post mostrando las diferencias clave. ¿Tenés productos similares que a tus clientes les cuesta diferenciar? Guardá este video para armar tu próxima comparativa.",
     "description": "Deja de confundir a tus clientes con catálogos masivos. Aprende a destacar las diferencias clave de tus productos.",
     "hashtags": "#ventasdigitales,#estrategia,#tiendaonline,#marketing",
     "highlight": "Comparativas",
@@ -21222,18 +21227,18 @@
     "reveal": "Un buen combo potencia el ticket promedio sin que tengas que gastar un peso extra en captación.",
     "cta": "Escribinos para recibir asesoramiento sobre tus ofertas.",
     "messages": [
-      "Juntar productos al azar solo porque no se venden individualme…",
-      "Primero, uní productos que se complementen de forma lógica par…",
-      "Los mejores combos son aquellos donde el cliente siente que re…",
-      "Diseñá combos basados en soluciones cotidianas y no en limpiar…",
-      "¿Qué productos tuyos se complementan perfecto y aún no vendés…"
+      "Juntar productos al azar solo porque no se venden individualmente confunde al comprador y da sensación de saldo",
+      "Primero, uní productos que se complementen de forma lógica para resolver una necesidad completa",
+      "Los mejores combos son aquellos donde el cliente siente que resolvió todo de una sola vez",
+      "Diseñá combos basados en soluciones cotidianas y no en limpiar stock viejo",
+      "¿Qué productos tuyos se complementan perfecto y aún no vendés juntos?"
     ],
     "screens": [
       "Combos que no venden",
       "Uní productos útiles",
       "Aumentá tu ticket"
     ],
-    "voiceover": "¿Armás promos por armar y terminás regalando margen sin vender más?. Un combo mal armado no atrae clientes nuevos, solo devalúa el valor percibido de lo que vendés.. Juntar productos al azar solo porque no se venden individualmente confunde al comprador y da sensación de saldo.. Primero, uní productos que se complementen de forma lógica para resolver una necesidad completa. Segundo, poné un nombre claro al combo que indique su beneficio. Tercero, comunicá el ahorro real frente a comprarlos por separado.. Un buen combo potencia el ticket promedio sin que tengas que gastar un peso extra en captación.. Revisá qué artículos se llevan juntos habitualmente y unificalos en una sola oferta atractiva.. ¿Qué productos tuyos se complementan perfecto y aún no vendés juntos?. Escribinos para recibir asesoramiento sobre tus ofertas.",
+    "voiceover": "¿Armás promos por armar y terminás regalando margen sin vender más? Un combo mal armado no atrae clientes nuevos, solo devalúa el valor percibido de lo que vendés. Juntar productos al azar solo porque no se venden individualmente confunde al comprador y da sensación de saldo. Primero, uní productos que se complementen de forma lógica para resolver una necesidad completa. Segundo, poné un nombre claro al combo que indique su beneficio. Tercero, comunicá el ahorro real frente a comprarlos por separado. Un buen combo potencia el ticket promedio sin que tengas que gastar un peso extra en captación. Revisá qué artículos se llevan juntos habitualmente y unificalos en una sola oferta atractiva. ¿Qué productos tuyos se complementan perfecto y aún no vendés juntos? Escribinos para recibir asesoramiento sobre tus ofertas.",
     "description": "Crea combos rentables en tu tienda online que aumenten el ticket promedio sin regalar tu margen.",
     "hashtags": "#combos,#promociones,#ecommerce,#negocioonline",
     "highlight": "Combos rentables",
@@ -21302,18 +21307,18 @@
     "cta": "Escribinos para recibir asesoramiento y optimizar tus ventas por WhatsApp.",
     "messages": [
       "Clave para vender más",
-      "Si mandás un choclo de texto con precios sueltos, el cliente s…",
-      "La atención rápida y clara es la diferencia entre cerrar una v…",
-      "El cliente digital decide en segundos; si le hacés difícil pag…",
-      "Optimizar tus respuestas de WhatsApp reduce la fricción y aume…",
-      "Revisá tus últimos chats de ventas: ¿cuántos clientes te dejar…"
+      "Si mandás un choclo de texto con precios sueltos, el cliente se confunde",
+      "La atención rápida y clara es la diferencia entre cerrar una venta o perder plata en publicidad",
+      "El cliente digital decide en segundos; si le hacés difícil pagar, se va",
+      "Optimizar tus respuestas de WhatsApp reduce la fricción y aumenta tus ventas diarias de forma automática",
+      "Revisá tus últimos chats de ventas: ¿cuántos clientes te dejaron en visto?"
     ],
     "screens": [
       "Pierdes ventas en WhatsApp",
       "El error de los textos largos",
       "Pasos para vender más rápido"
     ],
-    "voiceover": "Tardás horas respondiendo precios por WhatsApp y al final nadie te compra nada.. Y el problema no es que la gente dude, sino cómo manejás la conversación comercial.. Si mandás un choclo de texto con precios sueltos, el cliente se confunde, se aburre y se va con la competencia.. La atención rápida y clara es la diferencia entre cerrar una venta o perder plata en publicidad.. Primero, armá plantillas cortas con los datos clave. Segundo, guíalos directo a la compra con un link de pago directo. Tercero, cerrá con una pregunta que los invite a decidirse hoy.. Aplicá esto en tu tienda online y mirá cómo sube tu tasa de conversión.. Revisá tus últimos chats de ventas: ¿cuántos clientes te dejaron en visto?. Escribinos para recibir asesoramiento y optimizar tus ventas por WhatsApp.",
+    "voiceover": "Tardás horas respondiendo precios por WhatsApp y al final nadie te compra nada. Y el problema no es que la gente dude, sino cómo manejás la conversación comercial. Si mandás un choclo de texto con precios sueltos, el cliente se confunde, se aburre y se va con la competencia. La atención rápida y clara es la diferencia entre cerrar una venta o perder plata en publicidad. Primero, armá plantillas cortas con los datos clave. Segundo, guíalos directo a la compra con un link de pago directo. Tercero, cerrá con una pregunta que los invite a decidirse hoy. Aplicá esto en tu tienda online y mirá cómo sube tu tasa de conversión. Revisá tus últimos chats de ventas: ¿cuántos clientes te dejaron en visto? Escribinos para recibir asesoramiento y optimizar tus ventas por WhatsApp.",
     "description": "Mejora la atención por WhatsApp en tu e-commerce y convierte más chats en ventas reales.",
     "hashtags": "#ventasonline,#whatsappbusiness,#ecommerceargentina,#emprendedores",
     "highlight": "Atención al cliente",
@@ -21384,10 +21389,10 @@
     "cta": "Mandanos un mensaje y te contamos cómo ordenar tu stock.",
     "messages": [
       "Ordená tus compras",
-      "Si traés mercadería solo porque está de moda, clavás capital e…",
-      "Elegir inteligentemente significa entender qué se vende todos…",
-      "El capital inmovilizado es la principal causa por la que los e…",
-      "Una compra de stock basada en datos reales frena la acumulació…",
+      "Si traés mercadería solo porque está de moda, clavás capital en cosas que nadie te termina pidiendo",
+      "Elegir inteligentemente significa entender qué se vende todos los días en tu nicho, no lo que se ve lindo en internet",
+      "El capital inmovilizado es la principal causa por la que los e-commerce frenan su crecimiento",
+      "Una compra de stock basada en datos reales frena la acumulación de mercadería muerta",
       "Comentá qué producto es el que más te cuesta vender hoy."
     ],
     "screens": [
@@ -21395,7 +21400,7 @@
       "El error de seguir modas",
       "Cómo elegir qué comprar"
     ],
-    "voiceover": "Comprás stock mirando tendencias y al final te queda todo acumulado en el depósito.. El error no es elegir mal los productos, sino comprarlos sin analizar el comportamiento real de tus clientes.. Si traés mercadería solo porque está de moda, clavás capital en cosas que nadie te termina pidiendo.. Elegir inteligentemente significa entender qué se vende todos los días en tu nicho, no lo que se ve lindo en internet.. Primero, revisá tu historial de ventas del último mes. Segundo, identificá tu producto estrella. Tercero, invertí solo en reponer eso antes de probar algo nuevo.. Hacé este filtro antes de gastar un peso en tu próximo pedido mayorista.. Comentá qué producto es el que más te cuesta vender hoy.. Mandanos un mensaje y te contamos cómo ordenar tu stock.",
+    "voiceover": "Comprás stock mirando tendencias y al final te queda todo acumulado en el depósito. El error no es elegir mal los productos, sino comprarlos sin analizar el comportamiento real de tus clientes. Si traés mercadería solo porque está de moda, clavás capital en cosas que nadie te termina pidiendo. Elegir inteligentemente significa entender qué se vende todos los días en tu nicho, no lo que se ve lindo en internet. Primero, revisá tu historial de ventas del último mes. Segundo, identificá tu producto estrella. Tercero, invertí solo en reponer eso antes de probar algo nuevo. Hacé este filtro antes de gastar un peso en tu próximo pedido mayorista. Comentá qué producto es el que más te cuesta vender hoy. Mandanos un mensaje y te contamos cómo ordenar tu stock.",
     "description": "Aprende a comprar stock para tu tienda online sin arriesgar tu capital en productos que no se venden.",
     "hashtags": "#tiendaonline,#stock,#negocio,#emprender",
     "highlight": "Stock eficiente",
@@ -21464,10 +21469,10 @@
     "cta": "Guardá este video para tenerlo presente al rediseñar tu web.",
     "messages": [
       "Optimiza tu web",
-      "Si les pedís mil datos para una simple compra, la persona se f…",
-      "Un checkout ágil reduce los carritos abandonados a la mitad de…",
+      "Si les pedís mil datos para una simple compra, la persona se frustra y cierra la pestaña",
+      "Un checkout ágil reduce los carritos abandonados a la mitad de inmediato",
       "La fricción en el pago mata más ventas que un precio alto.",
-      "Hacer la compra en menos de dos minutos eleva tus conversiones…",
+      "Hacer la compra en menos de dos minutos eleva tus conversiones sin gastar más en publicidad",
       "Guardá este video para revisar tu web hoy mismo."
     ],
     "screens": [
@@ -21475,7 +21480,7 @@
       "El peligro de formularios largos",
       "Checkout rápido"
     ],
-    "voiceover": "Tus clientes abandonan el carrito porque el proceso de pago es larguísimo y confuso.. Cada paso extra en tu web es una excusa perfecta para que el comprador se arrepienta.. Si les pedís mil datos para una simple compra, la persona se frustra y cierra la pestaña.. Un checkout ágil reduce los carritos abandonados a la mitad de inmediato.. Primero, eliminá registros obligatorios. Segundo, simplificá los campos del formulario. Tercero, dejá visibles los costos de envío desde el primer momento.. Simplificá tu checkout esta misma semana y medí el cambio.. Guardá este video para revisar tu web hoy mismo.. Guardá este video para tenerlo presente al rediseñar tu web.",
+    "voiceover": "Tus clientes abandonan el carrito porque el proceso de pago es larguísimo y confuso. Cada paso extra en tu web es una excusa perfecta para que el comprador se arrepienta. Si les pedís mil datos para una simple compra, la persona se frustra y cierra la pestaña. Un checkout ágil reduce los carritos abandonados a la mitad de inmediato. Primero, eliminá registros obligatorios. Segundo, simplificá los campos del formulario. Tercero, dejá visibles los costos de envío desde el primer momento. Simplificá tu checkout esta misma semana y medí el cambio. Guardá este video para revisar tu web hoy mismo. Guardá este video para tenerlo presente al rediseñar tu web.",
     "description": "Descubre por qué pierdes ventas en el carrito y cómo solucionarlo simplificando el pago.",
     "hashtags": "#ecommerce,#ventasdigitales,#ux,#tiendanube",
     "highlight": "Conversión web",
@@ -21544,10 +21549,10 @@
     "cta": "Comentá si te pasó algo parecido y te ayudamos a resolverlo.",
     "messages": [
       "Pagos claros",
-      "Si el cliente tiene que adivinar cómo aplicar un descuento o q…",
-      "Información financiera clara es sinónimo de ventas seguras en…",
-      "El comprador online necesita certezas absolutas antes de poner…",
-      "Brindar transparencia en las finanzas de tu negocio elimina ob…",
+      "Si el cliente tiene que adivinar cómo aplicar un descuento o qué tarjeta tiene promoción, se va a la competencia",
+      "Información financiera clara es sinónimo de ventas seguras en cualquier e-commerce",
+      "El comprador online necesita certezas absolutas antes de poner los datos de su tarjeta",
+      "Brindar transparencia en las finanzas de tu negocio elimina objeciones antes de que aparezcan",
       "Comentá si te pasó algo parecido con tus medios de pago."
     ],
     "screens": [
@@ -21555,7 +21560,7 @@
       "Falta de claridad",
       "Soluciones financieras"
     ],
-    "voiceover": "Ofrecés cuotas y transferencias pero nadie entiende bien cómo terminar de pagarte.. La confusión en los medios de pago genera desconfianza y frena la compra al instante.. Si el cliente tiene que adivinar cómo aplicar un descuento o qué tarjeta tiene promoción, se va a la competencia.. Información financiera clara es sinónimo de ventas seguras en cualquier e-commerce.. Primero, listá tus medios de pago de forma visual y directa. Segundo, aclará el porcentaje de descuento por transferencia sin vueltas. Tercero, poné un botón flotante para resolver dudas de pago.. Actualizá la sección de pagos de tu tienda hoy mismo.. Comentá si te pasó algo parecido con tus medios de pago.. Comentá si te pasó algo parecido y te ayudamos a resolverlo.",
+    "voiceover": "Ofrecés cuotas y transferencias pero nadie entiende bien cómo terminar de pagarte. La confusión en los medios de pago genera desconfianza y frena la compra al instante. Si el cliente tiene que adivinar cómo aplicar un descuento o qué tarjeta tiene promoción, se va a la competencia. Información financiera clara es sinónimo de ventas seguras en cualquier e-commerce. Primero, listá tus medios de pago de forma visual y directa. Segundo, aclará el porcentaje de descuento por transferencia sin vueltas. Tercero, poné un botón flotante para resolver dudas de pago. Actualizá la sección de pagos de tu tienda hoy mismo. Comentá si te pasó algo parecido con tus medios de pago. Comentá si te pasó algo parecido y te ayudamos a resolverlo.",
     "description": "Evita que tus clientes abandonen la compra por dudas en los medios de pago y cuotas.",
     "hashtags": "#mediosdepago,#finanzas,#tiendaonline,#ventas",
     "highlight": "Finanzas claras",
@@ -21624,10 +21629,10 @@
     "cta": "Compartilo con alguien que necesite saber esto para su tienda.",
     "messages": [
       "Menos es más",
-      "Si aburrés a tu audiencia con lanzamientos constantes sin foco…",
-      "El éxito no pasa por tener mil opciones, sino por destacar el…",
-      "Menos opciones en la tienda reducen la fatiga mental del compr…",
-      "Ordenar tu catálogo simplifica la decisión del cliente y dispa…",
+      "Si aburrés a tu audiencia con lanzamientos constantes sin foco, nadie termina entendiendo cuál es tu fuerte",
+      "El éxito no pasa por tener mil opciones",
+      "Menos opciones en la tienda reducen la fatiga mental del comprador y aceleran el pago",
+      "Ordenar tu catálogo simplifica la decisión del cliente y dispara las conversiones",
       "Etiquetá a esa persona que necesita ver este consejo urgente."
     ],
     "screens": [
@@ -21635,7 +21640,7 @@
       "El mito de la variedad",
       "Foco en lo que sirve"
     ],
-    "voiceover": "Lanzás productos nuevos todo el tiempo pero tus ventas mensuales siguen estancadas.. Creer que más variedad atrae más compradores es uno de los mitos más caros del e-commerce.. Si aburrés a tu audiencia con lanzamientos constantes sin foco, nadie termina entendiendo cuál es tu fuerte.. El éxito no pasa por tener mil opciones, sino por destacar el valor diferencial de lo que ya funciona.. Primero, pausá los lanzamientos por treinta días. Segundo, potenciá la comunicación de tus dos productos más vendidos. Tercero, mostrá cómo se usan en el día a día.. Focalizá tu estrategia en pocos productos y vas a notar la diferencia.. Etiquetá a esa persona que necesita ver este consejo urgente.. Compartilo con alguien que necesite saber esto para su tienda.",
+    "voiceover": "Lanzás productos nuevos todo el tiempo pero tus ventas mensuales siguen estancadas. Creer que más variedad atrae más compradores es uno de los mitos más caros del e-commerce. Si aburrés a tu audiencia con lanzamientos constantes sin foco, nadie termina entendiendo cuál es tu fuerte. El éxito no pasa por tener mil opciones, sino por destacar el valor diferencial de lo que ya funciona. Primero, pausá los lanzamientos por treinta días. Segundo, potenciá la comunicación de tus dos productos más vendidos. Tercero, mostrá cómo se usan en el día a día. Focalizá tu estrategia en pocos productos y vas a notar la diferencia. Etiquetá a esa persona que necesita ver este consejo urgente. Compartilo con alguien que necesite saber esto para su tienda.",
     "description": "Descubre por qué lanzar demasiados productos nuevos puede estar arruinando tus ventas.",
     "hashtags": "#estrategia,#ecommerce,#catalogo,#negociodigital",
     "highlight": "Catálogo",
@@ -21704,18 +21709,18 @@
     "cta": "Comentá cuál creés que es la mayor duda de tus clientes al comprar.",
     "messages": [
       "Facilita la compra",
-      "Si no le explicás de forma directa qué producto se adapta mejo…",
-      "Facilitar la elección mediante comparativas claras guía la dec…",
-      "El rol del vendedor digital es simplificar la elección, no acu…",
-      "Aclarar las diferencias entre tus productos acelera el proceso…",
-      "¿Cuál creés que pesa más en la decisión de tu cliente: el prec…"
+      "Si no le explicás de forma directa qué producto se adapta mejor a su necesidad, la persona se bloquea y abandona la tienda",
+      "Facilitar la elección mediante comparativas claras guía la decisión de compra sin fricciones",
+      "El rol del vendedor digital es simplificar la elección, no acumular opciones",
+      "Aclarar las diferencias entre tus productos acelera el proceso de decisión de compra",
+      "¿Cuál creés que pesa más en la decisión de tu cliente: el precio o la calidad?"
     ],
     "screens": [
       "Clientes confundidos",
       "El poder de comparar",
       "Guía de compra simple"
     ],
-    "voiceover": "Mostrás tus productos sin compararlos y el cliente no sabe cuál elegir.. Dejar que el comprador adivine las diferencias entre una opción y otra es regalarle la venta a la competencia.. Si no le explicás de forma directa qué producto se adapta mejor a su necesidad, la persona se bloquea y abandona la tienda.. Facilitar la elección mediante comparativas claras guía la decisión de compra sin fricciones.. Primero, agrupa tus productos por categorías de uso. Segundo, armá una tabla simple con pros y contras de cada versión. Tercero, recomendá un modelo específico según el perfil del cliente.. Publicá una guía comparativa en tus historias esta semana.. ¿Cuál creés que pesa más en la decisión de tu cliente: el precio o la calidad? Lo charlamos en comentarios.. Comentá cuál creés que es la mayor duda de tus clientes al comprar.",
+    "voiceover": "Mostrás tus productos sin compararlos y el cliente no sabe cuál elegir. Dejar que el comprador adivine las diferencias entre una opción y otra es regalarle la venta a la competencia. Si no le explicás de forma directa qué producto se adapta mejor a su necesidad, la persona se bloquea y abandona la tienda. Facilitar la elección mediante comparativas claras guía la decisión de compra sin fricciones. Primero, agrupa tus productos por categorías de uso. Segundo, armá una tabla simple con pros y contras de cada versión. Tercero, recomendá un modelo específico según el perfil del cliente. Publicá una guía comparativa en tus historias esta semana. ¿Cuál creés que pesa más en la decisión de tu cliente: el precio o la calidad? Lo charlamos en comentarios. Comentá cuál creés que es la mayor duda de tus clientes al comprar.",
     "description": "Aprende a usar comparativas de productos para ayudar a tus clientes a decidirse y comprar más.",
     "hashtags": "#comparativa,#ventasonline,#experienciadecliente,#tienda",
     "highlight": "Comparativas",
@@ -21783,11 +21788,11 @@
     "reveal": "Primero, sumá un mensaje automático de seguimiento a los dos días. Segundo, agregá un instructivo impreso en el paquete. Tercero, ofrecé un beneficio exclusivo para su segunda compra.",
     "cta": "Escribinos para recibir asesoramiento sobre tu tienda online.",
     "messages": [
-      "Cuando el paquete llega tarde, sin un mensaje claro o sin inst…",
-      "La venta no termina cuando se acredita el pago. Lo que pasa de…",
-      "El costo de retener un cliente es hasta siete veces menor que…",
-      "Una buena post-compra transforma compradores ocasionales en cl…",
-      "Revisá tus últimos diez envíos: ¿hiciste algo para que te vuel…"
+      "Cuando el paquete llega tarde, sin un mensaje claro o sin instrucciones de uso",
+      "La venta no termina cuando se acredita el pago",
+      "El costo de retener un cliente es hasta siete veces menor que adquirir uno nuevo",
+      "Una buena post-compra transforma compradores ocasionales en clientes recurrentes sin gastar más en publicidad",
+      "Revisá tus últimos diez envíos: ¿hiciste algo para que te vuelvan a comprar?"
     ],
     "screens": [
       "Vendes pero no repiten",
@@ -21795,7 +21800,7 @@
       "Fideliza tus clientes",
       "Multiplica tus ventas"
     ],
-    "voiceover": "Tu tienda online vende, pero el cliente nunca vuelve a comprar.. Creés que el problema es el precio o el producto, pero estás ignorando la experiencia post-compra.. Cuando el paquete llega tarde, sin un mensaje claro o sin instrucciones de uso, la relación con el cliente muere ahí mismo.. La venta no termina cuando se acredita el pago. Lo que pasa después define si el cliente te recomienda o se olvida de vos.. Primero, sumá un mensaje automático de seguimiento a los dos días. Segundo, agregá un instructivo impreso en el paquete. Tercero, ofrecé un beneficio exclusivo para su segunda compra.. Implementá esta secuencia en tus próximos envíos y medí cuántos clientes vuelven a comprar en treinta días.. Revisá tus últimos diez envíos: ¿hiciste algo para que te vuelvan a comprar?. Escribinos para recibir asesoramiento sobre tu tienda online.",
+    "voiceover": "Tu tienda online vende, pero el cliente nunca vuelve a comprar. Creés que el problema es el precio o el producto, pero estás ignorando la experiencia post-compra. Cuando el paquete llega tarde, sin un mensaje claro o sin instrucciones de uso, la relación con el cliente muere ahí mismo. La venta no termina cuando se acredita el pago. Lo que pasa después define si el cliente te recomienda o se olvida de vos. Primero, sumá un mensaje automático de seguimiento a los dos días. Segundo, agregá un instructivo impreso en el paquete. Tercero, ofrecé un beneficio exclusivo para su segunda compra. Implementá esta secuencia en tus próximos envíos y medí cuántos clientes vuelven a comprar en treinta días. Revisá tus últimos diez envíos: ¿hiciste algo para que te vuelvan a comprar? Escribinos para recibir asesoramiento sobre tu tienda online.",
     "description": "Descubrí el error en el cuidado post-compra que frena la recompra en tu e-commerce y cómo solucionarlo paso a paso.",
     "hashtags": "#ecommerce #tiendaonline #ventasdigitales #emprendedores #studioks",
     "highlight": "Post-compra",
@@ -21863,10 +21868,10 @@
     "reveal": "Un e-commerce rentable se arma con reposición inteligente, no llenando el catálogo de cosas que nadie busca.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Si sumás mercadería solo porque está de moda, terminás acumula…",
-      "Primero, revisá qué te piden todos los días. Segundo, analizá…",
-      "Menos variedad mal elegida y más productos clave generan mayor…",
-      "Ordená tus compras de stock basándote en datos de ventas anter…",
+      "Si sumás mercadería solo porque está de moda",
+      "Primero, revisá qué te piden todos los días",
+      "Menos variedad mal elegida y más productos clave generan mayor rentabilidad y menos dolores de cabeza",
+      "Ordená tus compras de stock basándote en datos de ventas anteriores y optimizá el dinero de tu negocio",
       "¿Cuál es el producto que más te cuesta rotar en tu tienda?"
     ],
     "screens": [
@@ -21875,7 +21880,7 @@
       "Reposición inteligente",
       "Optimizá tu tienda online"
     ],
-    "voiceover": "Comprás stock guiado por la emoción y después te queda colgado en el galpón.. El problema no es que no vendas, sino que elegís productos al azar en vez de analizar qué necesita realmente tu cliente.. Si sumás mercadería solo porque está de moda, terminás acumulando capital muerto que no rota en tu tienda online.. Primero, revisá qué te piden todos los días. Segundo, analizá tu margen de ganancia real. Tercero, elegí stock que resuelva una necesidad concreta.. Un e-commerce rentable se arma con reposición inteligente, no llenando el catálogo de cosas que nadie busca.. Focalizate en ofrecer pocos productos pero que tengan alta rotación según el uso diario de tus compradores.. ¿Cuál es el producto que más te cuesta rotar en tu tienda?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Comprás stock guiado por la emoción y después te queda colgado en el galpón. El problema no es que no vendas, sino que elegís productos al azar en vez de analizar qué necesita realmente tu cliente. Si sumás mercadería solo porque está de moda, terminás acumulando capital muerto que no rota en tu tienda online. Primero, revisá qué te piden todos los días. Segundo, analizá tu margen de ganancia real. Tercero, elegí stock que resuelva una necesidad concreta. Un e-commerce rentable se arma con reposición inteligente, no llenando el catálogo de cosas que nadie busca. Focalizate en ofrecer pocos productos pero que tengan alta rotación según el uso diario de tus compradores. ¿Cuál es el producto que más te cuesta rotar en tu tienda? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Descubrí cómo elegir el stock justo para tu tienda online y dejar de perder plata en productos que no rotan.",
     "hashtags": "#Ecommerce,#TiendaOnline,#VentasPorInternet,#Emprendedores",
     "highlight": "E-commerce",
@@ -21943,10 +21948,10 @@
     "reveal": "Primero, poné el celu en modo avión al levantarte. Segundo, definí una sola tarea de alto impacto. Tercero, recién después abrí las notificaciones.",
     "cta": "Consultanos por tu caso para ordenar tus tiempos.",
     "messages": [
-      "Te metés al celular apenas te despertás y tu energía mental se…",
-      "Si tu primer contacto con el día es el teléfono, le entregás e…",
-      "La atención es tu recurso más escaso; no la regales en la prim…",
-      "Proteger las primeras horas del día cambia por completo el rum…",
+      "Te metés al celular apenas te despertás y tu energía mental se consume en resolver urgencias de otros",
+      "Si tu primer contacto con el día es el teléfono, le entregás el control de tus prioridades a los demás",
+      "La atención es tu recurso más escaso; no la regales en la primera hora",
+      "Proteger las primeras horas del día cambia por completo el rumbo de tus resultados semanales",
       "¿Cuál es tu prioridad número uno para resolver hoy?"
     ],
     "screens": [
@@ -21955,7 +21960,7 @@
       "Productividad real",
       "Controla tus tiempos"
     ],
-    "voiceover": "Arrancás el día respondiendo WhatsApps y a la tarde no hiciste nada importante.. Creés que estar disponible todo el tiempo es ser productivo, pero solo estás apagando incendios ajenos.. Te metés al celular apenas te despertás y tu energía mental se consume en resolver urgencias de otros.. Si tu primer contacto con el día es el teléfono, le entregás el control de tus prioridades a los demás.. Primero, poné el celu en modo avión al levantarte. Segundo, definí una sola tarea de alto impacto. Tercero, recién después abrí las notificaciones.. Probá bloquear tus primeros quince minutos de mañana para avanzar solo en tu proyecto clave.. ¿Cuál es tu prioridad número uno para resolver hoy?. Consultanos por tu caso para ordenar tus tiempos.",
+    "voiceover": "Arrancás el día respondiendo WhatsApps y a la tarde no hiciste nada importante. Creés que estar disponible todo el tiempo es ser productivo, pero solo estás apagando incendios ajenos. Te metés al celular apenas te despertás y tu energía mental se consume en resolver urgencias de otros. Si tu primer contacto con el día es el teléfono, le entregás el control de tus prioridades a los demás. Primero, poné el celu en modo avión al levantarte. Segundo, definí una sola tarea de alto impacto. Tercero, recién después abrí las notificaciones. Probá bloquear tus primeros quince minutos de mañana para avanzar solo en tu proyecto clave. ¿Cuál es tu prioridad número uno para resolver hoy? Consultanos por tu caso para ordenar tus tiempos.",
     "description": "Dejá de arrancar el día esclavo de las notificaciones. Aprendé a priorizar tus tareas clave desde la primera hora.",
     "hashtags": "#productividad #emprendedores #organizacion #studioks",
     "highlight": "Mañana",
@@ -22023,10 +22028,10 @@
     "reveal": "Primero, anotá un bloque para ventas. Segundo, un bloque para entregas o producción. Tercero, un bloque para mejorar un proceso.",
     "cta": "Guardá este video para tenerlo presente mañana.",
     "messages": [
-      "Abrir la computadora sin objetivos claros transforma tu día en…",
-      "Trabajar mucho no es lo mismo que avanzar. Si no sabés qué que…",
-      "La planificación nocturna ahorra horas de indecisión por la ma…",
-      "Dividir el día en bloques concretos te devuelve el control y r…",
+      "Abrir la computadora sin objetivos claros transforma tu día en una seguidilla de tareas sueltas sin sentido",
+      "Trabajar mucho no es lo mismo que avanzar",
+      "La planificación nocturna ahorra horas de indecisión por la mañana",
+      "Dividir el día en bloques concretos te devuelve el control y reduce el estrés diario",
       "¿Planificás tu día la noche anterior o improvisás?"
     ],
     "screens": [
@@ -22035,7 +22040,7 @@
       "Menos estres diario",
       "Avanza con proposito"
     ],
-    "voiceover": "Te sentás a trabajar sin plan y terminás el día agotado sin saber qué hiciste.. Improvisar la jornada laboral te genera ansiedad y hace que sientas que el tiempo se te vuela.. Abrir la computadora sin objetivos claros transforma tu día en una seguidilla de tareas sueltas sin sentido.. Trabajar mucho no es lo mismo que avanzar. Si no sabés qué querés lograr hoy, cualquier resultado te da igual.. Primero, anotá un bloque para ventas. Segundo, un bloque para entregas o producción. Tercero, un bloque para mejorar un proceso.. Escribí estos tres bloques en un papel antes de apagar todo hoy a la noche.. ¿Planificás tu día la noche anterior o improvisás?. Guardá este video para tenerlo presente mañana.",
+    "voiceover": "Te sentás a trabajar sin plan y terminás el día agotado sin saber qué hiciste. Improvisar la jornada laboral te genera ansiedad y hace que sientas que el tiempo se te vuela. Abrir la computadora sin objetivos claros transforma tu día en una seguidilla de tareas sueltas sin sentido. Trabajar mucho no es lo mismo que avanzar. Si no sabés qué querés lograr hoy, cualquier resultado te da igual. Primero, anotá un bloque para ventas. Segundo, un bloque para entregas o producción. Tercero, un bloque para mejorar un proceso. Escribí estos tres bloques en un papel antes de apagar todo hoy a la noche. ¿Planificás tu día la noche anterior o improvisás? Guardá este video para tenerlo presente mañana.",
     "description": "Ordená tus mañanas dividiendo el día en bloques estratégicos de trabajo para dejar de improvisar.",
     "hashtags": "#organizacion #emprender #planificacion #studioks",
     "highlight": "Bloques",
@@ -22103,10 +22108,10 @@
     "reveal": "Primero, abrí el chat apenas arrancás. Segundo, respondé primero lo pendiente de ayer. Tercero, armá respuestas rápidas para agilizar.",
     "cta": "Comentá si te pasó algo parecido con tus clientes.",
     "messages": [
-      "Cuando un interesado pregunta a la noche y le contestás tarde…",
-      "El cliente tiene poca paciencia digital. Si demorás en la prim…",
-      "La velocidad de respuesta es el filtro principal de conversión…",
-      "Atender rápido los mensajes acumulados recupera ventas que dab…",
+      "Cuando un interesado pregunta a la noche y le contestás tarde al día siguiente, ya le compró a la competencia",
+      "El cliente tiene poca paciencia digital",
+      "La velocidad de respuesta es el filtro principal de conversión en cualquier negocio",
+      "Atender rápido los mensajes acumulados recupera ventas que dabas por perdidas",
       "Comentá FOCO si te pasa que se te acumulan los mensajes."
     ],
     "screens": [
@@ -22115,7 +22120,7 @@
       "Velocidad de respuesta",
       "Recupera ventas"
     ],
-    "voiceover": "Dejar los mensajes de ayer sin responder a la mañana te hace perder clientes.. Pensás que contestar más tarde no pasa nada, pero en redes sociales el tiempo de respuesta lo es todo.. Cuando un interesado pregunta a la noche y le contestás tarde al día siguiente, ya le compró a la competencia.. El cliente tiene poca paciencia digital. Si demorás en la primera atención, la confianza se cae antes de empezar.. Primero, abrí el chat apenas arrancás. Segundo, respondé primero lo pendiente de ayer. Tercero, armá respuestas rápidas para agilizar.. Revisá ahora mismo tu bandeja de entrada: ¿tenés consultas sin contestar desde ayer?. Comentá FOCO si te pasa que se te acumulan los mensajes.. Comentá si te pasó algo parecido con tus clientes.",
+    "voiceover": "Dejar los mensajes de ayer sin responder a la mañana te hace perder clientes. Pensás que contestar más tarde no pasa nada, pero en redes sociales el tiempo de respuesta lo es todo. Cuando un interesado pregunta a la noche y le contestás tarde al día siguiente, ya le compró a la competencia. El cliente tiene poca paciencia digital. Si demorás en la primera atención, la confianza se cae antes de empezar. Primero, abrí el chat apenas arrancás. Segundo, respondé primero lo pendiente de ayer. Tercero, armá respuestas rápidas para agilizar. Revisá ahora mismo tu bandeja de entrada: ¿tenés consultas sin contestar desde ayer? Comentá FOCO si te pasa que se te acumulan los mensajes. Comentá si te pasó algo parecido con tus clientes.",
     "description": "Evitá enfriar a tus clientes potenciales respondiendo tarde los mensajes acumulados de la noche anterior.",
     "hashtags": "#atencionalcliente #ventas #whatsappbusiness #studioks",
     "highlight": "Mensajes",
@@ -22183,10 +22188,10 @@
     "reveal": "Primero, elegí una sola acción que te lleve veinte minutos. Segundo, poné temporizador. Tercero, empezá sin buscar que quede perfecto.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Esperar a tener dos horas libres para arrancar ese pendiente i…",
-      "Los grandes proyectos no se resuelven de golpe, se destraban r…",
+      "Esperar a tener dos horas libres para arrancar ese pendiente importante hace que pasen los meses y sigas igual",
+      "Los grandes proyectos no se resuelven de golpe, se destraban rompiéndolos en pedazos muy chiquitos",
       "La acción imperfecta le gana siempre a la planificación eterna.",
-      "Empezar con micro-tareas elimina la resistencia mental y te pe…",
+      "Empezar con micro-tareas elimina la resistencia mental y te permite avanzar sin excusas",
       "¿Qué pendiente clave vas a sacar hoy sin falta?"
     ],
     "screens": [
@@ -22195,7 +22200,7 @@
       "Accion en 20 minutos",
       "Destraba tu negocio"
     ],
-    "voiceover": "Tenés un proyecto clave dando vueltas en la cabeza y nunca encontrás el momento.. Lo ves tan gigante y complejo que preferís seguir apagando incendios cotidianos antes que empezar.. Esperar a tener dos horas libres para arrancar ese pendiente importante hace que pasen los meses y sigas igual.. Los grandes proyectos no se resuelven de golpe, se destraban rompiéndolos en pedazos muy chiquitos.. Primero, elegí una sola acción que te lleve veinte minutos. Segundo, poné temporizador. Tercero, empezá sin buscar que quede perfecto.. Animate a dar el primer paso hoy mismo con eso que venís postergando hace semanas.. ¿Qué pendiente clave vas a sacar hoy sin falta?. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "Tenés un proyecto clave dando vueltas en la cabeza y nunca encontrás el momento. Lo ves tan gigante y complejo que preferís seguir apagando incendios cotidianos antes que empezar. Esperar a tener dos horas libres para arrancar ese pendiente importante hace que pasen los meses y sigas igual. Los grandes proyectos no se resuelven de golpe, se destraban rompiéndolos en pedazos muy chiquitos. Primero, elegí una sola acción que te lleve veinte minutos. Segundo, poné temporizador. Tercero, empezá sin buscar que quede perfecto. Animate a dar el primer paso hoy mismo con eso que venís postergando hace semanas. ¿Qué pendiente clave vas a sacar hoy sin falta? Compartilo con alguien que necesite saberlo.",
     "description": "Aprendé a destrabar esos proyectos importantes que venís postergando usando la regla de los veinte minutos.",
     "hashtags": "#emprender #productividad #metas #studioks",
     "highlight": "Pendientes",
@@ -22263,10 +22268,10 @@
     "reveal": "Dividí tus temas en tres partes: un problema que resuelvas, un proceso de trabajo y un beneficio directo para tu cliente.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Si abrís Instagram sin saber qué publicar, terminás copiando l…",
-      "Cuando publicás sin un rumbo claro, el algoritmo no sabe a qui…",
-      "Planificar con anticipación reduce la ansiedad y te permite at…",
-      "Dejar de improvisar los contenidos hace que ahorres tiempo y q…",
+      "Si abrís Instagram sin saber qué publicar, terminás copiando lo que hacen otros o subiendo cualquier cosa por cumplir",
+      "Cuando publicás sin un rumbo claro, el algoritmo no sabe a quién mostrarle tus videos y tu cuenta se estanca",
+      "Planificar con anticipación reduce la ansiedad y te permite atraer personas realmente interesadas en tus servicios",
+      "Dejar de improvisar los contenidos hace que ahorres tiempo y que cada posteo cumpla una función comercial",
       "¿Qué parte te cuesta más: sacar ideas, editar o cerrar ventas?"
     ],
     "screens": [
@@ -22275,7 +22280,7 @@
       "Falta un método claro",
       "Ordená tus contenidos hoy"
     ],
-    "voiceover": "¿Te trabás al arrancar y no sabés qué subir hoy a tu cuenta?. Sentir que te quedaste sin ideas no es falta de creatividad, es falta de método.. Si abrís Instagram sin saber qué publicar, terminás copiando lo que hacen otros o subiendo cualquier cosa por cumplir.. Cuando publicás sin un rumbo claro, el algoritmo no sabe a quién mostrarle tus videos y tu cuenta se estanca.. Dividí tus temas en tres partes: un problema que resuelvas, un proceso de trabajo y un beneficio directo para tu cliente.. Anotá tres dudas frecuentes que te hagan los clientes hoy y armá un video corto respondiendo la primera.. ¿Qué parte te cuesta más: sacar ideas, editar o cerrar ventas?. Escribinos para recibir asesoramiento",
+    "voiceover": "¿Te trabás al arrancar y no sabés qué subir hoy a tu cuenta? Sentir que te quedaste sin ideas no es falta de creatividad, es falta de método. Si abrís Instagram sin saber qué publicar, terminás copiando lo que hacen otros o subiendo cualquier cosa por cumplir. Cuando publicás sin un rumbo claro, el algoritmo no sabe a quién mostrarle tus videos y tu cuenta se estanca. Dividí tus temas en tres partes: un problema que resuelvas, un proceso de trabajo y un beneficio directo para tu cliente. Anotá tres dudas frecuentes que te hagan los clientes hoy y armá un video corto respondiendo la primera. ¿Qué parte te cuesta más: sacar ideas, editar o cerrar ventas? Escribinos para recibir asesoramiento",
     "description": "Crear contenido sin estrategia frena tu negocio. Te mostramos cómo organizarte para atraer clientes reales.",
     "hashtags": "#marketingdigital #estrategiacontenido #emprendedoresargentina #redessociales #studioks",
     "highlight": "Estrategia simple",
@@ -22343,10 +22348,10 @@
     "reveal": "Buscá una publicación vieja que haya tenido buenas métricas, cambiale las primeras palabras y grabala de nuevo con más claridad.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo",
     "messages": [
-      "Si un video funcionó bien hace unos meses, la mayoría lo desca…",
-      "Seguir exigite ideas desde cero todos los días te agota y no t…",
-      "El contenido ganador se puede repetir con otro enfoque porque…",
-      "Reciclar y mejorar lo que ya funcionó optimiza tu tiempo y le…",
+      "Si un video funcionó bien hace unos meses, la mayoría lo descarta y se olvida de que hay gente nueva mirando",
+      "Seguir exigite ideas desde cero todos los días te agota y no te da el margen necesario para vender",
+      "El contenido ganador se puede repetir con otro enfoque porque tu audiencia se renueva constantemente",
+      "Reciclar y mejorar lo que ya funcionó optimiza tu tiempo y le da más alcance a tu mensaje clave",
       "¿Cuál publicación vieja vas a reciclar esta semana?"
     ],
     "screens": [
@@ -22355,7 +22360,7 @@
       "Reciclá lo que ya sirve",
       "Mejorá tu alcance hoy"
     ],
-    "voiceover": "¿Tus publicaciones pasadas no generan nada y sentís que trabajás en vano?. Crear contenido nuevo todo el tiempo quema energías y muchas veces da peores resultados.. Si un video funcionó bien hace unos meses, la mayoría lo descarta y se olvida de que hay gente nueva mirando.. Seguir exigite ideas desde cero todos los días te agota y no te da el margen necesario para vender.. Buscá una publicación vieja que haya tenido buenas métricas, cambiale las primeras palabras y grabala de nuevo con más claridad.. Entré a tus estadísticas, elegí un posteo ganador del mes pasado y adaptalo para subirlo esta semana.. ¿Cuál publicación vieja vas a reciclar esta semana?. Mandanos un mensaje y te contamos cómo resolverlo",
+    "voiceover": "¿Tus publicaciones pasadas no generan nada y sentís que trabajás en vano? Crear contenido nuevo todo el tiempo quema energías y muchas veces da peores resultados. Si un video funcionó bien hace unos meses, la mayoría lo descarta y se olvida de que hay gente nueva mirando. Seguir exigite ideas desde cero todos los días te agota y no te da el margen necesario para vender. Buscá una publicación vieja que haya tenido buenas métricas, cambiale las primeras palabras y grabala de nuevo con más claridad. Entré a tus estadísticas, elegí un posteo ganador del mes pasado y adaptalo para subirlo esta semana. ¿Cuál publicación vieja vas a reciclar esta semana? Mandanos un mensaje y te contamos cómo resolverlo",
     "description": "No gastes energía creando todo desde cero. Descubrí cómo reciclar tus mejores contenidos.",
     "hashtags": "#creaciondecontenido #tipsredessociales #marketingparatodos #studioks",
     "highlight": "Reciclaje inteligente",
@@ -22423,10 +22428,10 @@
     "reveal": "Leé tu título en voz alta: si te trabás o suena confuso, acortaló a la mitad antes de publicarlo.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Si tu título tiene rodeos o conceptos abstractos, el usuario p…",
-      "Cuando el mensaje no es directo, el cerebro de quien mira pref…",
-      "Menos palabras significan más impacto y mayor comprensión de l…",
-      "La claridad visual y textual retiene la atención y hace que tu…",
+      "Si tu título tiene rodeos o conceptos abstractos, el usuario pierde el interés en los primeros dos segundos",
+      "Cuando el mensaje no es directo, el cerebro de quien mira prefiere seguir de largo antes de descifrar qué quisiste decir",
+      "Menos palabras significan más impacto y mayor comprensión de lo que ofrecés",
+      "La claridad visual y textual retiene la atención y hace que tu propuesta se entienda al instante",
       "¿Te cuesta resumir tus ideas en pocas palabras?"
     ],
     "screens": [
@@ -22435,7 +22440,7 @@
       "Simplificá tu mensaje hoy",
       "Lográ mayor impacto"
     ],
-    "voiceover": "¿Escribís títulos larguísimos que nadie termina de leer en su feed?. Un texto complejo no te hace sonar más profesional, hace que la gente scrolleé más rápido.. Si tu título tiene rodeos o conceptos abstractos, el usuario pierde el interés en los primeros dos segundos.. Cuando el mensaje no es directo, el cerebro de quien mira prefiere seguir de largo antes de descifrar qué quisiste decir.. Leé tu título en voz alta: si te trabás o suena confuso, acortaló a la mitad antes de publicarlo.. Tomá el último texto que escribiste, sacale las palabras de relleno y dejá solo la idea principal.. ¿Te cuesta resumir tus ideas en pocas palabras?. Consultanos por tu caso",
+    "voiceover": "¿Escribís títulos larguísimos que nadie termina de leer en su feed? Un texto complejo no te hace sonar más profesional, hace que la gente scrolleé más rápido. Si tu título tiene rodeos o conceptos abstractos, el usuario pierde el interés en los primeros dos segundos. Cuando el mensaje no es directo, el cerebro de quien mira prefiere seguir de largo antes de descifrar qué quisiste decir. Leé tu título en voz alta: si te trabás o suena confuso, acortaló a la mitad antes de publicarlo. Tomá el último texto que escribiste, sacale las palabras de relleno y dejá solo la idea principal. ¿Te cuesta resumir tus ideas en pocas palabras? Consultanos por tu caso",
     "description": "Escribir textos largos ahuyenta a tus clientes. Aprendé a simplificar tus títulos para retener la atención.",
     "hashtags": "#copywriting #redaccioncreativa #marketingefectivo #studioks",
     "highlight": "Títulos efectivos",
@@ -22503,10 +22508,10 @@
     "reveal": "Definí una sola tarea comercial clave para cerrar antes de que termine la tarde y anotala en un lugar visible.",
     "cta": "Guardá este video para tenerlo presente",
     "messages": [
-      "Si no te ponés una meta concreta al empezar la jornada, apagás…",
-      "Esa falta de foco diario genera frustración porque al final de…",
-      "La disciplina de definir prioridades evita el desgaste mental…",
-      "Tener un objetivo diario medible te devuelve el control del ti…",
+      "Si no te ponés una meta concreta al empezar la jornada, apagás incendios ajenos y descuidás lo importante",
+      "Esa falta de foco diario genera frustración",
+      "La disciplina de definir prioridades evita el desgaste mental y mejora la productividad comercial",
+      "Tener un objetivo diario medible te devuelve el control del tiempo y acelera los resultados de tu emprendimiento",
       "¿Qué objetivo querés cumplir antes de que termine el día?"
     ],
     "screens": [
@@ -22515,7 +22520,7 @@
       "Definí una meta comercial",
       "Recuperá el control hoy"
     ],
-    "voiceover": "¿Terminás el día con la sensación de que trabajaste mucho pero avanzaste poco?. Estar ocupado todo el día con tareas dispersas no es lo mismo que hacer crecer tu negocio.. Si no te ponés una meta concreta al empezar la jornada, apagás incendios ajenos y descuidás lo importante.. Esa falta de foco diario genera frustración porque al final de la semana sentís que no cumpliste tus objetivos reales.. Definí una sola tarea comercial clave para cerrar antes de que termine la tarde y anotala en un lugar visible.. Elegí una acción puntual que acerque clientes hoy, como responder mensajes pendientes o armar una propuesta.. ¿Qué objetivo querés cumplir antes de que termine el día?. Guardá este video para tenerlo presente",
+    "voiceover": "¿Terminás el día con la sensación de que trabajaste mucho pero avanzaste poco? Estar ocupado todo el día con tareas dispersas no es lo mismo que hacer crecer tu negocio. Si no te ponés una meta concreta al empezar la jornada, apagás incendios ajenos y descuidás lo importante. Esa falta de foco diario genera frustración porque al final de la semana sentís que no cumpliste tus objetivos reales. Definí una sola tarea comercial clave para cerrar antes de que termine la tarde y anotala en un lugar visible. Elegí una acción puntual que acerque clientes hoy, como responder mensajes pendientes o armar una propuesta. ¿Qué objetivo querés cumplir antes de que termine el día? Guardá este video para tenerlo presente",
     "description": "Sentir que no avanzás es síntoma de falta de foco. Aprendé a priorizar tus metas diarias.",
     "hashtags": "#productividad #emprendedores #gestiondetiempo #studioks",
     "highlight": "Metas claras",
@@ -22583,10 +22588,10 @@
     "reveal": "Pará un minuto, respirá y elegí una sola acción comercial rápida: responder un mensaje clave, llamar a un cliente o publicar algo simple.",
     "cta": "Comentá si te pasó algo parecido",
     "messages": [
-      "Si dejás que las urgencias te pasen por encima a mitad del día…",
-      "Cuando el caos de la tarde te frena, desconectás de tus objeti…",
-      "La consistencia no se trata de hacer todo perfecto, sino de sa…",
-      "Recuperar el control a la mitad del día te permite rescatar la…",
+      "Si dejás que las urgencias te pasen por encima a mitad del día, terminás el turno con culpa y sin haber vendido nada",
+      "Cuando el caos de la tarde te frena, desconectás de tus objetivos y el negocio se resiente",
+      "La consistencia no se trata de hacer todo perfecto, sino de saber reacomodar el rumbo a tiempo",
+      "Recuperar el control a la mitad del día te permite rescatar la jornada y cerrar con sensación de logro",
       "Respondé del 1 al 10 cómo viene tu jornada hoy"
     ],
     "screens": [
@@ -22595,7 +22600,7 @@
       "Elegí una acción rápida",
       "Rescatá tu jornada hoy"
     ],
-    "voiceover": "¿Llega la tarde, se desordena la rutina y abandonás lo que tenías planeado?. El problema no es que te falten horas, sino que perdés el impulso cuando la jornada se vuelve pesada.. Si dejás que las urgencias te pasen por encima a mitad del día, terminás el turno con culpa y sin haber vendido nada.. Cuando el caos de la tarde te frena, desconectás de tus objetivos y el negocio se resiente.. Pará un minuto, respirá y elegí una sola acción comercial rápida: responder un mensaje clave, llamar a un cliente o publicar algo simple.. Calificá cómo viene tu tarde del uno al diez y hacé esa única tarea que te devuelva el ritmo.. Respondé del 1 al 10 cómo viene tu jornada hoy. Comentá si te pasó algo parecido",
+    "voiceover": "¿Llega la tarde, se desordena la rutina y abandonás lo que tenías planeado? El problema no es que te falten horas, sino que perdés el impulso cuando la jornada se vuelve pesada. Si dejás que las urgencias te pasen por encima a mitad del día, terminás el turno con culpa y sin haber vendido nada. Cuando el caos de la tarde te frena, desconectás de tus objetivos y el negocio se resiente. Pará un minuto, respirá y elegí una sola acción comercial rápida: responder un mensaje clave, llamar a un cliente o publicar algo simple. Calificá cómo viene tu tarde del uno al diez y hacé esa única tarea que te devuelva el ritmo. Respondé del 1 al 10 cómo viene tu jornada hoy. Comentá si te pasó algo parecido",
     "description": "El bajón de la tarde puede arruinar tus ventas. Aprendá a retomar el control a tiempo.",
     "hashtags": "#gestiondetiempo #emprender #rutinaexitosa #studioks",
     "highlight": "Rescate diario",
@@ -22663,10 +22668,10 @@
     "reveal": "Cambiá de actividad: pasá a una tarea visual, ordená tu espacio o respondé consultas cortas para reactivar el motor.",
     "cta": "Compartilo con alguien que necesite saberlo",
     "messages": [
-      "Si insistís en hacer tareas complejas cuando tu cabeza está ag…",
-      "Forzar la concentración en tareas pesadas a esa hora hace que…",
-      "Respetar tus ritmos biológicos mejora el rendimiento general d…",
-      "Variar el tipo de estímulo a la tarde te devuelve la energía s…",
+      "Si insistís en hacer tareas complejas cuando tu cabeza está agotada, solo acumulás errores y frustración",
+      "Forzar la concentración en tareas pesadas a esa hora hace que pierdas valiosos minutos sin resolver nada",
+      "Respetar tus ritmos biológicos mejora el rendimiento general de toda la semana",
+      "Variar el tipo de estímulo a la tarde te devuelve la energía sin quemar tus reservas mentales",
       "¿A qué hora sentís el mayor bajón de energía en tu día?"
     ],
     "screens": [
@@ -22675,7 +22680,7 @@
       "No hagas tareas pesadas",
       "Cambiá de actividad ya"
     ],
-    "voiceover": "¿Te da el bajón a las tres de la tarde y tu productividad cae a cero?. Luchar contra el cansancio mental de la tarde con fuerza de voluntad pura no sirve.. Si insistís en hacer tareas complejas cuando tu cabeza está agotada, solo acumulás errores y frustración.. Forzar la concentración en tareas pesadas a esa hora hace que pierdas valiosos minutos sin resolver nada.. Cambiá de actividad: pasá a una tarea visual, ordená tu espacio o respondé consultas cortas para reactivar el motor.. Cuando sientas el bajón, levantate, estirá y dedicale diez minutos a una tarea liviana de interacción.. ¿A qué hora sentís el mayor bajón de energía en tu día?. Compartilo con alguien que necesite saberlo",
+    "voiceover": "¿Te da el bajón a las tres de la tarde y tu productividad cae a cero? Luchar contra el cansancio mental de la tarde con fuerza de voluntad pura no sirve. Si insistís en hacer tareas complejas cuando tu cabeza está agotada, solo acumulás errores y frustración. Forzar la concentración en tareas pesadas a esa hora hace que pierdas valiosos minutos sin resolver nada. Cambiá de actividad: pasá a una tarea visual, ordená tu espacio o respondé consultas cortas para reactivar el motor. Cuando sientas el bajón, levantate, estirá y dedicale diez minutos a una tarea liviana de interacción. ¿A qué hora sentís el mayor bajón de energía en tu día? Compartilo con alguien que necesite saberlo",
     "description": "El cansancio de la tarde arruina tu tarde. Descubrí cómo reactivar tu energía sin exigirte de más.",
     "hashtags": "#energia #bienestar #productividadlaboral #studioks",
     "highlight": "Energía vespertina",
@@ -22743,10 +22748,10 @@
     "reveal": "Primero sacá las distracciones, segundo poné temporizador y tercero concentrate únicamente en cerrar ese pendiente.",
     "cta": "Comentá HECHO cuando cierres tu pendiente de hoy.",
     "messages": [
-      "Te la pasás apagando incendios y contestando mensajes urgentes…",
-      "Elegí una sola tarea pesada que venís pateando y bloqueá veint…",
-      "Atacar lo más difícil cuando arranca la tarde te cambia por co…",
-      "Ordená tus pendientes por impacto real en tu negocio y no por…",
+      "Te la pasás apagando incendios y contestando mensajes urgentes, dejando lo importante para cuando ya no tenés energía",
+      "Elegí una sola tarea pesada que venís pateando y bloqueá veinticinco minutos en tu agenda sin mirar el celular",
+      "Atacar lo más difícil cuando arranca la tarde te cambia por completo el rendimiento diario",
+      "Ordená tus pendientes por impacto real en tu negocio y no por la urgencia que te ponga el resto",
       "¿Cuál es esa tarea que venís postergando desde el lunes?"
     ],
     "screens": [
@@ -22755,7 +22760,7 @@
       "Bloquea veinticinco minutos",
       "Termina tu pendiente hoy"
     ],
-    "voiceover": "¿Llegás a la tarde con la sensación de que no hiciste nada?. El problema no es que te falte tiempo, sino que arrancás el día sin prioridades claras.. Te la pasás apagando incendios y contestando mensajes urgentes, dejando lo importante para cuando ya no tenés energía.. Elegí una sola tarea pesada que venís pateando y bloqueá veinticinco minutos en tu agenda sin mirar el celular.. Primero sacá las distracciones, segundo poné temporizador y tercero concentrate únicamente en cerrar ese pendiente.. Vas a notar que avanzar sin interrupciones te libera la cabeza para el resto de la jornada laboral.. ¿Cuál es esa tarea que venís postergando desde el lunes?. Comentá HECHO cuando cierres tu pendiente de hoy.",
+    "voiceover": "¿Llegás a la tarde con la sensación de que no hiciste nada? El problema no es que te falte tiempo, sino que arrancás el día sin prioridades claras. Te la pasás apagando incendios y contestando mensajes urgentes, dejando lo importante para cuando ya no tenés energía. Elegí una sola tarea pesada que venís pateando y bloqueá veinticinco minutos en tu agenda sin mirar el celular. Primero sacá las distracciones, segundo poné temporizador y tercero concentrate únicamente en cerrar ese pendiente. Vas a notar que avanzar sin interrupciones te libera la cabeza para el resto de la jornada laboral. ¿Cuál es esa tarea que venís postergando desde el lunes? Comentá HECHO cuando cierres tu pendiente de hoy.",
     "description": "Estrategias simples para organizar tus tareas de la tarde y dejar de procrastinar lo importante.",
     "hashtags": "#productividad #emprendedores #gestiondelbtiempo #studiofsk",
     "highlight": "Prioridades claras",
@@ -22823,10 +22828,10 @@
     "reveal": "Primero detectá la tarea repetitiva, segundo armá una plantilla de respuesta o usa una herramienta simple y tercero delegate o sistematizala.",
     "cta": "Mandanos un mensaje y te contamos cómo simplificarla.",
     "messages": [
-      "Te pasás horas copiando datos, respondiendo lo mismo por chat…",
-      "Identificá qué proceso operativo te consume más tiempo diario…",
-      "La automatización no es fría; es recuperar tu tiempo para aten…",
-      "Implementar plantillas y respuestas automáticas te ahorra hora…",
+      "Te pasás horas copiando datos, respondiendo lo mismo por chat o armando planillas que nadie lee",
+      "Identificá qué proceso operativo te consume más tiempo diario y buscá automatizarlo esta misma semana",
+      "La automatización no es fría; es recuperar tu tiempo para atender mejor a tus clientes reales",
+      "Implementar plantillas y respuestas automáticas te ahorra horas de trabajo todas las semanas",
       "¿Qué tarea manual te consume más energía hoy?"
     ],
     "screens": [
@@ -22835,7 +22840,7 @@
       "Automatiza tus procesos hoy",
       "Recupera tiempo valioso"
     ],
-    "voiceover": "¿Sentís que la tarde se te va en tareas repetitivas y sin sentido?. Hacer todo de forma manual en tu emprendimiento te está quemando energía valiosa.. Te pasás horas copiando datos, respondiendo lo mismo por chat o armando planillas que nadie lee.. Identificá qué proceso operativo te consume más tiempo diario y buscá automatizarlo esta misma semana.. Primero detectá la tarea repetitiva, segundo armá una plantilla de respuesta o usa una herramienta simple y tercero delegate o sistematizala.. Dejar de hacer tareas operativas mecánicas te permite enfocarte en vender y hacer crecer el negocio.. ¿Qué tarea manual te consume más energía hoy?. Mandanos un mensaje y te contamos cómo simplificarla.",
+    "voiceover": "¿Sentís que la tarde se te va en tareas repetitivas y sin sentido? Hacer todo de forma manual en tu emprendimiento te está quemando energía valiosa. Te pasás horas copiando datos, respondiendo lo mismo por chat o armando planillas que nadie lee. Identificá qué proceso operativo te consume más tiempo diario y buscá automatizarlo esta misma semana. Primero detectá la tarea repetitiva, segundo armá una plantilla de respuesta o usa una herramienta simple y tercero delegate o sistematizala. Dejar de hacer tareas operativas mecánicas te permite enfocarte en vender y hacer crecer el negocio. ¿Qué tarea manual te consume más energía hoy? Mandanos un mensaje y te contamos cómo simplificarla.",
     "description": "Descubrí cómo eliminar tareas repetitivas para enfocar tu energía en vender más.",
     "hashtags": "#automatizacion #emprendimiento #gestion #studiofsk",
     "highlight": "Menos manual, más venta",
@@ -22903,10 +22908,10 @@
     "reveal": "Primero revisá tu bandeja de chats pendientes, segundo escribiles con una duda genuina sobre su proyecto y tercero ofrecé una breve llamada de cierre.",
     "cta": "Escribile hoy a tres personas y contanos cómo te fue.",
     "messages": [
-      "Pensás que si insistís vas a ser molesto, entonces dejás enfri…",
-      "Retomá el contacto con esas personas usando una pregunta amabl…",
-      "La mayoría de las ventas no se caen por precio, sino por falta…",
-      "El seguimiento constante y empático es lo que diferencia una m…",
+      "Pensás que si insistís vas a ser molesto, entonces dejás enfriar prospectos que estaban listos para comprar",
+      "Retomá el contacto con esas personas usando una pregunta amable que aporte valor, sin sonar desesperado",
+      "La mayoría de las ventas no se caen por precio, sino por falta de seguimiento comercial adecuado",
+      "El seguimiento constante y empático es lo que diferencia una marca amateur de una rentable",
       "¿Cuántos presupuestos sin responder tenés acumulados?"
     ],
     "screens": [
@@ -22915,7 +22920,7 @@
       "Retoma el contacto hoy",
       "Cierra mas ventas reales"
     ],
-    "voiceover": "Tenés presupuestos mandados hace días y nadie te confirma nada.. Esperar sentado a que el cliente te vuelva a escribir es el peor error comercial.. Pensás que si insistís vas a ser molesto, entonces dejás enfriar prospectos que estaban listos para comprar.. Retomá el contacto con esas personas usando una pregunta amable que aporte valor, sin sonar desesperado.. Primero revisá tu bandeja de chats pendientes, segundo escribiles con una duda genuina sobre su proyecto y tercero ofrecé una breve llamada de cierre.. Muchos clientes se olvidan o se distraen; un mensaje a tiempo destraba la venta.. ¿Cuántos presupuestos sin responder tenés acumulados?. Escribile hoy a tres personas y contanos cómo te fue.",
+    "voiceover": "Tenés presupuestos mandados hace días y nadie te confirma nada. Esperar sentado a que el cliente te vuelva a escribir es el peor error comercial. Pensás que si insistís vas a ser molesto, entonces dejás enfriar prospectos que estaban listos para comprar. Retomá el contacto con esas personas usando una pregunta amable que aporte valor, sin sonar desesperado. Primero revisá tu bandeja de chats pendientes, segundo escribiles con una duda genuina sobre su proyecto y tercero ofrecé una breve llamada de cierre. Muchos clientes se olvidan o se distraen; un mensaje a tiempo destraba la venta. ¿Cuántos presupuestos sin responder tenés acumulados? Escribile hoy a tres personas y contanos cómo te fue.",
     "description": "Técnicas efectivas para hacer seguimiento de presupuestos y cerrar más clientes.",
     "hashtags": "#ventas #comercial #estrategia #studiofsk",
     "highlight": "Seguimiento de ventas",
@@ -22983,10 +22988,10 @@
     "reveal": "Primero identificá tu pico diario de energía, segundo agendá ahí la creación de contenido y tercero destiná el resto de la tarde a responder mails y ordenar.",
     "cta": "Guardá este video para organizar mejor tus próximas semanas.",
     "messages": [
-      "Intentás redactar posteos o armar diseños complejos a última h…",
-      "Bloqueá tus horas de mayor energía mental para la creatividad…",
-      "Un cerebro descansado produce mejores ideas comerciales en die…",
-      "Respetar tus propios ciclos de rendimiento es clave para mante…",
+      "Intentás redactar posteos o armar diseños complejos a última hora",
+      "Bloqueá tus horas de mayor energía mental para la creatividad y dejá la tarde para lo operativo",
+      "Un cerebro descansado produce mejores ideas comerciales en diez minutos que uno agotado en dos horas",
+      "Respetar tus propios ciclos de rendimiento es clave para mantener constancia sin agotar tu mente",
       "¿Rendís más creativamente a la mañana o a la tarde?"
     ],
     "screens": [
@@ -22995,7 +23000,7 @@
       "Usa tu pico de energia",
       "Trabaja con inteligencia"
     ],
-    "voiceover": "¿Por qué hacés tareas creativas cuando ya estás quemado a la tarde?. Forzar la cabeza a producir ideas cuando estás cansado solo genera frustración y malos resultados.. Intentás redactar posteos o armar diseños complejos a última hora, tardando el triple de tiempo en algo que no te convence.. Bloqueá tus horas de mayor energía mental para la creatividad y dejá la tarde para lo operativo.. Primero identificá tu pico diario de energía, segundo agendá ahí la creación de contenido y tercero destiná el resto de la tarde a responder mails y ordenar.. Trabajar en sintonía con tu energía natural duplica tu producción y baja el nivel de estrés.. ¿Rendís más creativamente a la mañana o a la tarde?. Guardá este video para organizar mejor tus próximas semanas.",
+    "voiceover": "¿Por qué hacés tareas creativas cuando ya estás quemado a la tarde? Forzar la cabeza a producir ideas cuando estás cansado solo genera frustración y malos resultados. Intentás redactar posteos o armar diseños complejos a última hora, tardando el triple de tiempo en algo que no te convence. Bloqueá tus horas de mayor energía mental para la creatividad y dejá la tarde para lo operativo. Primero identificá tu pico diario de energía, segundo agendá ahí la creación de contenido y tercero destiná el resto de la tarde a responder mails y ordenar. Trabajar en sintonía con tu energía natural duplica tu producción y baja el nivel de estrés. ¿Rendís más creativamente a la mañana o a la tarde? Guardá este video para organizar mejor tus próximas semanas.",
     "description": "Aprendé a sincronizar tus tareas con tus momentos de mayor energía.",
     "hashtags": "#productividad #organizacion #creativos #studiofsk",
     "highlight": "Picos de energía",
@@ -23063,10 +23068,10 @@
     "reveal": "Primero listá tus tareas diarias, segundo eliminá lo que no genera ingresos directos y tercero agenda bloques fijos para planificar.",
     "cta": "Compartilo con alguien que necesite escuchar este mensaje hoy.",
     "messages": [
-      "Te la pasás apagando incendios diarios y nunca le dedicás tiem…",
-      "Tenés que separar el trabajo operativo diario de la visión a m…",
-      "La consistencia en pequeñas acciones estratégicas supera por e…",
-      "Un negocio escala cuando dejás de ser empleado de tu propia em…",
+      "Te la pasás apagando incendios diarios y nunca le dedicás tiempo a la estrategia que hace escalar el proyecto",
+      "Tenés que separar el trabajo operativo diario de la visión a mediano plazo de tu emprendimiento",
+      "La consistencia en pequeñas acciones estratégicas supera por escándalo al esfuerzo improvisado",
+      "Un negocio escala cuando dejás de ser empleado de tu propia empresa y empezás a gestionarla",
       "¿Cuánto tiempo le dedicás a la estrategia de tu marca por semana?"
     ],
     "screens": [
@@ -23075,7 +23080,7 @@
       "Separa operador de dueño",
       "Planifica tu crecimiento"
     ],
-    "voiceover": "¿Sentís que tu negocio no crece a pesar de matarte laburando todo el día?. Trabajar muchas horas no es sinónimo de construir una marca sólida y rentable.. Te la pasás apagando incendios diarios y nunca le dedicás tiempo a la estrategia que hace escalar el proyecto.. Tenés que separar el trabajo operativo diario de la visión a mediano plazo de tu emprendimiento.. Primero listá tus tareas diarias, segundo eliminá lo que no genera ingresos directos y tercero agenda bloques fijos para planificar.. Dedicarle una hora semanal a la estrategia te saca del día a día y te muestra hacia dónde ir.. ¿Cuánto tiempo le dedicás a la estrategia de tu marca por semana?. Compartilo con alguien que necesite escuchar este mensaje hoy.",
+    "voiceover": "¿Sentís que tu negocio no crece a pesar de matarte laburando todo el día? Trabajar muchas horas no es sinónimo de construir una marca sólida y rentable. Te la pasás apagando incendios diarios y nunca le dedicás tiempo a la estrategia que hace escalar el proyecto. Tenés que separar el trabajo operativo diario de la visión a mediano plazo de tu emprendimiento. Primero listá tus tareas diarias, segundo eliminá lo que no genera ingresos directos y tercero agenda bloques fijos para planificar. Dedicarle una hora semanal a la estrategia te saca del día a día y te muestra hacia dónde ir. ¿Cuánto tiempo le dedicás a la estrategia de tu marca por semana? Compartilo con alguien que necesite escuchar este mensaje hoy.",
     "description": "Consejos clave para salir de la operatividad diaria y empezar a escalar tu negocio.",
     "hashtags": "#estrategia #emprendimiento #crecimiento #studiofsk",
     "highlight": "Escalar tu empresa",
@@ -23143,10 +23148,10 @@
     "reveal": "Primero creá contenido que atraiga miradas, segundo generá confianza mostrando tu proceso y tercero cerrá con llamados a la acción claros.",
     "cta": "Escribinos para recibir asesoramiento personalizado en tu cuenta.",
     "messages": [
-      "Subís fotos sueltas o flyers de precios esperando milagros, si…",
-      "Necesitás estructurar tus contenidos para que cumplan un rol e…",
-      "No necesitás ser viral; necesitás conectar con el cliente idea…",
-      "Una estrategia de contenidos ordenada convierte espectadores c…",
+      "Subís fotos sueltas o flyers de precios esperando milagros, sin guiar a la gente hacia la compra",
+      "Necesitás estructurar tus contenidos para que cumplan un rol específico dentro de tu embudo de ventas",
+      "No necesitás ser viral; necesitás conectar con el cliente ideal que está buscando exactamente lo que ofrecés",
+      "Una estrategia de contenidos ordenada convierte espectadores curiosos en compradores frecuentes",
       "¿Qué objetivo tienen tus publicaciones esta semana?"
     ],
     "screens": [
@@ -23155,7 +23160,7 @@
       "Estructura tu embudo hoy",
       "Convierte seguidores en clientes"
     ],
-    "voiceover": "¿Querés subir tus ventas pero tus redes sociales parecen un desierto?. Publicar cuando te acordás y sin un propósito claro no va a atraer clientes nuevos.. Subís fotos sueltas o flyers de precios esperando milagros, sin guiar a la gente hacia la compra.. Necesitás estructurar tus contenidos para que cumplan un rol específico dentro de tu embudo de ventas.. Primero creá contenido que atraiga miradas, segundo generá confianza mostrando tu proceso y tercero cerrá con llamados a la acción claros.. Cada publicación tiene que tener un objetivo: educar, entretener o vender tu servicio.. ¿Qué objetivo tienen tus publicaciones esta semana?. Escribinos para recibir asesoramiento personalizado en tu cuenta.",
+    "voiceover": "¿Querés subir tus ventas pero tus redes sociales parecen un desierto? Publicar cuando te acordás y sin un propósito claro no va a atraer clientes nuevos. Subís fotos sueltas o flyers de precios esperando milagros, sin guiar a la gente hacia la compra. Necesitás estructurar tus contenidos para que cumplan un rol específico dentro de tu embudo de ventas. Primero creá contenido que atraiga miradas, segundo generá confianza mostrando tu proceso y tercero cerrá con llamados a la acción claros. Cada publicación tiene que tener un objetivo: educar, entretener o vender tu servicio. ¿Qué objetivo tienen tus publicaciones esta semana? Escribinos para recibir asesoramiento personalizado en tu cuenta.",
     "description": "Claves para transformar tus publicaciones de redes sociales en una máquina de ventas.",
     "hashtags": "#marketingdigital #redessociales #ventas #studiofsk",
     "highlight": "Vender por Instagram",
@@ -23223,10 +23228,10 @@
     "reveal": "Cambiar el foco antes de dormir le avisa a tu mente que el día terminó y que mañana arrancarás con otra perspectiva.",
     "cta": "Guardá este video para tenerlo presente.",
     "messages": [
-      "Cargar con la culpa de un día caótico no te hace resolver los…",
-      "Antes de cerrar los ojos, anotá una sola cosa concreta que hay…",
-      "El descanso mental es parte fundamental de cualquier estrategi…",
-      "Cerrá la jornada bajando las revoluciones para que tu mente pu…",
+      "Cargar con la culpa de un día caótico no te hace resolver los pendientes, solo arruina tu descanso",
+      "Antes de cerrar los ojos, anotá una sola cosa concreta que hayas aprendido o resuelto hoy",
+      "El descanso mental es parte fundamental de cualquier estrategia de crecimiento personal y profesional",
+      "Cerrá la jornada bajando las revoluciones para que tu mente pueda desconectar de verdad",
       "¿Qué aprendizaje te llevás del día de hoy?"
     ],
     "screens": [
@@ -23235,7 +23240,7 @@
       "Anotá un logro del día",
       "Descansá con calma"
     ],
-    "voiceover": "Terminás el día con la cabeza quemada porque sentís que no hiciste nada productivo.. Te la pasaste apagando incendios y ahora te acuestas repitiendo todo lo que salió mal.. Cargar con la culpa de un día caótico no te hace resolver los pendientes, solo arruina tu descanso.. Antes de cerrar los ojos, anotá una sola cosa concreta que hayas aprendido o resuelto hoy, por más chica que sea.. Cambiar el foco antes de dormir le avisa a tu mente que el día terminó y que mañana arrancarás con otra perspectiva.. Dejá el teléfono lejos de la cama y dale un respiro real a tus ideas para recuperar energía.. ¿Qué aprendizaje te llevás del día de hoy?. Guardá este video para tenerlo presente.",
+    "voiceover": "Terminás el día con la cabeza quemada porque sentís que no hiciste nada productivo. Te la pasaste apagando incendios y ahora te acuestas repitiendo todo lo que salió mal. Cargar con la culpa de un día caótico no te hace resolver los pendientes, solo arruina tu descanso. Antes de cerrar los ojos, anotá una sola cosa concreta que hayas aprendido o resuelto hoy, por más chica que sea. Cambiar el foco antes de dormir le avisa a tu mente que el día terminó y que mañana arrancarás con otra perspectiva. Dejá el teléfono lejos de la cama y dale un respiro real a tus ideas para recuperar energía. ¿Qué aprendizaje te llevás del día de hoy? Guardá este video para tenerlo presente.",
     "description": "Un ejercicio simple para soltar las frustraciones del día y lograr un descanso real.",
     "hashtags": "#DescansoMental,#Productividad,#Emprendedores,#Bienestar",
     "highlight": "Bienestar nocturno",
@@ -23303,11 +23308,11 @@
     "reveal": "Escribí tus tres prioridades en un papel antes de dormir y desconectá todas las pantallas.",
     "cta": "Comentá si te pasó algo parecido.",
     "messages": [
-      "Improvisar tus prioridades diarias genera un desgaste mental i…",
-      "Terminar el día sin orden mental hace que el cerebro siga proc…",
-      "Reducir las decisiones matutinas preserva tu energía mental pa…",
-      "Al despertar vas a tener el camino marcado y vas a evitar perd…",
-      "¿Sos de planificar la noche anterior o improvisás todo a la ma…"
+      "Improvisar tus prioridades diarias genera un desgaste mental innecesario que frena tu negocio",
+      "Terminar el día sin orden mental hace que el cerebro siga procesando pendientes durante la madrugada",
+      "Reducir las decisiones matutinas preserva tu energía mental para las tareas clave",
+      "Al despertar vas a tener el camino marcado y vas a evitar perder tiempo valioso decidiendo qué hacer",
+      "¿Sos de planificar la noche anterior o improvisás todo a la mañana?"
     ],
     "screens": [
       "Mañana vas a arrancar perdido",
@@ -23315,7 +23320,7 @@
       "Improvisar frena tu negocio",
       "Anotá tres prioridades antes de dormir"
     ],
-    "voiceover": "Mañana vas a arrancar perdido porque te acostaste sin planificar nada.. Te sentás frente a la pantalla sin saber por dónde empezar y el día se te va en urgencias.. Improvisar tus prioridades diarias genera un desgaste mental innecesario que frena tu negocio.. Terminar el día sin orden mental hace que el cerebro siga procesando pendientes durante la madrugada.. Escribí tus tres prioridades en un papel antes de dormir y desconectá todas las pantallas.. Dejalo visible sobre el escritorio para enfocar tu atención apenas comience la jornada.. ¿Sos de planificar la noche anterior o improvisás todo a la mañana?. Comentá si te pasó algo parecido.",
+    "voiceover": "Mañana vas a arrancar perdido porque te acostaste sin planificar nada. Te sentás frente a la pantalla sin saber por dónde empezar y el día se te va en urgencias. Improvisar tus prioridades diarias genera un desgaste mental innecesario que frena tu negocio. Terminar el día sin orden mental hace que el cerebro siga procesando pendientes durante la madrugada. Escribí tus tres prioridades en un papel antes de dormir y desconectá todas las pantallas. Dejalo visible sobre el escritorio para enfocar tu atención apenas comience la jornada. ¿Sos de planificar la noche anterior o improvisás todo a la mañana? Comentá si te pasó algo parecido.",
     "description": "El hábito nocturno que transforma tus mañanas y evita que arranques el día perdido.",
     "hashtags": "#productividad,#emprendedores,#organizacion,#negocios",
     "highlight": "Hábito nocturno",
@@ -23383,10 +23388,10 @@
     "reveal": "Dormir las horas necesarias te devuelve la claridad para negociar, vender y crear contenido con impacto.",
     "cta": "Consultanos por tu caso",
     "messages": [
-      "Exigir tu mente sin descanso deteriora tus decisiones comercia…",
-      "Entendé que apagar la computadora a horario no es holgazanería…",
-      "Un cerebro descansado resuelve problemas complejos en la mitad…",
-      "Cuidá tu energía mental como el recurso más valioso que tiene…",
+      "Exigir tu mente sin descanso deteriora tus decisiones comerciales y arruina la creatividad que necesita tu marca",
+      "Entendé que apagar la computadora a horario no es holgazanería, es una estrategia indispensable para rendir mejor",
+      "Un cerebro descansado resuelve problemas complejos en la mitad de tiempo",
+      "Cuidá tu energía mental como el recurso más valioso que tiene tu emprendimiento",
       "Contanos en una sola palabra cómo cerrás tu día hoy."
     ],
     "screens": [
@@ -23395,7 +23400,7 @@
       "El descanso es estrategia",
       "Recuperá tu creatividad"
     ],
-    "voiceover": "Te vas a dormir pensando en tu proyecto y la cabeza no te frena nunca.. Creés que trabajar hasta las tres de la mañana te hace más exitoso, pero al otro día estás completamente bloqueado.. Exigir tu mente sin descanso deteriora tus decisiones comerciales y arruina la creatividad que necesita tu marca.. Entendé que apagar la computadora a horario no es holgazanería, es una estrategia indispensable para rendir mejor.. Dormir las horas necesarias te devuelve la claridad para negociar, vender y crear contenido con impacto.. Establecé un horario límite para cortar con las pantallas y regalate un momento de desconexión real.. Contanos en una sola palabra cómo cerrás tu día hoy.. Consultanos por tu caso",
+    "voiceover": "Te vas a dormir pensando en tu proyecto y la cabeza no te frena nunca. Creés que trabajar hasta las tres de la mañana te hace más exitoso, pero al otro día estás completamente bloqueado. Exigir tu mente sin descanso deteriora tus decisiones comerciales y arruina la creatividad que necesita tu marca. Entendé que apagar la computadora a horario no es holgazanería, es una estrategia indispensable para rendir mejor. Dormir las horas necesarias te devuelve la claridad para negociar, vender y crear contenido con impacto. Establecé un horario límite para cortar con las pantallas y regalate un momento de desconexión real. Contanos en una sola palabra cómo cerrás tu día hoy. Consultanos por tu caso",
     "description": "Por qué descansar es la mejor decisión estratégica que podés tomar para tu negocio.",
     "hashtags": "#SaludMental,#Emprendedores,#Descanso,#Estrategia",
     "highlight": "Descanso",
@@ -23463,10 +23468,10 @@
     "reveal": "Diseñar una ruta de contenido comercial cambia por completo los resultados de tu negocio en pocos días.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Seguir subiendo contenido sin una guía paso a paso solo te fru…",
-      "Primero, detectá qué le frena la compra a tu cliente ideal. Se…",
-      "Contar con un método evita que gastes energía en acciones que…",
-      "Recibí la hoja de ruta exacta para ordenar tu comunicación com…",
+      "Seguir subiendo contenido sin una guía paso a paso solo te frustra y quema tu presupuesto de tiempo",
+      "Primero, detectá qué le frena la compra a tu cliente ideal",
+      "Contar con un método evita que gastes energía en acciones que no traen clientes",
+      "Recibí la hoja de ruta exacta para ordenar tu comunicación comercial y empezar a ver conversiones",
       "¿Te sentís estancado con tus ventas digitales esta semana?"
     ],
     "screens": [
@@ -23475,7 +23480,7 @@
       "Necesitás una hoja de ruta",
       "Ordená tus conversiones"
     ],
-    "voiceover": "Terminás otra semana sin ventas claras y sentís que estás publicando a ciegas.. Probaste mil cosas en tus redes, pero nadie te escribe ni concreta la compra que esperabas.. Seguir subiendo contenido sin una guía paso a paso solo te frustra y quema tu presupuesto de tiempo.. Primero, detectá qué le frena la compra a tu cliente ideal. Segundo, armá una propuesta directa. Tercero, dale un llamado a la acción claro.. Diseñar una ruta de contenido comercial cambia por completo los resultados de tu negocio en pocos días.. Dejá de adivinar qué subir y empezá a implementar una estructura validada para atraer consultas reales.. ¿Te sentís estancado con tus ventas digitales esta semana?. Escribinos para recibir asesoramiento",
+    "voiceover": "Terminás otra semana sin ventas claras y sentís que estás publicando a ciegas. Probaste mil cosas en tus redes, pero nadie te escribe ni concreta la compra que esperabas. Seguir subiendo contenido sin una guía paso a paso solo te frustra y quema tu presupuesto de tiempo. Primero, detectá qué le frena la compra a tu cliente ideal. Segundo, armá una propuesta directa. Tercero, dale un llamado a la acción claro. Diseñar una ruta de contenido comercial cambia por completo los resultados de tu negocio en pocos días. Dejá de adivinar qué subir y empezá a implementar una estructura validada para atraer consultas reales. ¿Te sentís estancado con tus ventas digitales esta semana? Escribinos para recibir asesoramiento",
     "description": "Obtené la hoja de ruta comercial que tu negocio necesita para dejar de publicar a ciegas.",
     "hashtags": "#VentasDigitales,#EstrategiaComercial,#MarketingParaNegocios,#Estancamiento",
     "highlight": "Hoja de ruta",
@@ -23545,10 +23550,10 @@
     "reveal": "Anotá ahora mismo la duda exacta que te frenó hoy y dejala abajo en los comentarios.",
     "cta": "Comentá tu duda abajo",
     "messages": [
-      "Querés subir contenido pero te frena no saber qué decir ni cóm…",
-      "Escribir sin un norte hace que pierdas horas frente a la panta…",
-      "Las mejores ideas de contenido nacen de los dolores reales que…",
-      "Transformar tus dudas nocturnas en temas concretos para tus pr…",
+      "Querés subir contenido pero te frena no saber qué decir ni cómo estructurar un reel",
+      "Escribir sin un norte hace que pierdas horas frente a la pantalla sin ver resultados claros",
+      "Las mejores ideas de contenido nacen de los dolores reales que enfrentás todos los días",
+      "Transformar tus dudas nocturnas en temas concretos para tus próximos videos",
       "¿Cuál es la mayor duda que te frena hoy con tus redes?"
     ],
     "screens": [
@@ -23556,7 +23561,7 @@
       "No sabes que publicar",
       "Dejanos tu consulta"
     ],
-    "voiceover": "¿Te pasa que terminás el día con mil dudas sobre tus redes sociales?. A la noche es cuando más pensás en lo que no pudiste resolver hoy con tus clientes.. Querés subir contenido pero te frena no saber qué decir ni cómo estructurar un reel.. Escribir sin un norte hace que pierdas horas frente a la pantalla sin ver resultados claros.. Anotá ahora mismo la duda exacta que te frenó hoy y dejala abajo en los comentarios.. Mañana mismo armamos un video exclusivo respondiendo tu consulta para destrabar tu cuenta.. ¿Cuál es la mayor duda que te frena hoy con tus redes?. Comentá tu duda abajo",
+    "voiceover": "¿Te pasa que terminás el día con mil dudas sobre tus redes sociales? A la noche es cuando más pensás en lo que no pudiste resolver hoy con tus clientes. Querés subir contenido pero te frena no saber qué decir ni cómo estructurar un reel. Escribir sin un norte hace que pierdas horas frente a la pantalla sin ver resultados claros. Anotá ahora mismo la duda exacta que te frenó hoy y dejala abajo en los comentarios. Mañana mismo armamos un video exclusivo respondiendo tu consulta para destrabar tu cuenta. ¿Cuál es la mayor duda que te frena hoy con tus redes? Comentá tu duda abajo",
     "description": "Dejá abajo la duda concreta que hoy te frena con tus clientes o redes y la respondemos en el próximo video.",
     "hashtags": "#MarketingDigital #Emprendedores #RedesSociales #StudioKS",
     "highlight": "Interacción nocturna",
@@ -23624,10 +23629,10 @@
     "reveal": "Frená un segundo y pensá: ¿cuál fue tu pequeña victoria del día de hoy?",
     "cta": "Contanos tu logro en comentarios",
     "messages": [
-      "Creer que si no cerraste una venta grande hoy, el día no sirvi…",
-      "Publicar un reel, ordenar una idea o responderle a un seguidor…",
-      "El crecimiento constante se compone de mini victorias acumulad…",
-      "Valorar los pequeños pasos para mantener la motivación en tu e…",
+      "Creer que si no cerraste una venta grande hoy, el día no sirvió para nada",
+      "Publicar un reel, ordenar una idea o responderle a un seguidor ya es avanzar hacia tu meta",
+      "El crecimiento constante se compone de mini victorias acumuladas, no de golpes de suerte",
+      "Valorar los pequeños pasos para mantener la motivación en tu emprendimiento",
       "¿Cuál fue tu pequeña victoria de hoy?"
     ],
     "screens": [
@@ -23635,7 +23640,7 @@
       "Valora tus pequeños logros",
       "Contanos tu victoria"
     ],
-    "voiceover": "Terminás el día agotado y sentís que no avanzaste nada con tu negocio.. Nos enfocamos tanto en lo que falta que nos olvidamos de reconocer los pequeños logros diarios.. Creer que si no cerraste una venta grande hoy, el día no sirvió para nada.. Publicar un reel, ordenar una idea o responderle a un seguidor ya es avanzar hacia tu meta.. Frená un segundo y pensá: ¿cuál fue tu pequeña victoria del día de hoy?. Compartirla en voz alta o escribirla te cambia la perspectiva y te da energía para mañana.. ¿Cuál fue tu pequeña victoria de hoy?. Contanos tu logro en comentarios",
+    "voiceover": "Terminás el día agotado y sentís que no avanzaste nada con tu negocio. Nos enfocamos tanto en lo que falta que nos olvidamos de reconocer los pequeños logros diarios. Creer que si no cerraste una venta grande hoy, el día no sirvió para nada. Publicar un reel, ordenar una idea o responderle a un seguidor ya es avanzar hacia tu meta. Frená un segundo y pensá: ¿cuál fue tu pequeña victoria del día de hoy? Compartirla en voz alta o escribirla te cambia la perspectiva y te da energía para mañana. ¿Cuál fue tu pequeña victoria de hoy? Contanos tu logro en comentarios",
     "description": "Un cliente nuevo, una pieza publicada o una idea ordenada: contanos la tuya en comentarios.",
     "hashtags": "#Emprendimiento #Motivacion #Negocios #StudioKS",
     "highlight": "Reflexión diaria",
@@ -23703,10 +23708,10 @@
     "reveal": "Unificá tu tipografía, elegí tres colores institucionales y diseñá con estructura clara.",
     "cta": "Mandanos un mensaje y renová tu marca",
     "messages": [
-      "Tener un perfil desordenado hace que el cliente desconfíe y se…",
-      "Si tus placas parecen hechas apuradas en el celu, la gente asu…",
-      "Una marca prolija cobra más caro porque el cliente percibe may…",
-      "Elevar la calidad visual de tu marca para generar confianza in…",
+      "Tener un perfil desordenado hace que el cliente desconfíe y se vaya con la competencia",
+      "Si tus placas parecen hechas apuradas en el celu, la gente asume que tu servicio es igual",
+      "Una marca prolija cobra más caro porque el cliente percibe mayor valor en su trabajo",
+      "Elevar la calidad visual de tu marca para generar confianza instantánea en quien te visita",
       "¿Tus diseños actuales reflejan lo profesional que es tu servicio?"
     ],
     "screens": [
@@ -23714,7 +23719,7 @@
       "Tu diseño no genera confianza",
       "Eleva la calidad visual"
     ],
-    "voiceover": "Publicás todos los días pero nadie te pregunta precios ni contrata tus servicios.. El problema no es que falte gente en Instagram, sino que tu imagen no comunica profesionalismo.. Tener un perfil desordenado hace que el cliente desconfíe y se vaya con la competencia.. Si tus placas parecen hechas apuradas en el celu, la gente asume que tu servicio es igual.. Unificá tu tipografía, elegí tres colores institucionales y diseñá con estructura clara.. Primero definí tu estética, segundo armá plantillas fijas y tercero mantené la coherencia visual.. ¿Tus diseños actuales reflejan lo profesional que es tu servicio?. Mandanos un mensaje y renová tu marca",
+    "voiceover": "Publicás todos los días pero nadie te pregunta precios ni contrata tus servicios. El problema no es que falte gente en Instagram, sino que tu imagen no comunica profesionalismo. Tener un perfil desordenado hace que el cliente desconfíe y se vaya con la competencia. Si tus placas parecen hechas apuradas en el celu, la gente asume que tu servicio es igual. Unificá tu tipografía, elegí tres colores institucionales y diseñá con estructura clara. Primero definí tu estética, segundo armá plantillas fijas y tercero mantené la coherencia visual. ¿Tus diseños actuales reflejan lo profesional que es tu servicio? Mandanos un mensaje y renová tu marca",
     "description": "Potenciamos tu presencia digital con estrategia, diseño y contenido que convierte.",
     "hashtags": "#DisenoGrafico #Branding #MarcaPersonal #StudioKS",
     "highlight": "Diseño que convierte",
@@ -23783,10 +23788,10 @@
     "reveal": "Aplicá estas tres claves en tu próximo posteo: gancho fuerte, oferta simple y CTA claro.",
     "cta": "Guardá este video para aplicarlo hoy",
     "messages": [
-      "Escribir textos larguísimos sin un gancho claro ni un llamado…",
-      "El usuario scrollea rápido; si no le hablas en los primeros se…",
-      "Menos texto confuso y más claridad directa multiplican tus cha…",
-      "Optimizar la estructura de tus publicaciones para retener la a…",
+      "Escribir textos larguísimos sin un gancho claro ni un llamado a la acción directo",
+      "El usuario scrollea rápido; si no le hablas en los primeros segundos, tu esfuerzo se pierde",
+      "Menos texto confuso y más claridad directa multiplican tus chances de conversión",
+      "Optimizar la estructura de tus publicaciones para retener la atención y concretar ventas",
       "¿Cuál de estas tres claves te cuesta más aplicar?"
     ],
     "screens": [
@@ -23794,7 +23799,7 @@
       "3 claves para vender mas",
       "Estructura tus posteos"
     ],
-    "voiceover": "¿Te frustra ver que subís contenido y pasás desapercibido en el feed?. No alcanza con tener buen producto si fallás en la estructura básica de tus publicaciones.. Escribir textos larguísimos sin un gancho claro ni un llamado a la acción directo.. El usuario scrollea rápido; si no le hablas en los primeros segundos, tu esfuerzo se pierde.. Aplicá estas tres claves en tu próximo posteo: gancho fuerte, oferta simple y CTA claro.. Primero capturá su atención, segundo mostrale qué resolvés y tercero decile qué hacer.. ¿Cuál de estas tres claves te cuesta más aplicar?. Guardá este video para aplicarlo hoy",
+    "voiceover": "¿Te frustra ver que subís contenido y pasás desapercibido en el feed? No alcanza con tener buen producto si fallás en la estructura básica de tus publicaciones. Escribir textos larguísimos sin un gancho claro ni un llamado a la acción directo. El usuario scrollea rápido; si no le hablas en los primeros segundos, tu esfuerzo se pierde. Aplicá estas tres claves en tu próximo posteo: gancho fuerte, oferta simple y CTA claro. Primero capturá su atención, segundo mostrale qué resolvés y tercero decile qué hacer. ¿Cuál de estas tres claves te cuesta más aplicar? Guardá este video para aplicarlo hoy",
     "description": "1. Gancho claro en 2 segundos · 2. Oferta simple · 3. Llamado a la acción directo.",
     "hashtags": "#EstrategiaDigital #VentasOnline #InstagramTips #StudioKS",
     "highlight": "Claves de venta",
@@ -23863,18 +23868,18 @@
     "reveal": "Armá un calendario mensual dividiendo tus temas entre atracción, confianza y venta directa.",
     "cta": "Escribinos para armar tu contenido mensual",
     "messages": [
-      "Abrir Instagram sin una estrategia mensual te condena a depend…",
-      "Cuando no hay un sistema, terminás subiendo cosas sueltas que…",
-      "La constancia real no nace de la fuerza de voluntad, sino de u…",
-      "Implementar un sistema de contenido mensual que trabaje en pil…",
-      "¿Planificás tus contenidos con anticipación o subís sobre la h…"
+      "Abrir Instagram sin una estrategia mensual te condena a depender de la inspiración diaria",
+      "Cuando no hay un sistema, terminás subiendo cosas sueltas que no guían al usuario a comprarte",
+      "La constancia real no nace de la fuerza de voluntad, sino de una buena planificación previa",
+      "Implementar un sistema de contenido mensual que trabaje en piloto automático para vos",
+      "¿Planificás tus contenidos con anticipación o subís sobre la hora?"
     ],
     "screens": [
       "¿Improvisas lo que subes?",
       "Deja de publicar sin rumbo",
       "Sistema de contenido mensual"
     ],
-    "voiceover": "¿Te la pasas improvisando qué subir cada día sin saber si sirve?. Publicar a las apuradas y sin planificación te quema la cabeza y no te trae clientes.. Abrir Instagram sin una estrategia mensual te condena a depender de la inspiración diaria.. Cuando no hay un sistema, terminás subiendo cosas sueltas que no guían al usuario a comprarte.. Armá un calendario mensual dividiendo tus temas entre atracción, confianza y venta directa.. Primero planificá los temas, segundo diseña todo junto y tercero programá tus publicaciones.. ¿Planificás tus contenidos con anticipación o subís sobre la hora?. Escribinos para armar tu contenido mensual",
+    "voiceover": "¿Te la pasas improvisando qué subir cada día sin saber si sirve? Publicar a las apuradas y sin planificación te quema la cabeza y no te trae clientes. Abrir Instagram sin una estrategia mensual te condena a depender de la inspiración diaria. Cuando no hay un sistema, terminás subiendo cosas sueltas que no guían al usuario a comprarte. Armá un calendario mensual dividiendo tus temas entre atracción, confianza y venta directa. Primero planificá los temas, segundo diseña todo junto y tercero programá tus publicaciones. ¿Planificás tus contenidos con anticipación o subís sobre la hora? Escribinos para armar tu contenido mensual",
     "description": "Armamos tu sistema de contenido mensual para atraer consultas todos los días.",
     "hashtags": "#MarketingDeContenidos #Planificacion #Emprendedores #StudioKS",
     "highlight": "Sistema mensual",
@@ -23943,11 +23948,11 @@
     "reveal": "Simplificá tu mensaje principal en tres pasos: poné qué hacés, a quién ayudás y cómo contactarte de forma directa.",
     "cta": "Escribinos para recibir asesoramiento",
     "messages": [
-      "Llenar tu biografía y tus placas con tecnicismos que confunden…",
-      "Cuando alguien llega por primera vez a tus redes, necesita sab…",
-      "El cliente ideal decide si se queda o se va en menos de lo que…",
-      "Una comunicación visual y textual directa evita que el usuario…",
-      "Revisá tu biografía actual: ¿se entiende claramente qué ofrecé…"
+      "Llenar tu biografía y tus placas con tecnicismos que confunden al potencial cliente en segundos",
+      "Cuando alguien llega por primera vez a tus redes, necesita saber exactamente qué resolvés sin tener que adivinarlo",
+      "El cliente ideal decide si se queda o se va en menos de lo que tarda en cargar una historia",
+      "Una comunicación visual y textual directa evita que el usuario se vaya a la competencia por simple confusión",
+      "Revisá tu biografía actual: ¿se entiende claramente qué ofrecés en menos de cinco segundos?"
     ],
     "screens": [
       "Mensaje poco claro",
@@ -23955,7 +23960,7 @@
       "Propuesta directa",
       "Más consultas reales"
     ],
-    "voiceover": "La gente entra a tu perfil y en cinco segundos no entiende qué vendés.. Pensás que necesitás más seguidores, pero el verdadero freno es la falta de claridad en tu propuesta.. Llenar tu biografía y tus placas con tecnicismos que confunden al potencial cliente en segundos.. Cuando alguien llega por primera vez a tus redes, necesita saber exactamente qué resolvés sin tener que adivinarlo.. Simplificá tu mensaje principal en tres pasos: poné qué hacés, a quién ayudás y cómo contactarte de forma directa.. Modificá la primera línea de tu biografía hoy mismo para que sea una propuesta de valor directa y sin rodeos.. Revisá tu biografía actual: ¿se entiende claramente qué ofrecés en menos de cinco segundos?. Escribinos para recibir asesoramiento",
+    "voiceover": "La gente entra a tu perfil y en cinco segundos no entiende qué vendés. Pensás que necesitás más seguidores, pero el verdadero freno es la falta de claridad en tu propuesta. Llenar tu biografía y tus placas con tecnicismos que confunden al potencial cliente en segundos. Cuando alguien llega por primera vez a tus redes, necesita saber exactamente qué resolvés sin tener que adivinarlo. Simplificá tu mensaje principal en tres pasos: poné qué hacés, a quién ayudás y cómo contactarte de forma directa. Modificá la primera línea de tu biografía hoy mismo para que sea una propuesta de valor directa y sin rodeos. Revisá tu biografía actual: ¿se entiende claramente qué ofrecés en menos de cinco segundos? Escribinos para recibir asesoramiento",
     "description": "Si tu cliente no entiende qué ofrecés al instante, pasa de largo. Mejorá la claridad de tu perfil hoy.",
     "hashtags": "#MarketingDigital #EstrategiaDeContenidos #DiseñoYNegocios #Emprendedores",
     "highlight": "Claves de conversión",
@@ -24024,10 +24029,10 @@
     "reveal": "Primero detectá qué servicio te deja más margen, segundo armá un gancho directo y tercero comunicalo con anticipación.",
     "cta": "Escribinos para recibir asesoramiento sobre tu estrategia.",
     "messages": [
-      "Si tu agenda depende de la suerte, vas a seguir sufriendo alti…",
-      "Los negocios que facturan de forma estable anticipan la demand…",
-      "Anticiparte al mes te da previsibilidad financiera y evita que…",
-      "Una estrategia de captación anticipada que estabiliza tus ingr…",
+      "Si tu agenda depende de la suerte, vas a seguir sufriendo altibajos constantes mes a mes",
+      "Los negocios que facturan de forma estable anticipan la demanda y arman propuestas irresistibles antes de que arranque el mes",
+      "Anticiparte al mes te da previsibilidad financiera y evita que salgas a rematar precios a último momento",
+      "Una estrategia de captación anticipada que estabiliza tus ingresos y frena la incertidumbre",
       "¿Cómo venís cerrando tus últimos meses en ventas?"
     ],
     "screens": [
@@ -24035,7 +24040,7 @@
       "Anticipate a la demanda",
       "Planificá tus cupos hoy"
     ],
-    "voiceover": "¿Te cuesta arrancar el mes con los turnos o ventas asegurados?. Esperar a que te escriban por arte de magia ya no funciona en este mercado.. Si tu agenda depende de la suerte, vas a seguir sufriendo altibajos constantes mes a mes.. Los negocios que facturan de forma estable anticipan la demanda y arman propuestas irresistibles antes de que arranque el mes.. Primero detectá qué servicio te deja más margen, segundo armá un gancho directo y tercero comunicalo con anticipación.. No publiques a las apuradas: planificá tus cupos y ofertas con semanas de ventaja.. ¿Cómo venís cerrando tus últimos meses en ventas?. Escribinos para recibir asesoramiento sobre tu estrategia.",
+    "voiceover": "¿Te cuesta arrancar el mes con los turnos o ventas asegurados? Esperar a que te escriban por arte de magia ya no funciona en este mercado. Si tu agenda depende de la suerte, vas a seguir sufriendo altibajos constantes mes a mes. Los negocios que facturan de forma estable anticipan la demanda y arman propuestas irresistibles antes de que arranque el mes. Primero detectá qué servicio te deja más margen, segundo armá un gancho directo y tercero comunicalo con anticipación. No publiques a las apuradas: planificá tus cupos y ofertas con semanas de ventaja. ¿Cómo venís cerrando tus últimos meses en ventas? Escribinos para recibir asesoramiento sobre tu estrategia.",
     "description": "Lográ previsibilidad en tu negocio con una estrategia de captación anticipada.",
     "hashtags": "#EstrategiaDigital #VentasEstables #MarketingParaNegocios #EstudioKS",
     "highlight": "Previsibilidad",
@@ -24104,18 +24109,18 @@
     "reveal": "Primero mostrá el dolor o la incomodidad, segundo explicá cómo actúa tu producto y tercero poné el llamado a la acción.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Si solo publicás la foto del producto sin contexto, el cliente…",
-      "Nadie compra un producto porque sí; compra la transformación o…",
-      "Cuando el cliente se ve reflejado en el problema, el precio pa…",
-      "Un enfoque de comunicación centrado en la solución y no en la…",
-      "Revisá tus últimas 3 fotos: ¿muestran un problema real o solo…"
+      "Si solo publicás la foto del producto sin contexto, el cliente no entiende qué problema le solucionás",
+      "Nadie compra un producto porque sí",
+      "Cuando el cliente se ve reflejado en el problema, el precio pasa a segundo plano",
+      "Un enfoque de comunicación centrado en la solución y no en la mera exhibición",
+      "Revisá tus últimas 3 fotos: ¿muestran un problema real o solo el producto?"
     ],
     "screens": [
       "Fotos sin consultas",
       "Mostrá la solución",
       "Conectá con tu cliente"
     ],
-    "voiceover": "¿Subís fotos todos los días pero nadie te pregunta los precios?. El problema no es la calidad de tu cámara, sino lo que estás mostrando.. Si solo publicás la foto del producto sin contexto, el cliente no entiende qué problema le solucionás.. Nadie compra un producto porque sí; compra la transformación o el alivio que ese producto le genera en su vida diaria.. Primero mostrá el dolor o la incomodidad, segundo explicá cómo actúa tu producto y tercero poné el llamado a la acción.. Dejá de mostrar solo el objeto estático y empezá a mostrar el antes y el después de usarlo.. Revisá tus últimas 3 fotos: ¿muestran un problema real o solo el producto?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Subís fotos todos los días pero nadie te pregunta los precios? El problema no es la calidad de tu cámara, sino lo que estás mostrando. Si solo publicás la foto del producto sin contexto, el cliente no entiende qué problema le solucionás. Nadie compra un producto porque sí; compra la transformación o el alivio que ese producto le genera en su vida diaria. Primero mostrá el dolor o la incomodidad, segundo explicá cómo actúa tu producto y tercero poné el llamado a la acción. Dejá de mostrar solo el objeto estático y empezá a mostrar el antes y el después de usarlo. Revisá tus últimas 3 fotos: ¿muestran un problema real o solo el producto? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Aprendé a mostrar soluciones en lugar de solo productos para aumentar tus consultas.",
     "hashtags": "#MarketingEstrategico #VentasOnline #CreacionDeContenido #EstudioKS",
     "highlight": "Conversión",
@@ -24184,10 +24189,10 @@
     "reveal": "Primero compartí cómo trabajás por detrás, segundo respondé las dudas más miedosas de tus clientes y tercero mostrate genuino.",
     "cta": "Consultanos por tu caso y empecemos a destacarte.",
     "messages": [
-      "Si tu perfil parece un catálogo frío, el cliente prefiere ir c…",
-      "La gente le compra a personas que conoce y confía, no a logos…",
-      "La prueba social auténtica y mostrar el detrás de escena desar…",
-      "Una estrategia de diferenciación basada en la autoridad y la t…",
+      "Si tu perfil parece un catálogo frío, el cliente prefiere ir con alguien que le transmita seguridad humana",
+      "La gente le compra a personas que conoce y confía, no a logos corporativos aburridos o perfiles vacíos",
+      "La prueba social auténtica y mostrar el detrás de escena desarma cualquier objeción de precio",
+      "Una estrategia de diferenciación basada en la autoridad y la transparencia",
       "¿Qué es lo que más te cuesta mostrar de tu negocio?"
     ],
     "screens": [
@@ -24195,7 +24200,7 @@
       "Comunicá tu verdadero valor",
       "Generá confianza real"
     ],
-    "voiceover": "¿Sentís que tu competencia te roba clientes a pesar de ser peor que vos?. No gana el que mejor trabaja, sino el que mejor comunica su valor y genera confianza.. Si tu perfil parece un catálogo frío, el cliente prefiere ir con alguien que le transmita seguridad humana.. La gente le compra a personas que conoce y confía, no a logos corporativos aburridos o perfiles vacíos.. Primero compartí cómo trabajás por detrás, segundo respondé las dudas más miedosas de tus clientes y tercero mostrate genuino.. Contá tus procesos, mostrá tus errores superados y respondé preguntas frecuentes en historias.. ¿Qué es lo que más te cuesta mostrar de tu negocio?. Consultanos por tu caso y empecemos a destacarte.",
+    "voiceover": "¿Sentís que tu competencia te roba clientes a pesar de ser peor que vos? No gana el que mejor trabaja, sino el que mejor comunica su valor y genera confianza. Si tu perfil parece un catálogo frío, el cliente prefiere ir con alguien que le transmita seguridad humana. La gente le compra a personas que conoce y confía, no a logos corporativos aburridos o perfiles vacíos. Primero compartí cómo trabajás por detrás, segundo respondé las dudas más miedosas de tus clientes y tercero mostrate genuino. Contá tus procesos, mostrá tus errores superados y respondé preguntas frecuentes en historias. ¿Qué es lo que más te cuesta mostrar de tu negocio? Consultanos por tu caso y empecemos a destacarte.",
     "description": "Descubrí cómo diferenciarte de tu competencia mostrando tu proceso real y generando confianza.",
     "hashtags": "#MarcaPersonal #EstrategiaDeMarca #Diferenciacion #EstudioKS",
     "highlight": "Diferenciación",
@@ -24264,10 +24269,10 @@
     "reveal": "Primero resolvé un problema específico en el video, segundo invitá a profundizar y tercero pediles que te escriban una palabra clave.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "El usuario es pasivo: si no le decís qué hacer, ve tu video, p…",
-      "Para generar consultas comerciales tenés que diseñar un camino…",
-      "Un buen CTA duplica la cantidad de conversaciones comerciales…",
-      "Un sistema de llamados a la acción que transforma espectadores…",
+      "El usuario es pasivo: si no le decís qué hacer, ve tu video",
+      "Para generar consultas comerciales tenés que diseñar un camino claro desde el interés hasta el mensaje privado",
+      "Un buen CTA duplica la cantidad de conversaciones comerciales sin necesidad de tener más seguidores",
+      "Un sistema de llamados a la acción que transforma espectadores en clientes potenciales",
       "¿Tus seguidores te escriben por privado o solo dejan likes?"
     ],
     "screens": [
@@ -24275,7 +24280,7 @@
       "Guiá a tu audiencia",
       "Convertí vistas en clientes"
     ],
-    "voiceover": "Publicás contenido todos los días pero tu casilla de mensajes sigue vacía.. Hacer publicaciones lindas no sirve si no guiás a la gente exactamente hacia dónde querés que vaya.. El usuario es pasivo: si no le decís qué hacer, ve tu video, pone like y se va sin dejarte un centavo.. Para generar consultas comerciales tenés que diseñar un camino claro desde el interés hasta el mensaje privado.. Primero resolvé un problema específico en el video, segundo invitá a profundizar y tercero pediles que te escriban una palabra clave.. Terminá cada contenido indicando un paso simple y directo hacia tu chat privado.. ¿Tus seguidores te escriben por privado o solo dejan likes?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "Publicás contenido todos los días pero tu casilla de mensajes sigue vacía. Hacer publicaciones lindas no sirve si no guiás a la gente exactamente hacia dónde querés que vaya. El usuario es pasivo: si no le decís qué hacer, ve tu video, pone like y se va sin dejarte un centavo. Para generar consultas comerciales tenés que diseñar un camino claro desde el interés hasta el mensaje privado. Primero resolvé un problema específico en el video, segundo invitá a profundizar y tercero pediles que te escriban una palabra clave. Terminá cada contenido indicando un paso simple y directo hacia tu chat privado. ¿Tus seguidores te escriben por privado o solo dejan likes? Escribinos para recibir asesoramiento personalizado.",
     "description": "Aprendé a estructurar tus llamados a la acción para llenar tu casilla de consultas.",
     "hashtags": "#VentasEnInstagram #CallToAction #MarketingDigital #EstudioKS",
     "highlight": "Consultas",
@@ -24344,18 +24349,18 @@
     "reveal": "Primero estructurá tu mensaje con base en dolores reales, segundo aplicale una estética limpia y tercero medí el impacto.",
     "cta": "Guardá este video para tenerlo presente y aplicarlo.",
     "messages": [
-      "Una galería perfecta sin estrategia de contenidos es como tene…",
-      "La combinación ganadora es unir diseño profesional con un mens…",
-      "La buena estética retiene la mirada, pero el contenido estraté…",
-      "Un método que alinea diseño visual y estrategia para generar c…",
-      "Guardá este video para revisar la estructura de tu próxima sem…"
+      "Una galería perfecta sin estrategia de contenidos es como tener un local hermoso escondido en el desierto",
+      "La combinación ganadora es unir diseño profesional con un mensaje que hable directamente de las necesidades de tu audiencia",
+      "La buena estética retiene la mirada, pero el contenido estratégico cierra la venta",
+      "Un método que alinea diseño visual y estrategia para generar confianza antes de la venta",
+      "Guardá este video para revisar la estructura de tu próxima semana"
     ],
     "screens": [
       "Feed hermoso sin ventas",
       "Uní diseño y estrategia",
       "Generá confianza real"
     ],
-    "voiceover": "¿Sentís que tu feed es hermoso pero no te trae ningún cliente?. Tener la cuenta linda estéticamente es solo el escalón inicial, no la solución definitiva.. Una galería perfecta sin estrategia de contenidos es como tener un local hermoso escondido en el desierto.. La combinación ganadora es unir diseño profesional con un mensaje que hable directamente de las necesidades de tu audiencia.. Primero estructurá tu mensaje con base en dolores reales, segundo aplicale una estética limpia y tercero medí el impacto.. No diseñes por diseñar: cada placa o video tiene que cumplir una función comercial clara.. Guardá este video para revisar la estructura de tu próxima semana.. Guardá este video para tenerlo presente y aplicarlo.",
+    "voiceover": "¿Sentís que tu feed es hermoso pero no te trae ningún cliente? Tener la cuenta linda estéticamente es solo el escalón inicial, no la solución definitiva. Una galería perfecta sin estrategia de contenidos es como tener un local hermoso escondido en el desierto. La combinación ganadora es unir diseño profesional con un mensaje que hable directamente de las necesidades de tu audiencia. Primero estructurá tu mensaje con base en dolores reales, segundo aplicale una estética limpia y tercero medí el impacto. No diseñes por diseñar: cada placa o video tiene que cumplir una función comercial clara. Guardá este video para revisar la estructura de tu próxima semana. Guardá este video para tenerlo presente y aplicarlo.",
     "description": "Descubrí por qué la estética sola no vende y cómo combinarla con estrategia.",
     "hashtags": "#DisenoYMarketing #EstrategiaVisual #EstudioKS #Emprendedores",
     "highlight": "Estética",
@@ -24424,10 +24429,10 @@
     "reveal": "Primero definí una línea visual base, segundo armá plantillas reutilizables y tercero programá con tiempo.",
     "cta": "Compartilo con alguien que necesite saberlo.",
     "messages": [
-      "Si tu marca se ve desprolija en redes, el cliente asume que tu…",
-      "La primera impresión digital define si confían en vos o si se…",
-      "Invertir en una imagen profesional ahorra horas de estrés y po…",
-      "Una identidad visual ordenada que profesionaliza tu marca y tr…",
+      "Si tu marca se ve desprolija en redes, el cliente asume que tu servicio o producto va a ser igual",
+      "La primera impresión digital define si confían en vos o si se van con la competencia en dos segundos",
+      "Invertir en una imagen profesional ahorra horas de estrés y posiciona a tu negocio en otra categoría",
+      "Una identidad visual ordenada que profesionaliza tu marca y transmite seguridad absoluta",
       "Compartilo con alguien que necesite profesionalizar su marca hoy."
     ],
     "screens": [
@@ -24435,7 +24440,7 @@
       "Cuidá tu imagen digital",
       "Proyectá profesionalismo real"
     ],
-    "voiceover": "¿Improvisás las publicaciones de tu negocio porque nunca tenés tiempo?. Subir contenido improvisado a las corridas arruina la imagen profesional que tanto te costó armar.. Si tu marca se ve desprolija en redes, el cliente asume que tu servicio o producto va a ser igual.. La primera impresión digital define si confían en vos o si se van con la competencia en dos segundos.. Primero definí una línea visual base, segundo armá plantillas reutilizables y tercero programá con tiempo.. Estandarizá tipografías, colores y formatos para dejar de improvisar todos los santos días.. Compartilo con alguien que necesite profesionalizar su marca hoy.. Compartilo con alguien que necesite saberlo.",
+    "voiceover": "¿Improvisás las publicaciones de tu negocio porque nunca tenés tiempo? Subir contenido improvisado a las corridas arruina la imagen profesional que tanto te costó armar. Si tu marca se ve desprolija en redes, el cliente asume que tu servicio o producto va a ser igual. La primera impresión digital define si confían en vos o si se van con la competencia en dos segundos. Primero definí una línea visual base, segundo armá plantillas reutilizables y tercero programá con tiempo. Estandarizá tipografías, colores y formatos para dejar de improvisar todos los santos días. Compartilo con alguien que necesite profesionalizar su marca hoy. Compartilo con alguien que necesite saberlo.",
     "description": "Evitá la improvisación y elevate la imagen profesional de tu negocio en redes.",
     "hashtags": "#IdentidadVisual #Profesionalizacion #EstudioKS #MarketingEstrategico",
     "highlight": "Branding",
@@ -24504,10 +24509,10 @@
     "reveal": "Ordenamos toda tu estética visual en una semana para que tu perfil trabaje por vos.",
     "cta": "Escribinos por privado y renovamos la imagen de tu marca.",
     "messages": [
-      "La gente decide si confía en vos en menos de tres segundos de…",
-      "Cuando alguien llega por un reel, lo primero que hace es mirar…",
-      "Una buena primera impresión reduce las dudas y acelera la deci…",
-      "Una identidad visual clara, profesional y atractiva que genera…",
+      "La gente decide si confía en vos en menos de tres segundos de ver tu feed",
+      "Cuando alguien llega por un reel, lo primero que hace es mirar tu foto",
+      "Una buena primera impresión reduce las dudas y acelera la decisión de compra",
+      "Una identidad visual clara, profesional y atractiva que genera confianza inmediata",
       "¿Tu biografía actual deja en claro exactamente qué ofrecés?"
     ],
     "screens": [
@@ -24516,7 +24521,7 @@
       "Diseño profesional",
       "Más consultas"
     ],
-    "voiceover": "¿Entran a tu perfil y se van sin entender qué vendés?. Si tu biografía y tus destacados están desordenados, perdés clientes antes de que lean tu contenido.. La gente decide si confía en vos en menos de tres segundos de ver tu feed.. Cuando alguien llega por un reel, lo primero que hace es mirar tu foto, tu biografía y tus historias destacadas.. Ordenamos toda tu estética visual en una semana para que tu perfil trabaje por vos.. Dejamos tu marca lista para convertir visitas en consultas reales por WhatsApp.. ¿Tu biografía actual deja en claro exactamente qué ofrecés?. Escribinos por privado y renovamos la imagen de tu marca.",
+    "voiceover": "¿Entran a tu perfil y se van sin entender qué vendés? Si tu biografía y tus destacados están desordenados, perdés clientes antes de que lean tu contenido. La gente decide si confía en vos en menos de tres segundos de ver tu feed. Cuando alguien llega por un reel, lo primero que hace es mirar tu foto, tu biografía y tus historias destacadas. Ordenamos toda tu estética visual en una semana para que tu perfil trabaje por vos. Dejamos tu marca lista para convertir visitas en consultas reales por WhatsApp. ¿Tu biografía actual deja en claro exactamente qué ofrecés? Escribinos por privado y renovamos la imagen de tu marca.",
     "description": "Transformá tu perfil en una máquina de atraer clientes con un diseño estratégico y ordenado.",
     "hashtags": "#DiseñoDeMarcas #IdentidadVisual #Emprendedores #EsteticaVisual #StudioKS",
     "highlight": "Diseño KS+",
@@ -24585,10 +24590,10 @@
     "reveal": "Aplicá este checklist rápido antes de subir tu próximo contenido.",
     "cta": "Guardá este video para tenerlo presente en tu próxima publicación.",
     "messages": [
-      "Si el título es largo y el diseño está cargado, la gente hace…",
-      "Cada placa necesita una jerarquía visual clara para retener la…",
-      "Menos elementos visuales generan más claridad y mejor retenció…",
-      "Diseños limpios que frenan el scroll y comunican tu mensaje en…",
+      "Si el título es largo y el diseño está cargado, la gente hace scroll sin leer",
+      "Cada placa necesita una jerarquía visual clara para retener la atención al instante",
+      "Menos elementos visuales generan más claridad y mejor retención del mensaje",
+      "Diseños limpios que frenan el scroll y comunican tu mensaje en segundos",
       "¿Revisás tus placas antes de publicarlas?"
     ],
     "screens": [
@@ -24597,7 +24602,7 @@
       "Título corto y claro",
       "CTA directo"
     ],
-    "voiceover": "¿Publicás y nadie le presta atención a tus placas?. El problema no es lo que contás, sino cómo está estructurado el diseño.. Si el título es largo y el diseño está cargado, la gente hace scroll sin leer.. Cada placa necesita una jerarquía visual clara para retener la atención al instante.. Aplicá este checklist rápido antes de subir tu próximo contenido.. Primero un título corto, segundo un beneficio claro y tercero un CTA visible.. ¿Revisás tus placas antes de publicarlas?. Guardá este video para tenerlo presente en tu próxima publicación.",
+    "voiceover": "¿Publicás y nadie le presta atención a tus placas? El problema no es lo que contás, sino cómo está estructurado el diseño. Si el título es largo y el diseño está cargado, la gente hace scroll sin leer. Cada placa necesita una jerarquía visual clara para retener la atención al instante. Aplicá este checklist rápido antes de subir tu próximo contenido. Primero un título corto, segundo un beneficio claro y tercero un CTA visible. ¿Revisás tus placas antes de publicarlas? Guardá este video para tenerlo presente en tu próxima publicación.",
     "description": "Mejorá el impacto visual de tus publicaciones con este checklist infalible.",
     "hashtags": "#TipsDeDiseno #CreacionDeContenido #MarketingDigital #StudioKS",
     "highlight": "Tips KS",
@@ -24668,10 +24673,10 @@
     "reveal": "Con nuestro pack completo tenés reels, placas de feed e historias listas para usar.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu pack.",
     "messages": [
-      "Terminás improvisando y la estética de tu marca se vuelve desp…",
-      "Cuando no tenés una estructura visual definida, cada post se v…",
-      "La constancia en redes se logra con sistemas, no con esfuerzo…",
-      "Optimización total de tu tiempo con un feed profesional y cohe…",
+      "Terminás improvisando y la estética de tu marca se vuelve desprolija",
+      "Cuando no tenés una estructura visual definida, cada post se vuelve un dolor de cabeza",
+      "La constancia en redes se logra con sistemas, no con esfuerzo diario improvisado",
+      "Optimización total de tu tiempo con un feed profesional y coherente",
       "¿Cuánto tiempo perdés intentando armar una placa para Instagram?"
     ],
     "screens": [
@@ -24680,7 +24685,7 @@
       "Pack listo para usar",
       "Ahorrá tiempo hoy"
     ],
-    "voiceover": "¿Te pasás horas editando y terminás agotada sin publicar nada?. Crear contenido desde cero todos los días te quita tiempo para atender a tus clientes.. Terminás improvisando y la estética de tu marca se vuelve desprolija.. Cuando no tenés una estructura visual definida, cada post se vuelve un dolor de cabeza.. Con nuestro pack completo tenés reels, placas de feed e historias listas para usar.. Solo elegís la plantilla, ponés tu info y publicás sin perder horas frente a la pantalla.. ¿Cuánto tiempo perdés intentando armar una placa para Instagram?. Mandanos un mensaje y te contamos cómo armar tu pack.",
+    "voiceover": "¿Te pasás horas editando y terminás agotada sin publicar nada? Crear contenido desde cero todos los días te quita tiempo para atender a tus clientes. Terminás improvisando y la estética de tu marca se vuelve desprolija. Cuando no tenés una estructura visual definida, cada post se vuelve un dolor de cabeza. Con nuestro pack completo tenés reels, placas de feed e historias listas para usar. Solo elegís la plantilla, ponés tu info y publicás sin perder horas frente a la pantalla. ¿Cuánto tiempo perdés intentando armar una placa para Instagram? Mandanos un mensaje y te contamos cómo armar tu pack.",
     "description": "Delegá la producción visual de tu marca y concentrate en vender más.",
     "hashtags": "#PacksDeContenido #Emprendedoras #RedesSociales #StudioKS",
     "highlight": "Packs KS",
@@ -24749,11 +24754,11 @@
     "reveal": "Cuidá esos tres pilares para eliminar las dudas antes de que te escriban.",
     "cta": "Escribinos para recibir asesoramiento personalizado en tu negocio.",
     "messages": [
-      "Antes de hablarte, el cliente analiza cada detalle de tu prese…",
-      "Mirizan tu coherencia visual, cómo respondés los comentarios y…",
-      "La fricción en el proceso de compra ahuyenta a los mejores cli…",
-      "Un canal de venta optimizado que convierte curiosos en comprad…",
-      "¿Qué es lo primero que mirás cuando vas a comprarle a una marc…"
+      "Antes de hablarte, el cliente analiza cada detalle de tu presencia online",
+      "Mirizan tu coherencia visual, cómo respondés los comentarios y qué tan fácil es encontrarte",
+      "La fricción en el proceso de compra ahuyenta a los mejores clientes",
+      "Un canal de venta optimizado que convierte curiosos en compradores seguros",
+      "¿Qué es lo primero que mirás cuando vas a comprarle a una marca nueva?"
     ],
     "screens": [
       "Nadie te compra",
@@ -24761,7 +24766,7 @@
       "Coherencia y respuestas",
       "Ventas cerradas"
     ],
-    "voiceover": "¿Respondés consultas pero nadie termina comprando tus productos o servicios?. Creés que el problema es el precio, pero en realidad falta confianza previa.. Antes de hablarte, el cliente analiza cada detalle de tu presencia online.. Mirizan tu coherencia visual, cómo respondés los comentarios y qué tan fácil es encontrarte.. Cuidá esos tres pilares para eliminar las dudas antes de que te escriban.. Mostrá profesionalismo en cada respuesta y mantené tu feed ordenado y claro.. ¿Qué es lo primero que mirás cuando vas a comprarle a una marca nueva?. Escribinos para recibir asesoramiento personalizado en tu negocio.",
+    "voiceover": "¿Respondés consultas pero nadie termina comprando tus productos o servicios? Creés que el problema es el precio, pero en realidad falta confianza previa. Antes de hablarte, el cliente analiza cada detalle de tu presencia online. Mirizan tu coherencia visual, cómo respondés los comentarios y qué tan fácil es encontrarte. Cuidá esos tres pilares para eliminar las dudas antes de que te escriban. Mostrá profesionalismo en cada respuesta y mantené tu feed ordenado y claro. ¿Qué es lo primero que mirás cuando vas a comprarle a una marca nueva? Escribinos para recibir asesoramiento personalizado en tu negocio.",
     "description": "Descubrí qué evalúan tus clientes antes de tomar la decisión de comprarte.",
     "hashtags": "#VentasOnline #EstrategiaDigital #AtencionAlCliente #StudioKS",
     "highlight": "Ventas KS",
@@ -24830,10 +24835,10 @@
     "reveal": "Usá esta estructura limpia que frena el scroll y mantiene la atención.",
     "cta": "Guardá este video para usarlo de referencia en tu próximo diseño.",
     "messages": [
-      "Publicar tarde o mal por falta de inspiración arruina el alcan…",
-      "Necesitás estructuras base que funcionen siempre sin importar…",
+      "Publicar tarde o mal por falta de inspiración arruina el alcance de tu cuenta",
+      "Necesitás estructuras base que funcionen siempre sin importar el tema",
       "La consistencia estética supera siempre a la perfección aislada.",
-      "Diseños profesionales sin esfuerzo y listos para usar en tus r…",
+      "Diseños profesionales sin esfuerzo y listos para usar en tus redes",
       "¿Cuánto tardás en armar un diseño para tu feed?"
     ],
     "screens": [
@@ -24842,7 +24847,7 @@
       "Frena el scroll",
       "Guardá esta idea"
     ],
-    "voiceover": "¿Te quedás en blanco cada vez que tenés que diseñar una placa?. Pasás minutos interminables probando fuentes y colores sin saber qué queda bien.. Publicar tarde o mal por falta de inspiración arruina el alcance de tu cuenta.. Necesitás estructuras base que funcionen siempre sin importar el tema.. Usá esta estructura limpia que frena el scroll y mantiene la atención.. Fondo neutro, tipografía grande al centro y un elemento visual de apoyo.. ¿Cuánto tardás en armar un diseño para tu feed?. Guardá este video para usarlo de referencia en tu próximo diseño.",
+    "voiceover": "¿Te quedás en blanco cada vez que tenés que diseñar una placa? Pasás minutos interminables probando fuentes y colores sin saber qué queda bien. Publicar tarde o mal por falta de inspiración arruina el alcance de tu cuenta. Necesitás estructuras base que funcionen siempre sin importar el tema. Usá esta estructura limpia que frena el scroll y mantiene la atención. Fondo neutro, tipografía grande al centro y un elemento visual de apoyo. ¿Cuánto tardás en armar un diseño para tu feed? Guardá este video para usarlo de referencia en tu próximo diseño.",
     "description": "Tené siempre a mano una estructura visual limpia para tus publicaciones.",
     "hashtags": "#DiseñoGrafico #InstagramTips #RecursosVisuales #StudioKS",
     "highlight": "Diseño útil",
@@ -24911,10 +24916,10 @@
     "reveal": "Diseñamos páginas rápidas, minimalistas y pensadas para derivar clientes directo a tu WhatsApp.",
     "cta": "Consultanos por tu caso y llevá tu negocio al siguiente nivel.",
     "messages": [
-      "Si la información es confusa, la persona cierra la pestaña y l…",
-      "Una buena landing page debe guiar al visitante hacia un solo o…",
-      "La simplicidad en la navegación multiplica los contactos comer…",
-      "Más conversiones y clientes potenciales llegando de forma auto…",
+      "Si la información es confusa, la persona cierra la pestaña y le compra a la competencia",
+      "Una buena landing page debe guiar al visitante hacia un solo objetivo claro",
+      "La simplicidad en la navegación multiplica los contactos comerciales",
+      "Más conversiones y clientes potenciales llegando de forma automática a tu chat",
       "¿Tu web actual te trae consultas todas las semanas?"
     ],
     "screens": [
@@ -24923,7 +24928,7 @@
       "Landing page clara",
       "Directo a WhatsApp"
     ],
-    "voiceover": "¿Tu página web tiene visitas pero nadie te escribe al WhatsApp?. Tener una web linda no sirve si el usuario se pierde y no sabe qué hacer.. Si la información es confusa, la persona cierra la pestaña y le compra a la competencia.. Una buena landing page debe guiar al visitante hacia un solo objetivo claro.. Diseñamos páginas rápidas, minimalistas y pensadas para derivar clientes directo a tu WhatsApp.. Título directo, beneficios claros y un botón flotante visible desde el celular.. ¿Tu web actual te trae consultas todas las semanas?. Consultanos por tu caso y llevá tu negocio al siguiente nivel.",
+    "voiceover": "¿Tu página web tiene visitas pero nadie te escribe al WhatsApp? Tener una web linda no sirve si el usuario se pierde y no sabe qué hacer. Si la información es confusa, la persona cierra la pestaña y le compra a la competencia. Una buena landing page debe guiar al visitante hacia un solo objetivo claro. Diseñamos páginas rápidas, minimalistas y pensadas para derivar clientes directo a tu WhatsApp. Título directo, beneficios claros y un botón flotante visible desde el celular. ¿Tu web actual te trae consultas todas las semanas? Consultanos por tu caso y llevá tu negocio al siguiente nivel.",
     "description": "Transformá las visitas de tu sitio web en clientes reales en tu WhatsApp.",
     "hashtags": "#DiseñoWeb #LandingPage #VentasDigitales #StudioKS",
     "highlight": "Web KS",
@@ -24994,10 +24999,10 @@
     "messages": [
       "Menos chats manuales, más ventas concretadas",
       "La automatización resuelve la fricción en la compra",
-      "Perdés ventas en frío porque el cliente quiere comprar cuando…",
-      "Tener un catálogo desorganizado en historias destacadas ahuyen…",
-      "Una buena experiencia de compra móvil multiplica la conversión…",
-      "Tu tienda online funcionando en automático mientras te enfocás…"
+      "Perdés ventas en frío porque el cliente quiere comprar cuando lo decide, no cuando vos le respondés",
+      "Tener un catálogo desorganizado en historias destacadas ahuyenta al comprador impulsivo",
+      "Una buena experiencia de compra móvil multiplica la conversión sin necesidad de sumar horas de atención",
+      "Tu tienda online funcionando en automático mientras te enfocás en entregar pedidos"
     ],
     "screens": [
       "Pasar precios por privado frena tus ventas",
@@ -25005,7 +25010,7 @@
       "Catálogo ordenado con cobros automáticos",
       "Vendé en automático desde el celular"
     ],
-    "voiceover": "Respondés precios por mensaje privado todo el día y casi nadie termina comprando.. La fricción manual desgasta tu energía y hace que la gente compare o se canse de esperar respuesta.. Perdés ventas en frío porque el cliente quiere comprar cuando lo decide, no cuando vos le respondés.. Tener un catálogo desorganizado en historias destacadas ahuyenta al comprador impulsivo.. Implementá una tienda con catálogo ordenado, pasarela de cobro directa y navegación ágil desde el celular.. Automatizá la compra para que el cliente elija variante y pague al instante sin fricciones.. ¿Cuántas horas por semana perdés pasando precios por mensaje directo?. Escribinos para recibir asesoramiento sobre tu tienda online.",
+    "voiceover": "Respondés precios por mensaje privado todo el día y casi nadie termina comprando. La fricción manual desgasta tu energía y hace que la gente compare o se canse de esperar respuesta. Perdés ventas en frío porque el cliente quiere comprar cuando lo decide, no cuando vos le respondés. Tener un catálogo desorganizado en historias destacadas ahuyenta al comprador impulsivo. Implementá una tienda con catálogo ordenado, pasarela de cobro directa y navegación ágil desde el celular. Automatizá la compra para que el cliente elija variante y pague al instante sin fricciones. ¿Cuántas horas por semana perdés pasando precios por mensaje directo? Escribinos para recibir asesoramiento sobre tu tienda online.",
     "description": "Dejá de perder ventas por demoras en contestar mensajes. Una tienda online profesional transforma interesados en compras directas. Escribinos para asesorarte.",
     "hashtags": "#tiendaonline,#ecommerceargentina,#ventasdigitales,#negociosonline",
     "highlight": "Tu tienda vendiendo en automático",
@@ -25076,10 +25081,10 @@
     "messages": [
       "Tu foco debe estar en atender mejor a tus clientes",
       "La comunicación constante se delega en profesionales",
-      "El contenido inconsistente transmite abandono y hace que tu ne…",
-      "Delegar la gestión de redes no es subir fotos al azar, es plan…",
-      "La presencia visual constante construye autoridad de marca mie…",
-      "Tu marca activa y coherente todos los días sin quitarte horas…"
+      "El contenido inconsistente transmite abandono y hace que tu negocio parezca poco confiable",
+      "Delegar la gestión de redes no es subir fotos al azar, es planificar una estrategia comercial visual",
+      "La presencia visual constante construye autoridad de marca mientras vos atendés el mostrador",
+      "Tu marca activa y coherente todos los días sin quitarte horas de trabajo real"
     ],
     "screens": [
       "Atendés tu negocio o gestionás tus redes",
@@ -25087,7 +25092,7 @@
       "Estrategia visual y publicaciones programadas",
       "Hacé crecer tu negocio delegando las redes"
     ],
-    "voiceover": "Atendés a tus clientes o pasás horas pensando qué publicar en tus redes.. Tratar de hacer todo vos mismo termina en publicaciones improvisadas que no traen consultas reales.. El contenido inconsistente transmite abandono y hace que tu negocio parezca poco confiable.. Delegar la gestión de redes no es subir fotos al azar, es planificar una estrategia comercial visual.. Un community manager profesional calendariza, redacta con foco en ventas y cuida la estética integral de tu negocio.. Vos te concentrás exclusivamente en brindar tu servicio y en cerrar las operaciones operativas.. ¿Qué tarea de tu negocio postergás por intentar editar contenido?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Atendés a tus clientes o pasás horas pensando qué publicar en tus redes. Tratar de hacer todo vos mismo termina en publicaciones improvisadas que no traen consultas reales. El contenido inconsistente transmite abandono y hace que tu negocio parezca poco confiable. Delegar la gestión de redes no es subir fotos al azar, es planificar una estrategia comercial visual. Un community manager profesional calendariza, redacta con foco en ventas y cuida la estética integral de tu negocio. Vos te concentrás exclusivamente en brindar tu servicio y en cerrar las operaciones operativas. ¿Qué tarea de tu negocio postergás por intentar editar contenido? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "El tiempo que gastás creando posteos sin rumbo deberías dedicarlo a tus clientes. Conocé cómo delegar tu comunicación digital con nuestro equipo.",
     "hashtags": "#communitymanager,#estrategiadigital,#redessocialesparaempresas,#marketingdigital",
     "highlight": "Redes profesionales sin desgaste",
@@ -25158,10 +25163,10 @@
     "messages": [
       "Cobrar barato atrae reclamos innecesarios",
       "La autoridad visual sostiene tarifas profesionales",
-      "Si tu presentación luce amateur, el público asume que tu produ…",
-      "Cobrar barato para destacar te deja sin margen y atrae a perso…",
-      "La percepción de valor visual define cuánto está dispuesta a p…",
-      "Reposicioná tu marca mediante diseño profesional para cobrar l…"
+      "Si tu presentación luce amateur, el público asume que tu producto o servicio vale poco",
+      "Cobrar barato para destacar te deja sin margen y atrae a personas que exigen de más",
+      "La percepción de valor visual define cuánto está dispuesta a pagar una persona por tu propuesta",
+      "Reposicioná tu marca mediante diseño profesional para cobrar lo que realmente corresponde"
     ],
     "screens": [
       "Bajar precios destruye tu rentabilidad",
@@ -25169,7 +25174,7 @@
       "Mostrá procesos y resultados concretos",
       "Cobrá lo que tu trabajo realmente vale"
     ],
-    "voiceover": "Bajar tus precios para ganarle a la competencia solo atrae clientes conflictivos.. El problema no es tu tarifa, sino que tu comunicación visual no demuestra el valor real.. Si tu presentación luce amateur, el público asume que tu producto o servicio vale poco.. Cobrar barato para destacar te deja sin margen y atrae a personas que exigen de más.. Elevá la calidad visual, mostrá el proceso detrás y comunicá beneficios específicos antes de pasar un número.. Transformá tu propuesta en una solución indispensable antes de hablar de costos.. ¿Alguna vez bajaste tu tarifa y el cliente igual te discutió el presupuesto?. Escribinos para recibir asesoramiento y elevar el valor de tu marca.",
+    "voiceover": "Bajar tus precios para ganarle a la competencia solo atrae clientes conflictivos. El problema no es tu tarifa, sino que tu comunicación visual no demuestra el valor real. Si tu presentación luce amateur, el público asume que tu producto o servicio vale poco. Cobrar barato para destacar te deja sin margen y atrae a personas que exigen de más. Elevá la calidad visual, mostrá el proceso detrás y comunicá beneficios específicos antes de pasar un número. Transformá tu propuesta en una solución indispensable antes de hablar de costos. ¿Alguna vez bajaste tu tarifa y el cliente igual te discutió el presupuesto? Escribinos para recibir asesoramiento y elevar el valor de tu marca.",
     "description": "Competir por ser el más barato destruye tu negocio. Mejorá tu comunicación visual y transmití autoridad para defender tus tarifas con solvencia.",
     "hashtags": "#marcapersonal,#brandingprofesional,#ventasb2b,#posicionamiento",
     "highlight": "Dejá de regalar tu trabajo",
@@ -25240,10 +25245,10 @@
     "messages": [
       "El vacío es una herramienta visual potente",
       "Menos saturación equivale a mayor comprensión",
-      "Saturar la placa con explicaciones largas hace que el mensaje…",
-      "Intentar decir todo en una sola imagen equivale a no comunicar…",
-      "El espacio en blanco no es espacio desperdiciado: es lo que pe…",
-      "Diseños limpios con jerarquía tipográfica que transmiten el me…"
+      "Saturar la placa con explicaciones largas hace que el mensaje principal se pierda por completo",
+      "Intentar decir todo en una sola imagen equivale a no comunicar nada relevante",
+      "El espacio en blanco no es espacio desperdiciado: es lo que permite que el mensaje destaque",
+      "Diseños limpios con jerarquía tipográfica que transmiten el mensaje de un solo vistazo"
     ],
     "screens": [
       "Saturar de texto hace que nadie lea",
@@ -25251,7 +25256,7 @@
       "El espacio en blanco da jerarquía",
       "Diseñá para ser leído en un segundo"
     ],
-    "voiceover": "Llenás tus diseños de texto y la gente desliza sin leer absolutamente nada.. En redes nadie frena a leer un folleto apretado; el ojo busca claridad y respiro.. Saturar la placa con explicaciones largas hace que el mensaje principal se pierda por completo.. Intentar decir todo en una sola imagen equivale a no comunicar nada relevante.. Aplicá la regla de una sola idea potente por lámina, usá espacio vacío y dejá el detalle para el texto descriptivo.. Dividí el contenido en bloques visuales legibles en menos de dos segundos de lectura.. Mirá tu último posteo: ¿se entiende el título principal en un solo segundo?. Guardá este video para tenerlo presente antes de diseñar tu próximo post.",
+    "voiceover": "Llenás tus diseños de texto y la gente desliza sin leer absolutamente nada. En redes nadie frena a leer un folleto apretado; el ojo busca claridad y respiro. Saturar la placa con explicaciones largas hace que el mensaje principal se pierda por completo. Intentar decir todo en una sola imagen equivale a no comunicar nada relevante. Aplicá la regla de una sola idea potente por lámina, usá espacio vacío y dejá el detalle para el texto descriptivo. Dividí el contenido en bloques visuales legibles en menos de dos segundos de lectura. Mirá tu último posteo: ¿se entiende el título principal en un solo segundo? Guardá este video para tenerlo presente antes de diseñar tu próximo post.",
     "description": "El exceso de información visual espanta a tu audiencia. Aprendé a jerarquizar tus diseños con espacio en blanco e ideas concisas que atraigan miradas.",
     "hashtags": "#disenografico,#tipsdediseno,#contenidovisual,#claridadvisual",
     "highlight": "Menos texto, mayor impacto",
@@ -25322,10 +25327,10 @@
     "messages": [
       "El primer segundo determina la interacción",
       "El contraste tipográfico manda en el feed",
-      "Tipografías pequeñas, colores deslavados o composiciones sin f…",
-      "Podés tener la mejor propuesta, pero sin un corte visual inici…",
-      "El contraste alto y el tamaño tipográfico son los responsables…",
-      "Ganchos visuales que detienen el dedo del usuario de forma inm…"
+      "Tipografías pequeñas, colores deslavados o composiciones sin foco vuelven invisible tu contenido en el feed",
+      "Podés tener la mejor propuesta, pero sin un corte visual inicial nadie descubrirá lo que ofrecés",
+      "El contraste alto y el tamaño tipográfico son los responsables de retener la mirada antes del clic",
+      "Ganchos visuales que detienen el dedo del usuario de forma inmediata y natural"
     ],
     "screens": [
       "Si tu portada aburre, el usuario pasa de largo",
@@ -25333,7 +25338,7 @@
       "Tipografía pesada con alto contraste",
       "Detené el dedo del usuario al instante"
     ],
-    "voiceover": "Tus videos e imágenes pasan desapercibidos porque tu portada es aburrida e ilegible.. El usuario decide si se queda o sigue deslizando en la primera fracción de segundo.. Tipografías pequeñas, colores deslavados o composiciones sin foco vuelven invisible tu contenido en el feed.. Podés tener la mejor propuesta, pero sin un corte visual inicial nadie descubrirá lo que ofrecés.. Usá una tipografía gruesa protagonista, fondo con alto contraste y un elemento visual que rompa el patrón común.. Asegurá que el elemento central guíe directamente la mirada al titular en la miniatura.. ¿Tus portadas se leen con claridad en el feed desde un celular chico?. Compartilo con alguien que necesite saber cómo mejorar sus portadas.",
+    "voiceover": "Tus videos e imágenes pasan desapercibidos porque tu portada es aburrida e ilegible. El usuario decide si se queda o sigue deslizando en la primera fracción de segundo. Tipografías pequeñas, colores deslavados o composiciones sin foco vuelven invisible tu contenido en el feed. Podés tener la mejor propuesta, pero sin un corte visual inicial nadie descubrirá lo que ofrecés. Usá una tipografía gruesa protagonista, fondo con alto contraste y un elemento visual que rompa el patrón común. Asegurá que el elemento central guíe directamente la mirada al titular en la miniatura. ¿Tus portadas se leen con claridad en el feed desde un celular chico? Compartilo con alguien que necesite saber cómo mejorar sus portadas.",
     "description": "No dejes que tu contenido se pierda por una portada sin fuerza. Aplicá jerarquía tipográfica y contraste potente para captar la atención desde el primer instante.",
     "hashtags": "#disenoparaemprendedores,#redessociales,#portadasreels,#marketingvisual",
     "highlight": "Detené el scroll en el feed",
@@ -25404,10 +25409,10 @@
     "messages": [
       "Menos frases genéricas, más respuestas útiles",
       "La utilidad práctica es lo que cierra ventas",
-      "La audiencia no te contacta porque no entiende con claridad qu…",
-      "Llenar el feed de consejos vagos te convierte en una cuenta má…",
-      "Responder consultas cotidianas demuestra dominio profesional y…",
-      "Contenido utilitario que despeja objeciones de compra antes de…"
+      "La audiencia no te contacta porque no entiende con claridad qué problema puntual le resolvés",
+      "Llenar el feed de consejos vagos te convierte en una cuenta más del montón sin autoridad técnica",
+      "Responder consultas cotidianas demuestra dominio profesional y acelera la decisión de compra sin sonar vendedor",
+      "Contenido utilitario que despeja objeciones de compra antes de que el usuario consulte"
     ],
     "screens": [
       "Las frases hechas no generan ventas reales",
@@ -25415,7 +25420,7 @@
       "Respondé preguntas concretas de clientes",
       "Convertí objeciones en contenido que vende"
     ],
-    "voiceover": "Publicás contenido motivacional o frases hechas y nadie te pregunta por tus servicios.. El contenido genérico no genera ventas porque no responde a las dudas reales de tu cliente.. La audiencia no te contacta porque no entiende con claridad qué problema puntual le resolvés.. Llenar el feed de consejos vagos te convierte en una cuenta más del montón sin autoridad técnica.. Tomá las cinco preguntas más repetidas de tus clientes y convertí cada una en una pieza gráfica explicativa directa.. Planteá la duda en el encabezado y desarrollá la solución práctica en el cuerpo del posteo.. ¿Cuál es la pregunta que más te repite la gente antes de comprarte?. Consultanos por tu caso y ordenemos la comunicación de tu negocio.",
+    "voiceover": "Publicás contenido motivacional o frases hechas y nadie te pregunta por tus servicios. El contenido genérico no genera ventas porque no responde a las dudas reales de tu cliente. La audiencia no te contacta porque no entiende con claridad qué problema puntual le resolvés. Llenar el feed de consejos vagos te convierte en una cuenta más del montón sin autoridad técnica. Tomá las cinco preguntas más repetidas de tus clientes y convertí cada una en una pieza gráfica explicativa directa. Planteá la duda en el encabezado y desarrollá la solución práctica en el cuerpo del posteo. ¿Cuál es la pregunta que más te repite la gente antes de comprarte? Consultanos por tu caso y ordenemos la comunicación de tu negocio.",
     "description": "Cambiá publicaciones vacías por respuestas a objeciones reales. Cuando educás sobre soluciones específicas, tu negocio genera consultas cualificadas. Escribinos para planificar tu contenido.",
     "hashtags": "#contenidodevalor,#estrategiadecontenido,#comunicaciondemarca,#ventasonline",
     "highlight": "Contenido que resuelve dudas",
@@ -25484,10 +25489,10 @@
     "reveal": "Primero: abrí con un interrogante que toque un dolor real. Segundo: desarrollá tres puntos de valor puro sin rodeos. Tercero: cerrá con una palabra clave para comentar.",
     "cta": "Comentá la palabra CLAVE y te mandamos una guía con ejemplos.",
     "messages": [
-      "Si ponés todo el texto amontonado sin un hilo conductor visual…",
-      "La clave es usar una pregunta directa en la portada y repartir…",
-      "Un carrusel efectivo no necesita diseño complejo, sino jerarqu…",
-      "Aplicar una estructura visual clara retiene al usuario y dupli…",
+      "Si ponés todo el texto amontonado sin un hilo conductor visual, la atención se cae en la segunda placa",
+      "La clave es usar una pregunta directa en la portada y repartir una sola idea por lámina",
+      "Un carrusel efectivo no necesita diseño complejo, sino jerarquía visual y lectura ágil",
+      "Aplicar una estructura visual clara retiene al usuario y duplica las chances de que guarden tu post",
       "¿Cuál fue el último carrusel que guardaste y por qué?"
     ],
     "screens": [
@@ -25495,7 +25500,7 @@
       "Estructura de tres placas",
       "Más guardados y alcance"
     ],
-    "voiceover": "¿Hacés carruseles largos que nadie lee hasta el final?. El problema no es que la gente no lea, sino cómo estructurás la información.. Si ponés todo el texto amontonado sin un hilo conductor visual, la atención se cae en la segunda placa.. La clave es usar una pregunta directa en la portada y repartir una sola idea por lámina.. Primero: abrí con un interrogante que toque un dolor real. Segundo: desarrollá tres puntos de valor puro sin rodeos. Tercero: cerrá con una palabra clave para comentar.. Ordená tus próximos textos usando este orden y vas a notar cómo suben las interacciones.. ¿Cuál fue el último carrusel que guardaste y por qué?. Comentá la palabra CLAVE y te mandamos una guía con ejemplos.",
+    "voiceover": "¿Hacés carruseles largos que nadie lee hasta el final? El problema no es que la gente no lea, sino cómo estructurás la información. Si ponés todo el texto amontonado sin un hilo conductor visual, la atención se cae en la segunda placa. La clave es usar una pregunta directa en la portada y repartir una sola idea por lámina. Primero: abrí con un interrogante que toque un dolor real. Segundo: desarrollá tres puntos de valor puro sin rodeos. Tercero: cerrá con una palabra clave para comentar. Ordená tus próximos textos usando este orden y vas a notar cómo suben las interacciones. ¿Cuál fue el último carrusel que guardaste y por qué? Comentá la palabra CLAVE y te mandamos una guía con ejemplos.",
     "description": "Aprendé a estructurar tus carruseles para retener la atención de tu audiencia de principio a fin.",
     "hashtags": "#Carruseles #MarketingDigital #DiseñoDeContenido #RedesSociales #StudioKS",
     "highlight": "Estrategia visual",
@@ -25566,10 +25571,10 @@
     "reveal": "Primero: identificá el dolor principal de tu cliente. Segundo: adaptá tu mensaje a ese nicho específico. Tercero: mostrá soluciones concretas desde el primer día.",
     "cta": "Mandanos un mensaje y te mostramos ideas concretas para tu marca.",
     "messages": [
-      "Querés mostrar todo al mismo tiempo y terminás confundiendo a…",
-      "Antes de tirar ideas al aire, tenés que definir qué problema r…",
-      "Una marca que comunica con claridad genera confianza mucho más…",
-      "Tener un enfoque claro transforma un perfil confuso en una máq…",
+      "Querés mostrar todo al mismo tiempo y terminás confundiendo a quienes visitan tu perfil",
+      "Antes de tirar ideas al aire, tenés que definir qué problema resolvés y a quién le hablás",
+      "Una marca que comunica con claridad genera confianza mucho más rápido que una que intenta abarcar todo",
+      "Tener un enfoque claro transforma un perfil confuso en una máquina constante de atracción de clientes",
       "¿Qué es lo que más te cuesta comunicar de tu emprendimiento?"
     ],
     "screens": [
@@ -25577,7 +25582,7 @@
       "Menos confusión, más claridad",
       "Estrategia desde el día uno"
     ],
-    "voiceover": "¿Estrenás proyecto y no sabés por dónde arrancar en redes?. Empezar a comunicar sin un norte claro te hace gastar energía y tiempo sin ver resultados.. Querés mostrar todo al mismo tiempo y terminás confundiendo a quienes visitan tu perfil.. Antes de tirar ideas al aire, tenés que definir qué problema resolvés y a quién le hablás.. Primero: identificá el dolor principal de tu cliente. Segundo: adaptá tu mensaje a ese nicho específico. Tercero: mostrá soluciones concretas desde el primer día.. Hacé una lista con los tres problemas principales que le resolvés a tu cliente ideal hoy.. ¿Qué es lo que más te cuesta comunicar de tu emprendimiento?. Mandanos un mensaje y te mostramos ideas concretas para tu marca.",
+    "voiceover": "¿Estrenás proyecto y no sabés por dónde arrancar en redes? Empezar a comunicar sin un norte claro te hace gastar energía y tiempo sin ver resultados. Querés mostrar todo al mismo tiempo y terminás confundiendo a quienes visitan tu perfil. Antes de tirar ideas al aire, tenés que definir qué problema resolvés y a quién le hablás. Primero: identificá el dolor principal de tu cliente. Segundo: adaptá tu mensaje a ese nicho específico. Tercero: mostrá soluciones concretas desde el primer día. Hacé una lista con los tres problemas principales que le resolvés a tu cliente ideal hoy. ¿Qué es lo que más te cuesta comunicar de tu emprendimiento? Mandanos un mensaje y te mostramos ideas concretas para tu marca.",
     "description": "Descubrí cómo darle forma a la comunicación de tu nuevo proyecto sin perderte en el intento.",
     "hashtags": "#Emprendedores #EstrategiaDeMarca #StudioKS #NegociosDigitales #Marketing",
     "highlight": "Lanzamientos",
@@ -25646,18 +25651,18 @@
     "reveal": "Primero: dejá de subir solo placas lindas. Segundo: hacé preguntas que toquen situaciones cotidianas reales. Tercero: respondé cada comentario para abrir una charla genuina.",
     "cta": "Escribinos para recibir asesoramiento sobre tu estrategia de contenidos.",
     "messages": [
-      "Publicar por cumplir genera comunidad silenciosa que nunca da…",
-      "La interacción no llega sola: hay que generar contextos donde…",
-      "Las cuentas con más ventas no son las que más seguidores tiene…",
-      "Construir comunidad requiere bidireccionalidad, no un monólogo…",
-      "¿Hace cuánto que no tenés una charla por privado que termine e…"
+      "Publicar por cumplir genera comunidad silenciosa que nunca da el paso para consultar precios",
+      "La interacción no llega sola: hay que generar contextos donde el otro sienta la necesidad de opinar",
+      "Las cuentas con más ventas no son las que más seguidores tienen",
+      "Construir comunidad requiere bidireccionalidad, no un monólogo constante de tu marca",
+      "¿Hace cuánto que no tenés una charla por privado que termine en venta?"
     ],
     "screens": [
       "¿Nadie interactúa en tu cuenta?",
       "El peligro del monólogo",
       "Construí comunidad real"
     ],
-    "voiceover": "¿Sentís que le hablás a una pared cada vez que publicás algo?. Te esforzás por armar contenido, pero la pantalla se queda fría y nadie interactúa.. Publicar por cumplir genera comunidad silenciosa que nunca da el paso para consultar precios.. La interacción no llega sola: hay que generar contextos donde el otro sienta la necesidad de opinar.. Primero: dejá de subir solo placas lindas. Segundo: hacé preguntas que toquen situaciones cotidianas reales. Tercero: respondé cada comentario para abrir una charla genuina.. Mirá tus últimas historias: ¿invitan a conversar o solo informan y cierran la puerta?. ¿Hace cuánto que no tenés una charla por privado que termine en venta?. Escribinos para recibir asesoramiento sobre tu estrategia de contenidos.",
+    "voiceover": "¿Sentís que le hablás a una pared cada vez que publicás algo? Te esforzás por armar contenido, pero la pantalla se queda fría y nadie interactúa. Publicar por cumplir genera comunidad silenciosa que nunca da el paso para consultar precios. La interacción no llega sola: hay que generar contextos donde el otro sienta la necesidad de opinar. Primero: dejá de subir solo placas lindas. Segundo: hacé preguntas que toquen situaciones cotidianas reales. Tercero: respondé cada comentario para abrir una charla genuina. Mirá tus últimas historias: ¿invitan a conversar o solo informan y cierran la puerta? ¿Hace cuánto que no tenés una charla por privado que termine en venta? Escribinos para recibir asesoramiento sobre tu estrategia de contenidos.",
     "description": "Aprendé a transformar seguidores silenciosos en una comunidad activa que interactúa y compra.",
     "hashtags": "#Comunidad #Engagement #MarketingDeContenidos #StudioKS #VentasDigitales",
     "highlight": "Comunidad",
@@ -25726,18 +25731,18 @@
     "reveal": "Primero: definí quién es tu cliente que paga sin dudar. Segundo: hablale directo a sus problemas específicos. Tercero: focalizate en retener y atender bien a los pocos que confían hoy.",
     "cta": "Guardá este video para recordarlo cuando te frustren los números.",
     "messages": [
-      "Tener una tribuna vacía de curiosos no sirve de nada si ningun…",
-      "Un negocio no factura por fama, sino por conexión y confianza…",
-      "Con cien personas que confíen plenamente en tu trabajo podés s…",
-      "Apuntar a la calidad de la audiencia en lugar de la cantidad o…",
-      "¿Preferís mil seguidores curiosos o diez clientes que te contr…"
+      "Tener una tribuna vacía de curiosos no sirve de nada si ninguno tiene el perfil de tu cliente ideal",
+      "Un negocio no factura por fama, sino por conexión y confianza con la persona correcta",
+      "Con cien personas que confíen plenamente en tu trabajo podés sostener un negocio rentable",
+      "Apuntar a la calidad de la audiencia en lugar de la cantidad optimiza tu tiempo y duplica tu conversión",
+      "¿Preferís mil seguidores curiosos o diez clientes que te contraten sin dudar?"
     ],
     "screens": [
       "¿Obsesionado con los seguidores?",
       "La trampa de la fama",
       "Vende a quien confía"
     ],
-    "voiceover": "Creer que necesitás miles de seguidores para vender es tu mayor freno.. Te obsesionás con el número grande mientras ignorás a quienes ya te leen y necesitan tu ayuda.. Tener una tribuna vacía de curiosos no sirve de nada si ninguno tiene el perfil de tu cliente ideal.. Un negocio no factura por fama, sino por conexión y confianza con la persona correcta.. Primero: definí quién es tu cliente que paga sin dudar. Segundo: hablale directo a sus problemas específicos. Tercero: focalizate en retener y atender bien a los pocos que confían hoy.. Revisá tus últimos mensajes privados: ¿cuántos eran potenciales clientes reales y cuántos simples mirones?. ¿Preferís mil seguidores curiosos o diez clientes que te contraten sin dudar?. Guardá este video para recordarlo cuando te frustren los números.",
+    "voiceover": "Creer que necesitás miles de seguidores para vender es tu mayor freno. Te obsesionás con el número grande mientras ignorás a quienes ya te leen y necesitan tu ayuda. Tener una tribuna vacía de curiosos no sirve de nada si ninguno tiene el perfil de tu cliente ideal. Un negocio no factura por fama, sino por conexión y confianza con la persona correcta. Primero: definí quién es tu cliente que paga sin dudar. Segundo: hablale directo a sus problemas específicos. Tercero: focalizate en retener y atender bien a los pocos que confían hoy. Revisá tus últimos mensajes privados: ¿cuántos eran potenciales clientes reales y cuántos simples mirones? ¿Preferís mil seguidores curiosos o diez clientes que te contraten sin dudar? Guardá este video para recordarlo cuando te frustren los números.",
     "description": "Dejá de perseguir números vanidosos y empezá a conectar con quienes realmente van a comprarte.",
     "hashtags": "#VentasOnline #EstrategiaComercial #StudioKS #Emprendedores #Negocios",
     "highlight": "Mitos de redes",
@@ -25806,10 +25811,10 @@
     "reveal": "Primero: compartí el detrás de escena de tu trabajo diario. Segundo: sumá una encuesta simple sobre un problema común. Tercero: cerrá la secuencia derivando directo al chat privado con una solución.",
     "cta": "Comentá si te pasó algo parecido con tus visualizaciones.",
     "messages": [
-      "Si solo anunciás precios o compartís flyers aburridos, la gent…",
-      "Las historias son para mostrar el proceso, generar cercanía y…",
-      "Nadie le compra a un logo corporativo; la gente le compra a pe…",
-      "Humanizar el proceso en historias convierte visualizaciones pa…",
+      "Si solo anunciás precios o compartís flyers aburridos, la gente apaga el celular y te ignora",
+      "Las historias son para mostrar el proceso, generar cercanía y abrir la puerta al mensaje privado",
+      "Nadie le compra a un logo corporativo; la gente le compra a personas que muestran cómo resuelven problemas",
+      "Humanizar el proceso en historias convierte visualizaciones pasivas en conversaciones de venta",
       "¿Qué subís habitualmente a tus historias para generar charlas?"
     ],
     "screens": [
@@ -25817,7 +25822,7 @@
       "El error del flyer aburrido",
       "Vender a través del proceso"
     ],
-    "voiceover": "¿Usás tus historias solo para subir placas institucionales que nadie mira?. Pasar las historias de largo es el síntoma de que tu contenido diario no genera intriga ni valor.. Si solo anunciás precios o compartís flyers aburridos, la gente apaga el celular y te ignora.. Las historias son para mostrar el proceso, generar cercanía y abrir la puerta al mensaje privado.. Primero: compartí el detrás de escena de tu trabajo diario. Segundo: sumá una encuesta simple sobre un problema común. Tercero: cerrá la secuencia derivando directo al chat privado con una solución.. Mirá tu última secuencia de historias: ¿cuánta gente respondió o dejó su opinión?. ¿Qué subís habitualmente a tus historias para generar charlas?. Comentá si te pasó algo parecido con tus visualizaciones.",
+    "voiceover": "¿Usás tus historias solo para subir placas institucionales que nadie mira? Pasar las historias de largo es el síntoma de que tu contenido diario no genera intriga ni valor. Si solo anunciás precios o compartís flyers aburridos, la gente apaga el celular y te ignora. Las historias son para mostrar el proceso, generar cercanía y abrir la puerta al mensaje privado. Primero: compartí el detrás de escena de tu trabajo diario. Segundo: sumá una encuesta simple sobre un problema común. Tercero: cerrá la secuencia derivando directo al chat privado con una solución. Mirá tu última secuencia de historias: ¿cuánta gente respondió o dejó su opinión? ¿Qué subís habitualmente a tus historias para generar charlas? Comentá si te pasó algo parecido con tus visualizaciones.",
     "description": "Transformá tus historias de Instagram en canales activos de conversación y venta directa.",
     "hashtags": "#InstagramStories #VentasPorRedes #StudioKS #MarketingDigital #Estrategia",
     "highlight": "Historias",
@@ -25886,18 +25891,18 @@
     "reveal": "Primero: detectá la duda más frecuente que frena a tu cliente. Segundo: explicale cómo resolverla de forma clara y gratuita. Third: mostrale que para el problema complejo ya estás vos.",
     "cta": "Compartilo con alguien que necesite saberlo para su negocio.",
     "messages": [
-      "Te guardás los mejores consejos pensando que así proteges tu v…",
-      "Demostrar lo que sabés resolviendo dudas chicas es la mejor ca…",
-      "Quien puede resolver una duda chica con tu contenido, confía c…",
-      "Educar con generosidad posiciona tu marca como referente indis…",
-      "¿Qué duda te consulta tu cliente antes de decidirse a contrata…"
+      "Te guardás los mejores consejos pensando que así proteges tu valor",
+      "Demostrar lo que sabés resolviendo dudas chicas es la mejor carta de presentación para tu servicio",
+      "Quien puede resolver una duda chica con tu contenido, confía ciegamente en que le resolverás el problema grande",
+      "Educar con generosidad posiciona tu marca como referente indiscutido en tu rubro",
+      "¿Qué duda te consulta tu cliente antes de decidirse a contratarte?"
     ],
     "screens": [
       "¿Miedo a dar valor gratis?",
       "Educar para generar confianza",
       "El puente hacia tu servicio"
     ],
-    "voiceover": "¿Te da miedo dar información útil gratis por miedo a que no te contraten?. Pensar que si regalás conocimiento espantás clientes es un error que frena tu autoridad.. Te guardás los mejores consejos pensando que así proteges tu valor, pero solo lográs que duden de lo que sabés.. Demostrar lo que sabés resolviendo dudas chicas es la mejor carta de presentación para tu servicio.. Primero: detectá la duda más frecuente que frena a tu cliente. Segundo: explicale cómo resolverla de forma clara y gratuita. Third: mostrale que para el problema complejo ya estás vos.. Elegí una pregunta que te hagan todos los días y respondécala hoy mismo en un video.. ¿Qué duda te consulta tu cliente antes de decidirse a contratarte?. Compartilo con alguien que necesite saberlo para su negocio.",
+    "voiceover": "¿Te da miedo dar información útil gratis por miedo a que no te contraten? Pensar que si regalás conocimiento espantás clientes es un error que frena tu autoridad. Te guardás los mejores consejos pensando que así proteges tu valor, pero solo lográs que duden de lo que sabés. Demostrar lo que sabés resolviendo dudas chicas es la mejor carta de presentación para tu servicio. Primero: detectá la duda más frecuente que frena a tu cliente. Segundo: explicale cómo resolverla de forma clara y gratuita. Third: mostrale que para el problema complejo ya estás vos. Elegí una pregunta que te hagan todos los días y respondécala hoy mismo en un video. ¿Qué duda te consulta tu cliente antes de decidirse a contratarte? Compartilo con alguien que necesite saberlo para su negocio.",
     "description": "Descubrí por qué regalar conocimiento útil es la herramienta de ventas más potente que tiene tu marca.",
     "hashtags": "#MarketingEducativo #AutoridadDeMarca #StudioKS #EstrategiaDigital #ContenidoDeValor",
     "highlight": "Contenido educativo",
@@ -25966,18 +25971,18 @@
     "reveal": "Primero definí tus colores corporativos. Segundo, aplicá siempre la misma tipografía en tus placas.",
     "cta": "Mandanos un mensaje y te contamos cómo ordenar tu perfil.",
     "messages": [
-      "Cuando entrás a un negocio y todo parece armado al azar, la ge…",
-      "Elegir una paleta de dos tonos y una sola fuente cambia por co…",
-      "El desorden visual genera fricción mental y hace que el potenc…",
-      "Una estética visual ordenada retiene la atención de quienes vi…",
-      "Mirá tu feed actual: ¿tus placas parecen hechas por la misma p…"
+      "Cuando entrás a un negocio y todo parece armado al azar, la gente duda de tu profesionalismo",
+      "Elegir una paleta de dos tonos y una sola fuente cambia por completo la primera impresión",
+      "El desorden visual genera fricción mental y hace que el potencial cliente se vaya sin leer",
+      "Una estética visual ordenada retiene la atención de quienes visitan tu perfil por primera vez",
+      "Mirá tu feed actual: ¿tus placas parecen hechas por la misma persona?"
     ],
     "screens": [
       "Tu perfil se ve desordenado",
       "Confundís a tus clientes",
       "Definí tu estética visual"
     ],
-    "voiceover": "¿Tu perfil se ve desordenado y ningún cliente se detiene a mirar?. No es falta de buenas fotos, es que usás tres tipografías distintas y colores que confunden.. Cuando entrás a un negocio y todo parece armado al azar, la gente duda de tu profesionalismo.. Elegir una paleta de dos tonos y una sola fuente cambia por completo la primera impresión.. Primero definí tus colores corporativos. Segundo, aplicá siempre la misma tipografía en tus placas.. Mantené esa línea gráfica en cada storie y posteo que subas durante las próximas dos semanas.. Mirá tu feed actual: ¿tus placas parecen hechas por la misma persona?. Mandanos un mensaje y te contamos cómo ordenar tu perfil.",
+    "voiceover": "¿Tu perfil se ve desordenado y ningún cliente se detiene a mirar? No es falta de buenas fotos, es que usás tres tipografías distintas y colores que confunden. Cuando entrás a un negocio y todo parece armado al azar, la gente duda de tu profesionalismo. Elegir una paleta de dos tonos y una sola fuente cambia por completo la primera impresión. Primero definí tus colores corporativos. Segundo, aplicá siempre la misma tipografía en tus placas. Mantené esa línea gráfica en cada storie y posteo que subas durante las próximas dos semanas. Mirá tu feed actual: ¿tus placas parecen hechas por la misma persona? Mandanos un mensaje y te contamos cómo ordenar tu perfil.",
     "description": "Un feed desordenado ahuyenta clientes. Te mostramos cómo solucionar la estética de tu marca en pocos pasos.",
     "hashtags": "#diseñografico #branding #marcapersonal #emprendedoresargentina",
     "coverText": "¿Tu feed ahuyenta clientes?",
@@ -26045,18 +26050,18 @@
     "reveal": "Traducí cada función de tu servicio en tiempo ganado, estrés evitado o plata ahorrada para el comprador.",
     "cta": "Escribinos para recibir asesoramiento sobre tus textos de venta.",
     "messages": [
-      "A tu cliente no le importa el material exacto, le importa deja…",
-      "Cuando enfocás tu mensaje en el alivio que generás, la venta d…",
-      "La gente no compra productos, compra una versión más tranquila…",
-      "Hacer foco en la solución emocional conecta mucho más rápido c…",
-      "Revisá tus últimas descripciones: ¿hablan de tu servicio o del…"
+      "A tu cliente no le importa el material exacto, le importa dejar de renegar con su problema diario",
+      "Cuando enfocás tu mensaje en el alivio que generás, la venta deja de ser una discusión por valor",
+      "La gente no compra productos, compra una versión más tranquila y ordenada de su propia vida",
+      "Hacer foco en la solución emocional conecta mucho más rápido con la decisión de compra",
+      "Revisá tus últimas descripciones: ¿hablan de tu servicio o del alivio del cliente?"
     ],
     "screens": [
       "Te consultan precios y no compran",
       "No vendas solo características",
       "Mostrá el alivio que generás"
     ],
-    "voiceover": "Cansada de que te pregunten precios sin que nadie termine comprando nada.. El error está en enlistar solo características técnicas en lugar de mostrar el verdadero beneficio.. A tu cliente no le importa el material exacto, le importa dejar de renegar con su problema diario.. Cuando enfocás tu mensaje en el alivio que generás, la venta deja de ser una discusión por valor.. Traducí cada función de tu servicio en tiempo ganado, estrés evitado o plata ahorrada para el comprador.. Reemplazá las especificaciones técnicas de tus publicaciones por el resultado directo que obtiene el cliente.. Revisá tus últimas descripciones: ¿hablan de tu servicio o del alivio del cliente?. Escribinos para recibir asesoramiento sobre tus textos de venta.",
+    "voiceover": "Cansada de que te pregunten precios sin que nadie termine comprando nada. El error está en enlistar solo características técnicas en lugar de mostrar el verdadero beneficio. A tu cliente no le importa el material exacto, le importa dejar de renegar con su problema diario. Cuando enfocás tu mensaje en el alivio que generás, la venta deja de ser una discusión por valor. Traducí cada función de tu servicio en tiempo ganado, estrés evitado o plata ahorrada para el comprador. Reemplazá las especificaciones técnicas de tus publicaciones por el resultado directo que obtiene el cliente. Revisá tus últimas descripciones: ¿hablan de tu servicio o del alivio del cliente? Escribinos para recibir asesoramiento sobre tus textos de venta.",
     "description": "Dejá de hablar de características técnicas y empezá a vender el alivio que tu servicio le da al cliente.",
     "hashtags": "#ventas #estrategia #copywriting #negocios",
     "coverText": "Vendé alivio, no características",
@@ -26124,18 +26129,18 @@
     "reveal": "Primero dedicá una tarde a armar cinco ideas. Segundo, dejá las placas listas. Tercero, programalas.",
     "cta": "Comentá si te pasó algo parecido esta semana.",
     "messages": [
-      "Elustrar las redes solo cuando tenés tiempo libre te genera un…",
-      "La clave para sostener la constancia no es crear todos los día…",
-      "La constancia no depende de la motivación diaria, sino de tene…",
-      "Ganás tiempo operativo y lográs mantener tu marca activa sin e…",
-      "Contanos: ¿cuántos días seguidos podés estar sin publicar ante…"
+      "Elustrar las redes solo cuando tenés tiempo libre te genera un desgaste mental innecesario y cero ventas",
+      "La clave para sostener la constancia no es crear todos los días, sino organizarse por lotes de contenido",
+      "La constancia no depende de la motivación diaria, sino de tener un sistema de trabajo previsible",
+      "Ganás tiempo operativo y lográs mantener tu marca activa sin estar atada al teléfono todo el día",
+      "Contanos: ¿cuántos días seguidos podés estar sin publicar antes de preocuparte?"
     ],
     "screens": [
       "Publicar cuando te acordás",
       "Nadie se acuerda de tu marca",
       "Organizate por lotes de contenido"
     ],
-    "voiceover": "¿Sentís que publicás cuando te acordás y por eso nadie te contrata?. Aparecer una vez por semana hace que el algoritmo y tus seguidores se olviden de que existís.. Elustrar las redes solo cuando tenés tiempo libre te genera un desgaste mental innecesario y cero ventas.. La clave para sostener la constancia no es crear todos los días, sino organizarse por lotes de contenido.. Primero dedicá una tarde a armar cinco ideas. Segundo, dejá las placas listas. Tercero, programalas.. Bloqueá dos horas en tu agenda semanal exclusivamente para estructurar tus publicaciones futuras.. Contanos: ¿cuántos días seguidos podés estar sin publicar antes de preocuparte?. Comentá si te pasó algo parecido esta semana.",
+    "voiceover": "¿Sentís que publicás cuando te acordás y por eso nadie te contrata? Aparecer una vez por semana hace que el algoritmo y tus seguidores se olviden de que existís. Elustrar las redes solo cuando tenés tiempo libre te genera un desgaste mental innecesario y cero ventas. La clave para sostener la constancia no es crear todos los días, sino organizarse por lotes de contenido. Primero dedicá una tarde a armar cinco ideas. Segundo, dejá las placas listas. Tercero, programalas. Bloqueá dos horas en tu agenda semanal exclusivamente para estructurar tus publicaciones futuras. Contanos: ¿cuántos días seguidos podés estar sin publicar antes de preocuparte? Comentá si te pasó algo parecido esta semana.",
     "description": "La constancia en redes no se logra improvisando. Descubrí cómo planificar por lotes para ganar tiempo.",
     "hashtags": "#creadordecontenido #planificacion #instagramtips #emprendedoras",
     "coverText": "Publicar una vez al mes no sirve",
@@ -26203,18 +26208,18 @@
     "reveal": "Usá reels cortos con gancho fuerte para atraer, carruseles guardables para educar e historias para mostrar el día a día.",
     "cta": "Guardá este video para tenerlo presente al armar tu grilla.",
     "messages": [
-      "Si todo tu contenido es igual, el usuario hace scroll y tu esf…",
-      "Para retener a la audiencia tenés que mezclar formatos estraté…",
-      "No todos los usuarios buscan lo mismo: algunos leen en silenci…",
-      "Diversificar formatos te permite captar distintos comportamien…",
-      "Revisá tus estadísticas: ¿qué formato te trae más mensajes pri…"
+      "Si todo tu contenido es igual, el usuario hace scroll y tu esfuerzo desaparece en segundos",
+      "Para retener a la audiencia tenés que mezclar formatos estratégicos que cumplan distintas funciones",
+      "No todos los usuarios buscan lo mismo: algunos leen en silencio y otros quieren ver videos dinámicos",
+      "Diversificar formatos te permite captar distintos comportamientos de consumo en una misma plataforma",
+      "Revisá tus estadísticas: ¿qué formato te trae más mensajes privados hoy?"
     ],
     "screens": [
       "Videos largos que nadie mira",
       "Tus formatos ya no funcionan",
       "Combiná reels carruseles e historias"
     ],
-    "voiceover": "Hacés videos largos que nadie mira hasta el final y sentís que trabajás en vano.. El problema no es que tu servicio no interese, es que estás usando formatos que hoy ya no traccionan.. Si todo tu contenido es igual, el usuario hace scroll y tu esfuerzo desaparece en segundos.. Para retener a la audiencia tenés que mezclar formatos estratégicos que cumplan distintas funciones.. Usá reels cortos con gancho fuerte para atraer, carruseles guardables para educar e historias para mostrar el día a día.. Armá una grilla combinando estos tres pilares y medí cuál te trae más interacciones reales.. Revisá tus estadísticas: ¿qué formato te trae más mensajes privados hoy?. Guardá este video para tenerlo presente al armar tu grilla.",
+    "voiceover": "Hacés videos largos que nadie mira hasta el final y sentís que trabajás en vano. El problema no es que tu servicio no interese, es que estás usando formatos que hoy ya no traccionan. Si todo tu contenido es igual, el usuario hace scroll y tu esfuerzo desaparece en segundos. Para retener a la audiencia tenés que mezclar formatos estratégicos que cumplan distintas funciones. Usá reels cortos con gancho fuerte para atraer, carruseles guardables para educar e historias para mostrar el día a día. Armá una grilla combinando estos tres pilares y medí cuál te trae más interacciones reales. Revisá tus estadísticas: ¿qué formato te trae más mensajes privados hoy? Guardá este video para tenerlo presente al armar tu grilla.",
     "description": "Conocé cuáles son los tres formatos clave que tenés que usar hoy en tus redes para retener audiencia.",
     "hashtags": "#estrategiadigital #reels #carruseles #marketingdigital",
     "coverText": "Los 3 formatos que sí funcionan",
@@ -26282,18 +26287,18 @@
     "reveal": "Primero revisá tu comunicación visual. Segundo, detectá qué le frena la compra a tu público. Tercero, rediseñalo con foco comercial.",
     "cta": "Escribinos para recibir asesoramiento personalizado sobre tu marca.",
     "messages": [
-      "Si tus piezas gráficas no comunican exactamente quién sos, el…",
-      "Cada publicación tiene que responder a una necesidad real de t…",
-      "El buen diseño no es el que se ve lindo, sino el que cumple un…",
-      "Una propuesta visual alineada con tu negocio atrae clientes má…",
-      "Revisá tus últimas 9 publicaciones: ¿reflejan la calidad real…"
+      "Si tus piezas gráficas no comunican exactamente quién sos, el cliente pasa de largo sin identificarse",
+      "Cada publicación tiene que responder a una necesidad real de tu comunidad y reflejar tu profesionalismo",
+      "El buen diseño no es el que se ve lindo",
+      "Una propuesta visual alineada con tu negocio atrae clientes más predispuestos a contratarte",
+      "Revisá tus últimas 9 publicaciones: ¿reflejan la calidad real de tu servicio?"
     ],
     "screens": [
       "Horas diseñando sin resultados",
       "Tus placas no comunican valor",
       "Armamos una propuesta a tu medida"
     ],
-    "voiceover": "¿Pasás horas diseñando posteos que después nadie comenta ni comparte?. Diseñar por diseñar sin entender la identidad ni el objetivo comercial de tu marca es quemar energía.. Si tus piezas gráficas no comunican exactamente quién sos, el cliente pasa de largo sin identificarse.. Cada publicación tiene que responder a una necesidad real de tu comunidad y reflejar tu profesionalismo.. Primero revisá tu comunicación visual. Segundo, detectá qué le frena la compra a tu público. Tercero, rediseñalo con foco comercial.. Hacé una auditoría rápida de tus últimas placas y mirá si transmiten confianza a primera vista.. Revisá tus últimas 9 publicaciones: ¿reflejan la calidad real de tu servicio?. Escribinos para recibir asesoramiento personalizado sobre tu marca.",
+    "voiceover": "¿Pasás horas diseñando posteos que después nadie comenta ni comparte? Diseñar por diseñar sin entender la identidad ni el objetivo comercial de tu marca es quemar energía. Si tus piezas gráficas no comunican exactamente quién sos, el cliente pasa de largo sin identificarse. Cada publicación tiene que responder a una necesidad real de tu comunidad y reflejar tu profesionalismo. Primero revisá tu comunicación visual. Segundo, detectá qué le frena la compra a tu público. Tercero, rediseñalo con foco comercial. Hacé una auditoría rápida de tus últimas placas y mirá si transmiten confianza a primera vista. Revisá tus últimas 9 publicaciones: ¿reflejan la calidad real de tu servicio? Escribinos para recibir asesoramiento personalizado sobre tu marca.",
     "description": "Dejá de perder tiempo con diseños que no venden. Analizamos tu marca y armamos una propuesta adaptada.",
     "hashtags": "#diseñodeautor #identidadvisual #negocioslocales #marketing",
     "highlight": "true",
@@ -26362,18 +26367,18 @@
     "reveal": "Primero definí exactamente qué problema resolvés. Segundo, contá para quién es. Tercero, deciles cómo empezar.",
     "cta": "Compartilo con alguien que necesite simplificar su mensaje comercial.",
     "messages": [
-      "Si el cliente entra a tu perfil y tarda más de cinco segundos…",
-      "Lo simple bien hecho siempre gana frente a textos larguísimos…",
-      "La claridad es la herramienta de venta más potente que tiene u…",
-      "Un mensaje claro y directo genera confianza inmediata y aceler…",
-      "Leé tu biografía actual: ¿un desconocido entiende qué hacés en…"
+      "Si el cliente entra a tu perfil y tarda más de cinco segundos en entender qué vendés, se va",
+      "Lo simple bien hecho siempre gana frente a textos larguísimos y ofertas confusas",
+      "La claridad es la herramienta de venta más potente que tiene un emprendedor en redes",
+      "Un mensaje claro y directo genera confianza inmediata y acelera la decisión de consulta",
+      "Leé tu biografía actual: ¿un desconocido entiende qué hacés en cinco segundos?"
     ],
     "screens": [
       "Explicás tanto que confundís",
       "Menos rodeos más claridad",
       "Decí exactamente qué hacés"
     ],
-    "voiceover": "¿Explicás tanto lo que hacés que terminás confundiendo a tus propios clientes?. Queremos dar tanta información técnica en un solo post que el mensaje principal se pierde por completo.. Si el cliente entra a tu perfil y tarda más de cinco segundos en entender qué vendés, se va.. Lo simple bien hecho siempre gana frente a textos larguísimos y ofertas confusas.. Primero definí exactamente qué problema resolvés. Segundo, contá para quién es. Tercero, deciles cómo empezar.. Simplificá la biografía de tu perfil y la primera placa de tus publicaciones sacando palabras de más.. Leé tu biografía actual: ¿un desconocido entiende qué hacés en cinco segundos?. Compartilo con alguien que necesite simplificar su mensaje comercial.",
+    "voiceover": "¿Explicás tanto lo que hacés que terminás confundiendo a tus propios clientes? Queremos dar tanta información técnica en un solo post que el mensaje principal se pierde por completo. Si el cliente entra a tu perfil y tarda más de cinco segundos en entender qué vendés, se va. Lo simple bien hecho siempre gana frente a textos larguísimos y ofertas confusas. Primero definí exactamente qué problema resolvés. Segundo, contá para quién es. Tercero, deciles cómo empezar. Simplificá la biografía de tu perfil y la primera placa de tus publicaciones sacando palabras de más. Leé tu biografía actual: ¿un desconocido entiende qué hacés en cinco segundos? Compartilo con alguien que necesite simplificar su mensaje comercial.",
     "description": "No compliques tu mensaje de ventas. Aprendé a decir claramente qué hacés, para quién y cómo empezar.",
     "hashtags": "#comunicacion #claridad #emprender #marcapersonal",
     "coverText": "Lo simple siempre gana",
@@ -26441,10 +26446,10 @@
     "reveal": "Primero definimos tu identidad, segundo armamos plantillas editables y tercero delegás la producción pesada a un equipo.",
     "cta": "Escribinos para recibir asesoramiento sobre nuestros planes de diseño.",
     "messages": [
-      "Querés hacer todo solo: elegís tipografías, armás posteos, y a…",
-      "Un sistema profesional de diseño resuelve tu imagen mientras v…",
-      "Trabajar con una agencia te ahorra hasta veinte horas mensuale…",
-      "Contar con un equipo que estandarice tu comunicación visual pa…",
+      "Querés hacer todo solo: elegís tipografías, armás posteos",
+      "Un sistema profesional de diseño resuelve tu imagen",
+      "Trabajar con una agencia te ahorra hasta veinte horas mensuales que podés invertir en estrategia comercial",
+      "Contar con un equipo que estandarice tu comunicación visual para mantener calidad constante sin quemarte",
       "¿Cuántas horas por semana le dedicás a armar tus propios diseños?"
     ],
     "screens": [
@@ -26453,7 +26458,7 @@
       "Sistematiza tu marca",
       "Enfocate en vender"
     ],
-    "voiceover": "¿Pasás más tiempo diseñando placas que vendiendo tus servicios?. Delegar no es gastar, es recuperar las horas que perdés frente a Canva.. Querés hacer todo solo: elegís tipografías, armás posteos, y al final del día no te queda energía para atender clientes.. Un sistema profesional de diseño resuelve tu imagen mientras vos te enfocás en cerrar ventas y atender tu negocio.. Primero definimos tu identidad, segundo armamos plantillas editables y tercero delegás la producción pesada a un equipo.. Ordená tus pendientes de esta semana y calculá cuántas horas gastaste intentando que un posteo se vea bien.. ¿Cuántas horas por semana le dedicás a armar tus propios diseños?. Escribinos para recibir asesoramiento sobre nuestros planes de diseño.",
+    "voiceover": "¿Pasás más tiempo diseñando placas que vendiendo tus servicios? Delegar no es gastar, es recuperar las horas que perdés frente a Canva. Querés hacer todo solo: elegís tipografías, armás posteos, y al final del día no te queda energía para atender clientes. Un sistema profesional de diseño resuelve tu imagen mientras vos te enfocás en cerrar ventas y atender tu negocio. Primero definimos tu identidad, segundo armamos plantillas editables y tercero delegás la producción pesada a un equipo. Ordená tus pendientes de esta semana y calculá cuántas horas gastaste intentando que un posteo se vea bien. ¿Cuántas horas por semana le dedicás a armar tus propios diseños? Escribinos para recibir asesoramiento sobre nuestros planes de diseño.",
     "description": "Dejá de perder horas intentando diseñar y empezá a delegar en profesionales.",
     "hashtags": "#marketing,#agencia,#disenografico,#emprendedores",
     "highlight": "Gestión de marca",
@@ -26522,10 +26527,10 @@
     "reveal": "Primero achicá el texto a una frase clave, segundo aumentá el contraste con el fondo y tercero eliminá los adornos inútiles.",
     "cta": "Guardá este video para aplicarlo en tu próximo diseño.",
     "messages": [
-      "Si tu texto exige hacer zoom para leerse, el usuario scrollea…",
-      "Mirá tu última publicación desde el celular a distancia de bra…",
-      "Un diseño legible retiene la atención hasta tres veces más tie…",
-      "Jerarquizar la información visual para que el mensaje clave im…",
+      "Si tu texto exige hacer zoom para leerse, el usuario scrollea y te ignora en menos de un segundo",
+      "Mirá tu última publicación desde el celular a distancia de brazo: si te cuesta leerla",
+      "Un diseño legible retiene la atención hasta tres veces más tiempo en el feed",
+      "Jerarquizar la información visual para que el mensaje clave impacte instantáneamente en pantallas chicas",
       "¿Revisaste tus placas desde un celular antes de publicarlas?"
     ],
     "screens": [
@@ -26534,7 +26539,7 @@
       "Aumenta el contraste",
       "Simplifica el texto"
     ],
-    "voiceover": "Tus clientes abandonan tus placas porque no se entienden en el celular.. El error más común es diseñar en monitor grande y olvidar que el 90 por ciento lee desde el celu.. Si tu texto exige hacer zoom para leerse, el usuario scrollea y te ignora en menos de un segundo.. Mirá tu última publicación desde el celular a distancia de brazo: si te cuesta leerla, a tu cliente también.. Primero achicá el texto a una frase clave, segundo aumentá el contraste con el fondo y tercero eliminá los adornos inútiles.. Abrí Instagram ahora mismo y chequeá si se entiende tu última placa sin apoyar la vista.. ¿Revisaste tus placas desde un celular antes de publicarlas?. Guardá este video para aplicarlo en tu próximo diseño.",
+    "voiceover": "Tus clientes abandonan tus placas porque no se entienden en el celular. El error más común es diseñar en monitor grande y olvidar que el 90 por ciento lee desde el celu. Si tu texto exige hacer zoom para leerse, el usuario scrollea y te ignora en menos de un segundo. Mirá tu última publicación desde el celular a distancia de brazo: si te cuesta leerla, a tu cliente también. Primero achicá el texto a una frase clave, segundo aumentá el contraste con el fondo y tercero eliminá los adornos inútiles. Abrí Instagram ahora mismo y chequeá si se entiende tu última placa sin apoyar la vista. ¿Revisaste tus placas desde un celular antes de publicarlas? Guardá este video para aplicarlo en tu próximo diseño.",
     "description": "Mejorá la legibilidad de tus posteos para retener a tu audiencia en mobile.",
     "hashtags": "#disenoweb,#tipsmarketing,#instagram,#disenografico",
     "highlight": "Legibilidad",
@@ -26603,10 +26608,10 @@
     "reveal": "Primero unificá tipografías, segundo usá una paleta de colores fija y tercero presentá cada servicio con estética prolija.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Si tu perfil parece improvisado con placas mezcladas, el clien…",
-      "Un diseño cuidado y coherente genera confianza inmediata y pos…",
-      "Las marcas con identidad visual consistente cobran hasta un cu…",
-      "Invertir en una identidad visual sólida que hable bien de tu p…",
+      "Si tu perfil parece improvisado con placas mezcladas, el cliente duda de tu capacidad antes de hablar con vos",
+      "Un diseño cuidado y coherente genera confianza inmediata y posiciona tu negocio en otra categoría de valor",
+      "Las marcas con identidad visual consistente cobran hasta un cuarenta por ciento más por el mismo servicio",
+      "Invertir en una identidad visual sólida que hable bien de tu profesionalismo sin necesidad de dar explicaciones",
       "¿Tu perfil refleja la calidad real del servicio que vendés?"
     ],
     "screens": [
@@ -26615,7 +26620,7 @@
       "Genera confianza inmediata",
       "Unifica tu imagen"
     ],
-    "voiceover": "¿Por qué un cliente confía más en tu competencia si ofrecés el mismo servicio?. La respuesta no está en el precio, está en la percepción de profesionalismo que transmite su marca.. Si tu perfil parece improvisado con placas mezcladas, el cliente duda de tu capacidad antes de hablar con vos.. Un diseño cuidado y coherente genera confianza inmediata y posiciona tu negocio en otra categoría de valor.. Primero unificá tipografías, segundo usá una paleta de colores fija y tercero presentá cada servicio con estética prolija.. Entrá a tu perfil como si fueras un cliente nuevo: ¿qué historia cuenta tu estética visual?. ¿Tu perfil refleja la calidad real del servicio que vendés?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "¿Por qué un cliente confía más en tu competencia si ofrecés el mismo servicio? La respuesta no está en el precio, está en la percepción de profesionalismo que transmite su marca. Si tu perfil parece improvisado con placas mezcladas, el cliente duda de tu capacidad antes de hablar con vos. Un diseño cuidado y coherente genera confianza inmediata y posiciona tu negocio en otra categoría de valor. Primero unificá tipografías, segundo usá una paleta de colores fija y tercero presentá cada servicio con estética prolija. Entrá a tu perfil como si fueras un cliente nuevo: ¿qué historia cuenta tu estética visual? ¿Tu perfil refleja la calidad real del servicio que vendés? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Descubrí por qué la estética de tu marca define si te eligen o te ignoran.",
     "hashtags": "#branding,#negocios,#ventas,#marketingdigital",
     "highlight": "Confianza",
@@ -26684,10 +26689,10 @@
     "reveal": "Primero definí el objetivo del anuncio, segundo diseñá piezas con llamados claros y tercero mantené la misma identidad en tu perfil.",
     "cta": "Consultanos por tu caso y armemos tus anuncios.",
     "messages": [
-      "Lanzás campañas con placas hechas a las apuradas y el usuario…",
-      "Una campaña exitosa necesita piezas visuales optimizadas tanto…",
-      "Los anuncios con diseño estratégico reducen el costo por clic…",
-      "Preparar un kit de piezas publicitarias listas para pautar que…",
+      "Lanzás campañas con placas hechas a las apuradas y el usuario pasa de largo porque no transmite autoridad",
+      "Una campaña exitosa necesita piezas visuales optimizadas tanto para anuncios pagos como para contenido orgánico",
+      "Los anuncios con diseño estratégico reducen el costo por clic hasta un treinta por ciento",
+      "Preparar un kit de piezas publicitarias listas para pautar que respeten la identidad visual de tu marca",
       "¿Tus anuncios actuales reflejan la calidad de tu producto?"
     ],
     "screens": [
@@ -26696,7 +26701,7 @@
       "Detén el scroll",
       "Optimiza tu presupuesto"
     ],
-    "voiceover": "Gastás plata en pauta pero tus anuncios se ven improvisados y no convierten.. Pautar contenido sin una línea gráfica profesional es quemar presupuesto en impresiones que nadie recuerda.. Lanzás campañas con placas hechas a las apuradas y el usuario pasa de largo porque no transmite autoridad.. Una campaña exitosa necesita piezas visuales optimizadas tanto para anuncios pagos como para contenido orgánico.. Primero definí el objetivo del anuncio, segundo diseñá piezas con llamados claros y tercero mantené la misma identidad en tu perfil.. Revisá tus anuncios activos: ¿frenan el dedo del usuario en los primeros dos segundos?. ¿Tus anuncios actuales reflejan la calidad de tu producto?. Consultanos por tu caso y armemos tus anuncios.",
+    "voiceover": "Gastás plata en pauta pero tus anuncios se ven improvisados y no convierten. Pautar contenido sin una línea gráfica profesional es quemar presupuesto en impresiones que nadie recuerda. Lanzás campañas con placas hechas a las apuradas y el usuario pasa de largo porque no transmite autoridad. Una campaña exitosa necesita piezas visuales optimizadas tanto para anuncios pagos como para contenido orgánico. Primero definí el objetivo del anuncio, segundo diseñá piezas con llamados claros y tercero mantené la misma identidad en tu perfil. Revisá tus anuncios activos: ¿frenan el dedo del usuario en los primeros dos segundos? ¿Tus anuncios actuales reflejan la calidad de tu producto? Consultanos por tu caso y armemos tus anuncios.",
     "description": "Mejorá el rendimiento de tus campañas publicitarias con diseño estratégico.",
     "hashtags": "#facebookads,#publicidad,#marketing,#ventasonline",
     "highlight": "Publicidad",
@@ -26765,10 +26770,10 @@
     "reveal": "Primero resumí tu consejo principal, segundo dividilo en tres puntos numerados y tercero cerrá con una placa resumen.",
     "cta": "Guardá este video para tenerlo presente en tu próxima placa.",
     "messages": [
-      "Si metés todo tu conocimiento en un párrafo largo y aburrido,…",
-      "Los usuarios guardan contenido cuando pueden escanearlo rápido…",
-      "Los posteos con listas numeradas aumentan los guardados hasta…",
-      "Transformar explicaciones complejas en listas visuales estruct…",
+      "Si metés todo tu conocimiento en un párrafo largo y aburrido, la gente lo lee",
+      "Los usuarios guardan contenido cuando pueden escanearlo rápido y aplicar la información en su día a día",
+      "Los posteos con listas numeradas aumentan los guardados hasta un cincuenta por ciento",
+      "Transformar explicaciones complejas en listas visuales estructuradas que incentivan el guardado",
       "¿Guardás contenido útil para leerlo más tarde?"
     ],
     "screens": [
@@ -26777,7 +26782,7 @@
       "Facilita la lectura",
       "Multiplica tus guardados"
     ],
-    "voiceover": "Publicás consejos valiosos pero nadie guarda tus posteos en Instagram.. El problema no es lo que decís, sino cómo lo estructurás visualmente para que sea útil después.. Si metés todo tu conocimiento en un párrafo largo y aburrido, la gente lo lee, pasa de largo y se olvida.. Los usuarios guardan contenido cuando pueden escanearlo rápido y aplicar la información en su día a día.. Primero resumí tu consejo principal, segundo dividilo en tres puntos numerados y tercero cerrá con una placa resumen.. Tomá tu último posteo largo y convertilo en tres placas con viñetas numeradas.. ¿Guardás contenido útil para leerlo más tarde?. Guardá este video para tenerlo presente en tu próxima placa.",
+    "voiceover": "Publicás consejos valiosos pero nadie guarda tus posteos en Instagram. El problema no es lo que decís, sino cómo lo estructurás visualmente para que sea útil después. Si metés todo tu conocimiento en un párrafo largo y aburrido, la gente lo lee, pasa de largo y se olvida. Los usuarios guardan contenido cuando pueden escanearlo rápido y aplicar la información en su día a día. Primero resumí tu consejo principal, segundo dividilo en tres puntos numerados y tercero cerrá con una placa resumen. Tomá tu último posteo largo y convertilo en tres placas con viñetas numeradas. ¿Guardás contenido útil para leerlo más tarde? Guardá este video para tenerlo presente en tu próxima placa.",
     "description": "Aprendé a estructurar tus placas para conseguir más guardados y alcance.",
     "hashtags": "#instagramtips,#creadoresdecontenido,#redessociales,#marketing",
     "highlight": "Estrategia",
@@ -26846,10 +26851,10 @@
     "reveal": "Primero elegí una sola traba de tu lista, segundo armá un bloqueo de agenda para resolverla y tercero pedí ayuda externa.",
     "cta": "Comentá si te pasó algo parecido en tu negocio.",
     "messages": [
-      "A veces sentís que no tenés tiempo, otras que no sabés qué pub…",
-      "Cuando no tenés un proceso claro, cualquier tarea diaria se vu…",
-      "Atacar tu verdadero freno operativo duplica tu constancia digi…",
-      "Diagnosticar tu cuello de botella actual para delegar o sistem…",
+      "A veces sentís que no tenés tiempo, otras que no sabés qué publicar",
+      "Cuando no tenés un proceso claro, cualquier tarea diaria se vuelve una montaña rusa de frustración",
+      "Atacar tu verdadero freno operativo duplica tu constancia digital en menos de un mes",
+      "Diagnosticar tu cuello de botella actual para delegar o sistematizar esa tarea específica",
       "¿Qué te frena hoy: falta de tiempo, qué publicar o diseño?"
     ],
     "screens": [
@@ -26858,7 +26863,7 @@
       "Falta tiempo o diseño",
       "Comenta tu caso"
     ],
-    "voiceover": "¿Qué es lo que más te frena cuando te sentás a crear contenido?. Identificar tu principal traba es el primer paso para dejar de procrastinar en redes sociales.. A veces sentís que no tenés tiempo, otras que no sabés qué publicar, o te frustra que el diseño quede mal.. Cuando no tenés un proceso claro, cualquier tarea diaria se vuelve una montaña rusa de frustración.. Primero elegí una sola traba de tu lista, segundo armá un bloqueo de agenda para resolverla y tercero pedí ayuda externa.. Pensá en tu última semana: ¿qué fue lo que te hizo abandonar la constancia en redes?. ¿Qué te frena hoy: falta de tiempo, qué publicar o diseño?. Comentá si te pasó algo parecido en tu negocio.",
+    "voiceover": "¿Qué es lo que más te frena cuando te sentás a crear contenido? Identificar tu principal traba es el primer paso para dejar de procrastinar en redes sociales. A veces sentís que no tenés tiempo, otras que no sabés qué publicar, o te frustra que el diseño quede mal. Cuando no tenés un proceso claro, cualquier tarea diaria se vuelve una montaña rusa de frustración. Primero elegí una sola traba de tu lista, segundo armá un bloqueo de agenda para resolverla y tercero pedí ayuda externa. Pensá en tu última semana: ¿qué fue lo que te hizo abandonar la constancia en redes? ¿Qué te frena hoy: falta de tiempo, qué publicar o diseño? Comentá si te pasó algo parecido en tu negocio.",
     "description": "Descubrí qué está frenando tu constancia en redes sociales y cómo destrabarlo.",
     "hashtags": "#emprender,#productividad,#marketing,#negociosdigitales",
     "highlight": "Diagnóstico",
@@ -26927,10 +26932,10 @@
     "reveal": "Dedica un solo rato a definir tres temas centrales: educar, conectar y vender.",
     "cta": "Mandanos un mensaje y te contamos cómo armar tu calendario.",
     "messages": [
-      "Terminás quemando energía en ideas sueltas que no generan vent…",
-      "La clave no es crear más, sino ordenar tu semana en pilares es…",
-      "La constancia sin estrategia solo te agota; con estructura, ca…",
-      "Un calendario claro transforma tu caos diario en un sistema qu…",
+      "Terminás quemando energía en ideas sueltas que no generan ventas ni te acercan a tus metas",
+      "La clave no es crear más, sino ordenar tu semana en pilares estratégicos fijos",
+      "La constancia sin estrategia solo te agota; con estructura, cada post cumple un rol",
+      "Un calendario claro transforma tu caos diario en un sistema que trabaja solo",
       "¿Cómo hacés hoy para organizar tus contenidos semanales?"
     ],
     "screens": [
@@ -26939,7 +26944,7 @@
       "Ordena tus pilares",
       "Planificá sin estrés"
     ],
-    "voiceover": "¿Te pasa que abrís Instagram sin saber qué publicar hoy?. Eso pasa cuando vas improvisando sobre la marcha sin una dirección clara.. Terminás quemando energía en ideas sueltas que no generan ventas ni te acercan a tus metas.. La clave no es crear más, sino ordenar tu semana en pilares estratégicos fijos.. Dedica un solo rato a definir tres temas centrales: educar, conectar y vender.. Arma tu mes con esta base y vas a ver cómo fluye la creación.. ¿Cómo hacés hoy para organizar tus contenidos semanales?. Mandanos un mensaje y te contamos cómo armar tu calendario.",
+    "voiceover": "¿Te pasa que abrís Instagram sin saber qué publicar hoy? Eso pasa cuando vas improvisando sobre la marcha sin una dirección clara. Terminás quemando energía en ideas sueltas que no generan ventas ni te acercan a tus metas. La clave no es crear más, sino ordenar tu semana en pilares estratégicos fijos. Dedica un solo rato a definir tres temas centrales: educar, conectar y vender. Arma tu mes con esta base y vas a ver cómo fluye la creación. ¿Cómo hacés hoy para organizar tus contenidos semanales? Mandanos un mensaje y te contamos cómo armar tu calendario.",
     "description": "Dejá de improvisar contenido. Descubrí cómo un calendario claro transforma tu negocio.",
     "hashtags": "#MarketingDigital #Emprendedores #InstagramParaNegocios #StudioKS",
     "highlight": "Planificación",
@@ -27008,10 +27013,10 @@
     "reveal": "Primero programá FAQs para dudas comunes, segundo filtrá urgencias y tercero derivá al humano.",
     "cta": "Escribinos para recibir asesoramiento sobre automatización.",
     "messages": [
-      "Contestar siempre lo mismo de forma manual te roba tiempo oper…",
-      "Configurar respuestas automáticas inteligentes te permite filt…",
-      "Una respuesta rápida duplica tus chances de concretar una vent…",
-      "Automatizar procesos clave agiliza el trato sin perder la cerc…",
+      "Contestar siempre lo mismo de forma manual te roba tiempo operativo valioso",
+      "Configurar respuestas automáticas inteligentes te permite filtrar y derivar leads calificados al instante",
+      "Una respuesta rápida duplica tus chances de concretar una venta exitosa",
+      "Automatizar procesos clave agiliza el trato sin perder la cercanía con tu cliente",
       "¿Cuánto tardás en responderle a un potencial cliente?"
     ],
     "screens": [
@@ -27020,7 +27025,7 @@
       "Automatizá con criterio",
       "Mejorá tus ventas"
     ],
-    "voiceover": "¿Perdés clientes porque tardás horas en responder un mensaje privado?. La atención lenta en redes hace que el interesado se vaya con la competencia.. Contestar siempre lo mismo de forma manual te roba tiempo operativo valioso.. Configurar respuestas automáticas inteligentes te permite filtrar y derivar leads calificados al instante.. Primero programá FAQs para dudas comunes, segundo filtrá urgencias y tercero derivá al humano.. Implementalo hoy y notarás cómo mejora tu tasa de cierre.. ¿Cuánto tardás en responderle a un potencial cliente?. Escribinos para recibir asesoramiento sobre automatización.",
+    "voiceover": "¿Perdés clientes porque tardás horas en responder un mensaje privado? La atención lenta en redes hace que el interesado se vaya con la competencia. Contestar siempre lo mismo de forma manual te roba tiempo operativo valioso. Configurar respuestas automáticas inteligentes te permite filtrar y derivar leads calificados al instante. Primero programá FAQs para dudas comunes, segundo filtrá urgencias y tercero derivá al humano. Implementalo hoy y notarás cómo mejora tu tasa de cierre. ¿Cuánto tardás en responderle a un potencial cliente? Escribinos para recibir asesoramiento sobre automatización.",
     "description": "Aprendé a automatizar tus respuestas sin perder la calidez humana en el proceso.",
     "hashtags": "#Automatizacion #VentasOnline #AtencionAlCliente #StudioKS",
     "highlight": "Automatización",
@@ -27089,10 +27094,10 @@
     "reveal": "Reemplazá el contenido genérico por casos de uso reales de tus servicios.",
     "cta": "Mandanos un mensaje y te contamos cómo resolverlo.",
     "messages": [
-      "Acumulás reproducciones vacías de gente que jamás va a comprar…",
-      "Tenés que hablarle directo a los problemas específicos de tu c…",
-      "Un cliente enfocado vale más que mil visualizaciones desintere…",
-      "Menos visualizaciones vacías y más conexiones con compradores…",
+      "Acumulás reproducciones vacías de gente que jamás va a comprarte nada",
+      "Tenés que hablarle directo a los problemas específicos de tu cliente ideal",
+      "Un cliente enfocado vale más que mil visualizaciones desinteresadas",
+      "Menos visualizaciones vacías y más conexiones con compradores genuinos",
       "¿Te pasa que tenés vistas pero cero consultas?"
     ],
     "screens": [
@@ -27101,7 +27106,7 @@
       "Hablale a tu cliente",
       "Calidad sobre cantidad"
     ],
-    "voiceover": "Copiar bailes o audios virales ajenos no te trae clientes reales.. Creer que cualquier tendencia sirve para tu negocio es un error muy común.. Acumulás reproducciones vacías de gente que jamás va a comprarte nada.. Tenés que hablarle directo a los problemas específicos de tu cliente ideal.. Reemplazá el contenido genérico por casos de uso reales de tus servicios.. Enfocate en resolver dudas concretas de tu nicho específico.. ¿Te pasa que tenés vistas pero cero consultas?. Mandanos un mensaje y te contamos cómo resolverlo.",
+    "voiceover": "Copiar bailes o audios virales ajenos no te trae clientes reales. Creer que cualquier tendencia sirve para tu negocio es un error muy común. Acumulás reproducciones vacías de gente que jamás va a comprarte nada. Tenés que hablarle directo a los problemas específicos de tu cliente ideal. Reemplazá el contenido genérico por casos de uso reales de tus servicios. Enfocate en resolver dudas concretas de tu nicho específico. ¿Te pasa que tenés vistas pero cero consultas? Mandanos un mensaje y te contamos cómo resolverlo.",
     "description": "Dejá de perseguir modas que no convierten. Atraé clientes reales a tu negocio.",
     "hashtags": "#EstrategiaDigital #ContenidoDeValor #Emprender #StudioKS",
     "highlight": "Mitos",
@@ -27170,9 +27175,9 @@
     "reveal": "Resaltá únicamente la palabra clave o el beneficio principal de tu placa.",
     "cta": "Consultanos por tu caso y renová tu imagen.",
     "messages": [
-      "El usuario hace scroll y pierde el foco de lo que querías tran…",
-      "Usar un color acento estratégico guía la mirada exactamente do…",
-      "Menos elementos visuales compitiendo significan más claridad p…",
+      "El usuario hace scroll y pierde el foco de lo que querías transmitir",
+      "Usar un color acento estratégico guía la mirada exactamente donde vos querés",
+      "Menos elementos visuales compitiendo significan más claridad para tu audiencia",
       "Diseños limpios que comunican rápido y retienen la atención.",
       "Revisá tu último diseño: ¿se entiende el mensaje en un segundo?"
     ],
@@ -27182,7 +27187,7 @@
       "Usá un color acento",
       "Guía la lectura"
     ],
-    "voiceover": "¿Tus placas en redes se leen mal y nadie entiende nada?. Poner todo del mismo tamaño y color genera fatiga visual inmediata.. El usuario hace scroll y pierde el foco de lo que querías transmitir.. Usar un color acento estratégico guía la mirada exactamente donde vos querés.. Resaltá únicamente la palabra clave o el beneficio principal de tu placa.. Probá esta jerarquía visual en tu próximo diseño y mirá la diferencia.. Revisá tu último diseño: ¿se entiende el mensaje en un segundo?. Consultanos por tu caso y renová tu imagen.",
+    "voiceover": "¿Tus placas en redes se leen mal y nadie entiende nada? Poner todo del mismo tamaño y color genera fatiga visual inmediata. El usuario hace scroll y pierde el foco de lo que querías transmitir. Usar un color acento estratégico guía la mirada exactamente donde vos querés. Resaltá únicamente la palabra clave o el beneficio principal de tu placa. Probá esta jerarquía visual en tu próximo diseño y mirá la diferencia. Revisá tu último diseño: ¿se entiende el mensaje en un segundo? Consultanos por tu caso y renová tu imagen.",
     "description": "Mejorá el diseño de tus publicaciones aplicando jerarquía visual correcta.",
     "hashtags": "#DisenioGrafico #Branding #InstagramTips #StudioKS",
     "highlight": "Diseño",
@@ -27251,10 +27256,10 @@
     "reveal": "Primero diagnosticá tu estado actual, segundo definí canales y tercero lanzá tu propuesta.",
     "cta": "Escribinos para recibir asesoramiento personalizado.",
     "messages": [
-      "Seguir dependendiendo solo del boca a boca limita tu crecimien…",
-      "Digitalizarte implica ordenar tus canales, profesionalizar tu…",
-      "El mejor momento para digitalizarte fue hace un año; el segund…",
-      "Un salto digital planificado te posiciona como referente en tu…",
+      "Seguir dependendiendo solo del boca a boca limita tu crecimiento exponencial",
+      "Digitalizarte implica ordenar tus canales, profesionalizar tu presencia y salir a buscar clientes",
+      "El mejor momento para digitalizarte fue hace un año; el segundo mejor es hoy",
+      "Un salto digital planificado te posiciona como referente en tu sector",
       "¿Qué te frena hoy para digitalizar tu negocio por completo?"
     ],
     "screens": [
@@ -27263,7 +27268,7 @@
       "Dá el salto digital",
       "Crecé sin límites"
     ],
-    "voiceover": "¿Sentís que tu negocio quedó atrapado en el mundo analógico?. Dar el salto digital da vértigo, pero postergarlo te hace perder terreno frente a otros.. Seguir dependendiendo solo del boca a boca limita tu crecimiento exponencial.. Digitalizarte implica ordenar tus canales, profesionalizar tu presencia y salir a buscar clientes.. Primero diagnosticá tu estado actual, segundo definí canales y tercero lanzá tu propuesta.. No necesitas estar en todos lados, solo donde está tu cliente ideal.. ¿Qué te frena hoy para digitalizar tu negocio por completo?. Escribinos para recibir asesoramiento personalizado.",
+    "voiceover": "¿Sentís que tu negocio quedó atrapado en el mundo analógico? Dar el salto digital da vértigo, pero postergarlo te hace perder terreno frente a otros. Seguir dependendiendo solo del boca a boca limita tu crecimiento exponencial. Digitalizarte implica ordenar tus canales, profesionalizar tu presencia y salir a buscar clientes. Primero diagnosticá tu estado actual, segundo definí canales y tercero lanzá tu propuesta. No necesitas estar en todos lados, solo donde está tu cliente ideal. ¿Qué te frena hoy para digitalizar tu negocio por completo? Escribinos para recibir asesoramiento personalizado.",
     "description": "Transformá tu negocio tradicional en una máquina de captación digital.",
     "hashtags": "#Digitalizacion #Negocios #Emprender #StudioKS",
     "highlight": "Transformación",
@@ -27332,10 +27337,10 @@
     "reveal": "Mostrá el antes, el durante y el resultado final detallado de lo que hacés.",
     "cta": "Guardá este video para tenerlo presente en tu próxima producción.",
     "messages": [
-      "El cliente juzga tu profesionalismo por cómo se ve tu vidriera…",
-      "Cada contenido que subís debe contar una historia clara sobre…",
-      "Una buena presentación justifica tus precios y atrae clientes…",
-      "Reflejar calidad real genera confianza ciega en tus futuros co…",
+      "El cliente juzga tu profesionalismo por cómo se ve tu vidriera digital",
+      "Cada contenido que subís debe contar una historia clara sobre tu proceso de trabajo",
+      "Una buena presentación justifica tus precios y atrae clientes exigentes",
+      "Reflejar calidad real genera confianza ciega en tus futuros compradores",
       "¿Tus fotos actuales reflejan la calidad real de tu trabajo?"
     ],
     "screens": [
@@ -27344,7 +27349,7 @@
       "Contá tu proceso",
       "Mostrá tu calidad"
     ],
-    "voiceover": "¿Tus fotos de trabajo no muestran lo bueno que realmente sos?. Publicar imágenes oscuras o sin contexto desvaloriza la calidad real de tu servicio.. El cliente juzga tu profesionalismo por cómo se ve tu vidriera digital.. Cada contenido que subís debe contar una historia clara sobre tu proceso de trabajo.. Mostrá el antes, el durante y el resultado final detallado de lo que hacés.. Demostrá autoridad a través de la transparencia en tus proyectos.. ¿Tus fotos actuales reflejan la calidad real de tu trabajo?. Guardá este video para tenerlo presente en tu próxima producción.",
+    "voiceover": "¿Tus fotos de trabajo no muestran lo bueno que realmente sos? Publicar imágenes oscuras o sin contexto desvaloriza la calidad real de tu servicio. El cliente juzga tu profesionalismo por cómo se ve tu vidriera digital. Cada contenido que subís debe contar una historia clara sobre tu proceso de trabajo. Mostrá el antes, el durante y el resultado final detallado de lo que hacés. Demostrá autoridad a través de la transparencia en tus proyectos. ¿Tus fotos actuales reflejan la calidad real de tu trabajo? Guardá este video para tenerlo presente en tu próxima producción.",
     "description": "Aprendé a mostrar la verdadera calidad de tus servicios a través de tus redes.",
     "hashtags": "#BrandingPersonal #FotografiaDeNegocios #Calidad #StudioKS",
     "highlight": "Branding",
@@ -27413,11 +27418,11 @@
     "reveal": "Aplicá la regla de tres partes: poné el dolor arriba en grande, tres puntos cortos al centro y el botón abajo.",
     "cta": "Comentá si te pasó algo parecido y te ayudamos a simplificar tus placas.",
     "messages": [
-      "Cuando volcás un párrafo entero en una imagen, el usuario hace…",
-      "El diseño efectivo exige síntesis visual para retener la atenc…",
-      "Una placa clara comunica en dos segundos lo que un texto largo…",
-      "Estructurar la información de forma visual frena el scroll y m…",
-      "Revisá tu último diseño: ¿se entiende el mensaje principal en…"
+      "Cuando volcás un párrafo entero en una imagen, el usuario hace scroll y te ignora por completo",
+      "El diseño efectivo exige síntesis visual para retener la atención en segundos",
+      "Una placa clara comunica en dos segundos lo que un texto largo tarda un minuto",
+      "Estructurar la información de forma visual frena el scroll y multiplica las lecturas",
+      "Revisá tu último diseño: ¿se entiende el mensaje principal en un solo golpe de vista?"
     ],
     "screens": [
       "Placas saturadas de texto",
@@ -27425,7 +27430,7 @@
       "Regla de tres partes",
       "Diseño claro y directo"
     ],
-    "voiceover": "¿Tus placas tienen tanto texto que nadie termina de leerlas en Instagram?. Hacer diseños saturados no comunica más, espanta a quien te lee.. Cuando volcás un párrafo entero en una imagen, el usuario hace scroll y te ignora por completo.. El diseño efectivo exige síntesis visual para retener la atención en segundos.. Aplicá la regla de tres partes: poné el dolor arriba en grande, tres puntos cortos al centro y el botón abajo.. Reducí el texto de tu próxima placa a la mitad y usá este orden visual exacto.. Revisá tu último diseño: ¿se entiende el mensaje principal en un solo golpe de vista?. Comentá si te pasó algo parecido y te ayudamos a simplificar tus placas.",
+    "voiceover": "¿Tus placas tienen tanto texto que nadie termina de leerlas en Instagram? Hacer diseños saturados no comunica más, espanta a quien te lee. Cuando volcás un párrafo entero en una imagen, el usuario hace scroll y te ignora por completo. El diseño efectivo exige síntesis visual para retener la atención en segundos. Aplicá la regla de tres partes: poné el dolor arriba en grande, tres puntos cortos al centro y el botón abajo. Reducí el texto de tu próxima placa a la mitad y usá este orden visual exacto. Revisá tu último diseño: ¿se entiende el mensaje principal en un solo golpe de vista? Comentá si te pasó algo parecido y te ayudamos a simplificar tus placas.",
     "description": "Simplificá tus diseños en redes con esta estructura clara para retener a tu audiencia.",
     "hashtags": "#DisenoGrafico,#MarketingDigital,#RedesSociales,#Emprendedores",
     "highlight": "Estructura visual infalible",
@@ -27494,11 +27499,11 @@
     "reveal": "Compartí el detrás de escena: grabá un paso a paso de cómo armás tu producto o servicio.",
     "cta": "Guardá este video para acordarte de mostrar tu proceso real esta semana.",
     "messages": [
-      "Si tu feed solo muestra resultados finales, el público duda de…",
-      "Ocultar el proceso operativo hace que tu servicio parezca una…",
-      "El cliente contrata a quien ve competente y transparente duran…",
-      "Exponer el trabajo real humaniza tu marca y genera un vínculo…",
-      "Pensá en tu semana: ¿mostraste cómo hacés tu trabajo o solo el…"
+      "Si tu feed solo muestra resultados finales, el público duda de cómo trabajás realmente",
+      "Ocultar el proceso operativo hace que tu servicio parezca una caja negra inaccesible",
+      "El cliente contrata a quien ve competente y transparente durante todo el proceso",
+      "Exponer el trabajo real humaniza tu marca y genera un vínculo genuino de confianza",
+      "Pensá en tu semana: ¿mostraste cómo hacés tu trabajo o solo el resultado final?"
     ],
     "screens": [
       "Basta de fotos perfectas",
@@ -27506,7 +27511,7 @@
       "Detrás de escena diario",
       "Generá confianza genuina"
     ],
-    "voiceover": "Mostrar fotos perfectas todos los días ya no genera confianza en tus clientes.. La gente está cansada de la perfección artificial y busca autenticidad real.. Si tu feed solo muestra resultados finales, el público duda de cómo trabajás realmente.. Ocultar el proceso operativo hace que tu servicio parezca una caja negra inaccesible.. Compartí el detrás de escena: grabá un paso a paso de cómo armás tu producto o servicio.. Mostrá hoy mismo una herramienta de trabajo, un error superado o una prueba de calidad.. Pensá en tu semana: ¿mostraste cómo hacés tu trabajo o solo el resultado final?. Guardá este video para acordarte de mostrar tu proceso real esta semana.",
+    "voiceover": "Mostrar fotos perfectas todos los días ya no genera confianza en tus clientes. La gente está cansada de la perfección artificial y busca autenticidad real. Si tu feed solo muestra resultados finales, el público duda de cómo trabajás realmente. Ocultar el proceso operativo hace que tu servicio parezca una caja negra inaccesible. Compartí el detrás de escena: grabá un paso a paso de cómo armás tu producto o servicio. Mostrá hoy mismo una herramienta de trabajo, un error superado o una prueba de calidad. Pensá en tu semana: ¿mostraste cómo hacés tu trabajo o solo el resultado final? Guardá este video para acordarte de mostrar tu proceso real esta semana.",
     "description": "La importancia de mostrar el proceso real de tu negocio para generar confianza en redes.",
     "hashtags": "#MarcaPersonal,#DetrasDeEscena,#EstrategiaDigital,#Negocios",
     "highlight": "Humanizá tu marca",
@@ -27575,11 +27580,11 @@
     "reveal": "Reestructurá tu perfil con una propuesta de valor clara, un llamado a la acción y un link directo.",
     "cta": "Comentá PERFIL y te mandamos una auditoría rápida para aplicar hoy mismo.",
     "messages": [
-      "Muchos emprendedores llenan su perfil de datos vagos sin expli…",
-      "Si quien entra a tu cuenta en tres segundos no entiende qué ve…",
-      "El diagnóstico temprano de errores en el perfil evita meses de…",
-      "Un perfil optimizado actúa como un vendedor silencioso disponi…",
-      "Mirá tu biografía actual: ¿un desconocido sabría exactamente q…"
+      "Muchos emprendedores llenan su perfil de datos vagos sin explicar exactamente qué resuelven",
+      "Si quien entra a tu cuenta en tres segundos no entiende qué vendés, se va sin comprar",
+      "El diagnóstico temprano de errores en el perfil evita meses de esfuerzo sin conversiones",
+      "Un perfil optimizado actúa como un vendedor silencioso disponible las veinticuatro horas",
+      "Mirá tu biografía actual: ¿un desconocido sabría exactamente qué le ofrecés?"
     ],
     "screens": [
       "Perfil lindo sin ventas",
@@ -27587,7 +27592,7 @@
       "Auditoría de biografía",
       "Convertí visitas en clientes"
     ],
-    "voiceover": "¿Sentís que tu perfil está lindo pero nadie te pregunta por tus servicios?. Tener seguidores no sirve de nada si tu biografía no convierte visitas en clientes.. Muchos emprendedores llenan su perfil de datos vagos sin explicar exactamente qué resuelven.. Si quien entra a tu cuenta en tres segundos no entiende qué vendés, se va sin comprar.. Reestructurá tu perfil con una propuesta de valor clara, un llamado a la acción y un link directo.. Revisá tu biografía ahora mismo y sacá cualquier frase que no aporte claridad comercial.. Mirá tu biografía actual: ¿un desconocido sabría exactamente qué le ofrecés?. Comentá PERFIL y te mandamos una auditoría rápida para aplicar hoy mismo.",
+    "voiceover": "¿Sentís que tu perfil está lindo pero nadie te pregunta por tus servicios? Tener seguidores no sirve de nada si tu biografía no convierte visitas en clientes. Muchos emprendedores llenan su perfil de datos vagos sin explicar exactamente qué resuelven. Si quien entra a tu cuenta en tres segundos no entiende qué vendés, se va sin comprar. Reestructurá tu perfil con una propuesta de valor clara, un llamado a la acción y un link directo. Revisá tu biografía ahora mismo y sacá cualquier frase que no aporte claridad comercial. Mirá tu biografía actual: ¿un desconocido sabría exactamente qué le ofrecés? Comentá PERFIL y te mandamos una auditoría rápida para aplicar hoy mismo.",
     "description": "Optimiza tu biografía de Instagram para convertir visitas en clientes potenciales.",
     "hashtags": "#InstagramParaNegocios,#OptimizarPerfil,#VentasOnline,#StudioKS",
     "highlight": "Auditoría de perfil",
@@ -27658,11 +27663,11 @@
     "reveal": "Pausá la exigencia diaria, reorganizá tus objetivos semanales y apoyate en un equipo idóneo.",
     "cta": "Mandanos un mensaje y te contamos cómo podemos potenciar tu proyecto juntos.",
     "messages": [
-      "Publicar por inercia sin ver resultados agota mentalmente a cu…",
-      "Cuando el norte se pierde, cada posteo se siente como una carg…",
-      "El acompañamiento profesional transforma la incertidumbre del…",
-      "Sostener un proyecto digital es más fácil cuando tenés un sist…",
-      "Revisá tu nivel de energía actual: ¿sentís que remás en dulce…"
+      "Publicar por inercia sin ver resultados agota mentalmente a cualquier dueño de negocio",
+      "Cuando el norte se pierde, cada posteo se siente como una carga pesada e inútil",
+      "El acompañamiento profesional transforma la incertidumbre del emprendedor en crecimiento sostenido",
+      "Sostener un proyecto digital es más fácil cuando tenés un sistema validado que te respalda",
+      "Revisá tu nivel de energía actual: ¿sentís que remás en dulce de leche con tu contenido?"
     ],
     "screens": [
       "Agotado de crear contenido",
@@ -27670,7 +27675,7 @@
       "Planificá con estrategia",
       "Crecemos junto a tu marca"
     ],
-    "voiceover": "¿Te cuesta mantener la constancia cuando sentís que el esfuerzo no da frutos?. El cansancio mental en la creación de contenido es una señal de que falta estrategia.. Publicar por inercia sin ver resultados agota mentalmente a cualquier dueño de negocio.. Cuando el norte se pierde, cada posteo se siente como una carga pesada e inútil.. Pausá la exigencia diaria, reorganizá tus objetivos semanales y apoyate en un equipo idóneo.. Planificá solo tres contenidos fuertes para la semana en lugar de correr desesperado todos los días.. Revisá tu nivel de energía actual: ¿sentís que remás en dulce de leche con tu contenido?. Mandanos un mensaje y te contamos cómo podemos potenciar tu proyecto juntos.",
+    "voiceover": "¿Te cuesta mantener la constancia cuando sentís que el esfuerzo no da frutos? El cansancio mental en la creación de contenido es una señal de que falta estrategia. Publicar por inercia sin ver resultados agota mentalmente a cualquier dueño de negocio. Cuando el norte se pierde, cada posteo se siente como una carga pesada e inútil. Pausá la exigencia diaria, reorganizá tus objetivos semanales y apoyate en un equipo idóneo. Planificá solo tres contenidos fuertes para la semana en lugar de correr desesperado todos los días. Revisá tu nivel de energía actual: ¿sentís que remás en dulce de leche con tu contenido? Mandanos un mensaje y te contamos cómo podemos potenciar tu proyecto juntos.",
     "description": "Cómo superar el desgaste en redes sociales y escalar tu marca con acompañamiento profesional.",
     "hashtags": "#EmprenderConExito,#SaludMentalEmprendedora,#AgenciaDeMarketing,#StudioKS",
     "highlight": "Crecimiento acompañado",
@@ -27937,6 +27942,9 @@
       if (patch[k] !== undefined) clean[k] = String(patch[k]).trim();
     }
     if (Array.isArray(patch.messages)) clean.messages = patch.messages.map(m => String(m || '').trim()).filter(Boolean);
+    // El bot aprende del gancho reescrito (estilo que prefiere la marca)
+    const prev = getAllItems().find(x => x.id === id);
+    if (prev && clean.hook && clean.hook !== prev.hook) window.ReelBrain?.learnFromEdit?.({ field: 'hook', before: prev.hook, after: clean.hook });
     for (const l of customLists) {
       const item = l.items.find(x => x.id === id);
       if (item) {

@@ -124,7 +124,7 @@
     const seen = new Set();
     const out = [];
     for (const p of pool) {
-      const short = p.length > 36 ? `${p.slice(0, 33).trim()}…` : p;
+      const short = (window.ScriptClarity ? window.ScriptClarity.fitChars(p, 40) : p);
       const k = short.toLowerCase();
       if (!seen.has(k)) { seen.add(k); out.push(short); }
       if (out.length >= 4) break;
@@ -178,7 +178,7 @@
       const subText = bulletTextEls.length && bk.hook2
         ? bk.hook2
         : (bk.reveal || bk.hook2 || '');
-      if (subText) subEl.text = subText.length > 135 ? `${subText.slice(0, 132).trim()}…` : subText;
+      if (subText) subEl.text = (window.ScriptClarity ? window.ScriptClarity.fitChars(subText, 140) : subText);
     }
 
     // 4. Firma / frase inferior manuscrita si existe aparte
@@ -187,7 +187,7 @@
       && e.font === 'manuscrita' && Number(e.y || 0) >= 0.72
     );
     if (footerScript && bk.hook2 && bk.hook2 !== subEl?.text) {
-      footerScript.text = bk.hook2.length > 42 ? `${bk.hook2.slice(0, 39).trim()}…` : bk.hook2;
+      footerScript.text = (window.ScriptClarity ? window.ScriptClarity.fitChars(bk.hook2, 44) : bk.hook2);
     }
 
     // 5. Badge y Botón CTA
@@ -198,7 +198,7 @@
     if (btnEl) {
       const ctaRaw = String(bk.cta || '').trim();
       if (ctaRaw) {
-        btnEl.text = ctaRaw.length > 34 ? `${ctaRaw.slice(0, 31).trim()}…` : ctaRaw;
+        btnEl.text = (window.ScriptClarity ? window.ScriptClarity.fitChars(ctaRaw, 36) : ctaRaw);
       } else if (bk.badge) {
         btnEl.text = `Comentá ${String(bk.badge).slice(0, 12)}`;
       }

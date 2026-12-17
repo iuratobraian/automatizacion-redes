@@ -4613,7 +4613,7 @@ app.post('/api/agency/client/one-time-service', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const srv = VERCEL_ONE_TIME_SERVICES.find(s => s.id === req.body?.serviceId);
+  const srv = getEffectiveServicesCatalog(db).find(s => s.id === req.body?.serviceId); // con los precios del panel
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
   client.extras = client.extras || [];
   const item = { id: generateId('srvreq'), serviceId: srv.id, title: srv.title, priceUSD: srv.priceUSD, billingType: 'one_time', notes: String(req.body?.notes || '').slice(0, 300), status: 'requested', requestedAt: new Date().toISOString() };
@@ -5420,7 +5420,8 @@ const handleVercelFactoryIdeas = async (req, res) => {
     existingHooks,
     platform,
     targetDuration: String(req.body?.targetDuration || 'medio'),
-    preferredContentTypes: Array.isArray(req.body?.preferredContentTypes) ? req.body.preferredContentTypes : []
+    preferredContentTypes: Array.isArray(req.body?.preferredContentTypes) ? req.body.preferredContentTypes : [],
+    learnedHints: typeof req.body?.learnedHints === 'string' ? req.body.learnedHints.slice(0, 700) : ''
   });
 
   const tryChatGPT = async () => {

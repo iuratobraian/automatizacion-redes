@@ -1602,11 +1602,18 @@
     return list.filter(p => !drop.has(p)).map(({ n, ...rest }) => rest);
   }
 
+  /** Subtítulo de escena de hasta 140 caracteres sin cortar palabras ni ideas (sin "…"). */
+  function clipCaption140(text) {
+    const s = String(text || '');
+    return s.length <= 140 ? s : (window.ScriptClarity ? window.ScriptClarity.fitChars(s, 140) : s.slice(0, s.lastIndexOf(' ', 140)));
+  }
+
+  /** Texto de etapa completo: si es muy largo se resume a una idea entera, nunca con "…". */
   function cutAtWord(text, max = 150) {
     const s = String(text || '').trim();
     if (s.length <= max) return s;
-    const cut = s.slice(0, max);
-    return `${cut.slice(0, Math.max(cut.lastIndexOf(' '), max * 0.6)).replace(/[\s,;:.-]+$/, '')}…`;
+    if (window.ScriptClarity) return window.ScriptClarity.fitChars(s, max);
+    return s;
   }
 
   /**
@@ -1627,7 +1634,10 @@
       { text: row.solution, prio: 6 },
       { text: row.application, prio: 2 },
       { text: row.question || row.interactionQuestion, prio: 7 }
-    ]).filter(p => p.text !== String(row.hook || '').trim());
+    ]).filter(p => p.text !== String(row.hook || '').trim())
+      // Lo que la persona ya corrigió antes se usa corregido; lo que descartó no se vuelve a mostrar
+      .map(p => ({ ...p, text: window.ReelBrain?.rewrite?.(p.text) || p.text }))
+      .filter(p => !window.ReelBrain?.isBanned?.(p.text));
     let source = pieces.length ? pieces
       : String(row.reveal || '').split(/(?<=[.!?])\s+/).map(s => s.trim()).filter(Boolean).map((text, k) => ({ text, prio: 10 - k }));
     if (!source.length) return [];
@@ -2652,6 +2662,7 @@
             count: Math.min(25, Math.max(1, count)),
             targetDuration: $('aiTargetDuration')?.value || 'medio',
             brief: choice.customTopic || state.clientContext?.name || '',
+            learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
@@ -5196,7 +5207,7 @@
         id: `motion-ks-${row.id || 'reel'}-${n + 1}`,
         motionScene: true,
         kind: isCta ? 'button' : isLabel ? 'badge' : 'text',
-        text: String(scene.caption).slice(0, 140),
+        text: clipCaption140(String(scene.caption)),
         font: isCta ? 'subtitulo' : type === 'title' ? 'titulo' : 'texto',
         size: isCta ? 42 : type === 'title' ? 82 : 48,
         x: 0.5, y, maxW: 900, align: 'center',
@@ -6333,6 +6344,17 @@
     };
 
     if ($('tlLayerText')) {
+      // El bot aprende de cada corrección: se compara el texto al entrar y al salir del campo.
+      let learnBefore = null;
+      $('tlLayerText').addEventListener('focus', () => { learnBefore = $('tlLayerText').value; });
+      $('tlLayerText').addEventListener('change', () => {
+        const { key, type } = getActiveLayerObj();
+        const after = $('tlLayerText').value;
+        if (learnBefore != null && (['extra', 'beat', 'ks'].includes(type) || key === 'hook')) {
+          window.ReelBrain?.learnFromEdit?.({ field: key === 'hook' ? 'hook' : 'screen', before: learnBefore, after });
+        }
+        learnBefore = after;
+      });
       $('tlLayerText').oninput = () => {
         const { key, row, type, obj } = getActiveLayerObj();
         if (!key || !row) return;
@@ -7196,6 +7218,15 @@
       });
     }
     if ($('editMessages')) {
+      let msgsBefore = null;
+      $('editMessages').addEventListener('focus', () => { msgsBefore = $('editMessages').value.split('\n').map(x => x.trim()).filter(Boolean); });
+      $('editMessages').addEventListener('change', () => {
+        const after = $('editMessages').value.split('\n').map(x => x.trim()).filter(Boolean);
+        (msgsBefore || []).forEach((b, k) => {
+          if (!after.includes(b)) window.ReelBrain?.learnFromEdit?.({ field: 'screen', before: b, after: after[k] || '' });
+        });
+        msgsBefore = after;
+      });
       $('editMessages').addEventListener('input', () => {
         const r = state.rows[state.current];
         if (!r) return;
@@ -8373,6 +8404,7 @@
             listLabel: targetCat.listLabel,
             targetDuration: $('aiTargetDuration')?.value || 'medio',
             brief: $('ideaBrief').value.trim() || state.clientContext?.name || '',
+            learnedHints: window.ReelBrain?.promptHints?.() || '',
             ...(window.KSStrategy?.requestExtras?.() || {})
           })
         });
@@ -9047,36 +9079,36 @@
       if (Array.isArray(row.scenes) && row.scenes.length >= 4) {
         scenes = row.scenes.slice(0, 14).map(sc => {
           const t = String(sc.type || 'title');
-          if (t === 'title') return { type: 'title', dur: readDur(sc.title || sc.text, 2.6, 4.4), emoji: '😮', caption: String(sc.title || sc.text || '').slice(0, 140), data: { lines: wrapTitleLines(sc.title || sc.text, 3), accent: wrapTitleLines(sc.title || sc.text, 3).slice(-1)[0] } };
-          if (t === 'poll') return { type: 'poll', dur: 3.4, emoji: '🗳️', caption: String(sc.title || '').slice(0, 140), data: { title: sc.title || '¿Vos qué elegís?', options: sc.options || ['Sí, me pasa', 'Ya lo resolví'] } };
-          if (t === 'quote') return { type: 'quote', dur: readDur(sc.text || sc.title, 3.2, 5.2), emoji: '💡', caption: String(sc.text || sc.title || '').slice(0, 140), data: { tag: row.badge || 'CLAVE', text: sc.text || sc.title || '' } };
-          if (t === 'checklist' || t === 'steps') return { type: t, dur: readDur((sc.items || []).join(' '), 3.6, 7.5), emoji: '✅', caption: String(sc.title || '').slice(0, 140), data: { title: sc.title || 'Paso a paso', items: sc.items || [] } };
-          if (t === 'cta') return { type: 'cta', dur: readDur(sc.title || row.cta, 3.2, 5), emoji: '👇', caption: String(row.cta || sc.title || '').slice(0, 140), data: { line: 'Comentá', keyword, after: row.interaction || 'y te lo mando por mensaje', user: 'vos' } };
-          return { type: 'list', dur: readDur((sc.items || []).join(' '), 3.5, 7), emoji: '💡', caption: String(sc.title || '').slice(0, 140), data: { title: sc.title || 'Puntos clave', tone: 'good', items: sc.items || [sc.text || ''] } };
+          if (t === 'title') return { type: 'title', dur: readDur(sc.title || sc.text, 2.6, 4.4), emoji: '😮', caption: clipCaption140(String(sc.title || sc.text || '')), data: { lines: wrapTitleLines(sc.title || sc.text, 3), accent: wrapTitleLines(sc.title || sc.text, 3).slice(-1)[0] } };
+          if (t === 'poll') return { type: 'poll', dur: 3.4, emoji: '🗳️', caption: clipCaption140(String(sc.title || '')), data: { title: sc.title || '¿Vos qué elegís?', options: sc.options || ['Sí, me pasa', 'Ya lo resolví'] } };
+          if (t === 'quote') return { type: 'quote', dur: readDur(sc.text || sc.title, 3.2, 5.2), emoji: '💡', caption: clipCaption140(String(sc.text || sc.title || '')), data: { tag: row.badge || 'CLAVE', text: sc.text || sc.title || '' } };
+          if (t === 'checklist' || t === 'steps') return { type: t, dur: readDur((sc.items || []).join(' '), 3.6, 7.5), emoji: '✅', caption: clipCaption140(String(sc.title || '')), data: { title: sc.title || 'Paso a paso', items: sc.items || [] } };
+          if (t === 'cta') return { type: 'cta', dur: readDur(sc.title || row.cta, 3.2, 5), emoji: '👇', caption: clipCaption140(String(row.cta || sc.title || '')), data: { line: 'Comentá', keyword, after: row.interaction || 'y te lo mando por mensaje', user: 'vos' } };
+          return { type: 'list', dur: readDur((sc.items || []).join(' '), 3.5, 7), emoji: '💡', caption: clipCaption140(String(sc.title || '')), data: { title: sc.title || 'Puntos clave', tone: 'good', items: sc.items || [sc.text || ''] } };
         });
       } else {
-        scenes.push({ type: 'title', dur: readDur(row.hook, 2.8, 4.2), emoji: '😮', caption: String(row.hook || '').slice(0, 140), data: { lines: hookLines, accent: hookLines[hookLines.length - 1] } });
+        scenes.push({ type: 'title', dur: readDur(row.hook, 2.8, 4.2), emoji: '😮', caption: clipCaption140(String(row.hook || '')), data: { lines: hookLines, accent: hookLines[hookLines.length - 1] } });
         if (hook2Text) {
-          scenes.push({ type: 'title', dur: readDur(hook2Text, 2.4, 3.6), emoji: '👀', caption: hook2Text.slice(0, 140), data: { lines: wrapTitleLines(hook2Text, 2), accent: wrapTitleLines(hook2Text, 2).slice(-1)[0] } });
+          scenes.push({ type: 'title', dur: readDur(hook2Text, 2.4, 3.6), emoji: '👀', caption: clipCaption140(hook2Text), data: { lines: wrapTitleLines(hook2Text, 2), accent: wrapTitleLines(hook2Text, 2).slice(-1)[0] } });
         }
         const problemItems = [row.problem, row.development].filter(Boolean);
         if (problemItems.length) {
-          scenes.push({ type: 'list', dur: readDur(problemItems.join(' '), 3.6, 6.5), emoji: '⚠️', caption: problemItems[0].slice(0, 140), data: { title: 'Lo que frena el resultado', tone: 'bad', items: problemItems } });
+          scenes.push({ type: 'list', dur: readDur(problemItems.join(' '), 3.6, 6.5), emoji: '⚠️', caption: clipCaption140(problemItems[0]), data: { title: 'Lo que frena el resultado', tone: 'bad', items: problemItems } });
         } else if (msgs.length >= 2) {
-          scenes.push({ type: 'list', dur: readDur(msgs.slice(0, 2).join(' '), 3.5, 6), emoji: '⚠️', caption: msgs[0].slice(0, 140), data: { title: 'Lo que está pasando', tone: 'bad', items: msgs.slice(0, 2) } });
+          scenes.push({ type: 'list', dur: readDur(msgs.slice(0, 2).join(' '), 3.5, 6), emoji: '⚠️', caption: clipCaption140(msgs[0]), data: { title: 'Lo que está pasando', tone: 'bad', items: msgs.slice(0, 2) } });
         }
         const stepItems = msgs.length >= 3 ? msgs.slice(problemItems.length ? 0 : 2, 6) : revealParts.slice(0, 3);
         if (stepItems.length > 1) {
-          scenes.push({ type: 'checklist', dur: readDur(stepItems.join(' '), 4.0, 7.5), emoji: '✅', caption: stepItems[0].slice(0, 140), data: { title: 'Cómo resolverlo paso a paso', items: stepItems } });
+          scenes.push({ type: 'checklist', dur: readDur(stepItems.join(' '), 4.0, 7.5), emoji: '✅', caption: clipCaption140(stepItems[0]), data: { title: 'Cómo resolverlo paso a paso', items: stepItems } });
         }
         const valueText = row.solution || row.value || row.reveal || '';
         if (valueText) {
-          scenes.push({ type: 'quote', dur: readDur(valueText, 3.2, 5.5), emoji: '💡', caption: valueText.slice(0, 140), data: { tag: row.badge || 'SOLUCIÓN', text: valueText } });
+          scenes.push({ type: 'quote', dur: readDur(valueText, 3.2, 5.5), emoji: '💡', caption: clipCaption140(valueText), data: { tag: row.badge || 'SOLUCIÓN', text: valueText } });
         }
         if (row.question) {
-          scenes.push({ type: 'poll', dur: 3.4, emoji: '🗳️', caption: row.question.slice(0, 140), data: { title: row.question, options: ['Me pasa seguido', 'Ya lo apliqué'] } });
+          scenes.push({ type: 'poll', dur: 3.4, emoji: '🗳️', caption: clipCaption140(row.question), data: { title: row.question, options: ['Me pasa seguido', 'Ya lo apliqué'] } });
         }
-        scenes.push({ type: 'cta', dur: readDur(row.cta || `Comentá ${keyword}`, 3.2, 5), emoji: '👇', caption: (row.cta || `Comentá ${keyword}`).slice(0, 140), data: { line: 'Comentá', keyword, after: row.interaction || 'y te lo mando por mensaje', user: 'vos' } });
+        scenes.push({ type: 'cta', dur: readDur(row.cta || `Comentá ${keyword}`, 3.2, 5), emoji: '👇', caption: clipCaption140(row.cta || `Comentá ${keyword}`), data: { line: 'Comentá', keyword, after: row.interaction || 'y te lo mando por mensaje', user: 'vos' } });
       }
       return {
         engine: 'scenes',

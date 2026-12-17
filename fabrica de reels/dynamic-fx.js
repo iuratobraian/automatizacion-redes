@@ -457,14 +457,23 @@
     return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.');
   }
 
+  /** Achica el texto a una idea completa que entre en el ancho (sin "…" ni palabras a medias). */
   function fitText(ctx, text, maxW) {
     const s = String(text || '');
     if (ctx.measureText(s).width <= maxW) return s;
-    let t = s;
-    while (t.length > 2 && ctx.measureText(`${t}…`).width > maxW) {
-      t = t.slice(0, -1);
+    const C = window.ScriptClarity;
+    const total = s.split(/\s+/).filter(Boolean).length;
+    if (C) {
+      for (let n = total - 1; n >= 2; n--) {
+        const t = C.phrase(s, n, { hardMax: n, minWords: 2 });
+        if (t && ctx.measureText(t).width <= maxW) return t;
+      }
     }
-    return `${t}…`;
+    const ws = s.split(/\s+/).filter(Boolean);
+    while (ws.length > 1 && ctx.measureText(ws.join(' ')).width > maxW) ws.pop();
+    // Sin palabras colgadas al final ("…para", "…de")
+    while (ws.length > 1 && /^(a|al|con|de|del|el|en|la|las|lo|los|para|por|que|se|su|sus|tu|tus|un|una|y|o|e|ni|sin|es)$/i.test(ws[ws.length - 1].replace(/[^\p{L}]/gu, ''))) ws.pop();
+    return ws.join(' ').replace(/[\s,;:.-]+$/, '');
   }
 
   /* ---------- Renderizadores de cada preset (coordenadas centradas en 0,0; base 540px) ---------- */
@@ -514,7 +523,7 @@
 
     ctx.fillStyle = pal.muted;
     ctx.font = `700 16px ${TEXT_FONT}`;
-    ctx.fillText(String(fx.subtitle || 'días').slice(0, 18), 0, y + 150);
+    ctx.fillText(fitText(ctx, String(fx.subtitle || 'días'), w - 24), 0, y + 150);
 
     return { w, h };
   }
@@ -3494,8 +3503,8 @@
   const cutWords = (text, max) => {
     const s = String(text || '').replace(/\s+/g, ' ').trim();
     if (s.length <= max) return s;
-    const c = s.slice(0, max);
-    return `${c.slice(0, Math.max(c.lastIndexOf(' '), max * 0.6)).replace(/[\s,;:.-]+$/, '')}…`;
+    // Resumen a una idea completa, nunca "…" (ver script-clarity.js)
+    return window.ScriptClarity ? window.ScriptClarity.fitChars(s, max) : s;
   };
   function headlineTitle(row, rnd) {
     const hook = String(row.hook || '');
