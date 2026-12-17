@@ -182,16 +182,37 @@ async function run() {
 
     // Seleccionar la sugerencia del desplegable (obligatorio para que Meta registre al evaluador)
     const escapedHandle = cleanHandle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const suggestion = page.locator('[role="option"], [role="listbox"] li, [role="menu"] [role="menuitem"]').filter({
+    const handleTextRe = new RegExp(`^@?${escapedHandle}$`, 'i');
+    // Meta muestra la sugerencia como una fila con foto + usuario + nombre (no siempre con role="option"), a veces
+    // fuera del diálogo. Probamos: opción con rol → texto exacto del usuario → teclado (↓ + Enter).
+    const byRole = page.locator('[role="option"], [role="listbox"] li, [role="menu"] [role="menuitem"]').filter({
       hasText: new RegExp(`(^|[^a-z0-9._])@?${escapedHandle}([^a-z0-9._]|$)`, 'i')
     }).first();
-    const suggestionVisible = await suggestion.waitFor({ state: 'visible', timeout: 4000 }).then(() => true).catch(() => false);
-    if (!suggestionVisible) {
-      const shot = await saveDiagnostic(page, cleanHandle);
-      throw new Error(`Meta no mostró ninguna sugerencia para @${cleanHandle} en el buscador de Evaluadores de Instagram. Verificá que el @usuario sea exacto y exista.${shot ? ` Captura: ${shot}` : ''}`);
+    const byText = page.getByText(handleTextRe, { exact: false }).last();
+    let picked = '';
+    for (let i = 0; i < 8 && !picked; i++) {
+      if (await byRole.isVisible().catch(() => false)) { await byRole.click().catch(() => {}); picked = 'opción'; break; }
+      if (await byText.isVisible().catch(() => false)) { await byText.click().catch(() => {}); picked = 'texto'; break; }
+      await page.waitForTimeout(700);
     }
-    await suggestion.click();
-    await page.waitForTimeout(1000);
+    if (!picked) {
+      log('Sin sugerencia clickeable: elijo con el teclado (↓ + Enter).');
+      await input.focus().catch(() => {});
+      await page.keyboard.press('ArrowDown').catch(() => {});
+      await page.waitForTimeout(400);
+      await page.keyboard.press('Enter').catch(() => {});
+      picked = 'teclado';
+    }
+    log(`Elegí a @${cleanHandle} en la lista (${picked}).`);
+    await page.waitForTimeout(1200);
+    // Si el buscador sigue con el texto y la lista abierta, no quedó elegido: último intento con Enter.
+    const stillTyped = (await input.inputValue().catch(() => '')).trim().toLowerCase() === cleanHandle.toLowerCase();
+    if (stillTyped && await byText.isVisible().catch(() => false)) {
+      await input.focus().catch(() => {});
+      await page.keyboard.press('ArrowDown').catch(() => {});
+      await page.keyboard.press('Enter').catch(() => {});
+      await page.waitForTimeout(1200);
+    }
 
     // Confirmar haciendo clic en "Añadir" / "Agregar" / "Add" / "Enviar" / "Submit"
     const submitBtn = dialog.getByRole('button', { name: /^(a[ñn]adir|agregar|add|enviar|submit)$/i }).last();

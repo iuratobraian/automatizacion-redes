@@ -26,8 +26,37 @@ if (oauthUrl && !/^https:\/\/(www\.)?instagram\.com\/oauth\/authorize\?/.test(oa
   console.error('❌ KS_OAUTH_URL tiene que ser un enlace https://www.instagram.com/oauth/authorize?...'); process.exit(1);
 }
 
+const DEV_ROLE_RE = /Insufficient Developer Role|rol de desarrollador/i;
+
+/**
+ * Con la App de Meta en modo desarrollo, Instagram solo deja autorizar a cuentas que ACEPTARON la invitación de
+ * evaluador. Si no la aceptó, la autorización muestra "Rol de desarrollador insuficiente". Acá la acepta sola en
+ * instagram.com → Configuración → Apps y sitios web → Invitaciones de evaluador.
+ */
+async function acceptTesterInvites(page) {
+  log('📨 Reviso si hay una invitación de evaluador de la App de Meta para aceptar…');
+  await page.goto('https://www.instagram.com/accounts/manage_access/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+  await page.waitForTimeout(3500);
+  const tab = page.getByText(/^(Invitaciones de evaluador|Invitaciones de evaluadores|Tester invites|Tester Invites)$/i).first();
+  if (await tab.isVisible().catch(() => false)) {
+    await tab.click().catch(() => {});
+    await page.waitForTimeout(2500);
+  }
+  let accepted = 0;
+  for (let i = 0; i < 5; i++) {
+    const btn = page.getByRole('button', { name: /^(Aceptar|Accept)$/i }).first();
+    if (!(await btn.isVisible().catch(() => false))) break;
+    await btn.click().catch(() => {});
+    accepted++;
+    await page.waitForTimeout(2500);
+  }
+  if (accepted) log(`✅ Acepté ${accepted} invitación(es) de evaluador.`);
+  else log('ℹ️ No había invitaciones pendientes (o ya estaba aceptada).');
+  return accepted;
+}
+
 /** En la pantalla de permisos de Instagram toca "Permitir" y espera la vuelta al callback. */
-async function authorizeInstagramLogin(page) {
+async function authorizeInstagramLogin(page, { retried = false } = {}) {
   log('🔐 Abro la autorización de Meta (Instagram Login) en esta cuenta…');
   await page.goto(oauthUrl, { waitUntil: 'domcontentloaded', timeout: 60_000 });
   const until = Date.now() + 4 * 60_000;
@@ -48,10 +77,20 @@ async function authorizeInstagramLogin(page) {
       if (body) throw new Error(`El puente no pudo guardar la conexión: ${body}`);
       continue;
     }
+    if (/[?&]error=/.test(url) && DEV_ROLE_RE.test(decodeURIComponent(url.replace(/\+/g, ' '))) && !retried) {
+      log('⚠️ Meta dice "Rol de desarrollador insuficiente": acepto la invitación de evaluador y reintento.');
+      await acceptTesterInvites(page);
+      return authorizeInstagramLogin(page, { retried: true });
+    }
     if (/[?&]error=/.test(url)) throw new Error(`Instagram rechazó la autorización: ${decodeURIComponent((url.match(/error_description=([^&]+)/) || [])[1] || 'sin detalle')}`);
     const body = await page.evaluate(() => document.body?.innerText || '').catch(() => '');
-    if (/Insufficient Developer Role|rol de desarrollador|Invalid Request|Solicitud no válida/i.test(body)) {
-      throw new Error(`Meta no deja autorizar a @${handle}: falta que acepte la invitación de evaluador (Instagram → Configuración → Apps y sitios web → Invitaciones de evaluador) o que la app esté publicada.`);
+    if (DEV_ROLE_RE.test(body) && !retried) {
+      log('⚠️ Meta dice "Rol de desarrollador insuficiente": acepto la invitación de evaluador y reintento.');
+      await acceptTesterInvites(page);
+      return authorizeInstagramLogin(page, { retried: true });
+    }
+    if (DEV_ROLE_RE.test(body) || /Invalid Request|Solicitud no válida/i.test(body)) {
+      throw new Error(`Meta no deja autorizar a @${handle}: no figura como evaluador aceptado. Invitalo con «🤖 Invitar en Meta (bot)» (desde el perfil de Karen), esperá 1 minuto y reintentá; si sigue, aceptá a mano en instagram.com → Configuración → Apps y sitios web → Invitaciones de evaluador.`);
     }
     const allow = page.getByRole('button', { name: /^(Permitir|Allow|Continuar|Continue)$/i }).first();
     if (clicked < 3 && await allow.isVisible().catch(() => false)) {
@@ -67,7 +106,7 @@ async function runViaFirefox() {
   const ff = await openInFirefoxProfile(handle, { log });
   try {
     let authorized = false;
-    if (oauthUrl) authorized = await authorizeInstagramLogin(ff.page);
+    if (oauthUrl) { await acceptTesterInvites(ff.page); authorized = await authorizeInstagramLogin(ff.page); }
     result({
       ok: true,
       handle,
@@ -82,7 +121,8 @@ async function runViaFirefox() {
 }
 
 async function runViaChrome() {
-  await ensurePlaywriterReady({ log });
+  // Siempre el perfil de Chrome del CLIENTE: la autorización de Meta toma la cuenta de Instagram abierta ahí.
+  await ensurePlaywriterReady({ log, account: handle });
   const releaseTurn = await acquireChromeTurn(`cambiar a @${handle}`, { log });
   let browser = null;
   let tabs = null;
@@ -94,7 +134,7 @@ async function runViaChrome() {
     const page = await context.newPage();
     const sw = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), log });
     let authorized = false;
-    if (oauthUrl) authorized = await authorizeInstagramLogin(page);
+    if (oauthUrl) { await acceptTesterInvites(page); authorized = await authorizeInstagramLogin(page); }
     result({ ok: true, handle, browser: 'chrome', switched: sw.switched, method: sw.method, authorized });
   } finally {
     if (tabs) await tabs.closeAll().catch(() => {});

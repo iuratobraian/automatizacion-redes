@@ -7977,12 +7977,23 @@
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
       };
       $('metaApiConnect').onclick = async () => {
+        // La autorización de Meta toma la cuenta de Instagram abierta en el navegador donde se abre el enlace.
+        // Con la PC local: se abre en el perfil de Chrome DEL CLIENTE (acepta la invitación de evaluador y autoriza).
+        if (!(bridgeOnline || location.origin === bridge())) await checkBridge();
+        if (bridgeOnline || location.origin === bridge()) return $('metaApiConnectBot').onclick();
         setStatus('Generando enlace oficial de Meta…');
         try {
           const r = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/connect`, { method: 'POST', body: JSON.stringify({ returnUrl: `${location.origin}/admin` }) });
           if (!r?.redirectUrl) return setStatus(`⚠️ ${escapeHtml(r?.error || 'No se recibió la URL de autorización.')}`, false);
-          const w = window.open(r.redirectUrl, '_blank', 'noopener');
-          setStatus(`🔐 ${w ? 'Se abrió Instagram en otra pestaña.' : 'El navegador bloqueó la pestaña: <a href="' + escapeHtml(r.redirectUrl) + '" target="_blank" rel="noopener">tocá acá para autorizar</a>.'} Aceptá los permisos y volvé a "Ya autoricé · verificar".`);
+          const handle = escapeHtml(String(c.igHandle || '').replace(/^@/, ''));
+          try { await navigator.clipboard.writeText(r.redirectUrl); } catch {}
+          setStatus(
+            `⚠️ La PC local no está prendida, así que no puedo abrir el Chrome de @${handle}.<br>`
+            + `Copié el enlace de autorización: pegalo en el navegador donde está abierta <b>@${handle}</b> en Instagram (no en el tuyo ni en el de Karen). `
+            + `<a href="${escapeHtml(r.redirectUrl)}" target="_blank" rel="noopener">Enlace</a>.<br>`
+            + `<small>Si Meta dice «Rol de desarrollador insuficiente», @${handle} todavía no aceptó la invitación: instagram.com → Configuración → Apps y sitios web → Invitaciones de evaluador → Aceptar. Después tocá «Ya autoricé · verificar».</small>`,
+            false
+          );
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
       };
       // Bot en tu Chrome: cambia de cuenta (y opcionalmente conecta la API de Meta). Corre en el puente y se sigue acá.
