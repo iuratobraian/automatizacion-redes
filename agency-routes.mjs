@@ -83,6 +83,7 @@ import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWra
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
 import { scrapeInstagramAccount } from './instagram-account-scraper.mjs';
 import { planForPanel, todaysSearch, buildOutreachMessage, recommendServices, detectCountry, MESSAGE_VERSION } from './prospect-search-plan.mjs';
+import { buildFollowUpMessage, isFollowUpDue, localDay, isSameLocalDay } from './prospect-messages.mjs';
 import { discoverProfile, discoveryConfig, exchangeLongLivedUserToken, exchangeOAuthCode, facebookOAuthUrl, listInstagramBusinessAccounts } from './meta-business-discovery.mjs';
 import {
   listAvailableBrowserProfiles,
@@ -3517,7 +3518,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
   function clientMediaPayload(client) {
     const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
-      id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+      id: u.id, kind: (u.type === 'video' || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
       status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
       category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
       isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''
@@ -6110,7 +6111,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     return id ? (db.clients || []).find(c => c.id === id) : null;
   }
   const agencyDmState = { running: false, stopRequested: false };
-  const todayStr = () => new Date().toISOString().slice(0, 10);
+  // DMs enviados hoy (día LOCAL, no UTC): primer mensaje + seguimientos cuentan para el tope diario
+  const countSentToday = (prospects = []) => prospects.reduce((n, p) => n + (isSameLocalDay(p.contactedAt) ? 1 : 0) + (isSameLocalDay(p.followUpSentAt) ? 1 : 0), 0);
+  const AP_HOT_SCORE = 70;
 
   app.get('/api/agency/admin/agency-prospects', (req, res) => {
     const db = readAgencyDB();
@@ -6134,7 +6137,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       success: true,
       agencyAccountClientId: db.settings?.agencyAccountClientId || '',
       dailyLimit: Number(db.settings?.agencyDmDailyLimit || 15),
-      sentToday: prospects.filter(p => String(p.contactedAt || '').startsWith(todayStr())).length,
+      sentToday: countSentToday(prospects),
+      followUpsDue: prospects.filter(p => isFollowUpDue(p)).length,
+      hotNew: prospects.filter(p => p.status === 'new' && (p.score || 0) >= AP_HOT_SCORE).length,
+      hotScore: AP_HOT_SCORE,
       hunting: activeProcesses.get('agency:prospect_hunt')?.status === 'running',
       dmRunning: agencyDmState.running,
       dmLog: (activeProcesses.get('agency:dm_round')?.logs || []).slice(-6),
@@ -6378,7 +6384,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const auto = agencyProspectAutoSettings(db);
     const now = new Date();
-    const today = now.toISOString().slice(0, 10);
+    const today = localDay(now); // día local: con UTC, después de las 21 h (AR) ya disparaba la búsqueda de mañana
     if (!auto.enabled || auto.lastRunDate === today || now.getHours() < auto.hour) return;
     const r = startAgencyProspectHunt({ max: auto.max, origin: 'auto' });
     const fresh = readAgencyDB();
@@ -6439,7 +6445,26 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true });
   });
 
-  // Ronda de DMs: escribe a los prospectos APROBADOS, de a uno, con pausas largas y tope diario.
+  // ✅ Aprobar lote: pasa a 'approved' las carpetas nuevas más calientes (score >= minScore), hasta `count`.
+  app.post('/api/agency/admin/agency-prospects/approve-batch', (req, res) => {
+    const db = readAgencyDB();
+    const rawMin = Number(req.body?.minScore);
+    const minScore = Number.isFinite(rawMin) && req.body?.minScore !== '' && req.body?.minScore != null ? Math.max(0, Math.min(100, rawMin)) : AP_HOT_SCORE;
+    const rawCount = Number(req.body?.count);
+    if (req.body?.count != null && (!Number.isFinite(rawCount) || rawCount < 1)) return res.status(400).json({ success: false, error: 'No hay carpetas para aprobar en este lote.' });
+    const count = Math.min(60, req.body?.count != null ? Math.floor(rawCount) : Number(db.settings?.agencyDmDailyLimit || 15));
+    const picked = (db.agencyProspects || [])
+      .filter(p => p.status === 'new' && (p.score || 0) >= minScore)
+      .sort((a, b) => (b.score || 0) - (a.score || 0))
+      .slice(0, count);
+    const now = new Date().toISOString();
+    for (const p of picked) Object.assign(p, { status: 'approved', approvedAt: now });
+    if (picked.length) saveAgencyDB(db);
+    res.json({ success: true, approved: picked.length, message: picked.length ? `✅ ${picked.length} carpetas aprobadas (score ≥ ${minScore}).` : `No hay carpetas nuevas con score ≥ ${minScore}.` });
+  });
+
+  // Ronda de DMs: primero los SEGUIMIENTOS vencidos (3 días sin respuesta), después los APROBADOS por mayor score.
+  // De a uno, con pausas largas y tope diario (primer mensaje + seguimientos suman al mismo tope).
   app.post('/api/agency/admin/agency-prospects/dm-round', (req, res) => {
     if (req.body?.stop) { agencyDmState.stopRequested = true; return res.json({ success: true, message: 'Se detendrá después del mensaje actual.' }); }
     const db = readAgencyDB();
@@ -6448,27 +6473,46 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (agencyDmState.running) return res.status(409).json({ success: false, error: 'Ya hay una ronda de DMs en curso.' });
     if (activeBrowsers.has(acc.id)) return res.status(409).json({ success: false, error: 'El perfil de la cuenta de la agencia está en uso. Esperá a que termine.' });
     const limit = Number(db.settings?.agencyDmDailyLimit || 15);
-    const sentToday = (db.agencyProspects || []).filter(p => String(p.contactedAt || '').startsWith(todayStr())).length;
-    const budget = Math.max(0, Math.min(Number(req.body?.count) || limit, limit - sentToday));
-    const queue = (db.agencyProspects || []).filter(p => p.status === 'approved').slice(0, budget);
+    const sentToday = countSentToday(db.agencyProspects || []);
+    const rawCount = Number(req.body?.count);
+    if (req.body?.count != null && (!Number.isInteger(rawCount) || rawCount < 1)) return res.status(400).json({ success: false, error: 'La cantidad de DMs tiene que ser un número entero mayor a 0.' });
+    const budget = Math.max(0, Math.min(req.body?.count != null ? rawCount : limit, limit - sentToday));
+    const byScore = (a, b) => (b.score || 0) - (a.score || 0);
+    const followUps = (db.agencyProspects || []).filter(p => isFollowUpDue(p)).sort(byScore).map(p => ({ ...p, isFollowUp: true }));
+    const firsts = (db.agencyProspects || []).filter(p => p.status === 'approved').sort(byScore);
+    // Candidatos completos (no recortados): si alguno se saltea por cambiar de estado, su cupo lo usa el siguiente
+    const queue = [...followUps, ...firsts];
     if (!budget) return res.status(429).json({ success: false, error: `Ya se enviaron ${sentToday}/${limit} DMs hoy. Mañana sigue.` });
-    if (!queue.length) return res.status(400).json({ success: false, error: 'No hay prospectos aprobados. Aprobá algunos de la lista primero.' });
+    if (!queue.length) return res.status(400).json({ success: false, error: 'No hay prospectos aprobados ni seguimientos pendientes. Aprobá algunos de la lista primero.' });
     const agencyName = db.settings?.agencyName || 'Karen Studio';
+    const planned = queue.slice(0, budget);
+    const nFollow = planned.filter(t => t.isFollowUp).length;
     const cfg = resolveClientBrowserConfig(acc);
     const key = 'agency:dm_round';
-    const procInfo = { status: 'running', startedAt: new Date().toISOString(), logs: [`💬 Ronda de DMs de la agencia: ${queue.length} mensajes con @${acc.igHandle}`] };
+    const procInfo = { status: 'running', startedAt: new Date().toISOString(), logs: [`💬 Ronda de DMs de la agencia: ${planned.length} mensajes con @${acc.igHandle}`] };
     activeProcesses.set(key, procInfo);
     agencyDmState.running = true;
     agencyDmState.stopRequested = false;
     activeBrowsers.set(acc.id, { status: 'agency_dm', startedAt: new Date().toISOString() });
     (async () => {
       let sent = 0;
+      let attempts = 0; // envíos intentados (ok o fallidos): no superan el cupo del día
       try {
-        for (const target of queue) {
+        for (const queued of queue) {
+          if (attempts >= budget) break;
           if (agencyDmState.stopRequested) { appendLog(key, '🛑 Ronda detenida.'); break; }
-          const text = target.message?.trim() || buildAgencyDm(target, agencyName);
-          appendLog(key, `→ @${target.username}`);
+          // La ronda dura 30-75 min: se relee la base antes de cada envío. Si lo marcaste como respondido,
+          // cliente, descartado, contactado a mano o lo borraste mientras tanto, se saltea; y se usa el mensaje actualizado.
+          const cur = (readAgencyDB().agencyProspects || []).find(x => x.username === queued.username);
+          const stillValid = cur && (queued.isFollowUp ? isFollowUpDue(cur) : cur.status === 'approved');
+          if (!stillValid) { appendLog(key, `↷ @${queued.username} salteado (cambió de estado).`); continue; }
+          const target = { ...cur, isFollowUp: queued.isFollowUp };
+          const text = target.isFollowUp
+            ? buildFollowUpMessage(target, agencyName)
+            : (target.message?.trim() || buildAgencyDm(target, agencyName));
+          appendLog(key, `→ @${target.username}${target.isFollowUp ? ' (seguimiento)' : ''}`);
           let lastLine = '';
+          attempts++;
           // Se envía desde TU Chrome personal con Playwriter (el navegador bot está siendo detectado).
           // ig-dm verifica que en tu Chrome esté abierta la cuenta de la agencia antes de escribir.
           const code = await new Promise(resolve => {
@@ -6491,7 +6535,10 @@ export function mountAgencyRoutes(app, orchestrator) {
           const fresh = readAgencyDB();
           const p = (fresh.agencyProspects || []).find(x => x.username === target.username);
           if (p) {
-            if (code === 0) Object.assign(p, { status: 'contacted', contactedAt: new Date().toISOString(), sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
+            // Si durante el envío lo marcaste como respondido/cliente/descartado, no se pisa ese estado
+            const sentAt = new Date().toISOString();
+            if (code === 0 && target.isFollowUp) Object.assign(p, { followUpSentAt: sentAt, followUpMessage: text, followUpCount: (Number(p.followUpCount) || 0) + 1, lastError: '' });
+            else if (code === 0) Object.assign(p, { ...(p.status === 'approved' ? { status: 'contacted' } : {}), contactedAt: sentAt, sentMessage: text, lastError: '', sentWith: 'chrome-personal' });
             else p.lastError = `El envío falló: ${lastLine.slice(0, 220) || `código ${code}`}`;
             saveAgencyDB(fresh);
           }
@@ -6502,16 +6549,16 @@ export function mountAgencyRoutes(app, orchestrator) {
             break;
           }
           // Pausa humana entre mensajes (2 a 5 minutos) para no disparar los límites de Instagram
-          if (target !== queue[queue.length - 1] && !agencyDmState.stopRequested) await new Promise(r => setTimeout(r, 120_000 + Math.random() * 180_000));
+          if (attempts < budget && queued !== queue[queue.length - 1] && !agencyDmState.stopRequested) await new Promise(r => setTimeout(r, 120_000 + Math.random() * 180_000));
         }
       } finally {
         agencyDmState.running = false;
         activeBrowsers.delete(acc.id);
         procInfo.status = 'completed';
-        appendLog(key, `✅ Ronda terminada: ${sent}/${queue.length} enviados.`);
+        appendLog(key, `✅ Ronda terminada: ${sent}/${planned.length} enviados.`);
       }
     })();
-    res.json({ success: true, message: `Ronda iniciada desde tu Chrome personal (Playwriter) con @${acc.igHandle}: ${queue.length} DMs con pausas de 2-5 min (tope diario ${limit}).` });
+    res.json({ success: true, message: `Ronda iniciada desde tu Chrome personal (Playwriter) con @${acc.igHandle}: ${planned.length} DMs (${nFollow} seguimientos) con pausas de 2-5 min (tope diario ${limit}).` });
   });
 
   app.post('/api/agency/admin/clients/:id/bot/run', (req, res) => {

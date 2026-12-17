@@ -142,6 +142,7 @@ app.listen(PORT, '0.0.0.0', () => {
 
 let remoteWorkerBusy = false;
 let remoteWorkerRetryAt = 0;
+let remoteWorkerFailures = 0;
 async function startRemoteAutomationWorker() {
   if (!REMOTE_QUEUE_SECRET) {
     console.warn('⚠️ Cola remota desactivada: falta AGENCY_REMOTE_QUEUE_SECRET, ADMIN_SESSION_SECRET y ADMIN_PASSWORD.');
@@ -174,6 +175,10 @@ async function startRemoteAutomationWorker() {
         lastClaimError = `claim HTTP ${response.status}: ${body.error || 'respuesta inválida'}`;
       }
       if (!claimResponse) throw new Error(lastClaimError);
+      if (remoteWorkerFailures > 0) {
+        console.log(`📬 Cola remota: conexión recuperada tras ${remoteWorkerFailures} intento(s) fallido(s).`);
+        remoteWorkerFailures = 0;
+      }
       if (claim?.error && !claim?.job) console.warn(`📬 Cola remota no autorizada: ${claim.error}`);
       if (!claim?.job) return;
       const resultResponse = await fetch(`http://127.0.0.1:${PORT}/api/agency/bridge/automation/execute`, {
@@ -189,8 +194,15 @@ async function startRemoteAutomationWorker() {
       if (!completeResponse.ok) throw new Error(`complete HTTP ${completeResponse.status}`);
       console.log(`📬 Cola remota ${claim.job.id}: ${result?.success === false ? 'error' : 'completada'}`);
     } catch (error) {
-      remoteWorkerRetryAt = Date.now() + 30_000;
-      console.warn(`📬 Cola remota (${REMOTE_QUEUE_CLOUD_URL}): ${error.message}. Reintento en 30s.`);
+      // Espera progresiva (30 s → 1 → 2 → 4 → máx. 5 min) para no inundar el log cuando la PC pierde internet.
+      remoteWorkerFailures++;
+      const waitMs = Math.min(5 * 60_000, 30_000 * 2 ** Math.min(remoteWorkerFailures - 1, 4));
+      remoteWorkerRetryAt = Date.now() + waitMs;
+      const cause = error?.cause?.code || error?.cause?.message || '';
+      const reason = error?.name === 'TimeoutError' ? 'la nube tardó más de 12 s en responder' : error.message;
+      if (remoteWorkerFailures <= 3 || remoteWorkerFailures % 10 === 0) {
+        console.warn(`📬 Cola remota (${REMOTE_QUEUE_CLOUD_URL}): ${reason}${cause ? ` [${cause}]` : ''}. Reintento en ${Math.round(waitMs / 1000)}s (fallo #${remoteWorkerFailures}).`);
+      }
     } finally {
       remoteWorkerBusy = false;
     }

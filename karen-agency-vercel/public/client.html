@@ -530,12 +530,12 @@
         </section>
 
         <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (CLIENTE) -->
-        <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(520px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
+        <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(760px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
             <h2 id="clCalDayModalTitle" class="font-serif" style="margin:0; font-size:1.15rem;">📅 Publicaciones del día</h2>
             <button type="button" onclick="document.getElementById('clientCalendarDayDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
           </div>
-          <div id="clCalDayModalList" style="display:flex; flex-direction:column; gap:8px; max-height:65vh; overflow-y:auto;"></div>
+          <div id="clCalDayModalList" class="cal-day-modal-grid"></div>
         </dialog>
 
         <!-- MODAL DETALLE Y CAMBIO DE DÍA DE PUBLICACIÓN (CLIENTE) -->
@@ -2633,24 +2633,10 @@
         const [y, m, d] = dayStr.split('-');
         titleEl.textContent = `📅 ${d}/${m}/${y} (${dayPosts.length} ${dayPosts.length === 1 ? 'publicación' : 'publicaciones'})`;
       }
-      listEl.innerHTML = dayPosts.length ? dayPosts.map(p => {
-        const isPub = p.status === 'published';
-        const dtRaw = p.scheduledAt || p.publishedAt || '';
-        const timeLbl = dtRaw ? new Date(dtRaw).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
-        const badgeCls = isPub ? 'badge-published' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-pending');
-        const statusTxt = isPub ? 'Publicada' : (p.status === 'scheduled' ? 'Programada' : 'Pendiente');
-        return `
-          <div class="cal-day-modal-item" onclick="document.getElementById('clientCalendarDayDialog').close(); openClientPostDetail('${escapeHtml(p.id)}')">
-            <div style="min-width:0; flex:1;">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                <span class="badge ${badgeCls}" style="font-size:10px; padding:2px 7px;">${escapeHtml((p.type || 'feed').toUpperCase())}</span>
-                <span style="font-size:11px; color:var(--text-muted);">🕒 ${escapeHtml(timeLbl)} · ${statusTxt}</span>
-              </div>
-              <strong style="display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
-            </div>
-            <span class="btn btn-outline btn-sm" style="flex-shrink:0;">Ver →</span>
-          </div>`;
-      }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">Sin publicaciones en este día.</div>';
+      listEl.innerHTML = window.karenCalendarDayCardsHtml(dayPosts, {
+        onClick: (p) => `document.getElementById('clientCalendarDayDialog').close(); openClientPostDetail('${p.id}')`,
+        statusClass: (p) => p.status === 'published' ? 'badge-published' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-pending')
+      });
       if (!dlg.open) dlg.showModal();
     };
     if ($('clientCalendarDayDialog')) {
@@ -2661,7 +2647,8 @@
 
     window.selectClientCalendarDay = (dayStr) => {
       const hasPosts = (clientData?.posts || []).some(p => toLocalDateKey(p.scheduledAt || p.publishedAt) === dayStr);
-      if (hasPosts && window.matchMedia('(min-width: 761px)').matches) {
+      if (hasPosts) {
+        clSelectedDayStr = dayStr;
         openClientCalendarDayModal(dayStr);
         return;
       }
@@ -3732,7 +3719,7 @@
       for (const f of list) {
         const tileId = `prev_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
         const localUrl = URL.createObjectURL(f);
-        const isVid = f.type && f.type.startsWith('video/');
+        const isVid = (f.type && f.type.startsWith('video/')) || /\.(mp4|mov|webm|mkv|m4v|avi|3gp|hevc)$/i.test(f.name || '');
         if (previewGrid) {
           const tile = document.createElement('div');
           tile.className = 'up-preview-tile';
@@ -4356,8 +4343,17 @@
         } else {
           chip.textContent = '🔗 Conectar Instagram';
           chip.disabled = false;
-          showBanner('<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Te guiamos en 2 pasos simples. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
+          const invited = d.provider === 'meta' && Boolean(d.metaTester?.invitedAt);
+          showBanner(invited
+            ? '<b>📩 Tenés una invitación de Meta lista para aceptar.</b> Instagram no manda notificación: hay que aceptarla desde la web en «Invitaciones de evaluador». Te guiamos en 2 pasos. <button type="button" class="ks-chip" id="igConnectBannerBtn">Ver los 2 pasos</button>'
+            : '<b>Conectá tu Instagram</b> para que publiquemos y veamos tus estadísticas por la vía oficial. Te guiamos en 2 pasos simples. <button type="button" class="ks-chip" id="igConnectBannerBtn">🔗 Conectar ahora</button>');
           document.getElementById('igConnectBannerBtn').onclick = () => startConnect();
+          // La primera vez que hay invitación pendiente, la guía se abre sola (una vez por sesión)
+          const seenKey = `ks-meta-guide-${d.metaTester?.invitedAt || ''}`;
+          if (invited && !sessionStorage.getItem(seenKey) && !document.querySelector('dialog[open]')) {
+            sessionStorage.setItem(seenKey, '1');
+            openMetaGuide(d);
+          }
         }
       } catch {}
     }
@@ -4387,6 +4383,9 @@
     if (chip) chip.onclick = () => startConnect();
     window.addEventListener('focus', check);
     setTimeout(check, 1500);
+    // Si el cliente inicia sesión después de cargar la página, o se lo invita mientras la tiene abierta,
+    // el aviso aparece solo (antes había que cambiar de pestaña para verlo).
+    setInterval(() => { if (!lastStatus?.connected) check(); }, 20000);
   })();
   </script>
   <script>

@@ -659,6 +659,44 @@
     return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:14px;">🖼️</div>`;
   };
 
+  /**
+   * Tarjetas con foto/miniatura para el popup "publicaciones del día" del calendario.
+   * opts.onClick(post) debe devolver el código JS del onclick (string).
+   * opts.statusClass(post) devuelve la clase del badge de estado.
+   */
+  window.karenCalendarDayCardsHtml = function (posts, opts = {}) {
+    const esc = (v) => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    const list = Array.isArray(posts) ? posts : [];
+    if (!list.length) return '<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">Sin publicaciones en este día.</div>';
+    return list.map(p => {
+      const isPub = p.status === 'published';
+      const dtRaw = p.scheduledAt || p.publishedAt || '';
+      const timeLbl = dtRaw ? new Date(dtRaw).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
+      const statusTxt = isPub ? 'Publicada' : (p.status === 'scheduled' ? 'Programada' : 'Pendiente');
+      const firstUrl = p.mediaUrl || (Array.isArray(p.mediaUrls) ? p.mediaUrls[0] : '') || '';
+      const isVideo = p.type === 'reel' || p.type === 'video' || window.karenIsVideoUrl(firstUrl);
+      const slides = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 0;
+      const media = (firstUrl || p.thumbnailUrl)
+        ? window.karenPostMediaHtml(firstUrl ? p : { ...p, mediaUrl: p.thumbnailUrl }, { isVideo, style: 'width:100%; height:100%; object-fit:cover; display:block;' })
+        : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:22px;">${isVideo ? '🎬' : '🖼️'}</div>`;
+      const flag = opts.flag ? opts.flag(p) : '';
+      return `
+        <div class="cal-day-card" role="button" tabindex="0" onclick="${esc(opts.onClick ? opts.onClick(p) : '')}">
+          <div class="cal-day-card-media">
+            ${media}
+            ${isVideo ? '<span class="cal-day-card-tag">▶ Reel</span>' : (slides > 1 ? `<span class="cal-day-card-tag">⧉ ${slides}</span>` : '')}
+          </div>
+          <div class="cal-day-card-body">
+            <div style="display:flex; align-items:center; gap:5px; flex-wrap:wrap;">
+              <span class="badge ${esc(opts.statusClass ? opts.statusClass(p) : '')}" style="font-size:9.5px; padding:1px 6px;">${flag}${esc((p.type || 'feed').toUpperCase())}</span>
+              <span style="font-size:10.5px; color:var(--text-muted);">🕒 ${esc(timeLbl)} · ${statusTxt}</span>
+            </div>
+            <strong class="cal-day-card-title">${esc(p.title || p.caption || 'Publicación')}</strong>
+          </div>
+        </div>`;
+    }).join('');
+  };
+
   // ── Google Auth (GSI) & Persistent Cross-Tab Session Sync (TradeShare Architecture) ──
   const SESSION_SYNC_CHANNEL = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('karen_session_sync') : null;
   let gsiScriptPromise = null;

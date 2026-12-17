@@ -208,3 +208,36 @@ test('reglas de calidad: linkhub no-Linktree, threads.com, inactividad larga y s
     assert.equal(count, 1, `@username debe aparecer 1 sola vez (fue ${count}): ${msg}`);
   }
 });
+
+test('localDay usa la fecha local, no la de UTC', async () => {
+  const { localDay, isSameLocalDay } = await import('../prospect-messages.mjs');
+  const d = new Date(2026, 11, 16, 23, 30); // 16/12 a las 23:30 hora local
+  assert.equal(localDay(d), '2026-12-16');
+  assert.equal(isSameLocalDay(d.toISOString(), new Date(2026, 11, 16, 9, 0)), true);
+  assert.equal(isSameLocalDay(d.toISOString(), new Date(2026, 11, 17, 0, 5)), false);
+  assert.equal(isSameLocalDay('', d), false);
+});
+
+test('isFollowUpDue: solo contactados, sin respuesta, 1 vez y a partir de los 3 días', async () => {
+  const { isFollowUpDue } = await import('../prospect-messages.mjs');
+  const now = new Date('2026-12-16T15:00:00Z');
+  const daysAgo = n => new Date(now.getTime() - n * 86_400_000).toISOString();
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(3) }, now), true);
+  assert.equal(isFollowUpDue({ status: 'contacted', manualContactAt: daysAgo(4) }, now), true);
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(2) }, now), false);
+  assert.equal(isFollowUpDue({ status: 'replied', contactedAt: daysAgo(5) }, now), false);
+  assert.equal(isFollowUpDue({ status: 'contacted', contactedAt: daysAgo(5), followUpCount: 1 }, now), false);
+  assert.equal(isFollowUpDue({ status: 'contacted' }, now), false);
+});
+
+test('buildFollowUpMessage arma un recordatorio corto en ES o PT según el país', async () => {
+  const { buildFollowUpMessage } = await import('../prospect-messages.mjs');
+  const ar = buildFollowUpMessage({ username: 'velas.rosario', fullName: 'Velas Rosario', country: 'AR' });
+  const br = buildFollowUpMessage({ username: 'doces.bh', fullName: 'Doces BH', country: 'BR' });
+  assert.match(ar, /@velas\.rosario/);
+  assert.match(ar, /hace unos días/);
+  assert.match(br, /@doces\.bh/);
+  assert.match(br, /alguns dias/);
+  assert.ok(ar.length < 260 && br.length < 260);
+  assert.equal(buildFollowUpMessage({ username: 'x', country: 'AR' }), buildFollowUpMessage({ username: 'x', country: 'AR' }));
+});

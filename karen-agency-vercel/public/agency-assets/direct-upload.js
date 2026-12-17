@@ -20,7 +20,7 @@
     if (t.startsWith('image/')) return 'image';
     if (t.startsWith('audio/')) return 'audio';
     if (t.startsWith('video/')) return 'video';
-    return /\.(mp3|wav|m4a|ogg|aac)$/i.test(file?.name || '') ? 'audio' : /\.(mp4|mov|webm|mkv)$/i.test(file?.name || '') ? 'video' : 'image';
+    return /\.(mp3|wav|m4a|ogg|aac)$/i.test(file?.name || '') ? 'audio' : /\.(mp4|mov|webm|mkv|m4v|avi|3gp|hevc)$/i.test(file?.name || '') ? 'video' : 'image';
   }
 
   const mb = n => `${Math.round(n / 1024 / 1024)} MB`;

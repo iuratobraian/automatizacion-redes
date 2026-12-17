@@ -750,6 +750,7 @@
                 </div>
                 <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                   <button type="button" id="apHuntBtn" class="btn btn-outline btn-sm">🔎 Buscar con estos hashtags</button>
+                  <button type="button" id="apApproveBatchBtn" class="btn btn-outline btn-sm" disabled title="Aprueba las carpetas nuevas con score ≥ 70, hasta el tope diario de DMs">✅ Aprobar lote caliente</button>
                   <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados (desde tu Chrome)</button>
                   <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
                 </div>
@@ -1198,12 +1199,12 @@
       </article>
 
       <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (ADMIN) -->
-      <dialog id="adminCalendarDayDialog" closedby="any" aria-labelledby="admCalDayModalTitle" class="premium-dialog" style="max-width:540px; width:94vw;">
+      <dialog id="adminCalendarDayDialog" closedby="any" aria-labelledby="admCalDayModalTitle" class="premium-dialog" style="max-width:760px; width:94vw;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
           <h2 id="admCalDayModalTitle" class="font-serif" style="margin:0; font-size:1.15rem;">📅 Publicaciones del día</h2>
           <button type="button" onclick="document.getElementById('adminCalendarDayDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
         </div>
-        <div id="admCalDayModalList" style="display:flex; flex-direction:column; gap:8px; max-height:65vh; overflow-y:auto;"></div>
+        <div id="admCalDayModalList" class="cal-day-modal-grid"></div>
       </dialog>
 
       <!-- 5. COLA DE ENVÍOS DM (RESPUESTAS LISTAS PARA ENVIAR) -->
@@ -3839,7 +3840,7 @@
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
       const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
-      const media = u.type === 'video' && window.karenPostMediaHtml
+      const media = (u.type === 'video' || window.karenIsVideoUrl?.(u.url)) && window.karenPostMediaHtml
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: safeNotes }, { isVideo: true })
         : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       return `
@@ -4243,25 +4244,11 @@
         const [y, m, d] = dayStr.split('-');
         titleEl.textContent = `📅 ${d}/${m}/${y} (${dayPosts.length} ${dayPosts.length === 1 ? 'publicación' : 'publicaciones'})`;
       }
-      listEl.innerHTML = dayPosts.length ? dayPosts.map(p => {
-        const isPub = p.status === 'published';
-        const isCliMod = Boolean(p.rescheduledByClient);
-        const dtRaw = p.scheduledAt || p.publishedAt || '';
-        const timeLbl = dtRaw ? new Date(dtRaw).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' }) : 'Sin hora';
-        const badgeCls = isPub ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta');
-        const statusTxt = isPub ? 'Publicada' : (p.status === 'scheduled' ? 'Programada' : 'Pendiente');
-        return `
-          <div class="cal-day-modal-item" onclick="document.getElementById('adminCalendarDayDialog').close(); openPendingPreviewModal('${escapeHtml(p.id)}')">
-            <div style="min-width:0; flex:1;">
-              <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-bottom:4px;">
-                <span class="badge ${badgeCls}" style="font-size:10px; padding:2px 7px;">${isCliMod ? '⚠️ ' : ''}${escapeHtml((p.type || 'feed').toUpperCase())}</span>
-                <span style="font-size:11px; color:var(--text-muted);">🕒 ${escapeHtml(timeLbl)} · ${statusTxt}</span>
-              </div>
-              <strong style="display:block; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
-            </div>
-            <span class="btn btn-outline btn-sm" style="flex-shrink:0;">✏️ Editar</span>
-          </div>`;
-      }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:8px 0;">Sin publicaciones en este día.</div>';
+      listEl.innerHTML = window.karenCalendarDayCardsHtml(dayPosts, {
+        onClick: (p) => `document.getElementById('adminCalendarDayDialog').close(); openPendingPreviewModal('${p.id}')`,
+        statusClass: (p) => p.status === 'published' ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta'),
+        flag: (p) => p.rescheduledByClient ? '⚠️ ' : ''
+      });
       if (!dlg.open) dlg.showModal();
     };
     if ($('adminCalendarDayDialog')) {
@@ -4272,7 +4259,8 @@
     window.selectAdminCalendarDay = (dayStr) => {
       const c = currentClient();
       const hasPosts = (c?.posts || []).some(p => (p.scheduledAt || p.publishedAt || '').slice(0, 10) === dayStr);
-      if (hasPosts && window.matchMedia('(min-width: 761px)').matches) {
+      if (hasPosts) {
+        adminSelectedDayStr = dayStr;
         openAdminCalendarDayModal(dayStr);
         return;
       }
@@ -6705,7 +6693,7 @@
       $('apDmLog').textContent = dmLog.join('\n');
       const lastRun = (d.runs || [])[0];
       $('apAutoInfo').textContent = !d.agencyAccountClientId ? '⚠️ Elegí la cuenta de la agencia en ⚙️ para que corra sola.'
-        : auto.lastRunDate === new Date().toISOString().slice(0, 10) ? `✅ Hoy ya buscó${lastRun ? ` · ${lastRun.found || 0} nuevos` : ''}`
+        : auto.lastRunDate === new Date().toLocaleDateString('en-CA') ?`✅ Hoy ya buscó${lastRun ? ` · ${lastRun.found || 0} nuevos` : ''}`
         : auto.lastSkip ? `⏸ Pospuesta: ${auto.lastSkip.split(' · ').pop()}` : `Próxima: hoy desde las ${auto.hour ?? 10} hs (con la PC encendida)`;
       const plan = d.plan;
       if (plan) {
@@ -6724,7 +6712,9 @@
         b.classList.toggle('active', b.dataset.st === apState.filter);
         b.textContent = `${b.textContent.replace(/\s\(\d+\)$/, '')} (${counts[b.dataset.st] || 0})`;
       });
-      $('apSummary').textContent = `${counts.new || 0} carpetas nuevas · ${counts.approved || 0} aprobadas · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
+      $('apSummary').textContent = `${counts.new || 0} carpetas nuevas (${d.hotNew || 0} calientes) · ${counts.approved || 0} aprobadas · ${d.followUpsDue || 0} seguimientos pendientes · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
+      $('apApproveBatchBtn').textContent = `✅ Aprobar lote caliente (${Math.min(d.hotNew || 0, d.dailyLimit || 15)})`;
+      $('apApproveBatchBtn').disabled = !d.hotNew;
       $('apStatus').textContent = d.hunting ? '🔎 Buscando… las carpetas aparecen solas.' : (d.dmRunning ? '💬 Ronda de DMs en curso…' : '');
       $('apStopBtn').classList.toggle('hidden', !d.dmRunning);
       if (apState.open) { renderAgencyProspectFolder(apState.open); return; }
@@ -7225,7 +7215,7 @@
         loadAgencyProspects();
       } catch (err) { showToast(explainFetchError(err)); }
     };
-    $('apDailyLimit').onchange = () => apiAdmin('/api/agency/admin/agency-account', { method: 'PUT', body: JSON.stringify({ clientId: $('apAccountSelect').value, dailyLimit: Number($('apDailyLimit').value) }) }, true).catch(() => {});
+    $('apDailyLimit').onchange = () => apiAdmin('/api/agency/admin/agency-account', { method: 'PUT', body: JSON.stringify({ clientId: $('apAccountSelect').value, dailyLimit: Number($('apDailyLimit').value) }) }, true).then(() => loadAgencyProspects()).catch(() => {});
     $('apHuntBtn').onclick = async () => {
       try {
         const res = await apiAdmin('/api/agency/admin/agency-prospects/hunt', { method: 'POST', body: JSON.stringify({ hashtags: $('apHashtags').value, max: Number($('apMax').value) }) }, true);
@@ -7234,11 +7224,32 @@
         loadAgencyProspects();
       } catch (err) { showToast(explainFetchError(err)); }
     };
+    $('apApproveBatchBtn').onclick = async () => {
+      const d = apState.data || {};
+      const n = Math.min(d.hotNew || 0, d.dailyLimit || 15);
+      if (!n) return showToast(`No hay carpetas nuevas con score ≥ ${d.hotScore || 70}.`);
+      const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
+        title: 'Aprobar lote',
+        message: `Se aprobarán las ${n} carpetas nuevas con mayor score (≥ ${d.hotScore || 70}). Revisalas en la pestaña "Aprobados" antes de enviar la ronda de DMs. ¿Continuar?`,
+        confirmText: 'Aprobar'
+      }) : false);
+      if (!proceed) return;
+      $('apApproveBatchBtn').disabled = true;
+      try {
+        const res = await apiAdmin('/api/agency/admin/agency-prospects/approve-batch', { method: 'POST', body: JSON.stringify({ minScore: d.hotScore || 70, count: n }) }, true);
+        showToast(res.message);
+      } catch (err) { showToast(explainFetchError(err)); }
+      loadAgencyProspects();
+    };
     $('apDmBtn').onclick = async () => {
-      const approved = (apState.data?.prospects || []).filter(p => p.status === 'approved').length;
+      // Mismo orden que el servidor: primero seguimientos, después aprobados, recortado al cupo que queda hoy
+      const d = apState.data || {};
+      const left = Math.max(0, (d.dailyLimit || 15) - (d.sentToday || 0));
+      const followUps = Math.min(d.followUpsDue || 0, left);
+      const approved = Math.min((d.prospects || []).filter(p => p.status === 'approved').length, left - followUps);
       const proceed = await (window.ksInAppQuestion ? window.ksInAppQuestion({
         title: 'Enviar DMs',
-        message: `Se enviarán DMs a ${approved} prospectos aprobados desde tu Chrome personal (Playwriter), con la cuenta de la agencia y pausas de 2 a 5 minutos entre cada uno. Dejá Chrome abierto con esa cuenta en instagram.com y Playwriter en verde. ¿Continuar?`,
+        message: `Quedan ${left} DMs de cupo hoy. Se enviarán ${approved} primeros mensajes a aprobados${followUps ? ` y ${followUps} seguimientos (3 días sin respuesta)` : ''} desde tu Chrome personal (Playwriter), con la cuenta de la agencia y pausas de 2 a 5 minutos entre cada uno. Dejá Chrome abierto con esa cuenta en instagram.com y Playwriter en verde. ¿Continuar?`,
         confirmText: 'Enviar DMs'
       }) : false);
       if (!proceed) return;
@@ -7670,6 +7681,24 @@
       ['meta', 'Solo Meta API Propia', 'Publica únicamente por nuestra App de Meta (sin Composio).'],
       ['composio', 'Solo Composio', 'Mantiene Composio aunque Meta esté conectada.']
     ];
+    // Guarda la invitación de Evaluador en la NUBE (lo que lee el portal online del cliente) y en el puente.
+    // Si el admin está abierto desde la PC (localhost), '' apunta al puente: por eso se usa la URL de la nube explícita.
+    const KS_CLOUD_ORIGIN = 'https://karen-agency-vercel.vercel.app';
+    async function saveMetaTesterEverywhere(c, mt) {
+      const path = `/api/agency/admin/clients/${c.id}/meta/tester-status`;
+      const opts = { method: 'PUT', body: JSON.stringify(mt) };
+      const onBridgePage = location.origin === bridge() || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      let cloudErr = '';
+      try {
+        const { resp, data } = await fetchAdminEndpoint(onBridgePage ? KS_CLOUD_ORIGIN : '', path, opts, getAdminToken(false));
+        if (!resp.ok || data?.success === false) cloudErr = data?.error || `HTTP ${resp.status}`;
+      } catch (err) { cloudErr = err.message || 'sin conexión'; }
+      if (bridgeOnline || onBridgePage) {
+        await apiAdmin(path, opts, true).catch(() => {});
+      }
+      return { ok: !cloudErr, error: cloudErr };
+    }
+
     async function openMetaApiDialog() {
       const c = currentClient();
       if (!c) return showToast('Elegí un cliente primero.');
@@ -7745,18 +7774,19 @@
             body: JSON.stringify({ handle: c.igHandle || '' })
           }, true);
           const mt = r.metaTester || { status: r.result?.status || 'invited', handle: c.igHandle, invitedAt: new Date().toISOString() };
-          await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/meta/tester-status`, {
-            method: 'PUT',
-            body: JSON.stringify(mt)
-          }, getAdminToken(false)).catch(() => {});
+          const cloudSync = await saveMetaTesterEverywhere(c, mt);
           c.metaTesterStatus = mt.status;
           c.metaTesterInvitedAt = mt.invitedAt;
           setTesterLine(mt);
+          const cloudWarn = !cloudSync.ok
+            ? `<br>⚠️ No se pudo guardar en la nube (${escapeHtml(cloudSync.error || 'sin respuesta')}): el portal online del cliente todavía no lo ve. Usá «✓ Marcar como invitado» cuando vuelva la conexión.`
+            : '';
           setStatus(
-            r.result?.status === 'already_invited'
-              ? `✅ @${escapeHtml(mt.handle || '')} ya estaba invitado en Meta. Ya puede aceptar desde su portal.`
-              : `✅ Invitación enviada en Meta para @${escapeHtml(mt.handle || '')}. El cliente ya ve el paso a paso en su portal.`,
-            true
+            (r.result?.status === 'already_invited'
+              ? `✅ @${escapeHtml(mt.handle || '')} ya figura en Roles de Meta. Ya puede aceptar desde su portal.`
+              : `✅ Invitación enviada en Meta para @${escapeHtml(mt.handle || '')}. El cliente ya ve el paso a paso en su portal.`)
+              + `<br><small>Instagram no envía notificación: se acepta en instagram.com → Configuración → Apps y sitios web → «Invitaciones de evaluador».</small>` + cloudWarn,
+            cloudSync.ok
           );
         } catch (err) {
           setStatus(`⚠️ No se pudo invitar con el bot: ${escapeHtml(err.message)}`, false);
@@ -7768,14 +7798,13 @@
         setStatus('Registrando invitación…');
         try {
           const mt = { status: 'invited', handle: String(c.igHandle || '').replace(/^@/, ''), invitedAt: new Date().toISOString() };
-          await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/meta/tester-status`, { method: 'PUT', body: JSON.stringify(mt) }, getAdminToken(false)).catch(() => {});
-          if (bridgeOnline || location.origin === bridge()) {
-            await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/tester-status`, { method: 'PUT', body: JSON.stringify(mt) }, true).catch(() => {});
-          }
+          const cloudSync = await saveMetaTesterEverywhere(c, mt);
           c.metaTesterStatus = mt.status;
           c.metaTesterInvitedAt = mt.invitedAt;
           setTesterLine(mt);
-          setStatus('✅ Invitación marcada. El cliente ya ve la guía en su portal.', true);
+          setStatus(cloudSync.ok
+            ? '✅ Invitación marcada. El cliente ya ve la guía en su portal.'
+            : `⚠️ Quedó marcada en la PC, pero no en la nube (${escapeHtml(cloudSync.error)}). El portal online no la verá hasta que se guarde.`, cloudSync.ok);
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
       };
       $('metaApiConnect').onclick = async () => {

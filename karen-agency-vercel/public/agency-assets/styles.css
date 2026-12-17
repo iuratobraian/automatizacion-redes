@@ -2139,6 +2139,63 @@ dialog.premium-dialog::backdrop {
   background: rgba(255, 255, 255, 0.07);
   border-color: rgba(245, 185, 66, 0.45);
 }
+.cal-day-modal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 2px;
+}
+.cal-day-card {
+  display: flex;
+  flex-direction: column;
+  border-radius: 12px;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.035);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  cursor: pointer;
+  transition: border-color 0.16s ease, transform 0.16s ease;
+}
+.cal-day-card:hover,
+.cal-day-card:focus-visible {
+  border-color: rgba(245, 185, 66, 0.55);
+  transform: translateY(-1px);
+}
+.cal-day-card-media {
+  position: relative;
+  aspect-ratio: 4 / 5;
+  background: #0b1020;
+  overflow: hidden;
+}
+.cal-day-card-tag {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.62);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+}
+.cal-day-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 7px 9px 9px;
+}
+.cal-day-card-title {
+  font-size: 12px;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+@media (max-width: 480px) {
+  .cal-day-modal-grid { grid-template-columns: repeat(2, 1fr); gap: 8px; }
+}
 .bot-toggle-bar {
   display: flex;
   flex-wrap: wrap;

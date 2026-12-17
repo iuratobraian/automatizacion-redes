@@ -3417,7 +3417,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
 // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
 function clientMediaPayload(client) {
   const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
-    id: u.id, kind: u.type === 'video' ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+    id: u.id, kind: (u.type === 'video' || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
     status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
     category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
     isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''

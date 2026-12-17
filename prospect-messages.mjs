@@ -327,3 +327,72 @@ export function buildOutreachMessage(p, agencyName = 'Karen Studio', { variant =
   const close = ' ' + fill(pick(t.close[voice], seed, 'c'));
   return `${greet} ${intro}${followersNote}${problemText}${offer}${close}`.replace(/\s{2,}/g, ' ').trim();
 }
+
+// ── Seguimiento (Paso 9 del plan): 1 solo recordatorio corto si no respondió en FOLLOW_UP_DAYS días ──
+export const FOLLOW_UP_DAYS = 3;
+export const MAX_FOLLOW_UPS = 1;
+
+/** Fecha local (YYYY-MM-DD) en la zona horaria del proceso, no en UTC. */
+export function localDay(d = new Date()) {
+  const x = d instanceof Date ? d : new Date(d);
+  if (Number.isNaN(x.getTime())) return '';
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
+}
+
+/** ¿Ese instante (ISO) cae en el mismo día local que `now`? */
+export function isSameLocalDay(iso, now = new Date()) {
+  const day = localDay(now);
+  return Boolean(iso) && Boolean(day) && localDay(new Date(iso)) === day;
+}
+
+/** Le toca el seguimiento: contactado, sin respuesta, sin seguimiento previo y con >= FOLLOW_UP_DAYS días. */
+export function isFollowUpDue(p, now = new Date()) {
+  if (!p || p.status !== 'contacted') return false;
+  if ((Number(p.followUpCount) || 0) >= MAX_FOLLOW_UPS) return false;
+  const since = Date.parse(p.contactedAt || p.manualContactAt || '');
+  if (!Number.isFinite(since)) return false;
+  return now.getTime() - since >= FOLLOW_UP_DAYS * 86_400_000;
+}
+
+const FOLLOW_TXT = {
+  es: {
+    greet: { person: ['Hola {n}! 👋', '¡Hola de nuevo, {n}!'], business: ['¡Hola de nuevo! 👋', 'Hola, ¿cómo va? 🙌'] },
+    body: {
+      person: [
+        'Te escribí hace unos días por @{u}. Si te interesa, te mando las ideas sin compromiso.',
+        'Retomo mi mensaje de hace unos días: tengo un par de ideas concretas para @{u}, ¿te las paso?'
+      ],
+      business: [
+        'Les escribí hace unos días por @{u}. Si les interesa, les mando las ideas sin compromiso.',
+        'Retomo mi mensaje de hace unos días: tenemos un par de ideas concretas para @{u}, ¿se las pasamos?'
+      ]
+    },
+    close: { person: ['Si no es el momento, ¡no hay drama! 😊', 'Cualquier cosa me escribís.'], business: ['Si no es el momento, ¡no hay drama! 😊', 'Cualquier cosa nos escriben.'] }
+  },
+  pt: {
+    greet: { person: ['Oi {n}! 👋', 'Oi de novo, {n}!'], business: ['Oi de novo! 👋', 'Oi, tudo bem? 🙌'] },
+    body: {
+      person: [
+        'Te escrevi há alguns dias sobre o @{u}. Se tiver interesse, mando as ideias sem compromisso.',
+        'Retomando minha mensagem de alguns dias atrás: tenho umas ideias concretas para o @{u}, posso mandar?'
+      ],
+      business: [
+        'Escrevi para vocês há alguns dias sobre o @{u}. Se tiverem interesse, mando as ideias sem compromisso.',
+        'Retomando nossa mensagem de alguns dias atrás: temos umas ideias concretas para o @{u}, podemos mandar?'
+      ]
+    },
+    close: { person: ['Se não for o momento, tudo bem! 😊', 'Qualquer coisa é só chamar.'], business: ['Se não for o momento, tudo bem! 😊', 'Qualquer coisa é só chamar.'] }
+  }
+};
+
+/** Segundo mensaje corto (ES/PT), distinto por usuario. */
+export function buildFollowUpMessage(p, agencyName = 'Karen Studio', { variant = 0 } = {}) {
+  const lang = (p.country || detectCountry(p)) === 'BR' ? 'pt' : 'es';
+  const t = FOLLOW_TXT[lang];
+  const seed = `${String(p.username || '').toLowerCase()}#fu${variant}`;
+  const person = personFirstName(p.fullName, p.username);
+  const voice = person ? 'person' : 'business';
+  const fill = s => String(s).replace(/\{(\w+)\}/g, (_, k) => ({ n: person, u: p.username, ag: agencyName }[k] ?? ''));
+  return [pick(t.greet[voice], seed, 'g'), pick(t.body[voice], seed, 'b'), pick(t.close[voice], seed, 'c')]
+    .map(fill).join(' ').replace(/\s{2,}/g, ' ').trim();
+}
