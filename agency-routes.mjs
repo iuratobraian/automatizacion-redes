@@ -3951,14 +3951,31 @@ export function mountAgencyRoutes(app, orchestrator) {
       procInfo.status = 'error';
       log(`❌ ${err.message}`);
       const freshDb = readAgencyDB();
-      const p = freshDb.clients.find(c => c.id === client.id)?.posts?.find(x => x.id === post.id);
+      const freshClient = freshDb.clients.find(c => c.id === client.id);
+      const p = freshClient?.posts?.find(x => x.id === post.id);
       if (!p) return;
       const attempts = Number(p.publishAttemptCount) || 1;
+      // Token de Meta vencido/invalidado (cambio de clave, seguridad, OAuthException 190): hay que reconectar la cuenta.
+      const tokenInvalid = useMetaDirect && /access token|session has been invalidated|session is invalid|OAuthException|\b190\b|token.*(expir|inválid|invalid)/i.test(err.message);
+      if (tokenInvalid && freshClient) {
+        if (freshClient.metaInstagramConnected !== false) {
+          addAdminNotification(freshDb, {
+            clientId: freshClient.id,
+            clientName: freshClient.businessName || freshClient.igHandle,
+            type: 'meta_token_invalid',
+            message: `Meta cortó la conexión de @${String(freshClient.igHandle || '').replace(/^@/, '')} (cambio de clave o revisión de seguridad). No se puede publicar hasta reconectar: ⚡ API propia de Meta → Conectar.`
+          });
+        }
+        freshClient.metaInstagramConnected = false;
+        freshClient.metaInstagramTokenError = { at: new Date().toISOString(), message: String(err.message).slice(0, 300) };
+      }
       // Errores de permiso/cuenta no se arreglan reintentando
-      const permanent = /no está conectada|profesional|permission|permiso|not supported|link público|pesa|no encuentro/i.test(err.message);
+      const permanent = tokenInvalid || /no está conectada|profesional|permission|permiso|not supported|link público|pesa|no encuentro/i.test(err.message);
       Object.assign(p, {
         publishState: 'error', publishVia: 'api',
-        lastPublishError: `API oficial: ${err.message}`,
+        lastPublishError: tokenInvalid
+          ? `Meta cortó la conexión de la cuenta (cambio de clave o seguridad). Reconectá en ⚡ API propia de Meta → Conectar y volvé a publicar. Detalle: ${err.message}`
+          : `API oficial: ${err.message}`,
         nextPublishRetryAt: permanent || attempts >= 3 ? null : new Date(Date.now() + 10 * 60_000).toISOString()
       });
       saveAgencyDB(freshDb);

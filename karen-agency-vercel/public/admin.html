@@ -4426,13 +4426,17 @@
           const dtRaw = p.scheduledAt || p.publishedAt || '';
           const dtLbl = dtRaw ? new Date(dtRaw).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : 'Sin fecha';
           const badgeCls = isPub ? 'badge-success' : (p.status === 'scheduled' ? 'badge-gold' : 'badge-magenta');
+          // Programada pero el intento falló: mostrarlo, si no parece que "sigue programada" y nunca sale.
+          const failed = !isPub && p.publishState === 'error';
           return `
             <div class="cal-agenda-item ${isCliMod ? 'is-client-rescheduled' : ''}" onclick="openPendingPreviewModal('${escapeHtml(p.id)}')">
               <div style="min-width:0; flex:1;">
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span class="badge ${badgeCls}" style="font-size:9.5px; padding:2px 7px;">${isCliMod ? '⚠️ ' : ''}${escapeHtml((p.type || 'feed').toUpperCase())}</span>
                   <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(dtLbl)}</span>
+                  ${failed ? `<span class="badge" style="font-size:9.5px; padding:2px 7px; background:#7f1d1d; color:#fecaca;" title="${escapeHtml(p.lastPublishError || '')}">❌ No se publicó</span>` : ''}
                 </div>
+                ${failed && p.lastPublishError ? `<small style="display:block; color:#fca5a5; font-size:10.5px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.lastPublishError)}</small>` : ''}
                 <strong style="display:block; font-size:12.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
               </div>
               <span class="btn btn-outline btn-sm" style="padding:5px 10px; font-size:11px; flex-shrink:0;">✏️ Editar</span>
