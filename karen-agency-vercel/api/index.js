@@ -5,6 +5,7 @@ import path from 'path';
 import crypto from 'crypto';
 import zlib from 'zlib';
 import { AsyncLocalStorage } from 'async_hooks';
+import { createSplitStore } from './_shared/split-db-store.mjs';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -680,6 +681,23 @@ let dbCacheAt = 0;
 const DB_CACHE_TTL_MS = 15000;
 const dbRequestCtx = new AsyncLocalStorage();
 let dbReadInFlight = null;
+let splitStore = null;
+
+function getSplitStore(sb) {
+  if (splitStore && splitStore.__url === sb.url) return splitStore;
+  splitStore = createSplitStore({
+    url: sb.url,
+    key: sb.key,
+    // Lecturas con reintento; escrituras con un solo intento largo (reintentar un POST puede duplicar trabajo).
+    request: (u, init = {}) => (!init.method || init.method === 'GET')
+      ? fetchDbWithRetry(u, init)
+      : fetch(u, { ...init, signal: AbortSignal.timeout(25_000) }),
+    encode: encodeDbValue,
+    decode: decodeDbValue
+  });
+  splitStore.__url = sb.url;
+  return splitStore;
+}
 
 /** fetch con reintento: la base viaja entera (~800 KB comprimida) y a veces Supabase/KV tarda más de lo normal. */
 async function fetchDbWithRetry(url, init, timeouts = [12_000, 20_000]) {
@@ -787,13 +805,9 @@ async function readDBFresh() {
   const production = process.env.NODE_ENV === 'production';
 
   if (sb) {
-    const resp = await fetchDbWithRetry(`${sb.url}/rest/v1/agency_kv?key=eq.karen_agency_db&select=value&limit=1`, {
-      headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` }
-    });
-    if (!resp.ok) throw new Error(`Error leyendo Supabase (${resp.status}).`);
-    const rows = await resp.json();
-    if (Array.isArray(rows) && rows[0]?.value) {
-      const parsed = decodeDbValue(rows[0].value);
+    // Por partes: solo baja las filas (clientes) que cambiaron desde la última lectura de esta instancia.
+    const parsed = await getSplitStore(sb).read();
+    if (parsed) {
       const normalized = normalizeDbClients(compactAgencyDb(parsed));
       dbCache = normalized;
       dbCacheAt = Date.now();
@@ -869,24 +883,12 @@ async function saveDB(db) {
 
   const sb = getSupabaseConfig();
   if (sb) {
-    const resp = await fetch(`${sb.url}/rest/v1/agency_kv?on_conflict=key`, {
-      method: 'POST',
-      headers: {
-        apikey: sb.key,
-        Authorization: `Bearer ${sb.key}`,
-        'Content-Type': 'application/json',
-        Prefer: 'resolution=merge-duplicates,return=minimal'
-      },
-      body: JSON.stringify([{
-        key: 'karen_agency_db',
-        value: encodeDbValue(db),
-        updated_at: new Date().toISOString()
-      }]),
-      signal: AbortSignal.timeout(10_000)
-    });
-    if (!resp.ok) {
-      const txt = await resp.text().catch(() => '');
-      throw new Error(`Error guardando en Supabase (${resp.status}): ${txt.slice(0, 180)}`);
+    // Solo sube los clientes (filas) que cambiaron.
+    try {
+      await getSplitStore(sb).save(db);
+    } catch (err) {
+      dbCacheAt = 0; // no servir desde memoria algo que no quedó guardado: la próxima lectura va a Supabase
+      throw err;
     }
     return;
   }
