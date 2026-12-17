@@ -45,6 +45,12 @@ Vos solo **buscás y cargás**. No contactás a nadie.
   - Instagram **desordenado** (sin destacadas, sin contacto en la bio, sin publicar hace +10 días, sin reels) → manejo de redes, Tu Avatar Real, branding;
   - **mal posicionado** (engagement bajo, poco alcance) → publicidad y SEO.
 
+**No traigas** (la herramienta los rechaza igual y gastás Chrome): cuentas personales, creadores de contenido /
+influencers / blogs / cuentas de "tips" o noticias, cadenas y franquicias, cuentas de otro rubro aunque compartan
+una palabra (ej. en deco: globos, cotillón, chocolates, sublimación, inmobiliarias) y cuentas del país que no te toca.
+`agregar` rechaza lo que no es del **rubro del día**; si un negocio vale la pena igual, sumá `--rubro=cualquiera`.
+Los hashtags traen mucho de esto: preferí la búsqueda web con el producto concreto (ej. "mantas tejidas Rosario").
+
 El puntaje y los servicios los calcula la herramienta sola. Vos traé buenos candidatos.
 
 ## Paso a paso

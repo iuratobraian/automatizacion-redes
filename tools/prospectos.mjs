@@ -21,7 +21,7 @@ import { readAgencyDB, saveAgencyDB, DATA_DIR } from '../agency-manager.mjs';
 import { launchClientBrowserContext } from '../browser-profile-resolver.mjs';
 import { readProfile, collectAuthorsFromHashtag } from '../agency-prospect-hunter.mjs';
 import { discoverProfile, discoveryConfig } from '../meta-business-discovery.mjs';
-import { scoreProspect, detectCountry, buildOutreachMessage, assignmentFor, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
+import { scoreProspect, detectCountry, matchesNiche, buildOutreachMessage, assignmentFor, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
 
 const MIN_SCORE = 45;
 const USER_RE = /^[a-z0-9._]{1,30}$/;
@@ -200,8 +200,17 @@ const commands = {
     if (!budget) return out({ agregados: [], mensaje: `Ya se agregaron ${addedToday}/${AI_DAILY_MAX} prospectos hoy con ${ia}. Mañana sigue.` });
     const users = usernamesFrom(rest).filter(u => !known.has(u));
     const skippedKnown = usernamesFrom(rest).filter(u => known.has(u));
+    const plan = ia !== 'manual' ? assignmentFor(ia) : null;
+    const anyNiche = String(flags.rubro || '').toLowerCase() === 'cualquiera';
+    const whyNot = r => {
+      if (!r.ok) return r.error;
+      if (r.score < MIN_SCORE) return `Puntaje ${r.score} < ${MIN_SCORE}: ${r.reasons[0] || ''}`;
+      if (plan && !anyNiche && !matchesNiche(r, plan.niche)) return `Fuera del rubro del día (${plan.nicheLabel}). Si igual sirve, usá --rubro=cualquiera.`;
+      if (plan?.countries?.length && !plan.countries.includes(r.country)) return `Es de ${r.country}, no del país asignado (${plan.countries.join(', ')}).`;
+      return '';
+    };
     const { results, apiNote } = await readMany(users.slice(0, 30), fuente, {
-      stopWhen: res => res.filter(r => r.ok && r.score >= MIN_SCORE).length >= budget,
+      stopWhen: res => res.filter(r => !whyNot(r)).length >= budget,
       noChrome: Boolean(flags['sin-chrome'])
     });
     db = readAgencyDB();
@@ -209,10 +218,9 @@ const commands = {
     const known2 = knownSet(db);
     const added = [];
     const rejected = [];
-    const plan = ia !== 'manual' ? assignmentFor(ia) : null;
     for (const r of results) {
-      if (!r.ok) { rejected.push({ username: r.username, motivo: r.error }); continue; }
-      if (r.score < MIN_SCORE) { rejected.push({ username: r.username, motivo: `Puntaje ${r.score} < ${MIN_SCORE}: ${r.reasons[0] || ''}` }); continue; }
+      const motivo = whyNot(r);
+      if (motivo) { rejected.push({ username: r.username, motivo }); continue; }
       if (known2.has(r.username.toLowerCase())) continue;
       const { ok, ...data } = r;
       const prospect = {

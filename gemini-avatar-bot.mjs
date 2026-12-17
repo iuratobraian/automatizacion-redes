@@ -3,7 +3,11 @@
  * gemini-avatar-bot.mjs — Genera videos cortos (~3s) de Avatar Real en Gemini (gemini.google.com)
  * a partir de una foto de perfil y ganchos por nicho, y los descarga como .mp4.
  * ─────────────────────────────────────────────────────────────
- * Lo lanza el puente con --job=<archivo.json>:
+ * Corre en el perfil real de Google Chrome del cliente (KS-<usuario>) vía Playwriter: la sesión de Google
+ * queda guardada en ese perfil y Gemini conserva el historial de cada cliente. Nunca usa el navegador bot.
+ * Si el perfil no tiene sesión en Gemini, deja la pestaña abierta y espera a que inicies sesión ahí.
+ *
+ * Lo lanza el puente con --job=<archivo.json> --account=<usuario_ig>:
  *   { outDir, photoPath, clientName, niche, pauseMinSec, pauseMaxSec,
  *     hooks: [{ hook, prompt }] }
  *
@@ -18,6 +22,7 @@ import { fileURLToPath } from 'url';
 export const GEMINI_EXIT = { OK: 0, ERROR: 1, NEEDS_LOGIN: 2, LIMIT: 3 };
 const GEMINI_URL = process.env.GEMINI_APP_URL || 'https://gemini.google.com/app';
 const VIDEO_TIMEOUT_MS = Number(process.env.GEMINI_VIDEO_TIMEOUT_MS) || 6 * 60_000;
+const LOGIN_WAIT_MS = Number(process.env.GEMINI_LOGIN_WAIT_MS) || 5 * 60_000;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const log = m => console.log(m);
 
@@ -87,8 +92,28 @@ async function attachPhoto(page, photoPath) {
     }
   }
   const fallbackInput = page.locator('input[type="file"]').first();
-  await fallbackInput.setInputFiles(photoPath);
-  await sleep(2200);
+  try {
+    await fallbackInput.setInputFiles(photoPath, { timeout: 8000 });
+    await sleep(2200);
+    return;
+  } catch {}
+  // Último recurso: pegar la foto en el cuadro de texto (Gemini acepta imágenes pegadas).
+  const b64 = fs.readFileSync(photoPath).toString('base64');
+  const ok = await page.evaluate(async ({ b64, sel }) => {
+    const box = [...document.querySelectorAll(sel)].pop();
+    if (!box) return false;
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], 'avatar.jpg', { type: 'image/jpeg' });
+    const dt = new DataTransfer();
+    dt.items.add(file);
+    box.focus();
+    box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true }));
+    return true;
+  }, { b64, sel: COMPOSER }).catch(() => false);
+  if (!ok) throw new Error('No pude adjuntar la foto en Gemini.');
+  await sleep(2500);
 }
 
 async function sendPrompt(page, text) {
@@ -147,11 +172,18 @@ async function waitForGeneratedVideo(page, seen) {
 
 async function downloadVideoResult(page, context, result, outFile) {
   if (result.downloadButton) {
-    const [dl] = await Promise.all([
-      page.waitForEvent('download', { timeout: 30_000 }),
-      result.downloadButton.click()
-    ]);
-    await dl.saveAs(outFile);
+    try {
+      const [dl] = await Promise.all([
+        page.waitForEvent('download', { timeout: 30_000 }),
+        result.downloadButton.click()
+      ]);
+      await dl.saveAs(outFile);
+    } catch (err) {
+      // Por Playwriter la descarga puede no llegar como evento: leo el video de la página.
+      const src = (await videoSources(page)).pop();
+      if (!src) throw err;
+      return downloadVideoResult(page, context, { src }, outFile);
+    }
   } else if (result.src && (result.src.startsWith('blob:') || result.src.startsWith('data:'))) {
     const b64 = await page.evaluate(async s => {
       const blob = await (await fetch(s)).blob();
@@ -162,6 +194,21 @@ async function downloadVideoResult(page, context, result, outFile) {
     }, result.src);
     fs.writeFileSync(outFile, Buffer.from(b64, 'base64'));
   } else if (result.src) {
+    // Primero dentro de la pestaña (usa la sesión de Google del perfil del cliente).
+    const b64 = await page.evaluate(async s => {
+      const r = await fetch(s, { credentials: 'include' });
+      if (!r.ok) return '';
+      const buf = new Uint8Array(await (await r.blob()).arrayBuffer());
+      let bin = '';
+      for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+      return btoa(bin);
+    }, result.src).catch(() => '');
+    if (b64) {
+      fs.writeFileSync(outFile, Buffer.from(b64, 'base64'));
+      const size = fs.statSync(outFile).size;
+      if (size < 15_000) throw new Error('El archivo descargado es demasiado chico para ser un video válido.');
+      return size;
+    }
     const res = await context.request.get(result.src, { timeout: 120_000 });
     if (!res.ok()) throw new Error(`No se pudo descargar el video (HTTP ${res.status()})`);
     fs.writeFileSync(outFile, await res.body());
@@ -188,20 +235,53 @@ export async function runGeminiAvatarBot(opts) {
     return GEMINI_EXIT.OK;
   }
 
-  const { launchClientBrowserContext } = await import('./browser-profile-resolver.mjs');
-  const { context, page } = await launchClientBrowserContext({
-    profileDir: opts['profile-dir'],
-    profileName: opts['profile-name'] || '',
-    executablePath: opts['executable-path'] || '',
-    sessionFile: ''
-  }, { headless: opts.headless !== '0', viewport: { width: 1280, height: 900 }, myChrome: false, allowRobot: true });
+  const account = String(opts.account || '').replace(/^@/, '').trim();
+  if (!account) {
+    log('❌ Falta el @usuario del cliente para abrir su perfil de Chrome (KS-<usuario>).');
+    return GEMINI_EXIT.ERROR;
+  }
+  const { chromium } = await import('@xmorse/playwright-core');
+  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs } = await import('./playwriter-helper.mjs');
+  await ensurePlaywriterReady({ log, account });
+  const releaseTurn = await acquireChromeTurn(`gemini-avatar @${account}`, { log });
+  let browser = null;
+  let tracker = null;
+  let keepLoginTab = null;
+  let context;
+  let page;
+  try {
+    const cdpUrl = await getPlaywriterCdpUrl({ account, log });
+    browser = await chromium.connectOverCDP(cdpUrl);
+    context = browser.contexts()[0];
+    if (!context) throw new Error('No encontré la ventana de Chrome del perfil del cliente.');
+    tracker = trackOpenedTabs(context);
+    page = await context.newPage();
+    log(`🪟 Usando el perfil de Chrome del cliente (KS-${account}) para Gemini.`);
+  } catch (err) {
+    if (browser) await browser.close().catch(() => {});
+    releaseTurn();
+    throw err;
+  }
 
   let done = 0;
   try {
     await openNewChat(page);
     if (!(await isLoggedIn(page))) {
-      log('🔐 Este perfil no tiene sesión iniciada en Gemini (gemini.google.com).');
-      return GEMINI_EXIT.NEEDS_LOGIN;
+      log(`🔐 El perfil KS-${account} no tiene sesión en Gemini. Iniciá sesión con la cuenta de Google del cliente en la pestaña de Gemini que abrí en esa ventana de Chrome (espero ${Math.round(LOGIN_WAIT_MS / 60_000)} min).`);
+      await page.bringToFront().catch(() => {});
+      const until = Date.now() + LOGIN_WAIT_MS;
+      let logged = false;
+      while (Date.now() < until) {
+        await sleep(5000);
+        if (/gemini\.google\.com/i.test(page.url()) && await isLoggedIn(page)) { logged = true; break; }
+      }
+      if (!logged) {
+        keepLoginTab = page;
+        log(`🔐 No se inició sesión a tiempo. Dejé la pestaña de Gemini abierta en KS-${account}: iniciá sesión ahí y volvé a generar.`);
+        return GEMINI_EXIT.NEEDS_LOGIN;
+      }
+      log('✅ Sesión de Gemini iniciada: queda guardada en el perfil del cliente.');
+      await openNewChat(page);
     }
 
     for (let i = 0; i < hooks.length; i++) {
@@ -240,7 +320,12 @@ export async function runGeminiAvatarBot(opts) {
     log(`✅ Generación de Avatares terminada: ${done} video(s).`);
     return GEMINI_EXIT.OK;
   } finally {
-    await context.close().catch(() => {});
+    if (tracker) {
+      if (keepLoginTab) tracker.opened.delete(keepLoginTab);
+      await tracker.closeAll().catch(() => {});
+    }
+    if (browser) await browser.close().catch(() => {});
+    releaseTurn();
   }
 }
 

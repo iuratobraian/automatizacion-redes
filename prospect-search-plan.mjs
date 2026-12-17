@@ -64,6 +64,31 @@ export const NICHE_ROTATION = [
     BR: { base: ['imobiliaria', 'petshop', 'veterinario'], hashtags: ['imobiliaria', 'petshopbrasil', 'veterinariabrasil', 'corretordeimoveis', 'pequenasempresas'] } }
 ];
 
+/**
+ * Palabras que confirman que el perfil es del rubro (ES + PT), y las que lo sacan del rubro
+ * aunque compartan alguna palabra (ej. "deco de globos para eventos" no es deco de hogar).
+ */
+export const NICHE_FIT = {
+  gastronomia: { match: /(cafeter|caf[eé]\b|pasteler|tortas?\b|vianda|panader|padaria|confeitaria|doceria|bolos?\b|doces|marmita|lanchonete|sorveteria|a[cç]a[ií]\b|rotiser|empanadas|resto\b|restaurante|cocina|comida|pizzer|hamburgues|helader|brunch|bakery|\bfood\b|gastronom|chocolater)/i },
+  estetica: { match: /(u[ñn]as|nails?|pesta[ñn]as|lash|cejas|brows?|est[eé]tica|manicur|\bspa\b|depila|cosmet|unhas|c[ií]lios|sobrancelhas|maquill|make ?up|belleza|beleza|facial|podolog|micropigment)/i },
+  indumentaria: { match: /(ropa|indumentaria|showroom|\bmoda\b|boutique|camisas?|camisetas?|pantalones|bols[ao]s|accesorios|acess[oó]rios|joyer|bijou|calzado|zapat|carteras|lencer|talles|prendas|cal[cç]ados|semijoias|vestidos|remeras|jeans)/i },
+  peluqueria: { match: /(peluquer|barber|hair|cabell|colorista|balayage|alisad|sal[aã]o|cabeleire|mechas|\bcortes?\b)/i },
+  deco: {
+    match: /(deco|hogar|home|velas?\b|candles?|almohad|mantas?\b|cer[aá]mica|macram|tejid|textil|muebles|m[oó]veis|cuadros|espejos|aromas|difusor|home ?spray|hecho a mano|artesan|bazar|objetos|decora[cç]|\bcasa\b|feito [aà] m[aã]o|tapiz|l[aá]mparas|cestos|plantas|macetas)/i,
+    exclude: /(globos|bal[oõ]es|cotill[oó]n|catering|chocolat|sublimaci|eventos sociales|souvenirs? para eventos|inmobiliari|imobili|propiedades|casa de comidas|rotiser)/i
+  },
+  bienestar: { match: /(nutri|gimnasio|\bgym\b|yoga|pilates|kinesi|fisio|entrenad|personal trainer|crossfit|funcional|academia|masaj|terap|wellness|bienestar|bem.estar|osteo)/i },
+  servicios: { match: /(inmobiliari|imobili|propiedades|im[oó]veis|corretor|veterinari|pet ?shop|mascotas|taller|mec[aá]nic|lavadero|cerrajer|plomer|electricista|fumig|seguros|oficina)/i }
+};
+
+/** ¿El perfil es del rubro? Mira nombre, usuario, categoría y bio. Rubro desconocido = no filtra. */
+export function matchesNiche(p = {}, nicheId = '') {
+  const fit = NICHE_FIT[nicheId];
+  if (!fit) return true;
+  const text = `${p.username || ''} ${p.fullName || ''} ${p.category || ''} ${p.bio || ''}`.replace(/[._]/g, ' ');
+  return fit.match.test(text) && !(fit.exclude && fit.exclude.test(text));
+}
+
 /** Ciudades que rotan por día del mes (negocios locales). */
 export const CITY_ROTATION = {
   AR: ['buenosaires', 'cordoba', 'rosario', 'mendoza', 'laplata', 'mardelplata', 'tucuman', 'salta', 'neuquen', 'santafe', 'caba', 'quilmes', 'lanus', 'pilar'],
@@ -91,7 +116,7 @@ export function todaysSearch(date = new Date(), countries = ['AR', 'BR']) {
 const BR_TAGS = new Set(NICHE_ROTATION.flatMap(n => n.BR.hashtags));
 const BR_BASES = [...new Set(NICHE_ROTATION.flatMap(n => n.BR.base))];
 const PT_WORDS = /ç[aãõ]|\b(voc[eê]s?|loja|encomendas?|agendamentos?|agende|or[cç]amentos?|frete|pe[cç]a j[aá]|atendimento|sal[aã]o|unhas|c[ií]lios|cilios|sobrancelhas|feito [aà] m[aã]o|artesanato|decora[cç][aãõ]|aluguel|loca[cç][aãõ]|pe[cç]as|anivers[aá]rios?|bal[oõ]es|n[aã]o|tamb[eé]m|seg a sex|segunda a sexta|enviamos para todo o brasil)\b|\.com\.br|\+55\b/i;
-const BR_LOCATION_RE = /\b(brasil|brazil|belo horizonte|s[aã]o paulo|rio de janeiro|curitiba|porto alegre|salvador|recife|fortaleza|bras[ií]lia|goi[aâ]nia|florian[oó]polis|campinas)\b|🇧🇷|\b(?:bh|mg|sp|rj)\b(?=\s*[-,|/•]|\s*$)/i;
+const BR_LOCATION_RE = /\b(brasil|brazil|belo horizonte|s[aã]o paulo|rio de janeiro|curitiba|porto alegre|salvador(?!\s+de\s+jujuy)|recife|fortaleza|bras[ií]lia|goi[aâ]nia|florian[oó]polis|campinas)\b|🇧🇷|\b(?:bh|mg|sp|rj)\b(?=\s*[-,|/•]|\s*$)/i;
 
 /** País del prospecto: por el hashtag donde apareció y, si no alcanza, por el idioma de la bio. */
 export function detectCountry(p = {}, tag = '') {
@@ -133,7 +158,10 @@ const NO_WEB = ['none', 'whatsapp', 'social', 'linkhub'];
 
 const BUSINESS_WORDS = /(env[ií]os|tienda|local|turnos|pedidos|ventas|emprend|hecho a mano|showroom|catalogo|catálogo|precios|whats ?app|wsp|reservas|delivery|mayorista|minorista|est[eé]tica|u[ñn]as|peluquer|barber|cafeter|resto|pasteler|indumentaria|ropa|accesorios|joyer|deco|estudio|consultorio|clases|nutri|gimnasio|gym|yoga|pilates|inmobiliaria|veterinari|pet ?shop|loja|entregas|encomenda|agendamento|sal[aã]o|confeitaria|moda|artesanato|academia|imobili|empreend|unhas|c[ií]lios|loca[cç][aã]o|aluguel|alquiler|bal[oõ]es)/i;
 const AGENCY_WORDS = /(agencia|ag[eê]ncia|marketing digital|community manager|social media|smm|publicidad|publicidade|ads manager|growth|dise[ñn]o web|desenvolvimento web|desarrollo web|gestor de tr[aá]fego)/i;
-const CONTACT_WORDS = /(whats ?app|wsp|zap|wa\.me|tel[:. ]|\+?5[45]\s?9?|📞|📲|☎|mail|@gmail|@hotmail|turnos?|reservas?|agend|consultas? por (dm|md|privado)|direct)/i;
+const CREATOR_RE = /(creador(?:a)? de contenido|content creator|criador(?:a)? de conte[uú]do|creador(?:a)? digital|digital creator|influencer|blogger|bloguer|blog personal|personal blog|figura p[uú]blica|public figure|personaje p[uú]blico|ugc\b|lifestyle|periodista|medio de comunicaci|revista|\bnews\b|noticias|\btips\b|recomendaciones|gu[ií]a de)/i;
+const COMMERCE_RE = /(env[ií]os|enviamos|pedidos|ventas|tienda|loja|precios|cat[aá]logo|mayorista|minorista|encomendas?|agendamentos?|turnos|reservas|whats ?app|wsp|wa\.me|showroom|local\b)/i;
+const CHAIN_RE = /(franquicias?|franquias?|\b\d{2,}\s*(?:tiendas|locales|lojas|sucursales|filiais)\b|lojas? em todo o brasil|tiendas en todo el pa[ií]s)/i;
+const CONTACT_WORDS =/(whats ?app|wsp|zap|wa\.me|tel[:. ]|\+?5[45]\s?9?|📞|📲|☎|mail|@gmail|@hotmail|turnos?|reservas?|agend|consultas? por (dm|md|privado)|direct)/i;
 
 const SERVICE_OR_RENTAL_RE = /(loca[cç][aã]o|aluguel|alquiler|pegue\s*[&e]\s*monte|decora[cç][aã]o de festas|decoraci[oó]n de (fiestas|eventos)|assessoria para eventos|asesor[ií]a de eventos|or[cç]amentos?|presupuestos?|turnos?|reservas?|agendamentos?|agende|consult[oó]rio|clases|aulas|sal[aã]o|sal[oó]n|barbearia|barber[ií]a|peluquer[ií]a|cabeleireir|est[eé]tica|manicure|unhas|u[ñn]as|c[ií]lios|pesta[ñn]as|sobrancelhas|cejas|gimnasio|gym|academia|pilates|yoga|nutricionista|veterinari|inmobiliaria|imobili[aá]ria|corretor|cl[ií]nica|spa|taller|oficina|cafeter[ií]a|resto|restaurante|bar\b)/i;
 const PRODUCT_RETAIL_RE = /(env[ií]os|enviamos|frete|tienda|loja|ropa|indumentaria|accesorios|acess[oó]rios|joyer|velas|mayorista|minorista|hecho a mano|feito [aà] m[aã]o|artesanato|showroom|boutique|tortas|pasteler|confeitaria|bolos|doces|pet ?shop|cuadros|marquer[ií]a|cer[aá]mica|regalos|objetos de dise[ñn]o|fabricantes?|muebles|m[oó]veis|moda)/i;
@@ -193,9 +221,15 @@ export function scoreProspect(p) {
   if (AGENCY_WORDS.test(bio)) return empty('Es una agencia o profesional de marketing (competencia)');
   if (p.isPrivate) return empty('Cuenta privada (no se puede analizar)');
   if (followers < MIN_FOLLOWERS) return empty(`Menos de ${MIN_FOLLOWERS} seguidores (todavía no tiene comunidad)`);
+  if (followers > 80000) return empty('Cuenta grande (+80k): ya tiene equipo de marketing');
+  const ownText = `${String(p.username || '').replace(/[._]/g, ' ')} ${p.fullName || ''} ${bio}`;
+  const sells = BUSINESS_WORDS.test(ownText) || PRODUCT_RETAIL_RE.test(ownText) || SERVICE_OR_RENTAL_RE.test(ownText);
+  if (CREATOR_RE.test(ownText) && !COMMERCE_RE.test(ownText)) return empty('Creador de contenido / medio, no un negocio que venda');
+  if (CHAIN_RE.test(ownText)) return empty('Cadena o franquicia: ya tiene equipo de marketing');
+  if (!sells && !(p.isBusiness && p.category)) return empty('No parece un negocio (cuenta personal sin productos ni servicios)');
 
-  let score = 0;
-  if (p.isBusiness || BUSINESS_WORDS.test(bio)) { score += 25; reasons.push('Es un negocio o emprendimiento'); }
+  let score = 25;
+  reasons.push('Es un negocio o emprendimiento');
 
   // 1. Tienda online / landing
   const webPresence = p.webPresence || classifyWebPresence(p.externalUrl, p.bio);
@@ -233,7 +267,6 @@ export function scoreProspect(p) {
     reasons.push(`Engagement bajo (${p.engagementRate.toFixed(1)}%)`);
     diagnosis.position.push(`Engagement de ${p.engagementRate.toFixed(1)}%: sus publicaciones no le llegan a su propia comunidad.`);
   }
-  if (followers > 80000) { score -= 30; reasons.push('Cuenta grande (probablemente ya tiene equipo)'); }
 
   const flags = {
     noWeb: NO_WEB.includes(webPresence),

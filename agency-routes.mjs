@@ -53,6 +53,7 @@ import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './insta
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
+import { getBotMemorySummary, clearAccountCooldown } from './chrome-bot-memory.mjs';
 import { mountAgencyFinanceRoutes } from './agency-finance-routes.mjs';
 import { markMonthlyPaid, mergeBilling, mergeQuotes } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
@@ -365,6 +366,17 @@ export function mountAgencyRoutes(app, orchestrator) {
       today: summarizeBotActivity({ days: 1 }),
       period: summarizeBotActivity({ days })
     });
+  });
+
+  app.get('/api/agency/admin/chrome-bot-memory', (req, res) => {
+    const limit = Number(req.query.limit) || 60;
+    res.json({ success: true, ...getBotMemorySummary({ limitEvents: limit }) });
+  });
+
+  app.post('/api/agency/admin/chrome-bot-memory/reset', (req, res) => {
+    const account = String(req.body?.account || '');
+    clearAccountCooldown(account);
+    res.json({ success: true, ...getBotMemorySummary({ limitEvents: 60 }) });
   });
   app.use('/api/agency/sync', async (req, res, next) => {
     const t = getClientTokenFromReq(req);
@@ -1909,7 +1921,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
 
     const { serviceId, notes } = req.body || {};
-    const srv = ONE_TIME_SERVICES_CATALOG.find(s => s.id === serviceId);
+    const srv = getEffectiveServicesCatalog(db).find(s => s.id === serviceId); // con los precios del panel
     if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
 
     client.extras = client.extras || [];
@@ -5242,13 +5254,34 @@ export function mountAgencyRoutes(app, orchestrator) {
       const client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
       if (!client.igHandle) return res.status(400).json({ success: false, error: 'El cliente no tiene @usuario de Instagram.' });
-      const meta = resolveMetaConfig(db.settings);
-      if (!meta.appId || !meta.appSecret) {
-        return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en .env o settings.' });
+      const providedOauthUrl = String(req.body?.oauthUrl || '').trim();
+      let oauthUrl = '';
+      if (providedOauthUrl) {
+        let parsedUrl = null;
+        try { parsedUrl = new URL(providedOauthUrl); } catch {}
+        const validOauthUrl = Boolean(
+          parsedUrl &&
+          parsedUrl.protocol === 'https:' &&
+          parsedUrl.hostname === 'www.instagram.com' &&
+          parsedUrl.pathname === '/oauth/authorize' &&
+          parsedUrl.searchParams.get('client_id') &&
+          parsedUrl.searchParams.get('redirect_uri') &&
+          parsedUrl.searchParams.get('response_type') === 'code' &&
+          providedOauthUrl.length <= 2500
+        );
+        if (!validOauthUrl) {
+          return res.status(400).json({ success: false, error: 'oauthUrl inválido.' });
+        }
+        oauthUrl = providedOauthUrl;
+      } else {
+        const meta = resolveMetaConfig(db.settings);
+        if (!meta.appId || !meta.appSecret) {
+          return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en .env o settings.' });
+        }
+        const returnUrl = String(req.body?.returnUrl || '/admin').slice(0, 500);
+        const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+        oauthUrl = createInstagramOAuthUrl({ appId: meta.appId, redirectUri: metaOAuthRedirectUri(req), state });
       }
-      const returnUrl = String(req.body?.returnUrl || '/admin').slice(0, 500);
-      const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
-      const oauthUrl = createInstagramOAuthUrl({ appId: meta.appId, redirectUri: metaOAuthRedirectUri(req), state });
       res.json({ success: true, job: startSwitchAccountJob(client, { oauthUrl }) });
     } catch (err) {
       res.status(err.status || 500).json({ success: false, error: err.message });
@@ -8191,12 +8224,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!photoUrl) {
       return res.status(400).json({ success: false, error: 'Falta la foto de perfil del cliente para generar el Avatar.' });
     }
-    const account = metaAccountFor(db, client);
-    if (!account) {
-      return res.status(409).json({ success: false, error: 'No hay perfil de navegador configurado para abrir Gemini.' });
+    // Gemini corre siempre en el perfil real de Chrome del propio cliente (KS-<usuario>), nunca en el navegador bot:
+    // así su sesión de Google y su historial en Gemini quedan guardados y lo va conociendo.
+    const igAccount = String(client.igHandle || '').replace(/^@/, '').trim();
+    if (!igAccount) {
+      return res.status(409).json({ success: false, error: 'El cliente no tiene @usuario de Instagram: lo necesito para abrir su perfil de Chrome (KS-usuario).' });
     }
+    const { chromeProfileNameFor } = await import('./chrome-profiles.mjs');
+    const chromeProfile = client.chromeProfile?.name || chromeProfileNameFor(client);
+    const account = { ownerId: client.id, label: `Chrome ${chromeProfile}` };
     if (activeBrowsers.has(account.ownerId)) {
-      return res.status(409).json({ success: false, error: 'Ese navegador está ocupado con otro bot. Probá en unos minutos.' });
+      return res.status(409).json({ success: false, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' });
     }
 
     const niche = normalizeAvatarNiche(b.niche || client.avatarConfig?.niche || client.niche || '');
@@ -8257,9 +8295,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const args = [
       path.join(__dirname, 'gemini-avatar-bot.mjs'),
       `--job=${jobFile}`,
-      `--profile-dir=${account.cfgB.profileDir}`,
-      ...(account.cfgB.profileName ? [`--profile-name=${account.cfgB.profileName}`] : []),
-      ...(account.cfgB.executablePath ? [`--executable-path=${account.cfgB.executablePath}`] : [])
+      `--account=${igAccount}`
     ];
     const child = spawn('node', args, { cwd: __dirname, env: process.env });
     const proc = activeProcesses.get(key);
@@ -8335,7 +8371,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           clientName: c3.businessName,
           type: 'gemini_avatar',
           message: code === 2
-            ? `🔐 ${c3.businessName}: iniciá sesión en gemini.google.com en el navegador del bot para generar Avatares.`
+            ? `🔐 ${c3.businessName}: iniciá sesión en gemini.google.com con la cuenta de Google del cliente en su perfil de Chrome "${chromeProfile}" (dejé la pestaña abierta) y volvé a generar los Avatares.`
             : `🧑 ${c3.businessName}: ${got} video(s) Avatar de 3s generados y guardados en la carpeta Avatar.`
         });
         saveAgencyDB(d3);

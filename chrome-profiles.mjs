@@ -5,6 +5,7 @@ import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { detectChromeInstagramAccount } from './playwriter-helper.mjs';
 import { readAgencyDB, saveAgencyDB, addAdminNotification } from './agency-manager.mjs';
+import { canOpenProfile, recordProfileOpened } from './chrome-bot-memory.mjs';
 
 export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
 
@@ -87,8 +88,13 @@ export function openClientChromeProfile(client, { force = false } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
+  const handle = String(client.igHandle || profile).replace(/^@/, '').toLowerCase();
   const recent = Date.now() - (lastOpened.get(client.id) || 0) < 15 * 60_000;
   if (recent && !force) return { profile, chrome: exe, home: os.homedir(), skipped: true };
+  if (!force) {
+    const gate = canOpenProfile(handle, { force: false, minOpenIntervalMs: 2 * 60_000 });
+    if (!gate.allowed) return { profile, chrome: exe, home: os.homedir(), skipped: true, reason: gate.reason };
+  }
   lastOpened.set(client.id, Date.now());
   fixKsProfileNames();
   if (process.platform === 'linux') {
@@ -119,6 +125,7 @@ export function openClientChromeProfile(client, { force = false } = {}) {
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
   child.on('error', () => {});
   child.unref();
+  recordProfileOpened(handle, { profileName: profile });
   return { profile, chrome: exe, home: os.homedir() };
 }
 
@@ -286,7 +293,7 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
-export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false } = {}) {
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false, onOpenedWindow = null } = {}) {
   const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
   const profileName = client.chromeProfile?.name || chromeProfileNameFor(client);
@@ -295,7 +302,8 @@ export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = 
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
   onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}…`);
-  openClientChromeProfile(client, { force: true });
+  const opened = openClientChromeProfile(client, { force: true });
+  if (!opened?.skipped) onOpenedWindow?.(profileName);
   const until = Date.now() + waitMs;
   while (Date.now() < until) {
     await sleep(4000);

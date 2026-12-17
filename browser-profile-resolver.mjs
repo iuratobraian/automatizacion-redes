@@ -184,27 +184,89 @@ async function openInMyChrome(handle, opts = {}) {
   const logger = typeof log === 'function' ? log : (m) => console.log(m);
 
   const tryChrome = async () => {
-    const { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
+    const {
+      ensurePlaywriterReady,
+      getPlaywriterCdpUrl,
+      extensionIdFromCdpUrl,
+      trackOpenedTabs,
+      acquireChromeTurn,
+      wasOpenedByBot,
+      closeBotChromeWindow
+    } = await import('./playwriter-helper.mjs');
+    const { recordConnectFailure, recordTaskFinished } = await import('./chrome-bot-memory.mjs');
     const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
     const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
+    const startedAt = Date.now();
+    const isManual = Boolean(credential || manualLoginMs > 0 || opts.force);
+    const allowLoggedOut = Boolean(credential || manualLoginMs > 0);
     let browser = null;
+    let context = null;
     let tabs = null;
+    let extId = '';
     try {
-      await ensurePlaywriterReady({ account: handle, log: logger });
-      const allowLoggedOut = Boolean(credential || manualLoginMs > 0);
-      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle, loggedOut: allowLoggedOut, log: logger });
+      await ensurePlaywriterReady({ account: handle, log: logger, force: isManual });
+      const cdpUrl = await getPlaywriterCdpUrl({
+        port: 19988,
+        host: '127.0.0.1',
+        account: handle,
+        loggedOut: allowLoggedOut,
+        force: isManual,
+        log: logger
+      });
+      extId = extensionIdFromCdpUrl(cdpUrl);
       browser = await chromium.connectOverCDP(cdpUrl);
-      const context = browser.contexts()[0];
+      context = browser.contexts()[0];
       tabs = trackOpenedTabs(context);
       const page = await context.newPage();
       let account = null;
-      if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), credential, log, manualLoginMs });
-      // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
-      context.close = async () => { try { await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); } finally { releaseTurn(); } };
+      if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extId, credential, log, manualLoginMs });
+      // Cerrar = cerrar nuestras pestañas y, si el bot abrió esta ventana de Chrome, cerrarla también al terminar.
+      context.close = async () => {
+        let closedWindow = false;
+        try {
+          await tabs.closeAll();
+          await page.close().catch(() => {});
+          if (opts.autoClose !== false && !(manualLoginMs > 0) && wasOpenedByBot(extId)) {
+            closedWindow = await closeBotChromeWindow(browser, context, { extensionId: extId, account: handle, log: logger });
+          } else {
+            await browser.close().catch(() => {});
+          }
+          if (handle) {
+            recordTaskFinished(handle, {
+              action: opts.action || 'chrome_task',
+              ok: true,
+              durationMs: Date.now() - startedAt,
+              closedWindow
+            });
+          }
+        } finally {
+          releaseTurn();
+        }
+      };
       return { context, page, account, config: { myChrome: true, igHandle: handle } };
     } catch (err) {
       if (tabs) await tabs.closeAll().catch(() => {});
-      if (browser) await browser.close().catch(() => {});
+      if (opts.autoClose !== false && !(manualLoginMs > 0) && wasOpenedByBot(extId)) {
+        await closeBotChromeWindow(browser, context, { extensionId: extId, account: handle, log: logger }).catch(() => {});
+      } else if (browser) {
+        await browser.close().catch(() => {});
+      }
+      if (handle) {
+        const msg = String(err?.message || '');
+        if (!/Memoria:.*en pausa/i.test(msg)) {
+          const reason = /challenge|two_factor|checkpoint/i.test(msg) ? 'challenge'
+            : /clave|password|login|iniciar sesi[oó]n/i.test(msg) ? 'login_required'
+            : /Playwriter/i.test(msg) ? 'playwriter_not_connected'
+            : 'error';
+          recordConnectFailure(handle, { reason, detail: msg });
+        }
+        recordTaskFinished(handle, {
+          action: opts.action || 'chrome_task',
+          ok: false,
+          durationMs: Date.now() - startedAt,
+          detail: err.message
+        });
+      }
       releaseTurn();
       throw err;
     }

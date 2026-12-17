@@ -7809,6 +7809,45 @@
       return { ok: !cloudErr, error: cloudErr };
     }
 
+    async function apiMetaCloud(path, opts = {}) {
+      const onBridgePage = location.origin === bridge() || /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
+      const cloudBase = onBridgePage ? KS_CLOUD_ORIGIN : '';
+      let cloudResp = null;
+      let cloudData = null;
+      let cloudErr = null;
+
+      try {
+        ({ resp: cloudResp, data: cloudData } = await fetchAdminEndpoint(cloudBase, path, opts, getAdminToken(false)));
+        if (cloudResp.status === 404 && (bridgeOnline || onBridgePage)) {
+          await syncCloudAndBridge().catch(() => {});
+          ({ resp: cloudResp, data: cloudData } = await fetchAdminEndpoint(cloudBase, path, opts, getAdminToken(false)));
+        }
+        if (cloudResp.ok && cloudData?.success !== false) return cloudData;
+        if (cloudResp.status === 401 && !onBridgePage) {
+          localStorage.removeItem('karen_admin_token');
+          localStorage.removeItem('karen_admin_bridge_token');
+          showAuthGate();
+          throw new Error('Sesión expirada');
+        }
+        if (!onBridgePage || cloudResp.status !== 401) {
+          throw new Error(cloudData?.error || `Error HTTP ${cloudResp.status}`);
+        }
+      } catch (err) {
+        if (!onBridgePage) throw err;
+        if (cloudResp && cloudResp.status !== 401) throw err;
+        cloudErr = err;
+      }
+
+      // Solo cuando estamos en localhost/puente y la nube falló por 401 o red, probamos el puente local.
+      const { resp, data } = await fetchAdminEndpoint(bridge(), path, opts, getAdminToken(true));
+      if (resp.ok && data?.success !== false) return data;
+      let msg = data?.error || cloudErr?.message || `Error HTTP ${resp.status}`;
+      if (resp.status === 503) {
+        msg += ` Abrí el panel en ${KS_CLOUD_ORIGIN}/admin (donde está configurada la App de Meta) o cargá META_APP_ID y META_APP_SECRET en tu .env local.`;
+      }
+      throw new Error(msg);
+    }
+
     async function openMetaApiDialog() {
       const c = currentClient();
       if (!c) return showToast('Elegí un cliente primero.');
@@ -7853,7 +7892,7 @@
       };
       const refresh = async () => {
         try {
-          const st = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/status`);
+          const st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
           if (!st.configured) return setStatus('⚠️ Faltan META_APP_ID / META_APP_SECRET en el entorno de Vercel o local.', false);
           c.metaInstagramConnected = Boolean(st.connected);
           c.metaInstagramUsername = st.username || null;
@@ -7922,8 +7961,8 @@
       $('metaApiConnect').onclick = async () => {
         setStatus('Generando enlace oficial de Meta…');
         try {
-          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/connect`, { method: 'POST', body: JSON.stringify({ returnUrl: `${location.origin}/admin` }) });
-          if (!r.redirectUrl) return setStatus('⚠️ No se recibió la URL de autorización.', false);
+          const r = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/connect`, { method: 'POST', body: JSON.stringify({ returnUrl: `${location.origin}/admin` }) });
+          if (!r?.redirectUrl) return setStatus(`⚠️ ${escapeHtml(r?.error || 'No se recibió la URL de autorización.')}`, false);
           const w = window.open(r.redirectUrl, '_blank', 'noopener');
           setStatus(`🔐 ${w ? 'Se abrió Instagram en otra pestaña.' : 'El navegador bloqueó la pestaña: <a href="' + escapeHtml(r.redirectUrl) + '" target="_blank" rel="noopener">tocá acá para autorizar</a>.'} Aceptá los permisos y volvé a "Ya autoricé · verificar".`);
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
@@ -7938,10 +7977,21 @@
         label = escapeHtml(label);
         setStatus(`🤖 ${label}…`);
         try {
-          const started = await apiAdmin(endpoint, { method: 'POST', body: JSON.stringify({ returnUrl: `${bridge()}/admin` }) }, true);
+          const bodyPayload = { returnUrl: `${bridge()}/admin` };
+          if (btnId === 'metaApiConnectBot') {
+            const metaRes = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/connect`, {
+              method: 'POST',
+              body: JSON.stringify({ returnUrl: `${location.origin}/admin` })
+            });
+            if (!metaRes?.redirectUrl) {
+              return setStatus(`⚠️ ${escapeHtml(metaRes?.error || 'No se recibió la URL de autorización.')}`, false);
+            }
+            bodyPayload.oauthUrl = metaRes.redirectUrl;
+          }
+          const started = await apiAdmin(endpoint, { method: 'POST', body: JSON.stringify(bodyPayload) }, true);
           // Sin "job" = el puente no arrancó el bot (puente viejo sin esta función, o pedido encolado para más tarde).
           if (!started?.job) {
-            return setStatus('⚠️ El puente de la PC no arrancó el bot. Cerrá la ventana «Karen Studio — Puente Local & Bots» y abrila de nuevo (tiene que estar la versión nueva), después reintentá.', false);
+            return setStatus(`⚠️ ${escapeHtml(started?.error || 'El puente de la PC no arrancó el bot. Cerrá la ventana «Karen Studio — Puente Local & Bots» y abrila de nuevo (tiene que estar la versión nueva), después reintentá.')}`, false);
           }
           let fails = 0;
           for (let i = 0; i < 240; i++) {
@@ -7975,7 +8025,8 @@
       $('metaApiRefreshTok').onclick = async () => {
         setStatus('Renovando token de 60 días…');
         try {
-          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/refresh`, { method: 'POST' });
+          const r = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/refresh`, { method: 'POST' });
+          if (!r?.expiresAt) throw new Error(r?.error || 'No se pudo renovar el token.');
           c.metaInstagramExpiresAt = r.expiresAt;
           setStatus(`✅ Token renovado hasta ${new Date(r.expiresAt).toLocaleDateString('es-AR')}.`, true);
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
@@ -7983,7 +8034,7 @@
       $('metaApiTestStats').onclick = async () => {
         setStatus('Consultando perfil, métricas y cuota en graph.instagram.com…');
         try {
-          const r = await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/analytics`);
+          const r = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/analytics`);
           const p = r.analytics?.profile || {};
           const ins = r.analytics?.accountInsights || {};
           const q = r.limit ? `${r.limit.quotaUsage}/${r.limit.quotaTotal} pubs hoy` : 'cuota N/D';
@@ -7993,7 +8044,10 @@
       $('metaApiDisconnect').onclick = async () => {
         setStatus('Desconectando Meta API Propia…');
         try {
-          await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/disconnect`, { method: 'DELETE' });
+          await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/disconnect`, { method: 'DELETE' });
+          if (bridgeOnline || location.origin === bridge()) {
+            await apiAdmin(`/api/agency/admin/clients/${c.id}/meta/disconnect`, { method: 'DELETE' }, true).catch(() => {});
+          }
           c.metaInstagramConnected = false;
           c.metaInstagramUsername = null;
           c.metaInstagramExpiresAt = null;

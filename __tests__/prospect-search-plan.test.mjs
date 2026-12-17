@@ -241,3 +241,33 @@ test('buildFollowUpMessage arma un recordatorio corto en ES o PT según el país
   assert.ok(ar.length < 260 && br.length < 260);
   assert.equal(buildFollowUpMessage({ username: 'x', country: 'AR' }), buildFollowUpMessage({ username: 'x', country: 'AR' }));
 });
+
+test('filtros duros: cuenta personal, creador, cadena y +80k no califican', () => {
+  const personal = { username: 'juli.de.casa', fullName: 'Juli', bio: 'Mamá de 2 🌸 Rosario', isBusiness: false, followers: 1500, posts: 20, isPrivate: false };
+  assert.equal(scoreProspect(personal).score, 0);
+  assert.match(scoreProspect(personal).reasons[0], /No parece un negocio/);
+  const creator = { ...personal, fullName: 'Majo', bio: 'Creadora de contenido ✨ lifestyle', isBusiness: true, category: 'Creador digital' };
+  assert.match(scoreProspect(creator).reasons[0], /Creador de contenido/);
+  const chain = { ...base, bio: 'Deco para tu casa. 25 sucursales en todo el país' };
+  assert.match(scoreProspect(chain).reasons[0], /Cadena o franquicia/);
+  assert.equal(scoreProspect({ ...base, followers: 120000 }).score, 0);
+  assert.ok(scoreProspect(base).score >= 70, 'el negocio real sigue calificando');
+});
+
+test('matchesNiche: confirma el rubro del día y excluye lo que solo comparte una palabra', async () => {
+  const { matchesNiche } = await import('../prospect-search-plan.mjs');
+  assert.ok(matchesNiche({ username: 'mantas.calentitas', bio: 'Mantas tejidas al crochet' }, 'deco'));
+  assert.ok(matchesNiche({ username: 'arsa_velas', bio: 'Velas de soja aromáticas' }, 'deco'));
+  assert.ok(!matchesNiche({ username: 'globos_wapy', bio: 'Deco con globos para eventos' }, 'deco'));
+  assert.ok(!matchesNiche({ username: 'wowchocolateregalo_sublimacion', bio: 'Regalos y chocolates' }, 'deco'));
+  assert.ok(!matchesNiche({ username: 'cafe_lupe', bio: 'Cafetería de especialidad' }, 'deco'));
+  assert.ok(matchesNiche({ username: 'cafe_lupe', bio: 'Cafetería de especialidad' }, 'gastronomia'));
+  assert.ok(matchesNiche({ username: 'x', bio: 'lo que sea' }, 'rubro-inexistente'));
+});
+
+test('revisión: influencer con "tips de moda" no pasa, pyme con 3 sucursales sí, Jujuy es AR', () => {
+  const infl = { username: 'majo', fullName: 'Majo', bio: 'Blog personal • tips de moda', isBusiness: true, category: 'Blogger', followers: 5000, posts: 30, isPrivate: false };
+  assert.match(scoreProspect(infl).reasons[0], /Creador de contenido/);
+  assert.ok(scoreProspect({ ...base, bio: 'Cafetería con 3 sucursales en Rosario' }).score >= 45);
+  assert.equal(detectCountry({ bio: 'Deco hecha a mano en San Salvador de Jujuy' }), 'AR');
+});
