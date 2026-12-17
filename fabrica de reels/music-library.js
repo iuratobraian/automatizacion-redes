@@ -27,32 +27,45 @@
     { id: 'sunset-chill', label: '🌅 Sunset Chill', mood: 'Aireado y moderno · ideal viajes, inmobiliaria y moda', bpm: 100, root: 52, scale: MAJOR, prog: [0, 2, 5, 4], swing: 0.04, kick: 'soft', snare: true, hat: 'off8', bass: 'sub', pad: 'soft', keys: 'bell', lead: 'bell', arp: true },
     { id: 'corporativo-limpio', label: '💼 Corporativo Limpio', mood: 'Confiable y profesional · ideal finanzas y servicios', bpm: 104, root: 53, scale: MAJOR, prog: [0, 5, 3, 4], swing: 0, kick: 'soft', snare: false, hat: 'off8', bass: 'sub', pad: 'soft', keys: 'piano', lead: 'none' },
     { id: 'minimal-tech', label: '🤖 Minimal Tech', mood: 'Futurista y limpio · ideal IA, software y tutoriales', bpm: 118, root: 53, scale: MINOR, prog: [0, 0, 3, 5], swing: 0, kick: 'four', snare: false, hat: '16th', bass: 'pluck', pad: 'none', keys: 'none', lead: 'pluck', arp: true },
-    { id: 'epico-trailer', label: '🏔️ Épico Trailer', mood: 'Grandioso y emocional · ideal historias y antes/después', bpm: 80, root: 48, scale: MINOR, prog: [0, 5, 6, 4], swing: 0, kick: 'boom', snare: 'half', hat: 'off', bass: 'sub', pad: 'strings', keys: 'piano', lead: 'none', riser: true, timpani: true }
+    { id: 'epico-trailer', label: '🏔️ Épico Trailer', mood: 'Grandioso y emocional · ideal historias y antes/después', bpm: 80, root: 48, scale: MINOR, prog: [0, 5, 6, 4], swing: 0, kick: 'boom', snare: 'half', hat: 'off', bass: 'sub', pad: 'strings', keys: 'piano', lead: 'none', riser: true, timpani: true },
+    // ---- Estilos agregados (misma síntesis propia, otros ritmos y timbres) ----
+    { id: 'reggaeton-urbano', label: '🌴 Reggaetón Urbano', mood: 'Bailable y latino · ideal moda, gastronomía y lifestyle', bpm: 95, root: 57, scale: MINOR, prog: [0, 5, 2, 6], swing: 0, kick: 'four', snare: 'dembow', hat: 'off8', bass: '808', pad: 'none', keys: 'stab', lead: 'pluck' },
+    { id: 'afrobeat-sol', label: '☀️ Afrobeat Soleado', mood: 'Groove alegre y cálido · ideal viajes, belleza y marcas personales', bpm: 108, root: 55, scale: MAJOR, prog: [0, 3, 4, 3], swing: 0.08, kick: 'afro', snare: 'clap', hat: 'shaker', bass: 'pluck', pad: 'none', keys: 'bell', lead: 'pluck' },
+    { id: 'drum-n-bass', label: '🏁 Drum & Bass', mood: 'Rápido y urgente · ideal tips en lista, deportes y tecnología', bpm: 172, root: 53, scale: MINOR, prog: [0, 5, 3, 6], swing: 0, kick: 'boom', snare: true, hat: '16th', bass: 'sub', pad: 'strings', keys: 'none', lead: 'none', riser: true },
+    { id: 'synthwave-retro', label: '🌆 Synthwave Retro', mood: 'Nostálgico ochentoso · ideal tecnología, autos y creadores', bpm: 100, root: 52, scale: MINOR, prog: [0, 5, 6, 4], swing: 0, kick: 'four', snare: true, hat: '8th', bass: 'pluck', pad: 'strings', keys: 'none', lead: 'pluck', arp: true },
+    { id: 'jazz-cafe', label: '🎷 Jazz Café', mood: 'Elegante y relajado · ideal cafeterías, gastronomía y servicios premium', bpm: 88, root: 53, scale: MAJOR, prog: [1, 4, 0, 5], swing: 0.22, kick: 'soft', snare: false, hat: 'shaker', bass: 'sub', pad: 'none', keys: 'rhodes', lead: 'bell', lowpass: 7500 },
+    { id: 'piano-emotivo', label: '🎹 Piano Emotivo', mood: 'Íntimo y sensible · ideal historias personales y testimonios', bpm: 72, root: 55, scale: MAJOR, prog: [0, 5, 3, 4], swing: 0, kick: 'none', snare: false, hat: 'none', bass: 'sub', pad: 'soft', keys: 'piano', lead: 'bell' },
+    { id: 'phonk-drift', label: '🏎️ Phonk Drift', mood: 'Agresivo y viral · ideal fitness, autos y antes/después', bpm: 140, root: 53, scale: MINOR, prog: [0, 0, 6, 5], swing: 0, kick: 'trap', snare: 'half', hat: 'roll', bass: '808', pad: 'none', keys: 'bell', lead: 'none', lowpass: 5200 },
+    { id: 'funk-groove', label: '🕺 Funk Groove', mood: 'Divertido y con swing · ideal entretenimiento y humor', bpm: 110, root: 52, scale: MINOR, prog: [0, 3, 0, 4], swing: 0.1, kick: 'boom', snare: 'clap', hat: '16th', bass: 'pluck', pad: 'none', keys: 'stab', lead: 'pluck' },
+    { id: 'ambient-calma', label: '🌊 Ambient Calma', mood: 'Suave y espacioso · ideal bienestar, psicología y meditación', bpm: 70, root: 57, scale: MAJOR, prog: [0, 4, 5, 3], swing: 0, kick: 'none', snare: false, hat: 'none', bass: 'sub', pad: 'strings', keys: 'bell', lead: 'none', lowpass: 6000 },
+    { id: 'indie-pop', label: '🎸 Indie Pop', mood: 'Fresco y optimista · ideal emprendimientos y detrás de escena', bpm: 120, root: 57, scale: MAJOR, prog: [0, 5, 3, 4], swing: 0, kick: 'four', snare: true, hat: '8th', bass: 'pluck', pad: 'none', keys: 'pluck', lead: 'bell' },
+    { id: 'tropical-house', label: '🥥 Tropical House', mood: 'Veraniego y luminoso · ideal turismo, inmobiliaria y eventos', bpm: 104, root: 56, scale: MAJOR, prog: [0, 4, 5, 3], swing: 0.05, kick: 'four', snare: 'clap', hat: 'off8', bass: 'pluck', pad: 'soft', keys: 'bell', lead: 'pluck' },
+    { id: 'suspenso-oscuro', label: '🕵️ Suspenso Oscuro', mood: 'Intriga y tensión · ideal mitos, errores y revelaciones', bpm: 84, root: 50, scale: MINOR, prog: [0, 1, 0, 6], swing: 0, kick: 'boom', snare: false, hat: 'off', bass: 'sub', pad: 'strings', keys: 'none', lead: 'none', riser: true, timpani: true, lowpass: 4800 }
   ];
 
   const TOPIC_TRACKS = {
-    trading: ['trap-motivacional', 'minimal-tech', 'cinematic-rise'],
-    estetica: ['lofi-chill', 'sunset-chill', 'acustico-calido'],
-    gastronomia: ['upbeat-pop', 'acustico-calido', 'sunset-chill'],
-    fitness: ['house-energia', 'trap-motivacional', 'upbeat-pop'],
-    inmobiliaria: ['sunset-chill', 'corporativo-limpio', 'cinematic-rise'],
-    ia: ['minimal-tech', 'house-energia', 'corporativo-limpio'],
-    finanzas: ['corporativo-limpio', 'minimal-tech', 'trap-motivacional'],
-    dinero: ['trap-motivacional', 'corporativo-limpio', 'upbeat-pop'],
-    psicologia: ['lofi-chill', 'acustico-calido', 'epico-trailer'],
-    creadores: ['upbeat-pop', 'house-energia', 'minimal-tech'],
-    productividad: ['lofi-chill', 'minimal-tech', 'corporativo-limpio'],
-    emprendimiento: ['upbeat-pop', 'epico-trailer', 'house-energia'],
-    marketing: ['upbeat-pop', 'house-energia', 'corporativo-limpio']
+    trading: ['trap-motivacional', 'minimal-tech', 'cinematic-rise', 'phonk-drift', 'drum-n-bass'],
+    estetica: ['lofi-chill', 'sunset-chill', 'acustico-calido', 'afrobeat-sol', 'ambient-calma'],
+    gastronomia: ['upbeat-pop', 'acustico-calido', 'sunset-chill', 'jazz-cafe', 'reggaeton-urbano'],
+    fitness: ['house-energia', 'trap-motivacional', 'upbeat-pop', 'phonk-drift', 'drum-n-bass'],
+    inmobiliaria: ['sunset-chill', 'corporativo-limpio', 'cinematic-rise', 'tropical-house', 'jazz-cafe'],
+    ia: ['minimal-tech', 'house-energia', 'corporativo-limpio', 'synthwave-retro', 'drum-n-bass'],
+    finanzas: ['corporativo-limpio', 'minimal-tech', 'trap-motivacional', 'piano-emotivo', 'suspenso-oscuro'],
+    dinero: ['trap-motivacional', 'corporativo-limpio', 'upbeat-pop', 'phonk-drift', 'suspenso-oscuro'],
+    psicologia: ['lofi-chill', 'acustico-calido', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
+    creadores: ['upbeat-pop', 'house-energia', 'minimal-tech', 'synthwave-retro', 'indie-pop'],
+    productividad: ['lofi-chill', 'minimal-tech', 'corporativo-limpio', 'ambient-calma', 'jazz-cafe'],
+    emprendimiento: ['upbeat-pop', 'epico-trailer', 'house-energia', 'indie-pop', 'afrobeat-sol'],
+    marketing: ['upbeat-pop', 'house-energia', 'corporativo-limpio', 'funk-groove', 'reggaeton-urbano']
   };
 
   const ARCHETYPE_TRACKS = {
-    educativo: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
-    comercial: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
-    emocional: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
-    polemico: ['cinematic-rise', 'trap-motivacional'],
-    entretenimiento: ['upbeat-pop', 'house-energia'],
-    autoridad: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech']
+    educativo: ['minimal-tech', 'corporativo-limpio', 'lofi-chill', 'indie-pop', 'jazz-cafe'],
+    comercial: ['sunset-chill', 'acustico-calido', 'upbeat-pop', 'tropical-house', 'afrobeat-sol', 'reggaeton-urbano'],
+    emocional: ['acustico-calido', 'lofi-chill', 'epico-trailer', 'piano-emotivo', 'ambient-calma'],
+    polemico: ['cinematic-rise', 'trap-motivacional', 'suspenso-oscuro', 'phonk-drift'],
+    entretenimiento: ['upbeat-pop', 'house-energia', 'funk-groove', 'reggaeton-urbano', 'drum-n-bass'],
+    autoridad: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech', 'synthwave-retro', 'piano-emotivo']
   };
 
   function suggestFor(topicId, seed = 0) {
@@ -385,6 +398,9 @@
           if (T.kick === 'boom' && (s === 0 || s === 5)) kick(t, 0.8, true);
           if (T.kick === 'soft' && (s === 0 || s === 4)) kick(t, 0.5);
           if (T.kick === 'trap' && (s === 0 || s === 3 || s === 7)) kick(t, 0.9, true);
+          if (T.kick === 'afro' && (s === 0 || s === 3 || s === 4 || s === 7)) kick(t, s % 4 === 0 ? 0.8 : 0.5);
+          // Dembow: golpe en la «y» del 1 y en el 2 de cada medio compás (tresillo del reggaetón)
+          if (T.snare === 'dembow' && (s === 0 || s === 4)) { snare(t + beat * 0.75, 0.34); snare(t + beat * 1.5, 0.36); }
           if (T.snare === true && (beatNo === 1 || beatNo === 3) && onBeat) snare(t, 0.38);
           if (T.snare === 'clap' && (beatNo === 1 || beatNo === 3) && onBeat) clap(t, 0.4);
           if (T.snare === 'half' && s === 4) { snare(t, 0.5); clap(t, 0.3); }

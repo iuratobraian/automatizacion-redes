@@ -47,7 +47,7 @@
       colorGrades: ['f-mejorada', 'natural'],
       bgEffects: ['none', 'vignette'],
       cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'none'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'circle-reveal', 'wipe-diagonal'],
       subtitleStyle: 'editorial-clean',
       musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
       hookLayouts: ['editorial-poster', 'glass-headline', 'minimal-authority'],
@@ -65,7 +65,7 @@
       colorGrades: ['warm-cine', 'f-calido'],
       bgEffects: ['vignette', 'light-leak'],
       cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left'],
-      transitions: ['crossfade', 'film-burn', 'none'],
+      transitions: ['crossfade', 'film-burn', 'light-leak', 'slide-up', 'zoom-in', 'portal-iris'],
       subtitleStyle: 'cinema-minimal',
       musicTracks: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
       hookLayouts: ['cinema-band', 'editorial-poster', 'split-accent'],
@@ -83,7 +83,7 @@
       colorGrades: ['f-cine', 'f-suave'],
       bgEffects: ['bokeh-warm', 'vignette'],
       cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
-      transitions: ['crossfade', 'fade-black', 'stack-up', 'none'],
+      transitions: ['crossfade', 'fade-black', 'stack-up', 'light-leak', 'film-burn', 'zoom-out'],
       subtitleStyle: 'organic-story',
       musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
       hookLayouts: ['cinema-band', 'glass-headline', 'editorial-poster'],
@@ -101,7 +101,7 @@
       colorGrades: ['vivid', 'cool-tech', 'duotone'],
       bgEffects: ['vignette', 'scanlines'],
       cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
-      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal'],
+      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'spin-zoom'],
       subtitleStyle: 'contrast-strip',
       musicTracks: ['cinematic-rise', 'trap-motivacional'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'editorial-poster'],
@@ -119,7 +119,7 @@
       colorGrades: ['f-vivido', 'vivid'],
       bgEffects: ['none', 'prism-flare'],
       cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
-      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up'],
+      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up', 'spin-zoom', 'glitch-cut', 'prism-split', 'tetris-blocks', 'cube-spin'],
       subtitleStyle: 'kinetic-duo',
       musicTracks: ['upbeat-pop', 'house-energia'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
@@ -137,7 +137,7 @@
       colorGrades: ['f-cine', 'cool-tech'],
       bgEffects: ['vignette', 'none'],
       cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'none'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'wipe-diagonal', 'laser-slice'],
       subtitleStyle: 'authority-pill',
       musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
       hookLayouts: ['minimal-authority', 'editorial-poster', 'cinema-band'],
@@ -662,6 +662,7 @@
     const recent = memory.recent(3);
     const lastCamSeq = recent[recent.length - 1]?.cameraSequence || '';
     const lastTxSeq = recent[recent.length - 1]?.transitionSequence || '';
+    const txOffset = hashStr((narrative?.stages || []).map(s => s.narration || '').join('|')) % 97;
 
     const sources = videoEntries.slice(0, MAX_VIDEO_DECODERS);
     const stages = narrative.stages || [];
@@ -699,11 +700,14 @@
 
       let transition = 'none';
       if (idx > 0) {
-        // Sofisticación: no aplicar transiciones llamativas en todos los cortes; alternar cortes limpios con transiciones de marca
-        const useCleanCut = idx % 2 === 1 && arch.id !== 'entretenimiento';
+        // Ritmo: 2 de cada 3 cortes llevan transición (antes 1 de cada 2 y el reel se sentía quieto);
+        // en entretenimiento y polémico van en todos. El punto de partida rota con el reel (txOffset)
+        // para que dos reels del mismo arquetipo no corten con la misma secuencia que el anterior.
+        const useCleanCut = idx % 3 === 0 && arch.id !== 'entretenimiento' && arch.id !== 'polemico';
         if (!useCleanCut) {
-          const txPool = arch.transitions.filter(t => t !== prevTx);
-          transition = txPool[(idx + (lastTxSeq.includes(txPool[0]) ? 1 : 0)) % txPool.length] || 'crossfade';
+          const lastHere = lastTxSeq.split('>')[idx];
+          const txPool = arch.transitions.filter(t => t !== prevTx && t !== lastHere);
+          transition = txPool[(idx + txOffset) % txPool.length] || 'crossfade';
           prevTx = transition;
         }
       }
@@ -1075,8 +1079,9 @@
         state.clips = nextClips;
       }
 
-      // Reparar exceso de transiciones
-      if (evalResult.scores.rhythm < 8 && Array.isArray(state.clips) && state.clips.length > 2) {
+      // Reparar exceso de transiciones (solo si ese fue el problema: antes también se disparaba por
+      // un plano largo y dejaba la mitad de los cortes sin transición)
+      if (evalResult.scores.rhythm < 8 && evalResult.notes?.some(n => /Exceso de transiciones/.test(n)) && Array.isArray(state.clips) && state.clips.length > 2) {
         state.clips = state.clips.map((c, idx) => (idx % 2 === 1 ? { ...c, transition: 'none', sfx: 'none' } : c));
         repairsApplied.push('Reducidas transiciones redundantes a cortes limpios');
       }
@@ -1357,6 +1362,21 @@
     if (!bridge?.fetch || !bridge?.setVoiceAndSubtitles) return false;
     const scriptText = safeVoiceClip(narrative.stages.map(s => s.narration).join('. '));
     if (!scriptText) return false;
+    const style = 'Hablá en español rioplatense, cercano y claro, como un creador de contenido.';
+    // El panel de voz sabe esperar los trabajos en cola del puente (la web siempre encola), bajar el
+    // audio por link y usar la voz gratis de respaldo. Antes acá solo se leía audioBase64: en la web
+    // la respuesta era «en cola» y el reel quedaba sin voz ni subtítulos, sin avisar.
+    if (typeof root.VoxPanel?.generateVoiceFile === 'function') {
+      try {
+        log?.('🎙 Generando voz en off y subtítulos sincronizados…');
+        const file = await root.VoxPanel.generateVoiceFile(scriptText, 'Kore', style);
+        if (shouldCancel?.() || bridge.row(i) !== row) return false;
+        return Boolean(await bridge.setVoiceAndSubtitles(i, { file, scriptText, wordTimings: file.wordTimings || [] }));
+      } catch (err) {
+        log?.(`⚠️ Sin voz en off: ${err?.message || 'el generador de voz no respondió'}`);
+        return false;
+      }
+    }
     try {
       log?.('🎙 Generando voz en off y subtítulos sincronizados…');
       const { res } = await bridge.fetch('/api/voiceover/generate', {
@@ -1365,7 +1385,7 @@
         body: JSON.stringify({
           text: scriptText,
           voice: 'Kore',
-          style: 'Hablá en español rioplatense, cercano y claro, como un creador de contenido.'
+          style
         })
       });
       if (shouldCancel?.() || bridge.row(i) !== row) return false;

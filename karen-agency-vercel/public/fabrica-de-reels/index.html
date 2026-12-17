@@ -267,6 +267,7 @@
                 <label class="checkline" title="Cada video nuevo se convierte en un reel con guion y plantilla, y cada tanda de 5+ fotos en un reel de fotos. Sin preguntas."><input id="factoryModeToggle" type="checkbox" checked> 🏭 Modo fábrica</label>
                 <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
                 <label class="checkline" title="Modo Producción Audiovisual Premium: dirección creativa propia, montaje en 6 etapas, subtítulos editoriales, música narrativa y control de calidad >= 8/10 en cada reel automático."><input id="premiumModeToggle" type="checkbox" checked> ✨ Producción Premium</label>
+                <label class="checkline" title="Muestra u oculta los subtítulos en todos los reels (vista previa y video exportado). No se borran: al prenderlos vuelven."><input id="subtitlesToggle" data-subtitles-toggle type="checkbox" checked> 💬 Subtítulos</label>
                 <details class="director-inline-box">
                   <summary class="mini-btn" title="Opciones del Director automático">🎬 Director ▾</summary>
                   <div class="director-inline-body">
@@ -1119,6 +1120,7 @@
                     <button id="downloadSrt" type="button" class="secondary-btn" title="Descargar SRT">⬇</button>
                     <button id="clearSrt" type="button" class="secondary-btn" title="Quitar subtítulos">✕</button>
                   </div>
+                  <label class="checkline" title="Muestra u oculta los subtítulos en todos los reels sin borrarlos"><input data-subtitles-toggle type="checkbox" checked> Mostrar subtítulos en el video</label>
                 </div>
               </div>
               <fieldset class="mixer">

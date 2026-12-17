@@ -8,6 +8,18 @@
   const SRT = window.ReelSubtitles;
   const $ = id => document.getElementById(id);
   const mmss = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+  // Subtítulos visibles sí/no (para todos los reels, en la vista previa y en el video exportado).
+  // Apagarlos no borra nada: al volver a prenderlos aparecen los mismos.
+  const SUBS_KEY = 'reels-factory-subtitles-on';
+  let subsOn = (() => { try { return localStorage.getItem(SUBS_KEY) !== '0'; } catch { return true; } })();
+  const subtitlesOn = () => subsOn;
+  function setSubtitlesOn(on) {
+    subsOn = Boolean(on);
+    try { localStorage.setItem(SUBS_KEY, subsOn ? '1' : '0'); } catch {}
+    document.querySelectorAll('[data-subtitles-toggle]').forEach(el => { el.checked = subsOn; });
+    studio()?.drawCurrent?.(studio().state.scrubT || 0);
+  }
   const voiceEl = $('voiceAudio');
   const LABELS = { music: '🎵 Música', voice: '🎙 Voz en off' };
 
@@ -104,14 +116,14 @@
   /** Texto del subtítulo en el segundo t (reloj propio del reel, independiente de los movimientos de la voz). */
   function cueAt(t) {
     const r = row();
-    if (!r?.subtitles?.length) return '';
+    if (!subsOn || !r?.subtitles?.length) return '';
     return SRT.textAt(r.subtitles, t);
   }
 
   /** Detalle del subtítulo activo (para animaciones de entrada/salida y resaltado selectivo). */
   function cueDetailAt(t) {
     const r = row();
-    if (!r?.subtitles?.length) return null;
+    if (!subsOn || !r?.subtitles?.length) return null;
     if (typeof SRT.cueDetailAt === 'function') return SRT.cueDetailAt(r.subtitles, t);
     const text = SRT.textAt(r.subtitles, t);
     return text ? { text, enterP: 1, exitP: 1 } : null;
@@ -605,6 +617,10 @@
   }
 
   bind();
-  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, cueDetailAt, setMusic, setVoice, setGeneratedVoiceAndSubtitles, renderRows, parseKey, splitSelected, removeSelected, editSelected, findSubtitle, removeSubtitle, shiftAllSubtitles, refreshPanel });
+  document.querySelectorAll('[data-subtitles-toggle]').forEach(el => {
+    el.checked = subsOn;
+    el.addEventListener('change', () => setSubtitlesOn(el.checked));
+  });
+  window.StudioAudio = Object.freeze({ sync, prepare, stop, hasAudio, voiceEnd, cueAt, cueDetailAt, subtitlesOn, setSubtitlesOn, setMusic, setVoice, setGeneratedVoiceAndSubtitles, renderRows, parseKey, splitSelected, removeSelected, editSelected, findSubtitle, removeSubtitle, shiftAllSubtitles, refreshPanel });
   refreshPanel();
 })();

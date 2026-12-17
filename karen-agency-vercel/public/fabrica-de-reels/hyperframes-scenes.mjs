@@ -164,7 +164,10 @@ export function buildSceneReelHtml(input = {}) {
   if (!scenes.length) scenes.push({ type: 'title', dur: 3, caption: '', emoji: '✨', data: { lines: ['Tu reel animado'], accent: 'animado' } });
   const duration = sceneTotalDuration(scenes);
   const handle = String(input.handle || '').slice(0, 40);
-  const cfg = { width, height, duration, brand, scenes, handle, progress: input.progressBar !== false };
+  // Semilla de transiciones: cambia con «Otra versión» y con el texto, así dos reels no cortan igual
+  let seed = Math.abs(Math.floor(Number(input.seed) || 0));
+  for (const ch of scenes.map(sc => sc.caption || sc.type).join('|')) seed = (Math.imul(seed ^ ch.charCodeAt(0), 16777619) >>> 0);
+  const cfg = { width, height, duration, brand, scenes, handle, seed, subtitles: input.subtitles !== false, progress: input.progressBar !== false };
 
   return `<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=${width}, initial-scale=1">
@@ -415,7 +418,7 @@ const built = CFG.scenes.map(s => {
 });
 
 function drawSub(sc, lt) {
-  if (!sc.words.length) { subEl.innerHTML = ''; return; }
+  if (CFG.subtitles === false || !sc.words.length) { subEl.innerHTML = ''; return; }
   const total = Math.max(0.8, sc.s.dur - 0.6);
   const idx = clamp(Math.floor(((lt - 0.2) / total) * sc.words.length), -1, sc.words.length - 1);
   if (idx < 0) { subEl.innerHTML = ''; return; }
@@ -429,8 +432,17 @@ function drawSub(sc, lt) {
 }
 
 /* Transiciones entre escenas: cada corte cambia de dirección (scroll arriba/abajo, zoom a través,
-   empuje lateral, tarjeta apilada, giro, enfoque) para que el reel nunca se sienta igual. */
-const TXS = ['scroll-up', 'zoom-through', 'slide-left', 'scroll-down', 'stack-up', 'blur-pop', 'slide-right', 'spin', 'stack-down'];
+   empuje lateral, tarjeta apilada, giro, enfoque, iris, cortina diagonal, giro 3D, glitch) y el orden
+   se baraja con la semilla del reel: dos reels no cortan igual y nunca se repite la del corte anterior. */
+const TX_ALL = ['scroll-up', 'zoom-through', 'slide-left', 'scroll-down', 'stack-up', 'blur-pop', 'slide-right', 'spin', 'stack-down', 'iris', 'diag-wipe', 'flip', 'glitch', 'push-zoom', 'whip-blur'];
+const TXS = (() => {
+  let s = (CFG.seed >>> 0) || 1;
+  const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+  const out = TX_ALL.slice();
+  for (let i = out.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); const tmp = out[i]; out[i] = out[j]; out[j] = tmp; }
+  return out;
+})();
+const HARD_TX = { 'zoom-through': 1, spin: 1, glitch: 1, 'whip-blur': 1, 'push-zoom': 1 };
 const OV = 0.5;
 const flashEl = (() => { const f = document.createElement('div'); f.style.cssText = 'position:absolute;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,rgba(255,255,255,.9),rgba(255,255,255,0) 65%);mix-blend-mode:screen;z-index:5'; document.getElementById('stage').appendChild(f); return f; })();
 const eio = x => { x = clamp(x, 0, 1); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
@@ -446,6 +458,12 @@ function txStyle(kind, p, role) {
     case 'zoom-through': return role === 'out' ? { t: 'scale(' + (1 + 0.6 * p * p).toFixed(3) + ')', f: 'blur(' + (10 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'scale(' + (1.3 - 0.3 * p).toFixed(3) + ')', f: 'blur(' + (8 * (1 - p)).toFixed(1) + 'px)', o: p };
     case 'stack-up': return role === 'out' ? { t: 'translateY(' + (-H * 0.08 * p).toFixed(1) + 'px) scale(' + (1 - 0.08 * p).toFixed(3) + ')', f: 'brightness(' + (1 - 0.45 * p).toFixed(2) + ')' } : { t: 'translateY(' + (H * (1 - p)).toFixed(1) + 'px)' };
     case 'stack-down': return role === 'out' ? { t: 'translateY(' + (H * 0.08 * p).toFixed(1) + 'px) scale(' + (1 - 0.08 * p).toFixed(3) + ')', f: 'brightness(' + (1 - 0.45 * p).toFixed(2) + ')' } : { t: 'translateY(' + (-H * (1 - p)).toFixed(1) + 'px)' };
+    case 'iris': return role === 'out' ? { t: 'scale(' + (1 + 0.05 * p).toFixed(3) + ')', f: 'brightness(' + (1 - 0.35 * p).toFixed(2) + ')' } : { t: 'scale(' + (1.08 - 0.08 * p).toFixed(3) + ')', c: 'circle(' + (p * 75).toFixed(1) + '% at 50% 46%)' };
+    case 'diag-wipe': return role === 'out' ? { t: 'translateX(' + (-W * 0.06 * p).toFixed(1) + 'px)' } : { t: 'translateX(' + (W * 0.06 * (1 - p)).toFixed(1) + 'px)', c: 'polygon(0 0,' + (p * 200).toFixed(1) + '% 0,' + (p * 200 - 100).toFixed(1) + '% 100%,0 100%)' };
+    case 'flip': return role === 'out' ? { t: 'perspective(' + (W * 1.6).toFixed(0) + 'px) rotateY(' + (-90 * Math.min(1, p * 2)).toFixed(1) + 'deg)', o: p < 0.5 ? 1 : 0 } : { t: 'perspective(' + (W * 1.6).toFixed(0) + 'px) rotateY(' + (90 * (1 - Math.max(0, p * 2 - 1))).toFixed(1) + 'deg)', o: p < 0.5 ? 0 : 1 };
+    case 'glitch': { const j = Math.sin(p * 61) * Math.sin(p * 23) * W * 0.05 * bump; return role === 'out' ? { t: 'translateX(' + j.toFixed(1) + 'px) skewX(' + (bump * 6).toFixed(1) + 'deg)', f: 'hue-rotate(' + (bump * 90).toFixed(0) + 'deg) saturate(' + (1 + bump * 2).toFixed(2) + ')', o: 1 - p } : { t: 'translateX(' + (-j).toFixed(1) + 'px) skewX(' + (-bump * 6).toFixed(1) + 'deg)', f: 'hue-rotate(' + (-bump * 90).toFixed(0) + 'deg) contrast(' + (1 + bump * 0.6).toFixed(2) + ')', o: p }; }
+    case 'push-zoom': return role === 'out' ? { t: 'translateY(' + (-H * 0.35 * p).toFixed(1) + 'px) scale(' + (1 - 0.3 * p).toFixed(3) + ')', f: 'blur(' + (5 * p).toFixed(1) + 'px)', o: 1 - p * 0.8 } : { t: 'scale(' + (1.45 - 0.45 * p).toFixed(3) + ')', f: 'blur(' + (7 * (1 - p)).toFixed(1) + 'px)', o: Math.min(1, p * 1.6) };
+    case 'whip-blur': return role === 'out' ? { t: 'translateX(' + (-W * 1.1 * p).toFixed(1) + 'px) skewX(' + (-10 * bump).toFixed(1) + 'deg)', f: 'blur(' + (18 * bump).toFixed(1) + 'px)' } : { t: 'translateX(' + (W * 1.1 * (1 - p)).toFixed(1) + 'px) skewX(' + (-10 * bump).toFixed(1) + 'deg)', f: 'blur(' + (18 * bump).toFixed(1) + 'px)' };
     case 'spin': return role === 'out' ? { t: 'rotate(' + (0.25 * p).toFixed(3) + 'rad) scale(' + (1 + 0.4 * p).toFixed(3) + ')', f: 'blur(' + (6 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'rotate(' + (-0.25 * (1 - p)).toFixed(3) + 'rad) scale(' + (1.4 - 0.4 * p).toFixed(3) + ')', f: 'blur(' + (6 * (1 - p)).toFixed(1) + 'px)', o: p };
     default: return role === 'out' ? { t: 'scale(' + (1 + 0.08 * p).toFixed(3) + ')', f: 'blur(' + (8 * p).toFixed(1) + 'px)', o: 1 - p } : { t: 'scale(' + (1.12 - 0.12 * p).toFixed(3) + ')', f: 'blur(' + (8 * (1 - p)).toFixed(1) + 'px)', o: p };
   }
@@ -454,6 +472,7 @@ function applyStyle(el, st, extra = '') {
   el.style.transform = (st.t || '') + extra;
   el.style.filter = st.f || 'none';
   el.style.opacity = st.o === undefined ? '1' : String(clamp(st.o, 0, 1));
+  el.style.clipPath = st.c || 'none';
 }
 
 function seekTo(t) {
@@ -474,17 +493,21 @@ function seekTo(t) {
   const drift = ' scale(' + (1 + 0.035 * clamp(lt / dur, 0, 1)).toFixed(4) + ')';
   if (inTx) {
     const kind = TXS[(ai - 1) % TXS.length];
+    prev.o.el.style.zIndex = '1'; active.o.el.style.zIndex = '2';
     const p = eio(lt / OV);
     prev.o.update(prev.s.dur - 0.01 + lt, prev.s.dur);
     applyStyle(prev.o.el, txStyle(kind, p, 'out'));
     applyStyle(active.o.el, txStyle(kind, p, 'in'), drift);
-    flashEl.style.opacity = kind === 'zoom-through' || kind === 'spin' ? String((Math.max(0, 1 - Math.abs(p - 0.5) / 0.18) * 0.55).toFixed(3)) : '0';
+    flashEl.style.opacity = HARD_TX[kind] ? String((Math.max(0, 1 - Math.abs(p - 0.5) / 0.18) * 0.55).toFixed(3)) : '0';
   } else {
     const outP = clamp((dur - lt) / 0.25, 0, 1);
     const last = ai === built.length - 1;
     active.o.el.style.filter = 'none';
+    active.o.el.style.clipPath = 'none';
     active.o.el.style.opacity = String(ai === 0 ? clamp(lt / 0.3, 0, 1) : last ? Math.min(1, outP + 0.0001) : 1);
-    active.o.el.style.transform = drift.trim();
+    // Rebote corto al aterrizar la escena (el corte «pega» en vez de quedar quieto)
+    const settle = ai > 0 ? Math.exp(-(lt - OV) / 0.12) * Math.sin((lt - OV) * 26) * 0.012 : 0;
+    active.o.el.style.transform = drift.trim() + (settle ? ' scale(' + (1 + settle).toFixed(4) + ')' : '');
     flashEl.style.opacity = '0';
   }
   drawSub(active, lt);

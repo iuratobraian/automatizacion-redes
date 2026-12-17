@@ -287,7 +287,8 @@
       });
       ctx.restore();
     }
-    const c = plan.chunks.find(x => t >= x.start && t < x.end + 0.12);
+    const subsOn = window.StudioAudio?.subtitlesOn?.() !== false;
+    const c = subsOn && plan.chunks.find(x => t >= x.start && t < x.end + 0.12);
     if (c) {
       ctx.translate(W / 2 + sov.dx, H * 0.55 + sov.dy);
       ctx.scale(sov.scale, sov.scale);
@@ -689,14 +690,19 @@
       const st = document.getElementById('factoryStatus');
       const say = m => { if (st) st.textContent = m; };
       btn.disabled = true;
-      let ok = 0, n = 0;
+      // Que la vista previa no arme el mismo reel en paralelo (pedía la voz dos veces y una pisaba a la otra)
+      for (let i = 0; b?.row(i); i++) b.row(i).__dirTried = true;
+      let ok = 0, n = 0, voiced = 0, charla = 0;
       for (let i = 0; b?.row(i); i++) {
         n++;
         const r = await prepare(i, { log: m => say(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
         if (r.ok) ok++; else say(`⚠️ Reel ${i + 1}: ${r.reason}`);
+        if (b.row(i)?.voice?.url) voiced++;
+        else if (r.style === 'charla') charla++; // habla la persona del video: no lleva voz en off
       }
       btn.disabled = false;
-      say(`🎬 Director: ${ok}/${n} reels armados. Revisalos y tocá Exportar.`);
+      const missing = n - voiced - charla;
+      say(`🎬 Director: ${ok}/${n} reels armados${missing > 0 ? ` · ⚠️ ${missing} sin voz en off (¿VoxStudio o el puente están abiertos?)` : ''}. Revisalos y tocá Exportar.`);
     };
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindUi); else bindUi();

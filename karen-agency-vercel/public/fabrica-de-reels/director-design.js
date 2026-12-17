@@ -43,7 +43,8 @@
   // Las tarjetas de reel-dynamics se diseñaron chicas (20 px sobre 540): en el Director van 1,5×
   const SCALE = 1.5;
   const CLOSE_BUTTONS = ['btn-glow', 'btn-3d', 'btn-gradient', 'btn-arrow'];
-  const TRANSITIONS = ['zoom-in', 'whip-pan', 'slide-up', 'flash-white', 'crossfade'];
+  // Todas existen en reel-renderer.js; se sortean por reel, así no se repite siempre el mismo corte
+  const TRANSITIONS = ['zoom-in', 'whip-pan', 'slide-up', 'flash-white', 'crossfade', 'whip-up', 'scroll-down', 'spin-zoom', 'light-leak', 'glitch-cut', 'circle-reveal', 'wipe-diagonal', 'stack-up', 'portal-iris', 'laser-slice'];
   const TOPIC_KEYS = { gastronomia: /gastro|pizza|comida|restaur|cafe|cocina/i, estetica: /estet|belle|spa|uñas|skin/i, fitness: /fit|gym|entren/i, trading: /trading|invers|cripto/i };
 
   // Escenas animadas (Motion Studio) estilo explicativo: se eligen por lo que dice la frase y se

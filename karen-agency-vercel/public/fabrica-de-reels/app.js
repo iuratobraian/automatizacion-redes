@@ -1382,7 +1382,7 @@
           state.premiumMode = true;
           await window.PremiumProducer.prepareReel(i, {
             usePixabay: true,
-            useVoice: Boolean(r.voice?.url),
+            useVoice: true, // si ya tiene voz no se vuelve a generar; si no la tenía, se intenta de nuevo
             forceNewClips: true,
             log: m => status(`Reel ${i + 1}: ${m}`)
           });
@@ -1398,7 +1398,7 @@
           state.premiumMode = true;
           await window.PremiumProducer.prepareReel(i, {
             usePixabay: false,
-            useVoice: Boolean(r.voice?.url),
+            useVoice: true, // si ya tiene voz no se vuelve a generar; si no la tenía, se intenta de nuevo
             rotateArchetype: true,
             log: m => status(`Reel ${i + 1}: ${m}`)
           });
@@ -2434,9 +2434,9 @@
   // dentro de un mismo video alterna hacia abajo y hacia arriba.
   const CUT_FAMILIES = {
     vertical: ['scroll-down', 'stack-up', 'whip-up', 'slide-up', 'scroll-up', 'stack-down', 'whip-down', 'slide-down'],
-    depth: ['zoom-in', 'spin-zoom', 'zoom-out', 'circle-reveal', 'crossfade'],
-    lateral: ['whip-pan', 'slide-left', 'slide-right'],
-    accent: ['light-leak', 'flash-white', 'wipe-diagonal', 'glitch-cut']
+    depth: ['zoom-in', 'spin-zoom', 'zoom-out', 'circle-reveal', 'crossfade', 'portal-iris'],
+    lateral: ['whip-pan', 'slide-left', 'slide-right', 'cube-spin'],
+    accent: ['light-leak', 'flash-white', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'prism-split', 'film-burn', 'glass-shatter', 'tetris-blocks']
   };
   const CUT_AXIS_PATTERN = ['vertical', 'depth', 'vertical', 'lateral', 'vertical', 'accent', 'vertical', 'depth'];
   const CUT_ROTATION = Object.values(CUT_FAMILIES).flat();

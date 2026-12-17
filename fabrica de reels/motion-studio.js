@@ -233,6 +233,8 @@
   }
 
   const status = m => { const e = $('msStatus'); if (e) e.textContent = m || ''; };
+  // Mismo interruptor «💬 Subtítulos» de la Fábrica
+  const subsOn = () => window.StudioAudio?.subtitlesOn?.() !== false;
 
   async function loadScenesModule() {
     if (state.scenesMod) return state.scenesMod;
@@ -312,7 +314,7 @@
     out.appendChild(sec);
     try {
       const mod = await loadScenesModule();
-      const html = mod.buildSceneReelHtml({ scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, width: 1080, height: 1920, isPreview: true });
+      const html = mod.buildSceneReelHtml({ scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, subtitles: subsOn(), width: 1080, height: 1920, isPreview: true });
       const f = document.createElement('iframe'); f.setAttribute('sandbox', 'allow-scripts'); f.srcdoc = html;
       $('msPhone').appendChild(f);
     } catch (err) { $('msPhone').innerHTML = `<div class="ms-note" style="padding:14px">${err.message}</div>`; }
@@ -352,15 +354,32 @@
     const s = $('msVoiceStatus'); const btn = $('msVoice'); btn.disabled = true;
     s.textContent = 'Generando voz con VoxStudio…';
     try {
-      const { res } = await api('/api/voiceover/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.voiceover, voice: 'Kore' }) });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'VoxStudio no respondió.');
-      state.voiceoverAudio = data.audioUrl || data.mp4Url;
+      // La voz queda como data: URL: así la escucha el reproductor, la lee «Extraer subtítulos» y la
+      // acepta «Pegar la voz al MP4» (el servidor espera base64). Antes solo se leía audioUrl, y la voz
+      // gratis (que llega en base64) o un trabajo en cola del puente dejaban el reproductor vacío.
+      let dataUrl = '';
+      if (typeof window.VoxPanel?.generateVoiceFile === 'function') {
+        const file = await window.VoxPanel.generateVoiceFile(plan.voiceover, 'Kore');
+        dataUrl = await new Promise((resolve, reject) => {
+          const fr = new FileReader();
+          fr.onload = () => resolve(String(fr.result || ''));
+          fr.onerror = () => reject(new Error('No se pudo leer el audio de la voz.'));
+          fr.readAsDataURL(file);
+        });
+      } else {
+        const { res } = await api('/api/voiceover/generate', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ text: plan.voiceover, voice: 'Kore' }) });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || 'VoxStudio no respondió.');
+        dataUrl = data.audioBase64 ? `data:${data.mimeType || 'audio/wav'};base64,${data.audioBase64}` : (data.audioUrl || data.mp4Url || '');
+      }
+      if (!dataUrl) throw new Error('VoxStudio no devolvió el audio.');
+      state.voiceoverAudio = dataUrl;
       const audioEl = $('msVoiceAudio'); audioEl.src = state.voiceoverAudio; audioEl.style.display = 'block';
       $('msVoiceMux').style.display = state.lastMp4 ? 'inline-block' : 'none';
       $('msSubs').style.display = $('msVoiceDl').style.display = 'inline-block';
       $('msSrt').style.display = $('msSrtDl').style.display = 'none';
-      s.textContent = `Listo (${data.durationSeconds || '?'} s). Si ya renderizaste el MP4, pegala con el botón de abajo.`;
+      const secs = await new Promise(resolve => { audioEl.onloadedmetadata = () => resolve(Math.round(audioEl.duration) || '?'); audioEl.onerror = () => resolve('?'); setTimeout(() => resolve('?'), 4000); });
+      s.textContent = `Listo (${secs} s). Si ya renderizaste el MP4, pegala con el botón de abajo.`;
     } catch (err) {
       s.textContent = err.message || 'No se pudo generar la voz. ¿VoxStudio está abierto?';
     } finally { btn.disabled = false; }
@@ -390,7 +409,7 @@
       const api = window.__reelsLocalApiFetch || ((p, i) => fetch(p, i).then(res => ({ res, baseUrl: '' })));
       const { res, baseUrl } = await api('/api/hyperframes/render', {
         method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ engine: 'scenes', scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, quality: '1080x1920@30', filename: `motion-${slug(plan.title.lines.join(' '))}` })
+        body: JSON.stringify({ engine: 'scenes', scenes: plan.reel.scenes, brandId: o.brandId, brand: o.brand, handle: o.handle, seed: o.seed, subtitles: subsOn(), quality: '1080x1920@30', filename: `motion-${slug(plan.title.lines.join(' '))}` })
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 202 && data.jobId) {
