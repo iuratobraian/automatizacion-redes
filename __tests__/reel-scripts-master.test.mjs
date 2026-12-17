@@ -10,7 +10,7 @@ import {
   evaluateScriptQuality,
   looksGeneric,
   planScriptMix
-} from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
+} from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 import * as rootReExport from '../reel-scripts.mjs';
 
 test('reel-scripts raíz re-exporta la fuente compartida', () => {

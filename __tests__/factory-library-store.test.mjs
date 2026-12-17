@@ -9,7 +9,7 @@ import {
   deleteListFromLibrary,
   extractExistingHooks,
   libraryStats
-} from '../karen-agency-vercel/api/shared/factory-library-store.mjs';
+} from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 
 const ROOT = path.resolve('.');
 

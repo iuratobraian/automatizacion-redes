@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { detectUnverifiedClaims } from '../karen-agency-vercel/api/shared/claims-check.mjs';
-import { buildClientStrategySnapshot, clientFromStrategySnapshot } from '../karen-agency-vercel/api/shared/client-strategy.mjs';
-import { evaluateBibleChecklist10 } from '../karen-agency-vercel/api/shared/studio-ks-bible.mjs';
-import { buildReelScriptPrompt } from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
+import { detectUnverifiedClaims } from '../karen-agency-vercel/api/_shared/claims-check.mjs';
+import { buildClientStrategySnapshot, clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/client-strategy.mjs';
+import { evaluateBibleChecklist10 } from '../karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { buildReelScriptPrompt } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 
 test('detectUnverifiedClaims marca anécdotas de clientes y cifras sin respaldo', () => {
   const r = detectUnverifiedClaims({

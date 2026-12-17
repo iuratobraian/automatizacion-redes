@@ -7,8 +7,8 @@ import {
   evaluateBibleChecklist10,
   callStudioAiJson,
   formatDossierForPrompt
-} from '../karen-agency-vercel/api/shared/studio-ks-bible.mjs';
-import { buildReelScriptPrompt, parseReelScripts } from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
+} from '../karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { buildReelScriptPrompt, parseReelScripts } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 import { qualityDecision, normalizeReview } from '../gemini-growth.mjs';
 
 test('normalizeNicheDossier y mergeClientSelfProfileIntoDossier separan hechos reales de hipótesis', () => {

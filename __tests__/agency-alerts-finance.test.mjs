@@ -7,14 +7,14 @@ import os from 'os';
 import path from 'path';
 import {
   notifyAdmin, buildAdminNotification, mergeNotificationLists, mergeListById, sendTelegramAlert
-} from '../karen-agency-vercel/api/shared/agency-alerts.mjs';
+} from '../karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import {
   computeAgencyControl, clientBillingStatus, registerManualPayment, markMonthlyPaid, addMonths, rollDueDate, localDay,
   mergeBilling, mergeQuotes
-} from '../karen-agency-vercel/api/shared/agency-finance.mjs';
+} from '../karen-agency-vercel/api/_shared/agency-finance.mjs';
 
 test('catálogo: planes de panel ocultos por defecto, coherencia y guardado', async () => {
-  const { isServiceVisible, applyCatalogUpdate, pricingCoherence, publicServices } = await import('../karen-agency-vercel/api/shared/agency-catalog.mjs');
+  const { isServiceVisible, applyCatalogUpdate, pricingCoherence, publicServices } = await import('../karen-agency-vercel/api/_shared/agency-catalog.mjs');
   assert.equal(isServiceVisible('saas_agency', {}), false);
   assert.equal(isServiceVisible('srv_landingpage', {}), true);
   assert.equal(isServiceVisible('saas_agency', { serviceVisibility: { saas_agency: true } }), true);

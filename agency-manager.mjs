@@ -2,9 +2,9 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
-import { normalizeNicheDossier } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
-import { notifyAdmin } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
-import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/shared/agency-catalog.mjs';
+import { normalizeNicheDossier } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
+import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

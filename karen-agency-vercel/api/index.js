@@ -21,11 +21,11 @@ import {
   getInstagramPublishingLimit,
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
-import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './shared/agency-insights.mjs';
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './shared/pixabay.mjs';
-import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './shared/reel-scripts.mjs';
-import { buildClientStrategySnapshot } from './shared/client-strategy.mjs';
-import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './shared/factory-library-store.mjs';
+import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
+import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './_shared/reel-scripts.mjs';
+import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
 import {
   BIBLE_VERSION,
   CONTENT_TYPES_KS,
@@ -39,10 +39,10 @@ import {
   callStudioAiJson,
   buildDossierResearchPrompt,
   fallbackResearchDossier
-} from './shared/studio-ks-bible.mjs';
-import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './shared/agency-alerts.mjs';
-import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './shared/agency-finance.mjs';
-import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './shared/agency-catalog.mjs';
+} from './_shared/studio-ks-bible.mjs';
+import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './_shared/agency-alerts.mjs';
+import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './_shared/agency-finance.mjs';
+import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './_shared/agency-catalog.mjs';
 
 const app = express();
 

@@ -15,7 +15,7 @@ import {
   buildReelScriptPrompt,
   fallbackReelScripts,
   looksGeneric
-} from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
+} from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 
 function loadBrowserModule(relPath) {
   const code = fs.readFileSync(new URL(`../${relPath}`, import.meta.url), 'utf8');

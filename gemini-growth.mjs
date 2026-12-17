@@ -21,7 +21,7 @@ import {
   normalizeContentTypeCode,
   QUALITY_SELF_CHECK_10,
   callStudioAiJson
-} from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
+} from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 
 const execFileAsync = promisify(execFile);
 export const GEMINI_MODEL = 'gemini-2.5-flash';

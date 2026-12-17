@@ -9,7 +9,7 @@
  *    el nombre de la marca lo pone la Fábrica de Reels encima, y la voz se puede rehacer con VoxStudio.
  */
 import { extractJson } from './gemini-growth.mjs';
-import { formatDossierForPrompt, callStudioAiJson, normalizeContentTypeCode } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
+import { formatDossierForPrompt, callStudioAiJson, normalizeContentTypeCode } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 
 export const STYLE_BLOCK = 'Video vertical 9:16, hiperrealista, como filmado con cámara profesional. Luz natural cinematográfica, profundidad de campo, cámara en mano suave con un cambio de plano. Personas con gestos y piel naturales, actuación creíble y relajada.';
 export const AVOID_BLOCK = 'Sin textos, letras, logos ni pantallas legibles en la imagen. Sin aspecto de inteligencia artificial, sin piel plástica, sin caras congeladas, sin oficinas futuristas ni hologramas.';

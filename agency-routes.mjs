@@ -51,14 +51,14 @@ import {
 } from './agency-manager.mjs';
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/shared/pixabay.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { mountAgencyFinanceRoutes } from './agency-finance-routes.mjs';
-import { markMonthlyPaid, mergeBilling, mergeQuotes } from './karen-agency-vercel/api/shared/agency-finance.mjs';
-import { mergeNotificationLists } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
-import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
+import { markMonthlyPaid, mergeBilling, mergeQuotes } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
+import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
+import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/_shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
-import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/shared/factory-library-store.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/_shared/factory-library-store.mjs';
 import {
   BIBLE_VERSION,
   CONTENT_TYPES_KS,
@@ -72,8 +72,8 @@ import {
   callStudioAiJson,
   buildDossierResearchPrompt,
   fallbackResearchDossier
-} from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
-import { buildClientStrategySnapshot } from './karen-agency-vercel/api/shared/client-strategy.mjs';
+} from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';

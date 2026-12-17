@@ -14,11 +14,11 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
-import { normalizeScriptItem } from '../karen-agency-vercel/api/shared/factory-library-store.mjs';
-import { KS_SCRIPT_RULES } from '../karen-agency-vercel/api/shared/script-guidelines-ks.mjs';
-import { evaluateBibleChecklist10, extractJsonRobust } from '../karen-agency-vercel/api/shared/studio-ks-bible.mjs';
-import { parseReelScripts } from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
-import { detectUnverifiedClaims } from '../karen-agency-vercel/api/shared/claims-check.mjs';
+import { normalizeScriptItem } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
+import { KS_SCRIPT_RULES } from '../karen-agency-vercel/api/_shared/script-guidelines-ks.mjs';
+import { evaluateBibleChecklist10, extractJsonRobust } from '../karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
+import { parseReelScripts } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
+import { detectUnverifiedClaims } from '../karen-agency-vercel/api/_shared/claims-check.mjs';
 import { AGENCY_DB_PATH, loadAuroraEnvKey, readAgencyDB, saveAgencyDB } from '../agency-manager.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));

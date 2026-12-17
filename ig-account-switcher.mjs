@@ -39,7 +39,24 @@ export async function findStoredCredential(handle) {
 
 const noCredentialHint = (h) => `No tengo la clave de @${h}. Cargala en el admin (Ajustes del cliente → 🔒 clave cifrada, o PROSPECTOS → 🔑 Conectar cuenta) o agregá la cuenta a mano una vez en tu Chrome: Más → Cambiar de cuenta → Iniciar sesión en una cuenta.`;
 
+/** Evita que Chrome abra el diálogo nativo "Acceder a www.instagram.com" (Credential Management) al entrar a /accounts/login/. */
+async function suppressCredentialChooser(page) {
+  await page.addInitScript(() => {
+    try {
+      if (!navigator.credentials || typeof navigator.credentials.get !== 'function') return;
+      const origGet = navigator.credentials.get.bind(navigator.credentials);
+      navigator.credentials.get = function (opts) {
+        if (opts && (opts.password || opts.federated) && !opts.publicKey) {
+          return Promise.resolve(null);
+        }
+        return origGet(opts);
+      };
+    } catch {}
+  }).catch(() => {});
+}
+
 async function goHome(page) {
+  await suppressCredentialChooser(page);
   if (!/instagram\.com/.test(page.url()) || /\/(accounts\/login|challenge)/.test(page.url())) {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
   }
@@ -137,7 +154,19 @@ async function fillLoginForm(page, { username, password }, log, { requireUser = 
   await pass.click();
   await pass.fill('');
   await pass.pressSequentially(password, { delay: 70 + Math.floor(Math.random() * 60) });
-  await sleep(700 + Math.random() * 800);
+  await sleep(500 + Math.random() * 500);
+  // Marcar "Guardar información de inicio de sesión" para que la cuenta quede en Cambiar de cuenta.
+  const saveCb = root.getByRole('checkbox', { name: /Guardar información|Save (login )?info/i }).first();
+  if (await saveCb.isVisible().catch(() => false)) {
+    if (!(await saveCb.isChecked().catch(() => false))) await saveCb.click({ force: true }).catch(() => {});
+  } else {
+    const saveLabel = root.locator('label').filter({ hasText: /Guardar información|Save (login )?info/i }).first();
+    if (await saveLabel.isVisible().catch(() => false)) {
+      const innerCb = saveLabel.locator('input[type="checkbox"]').first();
+      if (!(await innerCb.isChecked().catch(() => false))) await saveLabel.click({ force: true }).catch(() => {});
+    }
+  }
+  await sleep(400 + Math.random() * 400);
   log('⌨️ Usuario y contraseña escritos, entrando…');
   const submit = root.locator('button[type="submit"]').first();
   if (await submit.isVisible().catch(() => false)) await submit.click();
@@ -172,11 +201,70 @@ async function saveDiagnostic(page, want) {
   } catch { return ''; }
 }
 
+/** Cierra la sesión actual en Instagram (Más → Cerrar sesión) para iniciar limpio en la cuenta siguiente. */
+export async function logoutCurrentAccount(page, currentHandle = '', log = () => {}) {
+  log(`🚪 Cierro sesión de ${currentHandle ? '@' + normalizeHandle(currentHandle) : 'la cuenta actual'} para entrar limpio…`);
+  for (let i = 0; i < 3; i++) {
+    if (!(await page.locator('[role="dialog"]').first().isVisible().catch(() => false))) break;
+    await page.keyboard.press('Escape').catch(() => {});
+    await sleep(400);
+  }
+  const moreCandidates = [
+    page.locator('svg[aria-label="Configuración"], svg[aria-label="Settings"]').first(),
+    page.getByText(/^(Más|More)$/).first()
+  ];
+  let loggedOutClick = false;
+  for (const more of moreCandidates) {
+    if (!(await more.isVisible().catch(() => false))) continue;
+    const moreOk = await more.click({ timeout: 8000 }).then(() => true).catch(() => false);
+    if (!moreOk) continue;
+    await sleep(1000);
+    const logoutBtn = page.getByText(/^(Cerrar sesión|Salir|Log out)$/i).first();
+    if (await logoutBtn.isVisible().catch(() => false)) {
+      loggedOutClick = await logoutBtn.click({ timeout: 8000 }).then(() => true).catch(() => false);
+      if (loggedOutClick) break;
+    }
+    await page.keyboard.press('Escape').catch(() => {});
+  }
+  if (!loggedOutClick) throw new Error('No encontré "Más → Cerrar sesión" en Instagram.');
+  const until = Date.now() + 20_000;
+  let nullCount = 0;
+  while (Date.now() < until) {
+    await sleep(1200);
+    for (const btnRe of [/^(Guardar información|Save info)$/i, /^(Cerrar sesión|Log out)$/i]) {
+      const b = page.locator('[role="dialog"]').getByRole('button', { name: btnRe }).first();
+      if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(1000); }
+    }
+    const loginVisible = await page.locator('input[name="password"], input[type="password"]').first().isVisible().catch(() => false);
+    const onLoginUrl = /\/accounts\/login/i.test(page.url());
+    const now = normalizeHandle(await detectChromeInstagramAccount(page));
+    nullCount = now ? 0 : nullCount + 1;
+    if (onLoginUrl || loginVisible || nullCount >= 2) {
+      log('✅ Sesión cerrada. Abro el formulario limpio…');
+      return true;
+    }
+  }
+  throw new Error('Instagram tardó demasiado en cerrar sesión. Revisá tu Chrome y reintentá.');
+}
+
+/** Si Instagram muestra tarjetas One-Tap ("Continuar como @..."), abre el formulario completo de usuario/clave. */
+async function ensureLoginInputsVisible(page) {
+  const passVisible = await page.locator('input[name="password"], input[type="password"]').first().isVisible().catch(() => false);
+  if (passVisible) return;
+  const switchLink = page.getByText(/^(Cambiar de cuenta|Usar otra cuenta|Iniciar sesión en otra cuenta|Switch accounts|Log into another account|Use another account)$/i).first();
+  if (await switchLink.isVisible().catch(() => false)) {
+    await switchLink.click().catch(() => {});
+    await sleep(1500);
+  }
+}
+
 /** Espera a que quede abierta la cuenta pedida (aprobaciones de celular / código: hasta 5 min). */
 async function waitForAccount(page, want, { log, timeoutMs = 5 * 60_000, reload = true } = {}) {
   const until = Date.now() + timeoutMs;
   let warned = false;
   let reloaded = 0;
+  let sawChallenge = false;
+  let bounceWarnedAt = 0;
   while (Date.now() < until) {
     await sleep(3000);
     const url = page.url();
@@ -186,6 +274,8 @@ async function waitForAccount(page, want, { log, timeoutMs = 5 * 60_000, reload 
       throw new Error(`Instagram no dejó entrar a @${want}: "${rejected}".${shot ? ` Captura: ${shot}` : ''} Revisá el usuario y la clave del cliente.`);
     }
     if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
+      sawChallenge = true;
+      bounceWarnedAt = 0;
       if (!warned) { log(`📱 Instagram pide confirmar el ingreso de @${want} (aprobar desde el celular o código). Espero hasta 5 minutos…`); warned = true; }
       continue;
     }
@@ -195,6 +285,16 @@ async function waitForAccount(page, want, { log, timeoutMs = 5 * 60_000, reload 
     }
     const current = normalizeHandle(await detectChromeInstagramAccount(page));
     if (current === want) return true;
+    const nowUrl = page.url();
+    // Si pasó por /challenge/ y volvió al feed con la cuenta anterior (>= 6s seguidos), cortamos rápido.
+    if (sawChallenge && current && current !== want && !/\/(accounts\/login|challenge|two_factor|checkpoint|auth_platform)/i.test(nowUrl)) {
+      if (!bounceWarnedAt) { bounceWarnedAt = Date.now(); continue; }
+      if (Date.now() - bounceWarnedAt >= 6000) {
+        const shot = await saveDiagnostic(page, want);
+        throw new Error(`Instagram completó la verificación, pero volvió a @${current} sin cambiar a @${want}.${shot ? ` Captura: ${shot}` : ''}`);
+      }
+      continue;
+    }
     // Después de cambiar, Instagram a veces no recarga sola: forzar una recarga cada ~15 s.
     if (reload && current && Date.now() - (until - timeoutMs) > 15_000 * (reloaded + 1) && reloaded < 4) {
       reloaded++;
@@ -248,6 +348,7 @@ export async function ensureInstagramAccount(page, handle, { credential = null, 
     await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
     await sleep(3000);
     await dismissPopups(page);
+    await ensureLoginInputsVisible(page);
     await fillOrAsk(cred);
   } else {
     log(`🔀 Tu Chrome tiene abierta @${current}; cambio a @${want} (Más → Cambiar de cuenta)…`);
@@ -268,11 +369,14 @@ export async function ensureInstagramAccount(page, handle, { credential = null, 
         await fillOrAsk(await getCred(), { requireUser: false });
       }
     } else {
-      method = 'add-account';
-      const cred = await getCred(); // antes de tocar nada: sin clave no abrimos el formulario
-      log(`➕ @${want} no está en "Cambiar de cuenta" (hay: ${accounts.map(a => '@' + a).join(', ') || 'ninguna'}). Toco "Iniciar sesión en una cuenta"…`);
-      await dialog.getByRole('button', { name: /Iniciar sesión en una cuenta|Log into an existing account|Log in to an existing account|Add account/i }).first().click();
-      await sleep(2500);
+      method = 'login-page';
+      const cred = await getCred(); // antes de tocar nada: sin clave no cerramos la sesión actual
+      log(`➕ @${want} no está en "Cambiar de cuenta" (hay: ${accounts.map(a => '@' + a).join(', ') || 'ninguna'}). Cierro sesión para entrar limpio…`);
+      await logoutCurrentAccount(page, current, log);
+      await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      await sleep(3000);
+      await dismissPopups(page);
+      await ensureLoginInputsVisible(page);
       await fillOrAsk(cred);
     }
   }

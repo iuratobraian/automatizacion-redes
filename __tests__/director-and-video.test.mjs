@@ -7,7 +7,7 @@ import vm from 'node:vm';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { instagramIssues, ensureInstagramMp4, probeVideo } from '../video-compat.mjs';
-import { parseReelScripts, upgradeScriptStrategy } from '../karen-agency-vercel/api/shared/reel-scripts.mjs';
+import { parseReelScripts, upgradeScriptStrategy } from '../karen-agency-vercel/api/_shared/reel-scripts.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 

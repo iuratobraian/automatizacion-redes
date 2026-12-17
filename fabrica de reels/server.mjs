@@ -7,10 +7,10 @@ import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
-import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/shared/client-strategy.mjs';
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/shared/pixabay.mjs';
+import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/client-strategy.mjs';
+import { searchPixabay, pixabayKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
 import { transcribeVideo } from '../video-transcribe.mjs';
-import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/shared/factory-library-store.mjs';
+import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const HF_DIR = path.join(ROOT, 'hyperframes-projects');

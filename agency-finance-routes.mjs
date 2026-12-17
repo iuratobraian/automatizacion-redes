@@ -4,9 +4,9 @@ import {
   readAgencyDB, saveAgencyDB, addAdminNotification, unlockPanelsForService,
   getEffectiveServicesCatalog, getEffectivePricingConfig, calculateQuotePrice, ONE_TIME_SERVICES_CATALOG
 } from './agency-manager.mjs';
-import { applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN } from './karen-agency-vercel/api/shared/agency-catalog.mjs';
-import { computeAgencyControl, registerManualPayment } from './karen-agency-vercel/api/shared/agency-finance.mjs';
-import { sendTelegramAlert } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
+import { applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
+import { computeAgencyControl, registerManualPayment } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
+import { sendTelegramAlert } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 
 export function mountAgencyFinanceRoutes(app) {
   app.get('/api/agency/admin/finance', (req, res) => {
