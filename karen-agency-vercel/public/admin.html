@@ -1142,7 +1142,7 @@
       <!-- 4. PUBLICACIONES PENDIENTES & PROGRAMACIÓN AUTOMÁTICA -->
       <article class="sector-card" data-admin-sec="pending">
         <div class="sector-head">
-          <h2>📦 Pendientes<span class="mobile-hide-compact"> &amp; Programación</span></h2>
+          <h2>📦 Pendientes<span class="mobile-hide-compact"> &amp; Programación</span> <span id="postsCounterBadge" class="badge badge-pending" style="font-size:10.5px; vertical-align:middle; margin-left:4px;">0</span></h2>
           <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <button type="button" id="openCalendarModalBtn" class="btn btn-outline btn-sm mobile-hide-compact">📅 Calendario</button>
             <button type="button" id="togglePublishedAdsBtn" class="btn btn-outline btn-sm">📣 Pauta</button>
@@ -3558,7 +3558,14 @@
 
       const pending = (c.posts || []).filter(p => p.status === 'pending_approval' || p.status === 'pending_publish' || p.status === 'scheduled');
       const approvalCount = pending.filter(p => p.status === 'pending_approval').length;
-      if ($('postsCounterBadge')) $('postsCounterBadge').textContent = approvalCount > 0 ? `${pending.length} pend. (${approvalCount} p/ aprobar)` : `${pending.length} pend.`;
+      const scheduledCount = pending.filter(p => p.status !== 'pending_approval' && p.scheduledAt).length;
+      if ($('postsCounterBadge')) {
+        const parts = [`${pending.length} post${pending.length === 1 ? '' : 's'}`];
+        if (scheduledCount) parts.push(`⏰ ${scheduledCount} prog.`);
+        if (approvalCount) parts.push(`${approvalCount} p/ aprobar`);
+        $('postsCounterBadge').textContent = parts.join(' · ');
+        $('postsCounterBadge').title = `${pending.length} pendientes en total · ${scheduledCount} con fecha programada · ${approvalCount} esperando aprobación`;
+      }
 
       $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => {
         const schedLabel = p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';

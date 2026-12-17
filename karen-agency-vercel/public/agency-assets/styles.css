@@ -950,6 +950,9 @@ dialog.premium-dialog::backdrop {
 }
 .pending-posts-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(205px,1fr)); gap:14px; align-items:start; padding:6px 2px 10px; }
 .pending-posts-grid > * { min-width:0 !important; max-width:none !important; }
+/* Fix: tarjetas de Pendientes/Publicados encimadas (filas colapsadas dentro del contenedor flex con scroll) */
+.pending-posts-grid { grid-auto-rows:max-content; align-content:start; flex:0 0 auto !important; }
+.pending-posts-grid > * > * { flex-shrink:0; }
 @media (max-width:640px) { .pending-posts-grid { grid-template-columns:repeat(2,minmax(0,1fr)); gap:9px; } }
 .pending-phone-col.is-reel { width:min(340px,100%) !important; }
 .pending-phone-col.is-reel .iphone-screen-ig { height:680px !important; min-height:680px !important; }
