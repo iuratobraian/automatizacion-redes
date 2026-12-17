@@ -49,8 +49,8 @@ async function run(opts) {
   const { launchClientBrowserContext } = await import('./browser-profile-resolver.mjs');
   const { context, page } = await launchClientBrowserContext({
     profileDir: opts['profile-dir'], profileName: opts['profile-name'] || '',
-    executablePath: opts['executable-path'] || '', sessionFile: opts['session-file'] || ''
-  }, { headless: opts.headless !== '0', myChrome: false });
+    executablePath: opts['executable-path'] || '', sessionFile: opts['session-file'] || '', igHandle: username
+  }, { headless: opts.headless !== '0' });
   try {
     await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
     await sleep(3500);

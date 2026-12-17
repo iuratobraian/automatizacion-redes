@@ -63,6 +63,19 @@ export function fixKsProfileNames() {
   } catch { return false; }
 }
 
+/** Abre tu Chrome de siempre (último perfil usado) en instagram.com, para que Playwriter se conecte. */
+export function openPersonalChrome() {
+  const exe = findChrome();
+  if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
+  const chromeArgs = ['--no-first-run', '--no-default-browser-check', 'https://www.instagram.com/'];
+  const child = exe.startsWith('flatpak:')
+    ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
+    : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
+  child.on('error', () => {});
+  child.unref();
+  return exe;
+}
+
 const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventanas/pestañas si ya se abrió hace poco
 
 /**

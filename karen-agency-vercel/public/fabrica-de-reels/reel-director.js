@@ -512,7 +512,9 @@
       if (plan.premium && plan.beats[0]?.kind === 'hook' && t < plan.beats[0].dur) {
         drawPremiumHook(ctx, row, plan, t, W, H, opts);
       }
-      if (opts.handle) {
+      const wmStart = Number.isFinite(Number(row.cfg?.watermarkStart)) ? Number(row.cfg.watermarkStart) : 0;
+      const wmDur = Number(row.cfg?.watermarkDuration) > 0 ? Number(row.cfg.watermarkDuration) : Infinity;
+      if (opts.handle && !row.cfg?.hideWatermark && t >= wmStart && t <= wmStart + wmDur) {
         ctx.save();
         ctx.globalAlpha = 0.78;
         ctx.font = `700 ${W * 0.028}px ${FONT}`;
@@ -576,7 +578,9 @@
     ctx.restore();
     if (plan.design && window.DirectorDesign) window.DirectorDesign.draw(ctx, row, t, W, H, opts);
 
-    if (opts.handle) {
+    const wmStart = Number.isFinite(Number(row.cfg?.watermarkStart)) ? Number(row.cfg.watermarkStart) : 0;
+    const wmDur = Number(row.cfg?.watermarkDuration) > 0 ? Number(row.cfg.watermarkDuration) : Infinity;
+    if (opts.handle && !row.cfg?.hideWatermark && t >= wmStart && t <= wmStart + wmDur) {
       ctx.save();
       ctx.globalAlpha = 0.8;
       ctx.font = `700 ${W * 0.03}px ${FONT}`;

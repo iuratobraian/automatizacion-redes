@@ -254,7 +254,8 @@
     const hasTransition = p < 0.999 && tx !== 'none' && isMediaReady(prev) && isMediaReady(cur);
 
     if (!hasTransition) {
-      drawSingleMediaCover(ctx, cur, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+      const activeSrc = isMediaReady(cur) ? cur : ms.fallback;
+      drawSingleMediaCover(ctx, activeSrc, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
       return;
     }
 
@@ -996,7 +997,7 @@
     mediaState.userScale = (Number(mediaState.userScale) || 1) * dynCam.scale;
     mediaState.userOffsetY = (Number(mediaState.userOffsetY) || 0) + dynCam.dy;
     const video = mediaState;
-    const hasVideo = isMediaReady(mediaState.current);
+    const hasVideo = isMediaReady(mediaState.current) || isMediaReady(mediaState.fallback);
     const layout = preset.layout || 'vogue';
     const framing = layout === 'split-sheet' ? 'split-top'
       : layout === 'polaroid-luxe' ? 'polaroid'
@@ -3245,9 +3246,18 @@
     const logoOv = { dx: Number(ov.logo?.dx) || 0, dy: Number(ov.logo?.dy) || 0, scale: clamp(Number(ov.logo?.scale) || 1, 0.4, 3.0) };
     const hitBoxes = { media: { x: 0, y: 0, w: W, h: H } };
 
+    const isInLayerWindow = (layerKey) => {
+      const s = Number(o[`${layerKey}Start`]);
+      const d = Number(o[`${layerKey}Duration`]);
+      if (!Number.isFinite(s) && !(d > 0)) return true;
+      const startT = Number.isFinite(s) ? s : 0;
+      const endT = d > 0 ? startT + d : Infinity;
+      return t >= startT && t <= endT;
+    };
+
     // Etiqueta superior estándar si la arquitectura no la integró ya
     const badgeText = (row.badge || '').trim();
-    if (badgeText && !archInfo.badgeHandled) {
+    if (badgeText && !archInfo.badgeHandled && isInLayerWindow('badge')) {
       ctx.save();
       const bFontSize = 10.5 * badgeOv.scale;
       setFont(ctx, bFontSize, 700, 'plus-jakarta');
@@ -3730,7 +3740,7 @@
     }
 
     // Marca de agua redimensionable y movible por el usuario
-    if (o.handle && preset.layout !== 'social-verified' && !archInfo.watermarkHandled) {
+    if (o.handle && !o.hideWatermark && preset.layout !== 'social-verified' && !archInfo.watermarkHandled && isInLayerWindow('watermark')) {
       const wmSize = clamp((Number(o.watermarkSize) || 14) * wmOv.scale, 8, 56);
       ctx.save();
       setFont(ctx, wmSize, 600, revealFont);
@@ -3759,7 +3769,7 @@
     }
 
     // Logo de empresa del cliente como marca de agua (arrastrable, redimensionable y con opacidad)
-    if (o.clientLogoImg && o.clientLogoImg.complete && o.clientLogoImg.naturalWidth > 0) {
+    if (o.clientLogoImg && !o.hideLogo && o.clientLogoImg.complete && o.clientLogoImg.naturalWidth > 0 && isInLayerWindow('logo')) {
       const baseW = clamp((Number(o.logoSize) || 74) * logoOv.scale, 26, 260);
       const ratio = o.clientLogoImg.naturalHeight / Math.max(1, o.clientLogoImg.naturalWidth);
       const drawW = baseW;

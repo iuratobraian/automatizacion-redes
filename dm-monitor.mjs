@@ -102,60 +102,18 @@ async function run() {
   }
   const AUTH_FILE = path.join(PROJECT_ROOT, '.agent', `instagram_auth_${selectedAccount}.json`);
 
-  if (!fs.existsSync(AUTH_FILE)) {
-    log(`❌ Archivo de autenticación no encontrado: ${AUTH_FILE}`, "ERROR");
-    return;
-  }
-
-  // 1. Conectar a Playwriter o local Chromium de respaldo
+  // 1. Siempre tu Chrome personal (Playwriter): pone la cuenta con Más → Cambiar de cuenta. Sin navegador bot.
   try {
-    log("🔗 Conectando a Playwriter (CDP Puerto 19988)...");
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
-    browser = await coreChromium.connectOverCDP(cdpUrl);
-    isPlaywriter = true;
-    log("✅ Conectado a Playwriter.");
-    context = browser.contexts()[0];
-
-    // Cerrar proactivamente pestañas anteriores inactivas para no saturar RAM
-    try {
-      const pages = context.pages();
-      let closedCount = 0;
-      for (const p of pages) {
-        const url = p.url();
-        if (url.includes('instagram.com') || url === 'about:blank' || url === '') {
-          log(`🧹 Cerrando pestaña previa inactiva de Instagram: ${url}`);
-          await p.close().catch(() => {});
-          closedCount++;
-        }
-      }
-      if (closedCount > 0) ramTelemetry.recordClosedTab(closedCount);
-    } catch (err) {
-      log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
-    }
-
-    page = await context.newPage();
+    const launched = await launchClientBrowserContext(
+      { profileDir: 'my-chrome', sessionFile: AUTH_FILE, igHandle: selectedAccount },
+      { myChrome: true }
+    );
+    context = launched.context;
+    browser = context;
+    page = launched.page;
   } catch (e) {
-    log(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium...`, "WARN");
-    browser = await localChromium.launch({
-      headless: true,
-      args: [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-gpu',
-        '--no-zygote',
-        '--single-process'
-      ]
-    });
-    context = await browser.newContext({
-      storageState: AUTH_FILE,
-      viewport: { width: 390, height: 844 },
-      isMobile: true,
-      hasTouch: true,
-      userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
-      locale: "es-AR"
-    });
-    page = await context.newPage();
+    log(`❌ ${e.message}`, "ERROR");
+    return;
   }
 
   // 2. Optimización de Memoria RAM: Bloqueo de rutas pesadas en DMs (Imágenes, Fonts, Trackers)
@@ -528,8 +486,8 @@ async function runAgencyDmRound() {
   let ctx;
   try {
     const launched = await launchClientBrowserContext(
-      { profileDir, profileName, executablePath, sessionFile },
-      { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR', myChrome: false }
+      { profileDir, profileName, executablePath, sessionFile, igHandle: client.igHandle },
+      { headless: process.argv.includes('--headless'), viewport: { width: 1280, height: 820 }, locale: 'es-AR' }
     );
     ctx = launched.context;
     const pg = launched.page;

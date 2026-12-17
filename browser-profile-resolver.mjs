@@ -135,69 +135,31 @@ export function resolveBotBrowserConfig(client) {
 }
 
 /**
- * Si la cuenta no tiene sesión en tu Chrome pero su clave está guardada (cifrada), inicia sesión sola
- * en un perfil de Chrome sin sesión (conectado a Playwriter). Devuelve true si quedó conectada.
+ * Abre una pestaña en tu Chrome (Playwriter) con la cuenta pedida. Si tu Chrome tiene otra cuenta abierta,
+ * cambia con "Más → Cambiar de cuenta"; si la cuenta no está en esa lista, la agrega con su clave guardada
+ * ("Iniciar sesión en una cuenta"). Nunca trabaja en la cuenta equivocada.
  */
-async function autoLoginInMyChrome(handle, log = m => console.log(m)) {
-  if (!handle) return false;
-  const { readAgencyDB } = await import('./agency-manager.mjs');
-  const client = (readAgencyDB().clients || []).find(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase() === handle.toLowerCase());
-  if (!client?.igCredential?.data) return false;
-  const { decryptCredential } = await import('./ig-credentials.mjs');
-  const { loginClientInChrome } = await import('./chrome-profiles.mjs');
-  log(`🔑 @${handle} no tiene sesión abierta en tu Chrome: inicio sesión con la clave guardada…`);
-  await loginClientInChrome(client, decryptCredential(client.igCredential), log);
-  return true;
-}
-
-const noCredentialHint = (handle) => ` Para que se conecte sola, cargá la clave en el admin: PROSPECTOS → 🔑 Conectar cuenta (o en el panel del cliente → 🔒 Mi Instagram) de @${handle}.`;
-
-async function openInMyChrome(handle) {
-  const { ensurePlaywriterReady, getPlaywriterCdpUrl, detectChromeInstagramAccount, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
+async function openInMyChrome(handle, { credential = null, log = undefined, manualLoginMs = 0 } = {}) {
+  const { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
+  const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
   const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
+  let browser = null;
+  let tabs = null;
   try {
     await ensurePlaywriterReady();
-    let triedLogin = false;
-    for (;;) {
-      let cdpUrl;
-      try {
-        cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
-      } catch (err) {
-        // La cuenta no está abierta en ningún Chrome conectado → intentar iniciar sesión con la clave guardada
-        if (!triedLogin && handle && /no está abierta/i.test(err.message)) {
-          triedLogin = true;
-          if (await autoLoginInMyChrome(handle)) continue;
-          throw new Error(err.message + noCredentialHint(handle));
-        }
-        throw err;
-      }
-      const browser = await chromium.connectOverCDP(cdpUrl);
-      const context = browser.contexts()[0];
-      const tabs = trackOpenedTabs(context);
-      const page = await context.newPage();
-      if (handle) {
-        await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
-        await page.waitForTimeout(4000);
-        const detected = await detectChromeInstagramAccount(page);
-        if (!detected || detected.toLowerCase() !== handle.toLowerCase()) {
-          await tabs.closeAll();
-          await browser.close().catch(() => {});
-          // Sesión cerrada en ese perfil → iniciar sesión con la clave guardada y reintentar una vez
-          if (!detected && !triedLogin) {
-            triedLogin = true;
-            if (await autoLoginInMyChrome(handle)) continue;
-            throw new Error(`La sesión de @${handle} está cerrada en tu Chrome.${noCredentialHint(handle)}`);
-          }
-          throw new Error(detected
-            ? `⏸ Salteado: tu Chrome tiene abierta @${detected}, no @${handle}. No se hizo nada en ninguna cuenta (no trabajo en la cuenta equivocada). Se hará cuando @${handle} esté abierta en su perfil de Chrome.`
-            : `No pude confirmar la cuenta abierta en tu Chrome. Entrá a instagram.com con @${handle} y reintentá.`);
-        }
-      }
-      // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
-      context.close = async () => { releaseTurn(); await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); };
-      return { context, page, config: { myChrome: true, igHandle: handle } };
-    }
+    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
+    browser = await chromium.connectOverCDP(cdpUrl);
+    const context = browser.contexts()[0];
+    tabs = trackOpenedTabs(context);
+    const page = await context.newPage();
+    let account = null;
+    if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), credential, log, manualLoginMs });
+    // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
+    context.close = async () => { try { await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); } finally { releaseTurn(); } };
+    return { context, page, account, config: { myChrome: true, igHandle: handle } };
   } catch (err) {
+    if (tabs) await tabs.closeAll().catch(() => {});
+    if (browser) await browser.close().catch(() => {});
     releaseTurn();
     throw err;
   }
@@ -307,14 +269,15 @@ export async function applyStealthToContext(context) {
 /**
  * Lanza un BrowserContext persistente usando exactamente el perfil configurado para el cliente.
  */
-export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true } = {}) {
+export async function launchClientBrowserContext(clientOrConfig, { headless = true, viewport = { width: 1280, height: 820 }, locale = 'es-AR', extraArgs = [], myChrome = true, allowRobot = false } = {}) {
   const cfg = clientOrConfig?.profileDir
     ? clientOrConfig
     : resolveClientBrowserConfig(clientOrConfig);
 
-  // Por defecto las rondas de Instagram usan TU Chrome con Playwriter (sin robot aparte).
-  // Para volver al navegador robot: KS_ROBOT_BROWSER=1 en .env.local
-  if (myChrome && process.env.KS_ROBOT_BROWSER !== '1') {
+  // Instagram SIEMPRE va por TU Chrome (Playwriter + cambio de cuenta). El navegador robot quedó prohibido para
+  // Instagram porque Instagram bloqueaba las cuentas al ver la misma sesión en "aparatos" distintos.
+  // Solo otras webs (TikTok, Meta AI, Gemini, Threads) pueden pedirlo con allowRobot: true.
+  if (!(allowRobot && myChrome === false)) {
     const handle = String(clientOrConfig?.igHandle || cfg.igHandle || (path.basename(cfg.sessionFile || '').match(/^instagram_auth_(.+)\.json$/) || [])[1] || '').replace(/^@/, '');
     return openInMyChrome(handle);
   }
@@ -385,271 +348,56 @@ export async function launchClientBrowserContext(clientOrConfig, { headless = tr
   return { context, page, config: cfg };
 }
 
+const handleOf = (client, fallback = '') => String(client?.igHandle || fallback || '').replace(/^@+/, '').trim();
+// Sin perfil de navegador propio: la cuenta vive en tu Chrome. null = el puente no guarda ni pisa nada.
+const PERSONAL = { profileDir: null, profileName: null };
+
 /**
- * Verifica en vivo si el perfil del cliente tiene sesión iniciada en Instagram y qué @usuario está logueado.
+ * Verifica que la cuenta del cliente se pueda usar en TU Chrome (cambia de cuenta si hace falta).
+ * Mismo formato de respuesta que antes, pero sin navegador bot.
  */
 export async function verifyInstagramSessionInProfile(client) {
-  const { context, page, config } = await launchClientBrowserContext(client, { headless: true, myChrome: false });
+  const handle = handleOf(client);
+  if (!handle) return { loggedIn: false, loggedInAs: null, ...PERSONAL, message: 'El cliente no tiene @usuario de Instagram.' };
   try {
-    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 40_000 });
-    await page.waitForTimeout(2500);
-
-    if (/accounts\/(login|challenge|checkpoint)/i.test(page.url())) {
-      return {
-        loggedIn: false,
-        loggedInAs: null,
-        profileDir: config.profileDir,
-        profileName: config.profileName || 'Default',
-        message: 'Sin sesión iniciada. Abrí el perfil e iniciá sesión en Instagram.'
-      };
-    }
-
-    const detected = await page.evaluate(() => {
-      const hasNav = Boolean(document.querySelector('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]'));
-      // Buscar el enlace del perfil propio en la barra lateral/inferior
-      const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv', 'about', 'legal', 'privacy', 'terms']);
-      let username = null;
-      const profileLinks = [...document.querySelectorAll('nav a[href^="/"], a[role="link"][href^="/"]')];
-      for (const a of profileLinks) {
-        const href = a.getAttribute('href') || '';
-        const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
-        if (m && !reserved.has(m[1].toLowerCase())) {
-          const hasAvatarOrText = a.querySelector('img') || /perfil|profile/i.test(a.innerText || a.getAttribute('aria-label') || '');
-          if (hasAvatarOrText) {
-            username = m[1];
-            break;
-          }
-        }
-      }
-      return { hasNav, username };
-    });
-
-    if (!detected.hasNav) {
-      return {
-        loggedIn: false,
-        loggedInAs: null,
-        profileDir: config.profileDir,
-        profileName: config.profileName || 'Default',
-        message: 'No se detectó sesión activa de Instagram en este perfil.'
-      };
-    }
-
-    // Guardar storageState actualizado como respaldo
-    if (config.sessionFile) {
-      try { await context.storageState({ path: config.sessionFile }); } catch {}
-    }
-
-    return {
-      loggedIn: true,
-      loggedInAs: detected.username,
-      profileDir: config.profileDir,
-      profileName: config.profileName || 'Default',
-      message: detected.username ? `Sesión activa como @${detected.username}` : 'Sesión activa en Instagram'
-    };
-  } finally {
+    const { context } = await openInMyChrome(handle);
     await context.close().catch(() => {});
+    return { loggedIn: true, loggedInAs: handle, ...PERSONAL, message: `Sesión activa como @${handle} en tu Chrome` };
+  } catch (err) {
+    return { loggedIn: false, loggedInAs: null, ...PERSONAL, message: err.message };
   }
 }
 
 /**
- * Abre el navegador visible en el perfil asignado al cliente y observa hasta detectar
- * el inicio de sesión en Instagram, el @usuario conectado y si coincide con la cuenta esperada.
+ * Conecta la cuenta del cliente en TU Chrome con su clave guardada: Más → Cambiar de cuenta → la elige,
+ * o "Iniciar sesión en una cuenta" si todavía no está. (Antes abría un navegador bot aparte.)
  */
 export async function loginInstagramInBotBrowser(client, { username, password }, onLog = () => {}) {
-  const config = resolveBotBrowserConfig(client);
-  const { context, page } = await launchClientBrowserContext(config, {
-    headless: false,
-    viewport: { width: 1280, height: 820 },
-    locale: 'es-AR',
-    myChrome: false
-  });
-  const handle = String(client?.igHandle || username || '').replace(/^@+/, '').trim();
-  const userSelector = 'input[name="username"], input[name="email"], input[autocomplete="username"], input[aria-label*="usuario" i], input[aria-label*="username" i], input[aria-label*="correo" i], input[aria-label*="email" i]';
-  const passSelector = 'input[name="password"], input[name="pass"], input[type="password"], input[autocomplete="current-password"]';
-  try {
-    onLog(`🌐 Navegador bot abierto en ${config.profileDir}.`);
-    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
-    await page.waitForTimeout(2500);
-    const hasSession = async () => (await context.cookies('https://www.instagram.com/').catch(() => [])).some(c => c.name === 'sessionid' && c.value);
-    const hasLoggedInUi = async () => Boolean(await page.locator('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]').first().isVisible().catch(() => false));
-    if (await hasSession() && !/accounts\/(login|challenge|checkpoint)/i.test(page.url()) && await hasLoggedInUi()) {
-      onLog(`✅ @${handle} ya estaba conectada en el navegador bot.`);
-      if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
-      return { ok: true, already: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
-    }
-    await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
-    // Instagram suele mostrar primero una cuenta precargada con “Continuar”.
-    // La cookie existe, pero todavía no hay sesión usable hasta confirmar este botón.
-    const continueCandidates = [
-      page.getByRole('button', { name: /^(continuar|continue)(\s+como.*)?$/i }).first(),
-      page.locator('button, [role="button"]').filter({ hasText: /^(continuar|continue)(\s+como.*)?$/i }).first(),
-      page.locator('button, [role="button"], a, div').filter({ hasText: /^(continuar|continue)(\s+como.*)?$/i }).first(),
-      page.getByText(/^(continuar|continue)(\s+como.*)?$/i).first()
-    ];
-    for (const button of continueCandidates) {
-      if (!(await button.isVisible().catch(() => false))) continue;
-      onLog('▶️ Confirmando “Continuar” en Instagram…');
-      await button.scrollIntoViewIfNeeded().catch(() => {});
-      await button.click({ force: true }).catch(async () => {
-        await button.evaluate(el => el.click()).catch(() => {});
-      });
-      await page.waitForTimeout(3500);
-      break;
-    }
-    // Fallback para el layout donde Instagram pinta el control como un div sin
-    // rol accesible: elegimos el nodo visible con el texto exacto más corto.
-    if (!(await hasLoggedInUi()) && await page.locator(passSelector).first().isVisible().catch(() => false) === false) {
-      const clickedTextControl = await page.evaluate(() => {
-        const re = /^(continuar|continue)(\s+como.*)?$/i;
-        const nodes = [...document.querySelectorAll('button, [role="button"], a, div')]
-          .filter(el => re.test((el.textContent || '').trim()))
-          .sort((a, b) => (a.textContent || '').trim().length - (b.textContent || '').trim().length);
-        const target = nodes.find(el => {
-          const r = el.getBoundingClientRect();
-          return r.width > 0 && r.height > 0;
-        });
-        if (!target) return false;
-        target.click();
-        return true;
-      }).catch(() => false);
-      if (clickedTextControl) {
-        onLog('▶️ Confirmando “Continuar” en Instagram…');
-        await page.waitForTimeout(3500);
-      }
-    }
-    if (await hasLoggedInUi()) {
-      if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
-      onLog(`✅ Sesión de @${handle} conectada en el navegador bot.`);
-      return { ok: true, already: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
-    }
-    const user = page.locator(userSelector).first();
-    const pass = page.locator(passSelector).first();
-    if (await user.isVisible().catch(() => false)) await user.fill(String(username || handle));
-    await pass.waitFor({ state: 'visible', timeout: 30_000 });
-    await pass.fill(String(password || ''));
-    onLog('⌨️ El bot está escribiendo la credencial guardada…');
-    await page.keyboard.press('Enter');
-    const until = Date.now() + 5 * 60_000;
-    while (Date.now() < until) {
-      await page.waitForTimeout(3000);
-      const url = page.url();
-      if (/challenge|two_factor|checkpoint|auth_platform/i.test(url)) {
-        onLog('📱 Instagram requiere una aprobación o código de seguridad. Esperando…');
-        continue;
-      }
-      const wrong = await page.locator('text=/contraseña.*incorrecta|password.*incorrect|was incorrect/i').first().isVisible().catch(() => false);
-      if (wrong) throw new Error('Instagram rechazó la contraseña guardada. Actualizala desde el panel del cliente.');
-      if (await hasSession() && !/accounts\/login/i.test(url)) {
-        if (config.sessionFile) await context.storageState({ path: config.sessionFile }).catch(() => {});
-        onLog(`✅ Sesión de @${handle} conectada en el navegador bot.`);
-        return { ok: true, profileDir: config.profileDir, sessionFile: config.sessionFile };
-      }
-    }
-    throw new Error('El navegador bot agotó el tiempo esperando la sesión de Instagram.');
-  } finally {
-    await context.close().catch(() => {});
-  }
+  const handle = handleOf(client, username);
+  if (!handle) throw new Error('El cliente no tiene @usuario de Instagram: no sé qué cuenta poner en tu Chrome.');
+  onLog(`🧑‍💻 Conectando @${handle} en tu Chrome (sin navegador bot)…`);
+  const { context, account } = await openInMyChrome(handle, { credential: { username: username || handle, password }, log: onLog });
+  await context.close().catch(() => {});
+  return { ok: true, already: !account?.switched, loggedInAs: handle, ...PERSONAL, sessionFile: null };
 }
 
+/**
+ * Sin clave guardada: en TU Chrome abre "Iniciar sesión en una cuenta" y espera a que inicies sesión a mano
+ * con la cuenta del cliente (hasta timeoutMs). Si la cuenta ya está en "Cambiar de cuenta", la elige sola.
+ */
 export async function connectInstagramWithObserverBot(client, { onLog = () => {}, timeoutMs = 180_000 } = {}) {
-  const expectedHandle = String(client?.igHandle || '').replace(/^@+/, '').trim().toLowerCase();
-  const { context, page, config } = await launchClientBrowserContext(client, { headless: false, myChrome: false });
-  let closedByUser = false;
-  context.on('close', () => { closedByUser = true; });
-
-  onLog(`🌐 Navegador abierto en perfil: ${config.profileName || 'Default'} (${config.profileDir})`);
-  if (expectedHandle) {
-    onLog(`🎯 Cuenta esperada para este cliente: @${expectedHandle}`);
+  const expectedHandle = handleOf(client).toLowerCase();
+  if (!expectedHandle) {
+    return { ok: false, loggedIn: false, loggedInAs: null, expectedHandle: null, matchesExpected: false, ...PERSONAL, error: 'El cliente no tiene @usuario de Instagram cargado.' };
   }
-  onLog('👀 Bot observador activo: iniciá sesión en Instagram si todavía no estás conectado...');
-
+  onLog(`🎯 Cuenta del cliente: @${expectedHandle}. Uso tu Chrome (sin navegador bot).`);
   try {
-    await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 });
-    const startedAt = Date.now();
-    let lastStage = '';
-
-    while (!closedByUser && Date.now() - startedAt < timeoutMs) {
-      await page.waitForTimeout(2000).catch(() => {});
-      if (closedByUser) break;
-
-      const currentUrl = page.url();
-      if (/accounts\/(login|onetap|challenge|checkpoint|two_factor)/i.test(currentUrl)) {
-        if (lastStage !== 'login') {
-          lastStage = 'login';
-          onLog('🔐 Esperando que completes el login / verificación en Instagram...');
-        }
-        continue;
-      }
-
-      const cookies = await context.cookies('https://www.instagram.com/').catch(() => []);
-      const hasSessionCookie = cookies.some(c => c.name === 'sessionid' && c.value);
-      if (!hasSessionCookie) continue;
-
-      const detected = await page.evaluate(() => {
-        const hasNav = Boolean(document.querySelector('a[href*="/direct/"], svg[aria-label="Inicio"], svg[aria-label="Home"], svg[aria-label="Nueva publicación"], svg[aria-label="New post"]'));
-        const reserved = new Set(['explore', 'reels', 'direct', 'accounts', 'stories', 'p', 'reel', 'tv', 'about', 'legal', 'privacy', 'terms']);
-        let username = null;
-        const profileLinks = [...document.querySelectorAll('nav a[href^="/"], a[role="link"][href^="/"]')];
-        for (const a of profileLinks) {
-          const href = a.getAttribute('href') || '';
-          const m = href.match(/^\/([a-zA-Z0-9._]{1,30})\/?$/);
-          if (m && !reserved.has(m[1].toLowerCase())) {
-            const hasAvatarOrText = a.querySelector('img') || /perfil|profile/i.test(a.innerText || a.getAttribute('aria-label') || '');
-            if (hasAvatarOrText) {
-              username = m[1];
-              break;
-            }
-          }
-        }
-        return { hasNav, username };
-      }).catch(() => ({ hasNav: false, username: null }));
-
-      if (detected.hasNav) {
-        if (config.sessionFile) {
-          try { await context.storageState({ path: config.sessionFile }); } catch {}
-        }
-        const detectedLower = String(detected.username || '').toLowerCase();
-        const matchesExpected = !expectedHandle || !detectedLower ? true : detectedLower === expectedHandle;
-
-        if (detected.username) {
-          onLog(`✅ Sesión detectada como @${detected.username}`);
-          if (expectedHandle && !matchesExpected) {
-            onLog(`⚠️ ATENCIÓN: La cuenta conectada es @${detected.username}, pero el cliente tiene configurado @${expectedHandle}.`);
-          } else if (expectedHandle) {
-            onLog(`🎯 Verificación exitosa: @${detected.username} coincide con el cliente.`);
-          }
-        } else {
-          onLog('✅ Sesión de Instagram detectada y cookies guardadas en el perfil.');
-        }
-
-        await page.waitForTimeout(1200).catch(() => {});
-        return {
-          ok: true,
-          loggedIn: true,
-          loggedInAs: detected.username || null,
-          expectedHandle: expectedHandle || null,
-          matchesExpected,
-          profileDir: config.profileDir,
-          profileName: config.profileName || 'Default',
-          sessionFile: config.sessionFile || null
-        };
-      }
-    }
-
-    return {
-      ok: false,
-      loggedIn: false,
-      loggedInAs: null,
-      expectedHandle: expectedHandle || null,
-      matchesExpected: false,
-      profileDir: config.profileDir,
-      profileName: config.profileName || 'Default',
-      error: closedByUser
-        ? 'Se cerró la ventana del navegador antes de detectar la sesión iniciada.'
-        : 'Tiempo de espera agotado (3 min) sin detectar inicio de sesión en Instagram.'
-    };
-  } finally {
+    const { context } = await openInMyChrome(expectedHandle, { log: onLog, manualLoginMs: timeoutMs });
     await context.close().catch(() => {});
+    onLog(`✅ @${expectedHandle} quedó conectada en tu Chrome.`);
+    return { ok: true, loggedIn: true, loggedInAs: expectedHandle, expectedHandle, matchesExpected: true, ...PERSONAL, sessionFile: null };
+  } catch (err) {
+    onLog(`❌ ${err.message}`);
+    return { ok: false, loggedIn: false, loggedInAs: null, expectedHandle, matchesExpected: false, ...PERSONAL, error: err.message };
   }
 }
-

@@ -194,7 +194,7 @@ export async function runGeminiAvatarBot(opts) {
     profileName: opts['profile-name'] || '',
     executablePath: opts['executable-path'] || '',
     sessionFile: ''
-  }, { headless: opts.headless !== '0', viewport: { width: 1280, height: 900 }, myChrome: false });
+  }, { headless: opts.headless !== '0', viewport: { width: 1280, height: 900 }, myChrome: false, allowRobot: true });
 
   let done = 0;
   try {

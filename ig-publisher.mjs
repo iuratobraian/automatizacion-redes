@@ -1,6 +1,6 @@
 import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getCdpUrl } from 'playwriter';
-import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn } from './playwriter-helper.mjs';
+import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn, extensionIdFromCdpUrl } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
@@ -248,7 +248,9 @@ async function runPublisher() {
   }
 
   selectedAccount = args.account || config.selectedAccount || process.env.IG_ACCOUNT || 'braiurato';
-  useMyChrome = args['use-chrome'] === '1' || args['use-chrome'] === true;
+  // Instagram se publica SIEMPRE en tu Chrome (Playwriter + cambio de cuenta). El navegador robot ya no se usa:
+  // Instagram bloqueaba las cuentas al ver la misma sesión en aparatos distintos.
+  useMyChrome = true;
   crossPost = { facebook: args['share-facebook'] === '1', threads: args['share-threads'] === '1', set: args['share-facebook'] !== undefined || args['share-threads'] !== undefined };
   activeProfileDir = useMyChrome ? '' : (args['profile-dir'] || '');
   activeProfileName = args['profile-name'] || '';
@@ -287,25 +289,17 @@ let useMyChrome = false;
 let crossPost = { facebook: false, threads: false, set: false };
 
 // En "Mi Chrome" puede estar abierta OTRA cuenta: antes de publicar se confirma que sea la del cliente
-async function verifyChromeAccount(page) {
-  await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60000 }).catch(() => {});
-  await page.waitForTimeout(5000);
-  const detected = await page.evaluate(() => {
-    const links = [...document.querySelectorAll('a[href]')];
-    const profile = links.find(a => /perfil|profile/i.test(a.textContent || '') && /^\/[A-Za-z0-9._]{1,30}\/?$/.test(a.getAttribute('href') || ''));
-    if (profile) return profile.getAttribute('href').replace(/\//g, '');
-    const img = [...document.querySelectorAll('img[alt]')].map(i => i.alt).find(a => /perfil de|profile picture/i.test(a));
-    const m = img && (img.match(/perfil de\s+@?([A-Za-z0-9._]{1,30})/i) || img.match(/^@?([A-Za-z0-9._]{1,30})'s profile picture/i));
-    return m ? m[1] : null;
-  }).catch(() => null);
-  const want = String(selectedAccount || '').replace(/^@/, '').toLowerCase();
-  if (!detected) {
-    throw new Error(`No pude confirmar qué cuenta de Instagram está abierta en tu Chrome. Entrá a instagram.com con @${want} y volvé a intentar.`);
+/** Deja tu Chrome con la cuenta del cliente: si hay otra abierta, cambia (Más → Cambiar de cuenta) o inicia sesión con su clave. */
+async function verifyChromeAccount(page, cdpUrl = '') {
+  const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
+  try {
+    await ensureInstagramAccount(page, selectedAccount, { extensionId: extensionIdFromCdpUrl(cdpUrl) });
+  } catch (err) {
+    // No dejar la pestaña abierta en tu Chrome si no se pudo poner la cuenta correcta.
+    if (tabTracker) await tabTracker.closeAll().catch(() => {});
+    await page.close().catch(() => {});
+    throw err;
   }
-  if (detected.toLowerCase() !== want) {
-    throw new Error(`Tu Chrome está con @${detected}, no con @${want}. No publico para no subirlo en la cuenta equivocada: cambiá de cuenta en Chrome y reintentá.`);
-  }
-  console.log(`👤 Cuenta confirmada en tu Chrome: @${detected}`);
 }
 
 /**
@@ -379,7 +373,7 @@ async function createMobileBrowser(sessionPath, headless) {
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
-    await verifyChromeAccount(page);
+    await verifyChromeAccount(page, cdpUrl);
     await enableMobileModeInMyChrome(context, page);
     return { browser, context, page };
   }
@@ -482,10 +476,10 @@ async function createDesktopBrowser(sessionPath, headless) {
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
-    if (useMyChrome) await verifyChromeAccount(page);
+    if (useMyChrome) await verifyChromeAccount(page, cdpUrl);
   } catch (e) {
     if (useMyChrome) {
-      throw new Error(/Tu Chrome está con|No pude confirmar|Playwriter/.test(e.message) ? e.message
+      throw new Error(/Tu Chrome está con|No pude|No tengo la clave|contraseña|clave|campo de usuario|Cambiar de cuenta|Playwriter/.test(e.message) ? e.message
         : `No me pude conectar a tu Chrome (${e.message}). Prendé Playwriter: en la terminal "npx -y playwriter@latest session new" y tocá el ícono de la extensión en una pestaña.`);
     }
     console.warn(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium con sesión de respaldo...`);

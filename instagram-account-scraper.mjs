@@ -30,8 +30,8 @@ export async function scrapeInstagramAccount({ handle, profileDir, profileName, 
   if (!/^[\w.]{1,30}$/.test(username)) throw new Error('El usuario de Instagram no tiene un formato válido.');
 
   const { context, page } = await launchClientBrowserContext(
-    { profileDir, profileName, executablePath, sessionFile },
-    { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR', myChrome: useMyChrome }
+    { profileDir, profileName, executablePath, sessionFile, igHandle: username },
+    { headless: true, viewport: { width: 1365, height: 900 }, locale: 'es-AR' }
   );
 
   let apiUser = null;

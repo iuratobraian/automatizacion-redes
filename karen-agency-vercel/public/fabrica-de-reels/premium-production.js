@@ -645,16 +645,17 @@
 
     stages.forEach((st, idx) => {
       const src = sources[idx % sources.length];
-      const fullDur = Math.max(2.5, (Number(src.duration) || 8) - 0.45);
+      const realDur = Number(src.duration) || 8;
+      const fullDur = Math.max(0.8, realDur - 0.35);
       const startFrom = Number(src.trimStartOffset || 0);
       const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
-      const needed = clamp(st.dur, 1.8, 4.2);
+      const needed = clamp(st.dur, 0.8, 4.2);
 
-      let trimStart = cur;
+      let trimStart = clamp(cur, 0, Math.max(0, fullDur - 0.5));
       if (trimStart + needed > fullDur) {
         trimStart = Math.max(0, Math.min(startFrom, fullDur - needed));
       }
-      const trimEnd = round2(Math.min(fullDur, trimStart + needed));
+      const trimEnd = round2(clamp(trimStart + needed, Math.min(fullDur, trimStart + 0.5), fullDur));
       mediaCursor.set(src.mediaIndex, trimEnd);
 
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
@@ -681,7 +682,7 @@
         type: src.type || 'video',
         mediaIndex: src.mediaIndex,
         trimStart: round2(trimStart),
-        trimEnd: round2(Math.max(trimStart + 1.2, trimEnd)),
+        trimEnd,
         transition,
         sfx: transition === 'none' ? 'none' : 'auto',
         cameraMotion,
@@ -696,15 +697,16 @@
 
     // Asegurar que la suma de clips cubra al menos narrative.total (sin caer a fondo vacío al final si la voz dura más)
     const totalTarget = Number(narrative.total) || 0;
-    let clipsSum = clips.reduce((s, c) => s + (c.trimEnd - c.trimStart), 0);
+    let clipsSum = clips.reduce((s, c) => s + Math.max(0.2, c.trimEnd - c.trimStart), 0);
     let extraIdx = 0;
-    while (totalTarget > 0 && clipsSum < totalTarget - 0.25 && clips.length < 16) {
+    while (totalTarget > 0 && clipsSum < totalTarget - 0.25 && clips.length < 24) {
       const src = sources[extraIdx % sources.length];
-      const fullDur = Math.max(2.5, (Number(src.duration) || 8) - 0.45);
-      const needed = clamp(totalTarget - clipsSum, 1.8, 3.8);
+      const realDur = Number(src.duration) || 8;
+      const fullDur = Math.max(0.8, realDur - 0.35);
+      const needed = clamp(totalTarget - clipsSum, 0.8, 3.8);
       const prevCur = mediaCursor.get(src.mediaIndex) || 0;
-      const trimStart = prevCur + needed <= fullDur ? prevCur : Math.max(0, fullDur - needed);
-      const trimEnd = round2(Math.min(fullDur, trimStart + needed));
+      const trimStart = clamp(prevCur + needed <= fullDur ? prevCur : Math.max(0, fullDur - needed), 0, Math.max(0, fullDur - 0.5));
+      const trimEnd = round2(clamp(trimStart + needed, Math.min(fullDur, trimStart + 0.5), fullDur));
       mediaCursor.set(src.mediaIndex, trimEnd);
       const shot = scaleBias[(clips.length) % scaleBias.length];
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
@@ -714,7 +716,7 @@
         type: src.type || 'video',
         mediaIndex: src.mediaIndex,
         trimStart: round2(trimStart),
-        trimEnd: round2(Math.max(trimStart + 1.2, trimEnd)),
+        trimEnd,
         transition: 'none',
         sfx: 'none',
         cameraMotion,
@@ -725,7 +727,7 @@
         stage: 'ENTREGA',
         fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
       });
-      clipsSum += Math.max(1.2, trimEnd - trimStart);
+      clipsSum += Math.max(0.2, trimEnd - trimStart);
       extraIdx++;
     }
 
@@ -1352,6 +1354,25 @@
     } else {
       const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log, { usePixabay, forceNewClips });
       clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
+    }
+    if (typeof bridge.cloneVideo === 'function' && Array.isArray(clips) && clips.length > 1) {
+      // Si el mismo video se reutiliza saltando hacia atrás o consecutivamente, clonar su reproductor para evitar seeks bloqueantes
+      const lastEndByMedia = new Map();
+      let clonedCount = 0;
+      clips.forEach((c, idx) => {
+        if (c.type !== 'video') return;
+        const prevEnd = lastEndByMedia.get(c.mediaIndex);
+        const prevClip = idx > 0 ? clips[idx - 1] : null;
+        const needsClone = prevEnd !== undefined && (c.trimStart < prevEnd - 0.05 || prevClip?.mediaIndex === c.mediaIndex);
+        if (needsClone && clonedCount < 8) {
+          const clonedIx = bridge.cloneVideo(c.mediaIndex);
+          if (clonedIx >= 0) {
+            c.mediaIndex = clonedIx;
+            clonedCount++;
+          }
+        }
+        lastEndByMedia.set(c.mediaIndex, c.trimEnd);
+      });
     }
 
     // 5. Motion graphics explicativos

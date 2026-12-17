@@ -103,79 +103,19 @@ async function sendIGDM(username, message) {
     ? cliSessionFile
     : path.join(DATA_DIR, `instagram_auth_${selectedAccount}.json`);
 
-  // ── --my-chrome=1: tu Chrome personal con Playwriter (verifica que esté abierta la cuenta correcta, sin navegador bot) ──
-  if (getCliArg('my-chrome') === '1') {
-    if (!cliAccount) { log('❌ Con --my-chrome hace falta --account (la cuenta que envía).', 'ERROR'); return false; }
-    log(`🧑‍💻 Usando tu Chrome personal (Playwriter) con @${cliAccount}...`);
-    try {
-      const launched = await launchClientBrowserContext(
-        { profileDir: cliProfileDir || 'my-chrome', sessionFile: AUTH_FILE, igHandle: cliAccount },
-        { myChrome: true }
-      );
-      context = launched.context;
-      browser = context;
-      page = launched.page;
-    } catch (e) {
-      log(`❌ ${e.message}`, 'ERROR');
-      return false;
-    }
-  } else if (cliProfileDir) {
-    // ── Si hay perfil de cliente de agencia, usarlo directamente ──
-    log(`🌐 Abriendo perfil del cliente en ${cliProfileDir}${cliProfileName ? ` (${cliProfileName})` : ''}...`);
+  // ── Siempre tu Chrome personal con Playwriter: pone la cuenta que envía (Más → Cambiar de cuenta) y nunca usa navegador bot ──
+  log(`🧑‍💻 Usando tu Chrome personal (Playwriter) con @${selectedAccount}...`);
+  try {
     const launched = await launchClientBrowserContext(
-      { profileDir: cliProfileDir, profileName: cliProfileName, executablePath: cliExecutablePath, sessionFile: AUTH_FILE },
-      { headless: true, viewport: { width: 1280, height: 820 }, locale: 'es-AR', myChrome: false }
+      { profileDir: cliProfileDir || 'my-chrome', sessionFile: AUTH_FILE, igHandle: selectedAccount },
+      { myChrome: true }
     );
     context = launched.context;
     browser = context;
     page = launched.page;
-  } else {
-    // ── Conectar a Playwriter o local Chromium de respaldo ──
-    try {
-      log('🔗 Conectando a Playwriter (Puerto 19988)...');
-      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1' });
-      browser = await coreChromium.connectOverCDP(cdpUrl);
-      isPlaywriter = true;
-      context = browser.contexts()[0];
-      log('✅ Conectado a Playwriter exitosamente.');
-
-      try {
-        const pages = context.pages();
-        let closed = 0;
-        for (const p of pages) {
-          const url = p.url();
-          if (url.includes('instagram.com') || url === 'about:blank' || url === '') {
-            log(`🧹 Cerrando pestaña previa inactiva de Instagram: ${url}`);
-            await p.close().catch(() => {});
-            closed++;
-          }
-        }
-        if (closed > 0) ramTelemetry.recordClosedTab(closed);
-      } catch (err) {
-        log(`⚠️ No se pudieron limpiar las pestañas anteriores: ${err.message}`, "WARN");
-      }
-
-      page = await context.newPage();
-    } catch (e) {
-      log(`⚠️ Conexión a Playwriter falló (${e.message}). Levantando local Chromium...`, "WARN");
-      if (!fs.existsSync(AUTH_FILE)) {
-        log(`❌ Archivo de autenticación no encontrado: ${AUTH_FILE}`, "ERROR");
-        return false;
-      }
-      browser = await localChromium.launch({
-        headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu']
-      });
-      context = await browser.newContext({
-        storageState: AUTH_FILE,
-        viewport: { width: 390, height: 844 },
-        isMobile: true,
-        hasTouch: true,
-        userAgent: "Mozilla/5.0 (iPhone; CPU iPhone OS 16_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.0 Mobile/15E148 Safari/604.1",
-        locale: "es-AR"
-      });
-      page = await context.newPage();
-    }
+  } catch (e) {
+    log(`❌ ${e.message}`, 'ERROR');
+    return false;
   }
 
   // Optimización de recursos

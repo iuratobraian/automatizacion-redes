@@ -53,6 +53,9 @@ import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './insta
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
+import { mountAgencyFinanceRoutes } from './agency-finance-routes.mjs';
+import { markMonthlyPaid, mergeBilling, mergeQuotes } from './karen-agency-vercel/api/shared/agency-finance.mjs';
+import { mergeNotificationLists } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/shared/agency-insights.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './reel-scripts.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './karen-agency-vercel/api/shared/factory-library-store.mjs';
@@ -301,6 +304,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   app.use('/api/agency/admin', requireAdmin);
+  // Panel de control de la agencia: cobros, altas, comprobantes y avisos
+  mountAgencyFinanceRoutes(app);
 
   // Historial de actividad de bots por cliente (se guarda en .agent/bot-activity.json)
   watchActiveProcesses(activeProcesses);
@@ -538,12 +543,18 @@ export function mountAgencyRoutes(app, orchestrator) {
         ...localC,
         ...c,
         ...(keptDossier ? { nicheDossier: keptDossier } : {}),
+        billing: mergeBilling(localC?.billing, c.billing),
         token: c.token || localC?.token,
         passwordHash: c.passwordHash || localC?.passwordHash,
         browserProfileDir: localC?.browserProfileDir || c.browserProfileDir || `.agent/browser-profiles/${c.id}`,
         sessionFile: localC?.sessionFile || c.sessionFile || `instagram_auth_${c.igHandle}.json`
       };
     });
+    // Clientes que solo están en la PC no se pierden: borrar es solo con deletedClientIds
+    const incomingIds = new Set(incoming.clients.map(c => c.id));
+    for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
+    incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 100);
+    incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
     // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
     // y se fusiona factoryLibrary sin perder guiones/plantillas de ningún lado.
     const mergedFactoryLib = mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary);
@@ -916,7 +927,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({
       success: true,
       config: getEffectivePricingConfig(db),
-      services: getEffectiveServicesCatalog(db)
+      services: getEffectiveServicesCatalog(db).filter(s => s.visible)
     });
   });
 
@@ -1841,14 +1852,14 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── 2E. SERVICIOS WEB & PAUTA (TIENDACLOUD, LANDING PAGE, META/GOOGLE ADS) ─
   app.get('/api/agency/one-time-services', (req, res) => {
     const db = readAgencyDB();
-    res.json({ success: true, services: getEffectiveServicesCatalog(db) });
+    res.json({ success: true, services: getEffectiveServicesCatalog(db).filter(s => s.visible) });
   });
 
   app.post('/api/agency/one-time-orders', (req, res) => {
     const db = readAgencyDB();
     const catalog = getEffectiveServicesCatalog(db);
     const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename } = req.body || {};
-    const srv = catalog.find(s => s.id === serviceId);
+    const srv = catalog.find(s => s.id === serviceId && s.visible);
     if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
     if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
 
@@ -1933,8 +1944,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (req.body?.liveScrape && client.igHandle && !activeBrowsers.has(client.id)) {
       try {
         const cfg = resolveClientBrowserConfig(client);
-        if (fs.existsSync(cfg.profileDir) || fs.existsSync(cfg.sessionFile)) {
-          if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
+        // Se lee en tu Chrome (cambia a la cuenta del cliente): ya no hace falta perfil robot ni sesión copiada.
+        if (client.igConnected || client.igCredential?.data || client.chromeProfile?.loggedInAt) {
           const snapshot = await scrapeInstagramAccount({
             handle: client.igHandle,
             ...cfg,
@@ -2319,6 +2330,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (sourceType === 'quote_order' || orderId) {
       const order = (db.quotes || []).find(q => q.id === orderId);
       if (!order) return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
+      // Ya resuelto (doble clic o dos pestañas): no duplicar el servicio ni cambiar fechas
+      if ((act === 'approve' && ['paid', 'approved'].includes(order.status)) || (act === 'reject' && order.status === 'rejected')) return res.json({ success: true, order, alreadyDone: true, walletSummary: computeWalletSummary(db) });
       if (act === 'approve') {
         order.status = 'paid';
         order.approvedAt = now;
@@ -2355,6 +2368,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
     const payment = (client.billing?.payments || []).find(p => p.id === paymentId);
     if (!payment) return res.status(404).json({ success: false, error: 'Pago no encontrado.' });
+    if ((act === 'approve' && ['paid', 'approved'].includes(payment.status)) || (act === 'reject' && payment.status === 'rejected')) return res.json({ success: true, payment, alreadyDone: true, walletSummary: computeWalletSummary(db) });
 
     if (act === 'approve') {
       payment.status = 'approved';
@@ -2367,8 +2381,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         }
         unlockPanelsForService(client, payment.serviceId || extra?.serviceId);
       } else {
-        client.billing.paymentStatus = 'paid';
-        client.billing.lastPaymentAt = now;
+        markMonthlyPaid(client, { at: now });
         unlockPanelsForService(client, 'monthly_plan');
       }
       client.status = 'active';
@@ -5161,6 +5174,81 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
   });
 
+  // ── Cambio de cuenta en tu Chrome (Más → Cambiar de cuenta) y conexión de la API de Meta con el bot ──
+  const switchAccountJobs = new Map(); // clientId -> { running, startedAt, finishedAt, ok, error, log[], result }
+  function startSwitchAccountJob(client, { oauthUrl = '' } = {}) {
+    const prev = switchAccountJobs.get(client.id);
+    if (prev?.running) {
+      if (prev.withMeta !== Boolean(oauthUrl)) throw Object.assign(new Error(`Ya hay un bot ${prev.withMeta ? 'conectando Meta' : 'cambiando de cuenta'} para este cliente. Esperá a que termine.`), { status: 409 });
+      return prev;
+    }
+    const handle = String(client.igHandle || '').replace(/^@+/, '').trim();
+    const job = { running: true, startedAt: new Date().toISOString(), handle, withMeta: Boolean(oauthUrl), log: [], ok: null, error: '', result: null };
+    switchAccountJobs.set(client.id, job);
+    const child = spawn(process.execPath, [path.join(__dirname, 'ig-switch-account-bot.mjs'), `--handle=${handle}`], {
+      cwd: __dirname,
+      env: { ...process.env, KS_OAUTH_URL: oauthUrl },
+      stdio: ['ignore', 'pipe', 'pipe']
+    });
+    const pending = { out: '', err: '' };
+    const lineReader = (key) => (buf) => {
+      const parts = (pending[key] + String(buf)).split(/\r?\n/);
+      pending[key] = parts.pop() || '';
+      for (const line of parts.filter(Boolean)) {
+        if (line.startsWith('SWITCH_RESULT:')) { try { job.result = JSON.parse(line.slice(14)); } catch {} continue; }
+        job.log.push(line.slice(0, 400));
+        if (job.log.length > 60) job.log.shift();
+      }
+    };
+    const onOut = lineReader('out');
+    const onErr = lineReader('err');
+    child.stdout.on('data', onOut);
+    child.stderr.on('data', onErr);
+    const timer = setTimeout(() => child.kill('SIGTERM'), 12 * 60_000);
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      if (pending.out) onOut('\n');
+      if (pending.err) onErr('\n');
+      job.running = false;
+      job.finishedAt = new Date().toISOString();
+      job.ok = code === 0 && job.result?.ok !== false;
+      job.error = job.ok ? '' : (job.result?.error || job.log.filter(l => l.startsWith('❌')).pop() || `El bot terminó con código ${code}`);
+    });
+    child.on('error', (err) => { job.running = false; job.ok = false; job.error = err.message; });
+    return job;
+  }
+
+  app.post('/api/agency/admin/clients/:id/chrome/switch-account', (req, res) => {
+    const client = readAgencyDB().clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    if (!client.igHandle) return res.status(400).json({ success: false, error: 'El cliente no tiene @usuario de Instagram.' });
+    try { res.json({ success: true, job: startSwitchAccountJob(client) }); }
+    catch (err) { res.status(err.status || 500).json({ success: false, error: err.message }); }
+  });
+
+  app.post('/api/agency/admin/clients/:id/meta/connect-bot', (req, res) => {
+    try {
+      const db = readAgencyDB();
+      const client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+      if (!client.igHandle) return res.status(400).json({ success: false, error: 'El cliente no tiene @usuario de Instagram.' });
+      const meta = resolveMetaConfig(db.settings);
+      if (!meta.appId || !meta.appSecret) {
+        return res.status(503).json({ success: false, error: 'Faltan META_APP_ID y META_APP_SECRET en .env o settings.' });
+      }
+      const returnUrl = String(req.body?.returnUrl || '/admin').slice(0, 500);
+      const state = signMetaOAuthState({ clientId: client.id, returnUrl, exp: Date.now() + 15 * 60_000 });
+      const oauthUrl = createInstagramOAuthUrl({ appId: meta.appId, redirectUri: metaOAuthRedirectUri(req), state });
+      res.json({ success: true, job: startSwitchAccountJob(client, { oauthUrl }) });
+    } catch (err) {
+      res.status(err.status || 500).json({ success: false, error: err.message });
+    }
+  });
+
+  app.get('/api/agency/admin/clients/:id/chrome/switch-account', (req, res) => {
+    res.json({ success: true, job: switchAccountJobs.get(req.params.id) || null });
+  });
+
   app.post('/api/agency/admin/clients/:id/meta/refresh', async (req, res) => {
     try {
       const db = readAgencyDB();
@@ -5286,7 +5374,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     const db = readAgencyDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const mode = ['auto', 'api', 'browser', 'chrome'].includes(req.body?.mode) ? req.body.mode : 'auto';
+    // 'browser' (navegador robot) ya no existe: se guarda como 'chrome' (tu Chrome con Playwriter).
+    const asked = req.body?.mode === 'browser' ? 'chrome' : req.body?.mode;
+    const mode = ['auto', 'api', 'chrome'].includes(asked) ? asked : 'auto';
     client.igPublishMode = mode;
     client.igPublishModeUpdatedAt = new Date().toISOString();
     saveAgencyDB(db);
@@ -5355,13 +5445,13 @@ export function mountAgencyRoutes(app, orchestrator) {
         const d = readAgencyDB();
         const c = d.clients.find(x => x.id === clientId);
         if (c) {
-          const botDir = result?.profileDir || resolveBotBrowserConfig(c).profileDir;
-          c.botBrowserProfile = { ...(c.botBrowserProfile || {}), dir: botDir, loggedInAt: new Date().toISOString(), credSavedAt: savedAt, lastError: '', lastAttemptAt: new Date().toISOString() };
-          c.browserProfileDir = botDir;
-          c.browserProfileName = '';
-          c.browserExecutable = '';
+          // Conectada en TU Chrome (Más → Cambiar de cuenta). Ya no se crea ni se usa un perfil de navegador bot.
+          const nowIso = new Date().toISOString();
+          c.chromeProfile = { ...(c.chromeProfile || {}), personal: true, loggedInAt: nowIso, credSavedAt: savedAt };
+          c.botBrowserProfile = { ...(c.botBrowserProfile || {}), loggedInAt: nowIso, credSavedAt: savedAt, lastError: '', lastAttemptAt: nowIso, viaPersonalChrome: true };
           c.igConnected = true;
-          if (!c.igPublishMode) { c.igPublishMode = 'browser'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
+          if (result?.loggedInAs) c.loggedInAs = result.loggedInAs;
+          if (!c.igPublishMode || c.igPublishMode === 'browser') { c.igPublishMode = 'chrome'; c.igPublishModeUpdatedAt = new Date().toISOString(); }
           if (c.status === 'pending_setup') c.status = 'active';
           saveAgencyDB(d);
         }
@@ -5830,10 +5920,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       pid: process.pid,
       status: 'running',
       startedAt: new Date().toISOString(),
-      logs: [`🤖 Iniciando Bot Observador de Conexión IG para @${client.igHandle || client.businessName}...`]
+      logs: [`🧑‍💻 Conectando @${client.igHandle || client.businessName} en tu Chrome (sin clave guardada: iniciá sesión a mano en la pestaña de Instagram)...`]
     });
 
-    res.json({ success: true, started: true, key, message: 'Navegador abriéndose con el bot observador.' });
+    res.json({ success: true, started: true, key, message: 'Abrí Instagram en tu Chrome: iniciá sesión con la cuenta del cliente (Más → Cambiar de cuenta → Iniciar sesión en una cuenta).' });
 
     (async () => {
       let shouldAutoScrape = false;
@@ -5957,6 +6047,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
     const sessionOut = isTikTok ? tiktokSessionFileFor(client) : cfg.sessionFile;
     const startUrl = isTikTok ? 'https://www.tiktok.com/login' : 'https://www.instagram.com/';
+
+    // Instagram ya no abre un navegador bot: se pone la cuenta del cliente en TU Chrome (Más → Cambiar de cuenta).
+    if (!isTikTok) {
+      if (!client.igHandle) return res.status(400).json({ success: false, error: 'El cliente no tiene @usuario de Instagram.' });
+      try {
+        const job = startSwitchAccountJob(client);
+        return res.json({ success: true, job, message: `Pongo @${String(client.igHandle).replace(/^@/, '')} en tu Chrome (sin navegador bot). Mirá tu Chrome.` });
+      } catch (err) {
+        return res.status(err.status || 500).json({ success: false, error: err.message });
+      }
+    }
 
     if (activeBrowsers.has(client.id)) {
       return res.json({ success: true, message: `El perfil de @${client.igHandle} ya está abierto en tu PC. Cerralo y volvé a intentar para abrir ${isTikTok ? 'TikTok' : 'Instagram'}.` });

@@ -727,7 +727,7 @@
 
   // Ajustes del cliente (una sola ventana)
   function draftFor(c) {
-    if (!S.draft || S.draft.id !== c.id) S.draft = { id: c.id, mode: c.igPublishMode || 'auto', fb: Boolean(c.crossPost?.facebook), th: Boolean(c.crossPost?.threads), dirty: false };
+    if (!S.draft || S.draft.id !== c.id) S.draft = { id: c.id, mode: (c.igPublishMode === 'browser' ? 'chrome' : c.igPublishMode) || 'auto', fb: Boolean(c.crossPost?.facebook), th: Boolean(c.crossPost?.threads), dirty: false };
     return S.draft;
   }
   function renderAjustes(c) {
@@ -736,7 +736,6 @@
     const item = (title, ok, okText, noText, btn) => `<div style="padding:14px;border-radius:12px;background:#090f24"><div style="font-weight:600">${title}</div><div style="color:${ok ? '#6ee7b7' : '#fcd34d'};font-size:13px;margin-top:4px">${ok ? okText : noText}</div>${btn || ''}</div>`;
     const mini = (a, v, label) => `<button type="button" data-a="${a}" ${v ? `data-id="${v}"` : ''} style="margin-top:10px;height:36px;padding:0 12px;border-radius:8px;border:1px solid rgba(255,255,255,0.14);background:transparent;color:#cbd5e1;font-size:13px">${label}</button>`;
     const modes = [['auto', 'Automático', 'Reels y fotos por API. Historias con stickers por tu Chrome.'], ['api', 'Solo API', 'No usa tu PC. Historias sin stickers.'], ['chrome', 'Solo tu Chrome', 'Todo con Playwriter. La PC tiene que estar prendida.']];
-    if (d.mode === 'browser') modes.push(['browser', 'Navegador robot', 'Modo anterior. Conviene pasar a uno de los de arriba.']);
     const modeCard = ([k, l, h]) => { const on = d.mode === k; return `<label style="padding:14px;border-radius:12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;${on ? 'background:rgba(245,185,66,0.14);border:2px solid #f5b942' : 'background:#090f24;border:1px solid rgba(255,255,255,0.14)'}"><input type="radio" name="ksdMode" value="${k}" ${on ? 'checked' : ''} style="margin-top:3px"><span><strong>${l}</strong><br><span style="color:#cbd5e1;font-size:13px">${h}</span></span></label>`; };
     const box = (title, inner) => `<section style="padding:20px;border-radius:16px;background:#0b1228;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:12px"><h2 style="margin:0;font-size:17px">${title}</h2>${inner}</section>`;
     const info = (l, v) => `<div style="padding:14px;border-radius:12px;background:#090f24"><div style="color:#94a3b8;font-size:13px">${l}</div><div style="font-weight:600;margin-top:4px">${v}</div></div>`;
@@ -786,8 +785,7 @@
       ['click', 'topMetaBtn', '🎥 Videos con Meta AI', 'Ronda diaria y régimen de cada cliente'],
       ['click', 'topQueueBtn', '🏭 Cola de creación', 'Cada video nuevo se convierte en reel solo']] },
     prospectos: { title: 'Prospectos', sub: 'Buscar clientes nuevos para la agencia.', tiles: [] },
-    agencia: { title: 'Agencia', sub: 'El negocio de la agencia: cobros, sitio, música y bitácora.', tiles: [
-      ['dialog', 'walletSalesDialog', '💼 Cobros, ingresos y vencimientos', 'Comprobantes, pagos y quién vence'],
+    agencia: { title: 'Agencia', sub: 'El negocio de la agencia: cobros, altas, sitio, música y bitácora.', tiles: [
       ['dialog', 'newClientDialog', '➕ Alta rápida de cliente', 'Sumar una cuenta nueva'],
       ['click', 'openGlobalConfigBtn', '🌐 Servicios y precios, sitio y landing', 'Textos y servicios (Google Maps incluido)'],
       ['dialog', 'portalMusicDialog', '🎵 Música del portal', 'Audio ambiente del portal'],
@@ -798,6 +796,7 @@
     const p = PAGES[k];
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:28px 32px 8px;display:flex;flex-direction:column;gap:22px">
       <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${p.title}</h1><p style="margin:6px 0 0;color:#94a3b8;font-size:15px">${p.sub}</p></div>
+      ${k === 'agencia' ? '<div id="ksFinanceMount"></div><div id="ksCatalogMount"></div>' : ''}
       ${p.tiles.length ? `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px">${p.tiles.map(([t, v, title, desc]) => {
         const attrs = t === 'link' ? `href="${v}"` : `href="#" data-a="${t}" data-id="${v}"`;
         return `<a ${attrs} style="${T.card};text-decoration:none;color:#f8fafc;transition:border-color .15s"><h2 style="margin:0;font-family:'Playfair Display',serif;font-size:20px;color:#fde68a">${title}</h2><p style="margin:0;color:#94a3b8;font-size:13px">${desc}</p></a>`;
@@ -885,6 +884,7 @@
     // Mantener el foco del buscador mientras se re-dibuja
     const hadFocus = document.activeElement?.id === 'ksdSearch';
     el.innerHTML = html;
+    if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
 

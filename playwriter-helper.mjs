@@ -28,10 +28,21 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
     child.on('error', () => {});
     child.unref();
   }
-  const until = Date.now() + waitMs;
+  let until = Date.now() + waitMs;
+  let chromeLaunched = false;
   while (Date.now() < until) {
     st = await daemonStatus(host, port);
     if (st.up && st.extensions.length) return st;
+    // Playwriter prendido pero ningún Chrome conectado: tu Chrome está cerrado → abrirlo solo (una vez) y esperar.
+    if (st.up && !chromeLaunched && Date.now() > until - waitMs + 4000) {
+      chromeLaunched = true;
+      try {
+        const { openPersonalChrome } = await import('./chrome-profiles.mjs');
+        openPersonalChrome();
+        log('🪟 Tu Chrome no estaba conectado: lo abro en instagram.com y espero a Playwriter…');
+        until = Math.max(until, Date.now() + 45_000);
+      } catch (err) { log(`⚠️ ${err.message}`); }
+    }
     await new Promise(r => setTimeout(r, 1500));
   }
   if (!st.up) throw new Error('No pude prender Playwriter. En una terminal corré: npx -y playwriter@latest session new');
@@ -108,6 +119,29 @@ const ACCOUNT_MAP_FILE = () => path.join(DATA_DIR, 'playwriter-accounts.json');
 function readAccountMap() { try { return JSON.parse(fs.readFileSync(ACCOUNT_MAP_FILE(), 'utf8')); } catch { return {}; } }
 function saveAccountMap(map) { try { fs.mkdirSync(path.dirname(ACCOUNT_MAP_FILE()), { recursive: true }); fs.writeFileSync(ACCOUNT_MAP_FILE(), JSON.stringify(map, null, 2)); } catch {} }
 
+/** Anota que esa cuenta se puede usar desde ese Chrome (después de cambiar de cuenta o iniciar sesión). */
+export function rememberAccountExtension(account, extensionId) {
+  const want = String(account || '').replace(/^@/, '').toLowerCase();
+  if (!want || !extensionId) return;
+  const map = readAccountMap();
+  if (map[want] === extensionId) return;
+  map[want] = extensionId;
+  saveAccountMap(map);
+}
+
+/**
+ * Tu Chrome personal (donde el bot cambia de cuenta con "Más → Cambiar de cuenta").
+ * Orden: KS_MAIN_CHROME_EXTENSION (extensionId o stableKey) → el que tiene pestañas activas → el primero.
+ */
+export function pickPersonalExtension(extensions = [], preferred = process.env.KS_MAIN_CHROME_EXTENSION || '') {
+  if (!extensions.length) return null;
+  if (preferred) {
+    const hit = extensions.find(e => e.extensionId === preferred || e.stableKey === preferred);
+    if (hit) return hit;
+  }
+  return extensions.find(e => e.activeTargets > 0) || extensions[0];
+}
+
 /** Abre cada perfil de Chrome conectado y mira qué cuenta de Instagram tiene. */
 export async function scanPlaywriterAccounts({ host = '127.0.0.1', port = 19988 } = {}) {
   const { chromium } = await import('playwright');
@@ -164,6 +198,11 @@ async function openClientProfileForAccount(account) {
   } catch { return null; }
 }
 
+/** extensionId que va dentro de una URL CDP de Playwriter ('' si no tiene). */
+export function extensionIdFromCdpUrl(cdpUrl) {
+  try { return new URL(cdpUrl).searchParams.get('extensionId') || ''; } catch { return ''; }
+}
+
 export async function getPlaywriterCdpUrl(options = {}) {
   const port = options.port || 19988;
   const host = options.host || '127.0.0.1';
@@ -171,7 +210,15 @@ export async function getPlaywriterCdpUrl(options = {}) {
     const st = await daemonStatus(host, port);
     if (st.extensions.length >= 1) {
       let id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
-      if (!id && !options.loggedOut) id = await openClientProfileForAccount(options.account);
+      if (id) return getCdpUrl({ port, host, extensionId: id });
+      // Por defecto: tu Chrome personal; el bot cambia de cuenta ahí (ig-account-switcher.mjs).
+      // Con KS_PER_CLIENT_PROFILES=1 se vuelve al sistema viejo de un perfil de Chrome por cliente.
+      if (process.env.KS_PER_CLIENT_PROFILES !== '1' && !options.loggedOut) {
+        const mine = pickPersonalExtension(st.extensions);
+        console.log(`🔀 [Playwriter Helper] @${String(options.account).replace(/^@/, '')} no está abierta: uso tu Chrome (${mine.extensionId}) y cambio de cuenta ahí.`);
+        return getCdpUrl({ port, host, extensionId: mine.extensionId });
+      }
+      if (!options.loggedOut) id = await openClientProfileForAccount(options.account);
       if (id) return getCdpUrl({ port, host, extensionId: id });
       throw new Error(`⏸ Salteado: @${String(options.account).replace(/^@/, '')} no está abierta en ningún Chrome conectado. No se hizo nada en esa cuenta. Abrí su perfil de Chrome (Playwriter en verde) y se hará en la próxima vuelta.`);
     }
@@ -181,7 +228,7 @@ export async function getPlaywriterCdpUrl(options = {}) {
     const extensions = res.data.extensions;
     if (extensions && extensions.length > 0) {
       // Priorizar la extensión que tiene páginas/pestañas activas abiertas, o elegir la primera disponible.
-      const active = extensions.find(e => e.activeTargets > 0) || extensions[0];
+      const active = pickPersonalExtension(extensions);
       console.log(`🔌 [Playwriter Helper] Conexión CDP resuelta con extensionId: "${active.extensionId}" (${active.browser || 'Browser desconocido'})`);
       return getCdpUrl({ port, host, extensionId: active.extensionId });
     }

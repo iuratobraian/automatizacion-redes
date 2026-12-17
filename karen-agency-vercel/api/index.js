@@ -40,8 +40,18 @@ import {
   buildDossierResearchPrompt,
   fallbackResearchDossier
 } from './shared/studio-ks-bible.mjs';
+import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './shared/agency-alerts.mjs';
+import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './shared/agency-finance.mjs';
+import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN } from './shared/agency-catalog.mjs';
 
 const app = express();
+
+// Aviso en el admin + Telegram. Devuelve la promesa del Telegram: se espera DESPUÉS de saveDB
+// (primero se guarda; después se avisa) y antes de responder, porque Vercel congela la función.
+function notifyAdminCloud(db, input) {
+  const { phone } = notifyAdmin(db, input, { max: 80, timeoutMs: 5000 });
+  return phone.catch(() => null);
+}
 // Express 4 no captura promesas rechazadas en rutas async; las enviamos al manejador de errores.
 for (const method of ['get', 'post', 'put', 'patch', 'delete']) {
   const orig = app[method].bind(app);
@@ -75,7 +85,7 @@ app.use((req, res, next) => {
 });
 app.use(express.json({ limit: '25mb' }));
 
-const DB_FILE = '/tmp/karen-agency-db.json';
+const DB_FILE = process.env.KAREN_AGENCY_DB_FILE || '/tmp/karen-agency-db.json';
 const CLOUDINARY_CLOUD_NAME = process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral';
 const CLOUDINARY_UPLOAD_PRESET = process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads';
 
@@ -106,6 +116,8 @@ app.use('/api/agency', (req, res, next) => {
     '/api/agency/admin/login'
   ]);
   const isMutation = !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && !readOnlyPosts.has(pathOnly);
+  // Nunca escribir sobre una copia en caché de otra instancia: se perderían altas/comprobantes recientes
+  if (isMutation || ['/api/agency/sync/export', '/api/agency/admin/finance', '/api/agency/admin/notifications', '/api/agency/admin/overview'].includes(pathOnly)) dbCacheAt = 0;
   const requirePersistentKv = process.env.REQUIRE_PERSISTENT_KV !== 'false' && process.env.NODE_ENV === 'production';
   if (isMutation && requirePersistentKv && !hasPersistentStorage()) {
     return res.status(503).json({
@@ -143,10 +155,10 @@ export const EXTRAS_CATALOG = [
   },
   {
     id: 'extra_ai_shoot',
-    title: 'Estudio Visual IA (10 Creativos)',
-    titlePt: 'Estúdio Visual IA (10 Criativos)',
-    titleEn: 'AI Visual Studio (10 Assets)',
-    description: 'Sesión visual fotorrealista generada para tu marca sin cámara.',
+    title: 'Estudio Visual (10 Creativos)',
+    titlePt: 'Estúdio Visual (10 Criativos)',
+    titleEn: 'Visual Studio (10 Assets)',
+    description: 'Sesión visual de 10 piezas diseñadas para tu marca, sin necesidad de producción de fotos.',
     priceUSD: 65
   },
   {
@@ -240,7 +252,9 @@ export function getEffectiveServicesCatalog(db = null) {
       ...(serviceOverrides[s.id] && typeof serviceOverrides[s.id] === 'object' ? serviceOverrides[s.id] : {}),
       priceUSD: Number.isFinite(Number(serviceOverrides[s.id]?.priceUSD)) && Number(serviceOverrides[s.id].priceUSD) >= 0
         ? Number(serviceOverrides[s.id].priceUSD)
-        : (Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD)
+        : (Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD),
+      // Se muestra en la web (lo controla el panel de Agencia; los planes de panel arrancan ocultos)
+      visible: isServiceVisible(s.id, db?.settings)
     };
   });
 }
@@ -1083,7 +1097,7 @@ const DEFAULT_LANDING_CONTENT = {
   workspaceEyebrow: '04 · TU PANEL PRIVADO DE CLIENTE',
   workspaceTitle: 'Todo tu contenido, objetivos y aprobaciones en un solo lugar',
   workspaceDescription: 'Dejá de perseguir archivos por WhatsApp. Tu equipo trabaja con un panel claro, calendario visible y comunicación ordenada.',
-  solutionsEyebrow: '05 · ECOSISTEMA DIGITAL · TU TIENDA VENDIENDO 24/7',
+  solutionsEyebrow: '05 · ECOSISTEMA DIGITAL · TU TIENDA VENDIENDO TODO EL DÍA',
   solutionsTitle: 'Convertimos tu presencia digital en un sistema que trabaja por vos',
   solutionsLead: 'Muchos negocios pierden ventas todos los días porque cada consulta requiere pasar precios, talles y alias a mano. Por eso diseñamos tu tienda online personalizada o administramos tu web actual para que cada persona que llega desde tus redes compre en tres toques.',
   solutionsDetail: 'Ejemplo real: marcas de cosmética e indumentaria que acompañamos pasaron de responder mensajes manuales a recibir órdenes pagas mientras nuestro equipo mantiene al día productos, precios, banners y SEO técnico.',
@@ -1091,14 +1105,14 @@ const DEFAULT_LANDING_CONTENT = {
   webTitle: 'Tu marca primera cuando alguien busca tu servicio en Google',
   webLead: 'Cuando un potencial cliente te busca en Google o hace clic en un anuncio de Instagram, tenés cinco segundos para transmitir autoridad.',
   webDetail: 'Creamos páginas web y landing pages a medida conectadas con campañas segmentadas en Meta Ads y Google Ads para que cada dólar invertido llegue a personas con intención real de compra.',
-  systemsEyebrow: '07 · INGENIERÍA & SISTEMAS AUTOMATIZADOS A MEDIDA',
-  systemsTitle: 'La tecnología se adapta a tu negocio, no al revés',
-  systemsLead: 'Diseñamos bots, integraciones y paneles que eliminan tareas repetitivas y hacen visible cada oportunidad de venta.',
-  systemsDetail: 'Desde atención automática hasta sincronización de stock y reportes, construimos el sistema que tu operación necesita.',
-  plansEyebrow: '08 · TU SISTEMA EN PILOTO AUTOMÁTICO · DESDE NUESTROS SERVIDORES',
-  plansTitle: 'Publicá, respondé y medí con automatización 24/7',
-  plansLead: 'Elegí el nivel de automatización que necesita tu marca y escalá sin sumar tareas manuales a tu día.',
-  plansDetail: 'Nuestros planes combinan bots, IA y un equipo que supervisa cada movimiento para que la tecnología trabaje con criterio.',
+  systemsEyebrow: '07 · DESARROLLO & SISTEMAS A MEDIDA',
+  systemsTitle: 'Lo que hoy te quita horas, lo resolvemos con herramientas pensadas para tu negocio',
+  systemsLead: 'Nuestro equipo diseña integraciones y paneles que te sacan tareas repetitivas de encima y hacen visible cada oportunidad de venta.',
+  systemsDetail: 'Desde la atención de consultas hasta el stock y los reportes, construimos el sistema que tu operación necesita.',
+  plansEyebrow: '08 · PLANES MENSUALES',
+  plansTitle: 'Un equipo que publica, responde y mide por vos',
+  plansLead: 'Elegí el nivel de acompañamiento que necesita tu marca y escalá sin sumar tareas a tu día.',
+  plansDetail: 'Cada plan lo lleva adelante nuestro equipo, con criterio y atención personal en cada publicación.',
   quoteTitle: 'Diseñemos juntos el plan para tu marca',
   quoteDescription: 'Deslizá las barras según la intensidad que buscás y armemos una propuesta pensada exactamente para tu etapa actual.',
   testimonialsEyebrow: '09 · VOCES QUE CRECEN CON NOSOTROS',
@@ -1106,8 +1120,14 @@ const DEFAULT_LANDING_CONTENT = {
   footerDescription: 'Dirección creativa, contenido y sistemas digitales para marcas que quieren crecer con orden.'
 };
 
+// La web no habla de bots ni automatización (decisión del dueño, 2026-12-17): un texto guardado
+// que los mencione se reemplaza por el texto por defecto, que habla del equipo.
+const MACHINE_WORDS_RE = /\bbots?\b|robot|automatiz|piloto autom|24\s*\/\s*7|\bIA\b|inteligencia artificial/i;
 function getEffectiveLandingContent(db = null) {
-  const overrides = db?.settings?.landingContent || {};
+  const overrides = { ...(db?.settings?.landingContent || {}) };
+  for (const [k, v] of Object.entries(overrides)) {
+    if (typeof v === 'string' && MACHINE_WORDS_RE.test(v) && DEFAULT_LANDING_CONTENT[k] !== undefined) delete overrides[k];
+  }
   return { ...DEFAULT_LANDING_CONTENT, ...overrides };
 }
 
@@ -1138,7 +1158,7 @@ app.get('/api/agency/pricing-config', async (req, res) => {
   res.json({
     success: true,
     config: getEffectivePricingConfig(db),
-    services: getEffectiveServicesCatalog(db)
+    services: getEffectiveServicesCatalog(db).filter(s => s.visible)
   });
 });
 
@@ -1147,7 +1167,8 @@ app.get('/api/agency/site-config', async (req, res) => {
   res.json({
     success: true,
     landingContent: getEffectiveLandingContent(db),
-    services: getEffectiveServicesCatalog(db)
+    services: getEffectiveServicesCatalog(db).filter(s => s.visible),
+    hiddenServiceIds: getEffectiveServicesCatalog(db).filter(s => !s.visible).map(s => s.id)
   });
 });
 
@@ -1253,17 +1274,18 @@ app.post('/api/agency/quotes', async (req, res) => {
   };
 
   db.clients.unshift(newClient);
-  db.notifications.unshift({
-    id: generateId('notif'),
+  db.quotes = Array.isArray(db.quotes) ? db.quotes : [];
+  db.quotes.unshift({ id: generateId('quo'), clientId, businessName: newClient.businessName, pricing, status: 'accepted', createdAt: now });
+  const notif = notifyAdmin(db, {
     clientId,
     clientName: newClient.businessName,
     type: 'new_client',
-    message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}.`,
-    read: false,
+    message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}. Falta el pago.`,
     createdAt: now
-  });
+  }, { max: 80 });
 
   await saveDB(db);
+  try { await notif.phone; } catch {}
   res.json({ success: true, client: sanitizeClient(newClient), token, pricing });
 });
 
@@ -2509,16 +2531,15 @@ app.post('/api/agency/auth/google', async (req, res) => {
         recommendations: []
       };
       db.clients.unshift(client);
-      db.notifications = db.notifications || [];
-      db.notifications.unshift({
-        id: `noti_${Date.now().toString(36)}`,
+      const notice = notifyAdminCloud(db, {
+        clientId: client.id,
+        clientName: profile.name,
         type: 'new_client_google',
         title: `Nuevo registro con Google: ${profile.name}`,
-        message: `${profile.email} ingresó por primera vez al Panel de Clientes.`,
-        createdAt: new Date().toISOString(),
-        read: false
+        message: `${profile.email} ingresó por primera vez al Panel de Clientes.`
       });
       await saveDB(db);
+      await notice;
     } else {
       let dirty = false;
       if (!client.googleSub && profile.sub) { client.googleSub = profile.sub; dirty = true; }
@@ -2965,6 +2986,7 @@ app.get('/api/agency/admin/overview', async (req, res) => {
     walletSummary: {
       totalCollectedUSD,
       pendingCollectionUSD,
+      overdueCount: computeAgencyControl(db, { includeReceipts: false }).totals.overdueCount,
       totalMRR: (db.clients || []).reduce((s, c) => s + Number(c.billing?.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0), 0),
       recentPayments: recentPayments.slice(0, 8),
       upcomingDueDates: upcomingDueDates.slice(0, 8),
@@ -3083,17 +3105,15 @@ app.post('/api/agency/client/extra-checkout', async (req, res) => {
     status: 'pending_verification',
     createdAt: now
   });
-  db.notifications = db.notifications || [];
-  db.notifications.unshift({
-    id: generateId('notif'),
+  const notice = notifyAdminCloud(db, {
     clientId: client.id,
     clientName: client.businessName,
-    type: 'extra_paid',
-    message: `💳 ¡PAGO POR CONFIRMAR! ${client.businessName} envió comprobante por ${srv.title} (US$ ${srv.priceUSD}). Autorizalo en Panel General.`,
-    read: false,
+    type: 'extra_checkout',
+    message: `💳 ¡PAGO POR CONFIRMAR! ${client.businessName} envió comprobante por ${srv.title} (US$ ${srv.priceUSD}). Autorizalo en Agencia → Panel de control.`,
     createdAt: now
   });
   await saveDB(db);
+  await notice;
   res.json({ success: true, item, confirmationMessage: `⏳ ¡Comprobante recibido para "${srv.title}"! Tu pago está en revisión y apenas el administrador lo confirme se habilitará el panel correspondiente.` });
 });
 
@@ -3952,6 +3972,8 @@ app.post('/api/agency/admin/payments/authorize', async (req, res) => {
   if (sourceType === 'quote_order' || orderId) {
     const order = (db.quotes || []).find(q => q.id === orderId);
     if (!order) return res.status(404).json({ success: false, error: 'Pedido no encontrado.' });
+    // Ya resuelto (doble clic o dos pestañas): no duplicar el servicio ni cambiar fechas
+    if ((act === 'approve' && ['paid', 'approved'].includes(order.status)) || (act === 'reject' && order.status === 'rejected')) return res.json({ success: true, order, alreadyDone: true });
     if (act === 'approve') {
       order.status = 'paid';
       order.approvedAt = now;
@@ -3988,6 +4010,7 @@ app.post('/api/agency/admin/payments/authorize', async (req, res) => {
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado.' });
   const payment = (client.billing?.payments || []).find(p => p.id === paymentId);
   if (!payment) return res.status(404).json({ success: false, error: 'Pago no encontrado.' });
+  if ((act === 'approve' && ['paid', 'approved'].includes(payment.status)) || (act === 'reject' && payment.status === 'rejected')) return res.json({ success: true, payment, alreadyDone: true, client: sanitizeClient(client) });
 
   if (act === 'approve') {
     payment.status = 'approved';
@@ -4000,8 +4023,7 @@ app.post('/api/agency/admin/payments/authorize', async (req, res) => {
       }
       unlockPanelsForService(client, payment.serviceId || extra?.serviceId);
     } else {
-      client.billing.paymentStatus = 'paid';
-      client.billing.lastPaymentAt = now;
+      markMonthlyPaid(client, { at: now });
       unlockPanelsForService(client, 'monthly_plan');
     }
     client.status = 'active';
@@ -4540,23 +4562,23 @@ const VERCEL_ONE_TIME_SERVICES = [
   { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' },
   { id: 'srv_store_management', category: 'management', billingType: 'monthly', title: 'Administración Integral de Tienda Online & Web', badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB', description: 'Mantenemos tu tienda online o página web al día: productos, precios, stock, banners, SEO técnico y soporte continuo.', priceUSD: 140, deliveryDays: 'Inicio inmediato (24-48 hs)' },
   { id: 'srv_google_maps', category: 'local', billingType: 'monthly', title: 'Posicionamiento en Google Maps (negocios con local)', badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO', description: 'Optimizamos y mantenemos tu perfil de Google Business: datos, categorías, fotos, horarios, publicaciones semanales y respuesta a reseñas, para que te encuentren cuando buscan cerca. Requisito: local con dirección abierta al público.', priceUSD: 70, deliveryDays: 'Inicio en 48 hs' },
-  { id: 'srv_custom_automation', category: 'automation', billingType: 'one_time', title: 'Sistema Automatizado / Bot a Medida', badge: 'AUTOMATIZACIÓN A MEDIDA', description: 'Diseñamos automatizaciones a medida: bots de atención, sincronización de stock, leads, scraping o reportes.', priceUSD: 120, deliveryDays: 'Según alcance' },
-  { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)', badge: 'SUSCRIPCIÓN · 1 CUENTA', description: 'Subí todas tus fotos y dejá que nuestros bots las organicen y publiquen automáticamente.', priceUSD: 9, deliveryDays: 'Activación inmediata' },
-  { id: 'saas_creator', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Creador (hasta 3 cuentas)', badge: 'SUSCRIPCIÓN · 3 CUENTAS', description: 'Panel + bots 24/7 en nuestros servidores para hasta 3 cuentas con IA Copy y cola DM.', priceUSD: 19, deliveryDays: 'Activación inmediata' },
-  { id: 'saas_studio', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Estudio / CM (hasta 10 cuentas)', badge: 'SUSCRIPCIÓN · 10 CUENTAS', description: 'Para community managers y negocios multi-marca con bots 24/7 en nuestros servidores.', priceUSD: 39, deliveryDays: 'Activación inmediata' },
-  { id: 'saas_agency', category: 'saas', billingType: 'monthly', title: 'Suscripción Automatización — Plan Agencia (hasta 25 cuentas)', badge: 'SUSCRIPCIÓN · 25 CUENTAS', description: 'Infraestructura dedicada para escalar hasta 25 cuentas con automatización completa.', priceUSD: 69, deliveryDays: 'Activación inmediata' }
+  { id: 'srv_custom_automation', category: 'automation', billingType: 'one_time', title: 'Sistema o Herramienta a Medida', badge: 'DESARROLLO A MEDIDA', description: 'Nuestro equipo desarrolla la herramienta que tu negocio necesita: atención de consultas, stock, contactos o reportes.', priceUSD: 120, deliveryDays: 'Según alcance' },
+  { id: 'saas_solo', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Personal (1 cuenta)', badge: 'PANEL MENSUAL · 1 CUENTA', description: 'Cargás tus fotos en el panel y nuestro equipo las ordena y programa para que no se pierda contenido.', priceUSD: 49, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_creator', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Creador (hasta 3 cuentas)', badge: 'PANEL MENSUAL · 3 CUENTAS', description: 'Panel centralizado para hasta 3 cuentas: calendario, publicaciones programadas y mensajes ordenados.', priceUSD: 129, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_studio', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Estudio / CM (hasta 5 cuentas)', badge: 'PANEL MENSUAL · 5 CUENTAS', description: 'Para community managers y negocios multi-marca: calendario, métricas y soporte prioritario.', priceUSD: 219, deliveryDays: 'Activación inmediata' },
+  { id: 'saas_agency', category: 'saas', billingType: 'monthly', title: 'Panel de Publicación — Plan Agencia (hasta 10 cuentas)', badge: 'PANEL MENSUAL · 10 CUENTAS', description: 'Para escalar a varias marcas con calendario, mensajes y reportes en un solo lugar.', priceUSD: 429, deliveryDays: 'Activación inmediata' }
 ];
 
 app.get('/api/agency/one-time-services', async (req, res) => {
   const db = await readDB();
-  res.json({ success: true, services: getEffectiveServicesCatalog(db) });
+  res.json({ success: true, services: getEffectiveServicesCatalog(db).filter(s => s.visible) });
 });
 
 app.post('/api/agency/one-time-orders', async (req, res) => {
   const db = await readDB();
   const catalog = getEffectiveServicesCatalog(db);
   const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename } = req.body || {};
-  const srv = catalog.find(s => s.id === serviceId);
+  const srv = catalog.find(s => s.id === serviceId && s.visible);
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
   if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
   const allowedMethods = new Set(['mercadopago', 'transfer', 'card', 'usdt']);
@@ -4575,13 +4597,12 @@ app.post('/api/agency/one-time-orders', async (req, res) => {
   };
   db.quotes = db.quotes || [];
   db.quotes.unshift(order);
-  db.notifications = db.notifications || [];
-  db.notifications.unshift({
-    id: generateId('notif'), clientId: null, clientName: order.businessName, type: 'one_time_order',
-    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`,
-    read: false, createdAt: new Date().toISOString()
+  const notice = notifyAdminCloud(db, {
+    clientId: null, clientName: order.businessName, type: 'one_time_order',
+    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`
   });
   await saveDB(db);
+  await notice;
   res.json({ success: true, order, service: srv });
 });
 
@@ -4682,17 +4703,14 @@ app.post('/api/agency/client/payment-proof', async (req, res) => {
   client.billing.payments.unshift(payment);
   client.billing.paymentMethod = payment.method;
   client.billing.paymentStatus = 'pending_verification';
-  db.notifications = db.notifications || [];
-  db.notifications.unshift({
-    id: generateId('notif'),
+  const notice = notifyAdminCloud(db, {
     clientId: client.id,
     clientName: client.businessName,
     type: 'payment_proof',
-    message: `${client.businessName} envió comprobante (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Esperando autorización.`,
-    read: false,
-    createdAt: new Date().toISOString()
+    message: `${client.businessName} envió comprobante (${payment.method.toUpperCase()}) por US$ ${payment.amountUSD} — Esperando autorización.`
   });
   await saveDB(db);
+  await notice;
   res.json({ success: true, payment });
 });
 
@@ -4734,6 +4752,54 @@ app.put('/api/agency/admin/clients/:id/password', async (req, res) => {
   client.passwordChangedBy = 'admin';
   await saveDB(db);
   res.json({ success: true, client: sanitizeClientForPublic(client) });
+});
+
+// ── Panel de control de la agencia (cobros, altas, comprobantes) ──
+app.get('/api/agency/admin/finance', async (req, res) => {
+  const db = await readDB();
+  res.json({ success: true, control: computeAgencyControl(db, { month: String(req.query.month || '') }) });
+});
+
+app.post('/api/agency/admin/clients/:id/payments', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  let payment;
+  try { payment = registerManualPayment(client, req.body || {}); } catch (err) { return res.status(400).json({ success: false, error: err.message }); }
+  unlockPanelsForService(client, 'monthly_plan');
+  notifyAdmin(db, { clientId: client.id, clientName: client.businessName, type: 'payment_registered', telegram: false, read: true, message: `Pago registrado a mano: US$ ${payment.amountUSD} (${payment.method}). Próximo vencimiento: ${client.billing.dueDate}.` }, { max: 80 });
+  await saveDB(db);
+  res.json({ success: true, payment, billing: client.billing });
+});
+
+// ── Servicios y precios (panel de Agencia) ──
+async function catalogPayload(db) {
+  const services = getEffectiveServicesCatalog(db);
+  const typical = calculateQuotePrice(TYPICAL_PLAN, getEffectivePricingConfig(db));
+  return { services, pricingConfig: getEffectivePricingConfig(db), typicalPlan: { ...TYPICAL_PLAN, totalUSD: typical.totalUSD }, coherence: pricingCoherence(services, typical.totalUSD) };
+}
+app.get('/api/agency/admin/catalog', async (req, res) => {
+  res.json({ success: true, ...(await catalogPayload(await readDB())) });
+});
+app.put('/api/agency/admin/catalog', async (req, res) => {
+  const db = await readDB();
+  const cur = db.settings || {};
+  const { patch, errors } = applyCatalogUpdate(cur, req.body || {}, VERCEL_ONE_TIME_SERVICES.map(s => s.id));
+  if (errors.length) return res.status(400).json({ success: false, error: errors.join(' · ') });
+  db.settings = { ...cur, ...patch };
+  await saveDB(db);
+  res.json({ success: true, ...(await catalogPayload(db)) });
+});
+
+app.get('/api/agency/admin/notifications', async (req, res) => {
+  const db = await readDB();
+  const list = Array.isArray(db.notifications) ? db.notifications : [];
+  res.json({ success: true, notifications: list.slice(0, 40), unreadCount: list.filter(n => !n.read).length });
+});
+
+app.post('/api/agency/admin/alerts/test', async (req, res) => {
+  const r = await sendTelegramAlert('✅ Karen Studio · prueba de avisos desde la nube (Vercel). Si ves esto, los avisos de altas y pagos van a llegar.');
+  res.json({ success: r.ok, telegram: r, error: r.skipped ? 'Faltan TELEGRAM_BOT_TOKEN y TELEGRAM_CHAT_ID en Vercel.' : (r.error || '') });
 });
 
 app.put('/api/agency/admin/clients/:id/billing', async (req, res) => {
@@ -5282,10 +5348,16 @@ app.post('/api/agency/sync/import', async (req, res) => {
       ...prev,
       ...c,
       ...(keptDossier ? { nicheDossier: keptDossier } : {}),
+      billing: mergeBilling(prev?.billing, c.billing),
       token: c.token || prev?.token,
       passwordHash: c.passwordHash || prev?.passwordHash
     };
   });
+  // Clientes que solo están en la nube (altas recién hechas) no se pierden: borrar es solo con deletedClientIds
+  const incomingIds = new Set(incoming.clients.map(c => c.id));
+  for (const c of existing.clients || []) if (c?.id && !incomingIds.has(c.id) && !deletedIds.has(c.id)) incoming.clients.push(c);
+  incoming.notifications = mergeNotificationLists(existing.notifications, incoming.notifications, 80);
+  incoming.quotes = mergeQuotes(existing.quotes, incoming.quotes);
   // Se conservan las claves que el sync no trae (ajustes, prospectos de la agencia, etc.)
   // y se fusiona factoryLibrary sin perder guiones/plantillas de ningún lado.
   const mergedFactoryLib = mergeFactoryLibraries(existing.factoryLibrary, incoming.factoryLibrary);

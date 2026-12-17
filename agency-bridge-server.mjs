@@ -68,12 +68,11 @@ async function runDailyStatsBot() {
       if (!client.igHandle || !client.igConnected) continue;
       const alreadyToday = (client.statsHistory || []).some(s => s.date === today);
       if (alreadyToday) continue;
+      // Se lee en tu Chrome (cambia a la cuenta del cliente); ya no hace falta perfil robot ni sesión copiada.
       const profileDir = path.join(BROWSER_PROFILES_DIR, client.id);
       const sessionFile = path.join(DATA_DIR, client.sessionFile || `instagram_auth_${client.igHandle}.json`);
-      if (!fs.existsSync(profileDir) && !fs.existsSync(sessionFile)) continue;
-      if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
       try {
-        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile, useMyChrome: client.igPublishMode === 'chrome' });
+        const snapshot = await scrapeInstagramAccount({ handle: client.igHandle, profileDir, sessionFile });
         const freshDb = readAgencyDB();
         const target = freshDb.clients.find(c => c.id === client.id);
         if (target && snapshot) {

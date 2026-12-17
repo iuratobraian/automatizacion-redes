@@ -3,6 +3,8 @@ import path from 'path';
 import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { normalizeNicheDossier } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
+import { notifyAdmin } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
+import { isServiceVisible } from './karen-agency-vercel/api/shared/agency-catalog.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -96,10 +98,10 @@ export const EXTRAS_CATALOG = [
   },
   {
     id: 'extra_ai_shoot',
-    title: 'Estudio Visual IA (10 Creativos)',
-    titlePt: 'Estúdio Visual IA (10 Criativos)',
-    titleEn: 'AI Visual Studio (10 Assets)',
-    description: 'Sesión visual fotorrealista generada para tu marca sin cámara.',
+    title: 'Estudio Visual (10 Creativos)',
+    titlePt: 'Estúdio Visual (10 Criativos)',
+    titleEn: 'Visual Studio (10 Assets)',
+    description: 'Sesión visual de 10 piezas diseñadas para tu marca, sin necesidad de producción de fotos.',
     priceUSD: 65
   },
   {
@@ -168,9 +170,9 @@ export const ONE_TIME_SERVICES_CATALOG = [
     id: 'srv_custom_automation',
     category: 'automation',
     billingType: 'one_time',
-    title: 'Sistema Automatizado / Bot a Medida',
-    badge: 'AUTOMATIZACIÓN A MEDIDA · CUALQUIER PROYECTO',
-    description: 'Diseñamos y programamos automatizaciones a medida: bots de atención, sincronización de stock, captura de leads, scraping, reportes o flujos internos.',
+    title: 'Sistema o Herramienta a Medida',
+    badge: 'DESARROLLO A MEDIDA · CUALQUIER PROYECTO',
+    description: 'Nuestro equipo diseña y desarrolla la herramienta que tu negocio necesita: atención de consultas, stock, contactos, reportes o procesos internos.',
     priceUSD: 120,
     deliveryDays: 'Según alcance (desde 3 días)'
   },
@@ -178,40 +180,40 @@ export const ONE_TIME_SERVICES_CATALOG = [
     id: 'saas_solo',
     category: 'saas',
     billingType: 'monthly',
-    title: 'Suscripción Panel Auto-Publicación — Plan Personal (1 cuenta)',
+    title: 'Panel de Publicación — Plan Personal (1 cuenta)',
     badge: 'SUSCRIPCIÓN MENSUAL · 1 CUENTA',
-    description: 'Subí todas las fotos que sacás desde el celular y dejá que nuestros bots en la nube las organicen y publiquen automáticamente sin perder contenido.',
-    priceUSD: 9,
+    description: 'Cargás las fotos que sacás con el celular y nuestro equipo las ordena y programa para que no se pierda contenido.',
+    priceUSD: 49,
     deliveryDays: 'Activación inmediata'
   },
   {
     id: 'saas_creator',
     category: 'saas',
     billingType: 'monthly',
-    title: 'Suscripción Automatización — Plan Creador / Emprendedor (hasta 3 cuentas)',
+    title: 'Panel de Publicación — Plan Creador / Emprendedor (hasta 3 cuentas)',
     badge: 'SUSCRIPCIÓN MENSUAL · HASTA 3 CUENTAS',
-    description: 'Panel centralizado + bots 24/7 en nuestros servidores para hasta 3 cuentas: auto-publicación, IA Copy & Hashtags y cola asistida de DMs.',
-    priceUSD: 19,
+    description: 'Panel centralizado para hasta 3 cuentas: calendario, publicaciones programadas, textos y hashtags, y mensajes ordenados.',
+    priceUSD: 129,
     deliveryDays: 'Activación inmediata'
   },
   {
     id: 'saas_studio',
     category: 'saas',
     billingType: 'monthly',
-    title: 'Suscripción Automatización — Plan Estudio / CM (hasta 10 cuentas)',
-    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 10 CUENTAS',
-    description: 'Para community managers, marketers y negocios multi-marca. Bots corriendo en nuestros servidores, métricas, calendario y soporte prioritario.',
-    priceUSD: 39,
+    title: 'Panel de Publicación — Plan Estudio / CM (hasta 5 cuentas)',
+    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 5 CUENTAS',
+    description: 'Para community managers, marketers y negocios multi-marca: métricas, calendario y soporte prioritario.',
+    priceUSD: 219,
     deliveryDays: 'Activación inmediata'
   },
   {
     id: 'saas_agency',
     category: 'saas',
     billingType: 'monthly',
-    title: 'Suscripción Automatización — Plan Agencia / Escala (hasta 25 cuentas)',
-    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 25 CUENTAS',
-    description: 'Infraestructura dedicada en nuestros servidores para escalar hasta 25 cuentas con automatización completa de publicaciones, DMs y reportes.',
-    priceUSD: 69,
+    title: 'Panel de Publicación — Plan Agencia / Escala (hasta 10 cuentas)',
+    badge: 'SUSCRIPCIÓN MENSUAL · HASTA 10 CUENTAS',
+    description: 'Para escalar a varias marcas con publicaciones, mensajes y reportes en un solo lugar.',
+    priceUSD: 429,
     deliveryDays: 'Activación inmediata'
   }
 ];
@@ -267,7 +269,9 @@ export function getEffectiveServicesCatalog(db = null) {
     const customPrice = priceOverrides[s.id];
     return {
       ...s,
-      priceUSD: Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD
+      priceUSD: Number.isFinite(Number(customPrice)) && Number(customPrice) >= 0 ? Number(customPrice) : s.priceUSD,
+      // Se muestra en la web (lo controla el panel de Agencia; los planes de panel arrancan ocultos)
+      visible: isServiceVisible(s.id, db?.settings)
     };
   });
 }
@@ -1224,13 +1228,11 @@ export function createClientFromQuote(payload) {
     createdAt: now
   });
 
-  db.notifications.unshift({
-    id: generateId('notif'),
+  addAdminNotification(db, {
     clientId,
     clientName: newClient.businessName,
     type: 'new_client',
-    message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}.`,
-    read: false,
+    message: `${newClient.name} (${newClient.businessName}) aceptó presupuesto de US$ ${pricing.totalUSD}/mes para @${cleanHandle}.${newClient.email ? ` Email: ${newClient.email}.` : ''} Falta el pago.`,
     createdAt: now
   });
 
@@ -1261,19 +1263,11 @@ export function getClientByToken(token) {
   return db.clients.find(c => c.token === token) || null;
 }
 
-export function addAdminNotification(db, { clientId, clientName, type, message }) {
-  db.notifications.unshift({
-    id: generateId('notif'),
-    clientId,
-    clientName,
-    type,
-    message,
-    read: false,
-    createdAt: new Date().toISOString()
-  });
-  if (db.notifications.length > 100) {
-    db.notifications = db.notifications.slice(0, 100);
-  }
+// Notificación en el admin + aviso a Telegram para altas, pagos y comprobantes.
+// Acepta (db, { clientId, clientName, type, message }) y la forma vieja (db, type, title, message).
+export function addAdminNotification(db, input, title, message) {
+  const { notification } = notifyAdmin(db, input, { max: 100, title, message });
+  return notification;
 }
 
 export function saveClientUploadFile(clientId, filename, base64Data) {

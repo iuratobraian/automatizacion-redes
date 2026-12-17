@@ -419,7 +419,7 @@
             <div class="photo-set-row">
               <select id="photoSetMode" aria-label="Qué hacer con tus fotos">
                 <option value="">Elegir…</option>
-                <option value="auto">Mejorar siempre, automático</option>
+                <option value="auto">Mejorar siempre</option>
                 <option value="ask">Preguntarme en cada foto</option>
                 <option value="off">No tocar mis fotos</option>
               </select>
@@ -479,8 +479,8 @@
         <!-- 3A. BOX INDEPENDIENTE: COMENTARIOS & BOT DE RESPUESTAS (SOLO SI ESTÁ HABILITADO) -->
         <section class="glass-card reveal-section is-visible" data-client-sec="objectives" data-panel-key="comments" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:15px 20px;">
           <div>
-            <strong style="font-size:14px; display:block;">💭 Comentarios en Publicaciones &amp; Bot</strong>
-            <span style="font-size:12px; color:var(--text-muted);">Revisá comentarios con sus respuestas, enviá respuestas con el bot y consultá el historial.</span>
+            <strong style="font-size:14px; display:block;">💭 Comentarios en Publicaciones</strong>
+            <span style="font-size:12px; color:var(--text-muted);">Revisá comentarios con sus respuestas, dejanos la respuesta que querés enviar y consultá el historial.</span>
           </div>
           <button type="button" id="openClientCommentsBtn" class="btn btn-outline btn-sm">Abrir Comentarios <span id="clCommentsBtnBadge" class="badge badge-danger" style="margin-left:4px;">0</span></button>
         </section>
@@ -744,7 +744,7 @@
 
             <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo (ej: destacar promo del viernes)..." style="margin-top:14px; font-size:12.5px;" />
             <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
-              <input id="clientAutoCreateReelCheck" type="checkbox" checked /> 🎬 Crear Reel automáticamente al subir videos
+              <input id="clientAutoCreateReelCheck" type="checkbox" checked /> 🎬 Quiero un reel con cada video que suba
               <span style="color:var(--text-muted)">(desactivá para dejarlo solo en Material)</span>
             </label>
             <div id="upDoneActions" class="hidden" style="display:flex; justify-content:flex-end; margin-top:14px;">
@@ -868,7 +868,7 @@
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <div>
               <strong style="font-size:13.5px; color:var(--gold-light);">🔒 Paneles Disponibles según tu Plan</strong>
-              <div style="font-size:11.5px; color:var(--text-muted);">Cada panel se habilita automáticamente apenas confirmamos tu pago del servicio correspondiente.</div>
+              <div style="font-size:11.5px; color:var(--text-muted);">Cada panel se habilita apenas confirmamos tu pago del servicio correspondiente.</div>
             </div>
           </div>
           <div id="lockedModulesGrid" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(210px, 1fr)); gap:8px;"></div>
@@ -2051,8 +2051,8 @@
       const ep = c.enabledPanels || {};
       const panelDefs = [
         { key: 'redes', label: '📱 Redes, Galería & Calendario', serviceId: 'saas_solo', desc: 'Gestión de publicaciones, galería y calendario editorial.' },
-        { key: 'dms', label: '💬 Mensajes Directos (DM)', serviceId: 'saas_creator', desc: 'Bandeja inteligente de DMs y respuestas asistidas.' },
-        { key: 'comments', label: '💭 Comentarios & Bot IG', serviceId: 'saas_creator', desc: 'Lectura de comentarios en publicaciones, respuestas y registro.' },
+        { key: 'dms', label: '💬 Mensajes Directos (DM)', serviceId: 'saas_creator', desc: 'Bandeja de DMs ordenada y respuestas preparadas por el equipo.' },
+        { key: 'comments', label: '💭 Comentarios en Instagram', serviceId: 'saas_creator', desc: 'Lectura de comentarios en publicaciones, respuestas y registro.' },
         { key: 'tienda', label: '🛒 Tienda Online & Admin Web', serviceId: 'srv_tiendacloud', desc: 'TiendaCloud, carga de productos, precios y stock.' },
         { key: 'landing', label: '🚀 Landing Page Conversión', serviceId: 'srv_landingpage', desc: 'Página de captación de leads conectada a WhatsApp.' },
         { key: 'ads', label: '📣 Meta Ads & Google Ads', serviceId: 'srv_meta_google_ads', desc: 'Campañas de pauta paga y seguimiento de conversiones.' }
@@ -2468,7 +2468,7 @@
       const badge = $('clStatsSourceBadge');
       if (badge) {
         if (c.instagramSnapshot || analytics) {
-          badge.textContent = '🤖 Bot Scraper IG (Propio)';
+          badge.textContent = '📊 Datos de tu Instagram';
           badge.className = 'badge badge-published';
         } else {
           badge.textContent = 'Sin sincronizar';
@@ -2542,7 +2542,7 @@
           }
           if (!resp.ok || !res?.success) throw new Error(res?.error || 'No se pudieron actualizar las estadísticas');
           if (res.queued) {
-            showToast(`📬 ${res.message || 'Solicitud encolada para la PC de automatización.'}`);
+            showToast(`📬 ${res.message || 'Pedido recibido: el equipo lo hace en breve.'}`);
             return;
           }
           if (res.client) clientData = res.client;
@@ -2788,7 +2788,7 @@
     function formatClientPublishOrigin(p) {
       const agent = String(p?.createdByAgent || '').trim();
       if (/f[aá]brica/i.test(agent) || p?.producedReelId) return '🎬 Fábrica de Reels';
-      if (/aurora|ai|ia|gemini|bot/i.test(agent)) return '🤖 Equipo & IA';
+      if (/aurora|ai|ia|gemini|bot|agent|auto/i.test(agent)) return '✨ Equipo Karen Studio';
       if (agent) return `✨ ${agent}`;
       return '✨ Karen Studio';
     }
@@ -2918,7 +2918,7 @@
         if (isPub) {
           const pubWhen = post.publishedAt ? new Date(post.publishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : 'Fecha no registrada';
           const originTxt = post.createdByAgent || (post.producedReelId ? 'Fábrica de Reels Studio' : 'Equipo Karen Studio');
-          const modeTxt = (post.autoPublish || post.autoLaunchedAt) ? '🤖 Publicación automática' : '✋ Publicación manual';
+          const modeTxt = (post.autoPublish || post.autoLaunchedAt) ? '📅 Publicación programada' : '✋ Publicada por el equipo';
           const channels = ['Instagram', ...(post.tiktok?.state === 'published' ? ['TikTok'] : [])].join(' + ');
           metaBox.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
@@ -3057,8 +3057,8 @@
         img: '/agency-assets/srv-custom-automation.webp',
         includes: [
           'Relevamiento 1 a 1 para diseñar el flujo exacto que tu negocio necesita',
-          'Desarrollo de bot o automatización a medida (leads, stock, reportes o atención)',
-          'Pruebas de estabilidad y despliegue listo para operar 24/7',
+          'Desarrollo de la herramienta a medida (contactos, stock, reportes o atención)',
+          'Pruebas con vos y puesta en marcha acompañada por el equipo',
           'Acompañamiento post-lanzamiento y capacitación breve de uso'
         ]
       }
@@ -3094,7 +3094,7 @@
         }
         showToast('📋 Copiado al portapapeles');
       } catch {
-        showToast('No se pudo copiar automáticamente');
+        showToast('No se pudo copiar: seleccioná el texto y copialo');
       }
     };
 
@@ -3818,9 +3818,9 @@
                   <div style="font-size:13px; color:#f1f5f9; line-height:1.45;">${escapeHtml(c.text || '')}</div>
                   ${repsHtml}
                   <div style="display:flex; flex-direction:column; gap:6px;">
-                    <textarea id="clCmtReply_${escapeHtml(c.id)}" rows="2" placeholder="Escribí la respuesta para que la envíe el bot..." style="width:100%; font-size:12.5px;">${escapeHtml(draft)}</textarea>
+                    <textarea id="clCmtReply_${escapeHtml(c.id)}" rows="2" placeholder="Escribí la respuesta y nosotros la enviamos..." style="width:100%; font-size:12.5px;">${escapeHtml(draft)}</textarea>
                     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                      <button type="button" class="btn btn-gold btn-sm" onclick="queueClientCommentReply('${escapeHtml(c.id)}')">🤖 Enviar con Bot</button>
+                      <button type="button" class="btn btn-gold btn-sm" onclick="queueClientCommentReply('${escapeHtml(c.id)}')">📨 Enviar respuesta</button>
                       <button type="button" class="btn btn-outline btn-sm" onclick="ignoreClientComment('${escapeHtml(c.id)}')">✕ Ignorar</button>
                     </div>
                   </div>
@@ -3832,7 +3832,7 @@
       if ($('clCommentsHistoryList')) {
         $('clCommentsHistoryList').innerHTML = historyItems.length
           ? historyItems.map(c => {
-              const badge = c.status === 'replied' ? '✅ Respondido' : c.status === 'queued_reply' ? '🤖 En cola' : '🚫 Ignorado';
+              const badge = c.status === 'replied' ? '✅ Respondido' : c.status === 'queued_reply' ? '⏳ Por enviar' : '🚫 Ignorado';
               const reps = Array.isArray(c.replies) ? c.replies : [];
               return `
                 <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); font-size:12px;">
@@ -3851,7 +3851,7 @@
       const rounds = Array.isArray(clientData?.commentRounds) ? clientData.commentRounds : [];
       if ($('clCommentsRoundsList')) {
         $('clCommentsRoundsList').innerHTML = rounds.length
-          ? `<div style="font-weight:600; color:var(--text-main); margin-bottom:2px;">📜 Registro de Rondas del Bot (${rounds.length}):</div>` +
+          ? `<div style="font-weight:600; color:var(--text-main); margin-bottom:2px;">📜 Registro de revisiones del equipo (${rounds.length}):</div>` +
             rounds.map(r => `<div>• ${escapeHtml(r.timestamp ? new Date(r.timestamp).toLocaleString('es-AR') : '')}: ${escapeHtml(r.summary || r.status || '')}</div>`).join('')
           : 'Sin rondas registradas todavía.';
       }
@@ -3870,7 +3870,7 @@
         if (!data.success) throw new Error(data.error || 'No se pudo encolar la respuesta');
         clientData = data.client || clientData;
         renderClientComments();
-        showToast('🤖 Respuesta encolada para el Bot de Comentarios');
+        showToast('📨 Listo: el equipo envía tu respuesta en breve');
       } catch (err) {
         showToast(err.message || 'Error encolando respuesta');
       }
@@ -4042,7 +4042,7 @@
                 </div>
                 <div style="display:flex; align-items:center; gap:6px;">
                   <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(timeLabel)}</span>
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="pauseClientDm('${escapeHtml(d.id)}')" title="Pausar respuestas automáticas para esta cuenta">⏸️ Pausar</button>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="pauseClientDm('${escapeHtml(d.id)}')" title="No responder a esta cuenta">⏸️ Pausar</button>
                   <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:#fda4af;" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar mensaje">🗑️</button>
                 </div>
               </div>
@@ -4095,7 +4095,7 @@
         if (!res.success) throw new Error(res.error || 'Error');
         clientData = res.client;
         renderClientDms();
-        showToast('🤖 Respuesta agregada a la cola de envío');
+        showToast('📨 Respuesta lista para enviar');
       } catch (err) { showToast(err.message); }
     };
 
@@ -4108,7 +4108,7 @@
         if (!res.success) throw new Error(res.error || 'Error');
         clientData = res.client;
         renderClientDms();
-        showToast('⏸️ Usuario pausado (no se responderá automáticamente)');
+        showToast('⏸️ Listo: no le vamos a responder a esta cuenta');
       } catch (err) { showToast(err.message); }
     };
 
@@ -4159,7 +4159,7 @@
       wrap.classList.remove('hidden');
       wrap.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <strong style="color:#6ee7b7;">☁️ Carpetas Google Drive sincronizadas automáticamente (cada 10 min)</strong>
+          <strong style="color:#6ee7b7;">☁️ Carpetas de Google Drive conectadas: vemos tu material nuevo enseguida</strong>
           <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="runClientDriveSyncNow()">🔄 Sincronizar ahora</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:5px;">
@@ -4192,7 +4192,7 @@
         if (!res.success) throw new Error(res.error || 'Error');
         if (res.client) clientData = res.client;
         renderDriveSyncFolders();
-        showToast('Carpeta desvinculada de la sincronización automática');
+        showToast('Carpeta desvinculada');
       } catch (err) { showToast(err.message); }
     };
 
