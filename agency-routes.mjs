@@ -1852,7 +1852,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── 2E. SERVICIOS WEB & PAUTA (TIENDACLOUD, LANDING PAGE, META/GOOGLE ADS) ─
   app.get('/api/agency/one-time-services', (req, res) => {
     const db = readAgencyDB();
-    res.json({ success: true, services: getEffectiveServicesCatalog(db).filter(s => s.visible) });
+    // Portal de clientes ya dados de alta: ve todo; ocultar en la web solo afecta la landing pública
+    res.json({ success: true, services: getEffectiveServicesCatalog(db) });
   });
 
   app.post('/api/agency/one-time-orders', (req, res) => {

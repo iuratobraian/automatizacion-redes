@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { fileURLToPath } from 'url';
 import { normalizeNicheDossier } from './karen-agency-vercel/api/shared/studio-ks-bible.mjs';
 import { notifyAdmin } from './karen-agency-vercel/api/shared/agency-alerts.mjs';
-import { isServiceVisible } from './karen-agency-vercel/api/shared/agency-catalog.mjs';
+import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/shared/agency-catalog.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -361,7 +361,7 @@ export function unlockPanelsForService(client, serviceId) {
     client.enabledPanels[p] = true;
   }
   if (serviceId.startsWith('saas_')) {
-    const slotsMap = { saas_solo: 1, saas_creator: 3, saas_studio: 10, saas_agency: 25 };
+    const slotsMap = PLAN_ACCOUNTS;
     client.serviceConfigs = client.serviceConfigs || {};
     client.serviceConfigs.automation = {
       ...(client.serviceConfigs.automation || {}),

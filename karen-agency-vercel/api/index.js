@@ -42,7 +42,7 @@ import {
 } from './shared/studio-ks-bible.mjs';
 import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './shared/agency-alerts.mjs';
 import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './shared/agency-finance.mjs';
-import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN } from './shared/agency-catalog.mjs';
+import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './shared/agency-catalog.mjs';
 
 const app = express();
 
@@ -344,7 +344,7 @@ export function unlockPanelsForService(client, serviceId) {
     client.enabledPanels[p] = true;
   }
   if (serviceId.startsWith('saas_')) {
-    const slotsMap = { saas_solo: 1, saas_creator: 3, saas_studio: 10, saas_agency: 25 };
+    const slotsMap = PLAN_ACCOUNTS;
     client.serviceConfigs = client.serviceConfigs || {};
     client.serviceConfigs.automation = {
       ...(client.serviceConfigs.automation || {}),
@@ -4571,7 +4571,9 @@ const VERCEL_ONE_TIME_SERVICES = [
 
 app.get('/api/agency/one-time-services', async (req, res) => {
   const db = await readDB();
-  res.json({ success: true, services: getEffectiveServicesCatalog(db).filter(s => s.visible) });
+  // Portal de clientes ya dados de alta: ve todo (los planes de panel habilitan Redes/DMs/Comentarios);
+  // ocultar en la web solo afecta la landing pública
+  res.json({ success: true, services: getEffectiveServicesCatalog(db) });
 });
 
 app.post('/api/agency/one-time-orders', async (req, res) => {
