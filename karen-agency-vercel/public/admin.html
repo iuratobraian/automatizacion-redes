@@ -7890,9 +7890,26 @@
           el.innerHTML = '○ Todavía no figura invitación de Evaluador en Meta para esta cuenta.';
         }
       };
+      let metaAppId = '';
+      // Sin servidor local no hay bot: abre Roles de la App en el navegador normal para invitar a mano.
+      const openManualInvite = (reason) => {
+        const handle = String(c.igHandle || '').replace(/^@/, '');
+        const url = metaAppId
+          ? `https://developers.facebook.com/apps/${encodeURIComponent(metaAppId)}/roles/roles/`
+          : 'https://developers.facebook.com/apps/';
+        // Sin 'noopener' en features: con él window.open siempre devuelve null y no se puede saber si se bloqueó.
+        const win = window.open(url, '_blank');
+        if (win) win.opener = null;
+        setStatus(
+          `${reason}<br>🌐 ${win === null ? `El navegador bloqueó la ventana: <a href="${escapeHtml(url)}" target="_blank" rel="noopener">abrí Meta for Developers acá</a>.` : 'Abrí Meta for Developers en tu navegador para invitar a mano.'}`
+          + `<br><small>En Roles → «Evaluadores de Instagram» → Agregar → escribí <b>@${escapeHtml(handle)}</b> y enviá. Después tocá «✓ Marcar como invitado».</small>`,
+          false
+        );
+      };
       const refresh = async () => {
         try {
           const st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
+          if (st.appId) metaAppId = String(st.appId);
           if (!st.configured) return setStatus('⚠️ Faltan META_APP_ID / META_APP_SECRET en el entorno de Vercel o local.', false);
           c.metaInstagramConnected = Boolean(st.connected);
           c.metaInstagramUsername = st.username || null;
@@ -7913,8 +7930,9 @@
         } catch (err) { setStatus(`⚠️ ${escapeHtml(err.message)}`, false); }
       };
       $('metaApiInviteBot').onclick = async () => {
+        if (!(bridgeOnline || location.origin === bridge())) await checkBridge();
         if (!(bridgeOnline || location.origin === bridge())) {
-          return setStatus('⚠️ Prendé el servidor local / Chrome con Playwriter para ejecutar el bot de invitación automática.', false);
+          return openManualInvite('⚠️ No detecté el servidor local abierto, así que el bot no puede invitar.');
         }
         const btn = $('metaApiInviteBot');
         btn.disabled = true;
