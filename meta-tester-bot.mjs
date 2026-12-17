@@ -123,13 +123,15 @@ async function findInstagramTesterOnPage(page, handle) {
 
 async function run() {
   log(`Iniciando invitación de @${cleanHandle} en App ${appId}...`);
-  await ensurePlaywriterReady({ log });
+  // La App de Meta es de Karen: siempre en SU perfil de Chrome, nunca en el del cliente que se invita.
+  log(`Usando el perfil de Chrome de la dueña de la App (@${expectedOwner}).`);
+  await ensurePlaywriterReady({ log, account: expectedOwner });
   const releaseTurn = await acquireChromeTurn('meta-tester', { log });
 
   let browser = null;
   let tracker = null;
   try {
-    const cdpUrl = await getPlaywriterCdpUrl();
+    const cdpUrl = await getPlaywriterCdpUrl({ account: expectedOwner, log });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];
     if (!context) throw new Error('No se encontró contexto de Chrome en Playwriter.');
