@@ -174,13 +174,13 @@ export async function openInFirefoxProfile(handle, { credential = null, log = (m
 }
 
 /**
- * Abre la cuenta pedida usando Firefox (perfil persistente por cliente) como navegador principal,
- * y tu Chrome (Playwriter) como Plan B automático si Firefox falla.
- * Configurable con KS_IG_BROWSER: firefox-first (default) | chrome-first | firefox | chrome.
+ * Chrome personal (con un perfil real por cliente KS-<usuario> via Playwriter) es el navegador principal
+ * y único por defecto (sin navegador bot).
+ * Configurable con KS_IG_BROWSER: chrome (default) | firefox-first | chrome-first | firefox.
  */
 async function openInMyChrome(handle, opts = {}) {
   const { credential = null, log = undefined, manualLoginMs = 0 } = opts;
-  const browserMode = String(process.env.KS_IG_BROWSER || 'firefox-first').trim().toLowerCase();
+  const browserMode = String(process.env.KS_IG_BROWSER || 'chrome').trim().toLowerCase();
   const logger = typeof log === 'function' ? log : (m) => console.log(m);
 
   const tryChrome = async () => {

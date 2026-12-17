@@ -16,7 +16,7 @@ import { openInFirefoxProfile } from './browser-profile-resolver.mjs';
 
 const arg = (name) => (process.argv.slice(2).find(a => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
 const handle = normalizeHandle(arg('handle'));
-const browserMode = String(arg('browser') || process.env.KS_IG_BROWSER || 'firefox-first').trim().toLowerCase();
+const browserMode = String(arg('browser') || process.env.KS_IG_BROWSER || 'chrome').trim().toLowerCase();
 const oauthUrl = String(process.env.KS_OAUTH_URL || '').trim();
 const log = (m) => console.log(`[${new Date().toLocaleTimeString('es-AR', { hour12: false })}] ${m}`);
 const result = (obj) => console.log(`SWITCH_RESULT:${JSON.stringify(obj)}`);

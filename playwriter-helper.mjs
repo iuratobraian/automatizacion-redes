@@ -211,9 +211,8 @@ export async function getPlaywriterCdpUrl(options = {}) {
     if (st.extensions.length >= 1) {
       let id = await findExtensionForAccount(options.account, { host, port, loggedOut: options.loggedOut });
       if (id) return getCdpUrl({ port, host, extensionId: id });
-      // Por defecto: tu Chrome personal; el bot cambia de cuenta ahí (ig-account-switcher.mjs).
-      // Con KS_PER_CLIENT_PROFILES=1 se vuelve al sistema viejo de un perfil de Chrome por cliente.
-      if (process.env.KS_PER_CLIENT_PROFILES !== '1' && !options.loggedOut) {
+      // Por defecto: un perfil real de Google Chrome por cliente (KS-<usuario>). Con KS_PER_CLIENT_PROFILES=0 se vuelve a un solo Chrome.
+      if (process.env.KS_PER_CLIENT_PROFILES === '0' && !options.loggedOut) {
         const mine = pickPersonalExtension(st.extensions);
         console.log(`🔀 [Playwriter Helper] @${String(options.account).replace(/^@/, '')} no está abierta: uso tu Chrome (${mine.extensionId}) y cambio de cuenta ahí.`);
         return getCdpUrl({ port, host, extensionId: mine.extensionId });
