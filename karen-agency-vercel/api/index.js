@@ -4,6 +4,7 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import zlib from 'zlib';
+import { AsyncLocalStorage } from 'async_hooks';
 import { neon } from '@neondatabase/serverless';
 import {
   resolveComposioApiKey,
@@ -125,7 +126,8 @@ app.use('/api/agency', (req, res, next) => {
       error: 'El gestor todavía no tiene almacenamiento persistente configurado.'
     });
   }
-  next();
+  // Las lecturas pueden usar la última copia buena si la base tarda; las escrituras nunca (pisarían datos).
+  dbRequestCtx.run({ isMutation }, next);
 });
 
 export const EXTRAS_CATALOG = [
@@ -668,6 +670,22 @@ let pgSchemaReady = false;
 let dbCache = null;
 let dbCacheAt = 0;
 const DB_CACHE_TTL_MS = 15000;
+const dbRequestCtx = new AsyncLocalStorage();
+let dbReadInFlight = null;
+
+/** fetch con reintento: la base viaja entera (~800 KB comprimida) y a veces Supabase/KV tarda más de lo normal. */
+async function fetchDbWithRetry(url, init, timeouts = [12_000, 20_000]) {
+  let lastErr = null;
+  for (const ms of timeouts) {
+    try {
+      return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+    } catch (err) {
+      lastErr = err;
+      console.warn(`[readDB] sin respuesta en ${ms} ms: ${err?.message}`);
+    }
+  }
+  throw lastErr;
+}
 
 async function ensurePgSchema(sql) {
   if (pgSchemaReady) return;
@@ -733,9 +751,26 @@ function decodeDbValue(val) {
 }
 
 async function readDB() {
-  if (dbCache && (Date.now() - dbCacheAt) < DB_CACHE_TTL_MS) {
-    return dbCache;
+  if (dbCache && (Date.now() - dbCacheAt) < DB_CACHE_TTL_MS) return dbCache;
+  // Varios pedidos a la vez (overview + sync + notificaciones) comparten UNA descarga de la base.
+  // Las escrituras leen siempre su propia copia fresca (no se suman a una descarga que empezó antes).
+  const isMutation = Boolean(dbRequestCtx.getStore()?.isMutation);
+  if (!isMutation && !dbReadInFlight) dbReadInFlight = readDBFresh().finally(() => { dbReadInFlight = null; });
+  try {
+    return await (isMutation ? readDBFresh() : dbReadInFlight);
+  } catch (err) {
+    const msg = String(err?.message || err);
+    const slow = /abort|timeout|fetch failed|ECONNRESET|ETIMEDOUT|\((5\d\d)\)/i.test(msg);
+    if (slow && dbCache && !isMutation) {
+      console.warn(`[readDB] base lenta (${msg}); uso la última copia en memoria.`);
+      return dbCache;
+    }
+    if (slow) throw new Error(`La base de datos de la nube no respondió a tiempo (${msg}). Probá de nuevo en un minuto.`);
+    throw err;
   }
+}
+
+async function readDBFresh() {
 
   const sb = getSupabaseConfig();
   const pgUrl = getPostgresUrl();
@@ -744,9 +779,8 @@ async function readDB() {
   const production = process.env.NODE_ENV === 'production';
 
   if (sb) {
-    const resp = await fetch(`${sb.url}/rest/v1/agency_kv?key=eq.karen_agency_db&select=value&limit=1`, {
-      headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` },
-      signal: AbortSignal.timeout(10_000)
+    const resp = await fetchDbWithRetry(`${sb.url}/rest/v1/agency_kv?key=eq.karen_agency_db&select=value&limit=1`, {
+      headers: { apikey: sb.key, Authorization: `Bearer ${sb.key}` }
     });
     if (!resp.ok) throw new Error(`Error leyendo Supabase (${resp.status}).`);
     const rows = await resp.json();
@@ -786,9 +820,8 @@ async function readDB() {
     throw new Error('Persistencia no disponible: configurá SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY en Vercel.');
   }
   if (kvUrl && kvToken) {
-    const resp = await fetch(`${kvUrl}/get/karen_agency_db`, {
-      headers: { Authorization: `Bearer ${kvToken}` },
-      signal: AbortSignal.timeout(8_000)
+    const resp = await fetchDbWithRetry(`${kvUrl}/get/karen_agency_db`, {
+      headers: { Authorization: `Bearer ${kvToken}` }
     });
     if (!resp.ok) throw new Error(`Error leyendo KV (${resp.status}).`);
     const data = await resp.json();

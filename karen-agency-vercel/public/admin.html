@@ -3012,11 +3012,15 @@
       // Si la PC (puente) no responde bien, se piden los datos a la nube: nunca dejar el panel en 0 sin avisar
       let loaded = false;
       let loadError = '';
-      try {
-        const res = await apiAdmin('/api/agency/admin/overview');
-        if (res?.success && Array.isArray(res.clients)) { overviewData = res; loaded = true; }
-        else if (res?.error) { loadError = res.error; }
-      } catch (err) { loadError = err?.message || 'Error de conexión'; console.warn('[overview]', err?.message); }
+      // Un solo corte (base lenta un momento) no debe dejar todo en 0: se reintenta una vez antes de avisar.
+      for (let attempt = 0; attempt < 2 && !loaded; attempt++) {
+        if (attempt) await new Promise(r => setTimeout(r, 2500));
+        try {
+          const res = await apiAdmin('/api/agency/admin/overview');
+          if (res?.success && Array.isArray(res.clients)) { overviewData = res; loaded = true; loadError = ''; }
+          else if (res?.error) { loadError = res.error; }
+        } catch (err) { loadError = err?.message || 'Error de conexión'; console.warn('[overview]', err?.message); }
+      }
       if (!loaded && bridgeOnline) {
         try {
           const cloud = await fetchAdminEndpoint('', '/api/agency/admin/overview', {}, getAdminToken(false));
