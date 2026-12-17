@@ -275,17 +275,30 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
 export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {} } = {}) {
-  const { findExtensionForAccount } = await import('./playwriter-helper.mjs');
+  const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
   let id = await findExtensionForAccount(handle).catch(() => null);
   if (id) { resolvePlaywriterSetup(client); return id; }
+  const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
+  const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
   onLog(`🪟 Abriendo el perfil de Chrome de @${handle}…`);
-  openClientChromeProfile(client);
+  openClientChromeProfile(client, { force: true });
   const until = Date.now() + waitMs;
+  let lastCount = beforeIds.size;
   while (Date.now() < until) {
-    await sleep(5000);
-    id = await findExtensionForAccount(handle).catch(() => null);
-    if (id) { resolvePlaywriterSetup(client); return id; }
+    await sleep(4000);
+    const st = await daemonStatus().catch(() => ({ extensions: [] }));
+    const exts = st.extensions || [];
+    const added = exts.find(e => !beforeIds.has(e.extensionId));
+    if (added) {
+      resolvePlaywriterSetup(client);
+      return added.extensionId;
+    }
+    if (exts.length !== lastCount) {
+      lastCount = exts.length;
+      id = await findExtensionForAccount(handle).catch(() => null);
+      if (id) { resolvePlaywriterSetup(client); return id; }
+    }
   }
   notifyPlaywriterSetup(client);
   return null;

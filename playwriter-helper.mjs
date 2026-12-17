@@ -142,8 +142,8 @@ export function pickPersonalExtension(extensions = [], preferred = process.env.K
   return extensions.find(e => e.activeTargets > 0) || extensions[0];
 }
 
-/** Abre cada perfil de Chrome conectado y mira qué cuenta de Instagram tiene. */
-export async function scanPlaywriterAccounts({ host = '127.0.0.1', port = 19988 } = {}) {
+/** Abre cada perfil de Chrome conectado y mira qué cuenta de Instagram tiene (sin abrir pestañas salvo openTabs=true). */
+export async function scanPlaywriterAccounts({ host = '127.0.0.1', port = 19988, openTabs = false } = {}) {
   const { chromium } = await import('playwright');
   const st = await daemonStatus(host, port);
   const out = [];
@@ -154,6 +154,10 @@ export async function scanPlaywriterAccounts({ host = '127.0.0.1', port = 19988 
       const ctx = browser.contexts()[0];
       page = ctx.pages().find(p => /instagram\.com/.test(p.url()));
       if (!page) {
+        if (!openTabs) {
+          out.push({ extensionId: ext.extensionId, account: null, noIgTab: true });
+          continue;
+        }
         page = await ctx.newPage(); created = true;
         await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 45_000 }).catch(() => {});
         await page.waitForTimeout(3500);

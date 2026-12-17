@@ -6058,12 +6058,14 @@ export function mountAgencyRoutes(app, orchestrator) {
     const sessionOut = isTikTok ? tiktokSessionFileFor(client) : cfg.sessionFile;
     const startUrl = isTikTok ? 'https://www.tiktok.com/login' : 'https://www.instagram.com/';
 
-    // Instagram ya no abre un navegador bot: se pone la cuenta del cliente en TU Chrome (Más → Cambiar de cuenta).
+    // Instagram abre el perfil real de Google Chrome dedicado al cliente (KS-<usuario>, sin navegador bot).
     if (!isTikTok) {
       if (!client.igHandle) return res.status(400).json({ success: false, error: 'El cliente no tiene @usuario de Instagram.' });
       try {
-        const job = startSwitchAccountJob(client);
-        return res.json({ success: true, job, message: `Pongo @${String(client.igHandle).replace(/^@/, '')} en tu Chrome (sin navegador bot). Mirá tu Chrome.` });
+        const r = openClientChromeProfile(client, { force: true });
+        client.chromeProfile = { ...(client.chromeProfile || {}), name: r.profile, createdAt: client.chromeProfile?.createdAt || new Date().toISOString() };
+        saveAgencyDB(db);
+        return res.json({ success: true, profile: r.profile, message: `Abrí el perfil real de Google Chrome "${r.profile}" para @${String(client.igHandle).replace(/^@/, '')} (sin navegador bot).` });
       } catch (err) {
         return res.status(err.status || 500).json({ success: false, error: err.message });
       }
