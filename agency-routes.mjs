@@ -5087,9 +5087,15 @@ export function mountAgencyRoutes(app, orchestrator) {
         { cwd: __dirname, timeout: 120_000 }
       );
       const line = String(stdout || '').split(/\r?\n/).find((l) => l.startsWith('META_TESTER_RESULT:'));
-      let result = { ok: true, status: 'invited', handle: cleanHandle };
+      let result = null;
       if (line) {
         try { result = JSON.parse(line.slice('META_TESTER_RESULT:'.length)); } catch {}
+      }
+      if (!line || !result?.ok || !result?.verified) {
+        return res.status(500).json({
+          success: false,
+          error: 'El bot no pudo confirmar en Meta que la invitación haya quedado registrada en Evaluadores de Instagram.'
+        });
       }
       const freshDb = readAgencyDB();
       const freshClient = freshDb.clients.find(c => c.id === req.params.id);
@@ -5097,7 +5103,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         freshClient.metaTester = {
           status: result.status || 'invited',
           handle: cleanHandle,
-          invitedAt: new Date().toISOString()
+          invitedAt: new Date().toISOString(),
+          verified: true,
+          pending: Boolean(result.pending),
+          evidence: result.evidence || ''
         };
         saveAgencyDB(freshDb);
       }

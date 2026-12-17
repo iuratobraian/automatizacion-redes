@@ -12,9 +12,11 @@
 import { chromium } from 'playwright';
 import { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } from './playwriter-helper.mjs';
 import { ensureInstagramAccount, normalizeHandle } from './ig-account-switcher.mjs';
+import { openInFirefoxProfile } from './browser-profile-resolver.mjs';
 
 const arg = (name) => (process.argv.slice(2).find(a => a.startsWith(`--${name}=`)) || '').slice(name.length + 3);
 const handle = normalizeHandle(arg('handle'));
+const browserMode = String(arg('browser') || process.env.KS_IG_BROWSER || 'firefox-first').trim().toLowerCase();
 const oauthUrl = String(process.env.KS_OAUTH_URL || '').trim();
 const log = (m) => console.log(`[${new Date().toLocaleTimeString('es-AR', { hour12: false })}] ${m}`);
 const result = (obj) => console.log(`SWITCH_RESULT:${JSON.stringify(obj)}`);
@@ -61,7 +63,25 @@ async function authorizeInstagramLogin(page) {
   throw new Error('Pasaron 4 minutos sin volver de la autorización de Meta. Mirá la pestaña de Chrome y reintentá.');
 }
 
-async function main() {
+async function runViaFirefox() {
+  const ff = await openInFirefoxProfile(handle, { log });
+  try {
+    let authorized = false;
+    if (oauthUrl) authorized = await authorizeInstagramLogin(ff.page);
+    result({
+      ok: true,
+      handle,
+      browser: 'firefox',
+      switched: ff.account?.switched ?? true,
+      method: ff.account?.method ?? 'firefox-profile',
+      authorized
+    });
+  } finally {
+    await ff.context?.close().catch(() => {});
+  }
+}
+
+async function runViaChrome() {
   await ensurePlaywriterReady({ log });
   const releaseTurn = await acquireChromeTurn(`cambiar a @${handle}`, { log });
   let browser = null;
@@ -75,11 +95,30 @@ async function main() {
     const sw = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), log });
     let authorized = false;
     if (oauthUrl) authorized = await authorizeInstagramLogin(page);
-    result({ ok: true, handle, switched: sw.switched, method: sw.method, authorized });
+    result({ ok: true, handle, browser: 'chrome', switched: sw.switched, method: sw.method, authorized });
   } finally {
     if (tabs) await tabs.closeAll().catch(() => {});
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
+  }
+}
+
+async function main() {
+  if (browserMode === 'firefox') return runViaFirefox();
+  if (browserMode === 'chrome') return runViaChrome();
+  if (browserMode === 'chrome-first') {
+    try {
+      return await runViaChrome();
+    } catch (err) {
+      log(`⚠️ Chrome no pudo dejar abierta @${handle} (${err?.message || 'error'}). Paso al Plan B con Firefox (perfil persistente)…`);
+      return runViaFirefox();
+    }
+  }
+  try {
+    return await runViaFirefox();
+  } catch (err) {
+    log(`⚠️ Firefox no pudo dejar abierta @${handle} (${err?.message || 'error'}). Paso al Plan B con tu Chrome…`);
+    return runViaChrome();
   }
 }
 

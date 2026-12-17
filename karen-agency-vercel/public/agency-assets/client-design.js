@@ -226,13 +226,12 @@
     const series = Array.isArray(d.recurringSeries) ? d.recurringSeries : [];
     const needsSetup = !d.clientCompletedAt;
     if (!needsSetup && !series.length) return '';
-    return card(`
-      ${needsSetup ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:12px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.3);margin-bottom:${series.length ? '12px' : '0'}">
+    const setupBanner = needsSetup ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.3);margin-bottom:${series.length ? '12px' : '0'}">
         <div><strong style="color:#fde68a">🧠 Mejorá tus próximos videos</strong><div style="font-size:13px;color:#cbd5e1">Contanos qué te preguntan tus clientes todos los días para hacer guiones a medida.</div></div>
-        <button type="button" data-k="tab:cuenta" style="height:38px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;cursor:pointer">Completar ficha</button>
-      </div>` : ''}
-      ${series.length ? `<div><strong style="font-size:15px">🎬 Series activas de tu marca</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${series.slice(0, 3).map(s => `<div style="padding:8px 10px;border-radius:10px;background:#090f24;font-size:13px"><strong>${esc(s.title)}</strong>${s.premise ? ` — <span style="color:#94a3b8">${esc(s.premise)}</span>` : ''}</div>`).join('')}</div></div>` : ''}
-    `);
+        <button type="button" data-k="openFicha" style="height:38px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;cursor:pointer">Completar ficha</button>
+      </div>` : '';
+    if (!series.length) return setupBanner;
+    return card(`${setupBanner}<div><strong style="font-size:15px">🎬 Series activas de tu marca</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${series.slice(0, 3).map(s => `<div style="padding:8px 10px;border-radius:10px;background:#090f24;font-size:13px"><strong>${esc(s.title)}</strong>${s.premise ? ` — <span style="color:#94a3b8">${esc(s.premise)}</span>` : ''}</div>`).join('')}</div></div>`);
   }
 
   async function saveClientDossier() {
@@ -335,8 +334,10 @@
   }
   function deskTop(c) {
     if (S.tab !== 'todo') return '';
-    return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:20px;align-items:start">
-      <div>${igConnectCard(c)}${decisions(c)}${strategySummaryCard(c)}</div></div>`;
+    const inner = `${igConnectCard(c)}${decisions(c)}${strategySummaryCard(c)}`;
+    if (!inner.trim()) return '';
+    return `<div class="ksc-dgrid" style="max-width:1360px;margin:0 auto;padding:12px 32px 0;display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start">
+      <div>${inner}</div></div>`;
   }
 
   function placeDeskExtras(on) {
@@ -398,6 +399,7 @@
     ringAsk: () => askRing(),
     avatarAsk: () => askAvatar(),
     branding: () => askBranding(),
+    openFicha: () => typeof window.openClientOnboardingModal === 'function' ? window.openClientOnboardingModal({ force: true }) : setTab('cuenta'),
     saveDossier: () => saveClientDossier(),
     noop: () => {}
   };

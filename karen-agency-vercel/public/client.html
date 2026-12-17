@@ -345,7 +345,7 @@
             </div>
           </div>
 
-          <div id="clientObjectivesDetailBody" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle);">
+          <div id="clientObjectivesDetailBody" style="margin-top:12px; padding-top:12px; border-top:1px solid var(--border-subtle);">
             <div id="objectivesList" style="display:flex; flex-direction:column; gap:8px; margin-bottom:12px;"></div>
 
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1459,6 +1459,8 @@
       if (gw?.success) gatewayConfig = gw.gateway;
       try {
         renderDashboard();
+        if (typeof window.showClientCollapseHintBubble === 'function') window.showClientCollapseHintBubble();
+        if (typeof window.maybeOpenClientOnboarding === 'function') window.maybeOpenClientOnboarding();
         if (typeof syncClientPortalUrl === 'function') {
           const initialTab = new URLSearchParams(location.search || '').get('tab') || '';
           if (initialTab) setClientMobileTab(initialTab, { skipHistory: true });
@@ -2603,16 +2605,165 @@
       window.scrollTo({ top: 0, behavior: 'smooth' });
     };
 
-    // ── Cajas plegables glass: Estadísticas, Material, Calendario, Publicados y Tienda se despliegan al tocarlas ──
+    // ── Cajas plegables glass: arrancan desplegadas para ver todas las opciones + burbuja temporal ──
     (() => {
       const K = window.KarenCollapse;
       if (!K) return;
-      K.make($('clientAccountStatsSection'), { key: 'cl_stats' });
-      K.make($('clientGallerySection'), { key: 'cl_material', scrollSel: '#mediaCarousel', scrollMax: '440px' });
-      K.make($('clientCalendarSection'), { key: 'cl_calendar' });
-      K.make($('clientPublishedSection'), { key: 'cl_published', scrollSel: '#clientPublishedGrid', scrollMax: '420px' });
-      K.make($('panelTienda'), { key: 'cl_tienda' });
+      K.make($('clientAccountStatsSection'), { key: 'cl_stats', open: true });
+      K.make($('clientGallerySection'), { key: 'cl_material', open: true, scrollSel: '#mediaCarousel', scrollMax: '440px' });
+      K.make($('clientCalendarSection'), { key: 'cl_calendar', open: true });
+      K.make($('clientPublishedSection'), { key: 'cl_published', open: true, scrollSel: '#clientPublishedGrid', scrollMax: '420px' });
+      K.make($('panelTienda'), { key: 'cl_tienda', open: true });
     })();
+
+    window.showClientCollapseHintBubble = () => {
+      if (sessionStorage.getItem('ks_collapse_hint_seen') === '1') return;
+      const firstCard = $('clientAccountStatsSection') || $('clientUnifiedObjectivesCard');
+      if (!firstCard || !firstCard.parentElement || $('ksCollapseHintBubble')) return;
+      sessionStorage.setItem('ks_collapse_hint_seen', '1');
+      const b = document.createElement('div');
+      b.id = 'ksCollapseHintBubble';
+      b.className = 'ks-collapse-hint-bubble';
+      b.setAttribute('role', 'status');
+      b.innerHTML = '<span>💡 Si apretás el título de cualquier caja, podés colapsarla</span><button type="button" aria-label="Entendido" style="background:transparent;border:0;color:#fde68a;cursor:pointer;font-weight:700;padding:0 2px;">✕</button>';
+      firstCard.parentElement.insertBefore(b, firstCard);
+      const dismiss = () => {
+        b.classList.add('is-fading');
+        setTimeout(() => b.remove(), 480);
+      };
+      b.querySelector('button')?.addEventListener('click', dismiss);
+      setTimeout(dismiss, 5500);
+    };
+
+    window.openClientOnboardingModal = ({ force = false } = {}) => {
+      const c = clientData;
+      if (!c) return;
+      let dlg = $('clientOnboardingDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'clientOnboardingDialog';
+        dlg.setAttribute('aria-labelledby', 'clOnbTitle');
+        dlg.style.cssText = 'max-width:540px;width:calc(100% - 24px);padding:0;border:1px solid rgba(245,185,66,0.38);border-radius:18px;background:#0b1228;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.65);margin:auto;';
+        document.body.appendChild(dlg);
+      }
+      const d = c.nicheDossier || {};
+      const val = (arr) => Array.isArray(arr) ? arr.join('\n') : String(arr || '');
+      const igConnected = Boolean(c.metaInstagramConnected || c.composioConnected);
+      const renderStep1 = () => {
+        dlg.innerHTML = `
+          <div style="padding:22px;display:flex;flex-direction:column;gap:12px;font-family:inherit;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <span style="font-size:11px;color:#f5b942;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 1 de ${igConnected ? '1' : '2'} · Bienvenida</span>
+                <h2 id="clOnbTitle" style="margin:2px 0 0;font-size:19px;font-family:'Playfair Display',serif;">🧠 Completá los datos de tu cuenta</h2>
+              </div>
+              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
+            </div>
+            <p style="margin:0;font-size:13px;color:#94a3b8;">Contanos sobre tu negocio para armar guiones a medida y dejar lista tu cuenta.</p>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+              <strong>1. ¿Qué te preguntan todos los días por WhatsApp o Instagram?</strong>
+              <textarea id="clOnbFreq" rows="2" autofocus placeholder="Ej: ¿Cuánto sale?, ¿hacen envíos?, ¿tienen stock?" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.frequentQuestions))}</textarea>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+              <strong>2. ¿Qué problemas o dudas frecuentes tienen tus clientes?</strong>
+              <textarea id="clOnbPain" rows="2" placeholder="Ej: No saben elegir el producto adecuado, desconfían de comprar online..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.painPoints))}</textarea>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+              <strong>3. ¿Qué productos o servicios querés destacar primero?</strong>
+              <textarea id="clOnbOffers" rows="2" placeholder="Ej: Pack mensual, consulta inicial, producto estrella..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.priorityOffers))}</textarea>
+            </label>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+              <strong>4. ¿Qué cosas NUNCA querés que digamos? (opcional)</strong>
+              <textarea id="clOnbNever" rows="1" placeholder="Ej: No prometer resultados mágicos, no decir precios fijos..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.voiceAndLimits?.neverSay))}</textarea>
+            </label>
+            <div id="clOnbErr" style="font-size:12px;color:#fda4af;" class="hidden"></div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" id="clOnbSaveBtn" class="btn btn-gold" style="flex:1;min-width:180px;">${igConnected ? 'Guardar datos ✓' : 'Guardar y conectar Instagram →'}</button>
+              <button type="button" id="clOnbLaterBtn" class="btn btn-outline btn-sm">Más tarde</button>
+            </div>
+          </div>`;
+        $('clOnbCloseBtn').onclick = () => dlg.close();
+        $('clOnbLaterBtn').onclick = () => dlg.close();
+        $('clOnbSaveBtn').onclick = async () => {
+          const btn = $('clOnbSaveBtn');
+          const errEl = $('clOnbErr');
+          errEl.classList.add('hidden');
+          btn.disabled = true;
+          btn.textContent = 'Guardando…';
+          try {
+            const res = await fetch('/api/agency/client/dossier', {
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${clientToken}` },
+              body: JSON.stringify({
+                frequentQuestions: $('clOnbFreq').value,
+                painPoints: $('clOnbPain').value,
+                priorityOffers: $('clOnbOffers').value,
+                neverSay: $('clOnbNever').value
+              })
+            });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.error || 'No se pudieron guardar los datos.');
+            if (clientData && json.dossier) clientData.nicheDossier = json.dossier;
+            if (typeof window.renderDashboard === 'function') window.renderDashboard();
+            if (!igConnected) {
+              renderStep2();
+            } else {
+              showToast('✅ ¡Datos guardados!');
+              dlg.close();
+            }
+          } catch (e) {
+            errEl.textContent = '⚠️ ' + (e.message || 'Error al guardar');
+            errEl.classList.remove('hidden');
+            btn.disabled = false;
+            btn.textContent = igConnected ? 'Guardar datos ✓' : 'Guardar y conectar Instagram →';
+          }
+        };
+      };
+      const renderStep2 = () => {
+        dlg.innerHTML = `
+          <div style="padding:22px;display:flex;flex-direction:column;gap:14px;font-family:inherit;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
+              <div>
+                <span style="font-size:11px;color:#6ee7b7;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 2 de 2 · Conexión oficial</span>
+                <h2 id="clOnbTitle" style="margin:2px 0 0;font-size:19px;font-family:'Playfair Display',serif;">🔗 Conectá tu Instagram oficial</h2>
+              </div>
+              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
+            </div>
+            <div style="padding:12px 14px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);font-size:13px;color:#6ee7b7;">
+              ✅ ¡Datos guardados! Ahora solo falta vincular tu cuenta con la API oficial de Meta para publicar y medir tus métricas sin riesgo de bloqueos.
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" id="clOnbConnectApiBtn" class="btn btn-primary" style="flex:1;min-width:200px;">🔗 Conectar con la API oficial</button>
+              <button type="button" id="clOnbLaterBtn" class="btn btn-outline btn-sm">Hacerlo después</button>
+            </div>
+          </div>`;
+        $('clOnbCloseBtn').onclick = () => dlg.close();
+        $('clOnbLaterBtn').onclick = () => dlg.close();
+        $('clOnbConnectApiBtn').onclick = () => {
+          dlg.close();
+          $('igConnectChip')?.click();
+        };
+      };
+      if (!d.clientCompletedAt || force) {
+        renderStep1();
+      } else if (!igConnected) {
+        renderStep2();
+      } else {
+        return;
+      }
+      if (!dlg.open) dlg.showModal();
+    };
+
+    window.maybeOpenClientOnboarding = () => {
+      const c = clientData;
+      if (!c) return;
+      const needsFicha = !c.nicheDossier?.clientCompletedAt;
+      if (!needsFicha) return;
+      const key = `ks_onboard_prompted_${c.id || 'client'}`;
+      if (sessionStorage.getItem(key) === '1') return;
+      sessionStorage.setItem(key, '1');
+      setTimeout(() => window.openClientOnboardingModal(), 350);
+    };
 
     window.addEventListener('popstate', () => {
       if (!clientData) return;

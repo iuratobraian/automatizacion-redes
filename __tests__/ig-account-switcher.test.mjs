@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeHandle, switcherRowRegex, planAccountAction } from '../ig-account-switcher.mjs';
 import { pickPersonalExtension, extensionIdFromCdpUrl } from '../playwriter-helper.mjs';
+import { resolveFirefoxProfileDir } from '../browser-profile-resolver.mjs';
 
 test('normalizeHandle quita @ y pasa a minúsculas', () => {
   assert.equal(normalizeHandle(' @@Karen.I.Silva '), 'karen.i.silva');
@@ -35,4 +36,11 @@ test('pickPersonalExtension respeta la preferida, luego la activa, luego la prim
 test('extensionIdFromCdpUrl lee el id de la URL de Playwriter', () => {
   assert.equal(extensionIdFromCdpUrl('ws://127.0.0.1:19988/cdp/x?extensionId=abc'), 'abc');
   assert.equal(extensionIdFromCdpUrl('nada'), '');
+});
+
+test('resolveFirefoxProfileDir normaliza el handle y evita path traversal', () => {
+  const dir = resolveFirefoxProfileDir('@@ModoVida5 ');
+  assert.ok(dir.endsWith('/firefox-profiles/modovida5'), dir);
+  const safe = resolveFirefoxProfileDir('../hack/..');
+  assert.ok(safe.endsWith('/firefox-profiles/hack'), safe);
 });

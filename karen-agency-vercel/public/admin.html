@@ -1470,16 +1470,29 @@
     </div>
   </footer>
 
-  <!-- POPUP FLOTANTE CHICO MONITOR DE BOTS EN VIVO -->
-  <div id="botMonitorDialog" class="bot-float-popup hidden" role="status" aria-live="polite">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-      <strong style="font-size:13px;">🖥️ Monitor de Bots en Vivo</strong>
-      <div style="display:flex; align-items:center; gap:6px;">
+  <!-- REGISTRO Y MONITOR DE BOTS -->
+  <div id="botMonitorDialog" class="bot-float-popup hidden" role="region" aria-label="Registro y estadísticas de bots" style="width:min(720px, calc(100vw - 24px)); max-height:82vh; display:flex; flex-direction:column; gap:10px; padding:16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:8px;">
+        <strong style="font-size:14px;">🤖 Registro &amp; Estadísticas de Bots</strong>
         <span id="activeBotsBadge" class="badge">0 activos</span>
-        <button type="button" id="closeBotMonitorBtn" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;">✕</button>
+      </div>
+      <div style="display:flex; align-items:center; gap:6px;">
+        <button type="button" id="botRegistryFilterAll" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">Todas</button>
+        <button type="button" id="botRegistryFilterOk" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">✅ OK</button>
+        <button type="button" id="botRegistryFilterErr" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">❌ Errores</button>
+        <button type="button" id="botRegistryRefreshBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" title="Actualizar registro">🔄</button>
+        <button type="button" id="closeBotMonitorBtn" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">✕</button>
       </div>
     </div>
-    <div id="botTerminal" class="terminal-log" style="max-height:170px; font-size:11px;">Esperando ejecución de bots...</div>
+    <div id="botRegistryStats" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:8px;"></div>
+    <div id="botRegistryList" class="scroll-box" style="max-height:290px; overflow:auto; display:flex; flex-direction:column; gap:6px; font-size:12px;">
+      <div style="color:var(--text-muted); padding:8px;">Cargando registro de bots…</div>
+    </div>
+    <details id="botLiveTerminalDetails" style="border-top:1px solid rgba(255,255,255,0.08); padding-top:8px;">
+      <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📡 Terminal en vivo</summary>
+      <div id="botTerminal" class="terminal-log" style="max-height:140px; font-size:11px; margin-top:6px;">Esperando ejecución de bots...</div>
+    </details>
   </div>
 
   <!-- MODALES -->
@@ -6266,8 +6279,77 @@
       }
     };
 
-    $('openBotMonitorBtn').onclick = () => $('botMonitorDialog').classList.toggle('hidden');
+    let botRegistryFilter = 'all';
+    async function loadBotRegistryPanel() {
+      const statsEl = $('botRegistryStats');
+      const listEl = $('botRegistryList');
+      if (!statsEl || !listEl) return;
+      ['All', 'Ok', 'Err'].forEach(k => {
+        const b = $('botRegistryFilter' + k);
+        if (b) b.style.borderColor = (botRegistryFilter === k.toLowerCase()) ? 'var(--gold)' : '';
+      });
+      let data = null;
+      try {
+        data = await apiAdmin('/api/agency/admin/bot-activity?days=7&limit=120');
+      } catch { data = null; }
+      if (!data || !data.success) {
+        statsEl.innerHTML = '';
+        listEl.innerHTML = '<div style="color:var(--text-muted); padding:8px;">El registro se guarda en el puente local. Encendé “Karen Studio — Puente Local &amp; Bots” para verlo.</div>';
+        return;
+      }
+      const allRuns = Array.isArray(data.runs) ? data.runs : [];
+      const okCount = allRuns.filter(r => r.result === 'ok').length;
+      const errCount = allRuns.filter(r => r.result === 'error').length;
+      const total = allRuns.length;
+      const rate = total ? Math.round((okCount / total) * 100) : 0;
+      const durs = allRuns.map(r => r.durationSec).filter(n => Number.isFinite(n) && n >= 0);
+      const avgSec = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
+      const avgTxt = avgSec < 90 ? `${avgSec} s` : `${Math.round(avgSec / 60)} min`;
+      const card = (lbl, val, color) => `<div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07);">
+        <div style="font-size:10.5px; color:var(--text-muted);">${lbl}</div>
+        <div style="font-size:16px; font-weight:700; color:${color};">${val}</div>
+      </div>`;
+      statsEl.innerHTML = card('Ejecuciones (7d)', total, '#f8fafc')
+        + card('Exitosas', `${okCount} (${rate}%)`, '#6ee7b7')
+        + card('Con error', errCount, errCount ? '#fca5a5' : 'var(--text-muted)')
+        + card('Duración prom.', avgTxt, '#fde68a');
+
+      const filtered = botRegistryFilter === 'ok' ? allRuns.filter(r => r.result === 'ok')
+        : botRegistryFilter === 'err' ? allRuns.filter(r => r.result === 'error')
+        : allRuns;
+      if (!filtered.length) {
+        listEl.innerHTML = '<div style="color:var(--text-muted); padding:8px;">No hay ejecuciones para este filtro.</div>';
+        return;
+      }
+      const icon = { ok: '✅', error: '❌', stopped: '⏹️' };
+      listEl.innerHTML = filtered.map(r => {
+        const when = r.finishedAt ? new Date(r.finishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+        const dur = Number.isFinite(r.durationSec) && r.durationSec !== null ? (r.durationSec < 90 ? `${r.durationSec}s` : `${Math.round(r.durationSec / 60)}m`) : '';
+        const who = r.clientName || r.handle || r.clientId || 'General';
+        const tail = Array.isArray(r.logTail) && r.logTail.length ? r.logTail.join('\n') : '';
+        return `<details style="padding:7px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${r.result === 'error' ? 'rgba(251,113,133,.28)' : 'rgba(255,255,255,.06)'};">
+          <summary style="cursor:pointer; list-style:none; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <span>${icon[r.result] || '•'}</span>
+            <strong style="color:#f8fafc;">${escapeHtml(r.label || r.bot || 'Bot')}</strong>
+            <span class="badge" style="font-size:10px; padding:1px 7px;">${escapeHtml(who)}</span>
+            <span style="margin-left:auto; color:var(--text-muted); font-size:11px;">${escapeHtml(when)}${dur ? ' · ' + dur : ''}</span>
+          </summary>
+          <div style="margin-top:6px; font-size:11.5px; color:#cbd5e1;">${escapeHtml(r.summary || '')}</div>
+          ${tail ? `<pre style="margin:6px 0 0; padding:6px 8px; border-radius:8px; background:rgba(0,0,0,.35); font-size:10.5px; color:#94a3b8; white-space:pre-wrap; max-height:110px; overflow:auto;">${escapeHtml(tail)}</pre>` : ''}
+        </details>`;
+      }).join('');
+    }
+
+    $('openBotMonitorBtn').onclick = () => {
+      const box = $('botMonitorDialog');
+      box.classList.toggle('hidden');
+      if (!box.classList.contains('hidden')) loadBotRegistryPanel();
+    };
     $('closeBotMonitorBtn').onclick = () => $('botMonitorDialog').classList.add('hidden');
+    if ($('botRegistryRefreshBtn')) $('botRegistryRefreshBtn').onclick = () => loadBotRegistryPanel();
+    if ($('botRegistryFilterAll')) $('botRegistryFilterAll').onclick = () => { botRegistryFilter = 'all'; loadBotRegistryPanel(); };
+    if ($('botRegistryFilterOk')) $('botRegistryFilterOk').onclick = () => { botRegistryFilter = 'ok'; loadBotRegistryPanel(); };
+    if ($('botRegistryFilterErr')) $('botRegistryFilterErr').onclick = () => { botRegistryFilter = 'err'; loadBotRegistryPanel(); };
 
     function renderBotsTerminal() {
       const bots = overviewData.bots || {};

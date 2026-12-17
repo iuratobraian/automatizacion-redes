@@ -134,9 +134,9 @@ export async function listSwitcherAccounts(dialog) {
 
 /** Completa usuario/contraseña en el formulario que esté a la vista (diálogo o página) y lo envía. */
 async function fillLoginForm(page, { username, password }, log, { requireUser = true } = {}) {
-  const scope = page.locator('[role="dialog"]').filter({ has: page.locator('input[name="password"]') }).last();
+  const scope = page.locator('[role="dialog"]').filter({ has: page.locator('input[name="password"], input[type="password"]') }).last();
   const root = await scope.isVisible().catch(() => false) ? scope : page;
-  const user = root.locator('input[name="username"], input[name="email"]').first();
+  const user = root.locator('input[name="username"], input[name="email"], input[autocomplete="username"], input[type="text"]').first();
   const pass = root.locator('input[name="password"], input[type="password"]').first();
   await pass.waitFor({ state: 'visible', timeout: 20_000 });
   const userVisible = await user.isVisible().catch(() => false);
@@ -147,15 +147,21 @@ async function fillLoginForm(page, { username, password }, log, { requireUser = 
     if (prefilled !== normalizeHandle(username)) {
       await user.click();
       await user.fill('');
-      await user.pressSequentially(username, { delay: 70 + Math.floor(Math.random() * 60) });
-      await sleep(500 + Math.random() * 700);
+      await user.pressSequentially(username, { delay: 65 + Math.floor(Math.random() * 55) });
+      if (normalizeHandle(await user.inputValue().catch(() => '')) !== normalizeHandle(username)) {
+        await user.fill(username);
+      }
+      await sleep(400 + Math.random() * 500);
     }
   }
   await pass.click();
   await pass.fill('');
-  await pass.pressSequentially(password, { delay: 70 + Math.floor(Math.random() * 60) });
-  await sleep(500 + Math.random() * 500);
-  // Marcar "Guardar información de inicio de sesión" para que la cuenta quede en Cambiar de cuenta.
+  await pass.pressSequentially(password, { delay: 65 + Math.floor(Math.random() * 55) });
+  if (!(await pass.inputValue().catch(() => ''))) {
+    await pass.fill(password);
+  }
+  await sleep(400 + Math.random() * 400);
+  // Marcar "Guardar información de inicio de sesión" para que la cuenta quede recordada.
   const saveCb = root.getByRole('checkbox', { name: /Guardar información|Save (login )?info/i }).first();
   if (await saveCb.isVisible().catch(() => false)) {
     if (!(await saveCb.isChecked().catch(() => false))) await saveCb.click({ force: true }).catch(() => {});
@@ -166,11 +172,18 @@ async function fillLoginForm(page, { username, password }, log, { requireUser = 
       if (!(await innerCb.isChecked().catch(() => false))) await saveLabel.click({ force: true }).catch(() => {});
     }
   }
-  await sleep(400 + Math.random() * 400);
+  await sleep(400 + Math.random() * 350);
   log('⌨️ Usuario y contraseña escritos, entrando…');
-  const submit = root.locator('button[type="submit"]').first();
-  if (await submit.isVisible().catch(() => false)) await submit.click();
-  else await page.keyboard.press('Enter');
+  const submit = root.locator('button[type="submit"], button, [role="button"]').filter({ hasText: /^(Iniciar sesión|Entrar|Log in)$/i }).first();
+  const fallbackSubmit = root.locator('button[type="submit"]').first();
+  if (await submit.isVisible().catch(() => false)) {
+    await submit.click();
+  } else if (await fallbackSubmit.isVisible().catch(() => false)) {
+    await fallbackSubmit.click();
+  } else {
+    await pass.focus().catch(() => {});
+    await page.keyboard.press('Enter');
+  }
 }
 
 /** Si Instagram rechazó el inicio de sesión, devuelve lo que dice (usuario inexistente, clave, esperar, etc.). */
@@ -201,45 +214,59 @@ async function saveDiagnostic(page, want) {
   } catch { return ''; }
 }
 
-/** Cierra la sesión actual en Instagram (Más → Cerrar sesión) para iniciar limpio en la cuenta siguiente. */
+/** Cierra la sesión actual en Instagram (Más → Salir, debajo de Cambiar de cuenta) para iniciar limpio. */
 export async function logoutCurrentAccount(page, currentHandle = '', log = () => {}) {
-  log(`🚪 Cierro sesión de ${currentHandle ? '@' + normalizeHandle(currentHandle) : 'la cuenta actual'} para entrar limpio…`);
+  log(`🚪 Cierro sesión de ${currentHandle ? '@' + normalizeHandle(currentHandle) : 'la cuenta actual'} (Más → Salir)…`);
   for (let i = 0; i < 3; i++) {
     if (!(await page.locator('[role="dialog"]').first().isVisible().catch(() => false))) break;
     await page.keyboard.press('Escape').catch(() => {});
     await sleep(400);
   }
-  const moreCandidates = [
-    page.locator('svg[aria-label="Configuración"], svg[aria-label="Settings"]').first(),
-    page.getByText(/^(Más|More)$/).first()
-  ];
+  await dismissPopups(page);
   let loggedOutClick = false;
-  for (const more of moreCandidates) {
-    if (!(await more.isVisible().catch(() => false))) continue;
-    const moreOk = await more.click({ timeout: 8000 }).then(() => true).catch(() => false);
-    if (!moreOk) continue;
-    await sleep(1000);
-    const logoutBtn = page.getByText(/^(Cerrar sesión|Salir|Log out)$/i).first();
-    if (await logoutBtn.isVisible().catch(() => false)) {
-      loggedOutClick = await logoutBtn.click({ timeout: 8000 }).then(() => true).catch(() => false);
+  for (let attempt = 1; attempt <= 2 && !loggedOutClick; attempt++) {
+    const moreCandidates = [
+      page.locator('svg[aria-label="Configuración"], svg[aria-label="Settings"]').first(),
+      page.getByText(/^(Más|More)$/).first()
+    ];
+    for (const more of moreCandidates) {
+      if (!(await more.isVisible().catch(() => false))) continue;
+      const moreOk = await more.click({ timeout: 8000 }).then(() => true).catch(() => false);
+      if (!moreOk) continue;
+      await sleep(1000);
+      // "Salir" / "Cerrar sesión" está justo debajo de "Cambiar de cuenta" en el menú Más.
+      const logoutItems = page.locator('[role="button"], button, a, span').filter({ hasText: /^(Salir|Cerrar sesión|Log out)$/i });
+      const n = await logoutItems.count().catch(() => 0);
+      for (let i = n - 1; i >= 0; i--) {
+        const item = logoutItems.nth(i);
+        if (!(await item.isVisible().catch(() => false))) continue;
+        loggedOutClick = await item.click({ timeout: 8000 }).then(() => true).catch(() => false);
+        if (loggedOutClick) break;
+      }
       if (loggedOutClick) break;
+      await page.keyboard.press('Escape').catch(() => {});
     }
-    await page.keyboard.press('Escape').catch(() => {});
+    if (!loggedOutClick && attempt === 1) {
+      await page.goto('https://www.instagram.com/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+      await sleep(3000);
+      await dismissPopups(page);
+    }
   }
-  if (!loggedOutClick) throw new Error('No encontré "Más → Cerrar sesión" en Instagram.');
-  const until = Date.now() + 20_000;
+  if (!loggedOutClick) throw new Error('No encontré "Más → Salir" en Instagram. Revisá tu Chrome y reintentá.');
+  const until = Date.now() + 25_000;
   let nullCount = 0;
   while (Date.now() < until) {
     await sleep(1200);
-    for (const btnRe of [/^(Guardar información|Save info)$/i, /^(Cerrar sesión|Log out)$/i]) {
+    for (const btnRe of [/^(Guardar información|Save info)$/i, /^(Salir|Cerrar sesión|Log out)$/i]) {
       const b = page.locator('[role="dialog"]').getByRole('button', { name: btnRe }).first();
       if (await b.isVisible().catch(() => false)) { await b.click().catch(() => {}); await sleep(1000); }
     }
     const loginVisible = await page.locator('input[name="password"], input[type="password"]').first().isVisible().catch(() => false);
+    const oneTapVisible = await page.getByText(/^(Usar otro perfil|Use another profile|Usar otra cuenta|Use another account)$/i).first().isVisible().catch(() => false);
     const onLoginUrl = /\/accounts\/login/i.test(page.url());
     const now = normalizeHandle(await detectChromeInstagramAccount(page));
     nullCount = now ? 0 : nullCount + 1;
-    if (onLoginUrl || loginVisible || nullCount >= 2) {
+    if (onLoginUrl || loginVisible || oneTapVisible || nullCount >= 2) {
       log('✅ Sesión cerrada. Abro el formulario limpio…');
       return true;
     }
@@ -247,14 +274,15 @@ export async function logoutCurrentAccount(page, currentHandle = '', log = () =>
   throw new Error('Instagram tardó demasiado en cerrar sesión. Revisá tu Chrome y reintentá.');
 }
 
-/** Si Instagram muestra tarjetas One-Tap ("Continuar como @..."), abre el formulario completo de usuario/clave. */
+/** Si Instagram muestra tarjetas One-Tap ("Continuar como @..." / "Usar otro perfil"), abre el formulario completo. */
 async function ensureLoginInputsVisible(page) {
   const passVisible = await page.locator('input[name="password"], input[type="password"]').first().isVisible().catch(() => false);
   if (passVisible) return;
-  const switchLink = page.getByText(/^(Cambiar de cuenta|Usar otra cuenta|Iniciar sesión en otra cuenta|Switch accounts|Log into another account|Use another account)$/i).first();
+  const switchLink = page.getByText(/^(Usar otro perfil|Use another profile|Cambiar de cuenta|Usar otra cuenta|Iniciar sesión en otra cuenta|Switch accounts|Log into another account|Use another account)$/i).first();
   if (await switchLink.isVisible().catch(() => false)) {
     await switchLink.click().catch(() => {});
-    await sleep(1500);
+    await page.locator('input[name="password"], input[type="password"]').first().waitFor({ state: 'visible', timeout: 8000 }).catch(() => {});
+    await sleep(800);
   }
 }
 
@@ -339,10 +367,9 @@ export async function ensureInstagramAccount(page, handle, { credential = null, 
     log(`✋ No tengo la clave de @${want}: iniciá sesión a mano en la pestaña de Instagram que abrí en tu Chrome (espero ${Math.round(manualLoginMs / 60_000)} min).`);
   };
 
-  let method;
+  let method = 'login-page';
   if (!current) {
     // Sin ninguna sesión abierta en este Chrome: formulario normal de inicio de sesión.
-    method = 'login-page';
     log(`🔑 No hay ninguna cuenta abierta en tu Chrome: inicio sesión con @${want}…`);
     const cred = await getCred();
     await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
@@ -351,34 +378,15 @@ export async function ensureInstagramAccount(page, handle, { credential = null, 
     await ensureLoginInputsVisible(page);
     await fillOrAsk(cred);
   } else {
-    log(`🔀 Tu Chrome tiene abierta @${current}; cambio a @${want} (Más → Cambiar de cuenta)…`);
-    const dialog = await openAccountSwitcher(page, log);
-    await sleep(800);
-    const accounts = await listSwitcherAccounts(dialog);
-    const action = planAccountAction(current, want, accounts);
-    if (action === 'switch') {
-      method = 'switch';
-      const row = dialog.locator('span').filter({ hasText: switcherRowRegex(want) }).first();
-      await row.click();
-      log(`✅ @${want} estaba en la lista: la elegí.`);
-      // Si Instagram pide la contraseña para entrar a esa cuenta, aparece el formulario.
-      await sleep(3000);
-      const askPass = page.locator('[role="dialog"] input[name="password"], input[name="password"]').first();
-      if (await askPass.isVisible().catch(() => false)) {
-        log(`🔑 Instagram pide la contraseña de @${want}.`);
-        await fillOrAsk(await getCred(), { requireUser: false });
-      }
-    } else {
-      method = 'login-page';
-      const cred = await getCred(); // antes de tocar nada: sin clave no cerramos la sesión actual
-      log(`➕ @${want} no está en "Cambiar de cuenta" (hay: ${accounts.map(a => '@' + a).join(', ') || 'ninguna'}). Cierro sesión para entrar limpio…`);
-      await logoutCurrentAccount(page, current, log);
-      await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
-      await sleep(3000);
-      await dismissPopups(page);
-      await ensureLoginInputsVisible(page);
-      await fillOrAsk(cred);
-    }
+    // Siempre cerrar sesión de la cuenta actual (Más → Salir) antes de conectar otra cuenta.
+    const cred = await getCred(); // antes de tocar nada: sin clave (y sin manualLoginMs) no cerramos la sesión actual
+    log(`🔀 Tu Chrome tiene abierta @${current}; cierro sesión (Más → Salir) antes de entrar a @${want}…`);
+    await logoutCurrentAccount(page, current, log);
+    await page.goto('https://www.instagram.com/accounts/login/', { waitUntil: 'domcontentloaded', timeout: 60_000 }).catch(() => {});
+    await sleep(3000);
+    await dismissPopups(page);
+    await ensureLoginInputsVisible(page);
+    await fillOrAsk(cred);
   }
 
   // A mano: no recargar la página (se perdería lo que estás escribiendo) y esperar el tiempo pedido.

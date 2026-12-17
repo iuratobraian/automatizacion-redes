@@ -3845,7 +3845,26 @@ body.ksc-desk #kscBody { padding-bottom: 0; }
 body.ksc-desk .ksc-dhead { position: sticky; top: 0; z-index: 40; background: rgba(9,15,36,0.6); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); border-bottom: 1px solid rgba(255,255,255,0.1); }
 body.ksc-desk #kscApp button, body.ksc-desk #kscApp [data-k] { cursor: pointer; transition: transform .18s, filter .18s; }
 body.ksc-desk #kscApp button:hover { transform: translateY(-1px); filter: brightness(1.12); }
-body.ksc-desk #dashSection { max-width: 1360px; margin: 0 auto; padding: 18px 32px 60px !important; }
+body.ksc-desk #dashSection { max-width: 1360px; margin: 0 auto; padding: 10px 32px 60px !important; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
+.ks-collapse-hint-bubble {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 13px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, rgba(245,185,66,0.22), rgba(225,29,137,0.18));
+  border: 1px solid rgba(245,185,66,0.48);
+  color: #fde68a;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+  margin-bottom: 10px;
+  transition: opacity .45s ease, transform .45s ease;
+}
+.ks-collapse-hint-bubble.is-fading { opacity: 0; transform: translateY(-4px); pointer-events: none; }
 body.ksc-desk #dashSection .glass-card, body.ksc-desk #dashSection .sector-card { background: rgba(14,21,46,0.55) !important; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: 18px; color: #f8fafc; }
 body.ksc-desk #dashSection[data-ksc="d-contenido"] [data-client-sec]:not([data-client-sec="gallery"]),
 body.ksc-desk #dashSection[data-ksc="d-calendario"] [data-client-sec]:not([data-client-sec="calendar"]),

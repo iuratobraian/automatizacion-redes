@@ -2,7 +2,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { fileURLToPath } from 'url';
-import { chromium } from 'playwright';
+import { chromium, firefox } from 'playwright';
 import { DATA_DIR, BROWSER_PROFILES_DIR } from './agency-manager.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -134,34 +134,96 @@ export function resolveBotBrowserConfig(client) {
   });
 }
 
+/** Carpeta de perfil persistente en Firefox para una cuenta de Instagram (Plan B). */
+export function resolveFirefoxProfileDir(handle) {
+  const safe = String(handle || '').trim().replace(/^@+/, '').toLowerCase()
+    .replace(/\.\./g, '')
+    .replace(/[^a-z0-9._-]/g, '') || 'default';
+  return path.join(DATA_DIR, 'firefox-profiles', safe);
+}
+
 /**
- * Abre una pestaña en tu Chrome (Playwriter) con la cuenta pedida. Si tu Chrome tiene otra cuenta abierta,
- * cambia con "Más → Cambiar de cuenta"; si la cuenta no está en esa lista, la agrega con su clave guardada
- * ("Iniciar sesión en una cuenta"). Nunca trabaja en la cuenta equivocada.
+ * Plan B: abre Firefox con un perfil persistente aislado por cuenta (sin depender de Playwriter).
+ * Cada cuenta conserva sus propias cookies/dispositivo y no se pisa con el resto.
  */
-async function openInMyChrome(handle, { credential = null, log = undefined, manualLoginMs = 0 } = {}) {
-  const { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
-  const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
-  const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
-  let browser = null;
-  let tabs = null;
+export async function openInFirefoxProfile(handle, { credential = null, log = (m) => console.log(m), manualLoginMs = 4 * 60_000, headless = false } = {}) {
+  const profileDir = resolveFirefoxProfileDir(handle);
+  if (!fs.existsSync(profileDir)) fs.mkdirSync(profileDir, { recursive: true });
+  log(`🦊 Firefox (perfil persistente): abro perfil aislado para @${handle || 'cuenta'} (${profileDir})…`);
+  const context = await firefox.launchPersistentContext(profileDir, {
+    headless,
+    viewport: { width: 1280, height: 840 },
+    locale: 'es-AR',
+    timezoneId: 'America/Argentina/Buenos_Aires',
+    firefoxUserPrefs: {
+      'dom.webdriver.enabled': false,
+      'useAutomationExtension': false
+    },
+    timeout: 45_000
+  });
   try {
-    await ensurePlaywriterReady();
-    const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
-    browser = await chromium.connectOverCDP(cdpUrl);
-    const context = browser.contexts()[0];
-    tabs = trackOpenedTabs(context);
-    const page = await context.newPage();
+    const page = context.pages()[0] || await context.newPage();
+    const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
     let account = null;
-    if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), credential, log, manualLoginMs });
-    // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
-    context.close = async () => { try { await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); } finally { releaseTurn(); } };
-    return { context, page, account, config: { myChrome: true, igHandle: handle } };
+    if (handle) account = await ensureInstagramAccount(page, handle, { credential, log, manualLoginMs });
+    return { context, page, account, config: { myChrome: false, firefoxPlanB: true, profileDir, igHandle: handle } };
   } catch (err) {
-    if (tabs) await tabs.closeAll().catch(() => {});
-    if (browser) await browser.close().catch(() => {});
-    releaseTurn();
+    await context.close().catch(() => {});
     throw err;
+  }
+}
+
+/**
+ * Abre la cuenta pedida usando Firefox (perfil persistente por cliente) como navegador principal,
+ * y tu Chrome (Playwriter) como Plan B automático si Firefox falla.
+ * Configurable con KS_IG_BROWSER: firefox-first (default) | chrome-first | firefox | chrome.
+ */
+async function openInMyChrome(handle, opts = {}) {
+  const { credential = null, log = undefined, manualLoginMs = 0 } = opts;
+  const browserMode = String(process.env.KS_IG_BROWSER || 'firefox-first').trim().toLowerCase();
+  const logger = typeof log === 'function' ? log : (m) => console.log(m);
+
+  const tryChrome = async () => {
+    const { ensurePlaywriterReady, getPlaywriterCdpUrl, extensionIdFromCdpUrl, trackOpenedTabs, acquireChromeTurn } = await import('./playwriter-helper.mjs');
+    const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
+    const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
+    let browser = null;
+    let tabs = null;
+    try {
+      await ensurePlaywriterReady();
+      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
+      browser = await chromium.connectOverCDP(cdpUrl);
+      const context = browser.contexts()[0];
+      tabs = trackOpenedTabs(context);
+      const page = await context.newPage();
+      let account = null;
+      if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), credential, log, manualLoginMs });
+      // Cerrar = cerrar solo nuestra pestaña y soltar la conexión. Tu Chrome queda abierto.
+      context.close = async () => { try { await tabs.closeAll(); await page.close().catch(() => {}); await browser.close().catch(() => {}); } finally { releaseTurn(); } };
+      return { context, page, account, config: { myChrome: true, igHandle: handle } };
+    } catch (err) {
+      if (tabs) await tabs.closeAll().catch(() => {});
+      if (browser) await browser.close().catch(() => {});
+      releaseTurn();
+      throw err;
+    }
+  };
+
+  if (browserMode === 'firefox') return openInFirefoxProfile(handle, opts);
+  if (browserMode === 'chrome') return tryChrome();
+  if (browserMode === 'chrome-first') {
+    try {
+      return await tryChrome();
+    } catch (err) {
+      logger(`⚠️ Chrome no pudo dejar abierta @${handle || 'la cuenta'} (${err.message}). Paso al Plan B con Firefox (perfil persistente)…`);
+      return openInFirefoxProfile(handle, opts);
+    }
+  }
+  try {
+    return await openInFirefoxProfile(handle, opts);
+  } catch (err) {
+    logger(`⚠️ Firefox no pudo dejar abierta @${handle || 'la cuenta'} (${err.message}). Paso al Plan B con tu Chrome (Playwriter)…`);
+    return tryChrome();
   }
 }
 
