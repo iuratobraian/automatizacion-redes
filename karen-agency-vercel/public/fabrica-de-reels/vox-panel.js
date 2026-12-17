@@ -35,12 +35,65 @@
   const esc = s => String(s || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const store = { get: (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
 
-  function suggestedText(i) {
-    const r = studio()?.state.rows[i];
+  const MAX_VOX_CHARS = 3000;
+
+  function cleanVoiceText(s) {
+    return String(s || '')
+      .replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/([?!])\s*\.+/g, '$1')
+      .replace(/\.{2,}/g, m => (m.length === 2 ? '.' : m))
+      .replace(/\s+([.,?!;:])/g, '$1');
+  }
+
+  function joinVoiceParts(parts) {
+    const normKey = s => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const seen = new Set();
+    let accNorm = '';
+    let out = '';
+    for (const raw of parts) {
+      const t = cleanVoiceText(raw);
+      if (!t) continue;
+      const key = normKey(t);
+      if (!key || seen.has(key)) continue;
+      if (key.length >= 12 && accNorm.includes(key)) continue;
+      seen.add(key);
+      accNorm = accNorm ? `${accNorm} ${key}` : key;
+      out = out ? (/[.?!…:;]$/.test(out) ? `${out} ${t}` : `${out}. ${t}`) : t;
+    }
+    return cleanVoiceText(out);
+  }
+
+  function buildVoiceScript(r) {
     if (!r) return '';
-    return [r.hook, ...(Array.isArray(r.messages) ? r.messages : []), r.reveal]
-      .map(x => String(x || '').replace(/\p{Extended_Pictographic}|️/gu, '').trim()).filter(Boolean)
-      .join('. ').replace(/\.\./g, '.');
+    const vo = cleanVoiceText(r.voiceover);
+    if (vo) return vo;
+    const hasSections = Boolean(
+      cleanVoiceText(r.bridge) || cleanVoiceText(r.problem)
+      || cleanVoiceText(r.development) || cleanVoiceText(r.delivery) || cleanVoiceText(r.value)
+      || cleanVoiceText(r.solution) || cleanVoiceText(r.application)
+    );
+    if (hasSections) {
+      return joinVoiceParts([
+        r.hook,
+        r.bridge || r.hook2,
+        r.problem,
+        r.development,
+        r.delivery,
+        r.value,
+        r.solution,
+        r.application,
+        r.reveal,
+        r.question,
+        r.cta
+      ]);
+    }
+    return joinVoiceParts([r.hook, r.hook2, ...(Array.isArray(r.messages) ? r.messages : []), r.reveal, r.cta]);
+  }
+
+  function suggestedText(i) {
+    return buildVoiceScript(studio()?.state.rows[i]);
   }
 
   function api(path, init) {
@@ -164,8 +217,8 @@
       <div class="vox-grid">
         <div class="vox-col">
           <div class="vox-textwrap">
-            <textarea id="voxText" rows="4" maxlength="1200" placeholder="Qué va a decir la voz. Si lo dejás vacío, usa el texto del reel (gancho + mensajes + revelación)."></textarea>
-            <div class="vox-textbar"><button id="voxFill" type="button" class="vox-link">↺ Usar el texto del reel</button><span id="voxCount">0 / 1200</span></div>
+            <textarea id="voxText" rows="4" maxlength="${MAX_VOX_CHARS}" placeholder="Qué va a decir la voz. Si lo dejás vacío, usa el guion completo del reel (voz en off o secciones completas)."></textarea>
+            <div class="vox-textbar"><button id="voxFill" type="button" class="vox-link">↺ Usar el texto del reel</button><span id="voxCount">0 / ${MAX_VOX_CHARS}</span></div>
           </div>
           <div class="vox-two">
             <label><span class="vox-label">Tono</span><select id="voxStyle">${STYLES.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join('')}</select></label>
@@ -204,7 +257,7 @@
     $('voxStyle').onchange = () => store.set('reels-vox-style', String($('voxStyle').selectedIndex));
     $('voxEngine').value = store.get('reels-vox-engine', 'auto') === 'free' ? 'free' : 'auto';
     $('voxEngine').onchange = () => { store.set('reels-vox-engine', $('voxEngine').value); checkStatus(); };
-    $('voxText').oninput = () => { $('voxCount').textContent = `${$('voxText').value.length} / 1200`; };
+    $('voxText').oninput = () => { $('voxCount').textContent = `${$('voxText').value.length} / ${MAX_VOX_CHARS}`; };
     $('voxFill').onclick = () => { $('voxText').value = suggestedText(studio().state.current); $('voxText').oninput(); };
     $('voxOne').onclick = createOne;
     $('voxAll').onclick = createBatch;
@@ -349,7 +402,14 @@
     }
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
-  else build();
-  window.VoxPanel = Object.freeze({ suggestedText, generateVoiceFile, checkStatus });
+  if (typeof document !== 'undefined') {
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', build);
+    else build();
+  }
+  if (typeof window !== 'undefined') {
+    window.VoxPanel = Object.freeze({ suggestedText, buildVoiceScript, cleanVoiceText, generateVoiceFile, checkStatus });
+  }
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = { buildVoiceScript, cleanVoiceText };
+  }
 })();

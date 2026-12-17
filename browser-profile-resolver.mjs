@@ -190,8 +190,9 @@ async function openInMyChrome(handle, opts = {}) {
     let browser = null;
     let tabs = null;
     try {
-      await ensurePlaywriterReady();
-      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
+      await ensurePlaywriterReady({ account: handle, log: logger });
+      const allowLoggedOut = Boolean(credential || manualLoginMs > 0);
+      const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle, loggedOut: allowLoggedOut, log: logger });
       browser = await chromium.connectOverCDP(cdpUrl);
       const context = browser.contexts()[0];
       tabs = trackOpenedTabs(context);

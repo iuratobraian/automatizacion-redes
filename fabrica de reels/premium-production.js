@@ -1114,7 +1114,7 @@
     return res.blob();
   }
 
-  async function selectClipsForStages(i, row, narrative, bridge, log, { usePixabay = true, forceNewClips = false } = {}) {
+  async function selectClipsForStages(i, row, narrative, bridge, log, { usePixabay = true, forceNewClips = false, onProgress, shouldCancel } = {}) {
     const ownIdxs = !forceNewClips
       ? [...new Set([
           ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
@@ -1123,6 +1123,7 @@
       : [];
 
     if (ownIdxs.length) {
+      onProgress?.(0.60, `🎞 Usando ${ownIdxs.length} video(s) propios…`);
       return ownIdxs.slice(0, MAX_VIDEO_DECODERS).map(ix => {
         const v = bridge.videos()[ix];
         const prevClip = (row.clips || []).find(c => c.mediaIndex === ix);
@@ -1139,6 +1140,7 @@
     if (!usePixabay) {
       const imgs = bridge.images?.() || [];
       if (imgs.length) {
+        onProgress?.(0.60, `🖼 Preparando escenas con ${imgs.length} foto(s)…`);
         return imgs.slice(0, MAX_VIDEO_DECODERS).map((img, idx) => ({
           type: 'image',
           mediaIndex: idx,
@@ -1186,11 +1188,17 @@
       ].filter(Boolean);
       const uniqueStages = repStages.filter((s, idx, arr) => arr.indexOf(s) === idx);
 
-      for (const st of uniqueStages) {
+      for (let sIdx = 0; sIdx < uniqueStages.length; sIdx++) {
+        if (shouldCancel?.()) return [];
+        const st = uniqueStages[sIdx];
         if (chosen.length >= MAX_VIDEO_DECODERS) break;
         const queries = buildStageVisualQueries(st, row, clientMeta);
         const q = queries[0];
         if (!q) continue;
+        onProgress?.(
+          0.35 + ((sIdx + 0.5) / Math.max(1, uniqueStages.length)) * 0.20,
+          `🔎 Buscando video HD (${sIdx + 1}/${uniqueStages.length}): ${st.stage}…`
+        );
         try {
           log?.(`🔎 Escena "${st.stage}" (${q})…`);
           const qs = new URLSearchParams({ q, kind: 'video', page: forceNewClips ? '2' : '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
@@ -1232,7 +1240,13 @@
 
     const files = [];
     const metaList = [];
-    for (const it of chosen) {
+    for (let k = 0; k < chosen.length; k++) {
+      if (shouldCancel?.()) return [];
+      const it = chosen[k];
+      onProgress?.(
+        0.55 + (k / Math.max(1, chosen.length)) * 0.27,
+        `📥 Descargando video HD ${k + 1}/${chosen.length}…`
+      );
       try {
         const proxy = it.source === 'client' ? '/api/agency/admin/media-proxy' : '/api/agency/admin/pixabay/file';
         let blob;
@@ -1245,10 +1259,17 @@
         const fname = it.filename || `pixabay-${it.id || files.length}.mp4`;
         files.push(new File([blob], fname, { type: 'video/mp4' }));
         metaList.push(it);
+        onProgress?.(
+          0.55 + ((k + 1) / Math.max(1, chosen.length)) * 0.27,
+          `📥 Video HD ${k + 1}/${chosen.length} descargado`
+        );
       } catch {}
     }
+    if (shouldCancel?.() || bridge.row(i) !== row) return [];
     if (!files.length) return [];
+    onProgress?.(0.85, '🎞 Cargando videos en el estudio…');
     const idxs = await bridge.addVideos(files);
+    if (shouldCancel?.() || bridge.row(i) !== row) return [];
     return idxs.map((ix, k) => ({
       mediaIndex: ix,
       duration: Number(bridge.videos()[ix]?.duration) || Number(metaList[k]?.duration) || 8,
@@ -1259,10 +1280,20 @@
     }));
   }
 
-  async function tryGenerateVoice(i, row, narrative, bridge, log) {
+  function safeVoiceClip(text, maxChars = 2800) {
+    const t = String(text || '').trim();
+    if (t.length <= maxChars) return t;
+    const head = t.slice(0, maxChars);
+    const sentenceEnd = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    if (sentenceEnd >= Math.floor(maxChars * 0.6)) return head.slice(0, sentenceEnd + 1).trim();
+    const wordEnd = head.lastIndexOf(' ');
+    return (wordEnd >= Math.floor(maxChars * 0.6) ? head.slice(0, wordEnd) : head).trim();
+  }
+
+  async function tryGenerateVoice(i, row, narrative, bridge, log, shouldCancel) {
     if (row.voice?.url) return true;
     if (!bridge?.fetch || !bridge?.setVoiceAndSubtitles) return false;
-    const scriptText = narrative.stages.map(s => s.narration).join('. ');
+    const scriptText = safeVoiceClip(narrative.stages.map(s => s.narration).join('. '));
     if (!scriptText) return false;
     try {
       log?.('🎙 Generando voz en off y subtítulos sincronizados…');
@@ -1270,11 +1301,12 @@
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          text: scriptText.slice(0, 1150),
+          text: scriptText,
           voice: 'Kore',
           style: 'Hablá en español rioplatense, cercano y claro, como un creador de contenido.'
         })
       });
+      if (shouldCancel?.() || bridge.row(i) !== row) return false;
       if (!res.ok) return false;
       const data = await res.json().catch(() => ({}));
       const b64 = data.audioBase64 || '';
@@ -1284,6 +1316,7 @@
       for (let k = 0; k < bin.length; k++) bytes[k] = bin.charCodeAt(k);
       const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
       const file = new File([blob], `voz-premium-${i}.mp3`, { type: blob.type });
+      if (shouldCancel?.() || bridge.row(i) !== row) return false;
       await bridge.setVoiceAndSubtitles(i, { file, scriptText, wordTimings: data.wordTimings || [] });
       return true;
     } catch {
@@ -1291,10 +1324,13 @@
     }
   }
 
-  async function prepareReel(i, { log, usePixabay = true, useVoice = true, forceNewClips = false, rotateArchetype = false } = {}) {
+  async function prepareReel(i, { log, onProgress, shouldCancel, usePixabay = true, useVoice = true, forceNewClips = false, rotateArchetype = false } = {}) {
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
+    if (shouldCancel?.()) return { ok: false, cancelled: true };
+
+    onProgress?.(0.05, '🎨 Definiendo estilo y guion visual…');
 
     const clientMeta = bridge.clientMeta?.() || {};
     const dossier = root.KSStrategy?.get?.()?.dossier || null;
@@ -1329,13 +1365,19 @@
     // 3. Voz neural + sincronización exacta por WordBoundary antes de cortar escenas y tarjetas
     let hasVoice = Boolean(row.voice?.url);
     if (useVoice) {
-      hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log);
-    } else if (row.voice) {
-      delete row.voice;
-      delete row.voiceClips;
-      delete row.voiceWordTimings;
-      delete row.subtitles;
+      onProgress?.(0.12, '🎙 Generando voz en off neural y subtítulos…');
+      hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log, shouldCancel);
+      onProgress?.(0.34, hasVoice ? '🎙 Voz en off sincronizada' : '🎙 Continuando sin voz neural…');
+    } else {
+      if (row.voice) {
+        delete row.voice;
+        delete row.voiceClips;
+        delete row.voiceWordTimings;
+        delete row.subtitles;
+      }
+      onProgress?.(0.25, '🎞 Preparando escenas del reel…');
     }
+    if (shouldCancel?.()) return { ok: false, cancelled: true };
     if (hasVoice) {
       alignStagesToWordTimings(narrative, row.voiceWordTimings || [], Number(row.voice?.duration) || 0);
     }
@@ -1352,9 +1394,10 @@
       }));
       clips = assembleMontageClips(existingSources, arch, narrative, defaultMemory);
     } else {
-      const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log, { usePixabay, forceNewClips });
+      const selectedSources = await selectClipsForStages(i, row, narrative, bridge, log, { usePixabay, forceNewClips, onProgress, shouldCancel });
       clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
     }
+    if (shouldCancel?.()) return { ok: false, cancelled: true };
     if (typeof bridge.cloneVideo === 'function' && Array.isArray(clips) && clips.length > 1) {
       // Si el mismo video se reutiliza saltando hacia atrás o consecutivamente, clonar su reproductor para evitar seeks bloqueantes
       const lastEndByMedia = new Map();
@@ -1374,6 +1417,8 @@
         lastEndByMedia.set(c.mediaIndex, c.trimEnd);
       });
     }
+
+    onProgress?.(0.90, '🎵 Aplicando música, gráficos y subtítulos…');
 
     // 5. Motion graphics explicativos
     let design = buildPurposefulGraphics({ ...row, handle: bridge.handle?.() || '' }, narrative, arch, {
@@ -1397,6 +1442,7 @@
       deliveryStart: narrative.deliveryStart,
       ctaStart: narrative.ctaStart
     });
+    if (shouldCancel?.() || bridge.row(i) !== row) return { ok: false, cancelled: true };
 
     // 7. Subtítulos editoriales: limpiar duplicación sobre el póster inicial de Hook y garantizar <= 21 chars/s
     if (Array.isArray(row.subtitles) && row.subtitles.length) {
@@ -1521,6 +1567,7 @@
 
     bridge.refresh?.(i);
     log?.(`✨ ${arch.label} · Calidad ${row.premiumEvaluation.average}/10`);
+    onProgress?.(1, '✅ Reel armado');
     return { ok: true, total: narrative.total, evaluation: row.premiumEvaluation };
   }
 

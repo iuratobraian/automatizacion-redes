@@ -312,6 +312,25 @@
           <div id="quickImageChips" class="video-chips-row" hidden></div>
         </div>
 
+        <div id="batchProgressPanel" class="batch-progress-panel" role="region" aria-label="Progreso de creación de lote" hidden>
+          <div class="batch-progress-head">
+            <div class="batch-progress-title-wrap">
+              <strong id="batchProgressTitle">🎬 Preparando lote…</strong>
+              <span id="batchProgressMeta" class="batch-progress-meta"></span>
+            </div>
+            <div class="batch-progress-right">
+              <span id="batchProgressPct" class="batch-progress-pct">0%</span>
+              <span id="batchProgressEta" class="batch-progress-eta">Calculando tiempo restante…</span>
+              <button id="batchProgressCancelBtn" type="button" class="mini-btn danger-seg">Cancelar</button>
+              <button id="batchProgressCloseBtn" type="button" class="icon-btn" aria-label="Cerrar barra de progreso" hidden>×</button>
+            </div>
+          </div>
+          <div class="batch-progress-track" role="progressbar" id="batchProgressTrack" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+            <div id="batchProgressFill" class="batch-progress-fill"></div>
+          </div>
+          <div id="batchProgressDetail" class="batch-progress-detail" role="status" aria-live="polite">Iniciando…</div>
+        </div>
+
         <!-- NAVEGACIÓN DE ESPACIO DE TRABAJO EN 4 ETAPAS FLUIDAS (CERO SCROLL INFINITO) -->
         <nav class="workspace-nav" aria-label="Etapas del estudio">
           <button type="button" class="ws-step-btn active" data-ws-target="scriptsCard">

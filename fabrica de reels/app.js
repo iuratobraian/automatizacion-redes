@@ -5017,12 +5017,17 @@
     row.badge = picked.badge || (picked.topic ? picked.topic.split(' ')[0].toUpperCase() : row.badge);
     row.hook = picked.hook || '';
     row.hook2 = picked.hook2 || '';
+    row.bridge = picked.bridge || '';
     row.problem = picked.problem || '';
     row.development = picked.development || '';
     row.value = picked.value || '';
+    row.delivery = picked.delivery || '';
     row.solution = picked.solution || '';
+    row.application = picked.application || '';
     row.question = picked.question || picked.interactionQuestion || '';
     row.cta = picked.cta || '';
+    row.voiceover = picked.voiceover || '';
+    row.messages = Array.isArray(picked.messages) ? picked.messages.slice(0, 10) : [];
     row.contentType = picked.contentType || '';
     row.contentFormat = picked.contentFormat || '';
     row.estimatedDuration = picked.estimatedDuration || undefined;
@@ -8071,7 +8076,166 @@
       try { localStorage.setItem(BATCH_PREFS_KEY, JSON.stringify(prefs)); } catch {}
     };
 
+    const formatDurationEs = ms => {
+      const totalSec = Math.max(0, Math.round(ms / 1000));
+      if (totalSec < 60) return `${totalSec} s`;
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return secs ? `${mins} min ${secs} s` : `${mins} min`;
+    };
+
+    const batchProgress = (() => {
+      const panel = $('batchProgressPanel');
+      const titleEl = $('batchProgressTitle');
+      const metaEl = $('batchProgressMeta');
+      const pctEl = $('batchProgressPct');
+      const etaEl = $('batchProgressEta');
+      const trackEl = $('batchProgressTrack');
+      const fillEl = $('batchProgressFill');
+      const detailEl = $('batchProgressDetail');
+      const cancelBtn = $('batchProgressCancelBtn');
+      const closeBtn = $('batchProgressCloseBtn');
+      let stateRun = {
+        startedAt: 0,
+        total: 0,
+        completed: 0,
+        currentIdx: 0,
+        currentFrac: 0,
+        maxPct: 0,
+        featuresText: '',
+        timerId: null
+      };
+
+      const stopTimer = () => {
+        if (stateRun.timerId) {
+          clearInterval(stateRun.timerId);
+          stateRun.timerId = null;
+        }
+      };
+
+      const renderTick = () => {
+        if (!panel || panel.hidden) return;
+        const elapsedMs = Math.max(0, Date.now() - stateRun.startedAt);
+        const rawOverall = stateRun.total > 0
+          ? clamp((stateRun.completed + stateRun.currentFrac) / stateRun.total, 0, 1)
+          : 0;
+        const pct = Math.max(stateRun.maxPct, Math.min(99, Math.round(rawOverall * 100)));
+        stateRun.maxPct = pct;
+        if (fillEl) fillEl.style.width = `${pct}%`;
+        if (trackEl) trackEl.setAttribute('aria-valuenow', String(pct));
+        if (pctEl) pctEl.textContent = `${pct}%`;
+        if (metaEl) {
+          metaEl.textContent = `Transcurrido: ${formatDurationEs(elapsedMs)} · ${stateRun.completed}/${stateRun.total} listos${stateRun.featuresText ? ` · ${stateRun.featuresText}` : ''}`;
+        }
+        if (etaEl) {
+          if (stateRun.completed >= 1 && elapsedMs >= 1500) {
+            const avgPerReel = elapsedMs / stateRun.completed;
+            const remainingReels = Math.max(0, stateRun.total - stateRun.completed - stateRun.currentFrac);
+            const remainingMs = Math.max(1000, Math.round(avgPerReel * remainingReels));
+            etaEl.textContent = `~${formatDurationEs(remainingMs)} restantes`;
+          } else if (rawOverall >= 0.12 && elapsedMs >= 2500) {
+            const remainingMs = Math.max(1000, Math.round((elapsedMs / rawOverall) - elapsedMs));
+            etaEl.textContent = `~${formatDurationEs(remainingMs)} restantes`;
+          } else {
+            etaEl.textContent = 'Calculando tiempo restante…';
+          }
+        }
+      };
+
+      return {
+        start(total, { usePixabay = true, useVoice = true } = {}) {
+          if (!panel) return;
+          stopTimer();
+          const feats = [];
+          if (usePixabay) feats.push('videos HD');
+          if (useVoice) feats.push('voz neural');
+          feats.push('música y subtítulos');
+          stateRun = {
+            startedAt: Date.now(),
+            total,
+            completed: 0,
+            currentIdx: 0,
+            currentFrac: 0,
+            maxPct: 2,
+            featuresText: feats.join(' + '),
+            timerId: null
+          };
+          panel.classList.remove('is-done', 'is-cancelled');
+          panel.classList.add('is-running');
+          panel.hidden = false;
+          if (cancelBtn) cancelBtn.hidden = false;
+          if (closeBtn) closeBtn.hidden = true;
+          if (titleEl) titleEl.textContent = `🎬 Preparando lote: Reel 1 de ${total}`;
+          if (detailEl) detailEl.textContent = 'Iniciando producción del lote…';
+          renderTick();
+          stateRun.timerId = setInterval(renderTick, 1000);
+        },
+        step(reelIndex, fraction, detailLabel) {
+          if (!panel || panel.hidden) return;
+          stateRun.currentIdx = reelIndex;
+          stateRun.currentFrac = clamp(Number(fraction) || 0, 0, 1);
+          if (titleEl) titleEl.textContent = `🎬 Preparando lote: Reel ${reelIndex + 1} de ${stateRun.total}`;
+          if (detailEl && detailLabel) detailEl.textContent = detailLabel;
+          renderTick();
+        },
+        reelDone(completedCount) {
+          if (!panel || panel.hidden) return;
+          stateRun.completed = completedCount;
+          stateRun.currentFrac = 0;
+          renderTick();
+        },
+        finish({ okCount = stateRun.total, failCount = 0 } = {}) {
+          if (!panel) return;
+          stopTimer();
+          const elapsedMs = Math.max(0, Date.now() - stateRun.startedAt);
+          panel.classList.remove('is-running', 'is-cancelled');
+          panel.classList.add(failCount ? 'is-cancelled' : 'is-done');
+          if (fillEl) fillEl.style.width = '100%';
+          if (trackEl) trackEl.setAttribute('aria-valuenow', '100');
+          if (pctEl) pctEl.textContent = '100%';
+          if (titleEl) {
+            titleEl.textContent = failCount
+              ? `⚠️ Lote finalizado: ${okCount} de ${stateRun.total} reels listos (${failCount} con error)`
+              : `✅ ¡Lote listo! ${okCount} de ${stateRun.total} reels cargados`;
+          }
+          if (metaEl) metaEl.textContent = `${okCount}/${stateRun.total} listos${stateRun.featuresText ? ` · ${stateRun.featuresText}` : ''}`;
+          if (etaEl) etaEl.textContent = `Completado en ${formatDurationEs(elapsedMs)}`;
+          if (detailEl) {
+            detailEl.textContent = failCount
+              ? 'Algunos reels no pudieron completarse por completo; revisá la lista antes de exportar.'
+              : 'Todos los videos, escenas y recursos solicitados ya están listos en vista previa.';
+          }
+          if (cancelBtn) cancelBtn.hidden = true;
+          if (closeBtn) closeBtn.hidden = false;
+        },
+        cancel() {
+          if (!panel) return;
+          stopTimer();
+          const elapsedMs = Math.max(0, Date.now() - stateRun.startedAt);
+          panel.classList.remove('is-running', 'is-done');
+          panel.classList.add('is-cancelled');
+          if (titleEl) titleEl.textContent = `⏹ Carga cancelada (${stateRun.completed} de ${stateRun.total} reels preparados)`;
+          if (etaEl) etaEl.textContent = `Detenido a los ${formatDurationEs(elapsedMs)}`;
+          if (detailEl) detailEl.textContent = 'Podés revisar los reels ya preparados o crear un lote nuevo.';
+          if (cancelBtn) cancelBtn.hidden = true;
+          if (closeBtn) closeBtn.hidden = false;
+        },
+        hide() {
+          stopTimer();
+          if (panel) panel.hidden = true;
+        }
+      };
+    })();
+
     let activeBatchRunId = 0;
+    $('batchProgressCancelBtn')?.addEventListener('click', () => {
+      activeBatchRunId++;
+      batchProgress.cancel();
+      ideaStatus.textContent = '⏹ Carga del lote cancelada.';
+      status('⏹ Carga del lote cancelada.');
+    });
+    $('batchProgressCloseBtn')?.addEventListener('click', () => batchProgress.hide());
+
     const prepareBatchWithPremium = async ({ usePixabay = true, useVoice = true } = {}) => {
       if (!window.PremiumProducer || !state.rows.length) return;
       const runId = ++activeBatchRunId;
@@ -8079,25 +8243,44 @@
       state.premiumMode = true;
       state.factoryMode = true;
       const total = state.rows.length;
+      let okCount = 0;
+      let failCount = 0;
+      batchProgress.start(total, { usePixabay, useVoice });
       for (let i = 0; i < total; i++) {
         if (runId !== activeBatchRunId) return;
         ideaStatus.textContent = `✨ Armando reel ${i + 1} de ${total} (escenas, voz y subtítulos)…`;
         status(`✨ Producción Premium: armando reel ${i + 1}/${total}…`);
-        await window.PremiumProducer.prepareReel(i, {
+        batchProgress.step(i, 0.02, 'Iniciando producción del reel…');
+        const res = await window.PremiumProducer.prepareReel(i, {
           usePixabay,
           useVoice,
+          onProgress: (frac, label) => {
+            if (runId === activeBatchRunId) batchProgress.step(i, frac, label);
+          },
+          shouldCancel: () => runId !== activeBatchRunId,
           log: m => { if (runId === activeBatchRunId) status(`✨ Reel ${i + 1}/${total}: ${m}`); }
-        }).catch(() => {});
+        }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
         if (runId !== activeBatchRunId) return;
+        if (res?.ok) okCount++;
+        else failCount++;
+        batchProgress.reelDone(i + 1);
         if (i === 0) {
           await loadVideo(0).then(() => drawCurrent(0));
         }
         renderList();
         changed();
       }
-      ideaStatus.textContent = `✅ Lote de ${total} reel(s) armados y listos en vista previa.`;
-      status(`✅ ${total} reel(s) armados en Producción Premium.`);
-      toast(`🎬 ${total} reel(s) armados y listos para revisar o exportar`);
+      if (runId !== activeBatchRunId) return;
+      batchProgress.finish({ okCount, failCount });
+      ideaStatus.textContent = failCount
+        ? `⚠️ Lote terminado: ${okCount} de ${total} reel(s) listos (${failCount} con error).`
+        : `✅ Lote de ${total} reel(s) armados y listos en vista previa.`;
+      status(failCount
+        ? `⚠️ Producción Premium: ${okCount}/${total} reels listos (${failCount} con error).`
+        : `✅ ${total} reel(s) armados en Producción Premium.`);
+      toast(failCount
+        ? `⚠️ ${okCount}/${total} reel(s) listos (${failCount} con error)`
+        : `🎬 ${total} reel(s) armados y listos para revisar o exportar`);
     };
 
     const runLibraryBatch = ({ usePixabay = true, autoProduce = true, useVoice = true } = {}) => {
@@ -8106,6 +8289,9 @@
       setIdeasBatchInProject(ideas, 'la base de datos local', requested);
       if (autoProduce && window.PremiumProducer) {
         prepareBatchWithPremium({ usePixabay, useVoice });
+      } else {
+        activeBatchRunId++;
+        batchProgress.hide();
       }
     };
 
@@ -8334,10 +8520,19 @@
       const r = state.rows[state.current];
       r.hook = script.hook || '';
       r.hook2 = script.hook2 || '';
+      r.bridge = script.bridge || '';
+      r.problem = script.problem || '';
+      r.development = script.development || '';
+      r.value = script.value || '';
+      r.delivery = script.delivery || '';
+      r.solution = script.solution || '';
+      r.application = script.application || '';
+      r.question = script.question || script.interactionQuestion || '';
       r.reveal = script.reveal || '';
       r.cta = script.cta || '';
+      r.voiceover = script.voiceover || '';
       r.highlight = script.highlight || '';
-      if (Array.isArray(script.messages) && script.messages.length) r.messages = script.messages.slice();
+      r.messages = Array.isArray(script.messages) ? script.messages.slice(0, 10) : [];
       r.description = script.description || '';
       r.hashtags = script.hashtags || '';
       if (script.badge) r.badge = script.badge;

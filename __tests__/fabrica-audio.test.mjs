@@ -5,6 +5,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const SRT = require('../fabrica de reels/subtitles.js');
 const TL = require('../fabrica de reels/audio-timeline.js');
+const VOX = require('../fabrica de reels/vox-panel.js');
 
 test('SRT: lee, ignora bloques rotos y vuelve a escribir igual', () => {
   const src = '1\r\n00:00:01,000 --> 00:00:02,500\r\n<i>Hola</i>\r\nmundo\r\n\r\nbasura\r\n\r\n2\n00:00:03,000 --> 00:00:04,000\nChau\n';
@@ -50,4 +51,46 @@ test('audio: recortar el principio mueve también el punto de inicio del audio',
   assert.equal(TL.applyDrag(orig, 'left', 3, 4).srcIn, 11);
   assert.equal(TL.applyDrag(orig, 'move', 4, 5).srcIn, 10);
   assert.equal(TL.applyDrag(orig, 'right', 2, 3).dur, 3);
+});
+
+test('VoxStudio: prioriza voiceover completo e ignora messages truncados', () => {
+  const txt = VOX.buildVoiceScript({
+    hook: '¿Te pasa que publicás sin resultados?',
+    messages: ['Frase cortada en pant…', 'Otra micro-frase…'],
+    reveal: 'El orden importa',
+    voiceover: '🔥 ¿Te pasa que publicás sin resultados?.  Ordená tu mensaje en tres pasos claros.. Mirá cómo hacerlo hoy!'
+  });
+  assert.equal(txt, '¿Te pasa que publicás sin resultados? Ordená tu mensaje en tres pasos claros. Mirá cómo hacerlo hoy!');
+  assert.ok(!txt.includes('Frase cortada'));
+});
+
+test('VoxStudio: sin voiceover usa secciones completas deduplicadas y sin messages truncados', () => {
+  const txt = VOX.buildVoiceScript({
+    hook: '¿Por qué perdés clientes en WhatsApp?',
+    bridge: 'No es el precio, es el tiempo de respuesta.',
+    problem: 'Respondés tarde cuando ya enfriaron.',
+    development: 'Cada hora sin respuesta baja la conversión.',
+    delivery: 'Respondé en menos de cinco minutos con una plantilla clara.',
+    value: 'Respondé en menos de cinco minutos',
+    solution: 'con una plantilla clara.',
+    reveal: 'Respondé en menos de cinco minutos con una plantilla clara.',
+    question: '¿Cuánto tardás hoy en contestar?',
+    cta: 'Escribí GUIA y te la pasamos.',
+    messages: ['Respondés tarde cuando ya…', 'Cada hora sin respuesta…']
+  });
+  assert.ok(txt.includes('¿Por qué perdés clientes en WhatsApp? No es el precio, es el tiempo de respuesta.'));
+  assert.ok(txt.includes('¿Cuánto tardás hoy en contestar? Escribí GUIA y te la pasamos.'));
+  assert.ok(!txt.includes('…'));
+  assert.equal(txt.match(/Respondé en menos de cinco minutos con una plantilla clara/g)?.length, 1);
+});
+
+test('VoxStudio: reel manual simple une hook, messages, reveal y cta respetando signos', () => {
+  const txt = VOX.buildVoiceScript({
+    hook: '¿Sabías esto?',
+    hook2: 'Prestá atención.',
+    messages: ['Primer punto clave', '¡Segundo punto importante!'],
+    reveal: 'Así lo resolvés rápido.',
+    cta: 'Guardá este reel'
+  });
+  assert.equal(txt, '¿Sabías esto? Prestá atención. Primer punto clave. ¡Segundo punto importante! Así lo resolvés rápido. Guardá este reel');
 });

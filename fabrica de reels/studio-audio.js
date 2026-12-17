@@ -117,11 +117,46 @@
     return text ? { text, enterP: 1, exitP: 1 } : null;
   }
 
-  /** Texto que lee la voz por defecto (el mismo que propone VoxStudio): gancho, mensajes y revelación. */
+  /** Texto que lee la voz por defecto (el mismo que propone VoxStudio): voiceover, secciones completas o fallback manual. */
   function defaultScriptText(r) {
-    return [r?.hook, ...(Array.isArray(r?.messages) ? r.messages : []), r?.reveal]
-      .map(x => String(x || '').replace(/\p{Extended_Pictographic}|️/gu, '').trim()).filter(Boolean)
-      .join('. ').replace(/\.\./g, '.');
+    if (typeof window !== 'undefined' && typeof window.VoxPanel?.buildVoiceScript === 'function') {
+      return window.VoxPanel.buildVoiceScript(r);
+    }
+    if (!r) return '';
+    const clean = s => String(s || '')
+      .replace(/\p{Extended_Pictographic}|\uFE0F/gu, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .replace(/([?!])\s*\.+/g, '$1')
+      .replace(/\.{2,}/g, m => (m.length === 2 ? '.' : m))
+      .replace(/\s+([.,?!;:])/g, '$1');
+    const vo = clean(r.voiceover);
+    if (vo) return vo;
+    const normKey = s => s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    const joinParts = parts => {
+      const seen = new Set();
+      let accNorm = '';
+      let out = '';
+      for (const raw of parts) {
+        const t = clean(raw);
+        if (!t) continue;
+        const key = normKey(t);
+        if (!key || seen.has(key)) continue;
+        if (key.length >= 12 && accNorm.includes(key)) continue;
+        seen.add(key);
+        accNorm = accNorm ? `${accNorm} ${key}` : key;
+        out = out ? (/[.?!…:;]$/.test(out) ? `${out} ${t}` : `${out}. ${t}`) : t;
+      }
+      return clean(out);
+    };
+    const hasSections = Boolean(
+      clean(r.bridge) || clean(r.problem) || clean(r.development)
+      || clean(r.delivery) || clean(r.value) || clean(r.solution) || clean(r.application)
+    );
+    if (hasSections) {
+      return joinParts([r.hook, r.bridge || r.hook2, r.problem, r.development, r.delivery, r.value, r.solution, r.application, r.reveal, r.question, r.cta]);
+    }
+    return joinParts([r.hook, r.hook2, ...(Array.isArray(r.messages) ? r.messages : []), r.reveal, r.cta]);
   }
 
   /**

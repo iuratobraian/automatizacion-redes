@@ -2758,7 +2758,7 @@ app.post('/api/agency/admin/automation-requests', async (req, res) => {
 app.post('/api/voiceover/generate', async (req, res) => {
   if (!isValidAdminToken(getClientTokenFromReq(req))) return res.status(401).json({ success: false, error: 'Iniciá sesión como administrador para usar VoxStudio remoto.' });
   if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'El relay remoto no está configurado.' });
-  const body = { text: String(req.body?.text || '').slice(0, 1200), voice: String(req.body?.voice || 'Kore').slice(0, 40), style: String(req.body?.style || '').slice(0, 500), provider: req.body?.provider === 'free' ? 'free' : undefined };
+  const body = { text: String(req.body?.text || '').slice(0, 3000), voice: String(req.body?.voice || 'Kore').slice(0, 40), style: String(req.body?.style || '').slice(0, 500), provider: req.body?.provider === 'free' ? 'free' : undefined };
   if (!body.text.trim()) return res.status(400).json({ success: false, error: 'Texto requerido.' });
   const db = await readDB();
   db.remoteAutomationQueue = Array.isArray(db.remoteAutomationQueue) ? db.remoteAutomationQueue : [];
@@ -3502,7 +3502,7 @@ app.post('/api/agency/admin/clients/:id/audio', async (req, res) => {
     url,
     filename: String(b.filename || 'audio.wav').slice(0, 120),
     role: b.role === 'music' ? 'music' : 'voice',
-    text: String(b.text || '').slice(0, 1200),
+    text: String(b.text || '').slice(0, 3000),
     voice: String(b.voice || '').slice(0, 40),
     durationSec: Number(b.durationSec) || null,
     bytes: Number(b.bytes) || null,

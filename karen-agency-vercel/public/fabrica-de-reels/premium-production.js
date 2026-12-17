@@ -1259,10 +1259,20 @@
     }));
   }
 
+  function safeVoiceClip(text, maxChars = 2800) {
+    const t = String(text || '').trim();
+    if (t.length <= maxChars) return t;
+    const head = t.slice(0, maxChars);
+    const sentenceEnd = Math.max(head.lastIndexOf('. '), head.lastIndexOf('! '), head.lastIndexOf('? '));
+    if (sentenceEnd >= Math.floor(maxChars * 0.6)) return head.slice(0, sentenceEnd + 1).trim();
+    const wordEnd = head.lastIndexOf(' ');
+    return (wordEnd >= Math.floor(maxChars * 0.6) ? head.slice(0, wordEnd) : head).trim();
+  }
+
   async function tryGenerateVoice(i, row, narrative, bridge, log) {
     if (row.voice?.url) return true;
     if (!bridge?.fetch || !bridge?.setVoiceAndSubtitles) return false;
-    const scriptText = narrative.stages.map(s => s.narration).join('. ');
+    const scriptText = safeVoiceClip(narrative.stages.map(s => s.narration).join('. '));
     if (!scriptText) return false;
     try {
       log?.('🎙 Generando voz en off y subtítulos sincronizados…');
@@ -1270,7 +1280,7 @@
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          text: scriptText.slice(0, 1150),
+          text: scriptText,
           voice: 'Kore',
           style: 'Hablá en español rioplatense, cercano y claro, como un creador de contenido.'
         })

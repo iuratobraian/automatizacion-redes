@@ -91,6 +91,18 @@ export function openClientChromeProfile(client, { force = false } = {}) {
   if (recent && !force) return { profile, chrome: exe, home: os.homedir(), skipped: true };
   lastOpened.set(client.id, Date.now());
   fixKsProfileNames();
+  if (process.platform === 'linux') {
+    try {
+      const chromeRoot = exe.startsWith('flatpak:')
+        ? path.join(os.homedir(), '.var/app/com.google.Chrome/config/google-chrome')
+        : path.join(os.homedir(), '.config/google-chrome');
+      const profileDir = path.join(chromeRoot, profile);
+      if (!fs.existsSync(profileDir)) {
+        fs.mkdirSync(profileDir, { recursive: true });
+        fs.writeFileSync(path.join(profileDir, 'Preferences'), JSON.stringify({ profile: { name: profile } }));
+      }
+    } catch {}
+  }
   let urls = ['https://www.instagram.com/'];
   try {
     const db = readAgencyDB();
@@ -250,7 +262,7 @@ export async function loginClientInChrome(client, { username, password }, onLog 
   const extUntil = Date.now() + 4 * 60_000;
   let told = false;
   while (!extId && Date.now() < extUntil) {
-    try { await ensurePlaywriterReady({ log: onLog, waitMs: 8000 }); extId = await findExtensionForAccount(handle, { loggedOut: true }); } catch (e) { if (!told) { onLog('⏳ Esperando que agregues Playwriter en la ventana del cliente y toques su ícono (verde)…'); told = true; } }
+    try { await ensurePlaywriterReady({ log: onLog, waitMs: 8000, account: handle }); extId = await findExtensionForAccount(handle, { loggedOut: true }); } catch (e) { if (!told) { onLog('⏳ Esperando que agregues Playwriter en la ventana del cliente y toques su ícono (verde)…'); told = true; } }
     if (!extId) await sleep(4000);
   }
   if (!extId) notifyPlaywriterSetup(client);
@@ -274,29 +286,29 @@ export async function loginClientInChrome(client, { username, password }, onLog 
  * Deja abierto el perfil de Chrome del cliente (lo abre solo si hace falta) y espera a que su Playwriter se conecte.
  * Devuelve el extensionId de ese perfil o null si en el tiempo dado no se conectó.
  */
-export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {} } = {}) {
+export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = () => {}, loggedOut = false } = {}) {
   const { findExtensionForAccount, daemonStatus } = await import('./playwriter-helper.mjs');
   const handle = String(client.igHandle || '').replace(/^@/, '');
-  let id = await findExtensionForAccount(handle).catch(() => null);
+  const profileName = client.chromeProfile?.name || chromeProfileNameFor(client);
+  let id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false }).catch(() => null);
   if (id) { resolvePlaywriterSetup(client); return id; }
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
-  onLog(`🪟 Abriendo el perfil de Chrome de @${handle}…`);
+  onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}…`);
   openClientChromeProfile(client, { force: true });
   const until = Date.now() + waitMs;
-  let lastCount = beforeIds.size;
   while (Date.now() < until) {
     await sleep(4000);
-    const st = await daemonStatus().catch(() => ({ extensions: [] }));
-    const exts = st.extensions || [];
-    const added = exts.find(e => !beforeIds.has(e.extensionId));
-    if (added) {
-      resolvePlaywriterSetup(client);
-      return added.extensionId;
-    }
-    if (exts.length !== lastCount) {
-      lastCount = exts.length;
-      id = await findExtensionForAccount(handle).catch(() => null);
+    id = await findExtensionForAccount(handle, { loggedOut: false, allowOpenTabs: false }).catch(() => null);
+    if (id) { resolvePlaywriterSetup(client); return id; }
+    if (loggedOut) {
+      const st = await daemonStatus().catch(() => ({ extensions: [] }));
+      const added = (st.extensions || []).find(e => !beforeIds.has(e.extensionId));
+      if (added) {
+        resolvePlaywriterSetup(client);
+        return added.extensionId;
+      }
+      id = await findExtensionForAccount(handle, { loggedOut: true, allowOpenTabs: false, requireIgTabForLoggedOut: true }).catch(() => null);
       if (id) { resolvePlaywriterSetup(client); return id; }
     }
   }

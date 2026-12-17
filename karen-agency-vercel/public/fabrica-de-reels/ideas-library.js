@@ -236,7 +236,28 @@
       item.pinnedComment = `¿Querés que lo adaptemos a tu caso? ${item.cta}`;
     }
     if (!item.voiceover) {
-      item.voiceover = [item.hook, item.hook2, ...(item.messages || []), item.reveal].filter(Boolean).join('. ');
+      const hasNarrative = Boolean(
+        item.bridge || item.problem || item.development || item.delivery
+        || item.value || item.solution || item.application || item.question
+      );
+      const rawParts = hasNarrative
+        ? [item.hook, item.bridge || item.hook2, item.problem, item.development, item.delivery, item.value, item.solution, item.application, item.reveal, item.question, item.cta]
+        : [item.hook, item.hook2, ...(item.messages || []), item.reveal, item.cta];
+      const voSeen = new Set();
+      let voAcc = '';
+      item.voiceover = rawParts
+        .map(s => String(s || '').replace(/\s+/g, ' ').trim())
+        .filter(s => {
+          if (!s) return false;
+          const k = s.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+          if (!k || voSeen.has(k) || (k.length >= 12 && voAcc.includes(k))) return false;
+          voSeen.add(k);
+          voAcc = voAcc ? `${voAcc} ${k}` : k;
+          return true;
+        })
+        .join('. ')
+        .replace(/([?!])\s*\.+/g, '$1')
+        .replace(/\.{2,}/g, m => (m.length === 2 ? '.' : m));
     }
     upgradeStrategy(item);
     item.score = computeScore(item);
