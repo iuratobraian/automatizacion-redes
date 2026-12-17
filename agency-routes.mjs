@@ -2045,7 +2045,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       paymentMethod: String(paymentMethod || 'transfer').toLowerCase(),
       network: network || (paymentMethod === 'usdt' ? 'ERC20' : 'CBU/Alias'),
       reference: cleanRef || 'Comprobante adjunto',
-      receiptImage: cleanImg,
+      // La imagen queda solo en billing.payments (es lo que lee el panel): guardarla dos veces duplicaba hasta 2,5 MB.
+      hasReceipt: Boolean(cleanImg),
       receiptFilename: String(receiptFilename || '').slice(0, 120),
       notes: String(notes || '').slice(0, 300),
       status: 'pending_verification',

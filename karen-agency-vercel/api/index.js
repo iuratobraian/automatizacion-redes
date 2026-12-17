@@ -640,6 +640,14 @@ function upsertClientMonthlyStats(client, overrides = {}) {
 
 function normalizeDbClients(db) {
   if (!db || !Array.isArray(db.clients)) return db;
+  // Un cliente por id: una sincronización vieja dejó el mismo cliente dos veces (ocupa espacio y confunde al panel).
+  const seenClientIds = new Set();
+  db.clients = db.clients.filter((c) => {
+    if (!c?.id) return true;
+    if (seenClientIds.has(c.id)) { console.warn(`[normalizeDbClients] cliente duplicado descartado: ${c.id}`); return false; }
+    seenClientIds.add(c.id);
+    return true;
+  });
   const now = new Date();
   const nowIso = now.toISOString();
   for (const c of db.clients) {
@@ -3112,7 +3120,8 @@ app.post('/api/agency/client/extra-checkout', async (req, res) => {
     paymentMethod: String(paymentMethod || 'transfer').toLowerCase(),
     network: network || 'ERC20',
     reference: cleanRef || 'Comprobante adjunto',
-    receiptImage: cleanImg,
+    // La imagen queda solo en billing.payments (es lo que lee el panel): guardarla dos veces duplicaba hasta 2,5 MB.
+    hasReceipt: Boolean(cleanImg),
     receiptFilename: String(receiptFilename || '').slice(0, 120),
     notes: String(notes || '').slice(0, 300),
     status: 'pending_verification',

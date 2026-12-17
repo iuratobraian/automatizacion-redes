@@ -918,6 +918,17 @@ export function extractYoutubeVideoId(url) {
   return m ? m[1] : '';
 }
 
+/** Un cliente por id: si la sincronización trajo el mismo cliente dos veces, queda el primero. */
+export function dedupeClientsById(clients = []) {
+  const seen = new Set();
+  return clients.filter((c) => {
+    if (!c?.id) return true;
+    if (seen.has(c.id)) { console.warn(`[AGENCY-MANAGER] Cliente duplicado descartado: ${c.id}`); return false; }
+    seen.add(c.id);
+    return true;
+  });
+}
+
 export function readAgencyDB() {
   if (!fs.existsSync(AGENCY_DB_PATH)) {
     const seed = createInitialSeed();
@@ -943,7 +954,7 @@ export function readAgencyDB() {
       console.error('[AGENCY-MANAGER] agency-db.json ilegible; usando copia de seguridad:', backup.file);
       db = backup.db;
     }
-    db.clients = (db.clients || []).map(c => enrichDemoClientIfNeeded(normalizeClientRecord(c)));
+    db.clients = dedupeClientsById(db.clients || []).map(c => enrichDemoClientIfNeeded(normalizeClientRecord(c)));
     if (typeof db.adminNotes !== 'string') db.adminNotes = '';
     if (!Array.isArray(db.supportTickets)) db.supportTickets = [];
     if (!Array.isArray(db.demoLeads)) db.demoLeads = [];
