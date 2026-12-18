@@ -5451,7 +5451,9 @@ const handleVercelFactoryIdeas = async (req, res) => {
       ? 'Marketing, negocios, productividad, creadores, estética, gastronomía, fitness, salud, servicios y tendencias actuales'
       : resolvedTopicId === 'saludo-hora'
         ? `Guiones de ${greetingSlot} cercanos, energéticos e interactivos para iniciar conversación con la audiencia`
-        : (REEL_TOPICS[resolvedTopicId] || resolvedTopicId));
+        : (REEL_TOPICS[resolvedTopicId]
+          || String(req.body?.listLabel || '').replace(/🤖|📂|\bIA\b|KS\+|·/g, ' ').replace(/\s+/g, ' ').trim()
+          || resolvedTopicId));
 
   const existingHooks = extractExistingHooks(db?.factoryLibrary, resolvedTopicId, 25);
   const prompt = buildReelScriptPrompt({
@@ -5469,15 +5471,20 @@ const handleVercelFactoryIdeas = async (req, res) => {
   });
 
   const tryChatGPT = async () => {
-    const out = await callChatGPTForIdeas({ prompt, openAiKey });
+    const out = await callChatGPTForIdeas({ prompt, openAiKey, geminiKey: key });
     const ideas = parseReelScripts(out.text, count, topic, { ksMode, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
     if (!ideas.length) throw new Error('ChatGPT no devolvió ideas completas.');
     return { model: out.model, provider: out.provider, ideas };
   };
   try {
     let out;
-    if (providerPref === 'chatgpt') out = await tryChatGPT();
-    else {
+    if (providerPref === 'chatgpt') {
+      try { out = await tryChatGPT(); } catch {
+        const fb = fallbackReelScripts(client || { niche: topic }, count);
+        if (!fb.length) throw new Error('No se pudieron generar guiones.');
+        out = { model: 'offline', provider: 'Banco Studio KS (respaldo)', fallbackUsed: true, ideas: fb };
+      }
+    } else {
       try {
         const aiRes = await callStudioAiJson({
           prompt,

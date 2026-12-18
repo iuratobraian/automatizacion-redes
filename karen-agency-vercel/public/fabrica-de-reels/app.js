@@ -2610,6 +2610,18 @@
     const themeTitle = (customTopic || themeObj?.label || topic || 'Variados').replace(/^📂\s*/, '').split('·')[0].trim();
     const wantedNorm = normText(themeTitle);
 
+    // Tema base de la biblioteca (Motivación, Frases cotidianas…): los guiones nuevos se suman a ESA
+    // carpeta (lista propia con el mismo id) en vez de crear otra "🤖 IA · …" distinta cada vez.
+    const isBaseTheme = Boolean(themeObj) && !themeObj.custom && !customTopic && topic !== 'all';
+    if (isBaseTheme) {
+      const baseId = topic === 'saludo-hora'
+        ? (window.ReelsIdeaLibrary?.getTimeGreetingSlot?.().id || topic)
+        : topic;
+      const baseTheme = (window.ReelsIdeaLibrary?.themes || []).find(t => t.id === baseId) || themeObj;
+      const baseLabel = String(baseTheme.label || baseId).replace(/^📂\s*/, '').replace(/\s*\(.*$/, '').trim();
+      return { listId: baseId, listLabel: baseLabel || baseId, isNew: false };
+    }
+
     const existing = lists.find(l => {
       if (l.id === topic) return true;
       if (l.id === `ia-${cleanSlug}` || l.id === `ia-ks-${cleanSlug}`) return true;
@@ -2631,7 +2643,7 @@
     const labelSlug = finalLabel
       .toLowerCase()
       .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/🤖|ia|ks\+/g, '')
+      .replace(/🤖|\bia\b|ks\+/g, '')
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '')
       .slice(0, 32) || cleanSlug;
@@ -8466,7 +8478,8 @@
         try {
           for (let r = 0; r < rounds; r++) {
             const angle = anglesPool[harvestCursor++ % anglesPool.length];
-            const roundProvider = provider === 'auto' ? (r % 2 === 0 ? 'gemini' : 'chatgpt') : provider;
+            // En automático todas las rondas van por Gemini (liviano, cupo holgado): ChatGPT gratis corta los prompts largos.
+            const roundProvider = provider === 'auto' ? 'gemini' : provider;
             ideaStatus.textContent = `🤖 Ronda ${r + 1}/${rounds} (${roundProvider === 'chatgpt' ? 'ChatGPT' : 'Gemini'}): pidiendo guiones nuevos… (${angle.split('.')[0]})`;
             const brief = `${$('ideaBrief').value.trim() || state.clientContext?.name || ''} ${angle}`.trim().slice(0, 240);
             const { res } = await localApiFetch('/api/generate-ideas', {

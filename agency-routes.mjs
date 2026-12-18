@@ -7045,7 +7045,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       preferredContentTypes
     });
     const tryChatGPT = async () => {
-      const out = await callChatGPTForIdeas({ prompt, openAiKey });
+      const out = await callChatGPTForIdeas({ prompt, openAiKey, geminiKey: apiKey });
       const ideas = parseReelScripts(out.text, safeCount, topic, { ksMode: isKs, verifiedFacts: client?.nicheDossier?.verifiedFacts || [] });
       if (!ideas.length) throw new Error('ChatGPT no devolvió guiones completos.');
       return { ok: true, model: out.model, provider: out.provider, ideas };

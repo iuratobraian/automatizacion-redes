@@ -13,7 +13,8 @@ import {
   computeContentTypeBalance,
   evaluateBibleChecklist10,
   normalizeContentTypeCode,
-  CORPORATE_GREETING_RE
+  CORPORATE_GREETING_RE,
+  callStudioAiJson
 } from './studio-ks-bible.mjs';
 
 export const REEL_TOPICS = {
@@ -35,10 +36,14 @@ export const REEL_TOPICS = {
   tendencias: 'Tendencias virales y formatos actuales',
   salud: 'Salud, bienestar y atención profesional',
   servicios: 'Servicios profesionales, estudios y oficios',
-  ecommerce: 'Tienda online, catálogo y ventas por internet'
+  ecommerce: 'Tienda online, catálogo y ventas por internet',
+  'frases-cotidianas': 'Frases cotidianas y cercanas del día a día (vida real, sin vender ni hablar de negocios ni marketing)',
+  motivacion: 'Frases motivadoras y de inspiración personal (hábitos, constancia, autoestima; sin negocios ni marketing)',
+  interaccion: 'Frases para interactuar con el público (preguntas, encuestas, completar la frase, elegir opciones; sin vender)'
 };
 
 const TOPIC_RULES = [
+  [/modo ?vida|estilo de vida|lifestyle|motivac|inspira|frases|reflexi|desarrollo personal|crecimiento personal|superacion/, 'motivacion'],
   [/trad|forex|cripto|crypto|bolsa|broker|futuros|nasdaq|btc/, 'trading'],
   [/estet|bellez|skin|uñas|nail|peluq|salon|salón|spa|makeup|maquill|depil|lash|cejas|beauty|cosmet/, 'estetica'],
   [/gastro|restaur|cafe|café|pizza|burger|comida|food|bar\b|pastel|panader|sushi|cocina|helad/, 'gastronomia'],
@@ -800,7 +805,11 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
     .filter(x => !CORPORATE_GREETING_RE.test(x.hook));
 }
 
-export async function callChatGPTForIdeas({ prompt, openAiKey = '' }) {
+/** La API gratis de Pollinations corta en ~16.000 caracteres (mensajes incluidos). */
+export const POLLINATIONS_MAX_PROMPT_CHARS = 14_000;
+
+export async function callChatGPTForIdeas({ prompt, openAiKey = '', geminiKey = '' }) {
+  const system = 'Responde SOLO con un array JSON válido, sin markdown ni texto adicional.';
   if (openAiKey) {
     const resp = await fetch('https://api.openai.com/v1/chat/completions', {
       method: 'POST',
@@ -808,10 +817,7 @@ export async function callChatGPTForIdeas({ prompt, openAiKey = '' }) {
       body: JSON.stringify({
         model: 'gpt-4o-mini',
         temperature: 0.85,
-        messages: [
-          { role: 'system', content: 'Responde SOLO con un array JSON válido, sin markdown ni texto adicional.' },
-          { role: 'user', content: prompt }
-        ]
+        messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }]
       }),
       signal: AbortSignal.timeout(60_000)
     });
@@ -819,15 +825,19 @@ export async function callChatGPTForIdeas({ prompt, openAiKey = '' }) {
     if (!resp.ok) throw new Error(data?.error?.message || `ChatGPT respondió ${resp.status}`);
     return { text: data?.choices?.[0]?.message?.content || '', model: 'gpt-4o-mini', provider: 'ChatGPT (OpenAI)' };
   }
+  // Sin clave de OpenAI: Gemini liviano (cupo gratis holgado) antes que Pollinations,
+  // que rechaza los prompts largos de guiones ("Prompt too long for the free Classic API").
+  const gKey = geminiKey || (typeof process !== 'undefined' ? (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_AI_API_KEY || '') : '');
+  if (gKey || String(prompt || '').length > POLLINATIONS_MAX_PROMPT_CHARS) {
+    const out = await callStudioAiJson({ prompt, systemPrompt: system, expectArray: true, temperature: 0.85, maxOutputTokens: 16384, geminiKey: gKey, openAiKey: '' });
+    return { text: out.text, model: out.model, provider: out.provider };
+  }
   const resp = await fetch('https://text.pollinations.ai/openai', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({
       model: 'openai',
-      messages: [
-        { role: 'system', content: 'Responde SOLO con un array JSON válido, sin markdown ni texto adicional.' },
-        { role: 'user', content: prompt }
-      ]
+      messages: [{ role: 'system', content: system }, { role: 'user', content: prompt }]
     }),
     signal: AbortSignal.timeout(45_000)
   });
@@ -848,6 +858,9 @@ const NICHE_WORDS = {
   ecommerce: { thing: 'tu tienda online', service: 'tu pedido', place: 'el depósito', result: 'una compra simple', keyword: 'CATÁLOGO' },
   trading: { thing: 'tu operativa', service: 'tu plan de riesgo', place: 'tu bitácora', result: 'decisiones con criterio', keyword: 'PLAN' },
   ia: { thing: 'tu operación diaria', service: 'una automatización', place: 'tu flujo de trabajo', result: 'menos tareas repetitivas', keyword: 'FLUJO' },
+  motivacion: { thing: 'tu día', service: 'un pequeño hábito', place: 'tu rutina', result: 'más calma y constancia', keyword: 'VAMOS' },
+  'frases-cotidianas': { thing: 'tu día a día', service: 'un momento para vos', place: 'tu casa', result: 'un día más liviano', keyword: 'YO' },
+  interaccion: { thing: 'tu semana', service: 'una charla', place: 'esta comunidad', result: 'conocernos mejor', keyword: 'YO' },
   default: { thing: 'tu proyecto', service: 'una consulta', place: 'nuestro equipo', result: 'un avance concreto', keyword: 'INFO' }
 };
 

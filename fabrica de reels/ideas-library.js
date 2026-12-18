@@ -481,6 +481,146 @@
   ];
 
   const fill = (s, area, angle) => s.replaceAll('{area}', area).replaceAll('{angle}', angle);
+  /* Guiones de vida cotidiana, motivación e interacción (cuentas personales / lifestyle, sin negocios ni marketing). */
+  const EVERYDAY_THEMES = [
+    { id: 'frases-cotidianas', label: '☕ Frases cotidianas', tags: '#frasescotidianas #vidareal #diaadia #reels' },
+    { id: 'motivacion', label: '🔥 Frases motivadoras', tags: '#motivacion #frasesmotivadoras #constancia #reels' },
+    { id: 'interaccion', label: '💬 Frases para interactuar con el público', tags: '#comunidad #preguntas #interaccion #reels' }
+  ];
+  const EVERYDAY_RAW = {
+    'frases-cotidianas': [
+      ['Nadie habla de lo cansador que es decidir qué cocinar', 'Todos los días, la misma pregunta', 'Hay días en que lo más difícil no es el trabajo: es pensar la cena. Si te pasa, no estás solo.', '¿Qué comiste hoy? Contame abajo', 'entretenimiento'],
+      ['Ese momento en que el café todavía está caliente', 'Y por cinco minutos nadie te necesita', 'Los pequeños momentos también cuentan. Hoy regalate cinco minutos sin pantalla.', 'Etiquetá a alguien que necesita su café', 'emocional'],
+      ['Me prometí dormir temprano… otra vez', 'Y acá estoy, mirando reels a la una', 'Esta noche probá dejar el celular lejos de la cama. Mañana me contás si funcionó.', 'Guardalo para esta noche', 'entretenimiento'],
+      ['La vida adulta es esto', 'Emocionarte porque compraste una escoba nueva', 'Crecer es encontrar alegría en cosas simples. Y está perfecto que así sea.', '¿Cuál fue tu última compra de adulto?', 'entretenimiento'],
+      ['No todo día tiene que ser productivo', 'Descansar también es avanzar', 'Si hoy solo pudiste lo justo, alcanza. Mañana es otro día y vos seguís acá.', 'Mandáselo a alguien que se exige de más', 'emocional'],
+      ['Lo que nadie te cuenta de los domingos', 'Esa mezcla rara de calma y nervios', 'Usá el domingo para dejar lista una sola cosa del lunes. Lo demás, disfrutalo.', '¿Domingo de sillón o de salir?', 'educativo'],
+      ['Ordenar un cajón y sentir que ordenaste tu vida', 'Funciona más de lo que parece', 'Un espacio ordenado libera la cabeza. Elegí un rincón hoy y contame cómo te sentiste.', 'Contame qué vas a ordenar hoy', 'educativo'],
+      ['Mi mamá tenía razón en casi todo', 'Y recién ahora lo entiendo', 'Abrigarse, tomar agua, llamar cuando llegás. Los consejos simples eran los más sabios.', '¿Qué consejo de tu mamá aplicás hoy?', 'emocional'],
+      ['Salir a caminar sin auriculares', 'Probalo una vez y mirá qué pasa', 'Escuchar la calle, los pájaros, tu propia cabeza. A veces el silencio ordena más que cualquier playlist.', 'Guardalo y probalo esta semana', 'educativo'],
+      ['Ese amigo que te escribe justo cuando lo necesitabas', 'Merece que se lo digas', 'Hoy mandale un mensaje a esa persona que siempre está. Un gracias no cuesta nada.', 'Etiquetalo acá abajo', 'emocional'],
+      ['Las mejores charlas pasan en la cocina', 'No en el living, ni en la mesa', 'Mientras se cocina, se habla de verdad. Guardá esos momentos, son los que se extrañan.', '¿Dónde tenés las mejores charlas?', 'emocional'],
+      ['Lunes: el día en que todos somos optimistas', 'Hasta las diez de la mañana', 'Empezá la semana con una sola meta chiquita. Cumplirla ya te cambia el ánimo.', '¿Cuál es tu meta de esta semana?', 'entretenimiento'],
+      ['Abrir la heladera tres veces esperando que aparezca algo nuevo', 'Spoiler: nunca aparece', 'A veces no tenemos hambre, tenemos aburrimiento. Tomá un vaso de agua y salí a tomar aire.', '¿Cuántas veces la abriste hoy?', 'entretenimiento'],
+      ['El placer de sacarte las zapatillas al llegar a casa', 'Ese suspiro lo dice todo', 'Llegar, descalzarte y sentarte cinco minutos sin hacer nada también es parte del día.', 'Comentá un 🙌 si es tu momento favorito', 'emocional'],
+      ['Planear todo el finde y terminar en el sillón', 'Y estuvo perfecto', 'No todo plan tiene que cumplirse. A veces el mejor plan es descansar sin culpa.', '¿Finde de planes o de sillón?', 'entretenimiento'],
+      ['Esa canción que te cambia el humor en un segundo', 'Todos tenemos una', 'Guardá tu canción salvavidas para los días grises. Funciona mejor que cualquier consejo.', 'Dejá tu canción salvavidas', 'emocional'],
+      ['Hacer la lista del súper y olvidarla en casa', 'Clásico de todas las semanas', 'Sacale foto a la lista antes de salir. Un truco chico que te ahorra la segunda vuelta.', 'Guardalo para tu próxima compra', 'educativo'],
+      ['El mensaje que dejaste en visto sin querer', 'Y ya pasaron tres días', 'Respondé ahora, aunque sea tarde. Un \"perdón, se me pasó\" arregla más de lo que creés.', '¿A quién le debés una respuesta?', 'entretenimiento'],
+      ['Las sábanas recién lavadas son un lujo', 'Y nadie lo dice', 'Los pequeños placeres de la casa también cuentan. Hoy disfrutá uno sin apuro.', '¿Cuál es tu pequeño lujo cotidiano?', 'emocional'],
+      ['Decir \"en cinco minutos salgo\" y salir en veinte', 'Todos lo hicimos', 'Si querés llegar a horario, prepará todo la noche anterior. Tu yo de la mañana te lo agradece.', 'Etiquetá al que siempre llega tarde', 'entretenimiento'],
+      ['El día que encontrás plata en una campera vieja', 'Mejor que cualquier sorpresa', 'La vida también tiene estos regalitos. Contame la última vez que te pasó.', 'Contame tu hallazgo', 'entretenimiento'],
+      ['Cocinar para uno también merece un buen plato', 'No solo cuando hay visitas', 'Poné la mesa linda aunque comas solo. Tratarte bien empieza por las cosas simples.', '¿Cocinás para vos o comés lo que hay?', 'emocional'],
+      ['Esa siesta de diez minutos que se volvió de dos horas', 'Y te despertaste sin saber qué día es', 'Si necesitás siesta, poné alarma a los 20 minutos. Descansás sin perder la tarde.', 'Guardalo para tu próxima siesta', 'educativo'],
+      ['Volver a casa después de un viaje', 'Y que tu cama sea lo mejor del mundo', 'Viajar es hermoso, pero volver al lugar propio también lo es. Hogar es donde descansás de verdad.', '¿Qué es lo primero que hacés al volver?', 'emocional'],
+      ['Mirar el celular para ver la hora y no verla', 'Y tener que mirar otra vez', 'Nos distraemos tan rápido que ni lo notamos. Probá una hora sin notificaciones y mirá qué cambia.', 'Comentá si te pasa', 'entretenimiento'],
+      ['Las charlas con desconocidos en la fila', 'A veces son las mejores del día', 'Un comentario amable puede alegrarle el día a alguien. Hoy animate a saludar.', '¿Te animás a charlar con desconocidos?', 'emocional'],
+      ['Regar las plantas y hablarles un poco', 'No estás loco, les hace bien', 'Cuidar algo vivo también te cuida a vos. Cinco minutos con tus plantas ordenan la cabeza.', 'Mostrame tu planta favorita en comentarios', 'emocional'],
+      ['Ese mate de la tarde que arregla todo', 'Con galletitas, mejor', 'Frená un rato a media tarde. Una pausa corta te devuelve energía para lo que queda.', '¿Mate, café o té?', 'entretenimiento'],
+      ['Ordenar fotos viejas y perder toda la tarde', 'Pero valió la pena', 'Los recuerdos merecen tiempo. Mandale hoy una foto vieja a alguien que esté en ella.', 'Etiquetá a alguien de una foto vieja', 'emocional'],
+      ['El primer día de frío y sacar la campera', 'Con olor a guardado', 'Cada estación trae sus rituales. Disfrutá el cambio en vez de pelearte con el clima.', '¿Sos de invierno o de verano?', 'entretenimiento'],
+      ['Escribir una lista de pendientes y tachar el primero', 'La mejor sensación del día', 'Empezá por la tarea más fácil para ganar impulso. Tachar algo motiva a seguir.', 'Guardalo para mañana', 'educativo'],
+      ['Cuando tu mascota te espera en la puerta', 'No hay mejor bienvenida', 'Los animales nos enseñan a alegrarnos con lo simple. Hoy abrazá a tu compañero peludo.', 'Mostrame a tu mascota en comentarios', 'emocional'],
+      ['Prometer que esta semana tomás más agua', 'Y olvidarte el martes', 'Dejá una botella a la vista en tu escritorio. Lo que ves, lo hacés.', 'Comentá AGUA si te sumás', 'educativo'],
+      ['El silencio de la casa a la mañana temprano', 'Antes de que todos se despierten', 'Ese rato de calma es oro. Usalo para vos, no para el celular.', '¿Sos de levantarte temprano?', 'emocional'],
+      ['Ir a buscar algo a otra habitación y olvidarte qué era', 'Le pasa a todo el mundo', 'Volvé al lugar donde estabas y te vas a acordar. La memoria funciona por lugares.', 'Comentá si te pasó hoy', 'entretenimiento'],
+      ['Las cenas improvisadas son las mejores', 'Sin planear, con lo que hay', 'No hace falta una ocasión especial para juntarte. Invitá a alguien esta semana.', '¿Con quién harías una cena improvisada?', 'emocional'],
+      ['Terminar el día cansado pero contento', 'Esa es la mejor combinación', 'No hace falta un día perfecto para que sea un buen día. Contame algo bueno de hoy.', 'Contame lo mejor de tu día', 'emocional']
+    ],
+    motivacion: [
+      ['Nadie ve los días en que seguiste igual', 'Pero son los que más cuentan', 'La constancia no se aplaude, se nota con el tiempo. Seguí, aunque hoy nadie mire.', 'Guardalo para los días difíciles', 'emocional'],
+      ['No necesitás ganas, necesitás empezar', 'Las ganas llegan después', 'Hacé solo los primeros dos minutos de eso que venís postergando. El resto sale solo.', 'Comentá VAMOS si empezás hoy', 'educativo'],
+      ['Compararte te está robando la alegría', 'Cada uno corre su propia carrera', 'Mirá cuánto avanzaste desde el año pasado, no lo que muestra otro. Ese es tu único punto de comparación.', 'Mandáselo a quien necesite leerlo', 'emocional'],
+      ['Si hoy te salió mal, no te define', 'Es solo un día, no tu historia', 'Equivocarse es parte de aprender. Mañana arrancás con algo que hoy no sabías.', 'Guardalo y volvé a leerlo cuando lo necesites', 'emocional'],
+      ['Tu yo de dentro de un año te lo va a agradecer', 'Por lo que hagas hoy', 'Un pequeño paso diario suma 365 pasos en un año. Elegí cuál es el tuyo.', 'Comentá tu paso de hoy', 'educativo'],
+      ['Dejá de esperar el momento perfecto', 'No existe, se construye', 'Empezar con lo que tenés vale más que esperar a tenerlo todo. Hoy es un buen día.', 'Etiquetá a alguien que está esperando', 'autoridad'],
+      ['Ser constante es aburrido', 'Y por eso funciona', 'Lo que repetís todos los días termina siendo lo que sos. Elegí bien qué repetir.', 'Guardalo como recordatorio', 'educativo'],
+      ['Está bien ir lento', 'Lo importante es no frenar', 'Tu ritmo es tuyo. Avanzar despacio también es avanzar.', 'Comentá un 🐢 si vas a tu ritmo', 'emocional'],
+      ['Hablate como le hablarías a tu mejor amigo', 'Con paciencia, no con gritos', 'La forma en que te tratás cambia todo. Hoy decite algo bueno en voz alta.', '¿Qué te dirías hoy?', 'emocional'],
+      ['Lo que te da miedo suele ser lo que más te cambia', 'Por eso cuesta tanto', 'No tenés que dejar de sentir miedo: tenés que dar el paso igual. Uno chiquito alcanza.', 'Contame qué paso vas a dar', 'autoridad'],
+      ['Descansar no es rendirse', 'Es cargar energía para seguir', 'Pará cuando lo necesites, pero no abandones. Volvé con más fuerza.', 'Mandáselo a quien está agotado', 'emocional'],
+      ['Hace un año querías estar donde estás hoy', 'Tomate un segundo para verlo', 'A veces seguimos corriendo sin mirar lo logrado. Hoy celebrá un avance, aunque sea chico.', 'Contame tu logro de este año', 'emocional'],
+      ['El primer paso nunca se siente listo', 'Y igual hay que darlo', 'Si esperás estar seguro, no empezás nunca. Arrancá con lo que sabés y aprendé en el camino.', 'Comentá YA si arrancás hoy', 'autoridad'],
+      ['No te compares con el capítulo 20 de otro', 'Si vos vas por el capítulo 3', 'Cada historia tiene su ritmo. Enfocate en escribir bien tu próxima página.', 'Guardalo para cuando te compares', 'emocional'],
+      ['La disciplina es acordarte de lo que querés', 'Aunque hoy no tengas ganas', 'Las ganas van y vienen; el motivo se queda. Escribí tu porqué y dejalo a la vista.', 'Contame tu porqué', 'educativo'],
+      ['Hoy no hace falta ganar', 'Alcanza con no abandonar', 'Hay días para avanzar y días para sostener. Sostener también es ganar.', 'Mandáselo a quien la está peleando', 'emocional'],
+      ['Lo difícil de hoy es tu fuerza de mañana', 'Nada de lo que atravesás es en vano', 'Cada obstáculo te entrena para algo más grande. Seguí, que se está construyendo algo.', 'Guardalo para hoy', 'emocional'],
+      ['No necesitás aprobación para cambiar', 'Solo decidirlo', 'Tu vida no necesita el permiso de nadie. Hoy elegí un cambio chico y hacelo.', 'Comentá tu cambio', 'autoridad'],
+      ['Un mal día no arruina una buena semana', 'Salvo que lo dejes', 'Si hoy te salió mal, mañana corregís. La semana todavía es tuya.', 'Guardalo para los lunes difíciles', 'educativo'],
+      ['Rodeate de gente que te empuje para arriba', 'No de la que te frena', 'Las personas con las que pasás tiempo moldean tu energía. Elegilas con cuidado.', 'Etiquetá a quien te empuja para arriba', 'emocional'],
+      ['El cansancio pasa, el orgullo queda', 'Terminá lo que empezaste', 'Ese esfuerzo extra de hoy es el recuerdo que te va a sacar una sonrisa mañana.', 'Comentá 💪 si hoy lo terminás', 'autoridad'],
+      ['Pequeño no es lo mismo que insignificante', 'Diez minutos por día cambian una vida', 'Leer, caminar o aprender diez minutos diarios suma más de 60 horas al año.', '¿Cuáles son tus diez minutos?', 'educativo'],
+      ['Fracasar es información, no sentencia', 'Te dice qué ajustar', 'Mirá qué salió mal, aprendé una cosa y volvé a intentar. Así se avanza.', 'Guardalo para cuando algo falle', 'educativo'],
+      ['Dejá de pedirte perdón por crecer', 'Cambiar no es traicionarte', 'Está bien no ser la misma persona que hace cinco años. Es señal de que avanzaste.', 'Mandáselo a quien está cambiando', 'emocional'],
+      ['La versión de vos que querés ser ya está en camino', 'Cada decisión la acerca', 'Hoy preguntate: ¿qué haría esa versión mía? Y hacé eso.', 'Comentá qué haría tu mejor versión', 'autoridad'],
+      ['No es tarde para empezar', 'Es tarde para seguir esperando', 'La edad perfecta para empezar es la que tenés hoy. Mañana vas a tener un día más.', 'Etiquetá a quien quiere empezar algo', 'autoridad'],
+      ['Tus hábitos te están llevando a algún lado', 'La pregunta es a dónde', 'Revisá una rutina diaria y preguntate si te acerca o te aleja de lo que querés.', 'Contame un hábito que querés cambiar', 'educativo'],
+      ['Hacelo con miedo, pero hacelo', 'El valor no es no tener miedo', 'Los que admirás también tienen miedo. La diferencia es que avanzan igual.', 'Comentá VALOR si hoy te animás', 'emocional'],
+      ['Celebrá aunque sea chiquito', 'Cada avance merece reconocimiento', 'Reconocer tus logros te da energía para el próximo. Hoy celebrá uno.', 'Contame tu logro chico de hoy', 'emocional'],
+      ['Nadie va a venir a hacerlo por vos', 'Y eso es una buena noticia', 'Significa que tenés el control. Tu esfuerzo es la llave de lo que querés.', 'Guardalo como recordatorio', 'autoridad'],
+      ['Cuidá tu energía como cuidás tu plata', 'No la gastes en cualquier cosa', 'Discusiones inútiles, scroll infinito y quejas también consumen. Invertí tu energía en lo que suma.', '¿En qué vas a invertir tu energía hoy?', 'educativo'],
+      ['Volver a empezar no es empezar de cero', 'Empezás con experiencia', 'Todo lo que aprendiste viene con vos. Esta vez arrancás más fuerte.', 'Mandáselo a quien está volviendo a empezar', 'emocional'],
+      ['Un día a la vez', 'No tenés que resolver toda tu vida hoy', 'Concentrate solo en lo que podés hacer hoy. Mañana te ocupás de mañana.', 'Guardalo para días pesados', 'emocional'],
+      ['El esfuerzo silencioso hace mucho ruido después', 'Seguí aunque no lo vean', 'Los resultados llegan más tarde que el esfuerzo. Por eso tantos abandonan justo antes.', 'Comentá SIGO si no aflojás', 'autoridad'],
+      ['Tu mente cree lo que le repetís', 'Elegí bien qué te decís', 'Cambiá \"no puedo\" por \"todavía no puedo\". Una palabra cambia la dirección.', 'Comentá tu frase de hoy', 'educativo'],
+      ['Agradecé lo que ya tenés', 'Mientras vas por lo que querés', 'La gratitud no te frena: te da calma para seguir avanzando. Nombrá tres cosas hoy.', 'Contame tres cosas que agradecés', 'emocional'],
+      ['Este puede ser el año en que todo cambie', 'Si hoy decidís que lo sea', 'No hace falta esperar enero. Cualquier día es bueno para empezar de nuevo.', 'Comentá ESTE AÑO si te lo proponés', 'autoridad']
+    ],
+    interaccion: [
+      ['Elegí uno: playa o montaña', 'No vale decir los dos', 'Te leo en los comentarios y te digo cuál elijo yo.', 'Comentá playa o montaña', 'entretenimiento'],
+      ['Completá la frase: hoy me siento…', 'Una sola palabra', 'Quiero saber cómo llegás a este día. Te leo uno por uno.', 'Completá la frase abajo', 'emocional'],
+      ['Contame algo que te hizo sonreír hoy', 'Por más chiquito que sea', 'Llenemos los comentarios de cosas lindas. Empiezo yo: un mate con sol.', 'Contalo abajo', 'emocional'],
+      ['Del 1 al 10, ¿cuánta energía tenés hoy?', 'Sin mentir', 'Respondé con un número y vemos cómo viene la comunidad hoy.', 'Comentá tu número', 'entretenimiento'],
+      ['¿Qué canción no te cansás de escuchar?', 'Armemos una playlist entre todos', 'Dejá tu canción abajo y la sumo a la lista de la semana.', 'Dejá tu canción', 'entretenimiento'],
+      ['Verdad o mito: los lunes son los peores días', 'Defendé tu postura', 'Votá en comentarios: VERDAD o MITO. Leo todas las respuestas.', 'Votá VERDAD o MITO', 'entretenimiento'],
+      ['¿Qué consejo le darías a tu yo de 15 años?', 'Uno solo', 'Juntemos los mejores consejos acá. Seguro a alguien le sirve leerlo hoy.', 'Dejá tu consejo', 'emocional'],
+      ['Etiquetá a la persona con la que harías un viaje ya', 'Sin pensarlo dos veces', 'Ese nombre que se te vino a la cabeza: etiquetalo y que se entere.', 'Etiquetala abajo', 'entretenimiento'],
+      ['¿Desayuno dulce o salado?', 'Este debate divide familias', 'Comentá DULCE o SALADO y contame qué comiste hoy.', 'Comentá DULCE o SALADO', 'entretenimiento'],
+      ['Un emoji que describa tu semana', 'Solo uno, sin explicar', 'Dejalo en comentarios y adivino cómo te fue.', 'Dejá tu emoji', 'entretenimiento'],
+      ['¿Qué tema querés que hable en el próximo video?', 'Vos elegís', 'Dejá tu idea abajo: la más votada es el próximo reel.', 'Dejá tu idea', 'comercial'],
+      ['¿Sos de los que planifican o de los que improvisan?', 'No hay respuesta incorrecta', 'Comentá PLAN o IMPRO y contame por qué.', 'Comentá PLAN o IMPRO', 'entretenimiento'],
+      ['¿Perro o gato? Hay que elegir', 'Se viene debate', 'Comentá PERRO o GATO y contame cómo se llama el tuyo.', 'Comentá PERRO o GATO', 'entretenimiento'],
+      ['Contame tu comida reconfortante', 'Esa que te arregla cualquier día', 'Armemos entre todos el menú de los días difíciles.', 'Dejá tu comida abajo', 'emocional'],
+      ['¿Qué superpoder elegirías?', 'Solo uno', 'Volar, ser invisible o leer mentes: comentá el tuyo y por qué.', 'Comentá tu superpoder', 'entretenimiento'],
+      ['Describí tu día con una película', 'Solo el título', 'Te leo y adivino cómo te fue. Empiezo yo: \"Misión imposible\".', 'Dejá tu película', 'entretenimiento'],
+      ['¿Qué te hace sentir en casa?', 'Un olor, una comida, una persona', 'Contalo en comentarios y llenemos esto de cosas lindas.', 'Contame qué es hogar para vos', 'emocional'],
+      ['¿Café con leche o café solo?', 'Tu respuesta dice mucho', 'Comentá CON LECHE o SOLO y te leo uno por uno.', 'Comentá tu respuesta', 'entretenimiento'],
+      ['Recomendame un libro o una serie', 'Que te haya cambiado algo', 'Armemos una lista entre todos para el fin de semana.', 'Dejá tu recomendación', 'emocional'],
+      ['¿Qué te gustaría aprender este año?', 'Nunca es tarde', 'Comentá tu respuesta y quizás encontrás a alguien que quiera aprender lo mismo.', 'Comentá qué querés aprender', 'educativo'],
+      ['Completá: el mejor consejo que me dieron fue…', 'Uno que de verdad te sirvió', 'Juntemos los mejores consejos en un solo lugar.', 'Completá la frase', 'emocional'],
+      ['¿Cuál es tu lugar favorito en el mundo?', 'Puede ser tu cocina', 'No hace falta que sea lejos. Contame dónde te sentís mejor.', 'Contame tu lugar', 'emocional'],
+      ['Votá: ¿madrugar o trasnochar?', 'Equipo mañana vs. equipo noche', 'Comentá MAÑANA o NOCHE y vemos qué equipo gana.', 'Votá en comentarios', 'entretenimiento'],
+      ['¿Qué harías con un día libre sorpresa?', 'Sin obligaciones', 'Contame tu plan ideal. Yo ya sé el mío: dormir hasta tarde.', 'Contame tu plan', 'entretenimiento'],
+      ['Elegí: llamada o audio', 'Este tema genera peleas', 'Comentá LLAMADA o AUDIO. Los que mandan audios de cinco minutos, presente.', 'Comentá tu equipo', 'entretenimiento'],
+      ['¿Cuál es tu frase de cabecera?', 'La que te repetís siempre', 'Dejala abajo; capaz a alguien le sirve leerla hoy.', 'Dejá tu frase', 'emocional'],
+      ['Tres palabras que te describan', 'Ni más ni menos', 'Comentá tus tres palabras y mirá cuántos se parecen a vos.', 'Comentá tus tres palabras', 'entretenimiento'],
+      ['¿Qué recuerdo de la infancia te hace sonreír?', 'Uno solo', 'Contalo abajo: leer recuerdos lindos alegra a todos.', 'Contame tu recuerdo', 'emocional'],
+      ['Pizza: ¿con o sin ananá?', 'El debate eterno', 'Comentá CON o SIN y defendé tu postura con respeto.', 'Comentá CON o SIN', 'entretenimiento'],
+      ['¿A quién le agradecerías hoy?', 'Etiquetalo y que se entere', 'Un agradecimiento público puede alegrarle el día a alguien.', 'Etiquetá a quien le agradecés', 'emocional'],
+      ['¿Qué te gustaría ver más en esta cuenta?', 'Tu opinión cuenta', 'Dejá tu idea abajo y la tengo en cuenta para los próximos videos.', 'Dejá tu idea', 'comercial'],
+      ['Elegí una: mar, campo o ciudad', 'Para vivir toda la vida', 'Comentá tu elección y por qué. Te leo.', 'Comentá MAR, CAMPO o CIUDAD', 'entretenimiento'],
+      ['¿Qué estás escuchando ahora mismo?', 'Canción, podcast o silencio', 'Dejalo en comentarios y descubrimos cosas nuevas entre todos.', 'Contame qué escuchás', 'entretenimiento'],
+      ['Adiviná: ¿cuántos mates me tomé hoy?', 'El que acierta gana mi respeto', 'Comentá un número y mañana digo la respuesta.', 'Comentá tu número', 'entretenimiento'],
+      ['¿Qué te gustaría decirle a alguien y no te animás?', 'Sin nombres', 'Escribilo acá. A veces sacarlo de adentro ya alivia.', 'Escribilo abajo', 'emocional'],
+      ['Puntuá tu semana del 1 al 10', 'Siendo honesto', 'Comentá tu número y una cosa que la haría subir un punto.', 'Comentá tu puntaje', 'entretenimiento'],
+      ['Si pudieras cenar con cualquier persona, ¿con quién?', 'Viva o no', 'Contame quién y qué le preguntarías primero.', 'Contame con quién cenarías', 'entretenimiento']
+    ]
+  };
+  const EVERYDAY_BANK = EVERYDAY_THEMES.flatMap(theme => EVERYDAY_RAW[theme.id].map(([hook, hook2, reveal, cta, pillar], i) => ({
+    id: `${theme.id}-${String(i + 1).padStart(3, '0')}`,
+    topicId: theme.id,
+    topic: theme.label.replace(/^\S+\s/, ''),
+    badge: theme.label.replace(/^\S+\s/, '').toUpperCase().slice(0, 22),
+    hook,
+    hook2,
+    reveal,
+    cta,
+    pillar,
+    question: cta,
+    description: `${hook}\n\n${reveal}\n\n${cta}`,
+    hashtags: theme.tags,
+    voiceover: `${hook}. ${hook2}. ${reveal} ${cta}.`
+  })));
   const CURATED_AI_BANK = [
   {
     "id": "marketing-001",
@@ -27725,7 +27865,7 @@
     "v2": true
   }
 ];
-  const all = CURATED_AI_BANK.map((it, idx) => enrichScript(it, idx));
+  const all = CURATED_AI_BANK.concat(EVERYDAY_BANK).map((it, idx) => enrichScript(it, idx));
 
   function shuffled(items) {
     const copy = items.slice();
@@ -27799,6 +27939,7 @@
       .toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     if (!haystack.trim()) return 'marketing';
     const rules = [
+      [/modo ?vida|estilo de vida|lifestyle|motivac|inspira|frases|reflexi|desarrollo personal|crecimiento personal|superacion/, 'motivacion'],
       [/trad|forex|cripto|crypto|bolsa|broker|futuros|nasdaq|btc/, 'trading'],
       [/estet|bellez|skin|unas|nail|peluq|salon|spa|makeup|maquill|depil|lash|cejas|beauty|cosmet/, 'estetica'],
       [/gastro|restaur|cafe|pizza|burger|comida|food|bar\b|pastel|panader|sushi|cocina|helad/, 'gastronomia'],
@@ -27915,6 +28056,7 @@
     { id: 'buenos-dias', label: greetingBanks['buenos-dias'].label, count: countByTopic.get('buenos-dias') || 0 },
     { id: 'buenas-tardes', label: greetingBanks['buenas-tardes'].label, count: countByTopic.get('buenas-tardes') || 0 },
     { id: 'buenas-noches', label: greetingBanks['buenas-noches'].label, count: countByTopic.get('buenas-noches') || 0 },
+    ...EVERYDAY_THEMES.map(t => ({ id: t.id, label: t.label, count: countByTopic.get(t.id) || 0 })),
     ...themes.map(t => ({ id: t.id, label: t.label, count: countByTopic.get(t.id) || 0 }))
   ];
 
@@ -28062,14 +28204,19 @@
   }
 
   function getThemesList() {
-    const customThemes = customLists.map(l => ({
+    // Una lista propia con el mismo id que un tema base (guiones traídos con IA para ese tema)
+    // se muestra dentro de esa carpeta, no como carpeta aparte.
+    const baseIds = new Set(baseThemeList.map(t => t.id));
+    const extraByBase = new Map(customLists.filter(l => baseIds.has(l.id)).map(l => [l.id, l.items.length]));
+    const customThemes = customLists.filter(l => !baseIds.has(l.id)).map(l => ({
       id: l.id,
       label: `📂 ${l.label}`,
       count: l.items.length,
       custom: true,
       createdAt: l.createdAt
     }));
-    return [...customThemes, ...baseThemeList];
+    const baseThemes = baseThemeList.map(t => (extraByBase.has(t.id) ? { ...t, count: t.count + extraByBase.get(t.id) } : t));
+    return [...customThemes, ...baseThemes];
   }
 
   function addCustomList({ id, label, source = 'csv', items }) {
