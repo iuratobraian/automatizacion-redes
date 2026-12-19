@@ -3657,6 +3657,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
     if (req.body.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
+    // «Listos para publicar»: el panel los programa solos en el próximo hueco del plan
+    if (req.body.readyToPublish !== undefined) {
+      up.readyToPublish = Boolean(req.body.readyToPublish);
+      if (up.readyToPublish) up.readyAt = new Date().toISOString();
+      else delete up.readyAt;
+    }
     if (req.body.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))) {
       up.targetFormat = String(req.body.targetFormat);
       if (up.status === 'trashed' && req.body.status !== 'trashed') {
@@ -3956,6 +3962,17 @@ export function mountAgencyRoutes(app, orchestrator) {
     const client = (db.clients || []).find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     res.json({ success: true, client: { id: client.id, businessName: client.businessName, igHandle: client.igHandle || '', niche: client.niche || '' }, items: clientMediaPayload(client) });
+  });
+
+  /** Próximos horarios libres según el plan del cliente (lo usa «Listos para publicar» para programar solo). */
+  app.get('/api/agency/admin/clients/:id/next-slots', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const kind = ['feed', 'reel', 'story'].includes(String(req.query.kind)) ? String(req.query.kind) : 'feed';
+    const count = Math.min(Math.max(parseInt(req.query.count, 10) || 1, 1), 60);
+    const opts = kind === 'reel' ? { hoursOverride: learnedHoursFor(client) } : {};
+    res.json({ success: true, kind, slots: regimeNextSlots(client, kind, count, opts) });
   });
 
   /** Estrategia del cliente (dossier + balance A–G) para el panel de la Fábrica de Reels. */

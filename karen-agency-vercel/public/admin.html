@@ -1037,9 +1037,9 @@
               <strong style="font-size:14px;">♻️ Material<span class="mobile-hide-compact"> del Cliente</span></strong>
               <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
-                <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm">📤 Subir</button>
-                <button type="button" id="adminGPhotosMediaBtn" class="btn btn-outline btn-sm" title="Importar álbum compartido de Google Photos">📸 Google Photos</button>
-                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 <span class="mobile-hide-compact">Producir </span>Reels</button>
+                <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm" title="Subir material" aria-label="Subir material">📤</button>
+                <button type="button" id="adminGPhotosMediaBtn" class="btn btn-outline btn-sm" title="Importar álbum compartido de Google Photos" aria-label="Google Photos" style="display:inline-flex; align-items:center; justify-content:center;"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg></button>
+                <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm" title="Producir Reels" aria-label="Producir Reels">🎬</button>
                 <button type="button" id="createFromSelectedBtn" class="btn btn-primary btn-sm hidden" disabled title="Abre la publicación con la descripción escrita por la IA">✍️ Crear</button>
                 <button type="button" id="createCarouselFromSelectedBtn" class="btn btn-outline btn-sm hidden" disabled>🧩 Crear Carrusel</button>
                 <select id="adminMoveSelectedSelect" class="btn btn-outline btn-sm hidden" style="padding:4px 8px; max-width:155px;" title="Mover material seleccionado">
@@ -1050,6 +1050,7 @@
                   <option value="logo_business">🏢 Logo</option>
                   <option value="photo_bank">📸 Banco Fotos</option>
                   <option value="trashed">🗑️ Papelera</option>
+                  <option value="ready">✅ Listos para publicar</option>
                 </select>
                 <button type="button" id="analyzeSelectedBtn" class="hidden" disabled hidden></button>
                 <button type="button" id="useSelectedInComposerBtn" class="hidden" disabled hidden></button>
@@ -1058,18 +1059,11 @@
             </div>
             <div class="gallery-toolbar-glass">
               <div class="gallery-pill-group" id="adminGalleryFormatTabs">
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn active" data-fmt="all">Todos</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="feed">⊞ Feed</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="story">◎ Historias</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="reel">▶ Reels</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="photo_bank">📸 Banco Fotos</button>
+                <button type="button" id="adminGalleryFormatCycle" class="btn btn-outline btn-sm active" title="Tocá para cambiar de formato">Todos</button>
+                <button type="button" id="adminGalleryStatusCycle" class="btn btn-outline btn-sm active" title="Tocá para cambiar de estado">Sin usar</button>
               </div>
               <div class="gallery-pill-group" id="adminGalleryFilterTabs">
-                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="all">Todos</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="pending">Sin usar</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="trashed">🗑️ Papelera</button>
+                <button type="button" id="adminGalleryReadyTab" class="btn btn-outline btn-sm" title="Material listo para publicar: se programa solo según el plan del cliente. Arrastrá fotos o carpetas acá.">✅ Listos para publicar</button>
               </div>
             </div>
             <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; margin-bottom:12px; border-radius:12px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
@@ -1079,6 +1073,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 <span id="adminGalleryFolderCount" style="font-size:11.5px; color:var(--text-muted);"></span>
+                <button type="button" id="sendAdminFolderToReadyBtn" class="btn btn-outline btn-sm" title="Se programa solo en el próximo horario libre del plan">✅ Listo para publicar</button>
                 <button type="button" id="sendAdminFolderToComposerBtn" class="btn btn-gold btn-sm">🚀 Enviar a Publicar</button>
               </div>
             </div>
@@ -3914,6 +3909,7 @@
 
     let activeCarouselFormat = 'all';
     let activeAdminGalleryStatusFilter = 'pending';
+    let adminGalleryReadyView = false;
     let activeAdminGalleryFolderId = null;
 
     function getAdminUploadPostInfo(c, u) {
@@ -4041,12 +4037,16 @@
         ? `<button type="button" onclick="event.stopPropagation(); restoreAdminUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(110,231,183,.4);border-radius:7px;padding:3px 6px;background:rgba(6,78,59,.9);color:#d1fae5;font-size:11px;cursor:pointer;">↩</button>
            <button type="button" onclick="event.stopPropagation(); deleteAdminUploadPermanent('${u.id}')" title="Eliminar definitivamente" style="position:absolute;top:8px;right:8px;z-index:5;border:1px solid rgba(251,113,133,.5);border-radius:7px;padding:3px 6px;background:rgba(127,29,29,.9);color:#fecaca;font-size:11px;cursor:pointer;">🗑️</button>`
         : `<button type="button" onclick="event.stopPropagation(); archiveAdminUpload('${u.id}')" title="Mover a papelera" style="position:absolute;top:8px;right:8px;z-index:4;border:1px solid rgba(251,113,133,.35);border-radius:7px;padding:3px 6px;background:rgba(5,8,18,.82);color:#fda4af;font-size:11px;cursor:pointer;">🗑️</button>`;
+      const readyOutBtn = adminGalleryReadyView && !postInfo
+        ? `<button type="button" onclick="event.stopPropagation(); markAdminUploadsReady(['${u.id}'], false)" title="Sacar de «Listos para publicar»" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:3px 6px;background:rgba(5,8,18,.82);color:#fff;font-size:11px;cursor:pointer;">↩</button>`
+        : '';
       return `
         <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._adminDraggingUploadId='${u.id}';" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver · Arrastrá a una pestaña para mover">
           ${media}
           <div class="gallery-card-scrim"></div>
           ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />` : ''}
           ${actionBtns}
+          ${readyOutBtn}
           ${!isTrashed && u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:${statusLine ? 56 : 36}px; z-index:4; border:1px solid rgba(255,255,255,.24); border-radius:8px; padding:4px 7px; background:rgba(5,8,18,.82); color:#fff; cursor:pointer;">✏️</button>` : ''}
           ${statusLine}
           <div class="gallery-card-meta">
@@ -4064,10 +4064,15 @@
       for (const id of [...selectedUploadIds]) {
         if (!validIds.has(id)) selectedUploadIds.delete(id);
       }
-      let uploads = activeCarouselFormat === 'all'
-        ? allUploads.filter(u => (u.targetFormat || 'feed') !== 'photo_bank')
-        : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
-      if (activeAdminGalleryStatusFilter === 'trashed') {
+      syncAdminGalleryTabs();
+      let uploads = adminGalleryReadyView
+        ? allUploads.filter(u => isAdminUploadReadyPending(c, u))
+        : activeCarouselFormat === 'all'
+          ? allUploads.filter(u => (u.targetFormat || 'feed') !== 'photo_bank')
+          : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
+      if (adminGalleryReadyView) {
+        // La pestaña «Listos» muestra todo lo marcado, sin importar el filtro de estado.
+      } else if (activeAdminGalleryStatusFilter === 'trashed') {
         uploads = uploads.filter(u => u.status === 'trashed');
       } else {
         uploads = uploads.filter(u => u.status !== 'trashed');
@@ -4121,7 +4126,6 @@
             <div class="gallery-folder-cover">
               ${coverEl}
               <div class="gallery-card-scrim"></div>
-              <span class="badge badge-gold" style="position:absolute; top:8px; left:8px; font-size:9.5px; padding:2px 7px; z-index:2;">📁 ${items.length} fotos</span>
             </div>
             <div class="gallery-folder-foot">
               <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
@@ -4184,58 +4188,208 @@
       return dragId ? [dragId] : [];
     };
 
-    document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(btn => {
+    // Un botón por filtro: cada toque pasa al siguiente estado (menos botones en la barra).
+    const ADMIN_GALLERY_FORMATS = [
+      ['all', 'Todos'], ['feed', '⊞ Feed'], ['story', '◎ Historias'], ['reel', '▶ Reels'],
+      ['logo_business', '🏢 Logo'], ['photo_bank', '📸 Banco Fotos']
+    ];
+    const ADMIN_GALLERY_STATUSES = [
+      ['pending', 'Sin usar'], ['used', 'Usados'], ['all', 'Todos'], ['trashed', '🗑️ Papelera']
+    ];
+    // En «Listos» queda lo marcado hasta que se publica (lo programado se ve con su fecha ⏰).
+    const isAdminUploadReadyPending = (c, u) => Boolean(u.readyToPublish) && u.status !== 'trashed' && getAdminUploadPostInfo(c, u)?.state !== 'published';
+    function syncAdminGalleryTabs() {
+      const fmtBtn = $('adminGalleryFormatCycle');
+      const stBtn = $('adminGalleryStatusCycle');
+      const readyBtn = $('adminGalleryReadyTab');
+      if (fmtBtn) {
+        fmtBtn.textContent = `${(ADMIN_GALLERY_FORMATS.find(f => f[0] === activeCarouselFormat) || ADMIN_GALLERY_FORMATS[0])[1]} ⟳`;
+        fmtBtn.classList.toggle('active', !adminGalleryReadyView);
+      }
+      if (stBtn) {
+        stBtn.textContent = `${(ADMIN_GALLERY_STATUSES.find(f => f[0] === activeAdminGalleryStatusFilter) || ADMIN_GALLERY_STATUSES[0])[1]} ⟳`;
+        stBtn.classList.toggle('active', !adminGalleryReadyView);
+      }
+      if (readyBtn) {
+        const rc = currentClient();
+        const n = (rc?.uploads || []).filter(u => isAdminUploadReadyPending(rc, u)).length;
+        readyBtn.textContent = `✅ Listos para publicar${n ? ' · ' + n : ''}`;
+        readyBtn.classList.toggle('active', adminGalleryReadyView);
+      }
+    }
+    const cycleNext = (list, cur) => list[(list.findIndex(f => f[0] === cur) + 1) % list.length][0];
+    const bindAdminGalleryDrop = (btn, color, onIds) => {
+      btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = `2px solid ${color}`; });
+      btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
+      btn.addEventListener('drop', (e) => {
+        e.preventDefault();
+        btn.style.outline = '';
+        const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
+        window._adminDraggingUploadId = '';
+        const ids = getDraggedAdminIds(dragId);
+        if (ids.length) onIds(ids);
+      });
+    };
+    if ($('adminGalleryFormatCycle')) {
+      const btn = $('adminGalleryFormatCycle');
       btn.onclick = () => {
-        document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeCarouselFormat = btn.dataset.fmt || 'all';
+        if (adminGalleryReadyView) adminGalleryReadyView = false;
+        else activeCarouselFormat = cycleNext(ADMIN_GALLERY_FORMATS, activeCarouselFormat);
         activeAdminGalleryFolderId = null;
         renderCarouselByFormat(currentClient());
       };
-      if (btn.dataset.fmt && btn.dataset.fmt !== 'all') {
-        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #f5b942'; });
-        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
-        btn.addEventListener('drop', (e) => {
-          e.preventDefault();
-          btn.style.outline = '';
-          const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
-          window._adminDraggingUploadId = '';
-          const ids = getDraggedAdminIds(dragId);
-          if (ids.length) moveAdminUploadsTo(ids, btn.dataset.fmt);
-        });
-      }
-    });
-
-    document.querySelectorAll('#adminGalleryFilterTabs .gallery-filter').forEach(btn => {
+      // Soltar material acá lo mueve al formato que se está viendo.
+      bindAdminGalleryDrop(btn, '#f5b942', (ids) => {
+        if (activeCarouselFormat === 'all') return showToast('Elegí un formato (Feed, Historias…) para mover el material ahí.');
+        moveAdminUploadsTo(ids, activeCarouselFormat);
+      });
+    }
+    if ($('adminGalleryStatusCycle')) {
+      const btn = $('adminGalleryStatusCycle');
       btn.onclick = () => {
-        document.querySelectorAll('#adminGalleryFilterTabs .gallery-filter').forEach(b => b.classList.remove('active'));
-        btn.classList.add('active');
-        activeAdminGalleryStatusFilter = btn.dataset.filter || 'all';
+        if (adminGalleryReadyView) adminGalleryReadyView = false;
+        else activeAdminGalleryStatusFilter = cycleNext(ADMIN_GALLERY_STATUSES, activeAdminGalleryStatusFilter);
         activeAdminGalleryFolderId = null;
         renderCarouselByFormat(currentClient());
       };
-      if (btn.dataset.filter === 'trashed') {
-        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #fb7185'; });
-        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
-        btn.addEventListener('drop', (e) => {
-          e.preventDefault();
-          btn.style.outline = '';
-          const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
-          window._adminDraggingUploadId = '';
-          const ids = getDraggedAdminIds(dragId);
-          if (ids.length) moveAdminUploadsTo(ids, 'trashed');
-        });
-      }
-    });
+      bindAdminGalleryDrop(btn, '#fb7185', (ids) => {
+        if (activeAdminGalleryStatusFilter !== 'trashed') return showToast('Pasá el botón a «Papelera» para tirar material soltándolo acá.');
+        moveAdminUploadsTo(ids, 'trashed');
+      });
+    }
+    if ($('adminGalleryReadyTab')) {
+      const btn = $('adminGalleryReadyTab');
+      btn.onclick = () => {
+        adminGalleryReadyView = !adminGalleryReadyView;
+        activeAdminGalleryFolderId = null;
+        renderCarouselByFormat(currentClient());
+        if (adminGalleryReadyView) scheduleAdminReadyQueue();
+      };
+      bindAdminGalleryDrop(btn, '#34d399', (ids) => window.markAdminUploadsReady(ids, true));
+    }
 
     if ($('adminMoveSelectedSelect')) {
       $('adminMoveSelectedSelect').onchange = async (e) => {
         const dest = e.target.value;
         e.target.value = '';
         if (!dest) return;
+        if (dest === 'ready') return window.markAdminUploadsReady([...selectedUploadIds], true);
         await moveAdminUploadsTo([...selectedUploadIds], dest);
       };
     }
+
+    // ── «Listos para publicar» ────────────────────────────────────────────────
+    // Lo que se manda acá se programa solo: cada carrusel (carpeta) o archivo suelto pasa a ser una
+    // publicación en el próximo horario libre del plan del cliente, con descripción escrita por la IA.
+    window.markAdminUploadsReady = async (ids, ready = true) => {
+      const c = currentClient();
+      if (!c || !ids?.length) return;
+      // Si se suelta una foto de un carrusel, va el carrusel entero (se publica junto).
+      const byId = new Map((c.uploads || []).map(u => [u.id, u]));
+      const groups = new Set(ids.map(id => byId.get(id)?.groupId).filter(Boolean));
+      const all = [...new Set([...ids, ...(c.uploads || []).filter(u => groups.has(u.groupId)).map(u => u.id)])]
+        .filter(id => byId.get(id) && byId.get(id).status !== 'trashed');
+      let ok = 0;
+      for (const id of all) {
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ readyToPublish: ready })
+          });
+          if (res?.success) { ok++; selectedUploadIds.delete(id); }
+        } catch (_) {}
+      }
+      if (!ok) return showToast('No se pudo mover a «Listos para publicar».');
+      showToast(ready ? `✅ ${ok} archivo(s) en «Listos para publicar». Programando…` : `↩ ${ok} archivo(s) sacado(s) de «Listos»`);
+      await loadOverview(true);
+      if (ready) await scheduleAdminReadyQueue();
+    };
+
+    const readySlotKind = (unit) => {
+      if (unit.items.length > 1) return 'feed';
+      const u = unit.items[0];
+      if (u.targetFormat === 'story') return 'story';
+      if (u.targetFormat === 'reel' || u.type === 'video' || window.karenIsVideoUrl?.(u.url)) return 'reel';
+      return 'feed';
+    };
+
+    let adminReadyQueueRunning = false;
+    async function scheduleAdminReadyQueue() {
+      const c = currentClient();
+      if (!c || adminReadyQueueRunning) return;
+      // Pendientes: marcados como listos y que todavía no tienen publicación programada ni publicada.
+      const waiting = (c.uploads || []).filter(u => u.readyToPublish && u.status !== 'trashed' && !getAdminUploadPostInfo(c, u));
+      if (!waiting.length) return;
+      const units = [];
+      const byGroup = new Map();
+      for (const u of waiting) {
+        if (!u.groupId) { units.push({ items: [u] }); continue; }
+        if (!byGroup.has(u.groupId)) { const unit = { items: [], groupId: u.groupId, groupName: u.groupName || 'Carrusel' }; byGroup.set(u.groupId, unit); units.push(unit); }
+        byGroup.get(u.groupId).items.push(u);
+      }
+      // Instagram: máximo 20 por carrusel; se respeta el orden en que se subieron.
+      units.forEach(unit => { unit.items = unit.items.slice(0, 20); unit.kind = readySlotKind(unit); });
+      adminReadyQueueRunning = true;
+      let done = 0, failed = 0;
+      try {
+        const slotsByKind = {};
+        for (const kind of [...new Set(units.map(u => u.kind))]) {
+          const count = units.filter(u => u.kind === kind).length;
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/next-slots?kind=${kind}&count=${count}`);
+          slotsByKind[kind] = Array.isArray(res?.slots) ? [...res.slots] : [];
+        }
+        for (const unit of units) {
+          const scheduledAt = slotsByKind[unit.kind]?.shift();
+          if (!scheduledAt) { failed++; continue; }
+          const urls = unit.items.map(u => u.url).filter(Boolean);
+          let caption = '';
+          try {
+            const body = JSON.stringify({
+              format: unit.kind,
+              topic: c.niche || c.businessName,
+              brief: [c.niche && `Rubro: ${c.niche}`, c.city && `Ciudad: ${c.city}`, unit.groupName && `Carrusel: ${unit.groupName}`].filter(Boolean).join('. '),
+              imageUrl: (unit.items.find(u => u.type !== 'video') || unit.items[0]).url
+            });
+            const { resp, data } = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body }, getAdminToken(false));
+            if (resp.ok && data?.success) caption = String(data.caption || '').trim();
+          } catch (_) {}
+          if (!caption) caption = unit.items.map(u => u.notes).filter(Boolean).join(' · ') || c.businessName || '';
+          try {
+            const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts`, {
+              method: 'POST',
+              body: JSON.stringify({
+                type: unit.kind,
+                title: (caption.split('\n')[0] || unit.groupName || 'Publicación').slice(0, 80),
+                caption,
+                mediaUrl: urls[0],
+                mediaUrls: urls,
+                sourceUploadId: unit.items[0].id,
+                sourceUploadIds: unit.items.map(u => u.id),
+                groupId: unit.groupId || undefined,
+                groupName: unit.groupName || undefined,
+                scheduledAt,
+                autoPublish: true,
+                alsoTikTok: unit.kind === 'reel' && Boolean(c.socialAccounts?.tiktok?.connected),
+                publishNow: false,
+                status: 'pending_publish'
+              })
+            });
+            if (!res?.success) throw new Error(res?.error);
+            done++;
+          } catch (_) { failed++; }
+        }
+      } catch (err) {
+        showToast(explainFetchError(err));
+      } finally {
+        adminReadyQueueRunning = false;
+      }
+      if (done) {
+        await pushBridgeToCloud();
+        await loadOverview(true);
+      }
+      if (done || failed) showToast(`📅 ${done} publicación(es) programada(s) según el plan${failed ? ` · ${failed} sin lugar o con error (quedan en «Listos»)` : ''}`);
+    }
+    window.scheduleAdminReadyQueue = scheduleAdminReadyQueue;
 
     window.approveClientPost = async function(postId) {
       const c = currentClient();
@@ -5949,6 +6103,15 @@
         } finally {
           btn.disabled = false;
         }
+      };
+    }
+
+    if ($('sendAdminFolderToReadyBtn')) {
+      $('sendAdminFolderToReadyBtn').onclick = () => {
+        const c = currentClient();
+        if (!c || !activeAdminGalleryFolderId) return;
+        const ids = (c.uploads || []).filter(u => u.groupId === activeAdminGalleryFolderId).map(u => u.id);
+        if (ids.length) window.markAdminUploadsReady(ids, true);
       };
     }
 

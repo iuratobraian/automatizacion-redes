@@ -3905,6 +3905,12 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
     }
   }
   if (req.body?.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
+  // «Listos para publicar»: el panel los programa solos en el próximo hueco del plan
+  if (req.body?.readyToPublish !== undefined) {
+    up.readyToPublish = Boolean(req.body.readyToPublish);
+    if (up.readyToPublish) up.readyAt = new Date().toISOString();
+    else delete up.readyAt;
+  }
   if (req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))) {
     up.targetFormat = String(req.body.targetFormat);
     if (up.status === 'trashed' && req.body?.status !== 'trashed') {
@@ -3922,6 +3928,16 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
   if (req.body?.filename) up.filename = String(req.body.filename).slice(0, 240);
   await saveDB(db);
   res.json({ success: true, upload: up });
+});
+
+// Próximos horarios libres según el plan del cliente (lo usa «Listos para publicar» para programar solo).
+app.get('/api/agency/admin/clients/:id/next-slots', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const kind = ['feed', 'reel', 'story'].includes(String(req.query.kind)) ? String(req.query.kind) : 'feed';
+  const count = Math.min(Math.max(parseInt(req.query.count, 10) || 1, 1), 60);
+  res.json({ success: true, kind, slots: regimeNextSlots(client, kind, count) });
 });
 
 app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
