@@ -3236,7 +3236,7 @@
       if ($('clPostDetailCaption')) $('clPostDetailCaption').textContent = post.caption || 'Sin descripción cargada aún.';
       if ($('clPostDetailMedia')) {
         const mediaUrl = post.mediaUrl || (Array.isArray(post.mediaUrls) ? post.mediaUrls[0] : '');
-        const isVid = post.type === 'reel' || (mediaUrl && /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl));
+        const isVid = post.type === 'reel' || Boolean(mediaUrl && (window.karenIsVideoUrl ? window.karenIsVideoUrl(mediaUrl) : /\.(mp4|mov|webm)(\?|$)/i.test(mediaUrl)));
         const thumbUrl = window.karenVideoThumbUrl ? window.karenVideoThumbUrl(mediaUrl, post.thumbnailUrl) : (post.thumbnailUrl || '');
         const igHandle = String(clientData?.igHandle || '').replace(/^@+/, '').trim();
         const pubLink = post.igPostUrl || post.publishedUrl || post.permalink || (isPub && igHandle ? `https://www.instagram.com/${encodeURIComponent(igHandle)}/` : '');

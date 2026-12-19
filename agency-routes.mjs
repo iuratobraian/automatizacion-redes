@@ -77,6 +77,7 @@ import {
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
+import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, publishableGooglePhotosUrl } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
@@ -1980,7 +1981,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     const googlePhotoMatches = html
       .replaceAll('\\/', '/')
       .match(/https:\/\/lh[3-6]\.googleusercontent\.com\/(?:pw\/)?[A-Za-z0-9_\/-]+/g) || [];
-    const baseUrls = [...new Set(googlePhotoMatches.map(url => url.replace(/=.*$/, '')))];
+    // Cada elemento con su tipo (foto o video); si Google cambia el formato, se sigue con la búsqueda de siempre
+    const albumItems = parseGooglePhotosAlbum(html);
+    const typeByBase = new Map(albumItems.map(it => [it.base, it.type]));
+    const baseUrls = [...new Set([...albumItems.map(it => it.base), ...googlePhotoMatches.map(url => url.replace(/=.*$/, ''))])];
     if (baseUrls.length === 0) throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum compartido sea público y tenga fotos.');
 
     const nowIso = new Date().toISOString();
@@ -1993,15 +1997,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (existingBaseUrls.has(baseUrl)) continue;
       existingBaseUrls.add(baseUrl);
       const photoId = baseUrl.split('/').pop() || `gp_${Date.now().toString(36)}`;
+      const mediaType = typeByBase.get(baseUrl) === 'video' ? 'video' : 'image';
       const item = {
         id: `up_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
         googlePhotosId: photoId,
         googlePhotosAlbumUrl: cleanUrl,
-        filename: `gphotos_${photoId.slice(0, 10)}.jpg`,
-        url: `${baseUrl}=w1600`,
+        filename: `gphotos_${photoId.slice(0, 10)}.${mediaType === 'video' ? 'mp4' : 'jpg'}`,
+        url: googlePhotosMediaUrl(baseUrl, mediaType),
         provider: 'google-photos',
         source: 'google_photos',
-        type: 'image',
+        type: mediaType,
         targetFormat: validFormat,
         processingMode: mode,
         notes: String(notes || 'Importado desde álbum de Google Photos').slice(0, 500),
@@ -2014,6 +2019,8 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.uploads.unshift(item);
       imported.push(item);
     }
+    // Lo ya importado como foto chica (o como captura de un video) pasa a su versión buena
+    if (albumItems.length) repairGooglePhotosItems(client, albumItems);
 
     client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
     if (Array.isArray(client.googlePhotosSyncDisabledUrls)) {
@@ -4222,6 +4229,13 @@ export function mountAgencyRoutes(app, orchestrator) {
   // La API necesita un link público: lo que está solo en la PC se sube antes a Cloudinary
   async function ensurePublicMediaUrl(url) {
     const raw = String(url || '').trim();
+    // Google Fotos: el video se copia a Cloudinary (si no, Instagram recibe una captura) y la foto va grande
+    if (isGooglePhotosUrl(raw)) {
+      return publishableGooglePhotosUrl(raw, {
+        cloudName: process.env.CLOUDINARY_CLOUD_NAME || 'dpm4bnral',
+        uploadPreset: process.env.CLOUDINARY_UPLOAD_PRESET || 'tradeshare_uploads'
+      });
+    }
     if (/^https:\/\//i.test(raw) && !/localhost|127\.0\.0\.1/.test(raw)) return raw;
     const local = resolveLocalMediaFile(raw);
     if (!local || !fs.existsSync(local)) throw new Error(`No encuentro el archivo para subir: ${raw.slice(0, 80)}`);
@@ -4328,7 +4342,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
       const apiKey = resolveComposioApiKey(dbSnap.settings);
       return publishInstagramViaApi({ apiKey, userId: client.composioUserId || client.id, type: postType, mediaUrls, caption, onLog: log });
-    })().then(({ permalink }) => {
+    })().then(({ permalink, mediaId }) => {
       procInfo.status = 'completed';
       const freshDb = readAgencyDB();
       const freshClient = freshDb.clients.find(c => c.id === client.id);
@@ -4341,6 +4355,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         const wasPublished = p.status === 'published';
         Object.assign(p, { status: 'published', publishState: 'published', publishVia: viaLabel, lastPublishError: '', nextPublishRetryAt: null, publishedAt: new Date().toISOString() });
         if (permalink) p.igPostUrl = permalink;
+        if (mediaId) p.igMediaId = String(mediaId);
         if (!wasPublished && freshClient) {
           recomputePublishedCount(freshClient);
           const postObj = (freshClient.objectives || []).find(o => o.unit === 'posts');
@@ -4741,16 +4756,18 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     const wantDeleteFromIg = req.query?.deleteFromIg === '1' || req.body?.deleteFromIg === true;
-    let deletedFromIg = false;
-    let igError = null;
-    if (wantDeleteFromIg && removed.igPostUrl) {
-      try {
-        await runIgPostAction(client, 'delete', removed.igPostUrl);
-        deletedFromIg = true;
-      } catch (err) {
-        igError = err.message;
-        return res.status(502).json({ success: false, error: `No se pudo eliminar de Instagram: ${err.message}` });
-      }
+    const isStory = removed.type === 'story' || /\/stories\//i.test(String(removed.igPostUrl || ''));
+    if (wantDeleteFromIg && removed.status === 'published' && (removed.igPostUrl || removed.igMediaId)) {
+      const error = isStory
+        ? 'No se usó el bot: Meta no permite eliminar historias por API en ningún modo. Vencen a las 24 h o podés eliminarla manualmente desde la app de Instagram.'
+        : 'No se usó el bot: la API actual de Instagram (Instagram Login / graph.instagram.com) no permite eliminar publicaciones publicadas. Eliminala manualmente desde la app de Instagram.';
+      return res.status(501).json({
+        success: false,
+        code: isStory ? 'IG_API_DELETE_STORY_UNSUPPORTED' : 'IG_API_DELETE_UNSUPPORTED',
+        igManualRequired: true,
+        igPostUrl: removed.igPostUrl || null,
+        error
+      });
     }
 
     recordPostTombstone(client, removed);
@@ -4758,7 +4775,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     client.metrics = client.metrics || {};
     client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
     saveAgencyDB(db);
-    res.json({ success: true, deletedFromIg, igError, client: sanitizeClientForPublic(client) });
+    res.json({ success: true, deletedFromIg: false, igError: null, client: sanitizeClientForPublic(client) });
   });
 
   app.put('/api/agency/admin/clients/:id/notes', (req, res) => {

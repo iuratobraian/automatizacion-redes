@@ -584,16 +584,19 @@
   }
 
   const VIDEO_EXT_RE = /\.(mp4|mov|webm|m4v|avi|mkv)(\?.*)?$/i;
+  const GPHOTOS_VIDEO_RE = /^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[^=]+=dv$/i;
 
   window.karenIsVideoUrl = function (url) {
     const s = String(url || '').trim();
-    return Boolean(s && (VIDEO_EXT_RE.test(s) || s.includes('/video/upload/')));
+    // Google Fotos: "=dv" es el video original de un álbum compartido
+    return Boolean(s && (VIDEO_EXT_RE.test(s) || s.includes('/video/upload/') || GPHOTOS_VIDEO_RE.test(s)));
   };
 
   window.karenVideoThumbUrl = function (url, explicitThumb = '') {
     const exp = String(explicitThumb || '').trim();
-    if (exp && !VIDEO_EXT_RE.test(exp)) return exp;
+    if (exp && !VIDEO_EXT_RE.test(exp) && !GPHOTOS_VIDEO_RE.test(exp)) return exp;
     const s = String(url || '').trim();
+    if (GPHOTOS_VIDEO_RE.test(s)) return s.replace(/=dv$/i, '=w720');
     if (!s || !s.includes('res.cloudinary.com') || !s.includes('/video/upload/')) return '';
     return s
       .replace('/video/upload/', '/video/upload/so_auto,f_jpg,w_480,q_75/')

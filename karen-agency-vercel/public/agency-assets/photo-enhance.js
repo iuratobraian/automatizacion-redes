@@ -43,26 +43,44 @@
     } finally { URL.revokeObjectURL(url); }
   }
 
-  /** Niveles automáticos por canal (percentiles 0,5 % y 99,5 %), sin exagerar. */
+  /**
+   * Niveles automáticos sobre la LUZ (la misma curva para los tres canales, así no cambia el color de la
+   * foto: estirar cada canal por separado teñía las fotos de noche y las de interiores). Suave: solo recorta
+   * lo que sobra en las puntas y nunca estira más de un 18 %.
+   */
   function autoLevels(d) {
-    const hist = [new Uint32Array(256), new Uint32Array(256), new Uint32Array(256)];
+    const hist = new Uint32Array(256);
     const n = d.length / 4;
     const step = n > 2_000_000 ? 4 : 1;
     let count = 0;
-    for (let i = 0; i < d.length; i += 4 * step) { hist[0][d[i]]++; hist[1][d[i + 1]]++; hist[2][d[i + 2]]++; count++; }
-    const lut = hist.map(h => {
-      let lo = 0, hi = 255, acc = 0;
-      const cut = count * 0.005;
-      for (let v = 0; v < 256; v++) { acc += h[v]; if (acc > cut) { lo = v; break; } }
-      acc = 0;
-      for (let v = 255; v >= 0; v--) { acc += h[v]; if (acc > cut) { hi = v; break; } }
-      // Se limita el estiramiento para no quemar ni cambiar el color de golpe
-      lo = Math.min(lo, 40); hi = Math.max(hi, 215);
-      const t = new Uint8ClampedArray(256);
-      for (let v = 0; v < 256; v++) t[v] = clamp(((v - lo) * 255) / Math.max(1, hi - lo));
-      return t;
-    });
-    for (let i = 0; i < d.length; i += 4) { d[i] = lut[0][d[i]]; d[i + 1] = lut[1][d[i + 1]]; d[i + 2] = lut[2][d[i + 2]]; }
+    for (let i = 0; i < d.length; i += 4 * step) { hist[(d[i] * 77 + d[i + 1] * 150 + d[i + 2] * 29) >> 8]++; count++; }
+    let lo = 0, hi = 255, acc = 0, sum = 0;
+    const cut = count * 0.003;
+    for (let v = 0; v < 256; v++) sum += v * hist[v];
+    const mean = sum / Math.max(1, count);
+    for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > cut) { lo = v; break; } }
+    acc = 0;
+    for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > cut) { hi = v; break; } }
+    lo = Math.min(lo, 8); hi = Math.max(hi, 240);
+    if (lo <= 1 && hi >= 254) return;
+    // Curva que deja el brillo medio donde estaba: solo se abren las puntas (antes oscurecía las fotos de noche)
+    const x = (mean - lo) / Math.max(1, hi - lo);
+    const gamma = x > 0.02 && x < 0.98 && mean > 2 ? Math.max(0.85, Math.min(1.2, Math.log(mean / 255) / Math.log(x))) : 1;
+    const t = new Uint8ClampedArray(256);
+    for (let v = 0; v < 256; v++) t[v] = v <= lo ? 0 : v >= hi ? 255 : clamp(Math.round(255 * Math.pow((v - lo) / (hi - lo), gamma)));
+    for (let i = 0; i < d.length; i += 4) { d[i] = t[d[i]]; d[i + 1] = t[d[i + 1]]; d[i + 2] = t[d[i + 2]]; }
+  }
+
+  /** Vivacidad: sube el color de lo apagado y casi no toca lo que ya tiene color (protege la piel). */
+  function vibrance(d, amount = 0.12) {
+    for (let i = 0; i < d.length; i += 4) {
+      const r = d[i], g = d[i + 1], b = d[i + 2];
+      const mx = Math.max(r, g, b), mn = Math.min(r, g, b);
+      const l = 0.299 * r + 0.587 * g + 0.114 * b;
+      // En las sombras casi no se toca: ahí subir el color solo resalta el grano de color
+      const k = 1 + amount * (1 - (mx - mn) / 255) * Math.min(1, l / 100);
+      d[i] = clamp(l + (r - l) * k); d[i + 1] = clamp(l + (g - l) * k); d[i + 2] = clamp(l + (b - l) * k);
+    }
   }
 
   function colorPass(d, { m, add, sat = 1, con = 1, sepia = 0, gray = false }) {
@@ -87,17 +105,25 @@
     }
   }
 
-  /** Nitidez suave (máscara de enfoque 3x3). */
-  function sharpen(img, amount = 0.35) {
+  /**
+   * Nitidez solo en los bordes (máscara de enfoque con umbral sobre la luz). Las zonas lisas y el grano de
+   * las fotos con poca luz NO se tocan: antes se enfocaba todo y el ruido quedaba más marcado.
+   */
+  function sharpen(img, amount = 0.25, threshold = 10) {
     const { width: w, height: h, data: src } = img;
     const out = new Uint8ClampedArray(src);
+    const row = w * 4;
+    const lum = i => src[i] * 0.299 + src[i + 1] * 0.587 + src[i + 2] * 0.114;
     for (let y = 1; y < h - 1; y++) {
       for (let x = 1; x < w - 1; x++) {
         const i = (y * w + x) * 4;
-        for (let c = 0; c < 3; c++) {
-          const blur = (src[i - 4 + c] + src[i + 4 + c] + src[i - w * 4 + c] + src[i + w * 4 + c]) / 4;
-          out[i + c] = clamp(src[i + c] + (src[i + c] - blur) * amount * 2);
-        }
+        const l = lum(i);
+        const blur = (4 * l + 2 * (lum(i - 4) + lum(i + 4) + lum(i - row) + lum(i + row))
+          + lum(i - row - 4) + lum(i - row + 4) + lum(i + row - 4) + lum(i + row + 4)) / 16;
+        const diff = l - blur;
+        if (diff > -threshold && diff < threshold) continue;
+        const add = Math.max(-24, Math.min(24, diff * amount));
+        out[i] = clamp(src[i] + add); out[i + 1] = clamp(src[i + 1] + add); out[i + 2] = clamp(src[i + 2] + add);
       }
     }
     img.data.set(out);
@@ -113,8 +139,9 @@
     const img = ctx.getImageData(0, 0, c.width, c.height);
     if (enhance) {
       autoLevels(img.data);
-      colorPass(img.data, { sat: 1.1, con: 1.06 });
-      if (c.width * c.height <= 12_000_000) sharpen(img, 0.3);
+      vibrance(img.data, 0.12);
+      colorPass(img.data, { con: 1.03 });
+      if (c.width * c.height <= 16_000_000) sharpen(img);
     }
     const f = FILTERS[filter];
     if (f && filter !== 'none') colorPass(img.data, f);
@@ -122,9 +149,32 @@
     return c;
   }
 
-  const toFile = (canvas, name) => new Promise((resolve, reject) => canvas.toBlob(b => b
-    ? resolve(new File([b], name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, '') + '.jpg', { type: 'image/jpeg' }))
-    : reject(new Error('No se pudo guardar la foto mejorada.')), 'image/jpeg', 0.98));
+  // Se guarda UNA sola vez y ya dentro del límite de subida (10 MB): antes salía al 98 % y pesaba de más,
+  // y la subida la volvía a comprimir (doble compresión = foto borrosa y con manchas).
+  const MAX_BYTES = 9.5 * 1024 * 1024;
+  const blobOf = (canvas, q) => new Promise(r => canvas.toBlob(r, 'image/jpeg', q));
+  function scaled(canvas, side) {
+    const k = side / Math.max(canvas.width, canvas.height);
+    if (k >= 1) return canvas;
+    const c = document.createElement('canvas');
+    c.width = Math.round(canvas.width * k); c.height = Math.round(canvas.height * k);
+    const ctx = c.getContext('2d');
+    ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, 0, 0, c.width, c.height);
+    return c;
+  }
+  async function toFile(canvas, name) {
+    let blob = null;
+    // Instagram muestra hasta 1440 px: 4096 px al 95 % ya es más de lo que se ve, sin pérdida visible.
+    const full = Math.max(canvas.width, canvas.height);
+    const tries = [[full, 0.95], [4096, 0.95], [3072, 0.95], [3072, 0.9], [2560, 0.9]].filter(([s], i) => i === 0 || s < full);
+    for (const [side, q] of tries) {
+      blob = await blobOf(scaled(canvas, side), q);
+      if (blob && blob.size <= MAX_BYTES) break;
+    }
+    if (!blob) throw new Error('No se pudo guardar la foto mejorada.');
+    return new File([blob], name.replace(/\.(png|webp|heic|heif|jpe?g)$/i, '') + '.jpg', { type: 'image/jpeg' });
+  }
 
   async function apply(file, opts) {
     if (opts?.enhance === false && (!opts?.filter || opts.filter === 'none')) return file;

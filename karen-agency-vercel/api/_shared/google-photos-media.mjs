@@ -1,0 +1,111 @@
+// google-photos-media.mjs — Enlaces de Google Fotos (álbumes compartidos) listos para publicar.
+//
+// Un álbum compartido entrega cada elemento como https://lh3.googleusercontent.com/pw/<id>. Al final se le
+// agrega lo que se pide: "=w1600" es una MINIATURA de 1600 px (y si el elemento es un video, una captura
+// fija), "=dv" es el video original y "=s2560-no" la foto grande sin nada encima.
+// Antes todo se guardaba como foto "=w1600": los videos se publicaban como una captura y las fotos chicas.
+//
+// Cómo se sabe qué es video: en los datos del álbum cada video trae el bloque "76647426" (datos del video).
+// Las Live Photos del iPhone traen otro ("146008172") y son FOTOS: no se pueden detectar pidiendo "=dv",
+// porque Google también devuelve su clip de 2-3 segundos.
+
+const GOOGLE_PHOTOS_RE = /^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\//i;
+const ITEM_SPLIT_RE = /(?=\["AF1Q[\w-]+",\["https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/)/;
+const ITEM_URL_RE = /^\["AF1Q[\w-]+",\["(https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+)/;
+const VIDEO_MARK = '"76647426":';
+
+export const GOOGLE_PHOTO_SIZE = '=s2560-no';
+export const GOOGLE_VIDEO_SUFFIX = '=dv';
+
+export function isGooglePhotosUrl(url) {
+  return GOOGLE_PHOTOS_RE.test(String(url || '').trim());
+}
+
+export function googlePhotosBase(url) {
+  return String(url || '').trim().replace(/=.*$/, '');
+}
+
+export function isGooglePhotosVideoUrl(url) {
+  return isGooglePhotosUrl(url) && /=dv$/i.test(String(url).trim());
+}
+
+/** Enlace bueno para cada tipo: video original o foto grande sin superposiciones. */
+export function googlePhotosMediaUrl(base, type) {
+  return `${googlePhotosBase(base)}${type === 'video' ? GOOGLE_VIDEO_SUFFIX : GOOGLE_PHOTO_SIZE}`;
+}
+
+/**
+ * Lee el HTML de un álbum compartido y devuelve [{ base, type: 'image'|'video' }] sin repetidos.
+ * Si el formato de Google cambia y no se reconoce ningún elemento, devuelve [] (el llamador usa su
+ * búsqueda de enlaces de siempre y trata todo como foto).
+ */
+export function parseGooglePhotosAlbum(html) {
+  const text = String(html || '').replaceAll('\\/', '/');
+  const out = new Map();
+  for (const chunk of text.split(ITEM_SPLIT_RE).slice(1)) {
+    const m = chunk.match(ITEM_URL_RE);
+    if (!m) continue;
+    // Solo el tramo de este elemento (hasta el siguiente)
+    const isVideo = chunk.includes(VIDEO_MARK);
+    const base = m[1];
+    if (!out.has(base) || isVideo) out.set(base, isVideo ? 'video' : 'image');
+  }
+  return [...out].map(([base, type]) => ({ base, type }));
+}
+
+/**
+ * Para publicar por la API. Video de Google Fotos ("=dv"): Meta no sigue bien la redirección de Google,
+ * así que se copia a Cloudinary (Cloudinary lo baja directo de Google) y queda en /video/upload/.
+ * Foto de Google Fotos: su versión grande. Lo que no es de Google Fotos vuelve igual.
+ */
+export async function publishableGooglePhotosUrl(url, {
+  fetchImpl = globalThis.fetch,
+  cloudName = 'dpm4bnral',
+  uploadPreset = 'tradeshare_uploads',
+  folder = 'karen-studio/publicar'
+} = {}) {
+  if (!isGooglePhotosUrl(url)) return url;
+  if (!isGooglePhotosVideoUrl(url)) return googlePhotosMediaUrl(url, 'image');
+  const fd = new FormData();
+  fd.append('file', googlePhotosMediaUrl(url, 'video'));
+  fd.append('upload_preset', uploadPreset);
+  if (folder) fd.append('folder', folder);
+  const r = await fetchImpl(`https://api.cloudinary.com/v1_1/${cloudName}/video/upload`, { method: 'POST', body: fd });
+  const d = await r.json().catch(() => ({}));
+  if (!d?.secure_url) throw new Error(`No se pudo pasar el video de Google Fotos a Cloudinary: ${d?.error?.message || r.status}`);
+  return d.secure_url;
+}
+
+/**
+ * Arregla lo que ya se importó como foto pero es video (o quedó en 1600 px): cambia el enlace en los
+ * materiales del cliente y en sus publicaciones que todavía no salieron. Devuelve cuántos cambió.
+ */
+export function repairGooglePhotosItems(client, items, { isPublished = p => /^published$/i.test(String(p?.status || '')) } = {}) {
+  const want = new Map((items || []).map(it => [it.base, googlePhotosMediaUrl(it.base, it.type)]));
+  const typeOf = new Map((items || []).map(it => [it.base, it.type]));
+  let changed = 0;
+  const fix = url => {
+    if (!isGooglePhotosUrl(url)) return url;
+    const next = want.get(googlePhotosBase(url));
+    return next && next !== url ? next : url;
+  };
+  for (const u of client?.uploads || []) {
+    const next = fix(u.url);
+    if (next === u.url) continue;
+    const type = typeOf.get(googlePhotosBase(u.url));
+    u.url = next;
+    u.type = type;
+    if (u.filename) u.filename = String(u.filename).replace(/\.(jpe?g|mp4)$/i, type === 'video' ? '.mp4' : '.jpg');
+    changed++;
+  }
+  for (const p of client?.posts || []) {
+    if (isPublished(p)) continue;
+    if (Array.isArray(p.mediaUrls)) {
+      const next = p.mediaUrls.map(fix);
+      if (next.some((u, i) => u !== p.mediaUrls[i])) { p.mediaUrls = next; changed++; }
+    }
+    const one = fix(p.mediaUrl);
+    if (one !== p.mediaUrl) { p.mediaUrl = one; changed++; }
+  }
+  return changed;
+}

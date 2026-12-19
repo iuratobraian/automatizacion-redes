@@ -4406,19 +4406,21 @@
       const c = currentClient();
       if (!c) return;
       const post = (c.posts || []).find(p => p.id === postId);
-      const isPublishedOnIg = Boolean(post?.status === 'published' && post?.igPostUrl);
-      let deleteFromIg = false;
+      const isPublishedOnIg = Boolean(post?.status === 'published' && (post?.igPostUrl || post?.igMediaId));
+      const isStory = Boolean(post?.type === 'story' || /\/stories\//i.test(String(post?.igPostUrl || '')));
       if (isPublishedOnIg) {
+        const msg = isStory
+          ? 'Esta historia ya está publicada en Instagram. Meta no permite eliminar historias por API (vencen a las 24 h o se borran manualmente desde la app). ¿Querés quitarla solo de la Fábrica?'
+          : 'Esta publicación ya está en Instagram. La API actual de Instagram (Instagram Login) no permite borrarla remotamente; se debe eliminar manualmente desde la app de Instagram. ¿Querés quitarla solo de la Fábrica?';
         const choice = window.ksInAppQuestion
           ? await window.ksInAppQuestion({
-              title: 'Eliminar publicación',
-              message: 'Esta publicación ya está en Instagram. ¿Querés eliminarla también de Instagram (vía bot) o solo quitarla de la Fábrica?',
-              confirmText: 'Sí, eliminar de Instagram y Fábrica',
+              title: 'Quitar de la Fábrica',
+              message: msg,
+              confirmText: 'Quitar de la Fábrica',
               cancelText: 'Cancelar'
             })
-          : confirm('¿Eliminar también de Instagram? (Aceptar = IG + Fábrica)');
+          : confirm(msg);
         if (choice === null || choice === false) return;
-        deleteFromIg = true;
       } else {
         const canDelete = await (window.ksInAppQuestion
           ? window.ksInAppQuestion({ title: 'Eliminar publicación', message: '¿Querés eliminar esta publicación? No se publicará.', confirmText: 'Eliminar' })
@@ -4429,10 +4431,9 @@
       c.posts = prevPosts.filter(p => p.id !== postId);
       renderClientWorkspace();
       try {
-        const qs = deleteFromIg ? '?deleteFromIg=1' : '';
-        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}${qs}`, { method: 'DELETE' });
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, { method: 'DELETE' });
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
-        // También en la nube (sin volver a borrar de Instagram): si queda viva allá, la próxima sincronización la devuelve
+        // También en la nube: si queda viva allá, la próxima sincronización la devuelve
         let cloudOk = true;
         if (bridgeOnline && location.origin !== bridge()) {
           cloudOk = await fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
@@ -4442,7 +4443,7 @@
         }
         showToast(!cloudOk
           ? '⚠️ Eliminada en la PC, pero la nube no respondió: volvé a eliminarla en un rato para que no reaparezca'
-          : (res.deletedFromIg ? '🗑️ Eliminada de Instagram y de la Fábrica' : '🗑️ Publicación eliminada de la Fábrica'));
+          : (isPublishedOnIg ? '🗑️ Quitada de la Fábrica (si querés borrarla de Instagram, hacelo desde la app)' : '🗑️ Publicación eliminada de la Fábrica'));
         await loadOverview(true);
       } catch (err) {
         c.posts = prevPosts;

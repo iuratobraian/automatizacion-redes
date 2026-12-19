@@ -25,6 +25,7 @@ import {
 } from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
+import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
@@ -5199,7 +5200,10 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
   const googlePhotoMatches = html
     .replaceAll('\\/', '/')
     .match(/https:\/\/lh[3-6]\.googleusercontent\.com\/(?:pw\/)?[A-Za-z0-9_\/-]+/g) || [];
-  const baseUrls = [...new Set(googlePhotoMatches.map(url => url.replace(/=.*$/, '')))];
+  // Cada elemento con su tipo (foto o video); si Google cambia el formato, se sigue con la búsqueda de siempre
+  const albumItems = parseGooglePhotosAlbum(html);
+  const typeByBase = new Map(albumItems.map(it => [it.base, it.type]));
+  const baseUrls = [...new Set([...albumItems.map(it => it.base), ...googlePhotoMatches.map(url => url.replace(/=.*$/, ''))])];
   if (baseUrls.length === 0) {
     throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum compartido sea público y tenga fotos.');
   }
@@ -5220,15 +5224,16 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     if (existingBaseUrls.has(baseUrl)) continue;
     existingBaseUrls.add(baseUrl);
     const photoId = baseUrl.split('/').pop() || generateId('gp');
+    const mediaType = typeByBase.get(baseUrl) === 'video' ? 'video' : 'image';
     const item = {
       id: generateId('up'),
       googlePhotosId: photoId,
       googlePhotosAlbumUrl: cleanUrl,
-      filename: `gphotos_${photoId.slice(0, 10)}.jpg`,
-      url: `${baseUrl}=w1600`,
+      filename: `gphotos_${photoId.slice(0, 10)}.${mediaType === 'video' ? 'mp4' : 'jpg'}`,
+      url: googlePhotosMediaUrl(baseUrl, mediaType),
       provider: 'google-photos',
       source: 'google_photos',
-      type: 'image',
+      type: mediaType,
       targetFormat: validFormat,
       processingMode: mode,
       notes: String(notes || 'Importado desde álbum de Google Photos').slice(0, 500),
@@ -5241,6 +5246,8 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     client.uploads.unshift(item);
     imported.push(item);
   }
+  // Lo ya importado como foto chica (o como captura de un video) pasa a su versión buena
+  if (albumItems.length) repairGooglePhotosItems(client, albumItems);
 
   client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
   if (Array.isArray(client.googlePhotosSyncDisabledUrls)) {
