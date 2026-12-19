@@ -4,7 +4,7 @@ import os from 'os';
 import path from 'path';
 import { spawn, spawnSync } from 'child_process';
 import { detectChromeInstagramAccount } from './playwriter-helper.mjs';
-import { readAgencyDB, saveAgencyDB, addAdminNotification } from './agency-manager.mjs';
+import { readAgencyDB, saveAgencyDB, addAdminNotification, DATA_DIR } from './agency-manager.mjs';
 import { canOpenProfile, recordProfileOpened } from './chrome-bot-memory.mjs';
 
 export const PLAYWRITER_STORE_URL = 'https://chromewebstore.google.com/detail/playwriter/jfeammnjpkecdekppnclgkkffahnhfhe';
@@ -64,11 +64,127 @@ export function fixKsProfileNames() {
   } catch { return false; }
 }
 
-/** Abre tu Chrome de siempre (último perfil usado) en instagram.com, para que Playwriter se conecte. */
+/* ── Chrome solo mientras hay una tarea ──
+ * Los bots abren Chrome para una tarea y al terminar lo cierran (no queda Instagram abierto cargando la PC).
+ * Antes solo cerraban sus pestañas: la ventana y el proceso de Chrome seguían vivos.
+ * Se anota quién abrió Chrome: lo que abrís vos desde el panel (manual) no se cierra durante 30 minutos.
+ * KS_KEEP_CHROME_OPEN=1 desactiva el cierre automático. */
+const LAUNCHES_FILE = () => path.join(DATA_DIR, 'chrome-launches.json');
+const MANUAL_GRACE_MS = 30 * 60_000;
+
+function readLaunches() { try { return JSON.parse(fs.readFileSync(LAUNCHES_FILE(), 'utf8')) || {}; } catch { return {}; } }
+function recordChromeLaunch(by, profile = '') {
+  try {
+    const data = readLaunches();
+    data[by === 'manual' ? 'lastManualOpenAt' : 'lastBotOpenAt'] = Date.now();
+    data.lastProfile = profile;
+    fs.mkdirSync(path.dirname(LAUNCHES_FILE()), { recursive: true });
+    fs.writeFileSync(LAUNCHES_FILE(), JSON.stringify(data));
+  } catch {}
+}
+
+/** Marca en la pestaña de arranque: así se reconoce el Chrome que abrió un bot. */
+export const BOT_START_MARK = 'ks-bot-start';
+
+/**
+ * Pestaña de arranque del bot (en vez de instagram.com): Playwriter abre su propia pestaña de trabajo igual,
+ * así que esta no carga nada. Se cierra sola cuando lleva 15 s tapada por otra pestaña de su ventana (la del bot):
+ * al terminar el bot no queda ninguna pestaña suelta y la ventana se cierra con la última pestaña del bot.
+ */
+export function botStartPageUrl() {
+  const html = '<!doctype html><meta charset="utf-8"><title>Bot: preparando…</title>'
+    + '<body style="font:16px sans-serif;color:#666;padding:2em">Preparando el bot… esta pestaña se cierra sola.'
+    + `<script>/*${BOT_START_MARK}*/let t=0;const c=()=>{clearTimeout(t);if(document.visibilityState==='hidden')t=setTimeout(()=>window.close(),15000)};`
+    + "document.addEventListener('visibilitychange',c);c();</script>";
+  return `data:text/html;charset=utf-8,${encodeURIComponent(html)}`;
+}
+
+/** Procesos principales de Chrome que abrieron los bots (perfil KS-…, pestaña de arranque del bot o instagram.com). */
+export function listBotChromeProcesses() {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') return [];
+  const out = spawnSync('ps', ['-eo', 'pid=,etimes=,args='], { encoding: 'utf8' }).stdout || '';
+  const list = [];
+  for (const line of out.split('\n')) {
+    const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/);
+    if (!m) continue;
+    const [, pid, etimes, args] = m;
+    // Solo el proceso principal: sin --type= (pestañas/GPU), y no los envoltorios de flatpak/bwrap.
+    if (/--type=|crashpad|(?:^|\/|\s)(?:bwrap|flatpak)(?:\s|$)/.test(args)) continue;
+    if (!/(^|\/)(chrome|google-chrome(-stable)?|Google Chrome)(\s|$)/.test(args)) continue;
+    const profile = (args.match(/--profile-directory=(\S+)/) || [])[1] || '';
+    if (!/^KS-/.test(profile) && !args.includes('https://www.instagram.com/') && !args.includes(BOT_START_MARK)) continue;
+    list.push({ pid: Number(pid), uptimeSec: Number(etimes), profile });
+  }
+  return list;
+}
+
+function chromeTurnBusy() {
+  try {
+    const cur = JSON.parse(fs.readFileSync(path.join(DATA_DIR, 'playwriter-turn.json'), 'utf8'));
+    if (!cur?.pid || cur.pid === process.pid || Date.now() - cur.at > 20 * 60_000) return false;
+    process.kill(cur.pid, 0);
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * Cierra el Chrome de los bots si nadie lo está usando: sin bot con el turno de Chrome, sin pestañas
+ * controladas por Playwriter y sin una apertura manual reciente. Devuelve cuántos procesos cerró.
+ */
+export async function closeIdleBotChrome({ log = () => {}, minUptimeSec = 0 } = {}) {
+  if (process.env.KS_KEEP_CHROME_OPEN === '1') return 0;
+  const procs = listBotChromeProcesses().filter(p => p.uptimeSec >= minUptimeSec);
+  if (!procs.length) return 0;
+  const launches = readLaunches();
+  const now = Date.now();
+  if (now - (launches.lastManualOpenAt || 0) < MANUAL_GRACE_MS) return 0;
+  if (now - (launches.lastBotOpenAt || 0) < 15_000) return 0;
+  if (chromeTurnBusy()) return 0;
+  try {
+    const { daemonStatus } = await import('./playwriter-helper.mjs');
+    const st = await daemonStatus();
+    if (!st?.up) return 0;
+    if ((st.extensions || []).some(e => Number(e.activeTargets) > 0)) return 0;
+  } catch { return 0; }
+  // Re-verificar justo antes de matar para evitar condición de carrera con otro bot que recién arranca.
+  const latestLaunches = readLaunches();
+  const nowAfter = Date.now();
+  if (nowAfter - (latestLaunches.lastManualOpenAt || 0) < MANUAL_GRACE_MS) return 0;
+  if (nowAfter - (latestLaunches.lastBotOpenAt || 0) < 15_000) return 0;
+  if (chromeTurnBusy()) return 0;
+  let closed = 0;
+  for (const p of procs) {
+    try { process.kill(p.pid, 'SIGTERM'); closed++; } catch {}
+  }
+  const names = procs.map(p => p.profile).filter(Boolean).join(', ');
+  if (closed) log(`🧹 Cerré Chrome${names ? ` (${names})` : ''}: no hay tareas de Instagram en curso.`);
+  return closed;
+}
+
+/** Vigilante del puente: cada minuto, si Chrome quedó abierto sin tarea en dos revisiones seguidas, lo cierra. */
+export function startIdleChromeReaper({ intervalMs = 60_000, log = console.log } = {}) {
+  let idleSince = 0;
+  const tick = async () => {
+    try {
+      if (!listBotChromeProcesses().length) { idleSince = 0; return; }
+      const busy = chromeTurnBusy() || Date.now() - (readLaunches().lastManualOpenAt || 0) < MANUAL_GRACE_MS;
+      if (busy) { idleSince = 0; return; }
+      if (!idleSince) { idleSince = Date.now(); return; } // primera vez que lo ve ocioso: espera una vuelta más
+      const n = await closeIdleBotChrome({ log, minUptimeSec: 120 });
+      if (n) idleSince = 0;
+    } catch {}
+  };
+  const timer = setInterval(tick, intervalMs);
+  timer.unref?.();
+  return timer;
+}
+
+/** Abre tu Chrome de siempre (último perfil usado) con la pestaña de arranque del bot, para que Playwriter se conecte. */
 export function openPersonalChrome() {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
-  const chromeArgs = ['--no-first-run', '--no-default-browser-check', 'https://www.instagram.com/'];
+  recordChromeLaunch('bot');
+  const chromeArgs = ['--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', botStartPageUrl()];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -83,8 +199,9 @@ const lastOpened = new Map(); // clientId -> timestamp: no volver a abrir ventan
  * Abre Chrome con el perfil del cliente (si no existe, Chrome lo crea).
  * La primera vez abre la tienda de Playwriter + Instagram; después solo instagram.com, y como máximo 1 vez cada 15 min
  * (antes abría pestañas de login una y otra vez en cada reintento del bot).
+ * Con `blank` (lo usa el bot) arranca con la pestaña de arranque en vez de instagram.com: Playwriter abre su propia pestaña.
  */
-export function openClientChromeProfile(client, { force = false } = {}) {
+export function openClientChromeProfile(client, { force = false, manual = false, blank = false } = {}) {
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
@@ -109,7 +226,7 @@ export function openClientChromeProfile(client, { force = false } = {}) {
       }
     } catch {}
   }
-  let urls = ['https://www.instagram.com/'];
+  let urls = [blank && !manual ? botStartPageUrl() : 'https://www.instagram.com/'];
   try {
     const db = readAgencyDB();
     const c = db.clients.find(x => x.id === client.id);
@@ -119,7 +236,8 @@ export function openClientChromeProfile(client, { force = false } = {}) {
       saveAgencyDB(db);
     }
   } catch {}
-  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', ...urls];
+  recordChromeLaunch(manual ? 'manual' : 'bot', profile);
+  const chromeArgs = [`--profile-directory=${profile}`, '--no-first-run', '--no-default-browser-check', '--hide-crash-restore-bubble', ...urls];
   const child = exe.startsWith('flatpak:')
     ? spawn('flatpak', ['run', exe.slice(8), ...chromeArgs], { detached: true, stdio: 'ignore' })
     : spawn(exe, chromeArgs, { detached: true, stdio: 'ignore' });
@@ -302,7 +420,7 @@ export async function ensureClientChromeOpen(client, { waitMs = 90_000, onLog = 
   const beforeSt = await daemonStatus().catch(() => ({ extensions: [] }));
   const beforeIds = new Set((beforeSt.extensions || []).map(e => e.extensionId));
   onLog(`🪟 Abriendo el perfil de Chrome "${profileName}" para @${handle}…`);
-  const opened = openClientChromeProfile(client, { force: true });
+  const opened = openClientChromeProfile(client, { force: true, blank: !loggedOut });
   if (!opened?.skipped) onOpenedWindow?.(profileName);
   const until = Date.now() + waitMs;
   while (Date.now() < until) {

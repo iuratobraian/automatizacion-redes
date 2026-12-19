@@ -191,7 +191,8 @@ async function openInMyChrome(handle, opts = {}) {
       trackOpenedTabs,
       acquireChromeTurn,
       wasOpenedByBot,
-      closeBotChromeWindow
+      closeBotChromeWindow,
+      closeChromeAfterTask
     } = await import('./playwriter-helper.mjs');
     const { recordConnectFailure, recordTaskFinished } = await import('./chrome-bot-memory.mjs');
     const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
@@ -223,10 +224,12 @@ async function openInMyChrome(handle, opts = {}) {
       // Cerrar = cerrar nuestras pestañas y, si el bot abrió esta ventana de Chrome, cerrarla también al terminar.
       context.close = async () => {
         let closedWindow = false;
+        // Se lee antes: closeBotChromeWindow borra la marca y después ya no se sabría que hay que cerrar Chrome.
+        const openedByBot = opts.autoClose !== false && !(manualLoginMs > 0) && Boolean(extId) && wasOpenedByBot(extId);
         try {
           await tabs.closeAll();
           await page.close().catch(() => {});
-          if (opts.autoClose !== false && !(manualLoginMs > 0) && wasOpenedByBot(extId)) {
+          if (openedByBot) {
             closedWindow = await closeBotChromeWindow(browser, context, { extensionId: extId, account: handle, log: logger });
           } else {
             await browser.close().catch(() => {});
@@ -241,12 +244,14 @@ async function openInMyChrome(handle, opts = {}) {
           }
         } finally {
           releaseTurn();
+          if (openedByBot) await closeChromeAfterTask(logger);
         }
       };
       return { context, page, account, config: { myChrome: true, igHandle: handle } };
     } catch (err) {
       if (tabs) await tabs.closeAll().catch(() => {});
-      if (opts.autoClose !== false && !(manualLoginMs > 0) && wasOpenedByBot(extId)) {
+      const openedByBot = opts.autoClose !== false && !(manualLoginMs > 0) && Boolean(extId) && wasOpenedByBot(extId);
+      if (openedByBot) {
         await closeBotChromeWindow(browser, context, { extensionId: extId, account: handle, log: logger }).catch(() => {});
       } else if (browser) {
         await browser.close().catch(() => {});
@@ -268,6 +273,7 @@ async function openInMyChrome(handle, opts = {}) {
         });
       }
       releaseTurn();
+      if (openedByBot) await closeChromeAfterTask(logger);
       throw err;
     }
   };

@@ -45,6 +45,22 @@ export async function closeBotChromeWindow(browser, context, { extensionId = '',
 }
 
 /**
+ * Al terminar una tarea (bien o mal): si ningún otro bot usa Chrome, cierra el Chrome que abrió un bot
+ * (nunca el que el usuario abrió a mano) para no dejar Instagram abierto.
+ */
+export async function closeChromeAfterTask(log = console.log) {
+  try {
+    await new Promise(r => setTimeout(r, 1500)); // que Playwriter registre las pestañas recién cerradas
+    const { closeIdleBotChrome, listBotChromeProcesses } = await import('./chrome-profiles.mjs');
+    if (await closeIdleBotChrome({ log })) return;
+    // Si el bot abrió Chrome hace menos de 15 s, closeIdleBotChrome espera por seguridad: un segundo intento.
+    if (!listBotChromeProcesses().length) return;
+    await new Promise(r => setTimeout(r, 15_000));
+    await closeIdleBotChrome({ log });
+  } catch {}
+}
+
+/**
  * Resuelve dinámicamente la URL CDP correcta consultando las extensiones activas en el daemon.
  * Esto evita el error de "Multiple extensions connected. Specify extensionId" cuando hay múltiples perfiles de Chrome abiertos.
  */
@@ -105,7 +121,7 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
           const { openClientChromeProfile } = await import('./chrome-profiles.mjs');
           const client = (readAgencyDB().clients || []).find(c => String(c.igHandle || '').replace(/^@/, '').toLowerCase() === want)
             || { id: want, igHandle: want, name: want };
-          const res = openClientChromeProfile(client, { force: true });
+          const res = openClientChromeProfile(client, { force: true, blank: true });
           if (!res?.skipped) {
             launchedClientAccount = want;
             launchedProfileName = res.profile;
@@ -114,7 +130,7 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
         } else {
           const { openPersonalChrome } = await import('./chrome-profiles.mjs');
           openPersonalChrome();
-          log('🪟 Tu Chrome no estaba conectado: lo abro en instagram.com y espero a Playwriter…');
+          log('🪟 Tu Chrome no estaba conectado: lo abro y espero a Playwriter…');
         }
         until = Math.max(until, Date.now() + 45_000);
       } catch (err) { log(`⚠️ ${err.message}`); }

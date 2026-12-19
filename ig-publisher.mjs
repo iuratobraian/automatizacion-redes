@@ -1,6 +1,6 @@
 import { chromium as coreChromium } from '@xmorse/playwright-core';
 import { getCdpUrl } from 'playwriter';
-import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn, extensionIdFromCdpUrl } from './playwriter-helper.mjs';
+import { getPlaywriterCdpUrl, ensurePlaywriterReady, trackOpenedTabs, acquireChromeTurn, extensionIdFromCdpUrl, closeChromeAfterTask } from './playwriter-helper.mjs';
 import { chromium as localChromium, devices } from 'playwright';
 import path from 'path';
 import fs from 'fs';
@@ -1405,6 +1405,7 @@ async function publishFeed(sessionPath, headless) {
       console.log('🔌 Desconectando de Playwriter / Cerrando navegador...');
       if (tabTracker) await tabTracker.closeAll();
       await browser.close().catch(() => {});
+      await closeChromeAfterTask(console.log); // el Chrome que abrió el bot no queda abierto
     }
   }
 }
@@ -1547,7 +1548,10 @@ async function publishReel(sessionPath, headless) {
   } finally {
     if (page) await page.close().catch(() => {});
     if (tabTracker) await tabTracker.closeAll();
-    if (browser) await browser.close().catch(() => {});
+    if (browser) {
+      await browser.close().catch(() => {});
+      await closeChromeAfterTask(console.log); // el Chrome que abrió el bot no queda abierto
+    }
   }
 }
 
@@ -1835,6 +1839,7 @@ async function publishStory(sessionPath, headless) {
       console.log('🔌 Desconectando de Playwriter / Cerrando navegador...');
       if (tabTracker) await tabTracker.closeAll();
       await browser.close().catch(() => {});
+      await closeChromeAfterTask(console.log); // el Chrome que abrió el bot no queda abierto
     }
   }
 }
@@ -1918,7 +1923,10 @@ async function manageInstagramPost(sessionPath, headless, action, postUrl, newCa
   } finally {
     if (page) await page.close().catch(() => {});
     if (tabTracker) await tabTracker.closeAll();
-    if (browser) await browser.close().catch(() => {});
+    if (browser) {
+      await browser.close().catch(() => {});
+      await closeChromeAfterTask(console.log); // el Chrome que abrió el bot no queda abierto
+    }
   }
 }
 
