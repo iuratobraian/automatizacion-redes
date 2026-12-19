@@ -1,4 +1,4 @@
-# Playbook diario de PROSPECTOS para IAs (Claude · Antigravity · OpenCode)
+# Playbook diario de PROSPECTOS para IAs (Claude · ChatGPT · Antigravity · Gemini · OpenCode)
 
 Objetivo: encontrar **hasta 15 negocios por día** (por IA) de Argentina 🇦🇷 o Brasil 🇧🇷 que puedan ser clientes de la agencia,
 y dejarlos como carpetas en el sector **PROSPECTOS** del admin, con diagnóstico y mensaje listo.
@@ -59,7 +59,7 @@ El puntaje y los servicios los calcula la herramienta sola. Vos traé buenos can
    ```bash
    node tools/prospectos.mjs plan --ia=<tu-ia>
    ```
-   (`<tu-ia>` = `claude`, `antigravity` u `opencode`). Te da rubro, países, ciudades, hashtags y cuántos te quedan (`remaining`).
+   (`<tu-ia>` = `claude`, `chatgpt`, `antigravity`, `gemini` u `opencode`; si te pasaron `--cubre=<otra-ia>`, agregalo también en `plan` y `agregar`). Te da rubro, países, ciudades, hashtags y cuántos te quedan (`remaining`).
    Si `remaining` es 0, terminaste por hoy.
 
 2. **Buscar candidatos** (juntá 25-40 usuarios de Instagram del rubro y las ciudades asignadas):

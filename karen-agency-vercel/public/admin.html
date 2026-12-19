@@ -513,11 +513,10 @@
       <form id="adminLoginForm" style="display:flex; flex-direction:column; gap:12px;">
         <div class="form-group" style="margin:0;">
           <label for="adminPassInput">Clave de Administración</label>
-          <input type="password" id="adminPassInput" required value="karen2026" />
+          <input type="password" id="adminPassInput" required autocomplete="current-password" />
         </div>
         <div id="adminAuthErr" class="hidden" style="color:var(--rose); font-size:13px;"></div>
         <button type="submit" class="btn btn-primary" style="width:100%;">Ingresar al Centro de Mando →</button>
-        <button type="button" id="demoAdminQuickBtn" class="btn btn-outline btn-sm" style="width:100%;">⚡ Acceso Demo Directo (karen2026)</button>
       </form>
     </div>
   </main>
@@ -736,6 +735,15 @@
               <div id="apPlanToday" class="pr-plan-today"></div>
               <ol id="apPlanSteps"></ol>
               <div id="apPlanRotation" style="margin-top:8px; font-size:11.5px; color:var(--text-muted);"></div>
+              <div id="apNicheList" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
+              <form id="apNicheForm" style="display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08);">
+                <b style="flex-basis:100%; font-size:12px;">➕ Agregar un rubro a mano (entra en la rotación diaria)</b>
+                <label class="ap-field" style="flex:1 1 160px;"><span>Rubro</span><input id="apNicheLabel" type="text" maxlength="80" placeholder="Ej. Ópticas" required /></label>
+                <label class="ap-field" style="flex:2 1 200px;"><span>Palabras clave (separadas por coma)</span><input id="apNicheKeywords" type="text" maxlength="400" placeholder="optica, anteojos, lentes de contacto" /></label>
+                <label class="ap-field" style="flex:2 1 200px;"><span>🇦🇷 Hashtags (opcional)</span><input id="apNicheTagsAR" type="text" maxlength="400" placeholder="opticaargentina, anteojosderecetas" /></label>
+                <label class="ap-field" style="flex:2 1 200px;"><span>🇧🇷 Hashtags (opcional)</span><input id="apNicheTagsBR" type="text" maxlength="400" placeholder="otica, oculosdegrau" /></label>
+                <button type="submit" class="btn btn-outline btn-sm">➕ Agregar rubro</button>
+              </form>
             </details>
 
             <!-- Búsqueda manual y configuración -->
@@ -768,6 +776,8 @@
                 <button type="button" class="btn btn-outline btn-sm" data-st="client">Clientes</button>
                 <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
               </div>
+              <select id="apFinderFilter" title="Filtrar por la IA que lo trajo" style="font-size:12px; padding:5px 8px; width:auto;"><option value="">🧠 Todas las IAs</option></select>
+              <select id="apNicheFilter" title="Filtrar por rubro" style="font-size:12px; padding:5px 8px; width:auto;"><option value="">🗂 Todos los rubros</option></select>
               <input id="apSearch" type="search" placeholder="Buscar carpeta…" style="flex:1 1 160px; font-size:12px; padding:6px 10px;" />
               <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
             </div>
@@ -1032,6 +1042,15 @@
                 <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm">🎬 <span class="mobile-hide-compact">Producir </span>Reels</button>
                 <button type="button" id="createFromSelectedBtn" class="btn btn-primary btn-sm hidden" disabled title="Abre la publicación con la descripción escrita por la IA">✍️ Crear</button>
                 <button type="button" id="createCarouselFromSelectedBtn" class="btn btn-outline btn-sm hidden" disabled>🧩 Crear Carrusel</button>
+                <select id="adminMoveSelectedSelect" class="btn btn-outline btn-sm hidden" style="padding:4px 8px; max-width:155px;" title="Mover material seleccionado">
+                  <option value="">📂 Mover a…</option>
+                  <option value="feed">⊞ Feed</option>
+                  <option value="story">◎ Historias</option>
+                  <option value="reel">▶ Reels</option>
+                  <option value="logo_business">🏢 Logo</option>
+                  <option value="photo_bank">📸 Banco Fotos</option>
+                  <option value="trashed">🗑️ Papelera</option>
+                </select>
                 <button type="button" id="analyzeSelectedBtn" class="hidden" disabled hidden></button>
                 <button type="button" id="useSelectedInComposerBtn" class="hidden" disabled hidden></button>
                 <button type="button" id="clearSelectedUploadsBtn" class="btn btn-outline btn-sm hidden">✕</button>
@@ -1047,9 +1066,10 @@
                 <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="photo_bank">📸 Banco Fotos</button>
               </div>
               <div class="gallery-pill-group" id="adminGalleryFilterTabs">
-                <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
-                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="all">Todos</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="pending">Sin usar</button>
                 <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
+                <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="trashed">🗑️ Papelera</button>
               </div>
             </div>
             <div id="adminGalleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; margin-bottom:12px; border-radius:12px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
@@ -1940,7 +1960,9 @@
         </div>
         <div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;">
           <button type="button" id="approvePendingPreviewBtn" class="btn btn-primary btn-sm hidden" style="flex:1;">✅ Aprobar &amp; Programar</button>
+          <button type="button" id="adjustPreviewPhotoBtn" class="btn btn-outline btn-sm hidden">✂️ Ajustar foto</button>
           <button type="button" id="savePendingPreviewBtn" class="btn btn-outline btn-sm" style="flex:1;">💾 Guardar Cambios</button>
+          <button type="button" id="requeuePublishedPreviewBtn" class="btn btn-outline btn-sm hidden">📥 Volver a cola</button>
           <button type="button" id="launchPendingPreviewBtn" class="btn btn-primary btn-sm" style="flex:1;">🤖 Lanzar Bot Ahora</button>
           <button type="button" id="deletePendingPreviewBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.4);" onclick="const pid = document.getElementById('prevPostId')?.value; if(pid){ document.getElementById('pendingPreviewDialog').close(); deleteClientPost(pid); }">🗑️ Eliminar</button>
         </div>
@@ -2462,7 +2484,16 @@
       const localSnapAt = localC.instagramSnapshot?.scrapedAt ? Date.parse(localC.instagramSnapshot.scrapedAt) : 0;
       const preferLocalStats = localSnapAt >= cloudSnapAt && (localSnapAt > 0 || (localC.metrics?.followers || 0) > (cloudC.metrics?.followers || 0));
       const base = preferLocalStats ? { ...cloudC, ...localC } : { ...localC, ...cloudC };
-      return {
+      const metaTs = (m) => {
+        const raw = m?.connectedAt || m?.refreshedAt || m?.updatedAt;
+        return raw ? (Date.parse(raw) || 0) : 0;
+      };
+      const discAt = [localC.metaInstagramDisconnectedAt, cloudC.metaInstagramDisconnectedAt].filter(Boolean).sort().pop() || '';
+      const discTs = discAt ? (Date.parse(discAt) || 0) : 0;
+      const metaCandidates = [localC.metaInstagram, cloudC.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
+      const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (cloudC.metaInstagram || localC.metaInstagram || undefined);
+      const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+      const merged = {
         ...base,
         token: cloudC.token || localC.token,
         passwordHash: cloudC.passwordHash || localC.passwordHash,
@@ -2470,7 +2501,8 @@
         igConnected: Boolean(cloudC.igConnected || localC.igConnected),
         composioConnected: Boolean(cloudC.composioConnected || localC.composioConnected),
         composioUserId: cloudC.composioUserId || localC.composioUserId,
-        metaInstagramConnected: Boolean(cloudC.metaInstagramConnected || localC.metaInstagramConnected),
+        ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
+        metaInstagramConnected: metaExplicitlyDisconnected ? false : Boolean(keptMeta?.accessToken || cloudC.metaInstagramConnected || localC.metaInstagramConnected),
         metaInstagramUsername: cloudC.metaInstagramUsername || localC.metaInstagramUsername || null,
         metaInstagramId: cloudC.metaInstagramId || localC.metaInstagramId || null,
         metaInstagramExpiresAt: cloudC.metaInstagramExpiresAt || localC.metaInstagramExpiresAt || null,
@@ -2519,6 +2551,13 @@
         extras: mergeById(cloudC.extras, localC.extras),
         statsHistory: mergeById(localC.statsHistory, cloudC.statsHistory)
       };
+      if (metaExplicitlyDisconnected) {
+        delete merged.metaInstagram;
+        merged.metaInstagramConnected = false;
+      } else if (keptMeta) {
+        merged.metaInstagram = keptMeta;
+      }
+      return merged;
     }
 
     function mergeAgencyDbs(cloudDb, localDb) {
@@ -2784,7 +2823,7 @@
     }
 
     $('adminLoginForm').onsubmit = (e) => { e.preventDefault(); doAdminLogin($('adminPassInput').value); };
-    $('demoAdminQuickBtn').onclick = () => doAdminLogin('karen2026');
+    // (sin acceso demo: la clave ya no se muestra en la página)
     $('adminLogoutBtn').onclick = () => {
       if (window.KarenAuth) window.KarenAuth.clearSession('admin');
       else localStorage.removeItem('karen_admin_token');
@@ -3263,7 +3302,7 @@
       if (!K) return;
       const ws = $('workspaceView');
       K.make(ws?.querySelector('[data-admin-sec="material"]'), { key: 'adm_material', scrollSel: '#reusableCarouselBox', scrollMax: '420px' });
-      K.make(ws?.querySelector('article[data-admin-sec="pending"]'), { key: 'adm_pending', scrollSel: '#pendingPostsBox', scrollMax: '380px' });
+      K.make(ws?.querySelector('article[data-admin-sec="pending"]'), { key: 'adm_pending' });
       K.make($('adminInlineCalendarSection'), { key: 'adm_calendar' });
       K.make($('adminAccountStatsSection'), { key: 'adm_stats' });
       K.make($('adminTiendaCloudSection'), { key: 'adm_tienda' });
@@ -3567,7 +3606,7 @@
         $('postsCounterBadge').title = `${pending.length} pendientes en total · ${scheduledCount} con fecha programada · ${approvalCount} esperando aprobación`;
       }
 
-      $('pendingPostsBox').innerHTML = pending.length ? pending.map(p => {
+      const renderPendingCard = (p) => {
         const schedLabel = p.scheduledAt ? new Date(p.scheduledAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const isApproval = p.status === 'pending_approval';
         const slideCount = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 1;
@@ -3581,7 +3620,8 @@
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
             <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
-          ${p.isUrgent || isApproval || p.rescheduledByClient ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
+          ${p.isUrgent || isApproval || p.rescheduledByClient || p.publishState === 'error' ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
+            ${p.publishState === 'error' ? `<span class="badge badge-danger" title="${escapeHtml(p.lastPublishError || 'Error al publicar')}">⚠️ Error · En cola</span>` : ''}
             ${isApproval ? '<span class="badge badge-pending">⏳ Por Aprobar</span>' : ''}
             ${p.isUrgent ? '<span class="badge badge-danger">⚡ URGENTE</span>' : ''}
             ${p.rescheduledByClient ? '<span class="badge" style="background:rgba(251,146,60,.2); color:#fdba74; border:1px solid rgba(251,146,60,.45);">⚠️ Fecha modificada</span>' : ''}
@@ -3595,7 +3635,33 @@
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="event.stopPropagation(); deleteClientPost('${p.id}')">🗑️</button>
           </div>
         </article>`;
-      }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Sin publicaciones pendientes.</div>';
+      };
+      const needApproval = pending.filter(p => p.status === 'pending_approval');
+      const approvedList = pending.filter(p => p.status !== 'pending_approval');
+      if (!pending.length) {
+        $('pendingPostsBox').innerHTML = '<div style="color:var(--text-muted); font-size:12px; padding:6px;">Sin publicaciones pendientes.</div>';
+      } else {
+        const blocks = [];
+        if (needApproval.length) {
+          blocks.push(`<div style="grid-column:1/-1; display:flex; flex-direction:column; gap:8px;">
+            <div style="display:flex; align-items:center; gap:8px; padding-bottom:4px; border-bottom:1px solid rgba(236,72,153,.28);">
+              <strong style="font-size:12px; color:#f9a8d4;">⏳ Faltan aprobar</strong>
+              <span class="badge badge-pending" style="font-size:10px;">${needApproval.length}</span>
+            </div>
+            <div class="pending-posts-grid">${needApproval.map(renderPendingCard).join('')}</div>
+          </div>`);
+        }
+        if (approvedList.length) {
+          blocks.push(`<div style="grid-column:1/-1; display:flex; flex-direction:column; gap:8px; margin-top:${needApproval.length ? '10px' : '0'};">
+            <div style="display:flex; align-items:center; gap:8px; padding-bottom:4px; border-bottom:1px solid rgba(52,211,153,.28);">
+              <strong style="font-size:12px; color:#6ee7b7;">✅ Aprobadas / Programadas</strong>
+              <span class="badge badge-success" style="font-size:10px;">${approvedList.length}</span>
+            </div>
+            <div class="pending-posts-grid">${approvedList.map(renderPendingCard).join('')}</div>
+          </div>`);
+        }
+        $('pendingPostsBox').innerHTML = blocks.join('');
+      }
 
       if ($('publishedPostsBox')) {
         $('publishedPostsBox').innerHTML = published.length ? published.map(p => {
@@ -3610,6 +3676,7 @@
               <strong style="font-size:12px; display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; margin-top:2px;">${p.title || 'Publicación'}</strong>
             </div>
             <div style="display:flex; gap:4px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Volver a publicar" onclick="republishClientPost('${p.id}', 'now')">🔄</button>
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${p.id}')">✏️</button>
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Archivar publicación" onclick="archiveClientPost('${p.id}')">📦</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Pauta'}</button>
@@ -3716,6 +3783,7 @@
           </div>
           <div style="display:flex; gap:4px; flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Vista previa y origen" onclick="openPendingPreviewModal('${escapeHtml(p.id)}')">📱</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Volver a publicar" onclick="republishClientPost('${escapeHtml(p.id)}', 'now')">🔄</button>
             ${igUrl ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px; text-align:center; text-decoration:none;">↗ IG</a>` : ''}
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; ${p.isAdActive ? 'border-color:var(--border-gold); color:var(--gold-light);' : ''}" title="${p.isAdActive ? 'Quitar de pauta' : 'Marcar en pauta'}" onclick="togglePostAdStatus('${escapeHtml(p.id)}', ${!p.isAdActive})">📣</button>
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${escapeHtml(p.id)}')">✏️</button>
@@ -3845,8 +3913,76 @@
     };
 
     let activeCarouselFormat = 'all';
-    let activeAdminGalleryStatusFilter = 'all';
+    let activeAdminGalleryStatusFilter = 'pending';
     let activeAdminGalleryFolderId = null;
+
+    function getAdminUploadPostInfo(c, u) {
+      const posts = c?.posts || [];
+      const usedIds = new Set([u.usedInPostId, ...(Array.isArray(u.usedInPostIds) ? u.usedInPostIds : [])].filter(Boolean));
+      const matching = posts.filter(p =>
+        usedIds.has(p.id) ||
+        p.sourceUploadId === u.id ||
+        (Array.isArray(p.sourceUploadIds) && p.sourceUploadIds.includes(u.id)) ||
+        (u.url && (p.mediaUrl === u.url || (Array.isArray(p.mediaUrls) && p.mediaUrls.includes(u.url)))) ||
+        (u.groupId && p.groupId === u.groupId)
+      );
+      const pub = matching.find(p => p.status === 'published');
+      if (pub) return { state: 'published', post: pub };
+      const sched = matching.find(p => ['pending_publish', 'scheduled', 'pending_approval'].includes(p.status));
+      if (sched) return { state: 'scheduled', post: sched };
+      return null;
+    }
+
+    function fmtAdminShortDate(iso) {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+      } catch { return ''; }
+    }
+
+    window.archiveAdminUpload = async (uploadId) => {
+      const c = currentClient();
+      if (!c) return;
+      selectedUploadIds.delete(uploadId);
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(uploadId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'trashed' })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo mover a papelera');
+        showToast('🗑️ Movido a Papelera');
+        await loadOverview(true);
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.restoreAdminUpload = async (uploadId) => {
+      const c = currentClient();
+      if (!c) return;
+      const up = (c.uploads || []).find(u => u.id === uploadId);
+      const nextStatus = up?.previousStatus || 'pending';
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(uploadId)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: nextStatus })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo restaurar');
+        showToast('↩ Archivo restaurado');
+        await loadOverview(true);
+      } catch (err) { showToast(err.message); }
+    };
+
+    window.deleteAdminUploadPermanent = async (uploadId) => {
+      const c = currentClient();
+      if (!c) return;
+      if (!confirm('¿Eliminar DEFINITIVAMENTE este archivo? Esta acción no se puede deshacer.')) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(uploadId)}`, { method: 'DELETE' });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo eliminar');
+        showToast('🗑️ Archivo eliminado definitivamente');
+        await loadOverview(true);
+      } catch (err) { showToast(err.message); }
+    };
 
     window.openAdminLightbox = (url, title, caption, type = 'image') => {
       if (!url) return;
@@ -3873,24 +4009,46 @@
     }
 
     function renderAdminThumbCard(u) {
+      const c = currentClient();
       const isSelected = selectedUploadIds.has(u.id);
+      const isTrashed = u.status === 'trashed';
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
       const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
+      const postInfo = !isTrashed ? getAdminUploadPostInfo(c, u) : null;
+      let statusLine = '';
+      if (postInfo?.state === 'published') {
+        const dt = fmtAdminShortDate(postInfo.post?.publishedAt || u.usedAt);
+        const link = postInfo.post?.igPostUrl
+          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#6ee7b7;text-decoration:underline;margin-left:4px;">Ver ↗</a>`
+          : '';
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.92);color:#d1fae5;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
+      } else if (postInfo?.state === 'scheduled') {
+        const dt = fmtAdminShortDate(postInfo.post?.scheduledAt);
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.92);color:#fde68a;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
+      } else if (isUsed && u.usedAt) {
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(15,23,42,.9);color:#cbd5e1;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${fmtAdminShortDate(u.usedAt)}</div>`;
+      }
       const photoState = u.type !== 'video' && u.photoEnhancement;
       const photoStateLabel = photoState ? `Foto procesada: ${photoState.enhanced ? 'mejora de calidad' : ''}${photoState.enhanced && photoState.filter && photoState.filter !== 'none' ? ' · ' : ''}${photoState.filter && photoState.filter !== 'none' ? (window.KSPhotoEnhance?.FILTERS?.[photoState.filter]?.label || photoState.filter) : ''}` : '';
       const safeNotes = String(u.notes || u.filename || 'Material').replace(/'/g, "\\'").replace(/"/g, '&quot;');
       const safeUrl = String(u.url || '').replace(/'/g, "\\'");
-      const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}`;
+      const safeCap = `${u.usageCount || 0} usos · ${(u.targetFormat || 'feed').toUpperCase()}${postInfo?.post?.publishedAt ? ' · Pub. ' + fmtAdminShortDate(postInfo.post.publishedAt) : (postInfo?.post?.scheduledAt ? ' · Prog. ' + fmtAdminShortDate(postInfo.post.scheduledAt) : '')}`;
       const media = (u.type === 'video' || window.karenIsVideoUrl?.(u.url)) && window.karenPostMediaHtml
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: safeNotes }, { isVideo: true })
         : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+      const actionBtns = isTrashed
+        ? `<button type="button" onclick="event.stopPropagation(); restoreAdminUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(110,231,183,.4);border-radius:7px;padding:3px 6px;background:rgba(6,78,59,.9);color:#d1fae5;font-size:11px;cursor:pointer;">↩</button>
+           <button type="button" onclick="event.stopPropagation(); deleteAdminUploadPermanent('${u.id}')" title="Eliminar definitivamente" style="position:absolute;top:8px;right:8px;z-index:5;border:1px solid rgba(251,113,133,.5);border-radius:7px;padding:3px 6px;background:rgba(127,29,29,.9);color:#fecaca;font-size:11px;cursor:pointer;">🗑️</button>`
+        : `<button type="button" onclick="event.stopPropagation(); archiveAdminUpload('${u.id}')" title="Mover a papelera" style="position:absolute;top:8px;right:8px;z-index:4;border:1px solid rgba(251,113,133,.35);border-radius:7px;padding:3px 6px;background:rgba(5,8,18,.82);color:#fda4af;font-size:11px;cursor:pointer;">🗑️</button>`;
       return `
-        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver en tamaño completo">
+        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._adminDraggingUploadId='${u.id}';" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver · Arrastrá a una pestaña para mover">
           ${media}
           <div class="gallery-card-scrim"></div>
-          <input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />
-          ${u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:36px; z-index:4; border:1px solid rgba(255,255,255,.24); border-radius:8px; padding:4px 7px; background:rgba(5,8,18,.82); color:#fff; cursor:pointer;">✏️</button>` : ''}
+          ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />` : ''}
+          ${actionBtns}
+          ${!isTrashed && u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:${statusLine ? 56 : 36}px; z-index:4; border:1px solid rgba(255,255,255,.24); border-radius:8px; padding:4px 7px; background:rgba(5,8,18,.82); color:#fff; cursor:pointer;">✏️</button>` : ''}
+          ${statusLine}
           <div class="gallery-card-meta">
             <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
             ${photoState ? `<span class="badge badge-gold" title="${escapeHtml(photoStateLabel)}" style="font-size:9px; padding:1px 5px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
@@ -3909,10 +4067,15 @@
       let uploads = activeCarouselFormat === 'all'
         ? allUploads.filter(u => (u.targetFormat || 'feed') !== 'photo_bank')
         : allUploads.filter(u => (u.targetFormat || 'feed') === activeCarouselFormat);
-      if (activeAdminGalleryStatusFilter === 'pending') {
-        uploads = uploads.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
-      } else if (activeAdminGalleryStatusFilter === 'used') {
-        uploads = uploads.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+      if (activeAdminGalleryStatusFilter === 'trashed') {
+        uploads = uploads.filter(u => u.status === 'trashed');
+      } else {
+        uploads = uploads.filter(u => u.status !== 'trashed');
+        if (activeAdminGalleryStatusFilter === 'pending') {
+          uploads = uploads.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
+        } else if (activeAdminGalleryStatusFilter === 'used') {
+          uploads = uploads.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+        }
       }
 
       if ($('adminGalleryCountBadge')) {
@@ -3954,7 +4117,7 @@
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
           : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
         return `
-          <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${gid}')" title="Abrir carpeta de carrusel (${items.length} archivos)">
+          <div class="gallery-folder-pro" onclick="openAdminGalleryFolder('${escapeHtml(gid)}')" ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._adminDraggingUploadId||''; window._adminDraggingUploadId=''; const ids=did&&selectedUploadIds.has(did)?[...selectedUploadIds]:(did?[did]:[]); if(ids.length) addAdminUploadsToCarousel(ids, '${escapeHtml(gid)}');" title="Abrir carpeta de carrusel (${items.length} archivos) · Arrastrá fotos acá para sumarlas">
             <div class="gallery-folder-cover">
               ${coverEl}
               <div class="gallery-card-scrim"></div>
@@ -3962,7 +4125,7 @@
             </div>
             <div class="gallery-folder-foot">
               <div style="font-size:11.5px; font-weight:700; color:var(--gold-light); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
-                ${cover.groupName || 'Carrusel'}
+                ${escapeHtml(cover.groupName || 'Carrusel')}
               </div>
               <div style="font-size:10px; color:var(--text-muted); margin-top:1px;">Carpeta Carrusel →</div>
             </div>
@@ -3974,6 +4137,53 @@
       syncUploadSelectionUI();
     }
 
+    window.addAdminUploadsToCarousel = async (ids, gid) => {
+      const c = currentClient();
+      if (!c || !gid || !ids?.length) return;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
+          method: 'PUT',
+          body: JSON.stringify({ addUploadIds: ids })
+        });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo agregar al carrusel');
+        ids.forEach(id => selectedUploadIds.delete(id));
+        showToast(`🧩 Agregado(s) a «${res.groupName || 'Carrusel'}» (${res.count}/20)`);
+        await loadOverview(true);
+      } catch (err) {
+        showToast(err.message || 'Error al agregar al carrusel');
+      }
+    };
+
+    window.moveAdminUploadsTo = async (ids, dest) => {
+      const c = currentClient();
+      if (!c || !ids?.length || !dest) return;
+      const isTrash = dest === 'trashed';
+      const payload = isTrash ? { status: 'trashed' } : { targetFormat: dest };
+      let okCount = 0;
+      for (const id of ids) {
+        try {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(id)}`, {
+            method: 'PUT',
+            body: JSON.stringify(payload)
+          });
+          if (res?.success) { okCount++; selectedUploadIds.delete(id); }
+        } catch (_) {}
+      }
+      if (okCount > 0) {
+        const labels = { feed: 'Feed', story: 'Historias', reel: 'Reels', logo_business: 'Logo', photo_bank: 'Banco Fotos', trashed: 'Papelera' };
+        showToast(`${isTrash ? '🗑️' : '📂'} ${okCount} archivo(s) movido(s) a ${labels[dest] || dest}`);
+        await loadOverview(true);
+      } else {
+        showToast('No se pudo mover el material seleccionado');
+      }
+    };
+
+    const getDraggedAdminIds = (dragId) => {
+      if (dragId && selectedUploadIds.has(dragId)) return [...selectedUploadIds];
+      if (selectedUploadIds.size > 0 && !dragId) return [...selectedUploadIds];
+      return dragId ? [dragId] : [];
+    };
+
     document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(btn => {
       btn.onclick = () => {
         document.querySelectorAll('#adminGalleryFormatTabs .gallery-fmt-btn').forEach(b => b.classList.remove('active'));
@@ -3982,6 +4192,18 @@
         activeAdminGalleryFolderId = null;
         renderCarouselByFormat(currentClient());
       };
+      if (btn.dataset.fmt && btn.dataset.fmt !== 'all') {
+        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #f5b942'; });
+        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
+        btn.addEventListener('drop', (e) => {
+          e.preventDefault();
+          btn.style.outline = '';
+          const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
+          window._adminDraggingUploadId = '';
+          const ids = getDraggedAdminIds(dragId);
+          if (ids.length) moveAdminUploadsTo(ids, btn.dataset.fmt);
+        });
+      }
     });
 
     document.querySelectorAll('#adminGalleryFilterTabs .gallery-filter').forEach(btn => {
@@ -3992,7 +4214,28 @@
         activeAdminGalleryFolderId = null;
         renderCarouselByFormat(currentClient());
       };
+      if (btn.dataset.filter === 'trashed') {
+        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #fb7185'; });
+        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
+        btn.addEventListener('drop', (e) => {
+          e.preventDefault();
+          btn.style.outline = '';
+          const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
+          window._adminDraggingUploadId = '';
+          const ids = getDraggedAdminIds(dragId);
+          if (ids.length) moveAdminUploadsTo(ids, 'trashed');
+        });
+      }
     });
+
+    if ($('adminMoveSelectedSelect')) {
+      $('adminMoveSelectedSelect').onchange = async (e) => {
+        const dest = e.target.value;
+        e.target.value = '';
+        if (!dest) return;
+        await moveAdminUploadsTo([...selectedUploadIds], dest);
+      };
+    }
 
     window.approveClientPost = async function(postId) {
       const c = currentClient();
@@ -4035,13 +4278,17 @@
         const qs = deleteFromIg ? '?deleteFromIg=1' : '';
         const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}${qs}`, { method: 'DELETE' });
         if (!res.success) throw new Error(res.error || 'No se pudo eliminar');
+        // También en la nube (sin volver a borrar de Instagram): si queda viva allá, la próxima sincronización la devuelve
+        let cloudOk = true;
         if (bridgeOnline && location.origin !== bridge()) {
-          fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}${qs}`, {
+          cloudOk = await fetch(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'DELETE',
             headers: { Authorization: `Bearer ${getAdminToken()}` }
-          }).catch(() => {});
+          }).then(r => r.ok).catch(() => false);
         }
-        showToast(res.deletedFromIg ? '🗑️ Eliminada de Instagram y de la Fábrica' : '🗑️ Publicación eliminada de la Fábrica');
+        showToast(!cloudOk
+          ? '⚠️ Eliminada en la PC, pero la nube no respondió: volvé a eliminarla en un rato para que no reaparezca'
+          : (res.deletedFromIg ? '🗑️ Eliminada de Instagram y de la Fábrica' : '🗑️ Publicación eliminada de la Fábrica'));
         await loadOverview(true);
       } catch (err) {
         c.posts = prevPosts;
@@ -5275,6 +5522,7 @@
         img.style.display = 'block';
         img.src = prevSlides[prevSlideIdx] || '';
       }
+      $('adjustPreviewPhotoBtn')?.classList.toggle('hidden', Boolean(videoUrl || !prevSlides[prevSlideIdx]));
       const hasMulti = prevSlides.length > 1;
       $('prevSlidePrevBtn')?.classList.toggle('hidden', !hasMulti);
       $('prevSlideNextBtn')?.classList.toggle('hidden', !hasMulti);
@@ -5300,9 +5548,9 @@
       if ($('prevCaptionHandle')) $('prevCaptionHandle').textContent = c.igHandle || 'cuenta';
       $('prevAvatarImg').src = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '/agency-assets/karen-ks-logo.webp';
       const rawSlides = Array.isArray(post.mediaUrls) && post.mediaUrls.length > 0 ? post.mediaUrls : [post.mediaUrl].filter(Boolean);
-      prevSlideVideos = rawSlides.map(u => post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u) ? u : '');
+      prevSlideVideos = rawSlides.map(u => (post.type === 'reel' || isVideoMediaUrl(u)) ? u : '');
       prevSlides = rawSlides.map(u => {
-        const isVid = post.type === 'reel' || /\.(mp4|mov|webm)(\?|$)/i.test(u);
+        const isVid = post.type === 'reel' || isVideoMediaUrl(u);
         if (!isVid) return u;
         return (window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u, post.thumbnailUrl) : '') || post.thumbnailUrl || u;
       });
@@ -5345,6 +5593,8 @@
           const viaTxt = formatPublishVia(post.publishVia) || 'No especificado';
           const igLink = post.igPostUrl || post.publishedUrl || post.permalink || '';
           const ttLink = post.tiktok?.url || '';
+          metaBox.style.background = 'rgba(16,185,129,.1)';
+          metaBox.style.borderColor = 'rgba(52,211,153,.35)';
           metaBox.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
               <strong style="color:#6ee7b7;">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
@@ -5358,13 +5608,27 @@
               ${ttLink ? `<a href="${escapeHtml(ttLink)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;">↗ Ver en TikTok</a>` : ''}
             </div>` : ''}`;
           metaBox.classList.remove('hidden');
+        } else if (post.publishState === 'error' && post.lastPublishError) {
+          metaBox.style.background = 'rgba(244,63,94,.12)';
+          metaBox.style.borderColor = 'rgba(251,113,133,.45)';
+          metaBox.innerHTML = `
+            <div style="color:#fda4af; font-weight:700; margin-bottom:3px;">⚠️ No se pudo publicar (quedó en cola)</div>
+            <div style="color:#fecdd3; font-size:11px;">${escapeHtml(post.lastPublishError)}</div>`;
+          metaBox.classList.remove('hidden');
         } else {
           metaBox.classList.add('hidden');
           metaBox.innerHTML = '';
         }
       }
 
-      $('launchPendingPreviewBtn')?.classList.toggle('hidden', post.status === 'published');
+      const launchBtn = $('launchPendingPreviewBtn');
+      if (launchBtn) {
+        launchBtn.classList.remove('hidden');
+        launchBtn.textContent = post.status === 'published'
+          ? '🔄 Volver a publicar ahora'
+          : (post.publishState === 'error' ? '🔄 Reintentar publicar ahora' : '🤖 Lanzar Bot Ahora');
+      }
+      $('requeuePublishedPreviewBtn')?.classList.toggle('hidden', post.status !== 'published');
       $('approvePendingPreviewBtn')?.classList.toggle('hidden', post.status !== 'pending_approval');
       $('pendingPreviewDialog').showModal();
     };
@@ -5427,6 +5691,56 @@
           showToast('💾 Publicación pendiente actualizada');
           await loadOverview(true);
         } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+
+    if ($('adjustPreviewPhotoBtn')) {
+      $('adjustPreviewPhotoBtn').onclick = async () => {
+        const c = currentClient();
+        const postId = $('prevPostId').value;
+        const curUrl = prevSlides[prevSlideIdx];
+        if (!c || !postId || !curUrl || prevSlideVideos[prevSlideIdx] || !window.KSFeedCropper) return;
+        const post = (c.posts || []).find(p => p.id === postId);
+        const btn = $('adjustPreviewPhotoBtn');
+        btn.disabled = true;
+        try {
+          showToast('⏳ Cargando foto para ajustar...');
+          const blob = await fetchEditableImageBlob(curUrl);
+          const resCrop = await window.KSFeedCropper.open(blob, {
+            defaultAspect: post?.type === 'story' ? '9:16' : '4:5',
+            filename: `${postId}-slide-${prevSlideIdx + 1}.jpg`
+          });
+          if (!resCrop?.file) return;
+          showToast('☁️ Guardando foto ajustada...');
+          const nextUrl = await uploadAdminFileDirectToCloudinary(resCrop.file, false);
+          const nextMediaUrls = prevSlides.map((s, i) => prevSlideVideos[i] || s);
+          nextMediaUrls[prevSlideIdx] = nextUrl;
+          const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ mediaUrls: nextMediaUrls })
+          });
+          if (!saved?.success) throw new Error(saved?.error || 'No se pudo guardar la foto ajustada');
+          prevSlides[prevSlideIdx] = nextUrl;
+          renderPreviewSlide();
+          await pushBridgeToCloud().catch(() => {});
+          showToast('✅ Foto ajustada y guardada');
+          loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          btn.disabled = false;
+        }
+      };
+    }
+
+    if ($('requeuePublishedPreviewBtn')) {
+      $('requeuePublishedPreviewBtn').onclick = async () => {
+        const postId = $('prevPostId').value;
+        if (!postId) return;
+        const schedVal = $('prevEditScheduledAt')?.value ? new Date($('prevEditScheduledAt').value).toISOString() : undefined;
+        const autoPub = $('prevEditAutoPublish')?.checked;
+        $('pendingPreviewDialog').close();
+        await republishClientPost(postId, 'queue', { scheduledAt: schedVal, autoPublish: autoPub });
       };
     }
 
@@ -5588,6 +5902,9 @@
         $('createFromSelectedBtn').disabled = count === 0;
         $('createFromSelectedBtn').classList.toggle('hidden', count === 0);
       }
+      if ($('adminMoveSelectedSelect')) {
+        $('adminMoveSelectedSelect').classList.toggle('hidden', count === 0);
+      }
       $('clearSelectedUploadsBtn').classList.toggle('hidden', count === 0);
     }
 
@@ -5676,18 +5993,52 @@
       return primaryUrl ? [primaryUrl] : [];
     }
 
+    function isVideoMediaUrl(url, item = null) {
+      if (item?.type === 'video') return true;
+      const s = String(url || '').trim();
+      if (!s) return false;
+      if (/\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(s)) return false;
+      return Boolean(window.karenIsVideoUrl?.(s) || /\.(mp4|mov|webm|m4v|avi|mkv)(\?|$)/i.test(s) || /\/video\/upload\//i.test(s));
+    }
+
+    window.adjustComposerFeedPhoto = async (idx = 0) => {
+      const urls = typeof getComposerUrls === 'function' ? getComposerUrls() : [];
+      const curUrl = urls[idx] || ($('postMediaUrl')?.value || '').trim();
+      if (!curUrl || isVideoMediaUrl(curUrl) || !window.KSFeedCropper) return;
+      try {
+        showToast('⏳ Cargando foto para ajustar...');
+        const blob = await fetchEditableImageBlob(curUrl);
+        const defaultAspect = $('postType')?.value === 'story' ? '9:16' : '4:5';
+        const resCrop = await window.KSFeedCropper.open(blob, { defaultAspect, filename: `feed-${idx + 1}.jpg` });
+        if (!resCrop?.file) return;
+        showToast('☁️ Subiendo foto ajustada...');
+        const nextUrl = await uploadAdminFileDirectToCloudinary(resCrop.file, false);
+        if (composerMediaUrls.length > 0 && idx < composerMediaUrls.length) {
+          composerMediaUrls[idx] = nextUrl;
+        } else {
+          composerMediaUrls = [nextUrl];
+        }
+        if (idx === 0 && $('postMediaUrl')) $('postMediaUrl').value = nextUrl;
+        renderComposerMediaUrls();
+        updateComposerLivePreview();
+        showToast('✅ Encuadre de foto ajustado para el feed');
+      } catch (err) {
+        showToast(explainFetchError(err));
+      }
+    };
+
     function renderComposerMediaUrls() {
       const box = $('composerMediaUrlsList');
       const wrap = $('composerMediaUrlsWrap');
       const countLbl = $('composerMediaCountLabel');
       if (!box) return;
       if (wrap) wrap.classList.toggle('hidden', composerMediaUrls.length === 0);
-      if (countLbl) countLbl.textContent = composerMediaUrls.length ? `${composerMediaUrls.length} foto${composerMediaUrls.length === 1 ? '' : 's'}` : '';
+      if (countLbl) countLbl.textContent = composerMediaUrls.length ? `${composerMediaUrls.length} archivo${composerMediaUrls.length === 1 ? '' : 's'}` : '';
       if (composerPreviewIdx >= composerMediaUrls.length) composerPreviewIdx = Math.max(0, composerMediaUrls.length - 1);
       box.innerHTML = composerMediaUrls.map((u, idx) => {
         const sourceItem = composerMediaItems.find(i => i.url === u) || currentClient()?.uploads?.find(i => i.url === u);
         const photoState = sourceItem?.photoEnhancement;
-        const isVid = /\.(mp4|mov|webm)(\?|$)/i.test(u);
+        const isVid = isVideoMediaUrl(u, sourceItem);
         const isActive = idx === composerPreviewIdx;
         const mediaEl = isVid
           ? `<video src="${escapeHtml(u)}#t=0.5" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
@@ -5697,8 +6048,10 @@
           <div style="position:relative; width:74px; height:92px; border-radius:10px; overflow:hidden; border:2px solid ${isActive ? '#f5b942' : 'rgba(255,255,255,.2)'}; background:#090f24;" onclick="openComposerLightbox(${idx})" title="Tocá para ver en grande">
             ${mediaEl}
             <span style="position:absolute; top:4px; left:4px; min-width:18px; height:18px; padding:0 4px; border-radius:6px; background:rgba(4,7,18,.82); color:#fde68a; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center;">${idx + 1}</span>
-            ${photoState ? `<span title="Foto ya mejorada${photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : ''}" style="position:absolute; left:4px; bottom:4px; padding:2px 4px; border-radius:5px; background:rgba(5,8,18,.86); font-size:11px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
-            <button type="button" onclick="event.stopPropagation(); removeComposerMedia(${idx})" aria-label="Quitar foto ${idx + 1}" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,.8); color:#fda4af; font-size:11px; cursor:pointer; line-height:1;">×</button>
+            ${isVid ? `<span title="Video real" style="position:absolute; left:4px; bottom:4px; padding:2px 5px; border-radius:5px; background:rgba(5,8,18,.86); color:#6ee7b7; font-size:10px; font-weight:700;">🎬</span>` : ''}
+            ${!isVid && photoState ? `<span title="Foto ya mejorada${photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : ''}" style="position:absolute; left:4px; bottom:4px; padding:2px 4px; border-radius:5px; background:rgba(5,8,18,.86); font-size:11px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
+            ${!isVid ? `<button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${idx})" title="Ajustar encuadre para feed" style="position:absolute; right:4px; bottom:4px; width:20px; height:20px; border-radius:6px; border:1px solid rgba(255,255,255,.25); background:rgba(5,8,18,.86); color:#fde68a; font-size:10px; cursor:pointer; line-height:1;">✂️</button>` : ''}
+            <button type="button" onclick="event.stopPropagation(); removeComposerMedia(${idx})" aria-label="Quitar archivo ${idx + 1}" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,.8); color:#fda4af; font-size:11px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${composerMediaUrls.length > 1 ? `
           <div style="display:flex; justify-content:space-between; gap:2px;">
@@ -5770,7 +6123,7 @@
       if (!dlg) return;
       const renderLb = () => {
         const cur = urls[composerPreviewIdx] || urls[0];
-        const isVid = /\.(mp4|mov|webm)(\?|$)/i.test(cur);
+        const isVid = isVideoMediaUrl(cur);
         if ($('composerLightboxCounter')) {
           $('composerLightboxCounter').textContent = urls.length > 1 ? `Foto ${composerPreviewIdx + 1} de ${urls.length}` : 'Vista ampliada';
         }
@@ -5803,7 +6156,9 @@
       if ($('postMediaUrl')) $('postMediaUrl').value = composerMediaUrls[0] || '';
       renderComposerMediaUrls();
       if ($('postType')) {
-        if (['feed', 'reel', 'story'].includes(items[0].targetFormat)) {
+        if (items.length > 1 || items[0].targetFormat === 'feed') {
+          $('postType').value = 'feed';
+        } else if (['feed', 'reel', 'story'].includes(items[0].targetFormat)) {
           $('postType').value = items[0].targetFormat;
         } else {
           $('postType').value = 'feed';
@@ -6259,7 +6614,7 @@
         for (let file of files) {
           try { file = await adminPreparePhoto(file, c, composerBatch); } catch { /* original */ }
           const isVideo = file.type.startsWith('video') || /\.(mp4|mov|webm|mkv|m4v|avi)$/i.test(file.name);
-          const payload = { filename: file.name, type: isVideo ? 'video' : 'image', autoCreateReel: false };
+          const payload = { filename: file.name, type: isVideo ? 'video' : 'image', targetFormat: $('postType')?.value || 'feed', autoCreateReel: false };
           payload.photoEnhancement = photoEnhancementOf(file);
           if (isVideo || file.size > 2.5 * 1024 * 1024) {
             payload.mediaUrl = await uploadAdminFileDirectToCloudinary(file, isVideo);
@@ -6578,7 +6933,7 @@
             storyMusic: $('storyMusicInput')?.value.trim() || '',
             publishNow,
             triggerLocalBot: publishNow,
-            status: publishNow ? 'published' : 'pending_publish'
+            status: 'pending_publish'
           })
         }, Boolean(publishNow && bridgeOnline));
         if (!res.success) throw new Error(res.error);
@@ -6591,13 +6946,56 @@
         renderComposerMediaUrls();
         if ($('composerModal')?.open) $('composerModal').close();
         await pushBridgeToCloud();
-        showToast(publishNow ? '🚀 Publicación registrada' : '💾 Guardada / Programada en Pendientes');
+        if (publishNow) {
+          if (res.publishError) {
+            showToast(`⚠️ ${res.publishError}`);
+          } else if (res.botTriggered) {
+            showToast(res.via === 'meta_api' || res.via === 'api' ? '📡 Publicando por API oficial...' : '🤖 Publicación iniciada...');
+          } else if (!bridgeOnline && res.post?.id) {
+            await launchPostBot(res.post.id);
+            return;
+          } else {
+            showToast('📥 Publicación guardada en cola');
+          }
+        } else {
+          showToast('💾 Guardada / Programada en Pendientes');
+        }
         loadOverview(true);
       } catch (err) { showToast(explainFetchError(err)); }
     }
 
     $('savePendingPostBtn').onclick = () => savePost(false);
     $('publishNowBtn').onclick = () => savePost(true);
+
+    window.republishClientPost = async (postId, mode = 'now', opts = {}) => {
+      const c = currentClient();
+      if (!c || !postId) return;
+      try {
+        if (mode === 'queue') {
+          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/republish`, {
+            method: 'POST',
+            body: JSON.stringify({
+              mode: 'queue',
+              ...(opts.scheduledAt !== undefined ? { scheduledAt: opts.scheduledAt } : {}),
+              ...(opts.autoPublish !== undefined ? { autoPublish: opts.autoPublish } : {})
+            })
+          });
+          if (!res?.success) throw new Error(res?.error || 'No se pudo devolver a la cola');
+          await pushBridgeToCloud().catch(() => {});
+          showToast('📥 Publicación devuelta a la cola de pendientes');
+          loadOverview(true);
+          return;
+        }
+        if (!bridgeOnline) {
+          const prep = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}/republish`, {
+            method: 'POST',
+            body: JSON.stringify({ mode: 'queue' })
+          });
+          if (!prep?.success) throw new Error(prep?.error || 'No se pudo preparar la re-publicación');
+        }
+        await launchPostBot(postId);
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
 
     window.launchPostBot = async (postId) => {
       const c = currentClient();
@@ -6785,7 +7183,15 @@
       } catch (err) { $('apStatus').textContent = explainFetchError(err); }
     }
     const AP_WEB_LABEL = { none: 'Sin link en la bio', whatsapp: 'Solo WhatsApp', social: 'Solo redes', linkhub: 'Solo Linktree', store: 'Tiene tienda', landing: 'Tiene web' };
-    const AP_FINDER = { claude: '🟠 Claude', antigravity: '🔵 Antigravity', opencode: '🟢 OpenCode', manual: '✋ A mano' };
+    const AP_FINDER = { claude: '🟠 Claude', chatgpt: '⚫ ChatGPT', antigravity: '🔵 Antigravity', gemini: '🟣 Gemini', opencode: '🟢 OpenCode', manual: '✋ A mano', bot: '🤖 Bot' };
+    const apFinderOf = p => p.addedBy || 'bot';
+    const apNicheOf = p => p.niche || 'Sin rubro';
+    /** Completa un <select> de filtro conservando lo elegido. */
+    function apFillFilter(sel, allLabel, options) {
+      const cur = sel.value;
+      sel.innerHTML = `<option value="">${allLabel}</option>` + options.map(([v, l]) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`).join('');
+      sel.value = options.some(([v]) => v === cur) ? cur : '';
+    }
     const AP_STATUS_LABEL = { new: '🆕 Nuevo', approved: '✅ Aprobado', contacted: '✉️ Contactado', replied: '💬 Respondió', client: '⭐ Cliente', discarded: '🚫 Descartado' };
     function renderAgencyProspects() {
       const d = apState.data;
@@ -6818,9 +7224,13 @@
           (plan.services ? `<br>🧰 <b>Servicios para ofrecer:</b> ${plan.services.map(sv => `${sv.icon} ${escapeHtml(sv.label)}`).join(' · ')}` : '') +
           (plan.minFollowers ? `<br>👥 Mínimo ${plan.minFollowers} seguidores (cuentas con comunidad que buscan crecer).` : '');
         $('apPlanSteps').innerHTML = plan.steps.map(s => `<li><b>${escapeHtml(s.title)}:</b> ${escapeHtml(s.detail)}</li>`).join('');
-        const days = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
-        $('apPlanRotation').innerHTML = '🔁 <b>Rotación semanal:</b> ' + plan.rotation.map((n, i) => `${days[i]}: ${escapeHtml(n.label)}`).join(' · ') +
+        $('apPlanRotation').innerHTML = `🔁 <b>Rotación:</b> un rubro por día, la lista de ${plan.rotation.length} rubros se recorre completa. Tocá uno para buscarlo ahora.` +
           ((d.runs || []).length ? `<div style="margin-top:6px;">🗂 <b>Últimas búsquedas:</b> ${(d.runs || []).slice(0, 6).map(r => `${new Date(r.date).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })} ${r.origin === 'auto' ? '🤖' : String(r.origin || '').startsWith('ia:') ? (AP_FINDER[r.origin.slice(3)] || '🧠').split(' ')[0] : '👆'} ${r.found || 0} (${escapeHtml(r.niche || '')})`).join(' · ')}</div>` : '');
+      }
+      if (plan) {
+        $('apNicheList').innerHTML = plan.rotation.map(n => `<span class="ap-niche-chip" style="display:inline-flex; gap:4px; align-items:center; padding:3px 9px; border-radius:999px; font-size:11.5px; border:1px solid ${n.today ? 'rgba(245,185,66,.6)' : 'rgba(255,255,255,.12)'}; background:${n.today ? 'rgba(245,185,66,.12)' : 'rgba(255,255,255,.03)'};">` +
+          `<button type="button" data-ap-niche-hunt="${escapeHtml(n.id)}" title="Buscar este rubro ahora" style="all:unset; cursor:pointer;">${n.today ? '📍 ' : ''}${n.custom ? '✋ ' : ''}${escapeHtml(n.label)}</button>` +
+          (n.custom ? `<button type="button" data-ap-niche-del="${escapeHtml(n.id)}" title="Quitar este rubro" style="all:unset; cursor:pointer; opacity:.7;">✕</button>` : '') + '</span>').join('');
       }
       const counts = d.prospects.reduce((a, p) => (a[p.status] = (a[p.status] || 0) + 1, a), {});
       document.querySelectorAll('#apFilterTabs [data-st]').forEach(b => {
@@ -6836,23 +7246,37 @@
       $('apFolderDetail').classList.add('hidden');
       $('apList').classList.remove('hidden');
       const q = ($('apSearch')?.value || '').trim().toLowerCase();
-      const list = d.prospects.filter(p => p.status === apState.filter)
+      const inTab = d.prospects.filter(p => p.status === apState.filter);
+      const countBy = (fn) => inTab.reduce((a, p) => (a[fn(p)] = (a[fn(p)] || 0) + 1, a), {});
+      const byFinder = countBy(apFinderOf);
+      const byNiche = countBy(apNicheOf);
+      apFillFilter($('apFinderFilter'), '🧠 Todas las IAs', Object.keys(byFinder).sort().map(k => [k, `${AP_FINDER[k] || k} (${byFinder[k]})`]));
+      apFillFilter($('apNicheFilter'), '🗂 Todos los rubros', Object.keys(byNiche).sort((a, b) => a.localeCompare(b, 'es')).map(k => [k, `${k} (${byNiche[k]})`]));
+      const finderF = $('apFinderFilter').value;
+      const nicheF = $('apNicheFilter').value;
+      const list = inTab
+        .filter(p => !finderF || apFinderOf(p) === finderF)
+        .filter(p => !nicheF || apNicheOf(p) === nicheF)
         .filter(p => !q || `${p.username} ${p.fullName || ''} ${p.category || ''} ${p.city || ''} ${p.niche || ''} ${p.country === 'BR' ? 'brasil br' : 'argentina ar'} ${(p.services || []).map(sv => sv.label).join(' ')}`.toLowerCase().includes(q))
-        .sort((a, b) => (b.score || 0) - (a.score || 0));
+        .sort((a, b) => apNicheOf(a).localeCompare(apNicheOf(b), 'es') || (b.score || 0) - (a.score || 0));
+      let lastNiche = null;
       $('apList').innerHTML = list.length ? list.map(p => {
+        // Separador por rubro (categoría): las carpetas quedan agrupadas
+        const head = apNicheOf(p) !== lastNiche ? `<div class="ap-meta" style="grid-column:1/-1; font-weight:700; margin-top:${lastNiche === null ? 0 : 8}px; padding:4px 2px; border-bottom:1px solid rgba(255,255,255,.08);">🗂 ${escapeHtml(apNicheOf(p))} · ${list.filter(x => apNicheOf(x) === apNicheOf(p)).length}</div>` : '';
+        lastNiche = apNicheOf(p);
         const tags = [
           p.flags?.noWeb || ['none', 'whatsapp', 'social', 'linkhub'].includes(p.webPresence) ? '🛒 Sin tienda/landing' : (p.webPresence === 'store' ? '🔁 Pasar a TiendaCloud' : ''),
           p.flags?.disorganized ? '🧩 IG desordenado' : '',
           p.flags?.lowPositioning ? '📉 Mal posicionado' : ''
         ].filter(Boolean);
-        return `<button type="button" class="pr-folder ${p.score >= 70 ? 'is-hot' : ''}" data-open="${escapeHtml(p.username)}" title="Abrir carpeta de @${escapeHtml(p.username)}">
+        return `${head}<button type="button" class="pr-folder ${p.score >= 70 ? 'is-hot' : ''}" data-open="${escapeHtml(p.username)}" title="Abrir carpeta de @${escapeHtml(p.username)}">
           <span class="pr-folder-score">${p.score}</span>
           <span class="pr-folder-user">📁 ${p.country === 'BR' ? '🇧🇷' : '🇦🇷'} @${escapeHtml(p.username)}</span>
           <span class="pr-folder-sub">${escapeHtml(p.category || p.fullName || 'Negocio')}${p.city ? ` · ${escapeHtml(p.city)}` : ''}</span>
           <span class="pr-folder-sub">👥 ${Number(p.followers || 0).toLocaleString('es-AR')}${p.engagementRate != null ? ` · ${p.engagementRate}% eng.` : ''}</span>
           ${tags.length ? `<span class="pr-folder-tags">${tags.map(t => `<span>${t}</span>`).join('')}</span>` : ''}
           ${(p.services || []).length ? `<span class="pr-folder-sub" title="Servicios recomendados">${p.services.slice(0, 4).map(sv => sv.icon).join(' ')}</span>` : ''}
-          <span class="pr-folder-date">${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : ''} · ${AP_FINDER[p.addedBy] || '🤖 Bot'}</span>
+          <span class="pr-folder-date">${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : ''} · ${AP_FINDER[apFinderOf(p)] || '🤖 Bot'}${p.shots?.at ? ' · 🖼' : ''}</span>
         </button>`;
       }).join('') : `<div class="ap-meta" style="grid-column:1/-1; padding:12px;">${d.prospects.length ? 'No hay carpetas en esta lista.' : 'Todavía no hay prospectos. Tocá <b>▶ Buscar ahora</b> o esperá la búsqueda automática del día.'}</div>`;
     }
@@ -7037,10 +7461,14 @@
           ${kv('Destacadas', p.highlightCount != null ? p.highlightCount : '—')}
           ${kv('Web / tienda', escapeHtml(AP_WEB_LABEL[p.webPresence] || (p.externalUrl ? 'Con link' : 'Sin link')))}
           ${kv('Link en bio', safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">${escapeHtml(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : '—')}
-          ${kv('Encontrado', `${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR') : '—'} · ${AP_FINDER[p.addedBy] || '🤖 Bot'}${p.source ? ` · ${escapeHtml(p.source)}` : ''}`)}
+          ${kv('Encontrado', `${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR') : '—'} · ${AP_FINDER[apFinderOf(p)] || '🤖 Bot'}${p.source ? ` · ${escapeHtml(p.source)}` : ''}`)}
+          ${p.niche ? kv('Categoría', escapeHtml(p.niche)) : ''}
           ${(p.contactedAt || p.manualContactAt) ? kv('Contactado', new Date(p.contactedAt || p.manualContactAt).toLocaleDateString('es-AR')) : ''}
         </div>
         ${p.bio ? `<div class="ap-bio" style="max-height:none; white-space:pre-line;"><b>Bio:</b> ${escapeHtml(p.bio)}</div>` : ''}
+        ${p.shots?.ig || p.shots?.web ? `<div><strong style="font-size:12.5px;">🖼 Capturas</strong><div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
+          ${[['ig', '📸 Instagram'], ['web', '🌐 Web']].filter(([k]) => p.shots[k]).map(([k, l]) => `<figure style="margin:0; flex:1 1 240px; max-width:420px;"><figcaption class="ap-meta">${l}</figcaption><img data-shot="${escapeHtml(p.shots[k])}" alt="${l} de @${escapeHtml(p.username)}" style="width:100%; min-height:80px; border-radius:10px; border:1px solid rgba(255,255,255,.1); cursor:zoom-in; background:rgba(255,255,255,.03);" /></figure>`).join('')}
+        </div></div>` : ''}
         <div class="pr-diag"><strong style="font-size:12.5px;">🩺 Diagnóstico</strong>${diagItems.length ? diagItems.map(t => `<div>${escapeHtml(t)}</div>`).join('') : (p.reasons || []).map(t => `<div>${escapeHtml(t)}</div>`).join('')}</div>
         ${(p.services || []).length ? `<div class="pr-diag"><strong style="font-size:12.5px;">🧰 Servicios para ofrecerle</strong>${p.services.map(sv => `<div style="background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.25); color:#a7f3d0;">${sv.icon} <b>${escapeHtml(sv.label)}</b> — ${escapeHtml(sv.why || '')}</div>`).join('')}</div>` : ''}
         <div>
@@ -7339,6 +7767,32 @@
         loadAgencyProspects();
       } catch (err) { showToast(explainFetchError(err)); }
     };
+    $('apNicheList').onclick = async (ev) => {
+      const hunt = ev.target.closest('[data-ap-niche-hunt]');
+      const del = ev.target.closest('[data-ap-niche-del]');
+      try {
+        if (hunt) {
+          const res = await apiAdmin('/api/agency/admin/agency-prospects/hunt', { method: 'POST', body: JSON.stringify({ nicheId: hunt.dataset.apNicheHunt, max: Number($('apMax').value) }) }, true);
+          showToast(res.message);
+          apState.filter = 'new';
+          loadAgencyProspects();
+        } else if (del) {
+          await apiAdmin(`/api/agency/admin/agency-prospects-niches/${encodeURIComponent(del.dataset.apNicheDel)}`, { method: 'DELETE' }, true);
+          showToast('Rubro quitado de la rotación');
+          loadAgencyProspects();
+        }
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
+    $('apNicheForm').onsubmit = async (ev) => {
+      ev.preventDefault();
+      try {
+        const body = { label: $('apNicheLabel').value, keywords: $('apNicheKeywords').value, hashtagsAR: $('apNicheTagsAR').value, hashtagsBR: $('apNicheTagsBR').value };
+        const res = await apiAdmin('/api/agency/admin/agency-prospects-niches', { method: 'POST', body: JSON.stringify(body) }, true);
+        ['apNicheLabel', 'apNicheKeywords', 'apNicheTagsAR', 'apNicheTagsBR'].forEach(id => { $(id).value = ''; });
+        showToast(`✋ Rubro "${res.niche?.label || body.label}" agregado a la rotación`);
+        loadAgencyProspects();
+      } catch (err) { showToast(explainFetchError(err)); }
+    };
     $('apApproveBatchBtn').onclick = async () => {
       const d = apState.data || {};
       const n = Math.min(d.hotNew || 0, d.dailyLimit || 15);
@@ -7384,6 +7838,21 @@
       $('agencyProspectsCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
     $('apSearch')?.addEventListener('input', () => renderAgencyProspects());
+    $('apFinderFilter')?.addEventListener('change', () => renderAgencyProspects());
+    $('apNicheFilter')?.addEventListener('change', () => renderAgencyProspects());
+    // Capturas de la carpeta abierta: se piden al puente local (quedan guardadas en tu PC) y se cachean
+    const apShotCache = {};
+    new MutationObserver(() => {
+      document.querySelectorAll('#apFolderDetail img[data-shot]:not([src])').forEach(async img => {
+        const f = img.dataset.shot;
+        try {
+          apShotCache[f] = apShotCache[f] || (await apiAdmin(`/api/agency/admin/agency-prospects-shot/${encodeURIComponent(f)}`, {}, true)).dataUrl;
+          img.src = apShotCache[f];
+          // Tocar la captura la agranda al ancho de la carpeta (y otro toque la achica)
+          img.onclick = () => { const fig = img.closest('figure'); const big = fig.style.maxWidth === '100%'; fig.style.maxWidth = big ? '420px' : '100%'; fig.style.flexBasis = big ? '240px' : '100%'; };
+        } catch { img.replaceWith(Object.assign(document.createElement('div'), { className: 'ap-meta', textContent: 'La captura no está disponible en esta PC.' })); }
+      });
+    }).observe($('apFolderDetail'), { childList: true, subtree: true });
     $('apConnectBtn')?.addEventListener('click', openAgencyConnectDialog);
     $('apMetaBtn')?.addEventListener('click', openMetaDiscoveryDialog);
     $('apFolderDetail').addEventListener('click', async e => {
@@ -7923,7 +8392,32 @@
       };
       const refresh = async () => {
         try {
-          const st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
+          let st = await apiMetaCloud(`/api/agency/admin/clients/${c.id}/meta/status`);
+          // Si la nube no muestra conexión (o no tiene el token), consultamos el puente local si está activo.
+          if ((!st.connected || st.hasAccessToken === false) && (bridgeOnline || location.origin === bridge())) {
+            try {
+              const { resp: bResp, data: bData } = await fetchAdminEndpoint(bridge(), `/api/agency/admin/clients/${c.id}/meta/status`, {}, getAdminToken(true));
+              const cloudDiscTs = st.disconnectedAt ? (Date.parse(st.disconnectedAt) || 0) : 0;
+              const bridgeConnTs = bData?.connectedAt ? (Date.parse(bData.connectedAt) || 0) : 0;
+              const bridgeIsStale = cloudDiscTs > 0 && bridgeConnTs < cloudDiscTs;
+              if (bResp.ok && bData?.success !== false && bData?.connected && !bridgeIsStale) {
+                st = {
+                  ...st,
+                  connected: true,
+                  hasAccessToken: Boolean(st.hasAccessToken || bData.hasAccessToken),
+                  username: st.username || bData.username || null,
+                  igUserId: st.igUserId || bData.igUserId || null,
+                  accountType: st.accountType || bData.accountType || null,
+                  expiresAt: st.expiresAt || bData.expiresAt || null,
+                  connectedAt: st.connectedAt || bData.connectedAt || null,
+                  appId: st.appId || bData.appId,
+                  configured: Boolean(st.configured || bData.configured),
+                  apiProvider: st.apiProvider || bData.apiProvider || 'auto',
+                  metaTester: st.metaTester || bData.metaTester
+                };
+              }
+            } catch (_) {}
+          }
           if (st.appId) metaAppId = String(st.appId);
           if (!st.configured) return setStatus('⚠️ Faltan META_APP_ID / META_APP_SECRET en el entorno de Vercel o local.', false);
           c.metaInstagramConnected = Boolean(st.connected);
@@ -7936,9 +8430,10 @@
           }
           setTesterLine(st.metaTester || (c.metaTesterInvitedAt ? { status: c.metaTesterStatus, invitedAt: c.metaTesterInvitedAt } : null));
           const expTxt = st.expiresAt ? ` · token vence ${new Date(st.expiresAt).toLocaleDateString('es-AR')}` : '';
+          const tokNote = st.connected && st.hasAccessToken === false ? ' · token activo en puente/nube' : '';
           setStatus(
             st.connected
-              ? `✅ Conectada por API propia de Meta (${escapeHtml(st.username ? '@' + st.username : st.igUserId || 'OK')}${expTxt}). App ID: ${escapeHtml(st.appId || '')}`
+              ? `✅ Conectada por API propia de Meta (${escapeHtml(st.username ? '@' + st.username : st.igUserId || 'OK')}${expTxt}${tokNote}). App ID: ${escapeHtml(st.appId || '')}`
               : `○ Todavía no conectada en Meta API Propia (App ID: ${escapeHtml(st.appId || '')}). Primero invitalo con el bot y luego el cliente conecta desde su portal.`,
             Boolean(st.connected)
           );
@@ -9005,11 +9500,13 @@
       const mediaBox = $('composerMockMediaBox');
       if (mediaBox) {
         if (url) {
-          const isVid = /\.(mp4|mov|webm)(\?|$)/i.test(url) || type === 'reel';
+          const curItem = composerMediaItems.find(i => i.url === url) || currentClient()?.uploads?.find(i => i.url === url);
+          const isVid = isVideoMediaUrl(url, curItem) || type === 'reel';
           const safeUrl = escapeHtml(url);
           const mediaHtml = isVid
             ? `<video src="${safeUrl}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
-            : `<img loading="lazy" decoding="async" src="${safeUrl}" alt="Preview" onclick="openComposerLightbox(${composerPreviewIdx})" title="Tocá para ver en grande" style="width:100%; height:100%; object-fit:cover; display:block; cursor:zoom-in;" />`;
+            : `<img loading="lazy" decoding="async" src="${safeUrl}" alt="Preview" onclick="openComposerLightbox(${composerPreviewIdx})" title="Tocá para ver en grande" style="width:100%; height:100%; object-fit:cover; display:block; cursor:zoom-in;" />
+               <button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${composerPreviewIdx})" title="Ajustar encuadre para el feed" style="position:absolute; bottom:10px; left:10px; padding:4px 9px; border-radius:999px; border:1px solid rgba(245,185,66,.5); background:rgba(5,8,18,.82); color:#fde68a; font-size:11px; font-weight:700; cursor:pointer; z-index:3;">✂️ Ajustar foto</button>`;
           const carouselNavHtml = urls.length > 1
             ? `<span style="position:absolute; top:10px; right:10px; padding:3px 9px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font-size:11px; font-weight:700; z-index:3;">${composerPreviewIdx + 1}/${urls.length}</span>
                <button type="button" onclick="event.stopPropagation(); setComposerPreviewSlide(${composerPreviewIdx - 1})" aria-label="Foto anterior" style="position:absolute; left:8px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:none; background:rgba(0,0,0,.62); color:#fff; font-size:18px; cursor:pointer; z-index:3; display:flex; align-items:center; justify-content:center;">‹</button>
@@ -9420,7 +9917,7 @@
               ${q ? 'No se encontraron productos con esa búsqueda.' : 'Esta tienda está conectada pero todavía no tiene productos guardados en TiendaCloud.'}
             </div>
             <div style="display:flex; gap:8px; justify-content:center; flex-wrap:wrap;">
-              <button type="button" class="btn btn-primary btn-sm" onclick="openTcProductModal(null)">+ Nuevo Producto</button>
+              <button type="button" class="btn btn-primary btn-sm" onclick="openTcProductEditor()">+ Nuevo Producto</button>
               ${!q ? '<button type="button" class="btn btn-gold btn-sm" onclick="seedSampleTiendaCloudProducts()">✨ Cargar 3 Productos de Muestra</button>' : ''}
             </div>
           </div>`;
@@ -9743,6 +10240,7 @@
   <script src="/agency-assets/direct-upload.js"></script>
 <script src="/agency-assets/pwa.js"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
+<script src="/agency-assets/feed-photo-cropper.js"></script>
 <script src="/agency-assets/admin-design.js"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js"></script>

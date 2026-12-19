@@ -16,6 +16,7 @@
 import { fileURLToPath } from 'url';
 import { launchClientBrowserContext } from './browser-profile-resolver.mjs';
 import { scoreProspect, classifyWebPresence, todaysSearch, detectCountry } from './prospect-search-plan.mjs';
+import { captureProspectShots } from './prospect-screenshots.mjs';
 import { discoverProfile, discoveryConfig } from './meta-business-discovery.mjs';
 
 const IG_APP_ID = '936619743392459';
@@ -330,7 +331,9 @@ export async function huntProspects(opts) {
         const { score, reasons, diagnosis, flags, webPresence, services } = scoreProspect({ ...prof, country });
         if (score < minScore) continue;
         found++;
-        console.log(`PROSPECT:${JSON.stringify({ ...prof, country, webPresence, score, reasons, diagnosis, flags, services, source: `#${tag}` })}`);
+        // Capturas del perfil y de la web (si tiene) para trabajar la carpeta con más claridad
+        const shots = opts.shots === '0' ? {} : await captureProspectShots(page, { username: prof.username || u, externalUrl: prof.externalUrl, webPresence });
+        console.log(`PROSPECT:${JSON.stringify({ ...prof, country, webPresence, score, reasons, diagnosis, flags, services, source: `#${tag}`, ...(shots.at ? { shots } : {}) })}`);
       }
       if (found >= max) break;
     }

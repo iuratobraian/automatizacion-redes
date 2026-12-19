@@ -140,6 +140,13 @@ async function runViaChrome() {
     if (tabs) await tabs.closeAll().catch(() => {});
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
+    if (oauthUrl) {
+      try {
+        await new Promise(r => setTimeout(r, 1500));
+        const { closeIdleBotChrome } = await import('./chrome-profiles.mjs');
+        await closeIdleBotChrome({ log });
+      } catch {}
+    }
   }
 }
 

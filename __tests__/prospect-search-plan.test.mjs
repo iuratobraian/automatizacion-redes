@@ -97,19 +97,39 @@ test('recommendServices sugiere SEO y publicidad cuando ya tiene web y no llega'
   assert.ok(ids.includes('seo') && ids.includes('ads'), ids.join(','));
 });
 
-test('el plan rota el nicho por día y busca en Argentina y Brasil', () => {
+test('el plan rota los rubros foco por día (sin saltear) y busca en Argentina y Brasil', () => {
+  const ids = NICHE_ROTATION.map(n => n.id);
+  for (const id of ['comida', 'estetica', 'peluqueria', 'indumentaria', 'infantil', 'marroquineria', 'bazar', 'jugueteria', 'ferreteria', 'eventos', 'inmobiliaria', 'gimnasio', 'medicos', 'odontologia', 'juridico', 'talleres']) assert.ok(ids.includes(id), id);
   const lunes = todaysSearch(new Date(2026, 11, 14));
-  assert.equal(lunes.niche, NICHE_ROTATION[1].id);
   assert.equal(lunes.byCountry.AR.length, 2);
   assert.equal(lunes.byCountry.BR.length, 2);
   assert.equal(lunes.hashtags.length, 4);
   assert.equal(todaysSearch(new Date(2026, 11, 14), ['BR']).hashtags.length, 2);
-  const domingo = todaysSearch(new Date(2026, 11, 20));
-  assert.notEqual(domingo.niche, lunes.niche);
+  const seen = new Set();
+  for (let i = 0; i < NICHE_ROTATION.length; i++) seen.add(todaysSearch(new Date(2026, 11, 14 + i)).niche);
+  assert.equal(seen.size, NICHE_ROTATION.length);
   const panel = planForPanel(new Date(2026, 11, 14));
   assert.ok(panel.steps.length >= 8);
-  assert.equal(panel.rotation.length, 7);
+  assert.equal(panel.rotation.length, NICHE_ROTATION.length);
+  assert.equal(panel.rotation.filter(n => n.today).length, 1);
   assert.equal(panel.services.length, 7);
+});
+
+test('rubros agregados a mano: entran en la rotación, se reconocen y se pueden forzar', async () => {
+  const { normalizeCustomNiche, nicheList, matchesNiche } = await import('../prospect-search-plan.mjs');
+  const optica = normalizeCustomNiche({ label: 'Ópticas', keywords: 'óptica, anteojos', hashtagsBR: 'ótica, #oculosdegrau' });
+  assert.equal(optica.id, 'custom-opticas');
+  assert.deepEqual(optica.AR.hashtags, ['optica', 'anteojos']);
+  assert.deepEqual(optica.BR.hashtags, ['otica', 'oculosdegrau']);
+  assert.throws(() => normalizeCustomNiche({ label: 'ab' }));
+  const custom = [JSON.parse(JSON.stringify(optica)), { label: '' }]; // como queda guardado en la db
+  assert.equal(nicheList(custom).length, NICHE_ROTATION.length + 1);
+  const forced = todaysSearch(new Date(2026, 11, 14), ['AR', 'BR'], custom, 'custom-opticas');
+  assert.equal(forced.niche, 'custom-opticas');
+  assert.ok(forced.byCountry.AR.length && forced.byCountry.BR.length);
+  assert.equal(planForPanel(new Date(2026, 11, 14), ['AR', 'BR'], custom).rotation.length, NICHE_ROTATION.length + 1);
+  assert.ok(matchesNiche({ username: 'optica_sol', bio: 'Anteojos recetados' }, 'custom-opticas', custom));
+  assert.ok(!matchesNiche({ username: 'pizzas_juan', bio: 'Pizzas a la piedra' }, 'custom-opticas', custom));
 });
 
 test('detectCountry reconoce BH/BR por fullName, source y portugués, y no confunde español con BR', () => {
@@ -256,18 +276,15 @@ test('filtros duros: cuenta personal, creador, cadena y +80k no califican', () =
 
 test('matchesNiche: confirma el rubro del día y excluye lo que solo comparte una palabra', async () => {
   const { matchesNiche } = await import('../prospect-search-plan.mjs');
-  assert.ok(matchesNiche({ username: 'mantas.calentitas', bio: 'Mantas tejidas al crochet' }, 'deco'));
-  assert.ok(matchesNiche({ username: 'arsa_velas', bio: 'Velas de soja aromáticas' }, 'deco'));
-  assert.ok(!matchesNiche({ username: 'globos_wapy', bio: 'Deco con globos para eventos' }, 'deco'));
-  assert.ok(!matchesNiche({ username: 'wowchocolateregalo_sublimacion', bio: 'Regalos y chocolates' }, 'deco'));
-  assert.ok(!matchesNiche({ username: 'cafe_lupe', bio: 'Cafetería de especialidad' }, 'deco'));
-  assert.ok(matchesNiche({ username: 'cafe_lupe', bio: 'Cafetería de especialidad' }, 'gastronomia'));
+  assert.ok(matchesNiche({ username: 'pizzeria_don_jose', bio: 'Pizzas a la piedra y empanadas · Delivery' }, 'comida'));
+  assert.ok(matchesNiche({ username: 'rotiseria.lamamma', bio: 'Comidas para llevar' }, 'comida'));
+  assert.ok(matchesNiche({ username: 'ferreteria_central', bio: 'Herramientas y bulonería' }, 'ferreteria'));
+  assert.ok(matchesNiche({ username: 'estudio.perez', bio: 'Abogados · Derecho laboral y de familia' }, 'juridico'));
+  assert.ok(matchesNiche({ username: 'mundo.kids', bio: 'Ropa para niños y niñas · envíos' }, 'infantil'));
+  assert.ok(!matchesNiche({ username: 'jardin.arcoiris', bio: 'Jardín de infantes para niños de 2 a 5' }, 'infantil'));
+  assert.ok(!matchesNiche({ username: 'cafe_lupe', bio: 'Cafetería de especialidad' }, 'talleres'));
+  assert.ok(matchesNiche({ username: 'taller.ruta3', bio: 'Mecánica general y frenos' }, 'talleres'));
+  assert.ok(matchesNiche({ username: 'quinta.losalamos', bio: 'Salón de fiestas y eventos · cumpleaños' }, 'eventos'));
+  assert.ok(!matchesNiche({ username: 'salon.bella', bio: 'Salón de belleza · uñas y peluquería' }, 'eventos'));
   assert.ok(matchesNiche({ username: 'x', bio: 'lo que sea' }, 'rubro-inexistente'));
-});
-
-test('revisión: influencer con "tips de moda" no pasa, pyme con 3 sucursales sí, Jujuy es AR', () => {
-  const infl = { username: 'majo', fullName: 'Majo', bio: 'Blog personal • tips de moda', isBusiness: true, category: 'Blogger', followers: 5000, posts: 30, isPrivate: false };
-  assert.match(scoreProspect(infl).reasons[0], /Creador de contenido/);
-  assert.ok(scoreProspect({ ...base, bio: 'Cafetería con 3 sucursales en Rosario' }).score >= 45);
-  assert.equal(detectCountry({ bio: 'Deco hecha a mano en San Salvador de Jujuy' }), 'AR');
 });

@@ -28,7 +28,7 @@ export const SERVICES = {
 
 /** Pasos del plan, en orden. Se muestran en el panel para que cualquiera siga el mismo camino. */
 export const SEARCH_PLAN_STEPS = [
-  { id: 'niche', title: 'Nicho del día', detail: 'Cada día de la semana se busca un rubro distinto (rotación fija) en Argentina y en Brasil, para no repetir cuentas y cubrir todo el mercado.' },
+  { id: 'niche', title: 'Rubro del día', detail: 'Cada día se busca un rubro distinto de la lista foco (comida, estética, peluquerías, ropa, marroquinerías, bazares, jugueterías, ferreterías, salones de eventos, inmobiliarias, gimnasios, consultorios, estudios jurídicos y talleres, más los que agregues a mano) en Argentina y en Brasil. La lista rota completa, sin repetir rubro hasta terminarla.' },
   { id: 'hashtags', title: 'Hashtags de rubro + ciudad', detail: 'Por país: 1 hashtag del rubro y 1 de rubro+ciudad (ej. #unasrosario, #unhassaopaulo). Los negocios locales son los que más necesitan presencia digital.' },
   { id: 'filter', title: 'Filtro duro', detail: `Solo negocios reales, cuentas públicas y con al menos ${MIN_FOLLOWERS} seguidores (tienen comunidad y buscan crecer). Se descartan agencias/community managers y cuentas grandes (+80k) que ya tienen equipo.` },
   { id: 'web', title: '¿Tiene tienda online o landing?', detail: 'Sin link, solo WhatsApp o Linktree → ofrecer TiendaCloud o landing. Si ya tiene tienda (Tiendanube, Shopify, etc.) → ofrecer TiendaCloud: web propia con pago único, sin mensualidad. Si tiene web → SEO y redes.' },
@@ -39,54 +39,139 @@ export const SEARCH_PLAN_STEPS = [
   { id: 'follow', title: 'Seguimiento', detail: 'Si a los 3 días no respondió, un segundo mensaje corto. Marcar cada carpeta: Contactado → Respondió → Pasó a cliente, o Descartado.' }
 ];
 
-/** Rotación fija de rubros por día de la semana (0 = domingo), con hashtags de Argentina y Brasil. */
+/**
+ * Rubros foco de la agencia (negocios físicos u online). Se busca UN rubro por día y la lista
+ * rota completa: cada rubro vuelve cada N días (N = cantidad de rubros, más los agregados a mano).
+ */
 export const NICHE_ROTATION = [
-  { id: 'gastronomia', label: 'Gastronomía (cafeterías, pastelerías, viandas)',
-    AR: { base: ['cafeteria', 'pasteleria', 'tortas'], hashtags: ['cafeteriaargentina', 'pasteleriaartesanal', 'viandassaludables', 'tortasdecoradas', 'emprendimientogastronomico'] },
-    BR: { base: ['cafeteria', 'confeitaria', 'doces'], hashtags: ['confeitariaartesanal', 'bolosdecorados', 'docesgourmet', 'marmitasfit', 'cafeteriaespecial'] } },
-  { id: 'estetica', label: 'Estética y belleza (uñas, pestañas, cejas)',
+  { id: 'comida', label: 'Casas de comida, pizzerías, hamburgueserías y rotiserías',
+    AR: { base: ['pizzeria', 'hamburgueseria', 'rotiseria', 'casadecomidas'], hashtags: ['pizzeriaargentina', 'hamburguesasargentinas', 'rotiseria', 'casadecomidas', 'comidasparallevar', 'deliverydecomida'] },
+    BR: { base: ['pizzaria', 'hamburgueria', 'marmitaria'], hashtags: ['pizzariadelivery', 'hamburgueriaartesanal', 'marmitaria', 'deliverydecomida', 'comidacaseira'] } },
+  { id: 'estetica', label: 'Estética y uñas (manicura, pestañas, cejas, depilación)',
     AR: { base: ['unas', 'estetica', 'pestanas'], hashtags: ['nailsargentina', 'unasesculpidas', 'esteticaintegral', 'lashesargentina', 'cejasperfectas'] },
     BR: { base: ['unhas', 'estetica', 'cilios'], hashtags: ['unhasdecoradas', 'designdesobrancelhas', 'extensaodecilios', 'esteticafacial', 'manicurebrasil'] } },
-  { id: 'indumentaria', label: 'Indumentaria y accesorios',
-    AR: { base: ['ropa', 'indumentaria', 'showroom'], hashtags: ['indumentariafemenina', 'showroomargentina', 'emprendedorasargentinas', 'ropademujer', 'accesoriosmujer'] },
-    BR: { base: ['modafeminina', 'boutique', 'moda'], hashtags: ['modafemininabrasil', 'lookdodia', 'modaplussize', 'acessoriosfemininos', 'empreendedorismofeminino'] } },
   { id: 'peluqueria', label: 'Peluquerías y barberías',
     AR: { base: ['peluqueria', 'barberia', 'barber'], hashtags: ['peluqueriaargentina', 'barberiaargentina', 'colorista', 'balayageargentina', 'barbershopargentina'] },
     BR: { base: ['salao', 'barbearia', 'cabeleireira'], hashtags: ['salaodebeleza', 'barbeariabrasil', 'cabeleireira', 'mechas', 'loirossaudaveis'] } },
-  { id: 'deco', label: 'Deco, hogar y hecho a mano',
-    AR: { base: ['deco', 'velas', 'hechoamano'], hashtags: ['decoargentina', 'hechoamano', 'velasdesoja', 'emprendimientoargentino', 'decoracionhogar'] },
-    BR: { base: ['decoracao', 'artesanato', 'velas'], hashtags: ['decoracaodecasa', 'feitoamao', 'artesanatobrasil', 'velasaromaticas', 'empreendedorismo'] } },
-  { id: 'bienestar', label: 'Salud y bienestar (nutrición, gimnasios, yoga, kinesio)',
-    AR: { base: ['nutricionista', 'gimnasio', 'yoga'], hashtags: ['nutricionistaargentina', 'gimnasioargentina', 'yogaargentina', 'entrenadorpersonal', 'pilatesargentina'] },
-    BR: { base: ['nutricionista', 'academia', 'pilates'], hashtags: ['nutricionistabrasil', 'personaltrainer', 'academiabrasil', 'pilatesbrasil', 'yogabrasil'] } },
-  { id: 'servicios', label: 'Servicios locales (inmobiliarias, mascotas, talleres)',
-    AR: { base: ['inmobiliaria', 'veterinaria', 'petshop'], hashtags: ['inmobiliariaargentina', 'petshopargentina', 'veterinariaargentina', 'pymesargentinas', 'emprendedoresargentinos'] },
-    BR: { base: ['imobiliaria', 'petshop', 'veterinario'], hashtags: ['imobiliaria', 'petshopbrasil', 'veterinariabrasil', 'corretordeimoveis', 'pequenasempresas'] } }
+  { id: 'indumentaria', label: 'Tiendas de ropa (mujer y hombre)',
+    AR: { base: ['ropa', 'indumentaria', 'tiendaderopa'], hashtags: ['indumentariafemenina', 'indumentariamasculina', 'ropademujer', 'ropadehombre', 'tiendaderopa', 'showroomargentina'] },
+    BR: { base: ['modafeminina', 'modamasculina', 'lojaderoupas'], hashtags: ['modafemininabrasil', 'modamasculina', 'lojaderoupas', 'roupasfemininas', 'roupamasculina'] } },
+  { id: 'infantil', label: 'Ropa de niños y niñas',
+    AR: { base: ['ropainfantil', 'ropadebebe', 'ropaninos'], hashtags: ['ropainfantil', 'ropadebebe', 'ropaparaninos', 'modainfantilargentina', 'indumentariainfantil'] },
+    BR: { base: ['modainfantil', 'roupainfantil', 'lojainfantil'], hashtags: ['modainfantil', 'roupainfantil', 'lojainfantil', 'modabebe', 'roupadebebe'] } },
+  { id: 'marroquineria', label: 'Marroquinerías (carteras, bolsos, cuero)',
+    AR: { base: ['marroquineria', 'carteras', 'cuero'], hashtags: ['marroquineria', 'marroquineriaargentina', 'carterasdecuero', 'bolsosdecuero', 'billeteras'] },
+    BR: { base: ['bolsas', 'couro', 'marroquinaria'], hashtags: ['bolsasfemininas', 'bolsasdecouro', 'marroquinaria', 'artigosemcouro', 'carteirasfemininas'] } },
+  { id: 'bazar', label: 'Casas de bazar y regalería',
+    AR: { base: ['bazar', 'regaleria', 'bazaryregaleria'], hashtags: ['bazarargentina', 'bazar', 'regaleria', 'articulosdecocina', 'bazaryregaleria'] },
+    BR: { base: ['utilidades', 'presentes', 'utensilios'], hashtags: ['lojadeutilidades', 'utilidadesdomesticas', 'lojadepresentes', 'utensiliosdecozinha', 'casaecozinha'] } },
+  { id: 'jugueteria', label: 'Jugueterías',
+    AR: { base: ['jugueteria', 'juguetes', 'jugueteriadidactica'], hashtags: ['jugueteria', 'juguetesdidacticos', 'jugueteriaargentina', 'juguetesdemadera', 'jugueteriaonline'] },
+    BR: { base: ['brinquedos', 'lojadebrinquedos'], hashtags: ['lojadebrinquedos', 'brinquedoseducativos', 'brinquedosdemadeira', 'brinquedos', 'brinquedosinfantis'] } },
+  { id: 'ferreteria', label: 'Ferreterías',
+    AR: { base: ['ferreteria', 'herramientas', 'corralon'], hashtags: ['ferreteria', 'ferreteriaargentina', 'herramientas', 'corralon', 'materialesdeconstruccion'] },
+    BR: { base: ['ferragens', 'materialdeconstrucao', 'ferramentas'], hashtags: ['lojadeferragens', 'ferragens', 'materialdeconstrucao', 'ferramentas', 'casadeconstrucao'] } },
+  { id: 'eventos', label: 'Salones de fiesta y eventos',
+    AR: { base: ['salondefiestas', 'salondeeventos', 'eventos'], hashtags: ['salondefiestas', 'salondeeventos', 'salondefiestasinfantiles', 'fiestasyeventos', 'quintaparaeventos'] },
+    BR: { base: ['espacodeeventos', 'salaodefestas', 'buffet'], hashtags: ['salaodefestas', 'espacodeeventos', 'buffetinfantil', 'festasinfantis', 'casadefestas'] } },
+  { id: 'inmobiliaria', label: 'Inmobiliarias',
+    AR: { base: ['inmobiliaria', 'propiedades', 'alquileres'], hashtags: ['inmobiliariaargentina', 'inmobiliaria', 'propiedadesenventa', 'alquileres', 'bienesraices'] },
+    BR: { base: ['imobiliaria', 'imoveis', 'corretor'], hashtags: ['imobiliaria', 'imoveisavenda', 'corretordeimoveis', 'imoveis', 'apartamentoavenda'] } },
+  { id: 'gimnasio', label: 'Gimnasios',
+    AR: { base: ['gimnasio', 'gym', 'crossfit'], hashtags: ['gimnasioargentina', 'gym', 'crossfitargentina', 'entrenamientofuncional', 'gimnasio'] },
+    BR: { base: ['academia', 'crossfit', 'gym'], hashtags: ['academiabrasil', 'academia', 'crossfitbrasil', 'treinofuncional', 'musculacao'] } },
+  { id: 'medicos', label: 'Consultorios médicos y clínicas',
+    AR: { base: ['consultorio', 'clinica', 'medico'], hashtags: ['consultoriomedico', 'clinicamedica', 'medicinaestetica', 'dermatologia', 'pediatria'] },
+    BR: { base: ['clinica', 'consultorio', 'medico'], hashtags: ['clinicamedica', 'consultoriomedico', 'dermatologista', 'pediatra', 'medicinaintegrativa'] } },
+  { id: 'odontologia', label: 'Consultorios odontológicos',
+    AR: { base: ['odontologia', 'dentista', 'ortodoncia'], hashtags: ['odontologia', 'odontologiaargentina', 'ortodoncia', 'implantesdentales', 'dentista'] },
+    BR: { base: ['odontologia', 'dentista', 'ortodontia'], hashtags: ['dentista', 'ortodontia', 'implantedentario', 'clinicaodontologica', 'odontologiabrasil'] } },
+  { id: 'juridico', label: 'Estudios jurídicos y abogados',
+    AR: { base: ['abogado', 'estudiojuridico', 'abogados'], hashtags: ['abogadosargentina', 'estudiojuridico', 'abogado', 'derecholaboral', 'derechodefamilia'] },
+    BR: { base: ['advogado', 'advocacia', 'escritoriodeadvocacia'], hashtags: ['advocacia', 'advogado', 'escritoriodeadvocacia', 'direitotrabalhista', 'direitodefamilia'] } },
+  { id: 'talleres', label: 'Talleres mecánicos',
+    AR: { base: ['tallermecanico', 'mecanica', 'taller'], hashtags: ['tallermecanico', 'mecanicaautomotriz', 'tallerdeautos', 'chapaypintura', 'mecanicageneral'] },
+    BR: { base: ['oficinamecanica', 'mecanica', 'autocenter'], hashtags: ['oficinamecanica', 'mecanicaautomotiva', 'autocenter', 'funilariaepintura', 'mecanicadecarros'] } }
 ];
 
 /**
  * Palabras que confirman que el perfil es del rubro (ES + PT), y las que lo sacan del rubro
- * aunque compartan alguna palabra (ej. "deco de globos para eventos" no es deco de hogar).
+ * aunque compartan alguna palabra (ej. "ropa para bebés" en un jardín de infantes no es tienda).
  */
 export const NICHE_FIT = {
-  gastronomia: { match: /(cafeter|caf[eé]\b|pasteler|tortas?\b|vianda|panader|padaria|confeitaria|doceria|bolos?\b|doces|marmita|lanchonete|sorveteria|a[cç]a[ií]\b|rotiser|empanadas|resto\b|restaurante|cocina|comida|pizzer|hamburgues|helader|brunch|bakery|\bfood\b|gastronom|chocolater)/i },
+  comida: { match: /(pizz|hamburgues|burgers?|rotiser|casa de comidas?|comidas?\b|delivery|empanad|milanes|lomiter|parrill|sandwich|minutas?|viandas?|hamburgueria|pizzaria|marmit|lanchonete|restaurante|resto\b|\bfood\b|sushi|pastas)/i },
   estetica: { match: /(u[ñn]as|nails?|pesta[ñn]as|lash|cejas|brows?|est[eé]tica|manicur|\bspa\b|depila|cosmet|unhas|c[ií]lios|sobrancelhas|maquill|make ?up|belleza|beleza|facial|podolog|micropigment)/i },
-  indumentaria: { match: /(ropa|indumentaria|showroom|\bmoda\b|boutique|camisas?|camisetas?|pantalones|bols[ao]s|accesorios|acess[oó]rios|joyer|bijou|calzado|zapat|carteras|lencer|talles|prendas|cal[cç]ados|semijoias|vestidos|remeras|jeans)/i },
   peluqueria: { match: /(peluquer|barber|hair|cabell|colorista|balayage|alisad|sal[aã]o|cabeleire|mechas|\bcortes?\b)/i },
-  deco: {
-    match: /(deco|hogar|home|velas?\b|candles?|almohad|mantas?\b|cer[aá]mica|macram|tejid|textil|muebles|m[oó]veis|cuadros|espejos|aromas|difusor|home ?spray|hecho a mano|artesan|bazar|objetos|decora[cç]|\bcasa\b|feito [aà] m[aã]o|tapiz|l[aá]mparas|cestos|plantas|macetas)/i,
-    exclude: /(globos|bal[oõ]es|cotill[oó]n|catering|chocolat|sublimaci|eventos sociales|souvenirs? para eventos|inmobiliari|imobili|propiedades|casa de comidas|rotiser)/i
+  indumentaria: { match: /(ropa|roupas?|indumentaria|showroom|\bmoda\b|boutique|camisas?|camisetas?|pantalones|accesorios|acess[oó]rios|calzado|zapat|lencer|talles|prendas|cal[cç]ados|vestidos|remeras|jeans|buzos|camperas)/i },
+  infantil: {
+    match: /(infantil|beb[eéê]s?|ni[ñn][oa]s|\bkids\b|nenes|nenas|crian[cç]as?|\bbaby\b|reci[eé]n nacid|minis?\b)/i,
+    exclude: /(jard[ií]n de infantes|colegio|escuela|pediatr|animaci[oó]n|cumplea[ñn]os|fonoaudi|psicopedagog)/i
   },
-  bienestar: { match: /(nutri|gimnasio|\bgym\b|yoga|pilates|kinesi|fisio|entrenad|personal trainer|crossfit|funcional|academia|masaj|terap|wellness|bienestar|bem.estar|osteo)/i },
-  servicios: { match: /(inmobiliari|imobili|propiedades|im[oó]veis|corretor|veterinari|pet ?shop|mascotas|taller|mec[aá]nic|lavadero|cerrajer|plomer|electricista|fumig|seguros|oficina)/i }
+  marroquineria: { match: /(marroquin|cuero|carteras?|bolsos?|billeteras?|mochilas?|cintur[oó]n|valijas?|bolsas?\b|couro|carteiras?|malas?\b|ri[ñn]oneras?)/i },
+  bazar: { match: /(bazar|regaler|vajilla|art[ií]culos (de|para el) (hogar|cocina)|cristaler|menaje|utilidades|presentes|utens[ií]lios|cozinha|tazas|ollas|termos?\b|bazares)/i },
+  jugueteria: { match: /(juguet|did[aá]ctic|peluches?|brinquedo|\btoys?\b|lego|mu[ñn]ecas?|juegos de mesa)/i },
+  ferreteria: { match: /(ferreter|herramient|corral[oó]n|bulonera|pinturer|sanitari|materiales de construcci|ferragens|ferramentas|material de constru|electricidad)/i },
+  eventos: {
+    match: /(sal[oó]n (de|para) (fiestas|eventos)|eventos|fiestas|quinta|cumplea[ñn]os|casamientos?|bodas?|quince|15 a[ñn]os|catering|sal[aã]o de festas|espa[cç]o de eventos|buffet|festas|casamentos?)/i,
+    exclude: /(peluquer|barber|belleza|beleza|u[ñn]as|unhas|est[eé]tica|cabeleire)/i
+  },
+  inmobiliaria: { match: /(inmobiliari|imobili|propiedades|bienes ra[ií]ces|alquiler|real estate|corredor inmobiliario|martiller|im[oó]veis|corretor)/i },
+  gimnasio: { match: /(gimnasio|\bgym\b|crossfit|funcional|entrenamient|fitness|musculaci|academia|treino|muscula[cç][aã]o|spinning)/i },
+  medicos: { match: /(m[eé]dic|cl[ií]nica|consultorio|consult[oó]rio|dermat|pediatr|ginec|traumat|cardi[oó]|kinesi|fisio|nutri|psic[oó]log|oftalm|\bdra?\b|salud|sa[uú]de)/i },
+  odontologia: { match: /(odont|dentist|dental|dientes|ortodon|implantes?|sonrisa|sorriso|dentes|blanqueamiento|clareamento)/i },
+  juridico: { match: /(abogad|jur[ií]dic|derecho|legal|escriban|notari|advoga|advocacia|direito|sucesiones|divorcio|previsional)/i },
+  talleres: { match: /(taller|mec[aá]nic|automotor|chapa y pintura|gomer[ií]a|lubricentro|escapes?|frenos|tren delantero|funilaria|auto ?center|autope[cç]as|repuestos)/i }
 };
 
+const slugTag = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const listOf = v => (Array.isArray(v) ? v : String(v || '').split(/[,\n;]/)).map(x => String(x).trim()).filter(Boolean);
+
+/**
+ * Rubro agregado a mano desde el panel: nombre, palabras clave (para reconocer el perfil) y
+ * hashtags opcionales por país. Sin hashtags de Argentina, se arman con las palabras clave.
+ */
+export function normalizeCustomNiche(n = {}) {
+  const label = String(n.label || '').replace(/\s+/g, ' ').trim().slice(0, 80);
+  if (label.length < 3) throw new Error('Poné el nombre del rubro (mínimo 3 letras).');
+  const keywords = [...new Set(listOf(n.keywords).map(k => k.toLowerCase().slice(0, 40)))].slice(0, 15);
+  if (!keywords.length) keywords.push(label.toLowerCase());
+  const tags = v => [...new Set(listOf(v).map(slugTag).filter(t => t.length >= 3 && t.length <= 40))].slice(0, 10);
+  const kwTags = [...new Set(keywords.map(slugTag).filter(t => t.length >= 3 && t.length <= 30))];
+  // Acepta lo que manda el panel (hashtagsAR/BR) o un rubro ya guardado (AR/BR.hashtags)
+  const tagsAR = tags(n.hashtagsAR ?? n.AR?.hashtags);
+  const tagsBR = tags(n.hashtagsBR ?? n.BR?.hashtags);
+  const id = /^custom-[a-z0-9-]{1,60}$/.test(String(n.id || '')) ? n.id : `custom-${slugTag(label).slice(0, 40) || 'rubro'}`;
+  const out = { id, label, custom: true, keywords };
+  const ar = tagsAR.length ? tagsAR : kwTags;
+  if (ar.length) out.AR = { base: (kwTags.length ? kwTags : ar).slice(0, 3), hashtags: ar };
+  if (tagsBR.length) out.BR = { base: tagsBR.slice(0, 3), hashtags: tagsBR };
+  if (!out.AR && !out.BR) throw new Error('Agregá al menos una palabra clave o un hashtag válido.');
+  return out;
+}
+
+/** Rubros fijos + los agregados a mano (los inválidos o repetidos se ignoran). */
+export function nicheList(custom = []) {
+  const out = [...NICHE_ROTATION];
+  for (const raw of Array.isArray(custom) ? custom : []) {
+    try {
+      const n = normalizeCustomNiche(raw);
+      if (!out.some(x => x.id === n.id)) out.push(n);
+    } catch { /* rubro manual incompleto: no entra en la rotación */ }
+  }
+  return out;
+}
+
+const fold = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
+
 /** ¿El perfil es del rubro? Mira nombre, usuario, categoría y bio. Rubro desconocido = no filtra. */
-export function matchesNiche(p = {}, nicheId = '') {
-  const fit = NICHE_FIT[nicheId];
-  if (!fit) return true;
+export function matchesNiche(p = {}, nicheId = '', custom = []) {
   const text = `${p.username || ''} ${p.fullName || ''} ${p.category || ''} ${p.bio || ''}`.replace(/[._]/g, ' ');
-  return fit.match.test(text) && !(fit.exclude && fit.exclude.test(text));
+  const fit = NICHE_FIT[nicheId];
+  if (fit) return fit.match.test(text) && !(fit.exclude && fit.exclude.test(text));
+  const manual = nicheList(custom).find(n => n.id === nicheId);
+  if (!manual?.keywords) return true;
+  const t = fold(text);
+  return manual.keywords.some(k => t.includes(fold(k)));
 }
 
 /** Ciudades que rotan por día del mes (negocios locales). */
@@ -96,12 +181,28 @@ export const CITY_ROTATION = {
 };
 export const COUNTRIES = { AR: { label: 'Argentina', flag: '🇦🇷', lang: 'es' }, BR: { label: 'Brasil', flag: '🇧🇷', lang: 'pt' } };
 
-/** Búsqueda del día: rubro + hashtags exactos por país. countries = ['AR','BR'] por defecto. */
-export function todaysSearch(date = new Date(), countries = ['AR', 'BR']) {
-  const niche = NICHE_ROTATION[date.getDay()];
+/** Número de día (calendario local) para rotar los rubros sin saltear ninguno. */
+const dayNumber = d => Math.floor(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000);
+
+/**
+ * Búsqueda del día: rubro + hashtags exactos por país. countries = ['AR','BR'] por defecto.
+ * custom = rubros agregados a mano; nicheId fuerza un rubro (búsqueda manual de un rubro puntual).
+ */
+export function todaysSearch(date = new Date(), countries = ['AR', 'BR'], custom = [], nicheId = '') {
+  const list = nicheList(custom);
+  const start = dayNumber(date) % list.length;
+  let niche = nicheId ? list.find(n => n.id === nicheId) : null;
+  if (!niche) {
+    // El rubro del día; si no tiene hashtags para los países elegidos, el siguiente que sí tenga.
+    for (let i = 0; i < list.length && !niche; i++) {
+      const cand = list[(start + i) % list.length];
+      if (countries.some(c => cand[c])) niche = cand;
+    }
+    niche = niche || list[start];
+  }
   const byCountry = {};
   const cities = {};
-  for (const c of countries.filter(x => niche[x])) {
+  for (const c of countries.filter(x => niche[x] && CITY_ROTATION[x])) {
     const set = niche[c];
     const city = CITY_ROTATION[c][(date.getDate() - 1) % CITY_ROTATION[c].length];
     const tag = set.hashtags[date.getDate() % set.hashtags.length];
@@ -110,7 +211,7 @@ export function todaysSearch(date = new Date(), countries = ['AR', 'BR']) {
     cities[c] = city;
   }
   const hashtags = Object.values(byCountry).flat();
-  return { date: date.toISOString().slice(0, 10), niche: niche.id, nicheLabel: niche.label, city: cities.AR || cities.BR || '', cities, byCountry, hashtags };
+  return { date: date.toLocaleDateString('en-CA'), niche: niche.id, nicheLabel: niche.label, custom: Boolean(niche.custom), city: cities.AR || cities.BR || '', cities, byCountry, hashtags };
 }
 
 const BR_TAGS = new Set(NICHE_ROTATION.flatMap(n => n.BR.hashtags));
@@ -156,15 +257,15 @@ export const WEB_PRESENCE_LABEL = {
 };
 const NO_WEB = ['none', 'whatsapp', 'social', 'linkhub'];
 
-const BUSINESS_WORDS = /(env[ií]os|tienda|local|turnos|pedidos|ventas|emprend|hecho a mano|showroom|catalogo|catálogo|precios|whats ?app|wsp|reservas|delivery|mayorista|minorista|est[eé]tica|u[ñn]as|peluquer|barber|cafeter|resto|pasteler|indumentaria|ropa|accesorios|joyer|deco|estudio|consultorio|clases|nutri|gimnasio|gym|yoga|pilates|inmobiliaria|veterinari|pet ?shop|loja|entregas|encomenda|agendamento|sal[aã]o|confeitaria|moda|artesanato|academia|imobili|empreend|unhas|c[ií]lios|loca[cç][aã]o|aluguel|alquiler|bal[oõ]es)/i;
+const BUSINESS_WORDS = /(env[ií]os|tienda|local|turnos|pedidos|ventas|emprend|hecho a mano|showroom|catalogo|catálogo|precios|whats ?app|wsp|reservas|delivery|mayorista|minorista|est[eé]tica|u[ñn]as|peluquer|barber|cafeter|resto|pasteler|indumentaria|ropa|accesorios|joyer|deco|estudio|consultorio|clases|nutri|gimnasio|gym|yoga|pilates|inmobiliaria|veterinari|pet ?shop|pizzer|hamburgues|rotiser|comidas|marroquin|bazar|jugueter|juguetes|ferreter|herramientas|odont|dentist|abogad|jur[ií]dic|taller|mec[aá]nic|cl[ií]nica|brinquedo|ferragens|advoga|oficina mec|sal[oó]n de (fiestas|eventos)|loja|entregas|encomenda|agendamento|sal[aã]o|confeitaria|moda|artesanato|academia|imobili|empreend|unhas|c[ií]lios|loca[cç][aã]o|aluguel|alquiler|bal[oõ]es)/i;
 const AGENCY_WORDS = /(agencia|ag[eê]ncia|marketing digital|community manager|social media|smm|publicidad|publicidade|ads manager|growth|dise[ñn]o web|desenvolvimento web|desarrollo web|gestor de tr[aá]fego)/i;
 const CREATOR_RE = /(creador(?:a)? de contenido|content creator|criador(?:a)? de conte[uú]do|creador(?:a)? digital|digital creator|influencer|blogger|bloguer|blog personal|personal blog|figura p[uú]blica|public figure|personaje p[uú]blico|ugc\b|lifestyle|periodista|medio de comunicaci|revista|\bnews\b|noticias|\btips\b|recomendaciones|gu[ií]a de)/i;
 const COMMERCE_RE = /(env[ií]os|enviamos|pedidos|ventas|tienda|loja|precios|cat[aá]logo|mayorista|minorista|encomendas?|agendamentos?|turnos|reservas|whats ?app|wsp|wa\.me|showroom|local\b)/i;
 const CHAIN_RE = /(franquicias?|franquias?|\b\d{2,}\s*(?:tiendas|locales|lojas|sucursales|filiais)\b|lojas? em todo o brasil|tiendas en todo el pa[ií]s)/i;
 const CONTACT_WORDS =/(whats ?app|wsp|zap|wa\.me|tel[:. ]|\+?5[45]\s?9?|📞|📲|☎|mail|@gmail|@hotmail|turnos?|reservas?|agend|consultas? por (dm|md|privado)|direct)/i;
 
-const SERVICE_OR_RENTAL_RE = /(loca[cç][aã]o|aluguel|alquiler|pegue\s*[&e]\s*monte|decora[cç][aã]o de festas|decoraci[oó]n de (fiestas|eventos)|assessoria para eventos|asesor[ií]a de eventos|or[cç]amentos?|presupuestos?|turnos?|reservas?|agendamentos?|agende|consult[oó]rio|clases|aulas|sal[aã]o|sal[oó]n|barbearia|barber[ií]a|peluquer[ií]a|cabeleireir|est[eé]tica|manicure|unhas|u[ñn]as|c[ií]lios|pesta[ñn]as|sobrancelhas|cejas|gimnasio|gym|academia|pilates|yoga|nutricionista|veterinari|inmobiliaria|imobili[aá]ria|corretor|cl[ií]nica|spa|taller|oficina|cafeter[ií]a|resto|restaurante|bar\b)/i;
-const PRODUCT_RETAIL_RE = /(env[ií]os|enviamos|frete|tienda|loja|ropa|indumentaria|accesorios|acess[oó]rios|joyer|velas|mayorista|minorista|hecho a mano|feito [aà] m[aã]o|artesanato|showroom|boutique|tortas|pasteler|confeitaria|bolos|doces|pet ?shop|cuadros|marquer[ií]a|cer[aá]mica|regalos|objetos de dise[ñn]o|fabricantes?|muebles|m[oó]veis|moda)/i;
+const SERVICE_OR_RENTAL_RE = /(loca[cç][aã]o|aluguel|alquiler|pegue\s*[&e]\s*monte|decora[cç][aã]o de festas|decoraci[oó]n de (fiestas|eventos)|assessoria para eventos|asesor[ií]a de eventos|or[cç]amentos?|presupuestos?|turnos?|reservas?|agendamentos?|agende|consult[oó]rio|clases|aulas|sal[aã]o|sal[oó]n|barbearia|barber[ií]a|peluquer[ií]a|cabeleireir|est[eé]tica|manicure|unhas|u[ñn]as|c[ií]lios|pesta[ñn]as|sobrancelhas|cejas|gimnasio|gym|academia|pilates|yoga|nutricionista|veterinari|inmobiliaria|imobili[aá]ria|corretor|cl[ií]nica|spa|taller|oficina|cafeter[ií]a|resto|restaurante|bar\b|pizzer[ií]a|hamburgues|rotiser[ií]a|casa de comidas|delivery|odont|dentist|abogad|advoga|estudio jur[ií]dico|mec[aá]nic|sal[oó]n de (fiestas|eventos))/i;
+const PRODUCT_RETAIL_RE = /(env[ií]os|enviamos|frete|tienda|loja|ropa|indumentaria|accesorios|acess[oó]rios|joyer|velas|mayorista|minorista|hecho a mano|feito [aà] m[aã]o|artesanato|showroom|boutique|tortas|pasteler|confeitaria|bolos|doces|pet ?shop|cuadros|marquer[ií]a|cer[aá]mica|regalos|objetos de dise[ñn]o|fabricantes?|muebles|m[oó]veis|moda|marroquiner[ií]a|carteras|bolsos|bazar|jugueter[ií]a|juguetes|brinquedos|ferreter[ií]a|ferragens|ropa infantil|moda infantil)/i;
 const RENTAL_EVENT_RE = /(loca[cç][aã]o|aluguel|alquiler|pegue\s*[&e]\s*monte|decora[cç][aã]o de festas|assessoria para eventos)/i;
 const EXPLICIT_RETAIL_RE = /(tienda|loja|env[ií]os|frete|mayorista|minorista)/i;
 const EXPERT_BRAND_RE = /(nutricionista|psic[oó]log|abogad|advogad|contador|coach|mentor|consultor|asesor|personal trainer|entrenador|profesor|professor|m[eé]dic|odont[oó]log|dermat[oó]log|kinesi[oó]log|fisioterapeut|corretor de im[oó]veis|agente inmobiliario|arquitect|arquitet|dise[ñn]ador de interiores|designer de interiores|terapeuta|osteo|educador|cursos?|mentor[ií]a|mentoria|especialista)/i;
@@ -285,31 +386,39 @@ export { buildOutreachMessage, MESSAGE_VERSION } from './prospect-messages.mjs';
 /**
  * IAs que buscan prospectos una vez por día. Cada una tiene su porción para no repetir trabajo:
  * Claude → Argentina (rubro del día), Antigravity → Brasil (rubro del día),
- * OpenCode (modelo gratuito) → rubro de mañana en los dos países.
+ * OpenCode (modelo gratuito) → rubro de mañana en los dos países,
+ * ChatGPT (Codex) → Argentina, rubro de pasado mañana; Gemini (modelo liviano) → Brasil, rubro de pasado mañana.
+ * Si una IA se queda sin cupo, a la noche otra hace su porción (relevo: scripts/prospectos-ia.sh relevo).
  */
 export const AI_HUNTERS = {
   claude: { label: 'Claude', icon: '🟠', countries: ['AR'], dayOffset: 0, hour: 11 },
+  chatgpt: { label: 'ChatGPT (Codex)', icon: '⚫', countries: ['AR'], dayOffset: 2, hour: 12 },
   antigravity: { label: 'Antigravity', icon: '🔵', countries: ['BR'], dayOffset: 0, hour: 14 },
+  gemini: { label: 'Gemini (modelo liviano)', icon: '🟣', countries: ['BR'], dayOffset: 2, hour: 15 },
   opencode: { label: 'OpenCode (IA gratuita)', icon: '🟢', countries: ['AR', 'BR'], dayOffset: 1, hour: 17 }
 };
+/** Orden en que las IAs hacen el relevo de las porciones que quedaron vacías. */
+export const AI_RELAY_ORDER = ['chatgpt', 'gemini', 'opencode', 'antigravity'];
 export const AI_DAILY_MAX = 15;
 
 /** Qué le toca buscar hoy a cada IA. */
-export function assignmentFor(ia, date = new Date()) {
+export function assignmentFor(ia, date = new Date(), custom = []) {
   const h = AI_HUNTERS[ia];
   if (!h) throw new Error(`IA desconocida: ${ia}. Opciones: ${Object.keys(AI_HUNTERS).join(', ')}`);
   const d = new Date(date);
   d.setDate(d.getDate() + h.dayOffset);
-  const s = todaysSearch(d, h.countries);
+  const s = todaysSearch(d, h.countries, custom);
   return { ia, label: h.label, date: new Date(date).toISOString().slice(0, 10), niche: s.niche, nicheLabel: s.nicheLabel, countries: h.countries, cities: s.cities, hashtags: s.byCountry, max: AI_DAILY_MAX, minFollowers: MIN_FOLLOWERS };
 }
 
-/** Datos para el panel: pasos del plan + búsqueda de hoy + servicios. */
-export function planForPanel(date = new Date(), countries = ['AR', 'BR']) {
+/** Datos para el panel: pasos del plan + búsqueda de hoy + rubros (fijos y a mano) + servicios. */
+export function planForPanel(date = new Date(), countries = ['AR', 'BR'], custom = []) {
+  const list = nicheList(custom);
+  const today = todaysSearch(date, countries, custom);
   return {
     steps: SEARCH_PLAN_STEPS,
-    today: todaysSearch(date, countries),
-    rotation: NICHE_ROTATION.map(n => ({ id: n.id, label: n.label })),
+    today,
+    rotation: list.map(n => ({ id: n.id, label: n.label, custom: Boolean(n.custom), keywords: n.keywords || [], hashtags: { AR: n.AR?.hashtags || [], BR: n.BR?.hashtags || [] }, today: n.id === today.niche })),
     services: Object.entries(SERVICES).map(([id, s]) => ({ id, label: s.label, icon: s.icon })),
     countries: COUNTRIES,
     minFollowers: MIN_FOLLOWERS

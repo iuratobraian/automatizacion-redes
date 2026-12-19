@@ -10,7 +10,9 @@
  *     (perfil y agregar usan primero la API oficial de Meta si está conectada; --sin-chrome = no abrir Chrome)
  *   node tools/prospectos.mjs agregar usuario1 usuario2 --ia=claude --fuente="Google Maps: uñas Rosario"
  *                                                            → lee, puntúa y guarda los que califican (con mensaje listo)
- *   node tools/prospectos.mjs resumen [--ia=claude]          → qué se agregó hoy
+ *   node tools/prospectos.mjs resumen [--ia=claude] [--asignacion=gemini] → qué se agregó hoy
+ *   --cubre=<ia>: hacer la porción de otra IA que hoy no tuvo cupo (relevo). Ej. --ia=chatgpt --cubre=claude
+ *   Cada prospecto agregado guarda captura de su Instagram y de su web (--sin-capturas para saltearlas).
  *
  * Instagram se lee desde TU Chrome personal (Playwriter) con la cuenta de la agencia: nunca con el navegador bot.
  * Salida en JSON para que cualquier IA la pueda leer.
@@ -21,6 +23,7 @@ import { readAgencyDB, saveAgencyDB, DATA_DIR } from '../agency-manager.mjs';
 import { launchClientBrowserContext } from '../browser-profile-resolver.mjs';
 import { readProfile, collectAuthorsFromHashtag } from '../agency-prospect-hunter.mjs';
 import { discoverProfile, discoveryConfig } from '../meta-business-discovery.mjs';
+import { captureProspectShots } from '../prospect-screenshots.mjs';
 import { scoreProspect, detectCountry, matchesNiche, buildOutreachMessage, assignmentFor, AI_HUNTERS, AI_DAILY_MAX, SEARCH_PLAN_STEPS, MESSAGE_VERSION } from '../prospect-search-plan.mjs';
 
 const MIN_SCORE = 45;
@@ -159,13 +162,26 @@ async function readMany(users, source, { stopWhen = () => false, noChrome = fals
   return { results, apiNote };
 }
 
+/** IA que trabaja y porción que hace (la suya o la de otra IA sin cupo, con --cubre). */
+function iaAndAssignment(flags) {
+  const ia = String(flags.ia || 'manual');
+  if (ia !== 'manual' && !AI_HUNTERS[ia]) throw new Error(`--ia debe ser: ${Object.keys(AI_HUNTERS).join(', ')} o manual`);
+  const cubre = flags.cubre ? String(flags.cubre) : '';
+  if (cubre && !AI_HUNTERS[cubre]) throw new Error(`--cubre debe ser: ${Object.keys(AI_HUNTERS).join(', ')}`);
+  if (cubre && ia === 'manual') throw new Error('--cubre se usa con --ia=<la IA que hace el relevo>');
+  return { ia, assignment: cubre || ia };
+}
+/** Prospectos de hoy de esa porción (los viejos sin "assignment" cuentan por quién los trajo). */
+const ofAssignment = (db, a) => (db.agencyProspects || []).filter(p => (p.assignment || p.addedBy) === a && String(p.foundAt || '').startsWith(today()));
+
 const commands = {
   plan({ flags }) {
-    const ia = String(flags.ia || 'claude');
-    const a = assignmentFor(ia);
+    const { ia, assignment } = iaAndAssignment({ ia: 'claude', ...flags });
+    if (ia === 'manual') throw new Error('plan necesita --ia=<ia>');
     const db = readAgencyDB();
-    const addedToday = (db.agencyProspects || []).filter(p => p.addedBy === ia && String(p.foundAt || '').startsWith(today())).length;
-    out({ ...a, addedToday, remaining: Math.max(0, AI_DAILY_MAX - addedToday), minScore: MIN_SCORE, steps: SEARCH_PLAN_STEPS.map(s => `${s.title}: ${s.detail}`), playbook: 'docs/prospectos-ia-playbook.md' });
+    const a = assignmentFor(assignment, new Date(), db.settings?.agencyProspectNiches || []);
+    const addedToday = ofAssignment(db, assignment).length;
+    out({ ...a, ia, cubre: assignment !== ia ? assignment : undefined, addedToday, remaining: Math.max(0, AI_DAILY_MAX - addedToday), minScore: MIN_SCORE, steps: SEARCH_PLAN_STEPS.map(s => `${s.title}: ${s.detail}`), playbook: 'docs/prospectos-ia-playbook.md' });
   },
 
   existe({ rest }) {
@@ -189,23 +205,22 @@ const commands = {
   },
 
   async agregar({ rest, flags }) {
-    const ia = String(flags.ia || 'manual');
-    if (ia !== 'manual' && !AI_HUNTERS[ia]) throw new Error(`--ia debe ser: ${Object.keys(AI_HUNTERS).join(', ')} o manual`);
+    const { ia, assignment } = iaAndAssignment(flags);
     const fuente = String(flags.fuente || '').slice(0, 160);
     const nota = String(flags.nota || '').slice(0, 300);
     let db = readAgencyDB();
     const known = knownSet(db);
-    const addedToday = (db.agencyProspects || []).filter(p => p.addedBy === ia && String(p.foundAt || '').startsWith(today())).length;
+    const addedToday = ofAssignment(db, assignment).length;
     const budget = ia === 'manual' ? 25 : Math.max(0, AI_DAILY_MAX - addedToday);
-    if (!budget) return out({ agregados: [], mensaje: `Ya se agregaron ${addedToday}/${AI_DAILY_MAX} prospectos hoy con ${ia}. Mañana sigue.` });
+    if (!budget) return out({ agregados: [], mensaje: `Ya se agregaron ${addedToday}/${AI_DAILY_MAX} prospectos hoy en la porción de ${assignment}. Mañana sigue.` });
     const users = usernamesFrom(rest).filter(u => !known.has(u));
     const skippedKnown = usernamesFrom(rest).filter(u => known.has(u));
-    const plan = ia !== 'manual' ? assignmentFor(ia) : null;
+    const plan = ia !== 'manual' ? assignmentFor(assignment, new Date(), db.settings?.agencyProspectNiches || []) : null;
     const anyNiche = String(flags.rubro || '').toLowerCase() === 'cualquiera';
     const whyNot = r => {
       if (!r.ok) return r.error;
       if (r.score < MIN_SCORE) return `Puntaje ${r.score} < ${MIN_SCORE}: ${r.reasons[0] || ''}`;
-      if (plan && !anyNiche && !matchesNiche(r, plan.niche)) return `Fuera del rubro del día (${plan.nicheLabel}). Si igual sirve, usá --rubro=cualquiera.`;
+      if (plan && !anyNiche && !matchesNiche(r, plan.niche, db.settings?.agencyProspectNiches || [])) return `Fuera del rubro del día (${plan.nicheLabel}). Si igual sirve, usá --rubro=cualquiera.`;
       if (plan?.countries?.length && !plan.countries.includes(r.country)) return `Es de ${r.country}, no del país asignado (${plan.countries.join(', ')}).`;
       return '';
     };
@@ -225,25 +240,42 @@ const commands = {
       const { ok, ...data } = r;
       const prospect = {
         ...data, status: 'new', foundAt: new Date().toISOString(), addedBy: ia,
-        source: fuente || (ia === 'manual' ? 'Agregado a mano' : `IA ${AI_HUNTERS[ia].label}`),
-        niche: plan?.nicheLabel || '', note: nota
+        ...(ia !== 'manual' ? { assignment } : {}),
+        source: fuente || (ia === 'manual' ? 'Agregado a mano' : `IA ${AI_HUNTERS[ia].label}${assignment !== ia ? ` (cubriendo a ${AI_HUNTERS[assignment].label})` : ''}`),
+        niche: plan?.nicheLabel || '', nicheId: plan?.niche || '', note: nota
       };
       prospect.message = buildOutreachMessage(prospect, agencyName);
       prospect.messageVersion = MESSAGE_VERSION;
       db.agencyProspects = [prospect, ...(db.agencyProspects || [])].slice(0, 1000);
       known2.add(r.username.toLowerCase());
-      added.push({ username: r.username, score: r.score, country: r.country, services: r.services.map(s => s.label) });
+      added.push({ username: r.username, score: r.score, country: r.country, services: r.services.map(s => s.label), externalUrl: r.externalUrl, webPresence: r.webPresence });
     }
     if (results.length) {
       db.agencyProspectRuns = [{ id: `run_${Date.now()}`, date: new Date().toISOString(), origin: `ia:${ia}`, niche: plan?.nicheLabel || fuente, hashtags: fuente, found: added.length, status: 'completed' }, ...(db.agencyProspectRuns || [])].slice(0, 60);
       saveAgencyDB(db);
     }
-    out({ ia, nota: apiNote || undefined, agregados: added, rechazados: rejected, yaExistian: skippedKnown, quedanHoy: Math.max(0, budget - added.length) });
+    // Capturas de Instagram y de la web de los que entraron (en tu Chrome, después de guardarlos)
+    let capturas = 0;
+    if (added.length && !flags['sin-capturas'] && !flags['sin-chrome']) {
+      try {
+        const shotsBy = {};
+        await withInstagram(async page => {
+          for (const a of added) shotsBy[a.username] = await captureProspectShots(page, a);
+        });
+        const fresh = readAgencyDB();
+        for (const p of fresh.agencyProspects || []) {
+          if (shotsBy[p.username]?.at) { p.shots = shotsBy[p.username]; capturas++; }
+        }
+        if (capturas) saveAgencyDB(fresh);
+      } catch { /* sin capturas: el prospecto igual queda guardado */ }
+    }
+    for (const a of added) { delete a.externalUrl; delete a.webPresence; }
+    out({ ia, cubre: assignment !== ia ? assignment : undefined, capturas, nota: apiNote || undefined, agregados: added, rechazados: rejected, yaExistian: skippedKnown, quedanHoy: Math.max(0, budget - added.length) });
   },
 
   resumen({ flags }) {
     const db = readAgencyDB();
-    const list = (db.agencyProspects || []).filter(p => String(p.foundAt || '').startsWith(today()) && (!flags.ia || p.addedBy === flags.ia));
+    const list = (db.agencyProspects || []).filter(p => String(p.foundAt || '').startsWith(today()) && (!flags.ia || p.addedBy === flags.ia) && (!flags.asignacion || (p.assignment || p.addedBy) === flags.asignacion));
     out({ fecha: today(), total: list.length, porIA: list.reduce((a, p) => (a[p.addedBy || 'bot'] = (a[p.addedBy || 'bot'] || 0) + 1, a), {}), prospectos: list.map(p => ({ username: p.username, score: p.score, country: p.country, addedBy: p.addedBy || 'bot' })) });
   }
 };

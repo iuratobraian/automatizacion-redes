@@ -152,6 +152,16 @@
       <div style="font-family:'Playfair Display',serif;font-size:36px;font-weight:700;${valueColor ? 'color:' + valueColor : ''}">${value}</div>
       <div style="${T.muted}">${sub}</div>${bar}</div>`;
   }
+  function dayBanner(done, total, missing) {
+    const pct = total ? Math.round(done / total * 100) : 0;
+    const subTxt = missing > 0
+      ? `<span style="color:#6ee7b7">${done}</span> de ${total} hechas · <span style="color:#fde68a">${missing} faltan publicar hoy</span>`
+      : (total > 0 ? `<span style="color:#6ee7b7">${done}</span> de ${total} hechas · todo lo de hoy publicado ✨` : 'Sin publicaciones programadas hoy');
+    return `<section role="button" tabindex="0" data-a="todayPublished" aria-label="Progreso de hoy en todas las cuentas" class="ksd-glass ksd-lift ksd-in" style="padding:16px 20px;border-radius:16px;border:1px solid rgba(110,231,183,0.28);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px;cursor:pointer">
+      <div style="min-width:210px"><div style="${T.muted}">Hoy en todas las cuentas <span style="color:#6ee7b7;font-weight:600;margin-left:6px">Ver publicadas →</span></div><div style="font-size:20px;font-weight:700">${subTxt}</div></div>
+      <div style="flex:1 1 260px;min-width:0"><div class="ksd-track" style="height:12px"><div class="ksd-fill" style="width:${pct}%"></div></div></div>
+      <strong style="font-size:22px;color:#6ee7b7">${pct}%</strong></section>`;
+  }
   function weekBanner(done, total) {
     const pct = total ? Math.round(done / total * 100) : 0;
     return `<section aria-label="Progreso de la semana" class="ksd-glass ksd-in" style="padding:16px 20px;border-radius:16px;border:1px solid rgba(255,255,255,0.1);display:flex;flex-wrap:wrap;align-items:center;gap:14px 24px">
@@ -161,19 +171,22 @@
   }
   function renderInicio() {
     const cs = clients(), today = todayStr();
-    const approvals = [], todayPosts = [];
+    const approvals = [], todayPosts = [], todayPublished = [];
     let published = 0, msgs = 0, dueSoon = 0, wDone = 0, wTotal = 0;
     cs.forEach(c => {
       const ws0 = weekStats(c); wDone += ws0.done; wTotal += ws0.total;
       (c.posts || []).forEach(p => {
         if (p.status === 'pending_approval') approvals.push({ c, p });
-        if (p.status === 'published' && dayOf(p.publishedAt) === today) published++;
-        if (p.scheduledAt && dayOf(p.scheduledAt) === today && p.status !== 'published') todayPosts.push({ c, p });
+        if (p.status === 'published' && dayOf(p.publishedAt) === today) { published++; todayPublished.push({ c, p }); }
+        if (p.scheduledAt && dayOf(p.scheduledAt) === today && ['pending_approval', 'pending_publish', 'scheduled'].includes(p.status)) todayPosts.push({ c, p });
       });
       msgs += unreadDms(c).length + pendingComments(c);
       const b = billingInfo(c); if (b.days != null && b.days >= 0 && b.days <= 7) dueSoon++;
     });
     todayPosts.sort((a, b) => String(a.p.scheduledAt).localeCompare(String(b.p.scheduledAt)));
+    todayPublished.sort((a, b) => String(b.p.publishedAt || '').localeCompare(String(a.p.publishedAt || '')));
+    window._ksdTodayPublished = todayPublished;
+    window._ksdTodayPending = todayPosts;
 
     const items = [];
     approvals.slice(0, 4).forEach(({ c, p }) => items.push(`
@@ -204,10 +217,11 @@
       ${window.__ksOverviewState === 'error' ? `<div role="alert" style="padding:14px 18px;border-radius:14px;background:rgba(251,113,133,0.12);border:1px solid rgba(251,113,133,0.4);display:flex;flex-wrap:wrap;align-items:center;gap:12px"><span style="flex:1 1 260px">⚠️ No se pudieron traer los datos de tus clientes (ni de la PC ni de la nube). Por eso todo aparece en 0.${window.__ksOverviewError ? `<br><small style="color:#fda4af">${esc(window.__ksOverviewError)}</small>` : ''}</span><button type="button" data-a="reload" style="${T.btnGold}">Reintentar</button></div>` : !window.__ksOverviewState ? `<div style="padding:12px 16px;border-radius:12px;background:rgba(245,185,66,0.08);color:#fde68a">Cargando tus clientes…</div>` : ''}
       <div><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:34px">${greeting()}. Esto es lo de hoy.</h1>
         <p style="margin:6px 0 0;color:#94a3b8;font-size:15px">Primero lo que necesita una decisión tuya. Lo demás lo hacen los bots solos.</p></div>
+      ${dayBanner(published, published + todayPosts.length, todayPosts.length)}
       ${weekBanner(wDone, wTotal)}
       <section aria-label="Resumen" class="ksd-g4" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px">
         ${kpiCard('Para aprobar', approvals.length, 'publicaciones esperan tu OK', '#fde68a', true, '📝')}
-        ${kpiCard('Publicadas hoy', published, 'en todas las cuentas', '#6ee7b7', false, '🚀', published + todayPosts.length ? published / (published + todayPosts.length) : null)}
+        <div role="button" tabindex="0" data-a="todayPublished" style="cursor:pointer">${kpiCard('Publicadas hoy', published, 'en todas las cuentas · ver links', '#6ee7b7', false, '🚀', published + todayPosts.length ? published / (published + todayPosts.length) : null)}</div>
         ${kpiCard('Mensajes sin responder', msgs, 'comentarios y directos', '#ff8fcb', false, '💬')}
         ${kpiCard('Cobros por vencer', dueSoon, 'en los próximos 7 días', '#fcd34d', false, '💳')}
       </section>
@@ -396,6 +410,7 @@
 
   // Contenido: material + celular
   function uploadStatusInfo(c, u) {
+    if (u.status === 'trashed') return { state: 'trashed', post: null };
     const posts = c.posts || [];
     const matching = posts.filter(p =>
       p.sourceUploadId === u.id ||
@@ -418,18 +433,20 @@
     raw.forEach(u => {
       const info = uploadStatusInfo(c, u);
       infoMap.set(u.id, info);
-      if (u.groupId) {
+      if (u.groupId && info.state !== 'trashed') {
         const prev = groupState.get(u.groupId);
         if (!prev || (info.state === 'published') || (info.state === 'scheduled' && prev.state === 'available')) {
           groupState.set(u.groupId, info);
         }
       }
     });
-    const stateOf = (u) => u.groupId ? (groupState.get(u.groupId) || infoMap.get(u.id)) : infoMap.get(u.id);
-    const counts = { available: 0, scheduled: 0, published: 0 };
-    raw.forEach(u => { counts[stateOf(u).state]++; });
+    const stateOf = (u) => u.status === 'trashed' ? infoMap.get(u.id) : (u.groupId ? (groupState.get(u.groupId) || infoMap.get(u.id)) : infoMap.get(u.id));
+    const counts = { available: 0, scheduled: 0, published: 0, trashed: 0 };
+    raw.forEach(u => { const k = stateOf(u).state; counts[k] = (counts[k] || 0) + 1; });
     const list = raw.filter(u => {
       const st = stateOf(u).state;
+      if (S.matFilter === 'trashed') return st === 'trashed';
+      if (st === 'trashed') return false;
       if (S.matFilter === 'scheduled') return st === 'scheduled';
       if (S.matFilter === 'published') return st === 'published';
       if (st !== 'available') return false;
@@ -443,23 +460,34 @@
     const s = Number(u.durationSec || u.duration || 0);
     return s > 0 ? `${Math.floor(s / 60)}:${pad(Math.round(s % 60))}` : '▶';
   }
-  function matCell(u, i, sel, inFolder = false) {
+  function matCell(u, i, sel, inFolder = false, info = null) {
     const order = [...sel].indexOf(u.id);
     const on = order >= 0;
+    const isTrashed = u.status === 'trashed';
     const bg = i % 2 ? '#1e2a52' : '#2a1d3f';
     const src = u.thumbnailUrl || (u.type !== 'video' ? u.url : '');
     const media = src ? `<img src="${esc(src)}" alt="" loading="eager" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="window.karenShowVideoPlaceholder ? window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible') : this.remove()">`
       : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
-    const rmBtn = inFolder ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(4,7,18,0.82);color:#fda4af;font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
-    const editBtn = u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fff;cursor:pointer">✏️</button>` : '';
-    const deleteBtn = `<button type="button" data-a="deletePhoto" data-id="${esc(u.id)}" title="Eliminar material" style="position:absolute;top:7px;left:7px;z-index:4;border:1px solid rgba(251,113,133,.42);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fda4af;cursor:pointer">🗑️</button>`;
+    const rmBtn = inFolder && !isTrashed ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(4,7,18,0.82);color:#fda4af;font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
+    const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:4px 6px;background:rgba(3,6,14,.84);color:#fff;cursor:pointer">✏️</button>` : '';
+    const restoreBtn = isTrashed ? `<button type="button" data-a="restorePhoto" data-id="${esc(u.id)}" title="Restaurar desde papelera" style="position:absolute;top:7px;left:38px;z-index:4;border:1px solid rgba(110,231,183,.45);border-radius:7px;padding:4px 6px;background:rgba(6,78,59,.9);color:#d1fae5;cursor:pointer">↩</button>` : '';
+    const deleteBtn = `<button type="button" data-a="${isTrashed ? 'deletePhoto' : 'trashPhoto'}" data-id="${esc(u.id)}" title="${isTrashed ? 'Eliminar definitivamente' : 'Mover a papelera'}" style="position:absolute;top:7px;left:7px;z-index:4;border:1px solid rgba(251,113,133,.42);border-radius:7px;padding:4px 6px;background:${isTrashed ? 'rgba(127,29,29,.9)' : 'rgba(3,6,14,.84)'};color:#fda4af;cursor:pointer">🗑️</button>`;
+    let statusBadge = '';
+    if (!isTrashed && info?.state === 'published') {
+      const dt = info.post?.publishedAt ? whenLabel(info.post.publishedAt) : (u.usedAt ? whenLabel(u.usedAt) : 'Publicado');
+      const link = info.post?.igPostUrl ? `<a href="${esc(info.post.igPostUrl)}" target="_blank" rel="noopener" style="color:#040712;text-decoration:underline;margin-left:4px" onclick="event.stopPropagation()">Ver ↗</a>` : '';
+      statusBadge = `<span style="position:absolute;bottom:7px;left:7px;max-width:calc(100% - 46px);padding:2px 6px;border-radius:6px;background:rgba(16,185,129,0.92);color:#040712;font-size:10px;font-weight:800;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">✓ ${esc(dt)}${link}</span>`;
+    } else if (!isTrashed && info?.state === 'scheduled') {
+      const dt = info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado';
+      statusBadge = `<span style="position:absolute;bottom:7px;left:7px;max-width:calc(100% - 46px);padding:2px 6px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10px;font-weight:800;z-index:3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">⏰ ${esc(dt)}</span>`;
+    }
     const photoState = u.photoEnhancement;
-    const photoBadge = photoState ? `<span title="Foto procesada" style="position:absolute;left:7px;bottom:7px;z-index:3;padding:3px 5px;border-radius:6px;background:rgba(3,6,14,.84);font-size:11px">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : '';
-    const action = S.selectMode ? 'pick' : 'viewMedia';
-    return `<div data-a="${action}" data-id="${esc(u.id)}" title="${esc(S.selectMode ? 'Seleccionar material' : 'Abrir y reproducir')}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
+    const photoBadge = !statusBadge && photoState ? `<span title="Foto procesada" style="position:absolute;left:7px;bottom:7px;z-index:3;padding:3px 5px;border-radius:6px;background:rgba(3,6,14,.84);font-size:11px">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : '';
+    const action = !isTrashed && S.selectMode ? 'pick' : 'viewMedia';
+    return `<div data-a="${action}" data-id="${esc(u.id)}" draggable="${!isTrashed}" data-drag-id="${esc(u.id)}" title="${esc(isTrashed ? 'En papelera' : (S.selectMode ? 'Seleccionar material' : 'Abrir y reproducir'))}" style="aspect-ratio:1/1;border-radius:14px;background:${bg};border:2px solid ${on ? '#f5b942' : 'transparent'};box-sizing:border-box;position:relative;cursor:pointer">
       ${media}${on ? `<span style="position:absolute;top:8px;left:8px;width:24px;height:24px;border-radius:7px;background:#f5b942;color:#040712;font-size:13px;font-weight:800;display:flex;align-items:center;justify-content:center;z-index:2">${order + 1}</span>` : ''}
       ${rmBtn}
-      ${photoBadge}${editBtn}${deleteBtn}
+      ${statusBadge}${photoBadge}${editBtn}${restoreBtn}${deleteBtn}
       ${u.type === 'video' ? `<span style="position:absolute;bottom:8px;right:8px;padding:2px 8px;border-radius:6px;background:rgba(0,0,0,0.7);font-size:12px;z-index:2">${durLabel(u)}</span>` : ''}</div>`;
   }
   function carouselFolderCard(gid, items, info, idx) {
@@ -472,7 +500,7 @@
     const statusBadge = info?.state === 'scheduled'
       ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(245,185,66,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">⏰ ${info.post?.scheduledAt ? whenLabel(info.post.scheduledAt) : 'Programado'}</span>`
       : info?.state === 'published'
-        ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.9);color:#040712;font-size:10.5px;font-weight:800;z-index:2">✓ Publicado</span>`
+        ? `<span style="position:absolute;bottom:8px;left:8px;padding:2px 8px;border-radius:6px;background:rgba(16,185,129,0.92);color:#040712;font-size:10.5px;font-weight:800;z-index:2">✓ ${info.post?.publishedAt ? whenLabel(info.post.publishedAt) : 'Publicado'}${info.post?.igPostUrl ? ` <a href="${esc(info.post.igPostUrl)}" target="_blank" rel="noopener" style="color:#040712;text-decoration:underline;margin-left:3px" onclick="event.stopPropagation()">Ver ↗</a>` : ''}</span>`
         : '';
     return `<div data-a="openFolder" data-gid="${esc(gid)}" style="border-radius:14px;background:#0b1228;border:1px solid rgba(245,185,66,0.35);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
       <div style="aspect-ratio:1/1;background:${bg};position:relative;overflow:hidden">
@@ -498,7 +526,12 @@
     const firstSel = (c.uploads || []).find(u => u.id === [...sel][0]);
     if (firstSel) {
       const src = firstSel.thumbnailUrl || (firstSel.type !== 'video' ? firstSel.url : '');
-      cells.push(phoneCell(src ? `<img src="${esc(src)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">` : '', 0, true));
+      const cellMedia = src
+        ? `<img src="${esc(src)}" alt="" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover">`
+        : (firstSel.type === 'video' && firstSel.url
+          ? `<video src="${esc(firstSel.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"></video>`
+          : '');
+      cells.push(phoneCell(cellMedia, 0, true));
     }
     filt.slice().sort((a, b) => String(b.publishedAt || '').localeCompare(String(a.publishedAt || ''))).slice(0, 6 - cells.length).forEach(p => cells.push(phoneCell(postThumb(p), cells.length, false)));
     while (cells.length < 6) cells.push(phoneCell('', cells.length, false));
@@ -595,7 +628,7 @@
             <button type="button" data-a="carPublish" data-gid="${esc(S.matFolder)}" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">${fInfo.state === 'available' ? '🚀 Publicar / Programar' : '🚀 Volver a usar'}</button>
           </div>
         </div>
-        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderItems.map((u, i) => matCell(u, i, sel, true)).join('')}</div>`;
+        <div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${folderItems.map((u, i) => matCell(u, i, sel, true, stateOf(u))).join('')}</div>`;
     } else {
       if (S.matFolder) S.matFolder = '';
       const folders = new Map();
@@ -612,7 +645,7 @@
       hasMore = loose.length > shownLoose.length;
       moreCount = loose.length - shownLoose.length;
       const folderCards = [...folders.entries()].map(([gid, items], idx) => carouselFolderCard(gid, items, stateOf(items[0]), idx)).join('');
-      const looseCards = shownLoose.map((u, i) => matCell(u, i, sel, false)).join('');
+      const looseCards = shownLoose.map((u, i) => matCell(u, i, sel, false, stateOf(u))).join('');
       const emptyMsg = S.matFilter === 'scheduled'
         ? 'No hay carruseles ni material programado todavía.'
         : S.matFilter === 'published'
@@ -641,7 +674,7 @@
         <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:#fde68a;font-weight:700">🧑 Avatar · ${avatarCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}
+            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:#fde68a;font-weight:700">🧑 Avatar · ${avatarCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
             <div style="margin-left:auto;display:flex;gap:8px">
               <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
@@ -655,6 +688,15 @@
             <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
               <button type="button" data-a="toggleSelectMode" style="${T.btnGhost};border-color:${S.selectMode ? '#f5b942' : 'rgba(255,255,255,0.14)'}">${S.selectMode ? '✅ Terminar selección' : '☑️ Seleccionar'}</button>
               <button type="button" data-a="bulkEditSelected" ${n ? '' : 'disabled'} style="${T.btnGhost};${n ? '' : 'opacity:.45;cursor:not-allowed'}">✨ Mejorar selección</button>
+              <select data-a="moveSel" ${n ? '' : 'disabled'} style="${T.btnGhost};padding:0 10px;${n ? '' : 'opacity:.45;cursor:not-allowed'}" title="Mover material seleccionado">
+                <option value="">📂 Mover a…</option>
+                <option value="feed">⊞ Feed</option>
+                <option value="story">◎ Historias</option>
+                <option value="reel">▶ Reels</option>
+                <option value="logo_business">🏢 Logo</option>
+                <option value="photo_bank">📸 Banco Fotos</option>
+                <option value="trashed">🗑️ Papelera</option>
+              </select>
               <button type="button" data-a="click" data-id="createFromSelectedBtn" ${n ? '' : 'disabled'} style="${T.btnGrad};${n ? '' : 'opacity:.45;cursor:not-allowed'}">Crear publicación</button>
               <button type="button" data-a="click" data-id="createCarouselFromSelectedBtn" ${n > 1 && n <= 20 ? '' : 'disabled'} style="${T.btnGhost};${n > 1 && n <= 20 ? '' : 'opacity:.45;cursor:not-allowed'}">Carrusel${n > 20 ? ' · máx. 20' : ''}</button>
               <button type="button" data-a="click" data-id="clientQuickReelsBtn" style="${T.btnGhost}">Hacer reel</button>
@@ -670,6 +712,24 @@
   const MONTHS = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', 'Agosto', 'Septiembre', 'Octubre', 'Noviembre', 'Diciembre'];
   const COLORS = { pub: ['rgba(16,185,129,0.16)', '#6ee7b7'], prog: ['rgba(245,185,66,0.16)', '#fde68a'], ok: ['rgba(225,29,137,0.2)', '#ff8fcb'] };
   const kindOf = (p) => p.status === 'published' ? 'pub' : p.status === 'pending_approval' ? 'ok' : 'prog';
+  const COUNTED = ['scheduled', 'pending_publish', 'published', 'pending_approval'];
+  /** Cupo del mes que se ve en el calendario: usado / contratado por tipo. */
+  function quotaStrip(c) {
+    const ym = `${S.calY}-${pad(S.calM + 1)}`;
+    const inMonth = (c.posts || []).filter(p => COUNTED.includes(p.status) && dayOf(postDate(p)).startsWith(ym));
+    const feed = inMonth.filter(p => p.type !== 'reel' && p.type !== 'story').length;
+    const reels = inMonth.filter(p => p.type === 'reel').length;
+    const qf = Number(c.plan?.postsPerMonth) || 0, qr = Number(c.plan?.reelsPerMonth) || 0, qs = Number(c.plan?.storiesPerDay) || 0;
+    const chip = (label, used, quota) => {
+      const over = quota && used > quota, full = quota && used === quota;
+      const col = over ? '#fda4af' : full ? '#6ee7b7' : '#fde68a';
+      return `<span style="padding:6px 10px;border-radius:999px;background:#090f24;border:1px solid ${over ? 'rgba(251,113,133,.5)' : 'rgba(255,255,255,0.1)'};font-size:13px"><span style="color:#94a3b8">${label}</span> <strong style="color:${col}">${used}${quota ? ' / ' + quota : ''}</strong>${over ? ' <span style="color:#fda4af">· se pasa del plan</span>' : ''}</span>`;
+    };
+    return `<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+      ${chip('Feed del mes', feed, qf)}${chip('Reels del mes', reels, qr)}
+      ${qs ? `<span style="padding:6px 10px;border-radius:999px;background:#090f24;border:1px solid rgba(255,255,255,0.1);font-size:13px"><span style="color:#94a3b8">Historias</span> <strong style="color:#fde68a">${qs} por día</strong></span>` : ''}
+      <span style="${T.muted};font-size:12px">${qf || qr ? 'El bot reparte lo contratado en los mejores días y horarios, sin pasarse.' : 'Sin cupo en el plan: se usa el régimen diario.'}</span></div>`;
+  }
   function renderCalendario(c) {
     const first = new Date(S.calY, S.calM, 1), lead = (first.getDay() + 6) % 7;
     const dim = new Date(S.calY, S.calM + 1, 0).getDate();
@@ -683,7 +743,9 @@
       if (!inMonth) { cells += `<div style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;border:1px solid rgba(255,255,255,0.05)" class="ksd-cal-cell"></div>`; continue; }
       const ds = `${S.calY}-${pad(S.calM + 1)}-${pad(n)}`, ps = (byDay[ds] || []).slice().sort((a, b) => String(postDate(a)).localeCompare(String(postDate(b))));
       const isToday = ds === today, isSel = ds === sel;
-      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#090f24;cursor:pointer;border:1px solid ${isToday || isSel ? '#f5b942' : 'rgba(255,255,255,0.05)'}">
+      // Día cargado: más de 2 fotos/reels el mismo día (las historias no cuentan) le quita alcance a la cuenta
+      const heavy = ps.filter(p => p.type !== 'story' && COUNTED.includes(p.status)).length > 2;
+      cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ${heavy ? 'title="Día cargado: más de 2 publicaciones de feed/reel"' : ''} style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:#090f24;cursor:pointer;border:1px solid ${heavy ? '#fb7185' : isToday || isSel ? '#f5b942' : 'rgba(255,255,255,0.05)'}">
         <div style="font-size:12px;color:${isToday ? '#f5b942' : '#cbd5e1'};font-weight:700">${n}</div>
         ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; return `<div style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${typeLabel(p)}</div>`; }).join('')}
         ${ps.length > 2 ? `<div style="font-size:11px;color:#94a3b8">+${ps.length - 2} más</div>` : ''}</div>`;
@@ -702,6 +764,7 @@
             <button type="button" data-a="calMonth" data-d="1" aria-label="Mes siguiente" style="width:40px;height:40px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);background:transparent;color:#f8fafc">›</button>
             <div style="margin-left:auto;display:flex;gap:12px;font-size:12px;color:#cbd5e1;flex-wrap:wrap">${legend('#10b981', 'Publicado')}${legend('#f5b942', 'Programado')}${legend('#e11d89', 'Para aprobar')}</div>
           </div>
+          ${quotaStrip(c)}
           <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;font-size:12px;color:#94a3b8;text-align:center;font-weight:700">${['LUN', 'MAR', 'MIÉ', 'JUE', 'VIE', 'SÁB', 'DOM'].map(d => `<div>${d}</div>`).join('')}</div>
           <div style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px">${cells}</div>
         </section>
@@ -709,11 +772,13 @@
           <div style="${T.card};padding:18px;border:1px solid rgba(245,185,66,0.22)">
             <h2 style="${T.h2}">${esc(dayTitle)}</h2>
             ${dayPosts.length ? dayPosts.map(p => {
-              const k = kindOf(p), why = p.status === 'published' ? 'Publicada' : p.status === 'pending_approval' ? 'Espera tu aprobación' : p.status === 'scheduled' ? 'Programada' : 'Lista para publicar';
+              const isErr = p.publishState === 'error' && p.status !== 'published';
+              const k = kindOf(p), why = isErr ? 'Error al publicar (en cola)' : p.status === 'published' ? 'Publicada' : p.status === 'pending_approval' ? 'Espera tu aprobación' : p.status === 'scheduled' ? 'Programada' : 'Lista para publicar';
               return `<div data-a="preview" data-id="${esc(p.id)}" style="display:flex;gap:10px;align-items:center;padding:10px;border-radius:12px;background:#090f24;cursor:pointer">
                 <div style="width:44px;height:44px;border-radius:10px;background:#2a1d3f;flex:0 0 auto;position:relative;overflow:hidden">${postThumb(p)}</div>
-                <div style="flex:1;min-width:0;font-size:13px"><strong>${typeLabel(p)}${postDate(p) ? ' · ' + hhmm(postDate(p)) : ''}</strong><br><span style="color:${k === 'ok' ? '#ff8fcb' : k === 'pub' ? '#6ee7b7' : '#94a3b8'}">${why}</span></div>
-                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" style="height:34px;padding:0 10px;border-radius:8px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px">Aprobar</button>` : ''}</div>`;
+                <div style="flex:1;min-width:0;font-size:13px"><strong>${typeLabel(p)}${postDate(p) ? ' · ' + hhmm(postDate(p)) : ''}</strong><br><span style="color:${isErr ? '#fda4af' : k === 'ok' ? '#ff8fcb' : k === 'pub' ? '#6ee7b7' : '#94a3b8'}">${why}</span></div>
+                ${p.status === 'pending_approval' ? `<button type="button" data-a="approve" data-cid="${esc(c.id)}" data-id="${esc(p.id)}" style="height:34px;padding:0 10px;border-radius:8px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px">Aprobar</button>` : ''}
+                ${p.status === 'published' ? `<button type="button" data-a="republish" data-id="${esc(p.id)}" title="Volver a publicar" style="height:34px;padding:0 9px;border-radius:8px;border:1px solid rgba(245,185,66,0.4);background:rgba(245,185,66,0.12);color:#fde68a;font-size:12px;cursor:pointer">🔄</button>` : ''}</div>`;
             }).join('') : `<div style="${T.muted}">No hay publicaciones este día.</div>`}
             <button type="button" data-a="schedule" data-d="${sel}" style="${T.btnGrad}">+ Programar en este día</button>
           </div>
@@ -763,7 +828,7 @@
           <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ksdTh" ${d.th ? 'checked' : ''}> Compartir también en Threads</label>
           <span style="${T.muted}">${c.crossPost?.answeredAt ? 'Elegido el ' + new Date(c.crossPost.answeredAt).toLocaleDateString('es-AR') : 'El cliente todavía no eligió: lo puede hacer en su portal.'}</span></div>`)}
       ${box('3 · Ritmo y respuestas', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:14px">
-        ${info('Publicaciones por semana', (c.plan?.postsPerMonth || c.plan?.reelsPerMonth) ? `${Math.max(1, Math.round((Number(c.plan.postsPerMonth || 0) + Number(c.plan.reelsPerMonth || 0)) / 4.33))} según su plan <span style="${T.muted}">(${Number(c.plan.postsPerMonth || 0)} posts y ${Number(c.plan.reelsPerMonth || 0)} reels al mes)</span>` : 'Según su plan')}
+        ${info('Reparto según el plan', (c.plan?.postsPerMonth || c.plan?.reelsPerMonth) ? `${Number(c.plan.postsPerMonth || 0)} de feed y ${Number(c.plan.reelsPerMonth || 0)} reels al mes${c.plan?.storiesPerDay ? ` · ${Number(c.plan.storiesPerDay)} historias por día` : ''} <span style="${T.muted}">(≈${Math.max(1, Math.round((Number(c.plan.postsPerMonth || 0) + Number(c.plan.reelsPerMonth || 0)) / 4.33))} por semana, en los mejores días y horarios; nunca más de lo contratado)</span>` : 'Sin cupo cargado: el bot usa el régimen diario')}
         ${info('Respuestas a mensajes', 'La IA sugiere, vos aprobás')}
         ${info('Descripciones', 'Las escribe la IA')}</div>`)}
       ${box('4 · Contrato y otras redes', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:14px">
@@ -1076,15 +1141,37 @@
       const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
       if (item) window.editAdminPhoto?.(item.id);
     },
+    trashPhoto: async (el) => {
+      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      if (!c || !item) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(item.id)}`, { method: 'PUT', body: JSON.stringify({ status: 'trashed' }) });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo mover a papelera');
+        g('selectedUploadIds')?.delete(item.id);
+        toast('🗑️ Movido a Papelera');
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
+    restorePhoto: async (el) => {
+      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      if (!c || !item) return;
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(item.id)}`, { method: 'PUT', body: JSON.stringify({ status: item.previousStatus || 'pending' }) });
+        if (!res?.success) throw new Error(res?.error || 'No se pudo restaurar');
+        toast('↩ Material restaurado');
+        await g('loadOverview')?.(true);
+      } catch (err) { toast(String(err.message || err)); }
+    },
     deletePhoto: async (el) => {
       const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
       if (!c || !item) return;
-      const ok = await inAppQuestion({ title: 'Eliminar material', message: `¿Querés eliminar “${item.filename || 'este archivo'}” del material del cliente?`, confirmText: 'Eliminar' });
+      const ok = await inAppQuestion({ title: 'Eliminar definitivamente', message: `¿Querés eliminar DEFINITIVAMENTE “${item.filename || 'este archivo'}”? Esta acción no se puede deshacer.`, confirmText: 'Eliminar' });
       if (ok === null) return;
       try {
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(item.id)}`, { method: 'DELETE' });
         if (!res?.success) throw new Error(res?.error || 'No se pudo eliminar');
-        toast('🗑️ Material eliminado');
+        g('selectedUploadIds')?.delete(item.id);
+        toast('🗑️ Material eliminado definitivamente');
         await g('loadOverview')?.(true);
       } catch (err) { toast(String(err.message || err)); }
     },
@@ -1095,6 +1182,56 @@
     },
     toggleSelectMode: () => { S.selectMode = !S.selectMode; if (!S.selectMode) g('selectedUploadIds')?.clear?.(); renderScreen(); },
     bulkEditSelected: () => window.editAdminPhotosBulk?.([...g('selectedUploadIds')]),
+    todayPublished: () => {
+      const pubList = window._ksdTodayPublished || [];
+      const pendList = window._ksdTodayPending || [];
+      let dlg = $id('ksdTodayPubDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'ksdTodayPubDialog';
+        dlg.setAttribute('closedby', 'any');
+        dlg.setAttribute('aria-labelledby', 'ksdTodayPubTitle');
+        dlg.className = 'premium-dialog';
+        dlg.style.cssText = 'max-width:760px;width:95vw;background:rgba(9,15,36,0.97);border:1px solid rgba(110,231,183,0.3);padding:20px;';
+        document.body.appendChild(dlg);
+      }
+      const pubRows = pubList.length
+        ? pubList.map(({ c, p }) => {
+            const safeIgUrl = /^https?:\/\//i.test(String(p.igPostUrl || '')) ? p.igPostUrl : '';
+            const link = safeIgUrl
+              ? `<a href="${esc(safeIgUrl)}" target="_blank" rel="noopener" style="padding:5px 10px;border-radius:8px;background:rgba(16,185,129,0.2);border:1px solid rgba(110,231,183,0.4);color:#6ee7b7;font-size:12px;font-weight:700;text-decoration:none;white-space:nowrap;">Ver en IG ↗</a>`
+              : `<span style="font-size:11.5px;color:#94a3b8;white-space:nowrap;">Sin link</span>`;
+            return `<div style="${T.row};align-items:center;">
+              <div style="width:46px;height:46px;border-radius:10px;background:#1e2a52;flex:0 0 auto;position:relative;overflow:hidden">${postThumb(p)}</div>
+              <div style="flex:1;min-width:0">
+                <div style="font-weight:700;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(handleOf(c))} · ${typeLabel(p)}</div>
+                <div style="${T.muted};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${p.publishedAt ? hhmm(p.publishedAt) + ' hs · ' : ''}${esc(p.title || p.caption || 'Publicación')}</div>
+              </div>
+              ${link}
+            </div>`;
+          }).join('')
+        : `<div style="padding:14px;color:#94a3b8;font-size:13px;border:1px dashed rgba(255,255,255,0.1);border-radius:10px;">Todavía no hay publicaciones salidas hoy.</div>`;
+      const pendRows = pendList.length
+        ? `<div style="margin-top:16px;"><h3 style="margin:0 0 8px;font-size:14px;color:#fde68a;">⏰ Faltan publicar hoy (${pendList.length})</h3>
+            <div style="display:flex;flex-direction:column;gap:6px;">
+              ${pendList.map(({ c, p }) => `<div style="display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:10px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.22);font-size:13px;">
+                <span style="color:#f5b942;font-weight:700;width:48px;">${hhmm(p.scheduledAt)}</span>
+                <span style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(handleOf(c))} · ${typeLabel(p)} · ${esc(p.title || 'Publicación')}</span>
+                <span style="font-size:11px;color:#cbd5e1;">${p.status === 'pending_approval' ? 'Por aprobar' : 'Programada'}</span>
+              </div>`).join('')}
+            </div></div>`
+        : '';
+      dlg.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px;">
+          <h2 id="ksdTodayPubTitle" style="margin:0;font-family:'Playfair Display',serif;font-size:20px;">🚀 Hoy en todas las cuentas</h2>
+          <button type="button" id="ksdTodayPubCloseBtn" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
+        </div>
+        <h3 style="margin:0 0 8px;font-size:14px;color:#6ee7b7;">✅ Publicadas hoy (${pubList.length})</h3>
+        <div style="display:flex;flex-direction:column;gap:8px;max-height:48vh;overflow-y:auto;">${pubRows}</div>
+        ${pendRows}`;
+      dlg.querySelector('#ksdTodayPubCloseBtn').onclick = () => dlg.close();
+      dlg.showModal();
+    },
     carAdd: (el) => {
       const c = clientById(S.clientId), gid = el.dataset.gid; if (!c || !gid) return;
       const items = (c.uploads || []).filter(u => u.groupId === gid);
@@ -1175,6 +1312,7 @@
     calMonth: (el) => { S.calM += Number(el.dataset.d); if (S.calM < 0) { S.calM = 11; S.calY--; } if (S.calM > 11) { S.calM = 0; S.calY++; } renderScreen(); },
     calDay: (el) => { S.calDay = el.dataset.d; renderScreen(); },
     preview: (el) => window.openPendingPreviewModal?.(el.dataset.id),
+    republish: (el) => window.republishClientPost?.(el.dataset.id, 'now'),
     schedule: (el) => {
       $id('openComposerModalBtn')?.click();
       setTimeout(() => { const i = $id('postScheduledAt'); if (i) { i.value = `${el.dataset.d}T12:00`; i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); } }, 250);
@@ -1310,6 +1448,18 @@
       if (e.target.id === 'ksdSearch') { S.search = e.target.value; const b = $id('ksdClientsBody'); if (b) b.innerHTML = clientRows(); }
     });
     root.addEventListener('change', async (e) => {
+      if (e.target.dataset?.a === 'moveSel') {
+        const dest = e.target.value;
+        e.target.value = '';
+        if (!dest) return;
+        const c = clientById(S.clientId);
+        const ids = [...(g('selectedUploadIds') || [])];
+        if (!c || !ids.length) return;
+        if (typeof window.moveAdminUploadsTo === 'function') {
+          await window.moveAdminUploadsTo(ids, dest);
+        }
+        return;
+      }
       if (e.target.id === 'ksdAvatarPhotoInput' && e.target.files?.[0]) {
         const c = clientById(S.clientId);
         const file = e.target.files[0];
@@ -1334,6 +1484,58 @@
       if (e.target.name === 'ksdMode') { d.mode = e.target.value; d.dirty = true; renderScreen(); }
       else if (e.target.id === 'ksdFb') { d.fb = e.target.checked; d.dirty = true; renderScreen(); }
       else if (e.target.id === 'ksdTh') { d.th = e.target.checked; d.dirty = true; renderScreen(); }
+    });
+    root.addEventListener('dragstart', (e) => {
+      const card = e.target.closest('[data-drag-id]');
+      if (!card) return;
+      const id = card.dataset.dragId;
+      e.dataTransfer?.setData('text/plain', id);
+      window._adminDraggingUploadId = id;
+    });
+    root.addEventListener('dragover', (e) => {
+      const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      if (!chip && !folder) return;
+      e.preventDefault();
+      if (chip) chip.style.outline = '2px solid #fb7185';
+      if (folder) folder.style.outline = '2px solid #f5b942';
+    });
+    root.addEventListener('dragleave', (e) => {
+      const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      if (chip) chip.style.outline = '';
+      if (folder) folder.style.outline = '';
+    });
+    root.addEventListener('drop', async (e) => {
+      const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      if (!chip && !folder) return;
+      e.preventDefault();
+      if (chip) chip.style.outline = '';
+      if (folder) folder.style.outline = '';
+      const dragId = e.dataTransfer?.getData('text/plain') || window._adminDraggingUploadId || '';
+      window._adminDraggingUploadId = '';
+      const sel = g('selectedUploadIds');
+      const ids = dragId && sel?.has?.(dragId) ? [...sel] : (dragId ? [dragId] : []);
+      if (!ids.length) return;
+      if (folder) {
+        const c = clientById(S.clientId), gid = folder.dataset.gid;
+        if (!c || !gid) return;
+        try {
+          const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/uploads/group/${encodeURIComponent(gid)}`, {
+            method: 'PUT',
+            body: JSON.stringify({ addUploadIds: ids })
+          });
+          if (!res?.success) throw new Error(res?.error || 'No se pudo agregar al carrusel');
+          ids.forEach(id => sel?.delete?.(id));
+          toast(`🧩 Agregado(s) a «${res.groupName || 'Carrusel'}» (${res.count}/20)`);
+          await g('loadOverview')?.(true);
+        } catch (err) { toast(String(err.message || err)); }
+        return;
+      }
+      if (typeof window.moveAdminUploadsTo === 'function') {
+        await window.moveAdminUploadsTo(ids, 'trashed');
+      }
     });
   }
 

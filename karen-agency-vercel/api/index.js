@@ -45,6 +45,8 @@ import {
 import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './_shared/agency-alerts.mjs';
 import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './_shared/agency-finance.mjs';
 import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './_shared/agency-catalog.mjs';
+import { nextSlots as regimeNextSlots } from './_shared/publishing-regimes.mjs';
+import { applyPostTombstones, recordPostTombstone } from './_shared/post-tombstones.mjs';
 
 const app = express();
 
@@ -1559,6 +1561,8 @@ app.get('/api/agency/meta/callback', async (req, res) => {
       ...conn,
       connectedAt: nowIso
     };
+    client.metaInstagramConnected = true;
+    delete client.metaInstagramDisconnectedAt;
     client.igPublishMode = 'api';
     client.igPublishModeUpdatedAt = nowIso;
     client.igApiProvider = 'meta';
@@ -1580,17 +1584,20 @@ app.get('/api/agency/admin/clients/:id/meta/status', async (req, res) => {
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     const meta = resolveMetaConfig(db.settings);
+    const hasAccessToken = Boolean(client.metaInstagram?.accessToken);
     res.json({
       success: true,
       configured: Boolean(meta.appId && meta.appSecret),
       appId: meta.appId || null,
-      connected: Boolean(client.metaInstagram?.accessToken),
-      username: client.metaInstagram?.username || null,
-      igUserId: client.metaInstagram?.igUserId || null,
+      connected: Boolean(hasAccessToken || client.metaInstagramConnected),
+      hasAccessToken,
+      username: client.metaInstagram?.username || client.metaInstagramUsername || null,
+      igUserId: client.metaInstagram?.igUserId || client.metaInstagramId || null,
       accountType: client.metaInstagram?.accountType || null,
-      expiresAt: client.metaInstagram?.expiresAt || null,
+      expiresAt: client.metaInstagram?.expiresAt || client.metaInstagramExpiresAt || null,
       connectedAt: client.metaInstagram?.connectedAt || null,
       apiProvider: client.igApiProvider || 'auto',
+      disconnectedAt: client.metaInstagramDisconnectedAt || null,
       metaTester: client.metaTester || null
     });
   } catch (err) {
@@ -1623,6 +1630,11 @@ app.delete('/api/agency/admin/clients/:id/meta/disconnect', async (req, res) => 
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
     delete client.metaInstagram;
+    delete client.metaInstagramUsername;
+    delete client.metaInstagramId;
+    delete client.metaInstagramExpiresAt;
+    client.metaInstagramConnected = false;
+    client.metaInstagramDisconnectedAt = new Date().toISOString();
     await saveDB(db);
     res.json({ success: true });
   } catch (err) {
@@ -1650,7 +1662,7 @@ app.put('/api/agency/admin/clients/:id/ig-api-provider', async (req, res) => {
 
 app.post('/api/agency/remote/meta-publish', async (req, res) => {
   try {
-    if (!isValidRemoteQueueRequest(req)) {
+    if (!isAuthorizedQueueWorker(req)) {
       return res.status(401).json({ success: false, error: 'Unauthorized remote worker' });
     }
     const { clientId, kind = 'feed', caption = '', imageUrl = '', videoUrl = '', items = [], shareToFeed = true, coverUrl = '', thumbOffset } = req.body || {};
@@ -1769,6 +1781,9 @@ app.get('/api/agency/admin/clients/:id/meta/analytics', async (req, res) => {
 
 app.post('/api/agency/admin/clients/:id/meta/publish', async (req, res) => {
   try {
+    if (!isValidAdminToken(getClientTokenFromReq(req))) {
+      return res.status(401).json({ success: false, error: 'Admin authentication required' });
+    }
     const db = await readDB();
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client?.metaInstagram?.accessToken) {
@@ -2153,17 +2168,23 @@ app.post('/api/agency/client/upload', async (req, res) => {
     }
     let smartSlot = cleanReqDate;
     if (!isUrgent || !cleanReqDate) {
-      const startOff = monthlyCount >= postsPerMonth ? 31 : 1;
-      for (let d = startOff; d <= startOff + 60; d += (d === startOff ? 1 : spacingDays)) {
-        const cand = new Date(nowMs + d * 86400_000);
-        const dk = cand.toISOString().slice(0, 10);
-        if ((existingDates.get(dk) || 0) < postsPerDay) {
-          cand.setHours(18, 30, 0, 0);
-          smartSlot = cand.toISOString();
-          break;
+      const kindForSlot = validFormat === 'story' ? 'story' : (validFormat === 'reel' ? 'reel' : 'feed');
+      const planned = regimeNextSlots(client, kindForSlot, 1)[0];
+      if (planned) {
+        smartSlot = planned;
+      } else {
+        const startOff = monthlyCount >= postsPerMonth ? 31 : 1;
+        for (let d = startOff; d <= startOff + 60; d += (d === startOff ? 1 : spacingDays)) {
+          const cand = new Date(nowMs + d * 86400_000);
+          const dk = cand.toISOString().slice(0, 10);
+          if ((existingDates.get(dk) || 0) < postsPerDay) {
+            cand.setHours(18, 30, 0, 0);
+            smartSlot = cand.toISOString();
+            break;
+          }
         }
+        if (!smartSlot) smartSlot = new Date(nowMs + 86400_000).toISOString();
       }
-      if (!smartSlot) smartSlot = new Date(nowMs + 86400_000).toISOString();
     }
 
     if (groupId) {
@@ -3452,7 +3473,7 @@ app.post('/api/agency/admin/clients/:id/upload', async (req, res) => {
   client.uploads.unshift(uploadItem);
 
   let autoDraftPost = null;
-  const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel !== false;
+  const autoReelTriggered = uploadItem.type === 'video' && validFormat === 'reel' && autoCreateReel !== false;
   if (autoReelTriggered) {
     autoDraftPost = {
       id: generateId('post'),
@@ -3865,13 +3886,33 @@ app.put('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {
   if (!up) return res.status(404).json({ success: false, error: 'Upload no encontrado' });
 
   if (req.body?.status) {
-    up.status = req.body.status;
-    if (req.body.status === 'used' || req.body.status === 'published') {
-      up.usedAt = new Date().toISOString();
-      up.usageCount = (Number(up.usageCount) || 0) + 1;
+    const nextStatus = String(req.body.status);
+    if (nextStatus === 'trashed') {
+      if (up.status !== 'trashed') up.previousStatus = up.status || 'pending';
+      up.status = 'trashed';
+      up.trashedAt = new Date().toISOString();
+    } else {
+      const wasTrashed = up.status === 'trashed';
+      up.status = nextStatus;
+      if (wasTrashed) {
+        delete up.trashedAt;
+        delete up.previousStatus;
+      }
+      if (!wasTrashed && (nextStatus === 'used' || nextStatus === 'published')) {
+        up.usedAt = new Date().toISOString();
+        up.usageCount = (Number(up.usageCount) || 0) + 1;
+      }
     }
   }
   if (req.body?.reusable !== undefined) up.reusable = Boolean(req.body.reusable);
+  if (req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))) {
+    up.targetFormat = String(req.body.targetFormat);
+    if (up.status === 'trashed' && req.body?.status !== 'trashed') {
+      up.status = up.previousStatus || 'pending';
+      delete up.trashedAt;
+      delete up.previousStatus;
+    }
+  }
   if (req.body?.photoEnhancement && up.type !== 'video') up.photoEnhancement = {
     enhanced: Boolean(req.body.photoEnhancement.enhanced),
     filter: String(req.body.photoEnhancement.filter || 'none').slice(0, 20),
@@ -4177,17 +4218,12 @@ app.post('/api/agency/admin/clients/:id/posts', async (req, res) => {
     autoPublish: Boolean(autoPublish),
     // TikTok sólo admite video: lo publica el bot del puente local cuando llega la hora
     tiktok: alsoTikTok && type === 'reel' ? { enabled: true, state: 'pending', attempts: 0 } : undefined,
-    publishedAt: publishNow ? now : null,
-    status: publishNow ? 'published' : (reqStatus || 'pending_publish'),
+    publishedAt: null,
+    status: reqStatus && reqStatus !== 'published' ? reqStatus : 'pending_publish',
     likes: 0,
     comments: 0
   };
   client.posts.unshift(post);
-  if (publishNow) {
-    client.metrics.postsPublished = (client.metrics.postsPublished || 0) + 1;
-    const obj = client.objectives.find(o => o.unit === 'posts');
-    if (obj) obj.current = (obj.current || 0) + 1;
-  }
   const usedIds = new Set([...(Array.isArray(sourceUploadIds) ? sourceUploadIds : []), ...(sourceUploadId ? [sourceUploadId] : [])]);
   const usedUrls = new Set(urlsArr);
   for (const up of (client.uploads || [])) {
@@ -4277,6 +4313,34 @@ app.put('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   res.json({ success: true, post, client: sanitizeClientForPublic(client) });
 });
 
+app.post('/api/agency/admin/clients/:id/posts/:postId/republish', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const post = (client.posts || []).find(p => p.id === req.params.postId);
+  if (!post) return res.status(404).json({ success: false, error: 'Publicación no encontrada' });
+
+  const { scheduledAt, autoPublish } = req.body || {};
+  if (post.igPostUrl) {
+    post.previousIgPostUrl = post.igPostUrl;
+    post.igPostUrl = '';
+  }
+  if (scheduledAt !== undefined) post.scheduledAt = scheduledAt || new Date().toISOString();
+  if (autoPublish !== undefined) post.autoPublish = Boolean(autoPublish);
+  post.status = post.scheduledAt ? 'scheduled' : 'pending_publish';
+  post.publishedAt = null;
+  post.publishState = null;
+  post.lastPublishError = '';
+  post.nextPublishRetryAt = null;
+  post.publishAttemptCount = 0;
+  post.autoLaunchedAt = null;
+  client.metrics = client.metrics || {};
+  client.metrics.postsPublished = (client.posts || []).filter(p => p.status === 'published').length;
+
+  await saveDB(db);
+  res.json({ success: true, post, client: sanitizeClientForPublic(client) });
+});
+
 app.post('/api/agency/admin/clients/:id/posts/:postId/archive', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.id === req.params.id);
@@ -4309,12 +4373,7 @@ app.delete('/api/agency/admin/clients/:id/posts/:postId', async (req, res) => {
   const client = db.clients.find(c => c.id === req.params.id);
   if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
   const removed = (client.posts || []).find(p => p.id === req.params.postId);
-  if (removed) {
-    client.deletedPostIds = Array.isArray(client.deletedPostIds) ? client.deletedPostIds : [];
-    client.deletedPostIds.push(removed.id);
-    if (removed.igPostUrl) client.deletedPostIds.push(String(removed.igPostUrl).replace(/\/+$/, ''));
-    client.deletedPostIds = [...new Set(client.deletedPostIds)].slice(-250);
-  }
+  recordPostTombstone(client, removed || req.params.postId);
   client.posts = (client.posts || []).filter(p => p.id !== req.params.postId);
   client.metrics = client.metrics || {};
   client.metrics.postsPublished = client.posts.filter(p => p.status === 'published').length;
@@ -4376,6 +4435,54 @@ app.put('/api/agency/client/social-links', async (req, res) => {
   res.json({ success: true, socialLinks: client.socialLinks, client: sanitizeClientForPublic(client) });
 });
 
+app.put('/api/agency/client/uploads/group/:groupId', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+
+  const gid = req.params.groupId;
+  const uploads = client.uploads || [];
+  const existing = uploads.filter(u => u.groupId === gid);
+  if (!existing.length) return res.status(404).json({ success: false, error: 'Carrusel no encontrado.' });
+
+  const rawName = req.body?.groupName;
+  const nextName = rawName != null && String(rawName).trim()
+    ? String(rawName).trim().slice(0, 80)
+    : (existing[0].groupName || `Carrusel ${existing.length} fotos`);
+
+  for (const u of existing) u.groupName = nextName;
+
+  const addIds = Array.isArray(req.body?.addUploadIds) ? req.body.addUploadIds.filter(Boolean) : [];
+  const newCount = addIds.filter(id => !existing.some(u => u.id === id)).length;
+  if (existing.length + newCount > 20) return res.status(400).json({ success: false, error: 'Instagram permite como máximo 20 fotos por carrusel.' });
+  if (addIds.length) {
+    const targetFmt = existing[0].targetFormat || 'feed';
+    for (const u of uploads) {
+      if (addIds.includes(u.id)) {
+        u.groupId = gid;
+        u.groupName = nextName;
+        if (!u.targetFormat || u.targetFormat === 'photo_bank') u.targetFormat = targetFmt;
+        if (u.status === 'trashed') { u.status = u.previousStatus || 'pending'; delete u.trashedAt; delete u.previousStatus; }
+      }
+    }
+  }
+
+  const removeIds = Array.isArray(req.body?.removeUploadIds) ? req.body.removeUploadIds.filter(Boolean) : [];
+  if (removeIds.length) {
+    for (const u of uploads) {
+      if (u.groupId === gid && removeIds.includes(u.id)) {
+        u.groupId = null;
+        u.groupName = null;
+      }
+    }
+  }
+
+  await saveDB(db);
+  const count = uploads.filter(u => u.groupId === gid).length;
+  res.json({ success: true, groupId: gid, groupName: nextName, count, client: sanitizeClientForPublic(client) });
+});
+
 app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
   const token = getClientTokenFromReq(req);
   const db = await readDB();
@@ -4387,9 +4494,32 @@ app.put('/api/agency/client/uploads/:uploadId', async (req, res) => {
   if (typeof req.body?.reusable === 'boolean') {
     upload.reusable = req.body.reusable;
   }
+  if (req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))) {
+    upload.targetFormat = String(req.body.targetFormat);
+    if (upload.status === 'trashed' && req.body?.status !== 'trashed') {
+      upload.status = upload.previousStatus || 'pending';
+      delete upload.trashedAt;
+      delete upload.previousStatus;
+    }
+  }
   if (req.body?.maxUses !== undefined) {
     const parsed = Number(req.body.maxUses);
     upload.maxUses = Number.isFinite(parsed) && parsed > 0 ? Math.min(999, Math.round(parsed)) : null;
+  }
+  if (typeof req.body?.status === 'string') {
+    const allowed = ['pending', 'used', 'trashed'];
+    const nextStatus = req.body.status.trim();
+    if (allowed.includes(nextStatus)) {
+      if (nextStatus === 'trashed') {
+        if (upload.status !== 'trashed') upload.previousStatus = upload.status || 'pending';
+        upload.status = 'trashed';
+        upload.trashedAt = new Date().toISOString();
+      } else {
+        upload.status = nextStatus === 'pending' && upload.previousStatus ? upload.previousStatus : nextStatus;
+        delete upload.trashedAt;
+        delete upload.previousStatus;
+      }
+    }
   }
   await saveDB(db);
   res.json({ success: true, upload, client: sanitizeClientForPublic(client) });
@@ -5001,6 +5131,7 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
       provider: 'google-drive',
       source: 'google_drive',
       type: 'image',
+      targetFormat: 'photo_bank',
       processingMode: mode,
       notes: notes || 'Sincronizado desde carpeta de Google Drive',
       status: 'pending',
@@ -5029,7 +5160,7 @@ async function handleVercelDriveFolderLink(db, client, driveUrl, notes = '', pro
   return imported;
 }
 
-async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'feed', notes = '', processingMode = 'edit' } = {}) {
+async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = 'photo_bank', notes = '', processingMode = 'edit' } = {}) {
   const cleanUrl = String(photosUrl || '').trim();
   if (!cleanUrl || !/(photos\.app\.goo\.gl|photos\.google\.com)/i.test(cleanUrl)) {
     throw new Error('Link inválido. Pegá un enlace compartido de Google Photos (photos.app.goo.gl/... o photos.google.com/share/...).');
@@ -5095,6 +5226,35 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
     imported.push(item);
   }
 
+  client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
+  if (Array.isArray(client.googlePhotosSyncDisabledUrls)) {
+    client.googlePhotosSyncDisabledUrls = client.googlePhotosSyncDisabledUrls.filter(u => u !== cleanUrl);
+  }
+  const existingAlbum = client.googlePhotosSyncAlbums.find(a => a.url === cleanUrl);
+  if (existingAlbum) {
+    existingAlbum.lastSyncedAt = nowIso;
+    existingAlbum.lastCount = imported.length;
+    existingAlbum.totalFound = baseUrls.length;
+    delete existingAlbum.lastError;
+    if (targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(targetFormat)) {
+      existingAlbum.targetFormat = validFormat;
+    }
+    if (notes) existingAlbum.notes = String(notes).slice(0, 500);
+    existingAlbum.processingMode = mode;
+  } else {
+    client.googlePhotosSyncAlbums.unshift({
+      url: cleanUrl,
+      targetFormat: validFormat,
+      notes: String(notes || '').slice(0, 500),
+      processingMode: mode,
+      addedAt: nowIso,
+      lastSyncedAt: nowIso,
+      lastCount: imported.length,
+      totalFound: baseUrls.length
+    });
+    if (client.googlePhotosSyncAlbums.length > 10) client.googlePhotosSyncAlbums = client.googlePhotosSyncAlbums.slice(0, 10);
+  }
+
   if (imported.length > 0) {
     db.notifications = Array.isArray(db.notifications) ? db.notifications : [];
     db.notifications.unshift({
@@ -5106,10 +5266,45 @@ async function importGooglePhotosAlbum(db, client, photosUrl, { targetFormat = '
       read: false,
       createdAt: nowIso
     });
-    await saveDB(db);
   }
+  await saveDB(db);
 
   return { imported, totalFound: baseUrls.length };
+}
+
+async function runGooglePhotosSyncForClient(db, client) {
+  client.googlePhotosSyncAlbums = Array.isArray(client.googlePhotosSyncAlbums) ? client.googlePhotosSyncAlbums : [];
+  const disabled = new Set(Array.isArray(client.googlePhotosSyncDisabledUrls) ? client.googlePhotosSyncDisabledUrls : []);
+  const known = new Set(client.googlePhotosSyncAlbums.map(a => a.url));
+  for (const u of client.uploads || []) {
+    if (u.googlePhotosAlbumUrl && !known.has(u.googlePhotosAlbumUrl) && !disabled.has(u.googlePhotosAlbumUrl)) {
+      known.add(u.googlePhotosAlbumUrl);
+      client.googlePhotosSyncAlbums.push({
+        url: u.googlePhotosAlbumUrl,
+        targetFormat: u.targetFormat || 'photo_bank',
+        notes: u.notes || '',
+        processingMode: u.processingMode || 'edit',
+        addedAt: u.uploadedAt || new Date().toISOString(),
+        lastSyncedAt: null
+      });
+    }
+  }
+  let importedCount = 0;
+  for (const album of client.googlePhotosSyncAlbums.slice(0, 10)) {
+    try {
+      const { imported } = await importGooglePhotosAlbum(db, client, album.url, {
+        targetFormat: album.targetFormat || 'photo_bank',
+        notes: album.notes || '',
+        processingMode: album.processingMode || 'edit'
+      });
+      importedCount += imported.length;
+    } catch (err) {
+      album.lastError = err.message;
+      album.lastSyncedAt = new Date().toISOString();
+    }
+  }
+  await saveDB(db);
+  return { importedCount, albums: client.googlePhotosSyncAlbums };
 }
 
 app.post('/api/agency/client/import-drive', async (req, res) => {
@@ -5192,6 +5387,58 @@ app.post('/api/agency/admin/clients/:id/drive-sync', async (req, res) => {
   } catch (err) {
     res.status(400).json({ success: false, error: err.message });
   }
+});
+
+app.post('/api/agency/client/google-photos-sync/run', async (req, res) => {
+  try {
+    const token = getClientTokenFromReq(req);
+    const db = await readDB();
+    const client = db.clients.find(c => c.token === token);
+    if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+    const { importedCount, albums } = await runGooglePhotosSyncForClient(db, client);
+    res.json({ success: true, importedCount, googlePhotosSyncAlbums: albums, client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/agency/client/google-photos-sync', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const client = db.clients.find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const targetUrl = String(req.body?.url || req.query?.url || '').trim();
+  client.googlePhotosSyncAlbums = (client.googlePhotosSyncAlbums || []).filter(a => a.url !== targetUrl);
+  if (targetUrl) {
+    client.googlePhotosSyncDisabledUrls = [...new Set([...(client.googlePhotosSyncDisabledUrls || []), targetUrl])];
+  }
+  await saveDB(db);
+  res.json({ success: true, googlePhotosSyncAlbums: client.googlePhotosSyncAlbums, client: sanitizeClientForPublic(client) });
+});
+
+app.post('/api/agency/admin/clients/:id/google-photos-sync', async (req, res) => {
+  try {
+    const db = await readDB();
+    const client = db.clients.find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const { importedCount, albums } = await runGooglePhotosSyncForClient(db, client);
+    res.json({ success: true, importedCount, googlePhotosSyncAlbums: albums, client: sanitizeClientForPublic(client) });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
+  }
+});
+
+app.delete('/api/agency/admin/clients/:id/google-photos-sync', async (req, res) => {
+  const db = await readDB();
+  const client = db.clients.find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const targetUrl = String(req.body?.url || req.query?.url || '').trim();
+  client.googlePhotosSyncAlbums = (client.googlePhotosSyncAlbums || []).filter(a => a.url !== targetUrl);
+  if (targetUrl) {
+    client.googlePhotosSyncDisabledUrls = [...new Set([...(client.googlePhotosSyncDisabledUrls || []), targetUrl])];
+  }
+  await saveDB(db);
+  res.json({ success: true, googlePhotosSyncAlbums: client.googlePhotosSyncAlbums, client: sanitizeClientForPublic(client) });
 });
 
 app.post('/api/agency/admin/clients/:id/import-google-photos', async (req, res) => {
@@ -5390,14 +5637,35 @@ app.post('/api/agency/sync/import', async (req, res) => {
     const prevTs = prev?.nicheDossier?.updatedAt || '';
     const incTs = c.nicheDossier?.updatedAt || '';
     const keptDossier = (!incTs && prev?.nicheDossier) || (prevTs > incTs) ? prev.nicheDossier : (c.nicheDossier || prev?.nicheDossier || null);
-    return {
+    const metaTs = (m) => {
+      const raw = m?.connectedAt || m?.refreshedAt || m?.updatedAt;
+      return raw ? (Date.parse(raw) || 0) : 0;
+    };
+    const discAt = [prev?.metaInstagramDisconnectedAt, c.metaInstagramDisconnectedAt].filter(Boolean).sort().pop() || '';
+    const discTs = discAt ? (Date.parse(discAt) || 0) : 0;
+    const metaCandidates = [prev?.metaInstagram, c.metaInstagram].filter(m => m?.accessToken && (discTs === 0 || metaTs(m) >= discTs));
+    const keptMeta = metaCandidates.sort((a, b) => metaTs(b) - metaTs(a))[0] || (c.metaInstagram || prev?.metaInstagram || null);
+    const metaExplicitlyDisconnected = discTs > 0 && metaCandidates.length === 0;
+    const merged = {
       ...prev,
       ...c,
       ...(keptDossier ? { nicheDossier: keptDossier } : {}),
+      ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
       billing: mergeBilling(prev?.billing, c.billing),
       token: c.token || prev?.token,
       passwordHash: c.passwordHash || prev?.passwordHash
     };
+    if (metaExplicitlyDisconnected) {
+      delete merged.metaInstagram;
+      merged.metaInstagramConnected = false;
+    } else {
+      if (keptMeta) merged.metaInstagram = keptMeta;
+      if (keptMeta?.accessToken || prev?.metaInstagramConnected || c.metaInstagramConnected) {
+        merged.metaInstagramConnected = true;
+      }
+    }
+    applyPostTombstones(merged, prev);
+    return merged;
   });
   // Clientes que solo están en la nube (altas recién hechas) no se pierden: borrar es solo con deletedClientIds
   const incomingIds = new Set(incoming.clients.map(c => c.id));
@@ -5568,6 +5836,8 @@ app.get('/api/agency/cloudinary-config', (req, res) => {
 
 function computeNextReelScheduleIso(client, publishNow = false) {
   if (publishNow) return new Date().toISOString();
+  const planned = regimeNextSlots(client, 'reel', 1)[0];
+  if (planned) return planned;
   const existingFuture = (client.posts || [])
     .filter(p => p.type === 'reel' && p.scheduledAt && (p.status === 'scheduled' || p.status === 'pending_publish' || p.status === 'pending_approval'))
     .map(p => new Date(p.scheduledAt).getTime())
@@ -5722,8 +5992,8 @@ app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.
       producedReelId: prodItem.id,
       scheduledAt,
       autoPublish,
-      publishedAt: publishNow ? nowIso : null,
-      status: publishNow ? 'published' : (pendingApproval ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish')),
+      publishedAt: null,
+      status: pendingApproval ? 'pending_approval' : (autoPublish ? 'scheduled' : 'pending_publish'),
       createdByAgent: 'Fábrica de Reels Studio',
       ...(ksContentType ? { contentType: ksContentType } : {}),
       ...(ksSeriesId ? { seriesId: ksSeriesId } : {}),

@@ -1277,6 +1277,17 @@ async function publishFeed(sessionPath, headless) {
     await page.waitForTimeout(5000);
     await debugScreenshot(page, 'feed_03_image');
 
+    if (filesToUpload.some(f => /\.(mp4|mov|webm|m4v|mkv|avi)$/i.test(String(f)))) {
+      try {
+        const okBtn = page.locator('div[role="dialog"] button:has-text("Aceptar"), div[role="dialog"] button:has-text("OK")').first();
+        if (await okBtn.count() > 0 && await okBtn.isVisible()) {
+          await okBtn.click({ force: true });
+          console.log('  ✅ Aviso de Reels en feed aceptado.');
+          await page.waitForTimeout(1500);
+        }
+      } catch {}
+    }
+
     // PASO 4: Relación de aspecto (intentar seleccionar Original)
     console.log('🔲 Buscando aspecto...');
     for (const sel of [

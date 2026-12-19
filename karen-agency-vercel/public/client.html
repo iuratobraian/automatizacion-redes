@@ -451,10 +451,20 @@
               <button type="button" class="btn btn-outline btn-sm gallery-fmt-btn" data-fmt="logo_business">🏢 Logo</button>
             </div>
             <div class="gallery-pill-group">
-              <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="all">Todos</button>
-              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="pending">Sin usar</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="all">Todos</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-filter active" data-filter="pending">Sin usar</button>
               <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="used">Usados</button>
+              <button type="button" class="btn btn-outline btn-sm gallery-filter" data-filter="trashed">🗑️ Papelera</button>
               <button type="button" id="groupSelectedUploadsBtn" class="btn btn-gold btn-sm hidden">🧩 Unificar (<span id="groupSelCount">0</span>)</button>
+              <select id="clientMoveSelectedSelect" class="btn btn-outline btn-sm hidden" style="padding:4px 8px; max-width:150px;" title="Mover material seleccionado">
+                <option value="">📂 Mover a…</option>
+                <option value="feed">⊞ Feed</option>
+                <option value="story">◎ Historias</option>
+                <option value="reel">▶ Reels</option>
+                <option value="logo_business">🏢 Logo</option>
+                <option value="photo_bank">📸 Banco Fotos</option>
+                <option value="trashed">🗑️ Papelera</option>
+              </select>
             </div>
           </div>
           <div id="galleryFolderBreadcrumb" class="hidden" style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:9px 13px; margin-bottom:12px; border-radius:12px; background:rgba(245,185,66,.09); border:1px solid rgba(245,185,66,.28);">
@@ -1150,7 +1160,7 @@
     let oneTimeServices = [];
     let allAgencyServices = [];
     let selectedExtraId = '';
-    let galleryFilter = 'all';
+    let galleryFilter = 'pending';
     let mockTab = 'all';
 
     function showToast(msg) {
@@ -2220,10 +2230,40 @@
       if (idx >= 0) openPhotoLightbox(list, idx);
     };
 
+    function getClientUploadPostInfo(u) {
+      const posts = clientData?.posts || [];
+      const usedIds = new Set([u.usedInPostId, ...(Array.isArray(u.usedInPostIds) ? u.usedInPostIds : [])].filter(Boolean));
+      const matching = posts.filter(p =>
+        usedIds.has(p.id) ||
+        p.sourceUploadId === u.id ||
+        (Array.isArray(p.sourceUploadIds) && p.sourceUploadIds.includes(u.id)) ||
+        (u.url && (p.mediaUrl === u.url || (Array.isArray(p.mediaUrls) && p.mediaUrls.includes(u.url)))) ||
+        (u.groupId && p.groupId === u.groupId)
+      );
+      const pub = matching.find(p => p.status === 'published');
+      if (pub) return { state: 'published', post: pub };
+      const sched = matching.find(p => ['pending_publish', 'scheduled', 'pending_approval'].includes(p.status));
+      if (sched) return { state: 'scheduled', post: sched };
+      return null;
+    }
+
+    function formatShortDateEs(iso) {
+      if (!iso) return '';
+      try {
+        const d = new Date(iso);
+        return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ' + d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' });
+      } catch { return ''; }
+    }
+
     function renderCarousel() {
       let items = clientData.uploads || [];
-      if (galleryFilter === 'pending') items = items.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
-      if (galleryFilter === 'used') items = items.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+      if (galleryFilter === 'trashed') {
+        items = items.filter(u => u.status === 'trashed');
+      } else {
+        items = items.filter(u => u.status !== 'trashed');
+        if (galleryFilter === 'pending') items = items.filter(u => (u.usageCount || 0) === 0 && u.status !== 'used');
+        if (galleryFilter === 'used') items = items.filter(u => (u.usageCount || 0) > 0 || u.status === 'used');
+      }
       if (galleryFormatFilter !== 'all') items = items.filter(u => (u.targetFormat || 'feed') === galleryFormatFilter);
 
       if ($('galleryCountBadge')) {
@@ -2233,6 +2273,9 @@
       if ($('groupSelectedUploadsBtn')) {
         $('groupSelCount').textContent = selectedGroupUploadIds.size;
         $('groupSelectedUploadsBtn').classList.toggle('hidden', selectedGroupUploadIds.size < 2);
+      }
+      if ($('clientMoveSelectedSelect')) {
+        $('clientMoveSelectedSelect').classList.toggle('hidden', selectedGroupUploadIds.size < 1);
       }
 
       const breadcrumb = $('galleryFolderBreadcrumb');
@@ -2270,7 +2313,7 @@
           ? window.karenPostMediaHtml({ url: cover.url, thumbnailUrl: cover.thumbnailUrl, type: 'video', title: 'Video' }, { isVideo: true })
           : `<img src="${cover.url}" alt="Carpeta carrusel" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
         return `
-          <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" title="Abrir carpeta de carrusel (${groupItems.length} archivos)">
+          <div class="gallery-folder-pro" onclick="openGalleryFolder('${escapeHtml(gid)}')" ondragover="event.preventDefault(); this.style.outline='2px solid #f5b942';" ondragleave="this.style.outline='';" ondrop="event.preventDefault(); this.style.outline=''; const did=event.dataTransfer?.getData('text/plain')||window._clientDraggingUploadId||''; window._clientDraggingUploadId=''; const ids=did&&selectedGroupUploadIds.has(did)?[...selectedGroupUploadIds]:(did?[did]:[]); if(ids.length) addClientUploadsToCarousel(ids, '${escapeHtml(gid)}');" title="Abrir carpeta de carrusel (${groupItems.length} archivos) · Arrastrá fotos acá para sumarlas">
             <div class="gallery-folder-cover">
               ${coverEl}
               <div class="gallery-card-scrim"></div>
@@ -2293,18 +2336,38 @@
 
     function renderSingleUploadCard(u) {
       const checked = selectedGroupUploadIds.has(u.id);
+      const isTrashed = u.status === 'trashed';
       const isUsed = (u.usageCount || 0) > 0 || u.status === 'used';
-      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo' };
+      const fmtMap = { feed: '⊞ Feed', story: '◎ Historia', reel: '▶ Reel', logo_business: '🏢 Logo', photo_bank: '📸 Banco' };
       const fmtLabel = fmtMap[u.targetFormat || 'feed'] || '⊞ Feed';
+      const postInfo = !isTrashed ? getClientUploadPostInfo(u) : null;
+      let statusLine = '';
+      if (postInfo?.state === 'published') {
+        const dt = formatShortDateEs(postInfo.post?.publishedAt || u.usedAt);
+        const link = postInfo.post?.igPostUrl
+          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#6ee7b7;text-decoration:underline;margin-left:4px;">Ver ↗</a>`
+          : '';
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.9);color:#d1fae5;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
+      } else if (postInfo?.state === 'scheduled') {
+        const dt = formatShortDateEs(postInfo.post?.scheduledAt);
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.9);color:#fde68a;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
+      } else if (isUsed && u.usedAt) {
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(15,23,42,.88);color:#cbd5e1;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${formatShortDateEs(u.usedAt)}</div>`;
+      }
       const mediaEl = u.type === 'video' && window.karenPostMediaHtml
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: escapeHtml(u.notes || 'Video') }, { isVideo: true })
         : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
+      const actionBtns = isTrashed
+        ? `<button type="button" onclick="event.stopPropagation(); restoreClientUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:6px;right:34px;z-index:5;width:24px;height:24px;border-radius:50%;border:0;background:rgba(6,78,59,.9);color:#d1fae5;font-size:12px;cursor:pointer;">↩</button>
+           <button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar definitivamente" aria-label="Eliminar definitivamente">×</button>`
+        : `<button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); archiveClientUpload('${u.id}')" title="Mover a papelera" aria-label="Mover a papelera">×</button>`;
       return `
-        <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" onclick="openUploadLightbox('${u.id}')" title="Click para ver en tamaño completo">
+        <div class="gallery-card-pro ${checked ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._clientDraggingUploadId='${u.id}';" onclick="openUploadLightbox('${u.id}')" title="Click para ver · Arrastrá a una pestaña para mover">
           ${mediaEl}
           <div class="gallery-card-scrim"></div>
-          <input type="checkbox" class="gallery-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" />
-          <button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar archivo" aria-label="Eliminar archivo">×</button>
+          ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${checked ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleGroupSelectUpload('${u.id}', this.checked)" title="Seleccionar para unificar en carrusel" />` : ''}
+          ${actionBtns}
+          ${statusLine}
           <div class="gallery-card-meta">
             <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
             ${u.isUrgent ? '<span class="badge badge-danger" style="font-size:9px; padding:1px 5px;">⚡</span>' : (isUsed ? '<span class="gallery-used-dot" title="Ya utilizado"></span>' : '')}
@@ -2312,8 +2375,53 @@
         </div>`;
     }
 
+    window.archiveClientUpload = async (uploadId) => {
+      const prevUploads = Array.isArray(clientData?.uploads) ? clientData.uploads.map(u => ({ ...u })) : [];
+      const target = (clientData?.uploads || []).find(u => u.id === uploadId);
+      if (target) { target.previousStatus = target.status || 'pending'; target.status = 'trashed'; }
+      selectedGroupUploadIds.delete(uploadId);
+      renderCarousel();
+      try {
+        const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'trashed' })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'No se pudo mover a papelera');
+        clientData = res.client;
+        renderCarousel();
+        showToast('🗑️ Movido a Papelera');
+      } catch (err) {
+        clientData.uploads = prevUploads;
+        renderCarousel();
+        showToast(err.message);
+      }
+    };
+
+    window.restoreClientUpload = async (uploadId) => {
+      const prevUploads = Array.isArray(clientData?.uploads) ? clientData.uploads.map(u => ({ ...u })) : [];
+      const target = (clientData?.uploads || []).find(u => u.id === uploadId);
+      if (target) { target.status = target.previousStatus || 'pending'; delete target.previousStatus; }
+      renderCarousel();
+      try {
+        const res = await fetch(`/api/agency/client/uploads/${uploadId}`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: 'pending' })
+        }).then(r => r.json());
+        if (!res.success) throw new Error(res.error || 'No se pudo restaurar');
+        clientData = res.client;
+        renderCarousel();
+        showToast('↩ Archivo restaurado');
+      } catch (err) {
+        clientData.uploads = prevUploads;
+        renderCarousel();
+        showToast(err.message);
+      }
+    };
+
     window.deleteClientUpload = async (uploadId) => {
-      if (!confirm('¿Eliminar este archivo de tu galería?')) return;
+      if (!confirm('¿Eliminar DEFINITIVAMENTE este archivo de tu galería? Esta acción no se puede deshacer.')) return;
       const prevUploads = Array.isArray(clientData?.uploads) ? [...clientData.uploads] : [];
       // Actualización optimista inmediata para que desaparezca en el momento
       clientData.uploads = prevUploads.filter(u => u.id !== uploadId);
@@ -2338,6 +2446,69 @@
       }
     };
 
+    window.addClientUploadsToCarousel = async (ids, gid) => {
+      if (!gid || !ids?.length) return;
+      try {
+        const res = await fetch(`/api/agency/client/uploads/group/${encodeURIComponent(gid)}`, {
+          method: 'PUT',
+          headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ addUploadIds: ids })
+        }).then(r => r.json());
+        if (!res?.success) throw new Error(res?.error || 'No se pudo agregar al carrusel');
+        ids.forEach(id => selectedGroupUploadIds.delete(id));
+        if (res.client) clientData = res.client;
+        renderCarousel();
+        showToast(`🧩 Agregado(s) a «${res.groupName || 'Carrusel'}» (${res.count}/20)`);
+      } catch (err) {
+        showToast(err.message || 'Error al agregar al carrusel');
+      }
+    };
+
+    window.moveClientUploadsTo = async (ids, dest) => {
+      if (!ids?.length || !dest) return;
+      const isTrash = dest === 'trashed';
+      const payload = isTrash ? { status: 'trashed' } : { targetFormat: dest };
+      let okCount = 0;
+      let latestClient = null;
+      for (const id of ids) {
+        try {
+          const res = await fetch(`/api/agency/client/uploads/${id}`, {
+            method: 'PUT',
+            headers: { Authorization: `Bearer ${getToken()}`, 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+          }).then(r => r.json());
+          if (res?.success) {
+            okCount++;
+            selectedGroupUploadIds.delete(id);
+            if (res.client) latestClient = res.client;
+          }
+        } catch (_) {}
+      }
+      if (latestClient) clientData = latestClient;
+      renderCarousel();
+      if (okCount > 0) {
+        const labels = { feed: 'Feed', story: 'Historias', reel: 'Reels', logo_business: 'Logo', photo_bank: 'Banco Fotos', trashed: 'Papelera' };
+        showToast(`${isTrash ? '🗑️' : '📂'} ${okCount} archivo(s) movido(s) a ${labels[dest] || dest}`);
+      } else {
+        showToast('No se pudo mover el material seleccionado');
+      }
+    };
+
+    const getDraggedClientIds = (dragId) => {
+      if (dragId && selectedGroupUploadIds.has(dragId)) return [...selectedGroupUploadIds];
+      if (selectedGroupUploadIds.size > 0 && !dragId) return [...selectedGroupUploadIds];
+      return dragId ? [dragId] : [];
+    };
+
+    if ($('clientMoveSelectedSelect')) {
+      $('clientMoveSelectedSelect').onchange = async (e) => {
+        const dest = e.target.value;
+        e.target.value = '';
+        if (!dest) return;
+        await moveClientUploadsTo([...selectedGroupUploadIds], dest);
+      };
+    }
+
     document.querySelectorAll('.gallery-fmt-btn').forEach(btn => {
       btn.onclick = () => {
         document.querySelectorAll('.gallery-fmt-btn').forEach(b => b.classList.remove('active'));
@@ -2345,6 +2516,18 @@
         galleryFormatFilter = btn.dataset.fmt || 'all';
         renderCarousel();
       };
+      if (btn.dataset.fmt && btn.dataset.fmt !== 'all') {
+        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #f5b942'; });
+        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
+        btn.addEventListener('drop', (e) => {
+          e.preventDefault();
+          btn.style.outline = '';
+          const dragId = e.dataTransfer?.getData('text/plain') || window._clientDraggingUploadId || '';
+          window._clientDraggingUploadId = '';
+          const ids = getDraggedClientIds(dragId);
+          if (ids.length) moveClientUploadsTo(ids, btn.dataset.fmt);
+        });
+      }
     });
 
     window.toggleGroupSelectUpload = (id, checked) => {
@@ -2380,6 +2563,18 @@
         galleryFilter = btn.dataset.filter;
         renderCarousel();
       };
+      if (btn.dataset.filter === 'trashed') {
+        btn.addEventListener('dragover', (e) => { e.preventDefault(); btn.style.outline = '2px solid #fb7185'; });
+        btn.addEventListener('dragleave', () => { btn.style.outline = ''; });
+        btn.addEventListener('drop', (e) => {
+          e.preventDefault();
+          btn.style.outline = '';
+          const dragId = e.dataTransfer?.getData('text/plain') || window._clientDraggingUploadId || '';
+          window._clientDraggingUploadId = '';
+          const ids = getDraggedClientIds(dragId);
+          if (ids.length) moveClientUploadsTo(ids, 'trashed');
+        });
+      }
     });
 
     function renderMockup() {

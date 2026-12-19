@@ -446,6 +446,32 @@ async function waitForContainerReady({
   throw new Error('Tiempo agotado esperando que Instagram procese el archivo multimedia.');
 }
 
+export function isVideoMediaUrl(url) {
+  const s = String(url || '').trim();
+  if (!s) return false;
+  if (/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(s)) return false;
+  return /\.(mp4|mov|m4v|webm|mkv|avi)(\?.*)?$/i.test(s) || /\/video\/upload\//i.test(s);
+}
+
+export function ensureMetaCompatibleVideoUrl(url) {
+  const s = String(url || '').trim();
+  if (!s || !isVideoMediaUrl(s)) return s;
+  if (s.includes('res.cloudinary.com') && s.includes('/video/upload/')) {
+    const [base, query] = s.split('?');
+    const needsMp4 = !/\.mp4$/i.test(base) || /\.(webm|mov|mkv|avi)$/i.test(base);
+    const hasTrans = /\/video\/upload\/[^/]*(f_mp4|vc_h264)/i.test(base);
+    let next = base;
+    if (!hasTrans && needsMp4) {
+      next = next.replace('/video/upload/', '/video/upload/f_mp4,vc_h264,ac_aac/');
+    }
+    if (/\.(webm|mov|mkv|avi|m4v)$/i.test(next)) {
+      next = next.replace(/\.(webm|mov|mkv|avi|m4v)$/i, '.mp4');
+    }
+    return query ? `${next}?${query}` : next;
+  }
+  return s;
+}
+
 async function createSingleContainer({
   accessToken,
   igUserId,

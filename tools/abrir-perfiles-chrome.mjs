@@ -62,7 +62,7 @@ function main() {
   }
 
   for (const c of toOpen) {
-    const res = openClientChromeProfile(c, { force: true });
+    const res = openClientChromeProfile(c, { force: true, manual: true });
     console.log(`🌐 Abierto perfil ${res.profile} para @${normalizeHandle(c.igHandle)}`);
   }
 }
