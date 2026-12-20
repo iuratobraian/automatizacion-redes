@@ -11,12 +11,12 @@
   var css = document.createElement('style');
   css.textContent =
     'html.ks-booting body{visibility:hidden!important}' +
-    '#ksBoot{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#040712;transition:opacity .35s ease}' +
+    '#ksBoot{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:var(--ks-ground);transition:opacity .35s ease}' +
     '#ksBoot.out{opacity:0;pointer-events:none}' +
     '#ksBoot .r{position:relative;width:120px;height:120px;display:flex;align-items:center;justify-content:center}' +
     '#ksBoot .r:before{content:"";position:absolute;inset:0;border-radius:50%;border:3px solid rgba(245,185,66,.15);border-top-color:#f5b942;border-right-color:#e11d89;animation:ksbspin 1s linear infinite}' +
     '#ksBoot img{width:70px;height:auto;animation:ksbpulse 1.6s ease-in-out infinite}' +
-    '#ksBoot span{font:600 12px/1 system-ui,sans-serif;letter-spacing:.25em;color:#f5b942}' +
+    '#ksBoot span{font:600 12px/1 system-ui,sans-serif;letter-spacing:.25em;color:var(--ks-gold-strong)}' +
     '@keyframes ksbspin{to{transform:rotate(360deg)}}@keyframes ksbpulse{50%{transform:scale(1.07);filter:drop-shadow(0 0 14px rgba(245,185,66,.55))}}' +
     '@media (prefers-reduced-motion:reduce){#ksBoot .r:before,#ksBoot img{animation:none}}';
   root.appendChild(css);

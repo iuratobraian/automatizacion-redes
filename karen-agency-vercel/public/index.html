@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+  <script src="/agency-assets/theme.js?v=20261220g"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Karen Studio — Agencia de Marketing, Gestión de Redes, Tiendas Online &amp; Webs a Medida</title>
@@ -39,10 +40,10 @@
   <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
   <style>
-    .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(255,255,255,.06); }
+    .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(var(--ks-ink-rgb),.06); }
     .story-chapter:last-of-type { border-bottom: 0; }
     .hero-title { font-size: clamp(2.1rem, 4.6vw, 3.85rem); line-height: 1.07; margin: 14px 0 18px; letter-spacing: -0.02em; min-height: 3.1em; }
     .hero-title em { font-style: italic; }
@@ -57,27 +58,27 @@
       .tw-char { opacity: 1 !important; transition: none !important; }
       .tw-caret { display: none !important; }
     }
-    .ads-brand-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); font-size: 12px; font-weight: 700; }
+    .ads-brand-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(var(--ks-ink-rgb),.05); border: 1px solid rgba(var(--ks-ink-rgb),.12); font-size: 12px; font-weight: 700; }
     .chapter-label { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; color:var(--gold-light); margin-bottom:10px; }
-    .chart-card { padding:26px; border-radius:26px; border:1px solid var(--border-gold); background:linear-gradient(160deg, rgba(16,24,54,.9), rgba(6,10,24,.96)); box-shadow:var(--shadow-premium); }
+    .chart-card { padding:26px; border-radius:26px; border:1px solid var(--border-gold); background:linear-gradient(160deg, rgba(var(--ks-ground-rgb),.9), rgba(var(--ks-ground-rgb),.96)); box-shadow:var(--shadow-premium); }
     .chart-svg path.line-anim { stroke-dasharray: 600; stroke-dashoffset: 600; transition: stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1); }
     .reveal-section.is-visible .chart-svg path.line-anim { stroke-dashoffset: 0; }
     .photo-frame { border-radius:24px; overflow:hidden; border:1px solid var(--border-bright); position:relative; box-shadow:var(--shadow-premium); }
     .photo-frame img { width:100%; height:100%; object-fit:cover; display:block; transition:transform .7s ease; }
     .photo-frame:hover img { transform:scale(1.03); }
-    .photo-caption { position:absolute; bottom:14px; left:14px; right:14px; padding:13px 16px; border-radius:14px; background:rgba(4,7,18,.84); backdrop-filter:blur(10px); border:1px solid rgba(255,255,255,.12); font-size:12.5px; }
-    .hero-video-card { width:100%; max-width:360px; margin-inline:auto; border-radius:24px; overflow:hidden; border:1px solid var(--border-gold); background:#060918; box-shadow:0 24px 64px rgba(0,0,0,0.6), 0 0 40px rgba(245,185,66,0.12); display:flex; flex-direction:column; }
-    .hero-video-stage { position:relative; width:100%; aspect-ratio:9 / 16; background:#040712; }
-    .hero-portrait-video { width:100%; height:100%; object-fit:contain; display:block; background:#040712; }
-    .hero-video-unmute { position:absolute; top:12px; right:12px; z-index:2; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:rgba(4,7,18,.8); color:#fff; border:1px solid rgba(245,185,66,.45); font-size:12px; font-weight:700; cursor:pointer; backdrop-filter:blur(8px); transition:background .2s ease, border-color .2s ease; }
-    .hero-video-unmute:hover { background:rgba(12,18,40,.94); border-color:var(--gold); }
+    .photo-caption { position:absolute; bottom:14px; left:14px; right:14px; padding:13px 16px; border-radius:14px; background:rgba(var(--ks-ground-rgb),.84); backdrop-filter:blur(10px); border:1px solid rgba(var(--ks-ink-rgb),.12); font-size:12.5px; }
+    .hero-video-card { width:100%; max-width:360px; margin-inline:auto; border-radius:24px; overflow:hidden; border:1px solid var(--border-gold); background:var(--ks-deep); box-shadow:0 24px 64px rgba(0,0,0,0.6), 0 0 40px rgba(245,185,66,0.12); display:flex; flex-direction:column; }
+    .hero-video-stage { position:relative; width:100%; aspect-ratio:9 / 16; background:var(--ks-ground); }
+    .hero-portrait-video { width:100%; height:100%; object-fit:contain; display:block; background:var(--ks-ground); }
+    .hero-video-unmute { position:absolute; top:12px; right:12px; z-index:2; display:inline-flex; align-items:center; gap:6px; padding:6px 12px; border-radius:999px; background:rgba(var(--ks-ground-rgb),.8); color:var(--ks-text); border:1px solid rgba(245,185,66,.45); font-size:12px; font-weight:700; cursor:pointer; backdrop-filter:blur(8px); transition:background .2s ease, border-color .2s ease; }
+    .hero-video-unmute:hover { background:rgba(var(--ks-ground-rgb),.94); border-color:var(--gold); }
     .hero-video-unmute[hidden] { display:none; }
-    .hero-video-caption { padding:13px 16px; background:rgba(4,7,18,.92); border-top:1px solid rgba(255,255,255,.1); display:flex; justify-content:space-between; align-items:center; gap:12px; }
+    .hero-video-caption { padding:13px 16px; background:rgba(var(--ks-ground-rgb),.92); border-top:1px solid rgba(var(--ks-ink-rgb),.1); display:flex; justify-content:space-between; align-items:center; gap:12px; }
     .institutional-video-section { max-width:960px; margin:0 auto; }
-    .institutional-video-card { margin:0; border-radius:20px; overflow:hidden; border:1px solid var(--border-gold); background:#060918; box-shadow:0 18px 46px rgba(0,0,0,0.5); }
-    .institutional-video-header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 14px; background:rgba(255,255,255,.03); border-bottom:1px solid rgba(255,255,255,.08); font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--gold-light); }
-    .institutional-video-stage { position:relative; width:100%; aspect-ratio:16 / 9; background:#040712; }
-    .institutional-video { width:100%; height:100%; display:block; background:#040712; object-fit:contain; }
+    .institutional-video-card { margin:0; border-radius:20px; overflow:hidden; border:1px solid var(--border-gold); background:var(--ks-deep); box-shadow:0 18px 46px rgba(0,0,0,0.5); }
+    .institutional-video-header { display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 14px; background:rgba(var(--ks-ink-rgb),.03); border-bottom:1px solid rgba(var(--ks-ink-rgb),.08); font-size:11.5px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:var(--gold-light); }
+    .institutional-video-stage { position:relative; width:100%; aspect-ratio:16 / 9; background:var(--ks-ground); }
+    .institutional-video { width:100%; height:100%; display:block; background:var(--ks-ground); object-fit:contain; }
 
     .phones-stage { display:grid; grid-template-columns:1fr 1fr; gap:36px; max-width:820px; margin:24px auto 0; align-items:start; }
     @media (max-width: 820px) {
@@ -88,7 +89,7 @@
     .phone-col-caption { text-align:center; margin-bottom:14px; }
 
     /* Dedicated Deep-Dive Solution Blocks */
-    .solution-showcase { display:grid; grid-template-columns:1.05fr 0.95fr; gap:34px; align-items:center; padding:34px; border-radius:28px; border:1px solid var(--border-subtle); background:linear-gradient(160deg, rgba(14,22,48,.82), rgba(6,10,24,.94)); margin-bottom:26px; transition:border-color .3s ease, transform .3s ease; }
+    .solution-showcase { display:grid; grid-template-columns:1.05fr 0.95fr; gap:34px; align-items:center; padding:34px; border-radius:28px; border:1px solid var(--border-subtle); background:linear-gradient(160deg, rgba(var(--ks-ground-rgb),.82), rgba(var(--ks-ground-rgb),.94)); margin-bottom:26px; transition:border-color .3s ease, transform .3s ease; }
     .solution-showcase:hover { border-color:var(--border-gold); transform:translateY(-3px); }
     .solution-showcase.reverse { grid-template-columns:0.95fr 1.05fr; }
     @media (max-width: 940px) { .solution-showcase, .solution-showcase.reverse { grid-template-columns:1fr; padding:22px; } }
@@ -96,24 +97,24 @@
     .benefit-list li { display:flex; gap:10px; align-items:flex-start; }
     .benefit-list li::before { content:"✦"; color:var(--gold); font-weight:700; flex-shrink:0; }
 
-    .browser-mock { border-radius:18px; overflow:hidden; border:1px solid rgba(255,255,255,.14); background:#070b19; box-shadow:0 22px 50px rgba(0,0,0,.55); }
-    .browser-top { display:flex; align-items:center; gap:6px; padding:10px 14px; background:rgba(255,255,255,.04); border-bottom:1px solid rgba(255,255,255,.07); font-size:11px; color:var(--text-muted); }
+    .browser-mock { border-radius:18px; overflow:hidden; border:1px solid rgba(var(--ks-ink-rgb),.14); background:#070b19; box-shadow:0 22px 50px rgba(0,0,0,.55); }
+    .browser-top { display:flex; align-items:center; gap:6px; padding:10px 14px; background:rgba(var(--ks-ink-rgb),.04); border-bottom:1px solid rgba(var(--ks-ink-rgb),.07); font-size:11px; color:var(--text-muted); }
     .bdot { width:9px; height:9px; border-radius:50%; display:inline-block; }
 
     /* Interactive Multi-Step Configurator */
-    .wizard-card { border-radius:28px; padding:34px; border:1px solid var(--border-gold); background:linear-gradient(155deg, rgba(16,24,54,.92), rgba(6,9,22,.97)); box-shadow:var(--shadow-premium); }
+    .wizard-card { border-radius:28px; padding:34px; border:1px solid var(--border-gold); background:linear-gradient(155deg, rgba(var(--ks-ground-rgb),.92), rgba(var(--ks-ground-rgb),.97)); box-shadow:var(--shadow-premium); }
     @media (max-width:680px) { .wizard-card { padding:18px 14px; border-radius:20px; } }
     .wizard-progress-head { display:flex; justify-content:space-between; align-items:center; font-size:12px; color:var(--text-muted); margin-bottom:8px; gap:8px; flex-wrap:wrap; }
     .wizard-tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:16px 0 20px; }
-    .wtab { padding:11px 12px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.025); color:var(--text-muted); font-size:12.5px; font-weight:700; text-align:left; cursor:pointer; transition:all .2s; }
+    .wtab { padding:11px 12px; border-radius:12px; border:1px solid var(--border-subtle); background:rgba(var(--ks-ink-rgb),.025); color:var(--text-muted); font-size:12.5px; font-weight:700; text-align:left; cursor:pointer; transition:all .2s; }
     .wtab.active { border-color:var(--gold); background:rgba(245,185,66,.1); color:var(--gold-light); }
-    .wtab.done { border-color:rgba(16,185,129,.4); color:#6ee7b7; }
-    .slider-card { padding:16px 18px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.025); display:flex; flex-direction:column; gap:10px; }
-    .pillar-toggle { padding:14px 16px; border-radius:14px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.025); cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; transition:all .2s; text-align:left; color:inherit; }
+    .wtab.done { border-color:rgba(16,185,129,.4); color:var(--ks-green-text); }
+    .slider-card { padding:16px 18px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(var(--ks-ink-rgb),.025); display:flex; flex-direction:column; gap:10px; }
+    .pillar-toggle { padding:14px 16px; border-radius:14px; border:1px solid var(--border-subtle); background:rgba(var(--ks-ink-rgb),.025); cursor:pointer; display:flex; justify-content:space-between; align-items:center; gap:10px; transition:all .2s; text-align:left; color:inherit; }
     .pillar-toggle.selected { border-color:var(--gold); background:rgba(245,185,66,.1); }
     .goal-chips { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:16px; }
-    .goal-chip { padding:8px 14px; border-radius:999px; border:1px solid var(--border-bright); background:rgba(255,255,255,.03); color:var(--text-soft); font-size:12.5px; cursor:pointer; transition:all .2s; }
-    .goal-chip.selected { border-color:var(--magenta-glow); background:rgba(225,29,137,.2); color:#fff; }
+    .goal-chip { padding:8px 14px; border-radius:999px; border:1px solid var(--border-bright); background:rgba(var(--ks-ink-rgb),.03); color:var(--text-soft); font-size:12.5px; cursor:pointer; transition:all .2s; }
+    .goal-chip.selected { border-color:var(--magenta-glow); background:rgba(225,29,137,.2); color:var(--ks-text); }
     .step-pane { animation: stepFade .35s ease; }
     @keyframes stepFade { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
     @media (max-width:768px) {
@@ -361,7 +362,7 @@
                 <span style="color:#a8a8a8;">Salud y Belleza</span><br/>
                 ✨ Tratamientos faciales de autor · Atención personalizada<br/>
                 📍 Palermo Soho · Respuesta inmediata<br/>
-                <span style="color:#7dd3fc; font-weight:600;">🔗 estudiopalermo.com/reservas</span>
+                <span style="color:var(--ks-blue-text); font-weight:600;">🔗 estudiopalermo.com/reservas</span>
               </div>
               <div class="ig-action-btns">
                 <div class="ig-btn-follow">Seguir</div>
@@ -466,14 +467,14 @@
               <span class="badge badge-success">🛒 Carrito (2) · $68.400</span>
             </div>
             <div class="mock-grid-2" style="display:grid; grid-template-columns:1fr 1fr; gap:10px;">
-              <div style="border-radius:12px; overflow:hidden; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="border-radius:12px; overflow:hidden; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
                 <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1608248597279-f99d160bfcbc?w=360&q=80" alt="Sérum Vitamina C" style="width:100%; height:115px; object-fit:cover;" />
                 <div style="padding:10px; font-size:12px;">
                   <strong>Sérum Vitamina C Pura</strong>
                   <div style="color:var(--gold-light); font-weight:700; margin:3px 0;">$34.200 · En stock</div>
                 </div>
               </div>
-              <div style="border-radius:12px; overflow:hidden; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+              <div style="border-radius:12px; overflow:hidden; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
                 <img loading="lazy" decoding="async" src="https://images.unsplash.com/photo-1617897903246-719242758050?w=360&q=80" alt="Crema Hidratación" style="width:100%; height:115px; object-fit:cover;" />
                 <div style="padding:10px; font-size:12px;">
                   <strong>Crema Hidratación Nocturna</strong>
@@ -481,7 +482,7 @@
                 </div>
               </div>
             </div>
-            <div style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.08); padding:9px 12px; border-radius:10px;">
+            <div style="font-size:12px; color:var(--ks-green-text); background:rgba(16,185,129,.08); padding:9px 12px; border-radius:10px;">
               ✦ Carga de catálogo, stock, promos y posicionamiento en Google resueltos por nuestro estudio.
             </div>
           </div>
@@ -493,8 +494,8 @@
     <section class="story-chapter reveal-section">
       <div class="hero-split" style="padding:0;">
         <div class="browser-mock" style="padding:18px; display:flex; flex-direction:column; gap:12px;">
-          <div style="padding:14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(66,133,244,.38);">
-            <div style="display:flex; align-items:center; gap:7px; font-size:11px; color:#7dd3fc; font-weight:700;">
+          <div style="padding:14px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(66,133,244,.38);">
+            <div style="display:flex; align-items:center; gap:7px; font-size:11px; color:var(--ks-blue-text); font-weight:700;">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.3 17.5L9.8 6.2C10.5 5 12 4.6 13.2 5.3C14.4 6 14.8 7.5 14.1 8.7L7.6 20C6.9 21.2 5.4 21.6 4.2 20.9C3 20.2 2.6 18.7 3.3 17.5Z" fill="#FBBC04"/><path d="M20.7 17.5L14.2 6.2C13.5 5 12 4.6 10.8 5.3C9.6 6 9.2 7.5 9.9 8.7L16.4 20C17.1 21.2 18.6 21.6 19.8 20.9C21 20.2 21.4 18.7 20.7 17.5Z" fill="#4285F4"/><circle cx="5.4" cy="18.7" r="2.7" fill="#34A853"/></svg>
               GOOGLE ADS · INTENCIÓN DE COMPRA
             </div>
@@ -502,13 +503,13 @@
             <span style="font-size:12px; color:var(--text-muted);">Landing page rápida con reseñas reales, diagnóstico claro y botón directo a WhatsApp.</span>
           </div>
           <div style="padding:14px; border-radius:12px; background:rgba(0,100,224,.09); border:1px solid rgba(56,189,248,.32);">
-            <div style="display:flex; align-items:center; gap:7px; font-size:11px; color:#93c5fd; font-weight:700;">
+            <div style="display:flex; align-items:center; gap:7px; font-size:11px; color:var(--ks-blue-text); font-weight:700;">
               <svg width="17" height="11" viewBox="0 0 36 22" fill="none" aria-hidden="true"><path d="M9.5 19C4.8 19 2 15.6 2 11C2 6.4 5.2 3 9.4 3C13.1 3 15.6 5.8 18 9.6C20.4 5.8 22.9 3 26.6 3C30.8 3 34 6.4 34 11C34 15.6 31.2 19 26.5 19C22.9 19 20.4 16.4 18 12.6C15.6 16.4 13.1 19 9.5 19Z" stroke="#60A5FA" stroke-width="2.5"/></svg>
               META ADS · INSTAGRAM &amp; FACEBOOK
             </div>
             <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:10px;">
               <div><small style="color:var(--text-muted); font-size:10.5px;">Alcance local</small><strong class="tabular" style="display:block; font-size:15px;">42.800</strong></div>
-              <div><small style="color:var(--text-muted); font-size:10.5px;">Consultas</small><strong class="tabular" style="display:block; font-size:15px; color:#6ee7b7;">164</strong></div>
+              <div><small style="color:var(--text-muted); font-size:10.5px;">Consultas</small><strong class="tabular" style="display:block; font-size:15px; color:var(--ks-green-text);">164</strong></div>
               <div><small style="color:var(--text-muted); font-size:10.5px;">Costo x lead</small><strong class="tabular" style="display:block; font-size:15px; color:var(--gold-light);">US$ 0.78</strong></div>
             </div>
           </div>
@@ -569,16 +570,16 @@
 
         <div class="browser-mock" style="padding:20px; display:flex; flex-direction:column; gap:11px;">
           <div style="font-size:11.5px; color:var(--gold-light); font-weight:700; letter-spacing:.05em;">⚡ CASOS REALES QUE RESOLVIMOS</div>
-          <div style="padding:11px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); font-size:12.5px; line-height:1.5;">
+          <div style="padding:11px 14px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); font-size:12.5px; line-height:1.5;">
             <strong style="color:#fff;">📸 Tus fotos, publicadas con criterio</strong><br/>
             <span style="color:var(--text-muted);">Nos mandás tus fotos desde el celular o Drive y nuestro equipo elige las mejores, escribe el texto y las programa.</span>
           </div>
-          <div style="padding:11px 14px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); font-size:12.5px; line-height:1.5;">
+          <div style="padding:11px 14px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); font-size:12.5px; line-height:1.5;">
             <strong style="color:#fff;">💬 Atención DM, Comentarios &amp; Calificación de Leads</strong><br/>
             <span style="color:var(--text-muted);">Leemos cada consulta, separamos los contactos personales y respondemos para convertirlas en ventas.</span>
           </div>
           <div style="padding:11px 14px; border-radius:12px; background:rgba(236,72,153,.09); border:1px solid rgba(236,72,153,.28); font-size:12.5px; line-height:1.5;">
-            <strong style="color:#f9a8d4;">🧩 Tu proyecto a medida</strong><br/>
+            <strong style="color:var(--ks-pink-text);">🧩 Tu proyecto a medida</strong><br/>
             <span style="color:var(--text-soft);">Integraciones, alertas de vencimientos, planillas o herramientas internas pensadas 100% para tu negocio.</span>
           </div>
         </div>
@@ -599,7 +600,7 @@
           <div class="wizard-price-box" style="text-align:right; padding:12px 18px; border-radius:16px; background:rgba(245,185,66,.07); border:1px solid var(--border-gold);">
             <div>
               <span style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em;">Inversión mensual estimada</span>
-              <div id="qDiscountTag" style="font-size:11.5px; color:#6ee7b7; margin-top:2px;"></div>
+              <div id="qDiscountTag" style="font-size:11.5px; color:var(--ks-green-text); margin-top:2px;"></div>
             </div>
             <div id="qPriceUSD" class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700; line-height:1.1;">US$ —</div>
           </div>
@@ -668,7 +669,7 @@
               <button type="button" class="pillar-toggle" id="pilBundle" onclick="togglePillar('pilBundle')">
                 <div>
                   <strong style="display:block; font-size:13px;">🌐 Combinar con Web / Ads</strong>
-                  <span style="font-size:11.5px; color:#6ee7b7;">Activa 10% de bonificación mensual</span>
+                  <span style="font-size:11.5px; color:var(--ks-green-text);">Activa 10% de bonificación mensual</span>
                 </div>
                 <span>+</span>
               </button>
@@ -709,7 +710,7 @@
           <!-- PASO 3: RESUMEN EJECUTIVO & ACTIVACIÓN DEDICADA (SIN ALIAS NI CRIPTO) -->
           <div id="wPane3" class="step-pane hidden">
             <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:20px; align-items:center; margin-bottom:18px;">
-              <div style="padding:20px; border-radius:18px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+              <div style="padding:20px; border-radius:18px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
                 <span class="badge badge-gold">TU PROPUESTA PERSONALIZADA</span>
                 <h3 id="sumHeadline" class="font-serif" style="margin:10px 0 8px; font-size:1.35rem;">Plan de Acompañamiento</h3>
                 <div id="sumDeliverables" style="font-size:13.5px; color:var(--text-soft); display:flex; flex-direction:column; gap:6px;"></div>
@@ -720,7 +721,7 @@
                   Al confirmar, habilitamos de inmediato tu <b>Panel Cliente</b> para que puedas conocer tu espacio, cargar tus primeras referencias y coordinar con nuestra directora de cuentas la reunión de bienvenida.
                 </p>
                 <button type="submit" id="quoteSubmitBtn" class="btn btn-primary" style="width:100%; padding:14px;">Crear mi Espacio &amp; Solicitar Bienvenida →</button>
-                <div id="quoteError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:#fecaca; font-size:12.5px;"></div>
+                <div id="quoteError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:var(--ks-rose-text); font-size:12.5px;"></div>
               </div>
             </div>
             <button type="button" class="btn btn-outline btn-sm" onclick="goWizardStep(2)">← Editar datos de marca</button>
@@ -836,11 +837,11 @@
     <span class="badge badge-gold">CENTRO DE SOPORTE</span>
     <h2 class="font-serif" style="margin:8px 0 4px;">¿En qué podemos ayudarte?</h2>
     <p style="font-size:13px; color:var(--text-soft); margin:0 0 14px;">Si tenés algún inconveniente con tu compra, acceso al panel o querés resolver una duda rápida, escribinos acá.</p>
-    <details style="margin-bottom:10px; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:12.5px;">
+    <details style="margin-bottom:10px; padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle); font-size:12.5px;">
       <summary style="cursor:pointer; font-weight:700;">¿Cómo accedo al Panel Cliente después de contratar?</summary>
       <p style="margin:8px 0 0; color:var(--text-soft);">Al finalizar tu solicitud te entregamos tu acceso directo. También podés probar la demo desde el botón Panel Clientes.</p>
     </details>
-    <details style="margin-bottom:14px; padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); font-size:12.5px;">
+    <details style="margin-bottom:14px; padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle); font-size:12.5px;">
       <summary style="cursor:pointer; font-weight:700;">¿Tuviste un problema con un pago o servicio?</summary>
       <p style="margin:8px 0 0; color:var(--text-soft);">Completá el formulario debajo y nuestro equipo de soporte te contacta por WhatsApp o email en el día.</p>
     </details>
@@ -909,7 +910,7 @@
         <input type="file" id="otProofFile" accept="image/*" class="hidden" />
         <div style="font-size:12px; font-weight:600; color:var(--gold-light);">📋 Si ya abonaste: pegá tu captura acá (Ctrl+V) o hacé clic para subir comprobante</div>
         <div id="otProofPreviewWrap" class="hidden" style="margin-top:8px; display:flex; flex-direction:column; align-items:center; gap:6px;">
-          <img loading="lazy" decoding="async" id="otProofPreviewImg" src="" alt="Comprobante" style="max-height:120px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+          <img loading="lazy" decoding="async" id="otProofPreviewImg" src="" alt="Comprobante" style="max-height:120px; border-radius:8px; border:1px solid rgba(var(--ks-ink-rgb),.2);" />
           <button type="button" id="otProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
         </div>
       </div>
@@ -993,7 +994,7 @@
         <div>✦ <b>Prioridad central:</b> ${selectedGoal}</div>
         ${pillars.pilComm ? '<div>✦ Atención cercana de comunidad y perfil</div>' : ''}
         ${pillars.pilDm ? '<div>✦ Seguimiento diario de consultas recibidas</div>' : ''}
-        ${pillars.pilBundle ? '<div style="color:#6ee7b7;">✦ Beneficio 10% aplicado por combinación con desarrollo Web / Campañas</div>' : ''}
+        ${pillars.pilBundle ? '<div style="color:var(--ks-green-text);">✦ Beneficio 10% aplicado por combinación con desarrollo Web / Campañas</div>' : ''}
       `;
     }
 
@@ -1537,7 +1538,7 @@
 
     recalculate();
   </script>
-  <script src="/agency-assets/portal-shared.js"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
   <script>
     if (window.KarenDrawer) {
       window.KarenDrawer.bind('portalMobileDrawer', 'portalDrawerOpenBtn', 'portalDrawerCloseBtn');

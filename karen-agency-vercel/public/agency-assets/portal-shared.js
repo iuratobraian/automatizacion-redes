@@ -608,7 +608,7 @@
     const box = document.createElement('div');
     if (el.className) box.className = el.className;
     const style = el.getAttribute('style') || '';
-    box.setAttribute('style', `${style}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#cbd5e1; font-size:11.5px; font-weight:600; text-align:center;`);
+    box.setAttribute('style', `${style}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); color:var(--ks-text-soft); font-size:11.5px; font-weight:600; text-align:center;`);
     box.innerHTML = `<span style="font-size:18px; line-height:1;">${icon}</span>${label ? `<span style="font-size:10px; opacity:.8;">${label}</span>` : ''}`;
     el.replaceWith(box);
   };
@@ -620,7 +620,7 @@
       const vid = document.createElement('video');
       if (imgEl.className) vid.className = imgEl.className;
       const style = imgEl.getAttribute('style') || 'width:100%; height:100%; object-fit:cover; display:block;';
-      vid.setAttribute('style', `${style}; background:#0b1020;`);
+      vid.setAttribute('style', `${style}; background:var(--ks-navy);`);
       vid.preload = 'metadata';
       vid.muted = true;
       vid.playsInline = true;
@@ -651,15 +651,15 @@
       }
       if (mediaUrl) {
         const srcWithT = mediaUrl.includes('#') ? mediaUrl : `${mediaUrl}#t=0.5`;
-        return `<video src="${escAttr(srcWithT)}" preload="metadata" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:#0b1020;" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
+        return `<video src="${escAttr(srcWithT)}" preload="metadata" muted playsinline class="${escAttr(cls)}" style="${escAttr(style)}; background:var(--ks-navy);" onerror="window.karenShowVideoPlaceholder(this, '🎬', 'Reel')"></video>`;
       }
-      return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,#0f172a,#1e293b); color:#cbd5e1; font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">Reel</span></div>`;
+      return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); color:var(--ks-text-soft); font-size:11.5px; font-weight:600;"><span style="font-size:18px; line-height:1;">🎬</span><span style="font-size:10px; opacity:.8;">Reel</span></div>`;
     }
 
     if (mediaUrl) {
       return `<img src="${escAttr(mediaUrl)}" alt="${alt}" loading="eager" referrerpolicy="no-referrer" class="${escAttr(cls)}" style="${escAttr(style)}" onerror="window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible')" />`;
     }
-    return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:14px;">🖼️</div>`;
+    return `<div class="${escAttr(cls)}" style="${escAttr(style)}; display:flex; align-items:center; justify-content:center; background:var(--ks-card); color:var(--ks-text-dim); font-size:14px;">🖼️</div>`;
   };
 
   /**
@@ -681,7 +681,7 @@
       const slides = Array.isArray(p.mediaUrls) ? p.mediaUrls.length : 0;
       const media = (firstUrl || p.thumbnailUrl)
         ? window.karenPostMediaHtml(firstUrl ? p : { ...p, mediaUrl: p.thumbnailUrl }, { isVideo, style: 'width:100%; height:100%; object-fit:cover; display:block;' })
-        : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:#0f172a; color:#64748b; font-size:22px;">${isVideo ? '🎬' : '🖼️'}</div>`;
+        : `<div style="width:100%; height:100%; display:flex; align-items:center; justify-content:center; background:var(--ks-card); color:var(--ks-text-dim); font-size:22px;">${isVideo ? '🎬' : '🖼️'}</div>`;
       const flag = opts.flag ? opts.flag(p) : '';
       return `
         <div class="cal-day-card" role="button" tabindex="0" onclick="${esc(opts.onClick ? opts.onClick(p) : '')}">

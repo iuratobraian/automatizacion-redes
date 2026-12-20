@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <script src="/agency-assets/ks-boot.js"></script>
+  <script src="/agency-assets/theme.js?v=20261220g"></script>
+  <script src="/agency-assets/ks-boot.js?v=20261220g"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Centro de Mando — Karen Studio</title>
@@ -10,13 +11,14 @@
   <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
-    .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(11, 18, 40, 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
+    .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ground-rgb), 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
     .sector-card:hover { border-color: rgba(245, 185, 66, 0.28); }
-    .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(255,255,255,.07); padding-bottom: 10px; }
+    .sector-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; border-bottom: 1px solid rgba(var(--ks-ink-rgb),.07); padding-bottom: 10px; }
     .sector-head h2 { margin: 0; font-size: 1.05rem; }
     .scroll-box { display: flex; flex-direction: column; gap: 10px; max-height: 360px; overflow-y: auto; padding-right: 4px; }
     /* ── Paneo General Minimalista ── */
@@ -30,15 +32,15 @@
     .ov-kpi-strip {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      background: rgba(11, 18, 40, 0.72);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(var(--ks-ground-rgb), 0.72);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.08);
       border-radius: 16px;
       overflow: hidden;
       backdrop-filter: blur(14px);
     }
     .ov-kpi-cell {
       padding: 13px 16px;
-      border-right: 1px solid rgba(255, 255, 255, 0.06);
+      border-right: 1px solid rgba(var(--ks-ink-rgb), 0.06);
       display: flex;
       flex-direction: column;
       gap: 3px;
@@ -51,7 +53,7 @@
     @media (max-width: 820px) {
       .ov-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
       .ov-kpi-cell:nth-child(2) { border-right: none; }
-      .ov-kpi-cell:nth-child(1), .ov-kpi-cell:nth-child(2) { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+      .ov-kpi-cell:nth-child(1), .ov-kpi-cell:nth-child(2) { border-bottom: 1px solid rgba(var(--ks-ink-rgb), 0.06); }
     }
 
     .ov-alert-banner {
@@ -83,8 +85,8 @@
     }
     .ov-pill {
       appearance: none;
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.09);
+      background: rgba(var(--ks-ink-rgb), 0.03);
       color: var(--text-muted);
       font-family: inherit;
       font-size: 12px;
@@ -97,7 +99,7 @@
       gap: 6px;
       transition: background .18s, color .18s, border-color .18s;
     }
-    .ov-pill:hover { color: var(--text-main); border-color: rgba(255, 255, 255, 0.2); }
+    .ov-pill:hover { color: var(--text-main); border-color: rgba(var(--ks-ink-rgb), 0.2); }
     .ov-pill.active {
       background: rgba(245, 185, 66, 0.14);
       color: var(--gold-light);
@@ -107,7 +109,7 @@
       font-size: 10.5px;
       padding: 1px 6px;
       border-radius: 999px;
-      background: rgba(255, 255, 255, 0.08);
+      background: rgba(var(--ks-ink-rgb), 0.08);
       color: var(--text-soft);
     }
     .ov-pill.active .ov-pill-count { background: rgba(245, 185, 66, 0.22); color: #fff; }
@@ -119,8 +121,8 @@
       padding: 7px 13px;
       font-size: 12.5px;
       border-radius: 10px;
-      background: rgba(11, 18, 40, 0.75);
-      border: 1px solid rgba(255, 255, 255, 0.11);
+      background: rgba(var(--ks-ground-rgb), 0.75);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.11);
       color: var(--text-main);
     }
 
@@ -129,8 +131,8 @@
       position: relative;
       padding: 14px 16px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(11, 18, 40, 0.72);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.08);
+      background: rgba(var(--ks-ground-rgb), 0.72);
       display: flex;
       flex-direction: column;
       gap: 11px;
@@ -140,13 +142,13 @@
     .client-overview-card:hover,
     .client-overview-card:focus-visible {
       border-color: rgba(245, 185, 66, 0.38);
-      background: rgba(15, 24, 52, 0.88);
+      background: rgba(var(--ks-ground-rgb), 0.88);
       transform: translateY(-1px);
       outline: none;
     }
     .client-avatar-ring {
       width: 38px; height: 38px; border-radius: 50%; padding: 2px; flex-shrink: 0;
-      background: rgba(255, 255, 255, 0.14);
+      background: rgba(var(--ks-ink-rgb), 0.14);
       display: grid; place-items: center;
     }
     .client-avatar-ring.is-connected {
@@ -159,32 +161,32 @@
       gap: 8px;
       padding: 8px 10px;
       border-radius: 10px;
-      background: rgba(4, 7, 18, 0.48);
-      border: 1px solid rgba(255, 255, 255, 0.05);
+      background: rgba(var(--ks-ground-rgb), 0.48);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.05);
       font-size: 11.5px;
       color: var(--text-muted);
     }
     .client-stat-item { display: inline-flex; align-items: center; gap: 5px; }
     .client-stat-item strong { color: var(--text-main); font-size: 12.5px; }
-    .payment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09); font-size: 11.5px; color: var(--text-soft); }
+    .payment-chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; background: rgba(var(--ks-ink-rgb), 0.045); border: 1px solid rgba(var(--ks-ink-rgb), 0.09); font-size: 11.5px; color: var(--text-soft); }
     .kpis-row { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
     @media (max-width: 900px) { .kpis-row { grid-template-columns: repeat(2, 1fr); } }
-    .kpi-mini { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.03); }
+    .kpi-mini { padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ink-rgb),.03); }
     .kpi-mini span { display: block; font-size: 10.5px; color: var(--text-muted); text-transform: uppercase; }
     .kpi-mini strong { display: block; font-size: 1.35rem; margin-top: 3px; }
-    .upload-work-card { display: flex; gap: 12px; padding: 11px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(255,255,255,.025); align-items: flex-start; }
+    .upload-work-card { display: flex; gap: 12px; padding: 11px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ink-rgb),.025); align-items: flex-start; }
     .upload-work-card img, .upload-work-card video { width: 74px; height: 74px; border-radius: 10px; object-fit: cover; flex-shrink: 0; background: #000; }
     .clean-carousel-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(106px, 1fr)); gap: 10px; }
     .clean-carousel-thumb { position: relative; border-radius: 10px; overflow: hidden; cursor: pointer; background: #090b10; transition: transform .15s, box-shadow .15s; }
     .clean-carousel-thumb:hover { transform: translateY(-2px); }
     .clean-carousel-thumb.is-selected { box-shadow: 0 0 0 2.5px #ec4899; }
-    .clean-folder-card { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: linear-gradient(155deg, rgba(245,185,66,.14), rgba(15,23,42,.92)); border: 1px solid rgba(245,185,66,.35); transition: transform .15s, border-color .15s; display: flex; flex-direction: column; justify-content: space-between; min-height: 106px; }
+    .clean-folder-card { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: linear-gradient(155deg, rgba(245,185,66,.14), rgba(var(--ks-ground-rgb),.92)); border: 1px solid rgba(245,185,66,.35); transition: transform .15s, border-color .15s; display: flex; flex-direction: column; justify-content: space-between; min-height: 106px; }
     .clean-folder-card:hover { transform: translateY(-2px); border-color: var(--gold); }
-    .thumb-zoom-btn { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(0,0,0,.76); color: #f8fafc; font-size: 11px; cursor: pointer; z-index: 3; display: grid; place-items: center; }
+    .thumb-zoom-btn { position: absolute; top: 5px; right: 5px; width: 22px; height: 22px; border-radius: 50%; border: none; background: rgba(0,0,0,.76); color: var(--ks-text); font-size: 11px; cursor: pointer; z-index: 3; display: grid; place-items: center; }
     .thumb-zoom-btn:hover { background: rgba(245,185,66,.9); color: #000; }
     .composer-split { display: grid; grid-template-columns: minmax(0, 1fr) 288px; gap: 20px; align-items: start; }
     @media (max-width: 860px) { .composer-split { grid-template-columns: 1fr; } }
-    .notif-card { padding: 12px 14px; border-radius: 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.09); display: flex; flex-direction: column; gap: 6px; transition: border-color .2s; }
+    .notif-card { padding: 12px 14px; border-radius: 14px; background: rgba(var(--ks-ink-rgb),.035); border: 1px solid rgba(var(--ks-ink-rgb),.09); display: flex; flex-direction: column; gap: 6px; transition: border-color .2s; }
     .notif-card.is-unread { border-color: rgba(245,185,66,.45); background: rgba(245,185,66,.06); }
     .notif-card.is-overdue { border-color: rgba(251,113,133,.5); background: rgba(225,29,72,.08); }
     @media (max-width: 960px) {
@@ -263,13 +265,13 @@
     }
     dialog { margin: auto; max-height: 90dvh; overflow-y: auto; }
     dialog:modal { overscroll-behavior: contain; }
-    dialog::backdrop { background: rgba(4,6,12,.76); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); overflow: hidden; overscroll-behavior: contain; }
+    dialog::backdrop { background: rgba(var(--ks-ground-rgb),.76); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); overflow: hidden; overscroll-behavior: contain; }
 
-    .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:4px; }
+    .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; flex-direction:column; gap:4px; }
     .ig-stat-card span { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
     .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
-    .ig-stat-card small { font-size:11px; color:#6ee7b7; }
-    .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.06); margin-bottom:14px; }
+    .ig-stat-card small { font-size:11px; color:var(--ks-green-text); }
+    .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.06); margin-bottom:14px; }
     .ig-trend-bar-col { flex:1; min-width:10px; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
     .ig-trend-bar-fill { width:100%; border-radius:4px 4px 2px 2px; background:linear-gradient(180deg, #f5b942, #e11d89); min-height:4px; transition:height .25s ease; }
 
@@ -310,7 +312,7 @@
       align-items: center;
       justify-content: center;
       gap: 16px;
-      background: rgba(4, 7, 18, 0.68);
+      background: rgba(var(--ks-ground-rgb), 0.68);
       backdrop-filter: blur(22px) saturate(140%);
       -webkit-backdrop-filter: blur(22px) saturate(140%);
       transition: opacity 0.35s ease, visibility 0.35s ease;
@@ -343,14 +345,14 @@
     .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
     .up-choice-grid.two-cols { grid-template-columns:repeat(2,1fr); }
     @media (max-width:560px) { .up-choice-grid, .up-choice-grid.two-cols { grid-template-columns:1fr; } }
-    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:136px; padding:24px 16px; border-radius:20px; border:1px solid rgba(255,255,255,.16); background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:#f8fafc; cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.15); }
-    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(255,255,255,.25); }
+    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:136px; padding:24px 16px; border-radius:20px; border:1px solid rgba(var(--ks-ink-rgb),.16); background:linear-gradient(160deg, rgba(var(--ks-ink-rgb),.07), rgba(var(--ks-ink-rgb),.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:var(--ks-text); cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(var(--ks-ink-rgb),.15); }
+    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(var(--ks-ink-rgb),.25); }
     .up-choice-btn:active { transform:translateY(0) scale(.97); }
     .up-choice-btn .up-ico { font-size:32px; line-height:1; }
     .up-choice-btn strong { font-size:15px; }
     .up-choice-btn span { font-size:11.5px; color:var(--text-muted); }
     .up-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(96px,1fr)); gap:10px; margin-top:14px; max-height:220px; overflow-y:auto; }
-    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(255,255,255,.14); aspect-ratio:1; }
+    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(var(--ks-ink-rgb),.14); aspect-ratio:1; }
     .up-preview-tile img, .up-preview-tile video { width:100%; height:100%; object-fit:cover; display:block; }
     .up-preview-status { position:absolute; bottom:4px; left:4px; right:4px; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   </style>
@@ -454,7 +456,7 @@
         <span class="ks-drawer-group-label">Portales</span>
         <a href="/client?admin=1" id="adminClientPortalLinkMobile" class="ks-drawer-link" data-drawer-close><span>👤 Ver Panel Cliente</span><span>↗</span></a>
         <a href="/agency" class="ks-drawer-link" data-drawer-close><span>🌐 Ir al Portal Público</span><span>↗</span></a>
-        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:#fda4af; border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('adminLogoutBtn')?.click()" style="color:var(--ks-rose-text); border-color:rgba(251,113,133,.28);"><span>🚪 Cerrar Sesión</span><span>→</span></button>
       </nav>
     </div>
   </dialog>
@@ -524,7 +526,7 @@
   <main id="adminMainShell" class="admin-shell hidden">
     <!-- BOTÓN FLOTANTE DE CONEXIÓN PC LOCAL + BOTS -->
     <div id="floatingBridgeWrap" style="position:fixed; bottom:16px; left:16px; z-index:950; display:flex; flex-direction:column; align-items:flex-start; gap:8px;">
-      <div id="floatingBridgePopover" class="glass-card hidden" style="padding:12px 14px; width:min(340px,90vw); border:1px solid rgba(255,255,255,.16); background:rgba(11,13,20,.96); box-shadow:0 16px 40px rgba(0,0,0,.55); display:flex; flex-direction:column; gap:8px;">
+      <div id="floatingBridgePopover" class="glass-card hidden" style="padding:12px 14px; width:min(340px,90vw); border:1px solid rgba(var(--ks-ink-rgb),.16); background:rgba(var(--ks-ground-rgb),.96); box-shadow:0 16px 40px rgba(0,0,0,.55); display:flex; flex-direction:column; gap:8px;">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:6px;">
           <span id="bridgeStatusBadge" class="badge">⚪ Verificando Puente Local…</span>
           <button type="button" onclick="document.getElementById('floatingBridgePopover').classList.add('hidden')" class="btn btn-outline btn-sm" style="padding:2px 6px;">✕</button>
@@ -537,7 +539,7 @@
           <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">↻ Actualizar</button>
         </div>
       </div>
-      <button type="button" id="floatingBridgeBtn" class="btn btn-outline btn-sm" style="border-radius:999px; background:rgba(13,15,23,.92); backdrop-filter:blur(12px); box-shadow:0 6px 20px rgba(0,0,0,.4); padding:6px 12px; font-size:11.5px;">
+      <button type="button" id="floatingBridgeBtn" class="btn btn-outline btn-sm" style="border-radius:999px; background:rgba(var(--ks-ground-rgb),.92); backdrop-filter:blur(12px); box-shadow:0 6px 20px rgba(0,0,0,.4); padding:6px 12px; font-size:11.5px;">
         <span id="floatingBridgeDot">⚪</span> <span id="floatingBridgeText">Conexión PC</span>
       </button>
     </div>
@@ -572,22 +574,22 @@
         <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">👥</span>
           <span class="ov-kpi-label">Cuentas Activas</span>
           <strong class="ov-kpi-val tabular"><span id="ovActiveClients">0</span></strong>
-          <span class="ov-kpi-meta"><span id="ovConnectedIg" class="tabular" style="color:#6ee7b7; font-weight:600;">0</span> con IG conectada</span>
+          <span class="ov-kpi-meta"><span id="ovConnectedIg" class="tabular" style="color:var(--ks-green-text); font-weight:600;">0</span> con IG conectada</span>
         </div>
         <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">🗂️</span>
           <span class="ov-kpi-label">Trabajo Pendiente</span>
           <strong class="ov-kpi-val tabular"><span id="ovPendingWork">0</span></strong>
-          <span class="ov-kpi-meta"><span id="ovUnreadDms" class="tabular" style="color:#fde68a; font-weight:600;">0</span> DMs sin responder</span>
+          <span class="ov-kpi-meta"><span id="ovUnreadDms" class="tabular" style="color:var(--ks-gold-text); font-weight:600;">0</span> DMs sin responder</span>
         </div>
         <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">💰</span>
           <span class="ov-kpi-label">Cobrado este Mes</span>
-          <strong id="wCollected" class="ov-kpi-val tabular" style="color:#6ee7b7;">US$ 0</strong>
+          <strong id="wCollected" class="ov-kpi-val tabular" style="color:var(--ks-green-text);">US$ 0</strong>
           <span class="ov-kpi-meta">MRR <strong id="wMrr" class="tabular" style="color:var(--text-soft); font-weight:600;">US$ 0</strong> · <span id="walletProgressLabel" class="tabular">0%</span></span>
         </div>
         <div class="ov-kpi-cell"><span class="ov-kpi-ico" aria-hidden="true">⏳</span>
           <span class="ov-kpi-label">Por Cobrar</span>
-          <strong id="wPending" class="ov-kpi-val tabular" style="color:#fde68a;">US$ 0</strong>
-          <span class="ov-kpi-meta"><span id="wOverdue" class="tabular" style="color:#fda4af; font-weight:600;">0</span> vencidas · <span id="walletNextDueShort">Al día</span></span>
+          <strong id="wPending" class="ov-kpi-val tabular" style="color:var(--ks-gold-text);">US$ 0</strong>
+          <span class="ov-kpi-meta"><span id="wOverdue" class="tabular" style="color:var(--ks-rose-text); font-weight:600;">0</span> vencidas · <span id="walletNextDueShort">Al día</span></span>
         </div>
       </div>
 
@@ -621,7 +623,7 @@
             <strong class="font-serif" style="font-size:1.05rem;">🎥 Videos con Meta AI y régimen del día</strong>
             <span id="mrSummary" style="font-size:11.5px; color:var(--text-muted);">Ronda diaria cliente por cliente</span>
           </summary>
-          <div id="mrBridgeOff" class="hidden" style="font-size:12px; color:#fcd34d;">💻 La ronda usa los navegadores de tu PC: encendé el puente local.</div>
+          <div id="mrBridgeOff" class="hidden" style="font-size:12px; color:var(--ks-gold-text);">💻 La ronda usa los navegadores de tu PC: encendé el puente local.</div>
           <div id="mrBody" style="display:flex; flex-direction:column; gap:10px;">
             <div class="ap-controls">
               <label class="ap-field ap-small"><span>Ronda automática</span><select id="mrEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
@@ -650,7 +652,7 @@
             <strong class="font-serif" style="font-size:1.05rem;">🏭 Cola de creación automática</strong>
             <span id="cqSummary" style="font-size:11.5px; color:var(--text-muted);">Cada video nuevo se convierte en reel solo</span>
           </summary>
-          <div id="cqBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:#fcd34d;">💻 Esta cola crea los videos en tu PC: encendé el puente local.</div>
+          <div id="cqBridgeOff" class="hidden" style="margin-top:10px; font-size:12px; color:var(--ks-gold-text);">💻 Esta cola crea los videos en tu PC: encendé el puente local.</div>
           <div id="cqBody" style="margin-top:12px; display:flex; flex-direction:column; gap:10px;">
             <div class="ap-controls">
               <label class="ap-field ap-small"><span>Cola</span><select id="cqEnabled"><option value="1">Encendida</option><option value="0">Apagada</option></select></label>
@@ -674,7 +676,7 @@
             <div style="font-size:11px; color:var(--text-muted);">Con la cola encendida, cada video que suba un cliente (o vos) pasa por Gemini, que lo mira y escribe un guion sobre lo que se ve. Después la Fábrica de Reels de esta PC lo arma con una plantilla y música distintas, Gemini revisa el resultado y lo aprueba, lo deja para tu revisión o lo rehace. Mientras trabaja no se abre ninguna ventana.</div>
 
             <!-- Aprendizaje del cliente abierto -->
-            <div id="growthBox" style="margin-top:6px; padding:10px 12px; border:1px solid rgba(255,255,255,.08); border-radius:10px;">
+            <div id="growthBox" style="margin-top:6px; padding:10px 12px; border:1px solid rgba(var(--ks-ink-rgb),.08); border-radius:10px;">
               <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap; align-items:center;">
                 <strong style="font-size:13px;">📈 Aprendizaje del cliente abierto</strong>
                 <span style="display:flex; gap:6px; flex-wrap:wrap;">
@@ -702,7 +704,7 @@
           </div>
         </div>
         <div>
-          <div id="apBridgeOff" class="hidden" style="font-size:12px; color:#fcd34d;">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
+          <div id="apBridgeOff" class="hidden" style="font-size:12px; color:var(--ks-gold-text);">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
           <div id="apBody" style="display:flex; flex-direction:column; gap:12px;">
             <!-- Cuenta de la agencia: acceso rápido para conectarla en tu Chrome -->
             <div class="pr-auto" style="background:rgba(245,185,66,.07); border-color:rgba(245,185,66,.28);">
@@ -736,7 +738,7 @@
               <ol id="apPlanSteps"></ol>
               <div id="apPlanRotation" style="margin-top:8px; font-size:11.5px; color:var(--text-muted);"></div>
               <div id="apNicheList" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
-              <form id="apNicheForm" style="display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid rgba(255,255,255,.08);">
+              <form id="apNicheForm" style="display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid rgba(var(--ks-ink-rgb),.08);">
                 <b style="flex-basis:100%; font-size:12px;">➕ Agregar un rubro a mano (entra en la rotación diaria)</b>
                 <label class="ap-field" style="flex:1 1 160px;"><span>Rubro</span><input id="apNicheLabel" type="text" maxlength="80" placeholder="Ej. Ópticas" required /></label>
                 <label class="ap-field" style="flex:2 1 200px;"><span>Palabras clave (separadas por coma)</span><input id="apNicheKeywords" type="text" maxlength="400" placeholder="optica, anteojos, lentes de contacto" /></label>
@@ -747,7 +749,7 @@
             </details>
 
             <!-- Búsqueda manual y configuración -->
-            <details style="padding:10px 12px; border-radius:14px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.08);">
+            <details style="padding:10px 12px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.025); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">⚙️ Cuenta de la agencia, búsqueda manual y DMs</summary>
               <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
                 <div class="ap-controls">
@@ -854,7 +856,7 @@
         <strong id="receiptLightboxTitle" style="font-size:13.5px;">Comprobante de Pago</strong>
         <button type="button" onclick="document.getElementById('receiptLightboxDialog').close()" class="btn btn-outline btn-sm">✕</button>
       </div>
-      <div style="display:grid; place-items:center; background:#040712; border-radius:12px; overflow:hidden; max-height:75dvh;">
+      <div style="display:grid; place-items:center; background:var(--ks-ground); border-radius:12px; overflow:hidden; max-height:75dvh;">
         <img loading="lazy" decoding="async" id="receiptLightboxImg" src="" alt="Comprobante de pago" style="max-width:100%; max-height:72dvh; object-fit:contain;" />
       </div>
     </dialog>
@@ -868,7 +870,7 @@
         </div>
         <button type="button" onclick="document.getElementById('quickNotesDialog').close()" class="btn btn-outline btn-sm">✕</button>
       </div>
-      <textarea id="adminNotesInput" rows="6" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12); margin-bottom:12px;" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
+      <textarea id="adminNotesInput" rows="6" style="width:100%; background:rgba(var(--ks-ground-rgb),.6); border-color:rgba(var(--ks-ink-rgb),.12); margin-bottom:12px;" placeholder="Anotá recordatorios del día, entregas urgentes o seguimiento de pagos..."></textarea>
       <div style="display:flex; justify-content:flex-end; gap:8px;">
         <button type="button" onclick="document.getElementById('quickNotesDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
         <button type="button" id="saveNotesBtn" class="btn btn-primary btn-sm">Guardar Nota</button>
@@ -885,18 +887,18 @@
         <button type="button" onclick="document.getElementById('portalMusicDialog').close()" class="btn btn-outline btn-sm">✕</button>
       </div>
       <form id="musicConfigForm" style="display:flex; flex-direction:column; gap:12px;">
-        <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; cursor:pointer; padding:8px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09);">
+        <label style="display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:12.5px; cursor:pointer; padding:8px 12px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.09);">
           <span>Reproducción activa en el portal</span>
           <input type="checkbox" id="musicEnabled" checked />
         </label>
         <div>
           <label for="musicUrlInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Enlace de YouTube</label>
-          <input type="url" id="musicUrlInput" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12);" placeholder="https://www.youtube.com/watch?v=..." required />
+          <input type="url" id="musicUrlInput" style="width:100%; background:rgba(var(--ks-ground-rgb),.6); border-color:rgba(var(--ks-ink-rgb),.12);" placeholder="https://www.youtube.com/watch?v=..." required />
         </div>
         <div style="display:grid; grid-template-columns:1fr 130px; gap:10px; align-items:end;">
           <div>
             <label for="musicTitleInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Nombre visible</label>
-            <input type="text" id="musicTitleInput" style="width:100%; background:rgba(4,7,18,.6); border-color:rgba(255,255,255,.12);" placeholder="Ej: Lounge Studio" />
+            <input type="text" id="musicTitleInput" style="width:100%; background:rgba(var(--ks-ground-rgb),.6); border-color:rgba(var(--ks-ink-rgb),.12);" placeholder="Ej: Lounge Studio" />
           </div>
           <div style="display:flex; align-items:center; gap:6px; font-size:11.5px; padding-bottom:8px;">
             <span style="color:var(--text-muted);">Vol</span>
@@ -1137,7 +1139,7 @@
           <strong style="font-size:13.5px;">💬 Bandeja de Mensajes</strong>
           <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Filtrar ▾</span>
         </summary>
-        <div id="dmLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
+        <div id="dmLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:var(--ks-gold-text);">
           <span>🔒 La <b>Ronda de DM</b> está deshabilitada para esta cuenta (modo cuenta personal / solo auto-publicador).</span>
           <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('botToggleDmRound')?.click()">🤖 Habilitar Ronda DM</button>
         </div>
@@ -1236,7 +1238,7 @@
           <strong style="font-size:13.5px;">💭 Comentarios<span class="mobile-hide-compact"> &amp; Bot de Respuestas</span></strong>
           <span class="mobile-hide-compact" style="font-size:11.5px; color:var(--text-muted);">Abrir / Gestionar ▾</span>
         </summary>
-        <div id="commentsLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:#fde68a;">
+        <div id="commentsLockedBanner" class="hidden" style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(251,191,36,.08); border:1px solid rgba(251,191,36,.3); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; font-size:12px; color:var(--ks-gold-text);">
           <span>🔒 El servicio de <b>Comentarios &amp; Bot</b> no está habilitado para este cliente.</span>
           <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('openSettingsBtn')?.click()">⚙️ Habilitar</button>
         </div>
@@ -1251,7 +1253,7 @@
           <button type="button" id="runCommentsRoundBtn" class="btn btn-outline btn-sm">🔄 <span class="mobile-hide-compact">Traer Comentarios / </span>Ronda</button>
         </div>
         <div id="commentsInboxList" class="scroll-box" style="max-height:360px; margin-top:10px; display:flex; flex-direction:column; gap:6px;"></div>
-        <details style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.02); border:1px solid var(--border-subtle);">
+        <details style="margin-top:10px; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.02); border:1px solid var(--border-subtle);">
           <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📜 Registro de Rondas (<span id="commentsRoundsCount">0</span>)</summary>
           <div id="commentsRoundsLogBox" class="scroll-box" style="max-height:160px; margin-top:8px; display:flex; flex-direction:column; gap:5px; font-size:11.5px;"></div>
         </details>
@@ -1261,7 +1263,7 @@
       <article id="adminAccountStatsSection" class="glass-card" data-admin-sec="stats" style="padding:18px 20px; border-color:rgba(16,185,129,.32);">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#6ee7b7; font-weight:700;">Analítica Propia · Bot Scraper IG + CRM</span>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--ks-green-text); font-weight:700;">Analítica Propia · Bot Scraper IG + CRM</span>
             <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">📊 Estadísticas de la Cuenta</h2>
           </div>
           <div style="display:flex; gap:7px; flex-wrap:wrap; align-items:center;">
@@ -1335,10 +1337,10 @@
         </div>
 
         <!-- VINCULAR O CREAR TIENDA EN TIENDACLOUD -->
-        <div id="tcLinkBar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:14px; background:rgba(15,23,42,.65); border:1px solid rgba(255,255,255,.08); margin-bottom:14px;">
+        <div id="tcLinkBar" style="display:flex; flex-wrap:wrap; gap:10px; align-items:center; padding:12px; border-radius:14px; background:rgba(var(--ks-ground-rgb),.65); border:1px solid rgba(var(--ks-ink-rgb),.08); margin-bottom:14px;">
           <div style="flex:1 1 220px; min-width:200px;">
             <label style="display:block; font-size:11px; color:var(--text-muted); margin-bottom:4px;">TiendaCloud vinculada a este cliente</label>
-            <select id="tcStoreSelect" style="width:100%; padding:8px 10px; border-radius:10px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.14); color:#fff; font-size:12.5px;">
+            <select id="tcStoreSelect" style="width:100%; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ground-rgb),.9); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text); font-size:12.5px;">
               <option value="">Cargando tiendas de TiendaCloud...</option>
             </select>
           </div>
@@ -1352,15 +1354,15 @@
         <form id="tcCreateStoreForm" class="hidden" style="padding:14px; border-radius:14px; background:rgba(30,58,138,.18); border:1px solid rgba(59,130,246,.35); margin-bottom:14px; display:grid; grid-template-columns:repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
           <div>
             <label style="font-size:11px; color:var(--text-muted);">Nombre de la Tienda *</label>
-            <input id="tcNewName" required placeholder="Ej: Aura Deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+            <input id="tcNewName" required placeholder="Ej: Aura Deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.85); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text);" />
           </div>
           <div>
             <label style="font-size:11px; color:var(--text-muted);">Slug URL *</label>
-            <input id="tcNewSlug" required placeholder="ej: aura-deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+            <input id="tcNewSlug" required placeholder="ej: aura-deco" style="width:100%; padding:8px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.85); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text);" />
           </div>
           <div>
             <label style="font-size:11px; color:var(--text-muted);">Rubro / Modelo</label>
-            <select id="tcNewModel" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;">
+            <select id="tcNewModel" style="width:100%; padding:8px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.85); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text);">
               <option value="indumentaria_calzado">Indumentaria &amp; Calzado</option>
               <option value="tecnologia">Tecnología</option>
               <option value="gaming">Gaming</option>
@@ -1371,7 +1373,7 @@
           </div>
           <div>
             <label style="font-size:11px; color:var(--text-muted);">Dominio Propio (opcional)</label>
-            <input id="tcNewDomain" placeholder="ej: mitienda.com.ar" style="width:100%; padding:8px; border-radius:8px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+            <input id="tcNewDomain" placeholder="ej: mitienda.com.ar" style="width:100%; padding:8px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.85); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text);" />
           </div>
           <div style="display:flex; align-items:flex-end; gap:8px;">
             <button type="submit" class="btn btn-primary btn-sm">🚀 Crear y Vincular</button>
@@ -1383,23 +1385,23 @@
         <div id="tcStoreWorkspace" class="hidden">
           <!-- KPIs -->
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px;">
-            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Productos</div>
               <strong id="tcKpiProducts" style="font-size:1.25rem; color:#fff;">0</strong>
             </div>
-            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Stock Total (u.)</div>
-              <strong id="tcKpiStock" style="font-size:1.25rem; color:#34d399;">0</strong>
+              <strong id="tcKpiStock" style="font-size:1.25rem; color:var(--ks-green-text);">0</strong>
             </div>
-            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Stock Bajo / Sin Stock</div>
-              <strong id="tcKpiLowStock" style="font-size:1.25rem; color:#fbbf24;">0 / 0</strong>
+              <strong id="tcKpiLowStock" style="font-size:1.25rem; color:var(--ks-gold-strong);">0 / 0</strong>
             </div>
-            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Pedidos (Pend.)</div>
               <strong id="tcKpiOrders" style="font-size:1.25rem; color:#60a5fa;">0 (0)</strong>
             </div>
-            <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08);">
+            <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Facturación</div>
               <strong id="tcKpiRevenue" style="font-size:1.25rem; color:var(--gold-light);">$0</strong>
             </div>
@@ -1413,7 +1415,7 @@
               <button type="button" class="btn btn-outline btn-sm tc-subtab-btn" data-tctab="orders" onclick="setTcSubTab('orders')">🧾 Pedidos</button>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <input id="tcProductSearch" type="search" autocomplete="off" placeholder="Buscar producto o SKU..." style="padding:7px 12px; border-radius:999px; background:rgba(11,18,40,.85); border:1px solid rgba(255,255,255,.12); color:#fff; font-size:12px; width:200px;" />
+              <input id="tcProductSearch" type="search" autocomplete="off" placeholder="Buscar producto o SKU..." style="padding:7px 12px; border-radius:999px; background:rgba(var(--ks-ground-rgb),.85); border:1px solid rgba(var(--ks-ink-rgb),.12); color:var(--ks-text); font-size:12px; width:200px;" />
               <button type="button" id="tcNewProductBtn" class="btn btn-primary btn-sm">+ Nuevo Producto</button>
             </div>
           </div>
@@ -1504,7 +1506,7 @@
     <div id="botRegistryList" class="scroll-box" style="max-height:290px; overflow:auto; display:flex; flex-direction:column; gap:6px; font-size:12px;">
       <div style="color:var(--text-muted); padding:8px;">Cargando registro de bots…</div>
     </div>
-    <details id="botLiveTerminalDetails" style="border-top:1px solid rgba(255,255,255,0.08); padding-top:8px;">
+    <details id="botLiveTerminalDetails" style="border-top:1px solid rgba(var(--ks-ink-rgb),0.08); padding-top:8px;">
       <summary style="cursor:pointer; font-size:11.5px; color:var(--text-muted); font-weight:600;">📡 Terminal en vivo</summary>
       <div id="botTerminal" class="terminal-log" style="max-height:140px; font-size:11px; margin-top:6px;">Esperando ejecución de bots...</div>
     </details>
@@ -1520,7 +1522,7 @@
     <div id="followersGrowthBody" style="display:flex; flex-direction:column; gap:12px;"></div>
   </dialog>
 
-  <dialog id="dmThreadDialog" class="premium-dialog" style="max-width:780px; width:92vw; background:rgba(9,15,36,0.84); backdrop-filter:blur(24px); border:1px solid rgba(255,255,255,0.12);">
+  <dialog id="dmThreadDialog" class="premium-dialog" style="max-width:780px; width:92vw; background:rgba(var(--ks-ground-rgb),0.84); backdrop-filter:blur(24px); border:1px solid rgba(var(--ks-ink-rgb),0.12);">
     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
       <div>
         <h3 id="dmThreadTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💬 Conversación DM</h3>
@@ -1531,7 +1533,7 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('dmThreadDialog').close()">Cerrar</button>
       </div>
     </div>
-    <div id="dmThreadMessages" style="display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; padding:14px; border-radius:14px; background:rgba(0,0,0,0.24); border:1px solid rgba(255,255,255,0.06); margin-bottom:14px;"></div>
+    <div id="dmThreadMessages" style="display:flex; flex-direction:column; gap:10px; max-height:360px; overflow-y:auto; padding:14px; border-radius:14px; background:rgba(0,0,0,0.24); border:1px solid rgba(var(--ks-ink-rgb),0.06); margin-bottom:14px;"></div>
     <textarea id="dmThreadReplyInput" rows="3" placeholder="Escribí la respuesta o editá el borrador IA..." style="width:100%; margin-bottom:12px;"></textarea>
     <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center; justify-content:space-between;">
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1545,7 +1547,7 @@
     </div>
   </dialog>
 
-  <dialog id="composerModal" class="premium-dialog" style="max-width:1120px; width:96vw; background:rgba(9,15,36,0.94); backdrop-filter:blur(24px); border:1px solid rgba(245,185,66,0.22);">
+  <dialog id="composerModal" class="premium-dialog" style="max-width:1120px; width:96vw; background:rgba(var(--ks-ground-rgb),0.94); backdrop-filter:blur(24px); border:1px solid rgba(245,185,66,0.22);">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:12px;">
       <h2 class="font-serif" style="margin:0; font-size:1.18rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0;">✍️ Crear Post</h2>
       <div style="display:flex; gap:6px; align-items:center; flex-shrink:0;">
@@ -1573,7 +1575,7 @@
           <input type="file" id="composerFileInput" accept="image/*,video/*" multiple class="hidden" />
           <button type="button" id="pickComposerMediaBtn" class="btn btn-outline btn-sm" style="white-space:nowrap;">📁 Elegir de PC</button>
         </div>
-        <div id="composerCarouselPicker" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(64px,1fr)); gap:6px; max-height:150px; overflow-y:auto; padding:8px; border-radius:10px; background:rgba(0,0,0,.35); border:1px solid rgba(255,255,255,.1);"></div>
+        <div id="composerCarouselPicker" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fill, minmax(64px,1fr)); gap:6px; max-height:150px; overflow-y:auto; padding:8px; border-radius:10px; background:rgba(0,0,0,.35); border:1px solid rgba(var(--ks-ink-rgb),.1);"></div>
         <div id="composerMediaUrlsWrap" class="hidden" style="display:flex; flex-direction:column; gap:6px;">
           <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
             <span>🧩 Orden del carrusel (arrastrá o usá ← → · tocá una foto para ampliarla)</span>
@@ -1586,11 +1588,11 @@
           <div style="display:flex; justify-content:flex-end; margin-top:5px;">
             <button type="button" id="toggleCaptionEmojiBtn" class="btn btn-outline btn-sm" aria-expanded="false" aria-controls="captionEmojiPicker">😊 Emojis</button>
           </div>
-          <div id="captionEmojiPicker" class="hidden" role="dialog" aria-label="Selector de emojis" style="display:grid; grid-template-columns:repeat(10,1fr); gap:3px; padding:8px; margin-top:6px; border:1px solid rgba(255,255,255,.12); border-radius:12px; background:rgba(8,13,30,.98); box-shadow:0 14px 35px rgba(0,0,0,.35);"></div>
+          <div id="captionEmojiPicker" class="hidden" role="dialog" aria-label="Selector de emojis" style="display:grid; grid-template-columns:repeat(10,1fr); gap:3px; padding:8px; margin-top:6px; border:1px solid rgba(var(--ks-ink-rgb),.12); border-radius:12px; background:rgba(var(--ks-ground-rgb),.98); box-shadow:0 14px 35px rgba(0,0,0,.35);"></div>
         </div>
 
         <!-- Opciones extra para Historia (Texto, Caja de Preguntas, Música) -->
-        <div id="storyExtraBox" class="hidden admin-mobile-stack" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+        <div id="storyExtraBox" class="hidden admin-mobile-stack" style="padding:10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle); display:grid; grid-template-columns:1fr 1fr; gap:8px;">
           <div style="grid-column:1/-1; display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
             <span style="font-size:11px; color:var(--gold-light); font-weight:600;">✨ Ideas rápidas para Historia:</span>
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="document.getElementById('storyTextInput').value='¡Buenos días! ☀️ Arrancando el día con lo mejor para vos ✨'; document.getElementById('storyTextInput').dispatchEvent(new Event('input'));">☀️ Buenos días</button>
@@ -1603,7 +1605,7 @@
         </div>
 
         <!-- Programación con horarios de alta conversión IG -->
-        <div style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
+        <div style="padding:10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px;">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
             <span style="font-size:11.5px; color:var(--gold-light); font-weight:600;">⏰ Horarios de Alta Conversión IG (ART):</span>
             <div style="display:flex; gap:4px; flex-wrap:wrap;">
@@ -1627,7 +1629,7 @@
           </div>
         </div>
 
-        <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:#6ee7b7; background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
+        <div id="visionSummaryTag" class="hidden" style="font-size:12px; color:var(--ks-green-text); background:rgba(16,185,129,.1); padding:8px 10px; border-radius:10px;"></div>
         <div style="display:flex; gap:8px;">
           <button type="button" id="savePendingPostBtn" class="btn btn-outline btn-sm" style="flex:1;">💾 Guardar / Programar en Pendientes</button>
           <button type="button" id="publishNowBtn" class="btn btn-primary btn-sm" style="flex:1;">🚀 Publicar Ahora &amp; Lanzar Bot</button>
@@ -1662,10 +1664,10 @@
                 <img loading="lazy" decoding="async" id="composerMockAvatar" src="/agency-assets/karen-ks-logo.webp" alt="Avatar" style="width:26px; height:26px; border-radius:50%; object-fit:cover; border:1px solid #ec4899;" />
                 <strong id="composerMockHandle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">@marca</strong>
               </div>
-              <span id="composerMockTypeBadge" style="font-size:10.5px; color:#f9a8d4; font-weight:700;">⊞ FEED</span>
+              <span id="composerMockTypeBadge" style="font-size:10.5px; color:var(--ks-pink-text); font-weight:700;">⊞ FEED</span>
             </div>
             <div id="composerMockMediaBox" style="position:relative; width:100%; aspect-ratio:4/5; max-height:395px; background:#0d1018; display:grid; place-items:center; overflow:hidden; flex-shrink:0;">
-              <span style="font-size:12px; color:#64748b; padding:12px; text-align:center;">Seleccioná o pegá una imagen/video para previsualizar</span>
+              <span style="font-size:12px; color:var(--ks-text-dim); padding:12px; text-align:center;">Seleccioná o pegá una imagen/video para previsualizar</span>
             </div>
             <div id="composerMockDots" style="display:flex; justify-content:center; align-items:center; gap:5px; min-height:14px; padding:4px 0 0;"></div>
             <div style="padding:6px 12px 10px; flex:1; overflow-y:auto; font-size:12px; line-height:1.45;">
@@ -1673,8 +1675,8 @@
                 <span>🤍</span><span>💬</span><span>✈️</span>
                 <span style="margin-left:auto;">🔖</span>
               </div>
-              <div id="composerMockCaption" style="color:#e2e8f0; white-space:pre-wrap; word-break:break-word;">
-                <span style="color:#64748b;">Tu copy y CTA aparecerán acá en tiempo real...</span>
+              <div id="composerMockCaption" style="color:var(--ks-text); white-space:pre-wrap; word-break:break-word;">
+                <span style="color:var(--ks-text-dim);">Tu copy y CTA aparecerán acá en tiempo real...</span>
               </div>
             </div>
           </div>
@@ -1683,15 +1685,15 @@
     </div>
   </dialog>
 
-  <dialog id="composerLightboxDialog" closedby="any" aria-label="Vista ampliada" class="premium-dialog" style="max-width:920px; width:96vw; padding:14px; background:rgba(4,7,18,0.96); border:1px solid rgba(245,185,66,0.28);">
+  <dialog id="composerLightboxDialog" closedby="any" aria-label="Vista ampliada" class="premium-dialog" style="max-width:920px; width:96vw; padding:14px; background:rgba(var(--ks-ground-rgb),0.96); border:1px solid rgba(245,185,66,0.28);">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
       <strong id="composerLightboxCounter" style="font-size:13px; color:var(--gold-light);">Foto</strong>
       <button type="button" class="btn btn-outline btn-icon" onclick="document.getElementById('composerLightboxDialog').close()" aria-label="Cerrar">✕</button>
     </div>
     <div style="position:relative; display:flex; align-items:center; justify-content:center; min-height:260px; max-height:78vh; background:#000; border-radius:12px; overflow:hidden;">
-      <button type="button" id="composerLightboxPrev" aria-label="Anterior" style="position:absolute; left:10px; z-index:2; width:38px; height:38px; border-radius:50%; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.65); color:#fff; font-size:20px; cursor:pointer;">‹</button>
+      <button type="button" id="composerLightboxPrev" aria-label="Anterior" style="position:absolute; left:10px; z-index:2; width:38px; height:38px; border-radius:50%; border:1px solid rgba(var(--ks-ink-rgb),.25); background:rgba(0,0,0,.65); color:#fff; font-size:20px; cursor:pointer;">‹</button>
       <div id="composerLightboxMedia" style="width:100%; display:flex; align-items:center; justify-content:center; max-height:78vh;"></div>
-      <button type="button" id="composerLightboxNext" aria-label="Siguiente" style="position:absolute; right:10px; z-index:2; width:38px; height:38px; border-radius:50%; border:1px solid rgba(255,255,255,.25); background:rgba(0,0,0,.65); color:#fff; font-size:20px; cursor:pointer;">›</button>
+      <button type="button" id="composerLightboxNext" aria-label="Siguiente" style="position:absolute; right:10px; z-index:2; width:38px; height:38px; border-radius:50%; border:1px solid rgba(var(--ks-ink-rgb),.25); background:rgba(0,0,0,.65); color:#fff; font-size:20px; cursor:pointer;">›</button>
     </div>
   </dialog>
 
@@ -1704,7 +1706,7 @@
       <input type="text" id="socTt" placeholder="TikTok" />
       <input type="text" id="socX" placeholder="X (Twitter)" />
       <input type="text" id="socYt" placeholder="YouTube" />
-      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); cursor:pointer;">
         <input type="checkbox" id="socStoryAutoOverlays" checked />
         <span>✨ Auto-agregar saludo, pregunta al público y música en Historias (si se dejan vacíos)</span>
       </label>
@@ -1731,7 +1733,7 @@
       <input id="clientBrandTone" placeholder="Tono: cálido, directo, premium, divertido..." />
       <input id="clientTargetAudience" placeholder="Público ideal: quién compra y qué busca" />
       <textarea id="clientAiContentBrief" rows="3" maxlength="1000" placeholder="Instrucciones permanentes para la IA: palabras que usar, palabras prohibidas, servicios, CTA, diferenciales, ubicación, estilo..."></textarea>
-      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;padding:9px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);cursor:pointer;">
+      <label style="display:flex;align-items:flex-start;gap:8px;font-size:12px;padding:9px;border-radius:10px;background:rgba(var(--ks-ink-rgb),.04);border:1px solid rgba(var(--ks-ink-rgb),.1);cursor:pointer;">
         <input type="checkbox" id="clientRequireApproval" />
         <span><b>Solicitar aprobación de todas las publicaciones</b><small style="display:block;color:var(--text-muted);margin-top:2px;">Si queda desactivado, el contenido se programa automáticamente.</small></span>
       </label>
@@ -1810,9 +1812,9 @@
       <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Módulos Habilitados</button>
     </form>
     <section style="margin-top:14px; padding:12px; border-radius:12px; border:1px solid rgba(251,113,133,.35); background:rgba(251,113,133,.06);">
-      <strong style="font-size:13px; color:#fda4af;">⚠️ Zona de peligro</strong>
+      <strong style="font-size:13px; color:var(--ks-rose-text);">⚠️ Zona de peligro</strong>
       <p style="font-size:11.5px; color:var(--text-muted); margin:6px 0 10px;">Elimina la cuenta del panel, de la nube y de tu PC. No se puede deshacer (queda la copia de seguridad horaria del puente).</p>
-      <button type="button" id="deleteClientBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.45);">🗑️ Eliminar esta cuenta</button>
+      <button type="button" id="deleteClientBtn" class="btn btn-outline btn-sm" style="color:var(--ks-rose-text); border-color:rgba(251,113,133,.45);">🗑️ Eliminar esta cuenta</button>
     </section>
     <button type="button" onclick="document.getElementById('settingsDialog').close()" class="btn btn-outline btn-sm" style="margin-top:12px;">Cerrar</button>
   </dialog>
@@ -1825,7 +1827,7 @@
       </div>
       <button type="button" onclick="document.getElementById('commentDetailDialog').close()" class="btn btn-outline btn-sm">✕</button>
     </div>
-    <div id="commentDetailOriginal" style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid var(--border-subtle); font-size:13px; margin-bottom:10px;"></div>
+    <div id="commentDetailOriginal" style="padding:10px 12px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid var(--border-subtle); font-size:13px; margin-bottom:10px;"></div>
     <div id="commentDetailRepliesBox" style="margin-bottom:10px;"></div>
     <label for="commentDetailReplyInput" style="font-size:11.5px; color:var(--text-muted); display:block; margin-bottom:4px;">Respuesta (borrador IA o manual):</label>
     <textarea id="commentDetailReplyInput" rows="3" style="width:100%; font-size:12.5px; margin-bottom:10px;" placeholder="Escribí la respuesta para el comentario..."></textarea>
@@ -1834,7 +1836,7 @@
         <button type="button" id="commentQueueBotBtn" class="btn btn-primary btn-sm">🤖 Encolar para Bot</button>
         <button type="button" id="commentMarkRepliedBtn" class="btn btn-outline btn-sm">✅ Marcar Respondido</button>
       </div>
-      <button type="button" id="commentDeleteBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);">🗑️ Eliminar</button>
+      <button type="button" id="commentDeleteBtn" class="btn btn-outline btn-sm" style="color:var(--ks-rose-text); border-color:rgba(251,113,133,.35);">🗑️ Eliminar</button>
     </div>
     <div id="commentDetailHistoryBox" style="margin-top:12px; padding-top:10px; border-top:1px solid var(--border-subtle); font-size:11px; color:var(--text-muted); max-height:130px; overflow-y:auto;"></div>
   </dialog>
@@ -1878,7 +1880,7 @@
       <input type="text" id="ncIg" required placeholder="@instagram" />
       <input type="text" id="ncNiche" placeholder="Rubro / Nicho" />
       <input type="text" id="ncPass" autocomplete="new-password" placeholder="Contraseña inicial (mín. 12 caract. · dejala vacía para generar automática)" />
-      <div id="ncError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:#fecaca; font-size:12.5px;"></div>
+      <div id="ncError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:var(--ks-rose-text); font-size:12.5px;"></div>
       <div style="display:flex; gap:8px;">
         <button type="button" onclick="document.getElementById('newClientDialog').close()" class="btn btn-outline" style="flex:1;">Cancelar</button>
         <button type="submit" id="ncSubmitBtn" class="btn btn-primary" style="flex:1;">Crear</button>
@@ -1899,20 +1901,20 @@
     <div id="pendingPrevGrid" class="admin-mobile-stack pending-prev-grid" data-mobile-mode="preview" style="display:grid; grid-template-columns:288px 1fr; gap:16px; align-items:start;">
       <div class="iphone-shell pro-glow pending-phone-col" style="width:min(288px,100%); margin:0 auto;">
         <div class="iphone-screen-ig" style="height:520px; min-height:520px; padding:0; display:flex; flex-direction:column; background:#000; color:#fff; overflow:hidden;">
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px 4px; font-size:10px; color:#e2e8f0;">
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px 4px; font-size:10px; color:var(--ks-text);">
             <span>9:41</span>
-            <div style="width:68px; height:14px; background:#0f172a; border-radius:999px;"></div>
+            <div style="width:68px; height:14px; background:var(--ks-card); border-radius:999px;"></div>
             <span>5G 🔋</span>
           </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px; border-bottom:1px solid rgba(255,255,255,.08);">
+          <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 12px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.08);">
             <div style="display:flex; align-items:center; gap:8px;">
               <img loading="lazy" decoding="async" id="prevAvatarImg" src="/agency-assets/karen-ks-logo.webp" alt="" style="width:28px; height:28px; border-radius:50%; object-fit:cover; border:1.5px solid #ec4899;" />
               <div style="line-height:1.1;">
                 <strong id="prevIgHandle" style="font-size:11.5px; display:block;">@cuenta</strong>
-                <span id="prevFormatBadge" style="font-size:9.5px; color:#94a3b8;">FEED</span>
+                <span id="prevFormatBadge" style="font-size:9.5px; color:var(--ks-text-muted);">FEED</span>
               </div>
             </div>
-            <span style="font-size:14px; color:#cbd5e1;">•••</span>
+            <span style="font-size:14px; color:var(--ks-text-soft);">•••</span>
           </div>
           <div id="prevPhoneMediaBox" style="position:relative; height:255px; background:#090b10; display:flex; align-items:center; justify-content:center; overflow:hidden;">
             <img loading="lazy" decoding="async" id="prevMediaImg" src="" alt="" style="width:100%; height:100%; object-fit:cover;" />
@@ -1929,9 +1931,9 @@
             <div style="font-weight:600; margin-bottom:3px;">Le gusta a 128 personas</div>
             <div>
               <strong id="prevCaptionHandle" style="margin-right:4px;">cuenta</strong>
-              <span id="prevCaptionText" style="color:#e2e8f0; white-space:pre-line;"></span>
+              <span id="prevCaptionText" style="color:var(--ks-text); white-space:pre-line;"></span>
             </div>
-            <div style="font-size:9.5px; color:#64748b; margin-top:4px;">Hace unos segundos</div>
+            <div style="font-size:9.5px; color:var(--ks-text-dim); margin-top:4px;">Hace unos segundos</div>
           </div>
         </div>
       </div>
@@ -1939,6 +1941,13 @@
         <div id="prevPublishMetaBox" class="hidden" style="padding:9px 11px; border-radius:10px; background:rgba(16,185,129,.1); border:1px solid rgba(52,211,153,.35); font-size:11.5px; line-height:1.45;"></div>
         <div id="prevRescheduleWarning" class="cal-audit-alert hidden"></div>
         <input type="hidden" id="prevPostId" />
+        <div id="prevCarouselOrderWrap" class="hidden" style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.1);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+            <label style="font-size:11.5px; color:var(--text-muted); margin:0;">Orden del carrusel (arrastrá, usá ← → o ★ Portada)</label>
+            <span id="prevCarouselDirtyBadge" class="hidden" style="font-size:10px; font-weight:700; color:var(--ks-gold-text); background:rgba(245,185,66,.16); border:1px solid rgba(245,185,66,.35); padding:1px 6px; border-radius:999px;">Sin guardar</span>
+          </div>
+          <div id="prevCarouselOrderBox" style="display:flex; gap:8px; overflow-x:auto; padding-bottom:4px;"></div>
+        </div>
         <div>
           <label style="font-size:11.5px; color:var(--text-muted);">Copy / Descripción</label>
           <textarea id="prevEditCaption" rows="5" placeholder="Copy completo para Instagram..."></textarea>
@@ -1955,11 +1964,12 @@
         </div>
         <div style="display:flex; gap:8px; margin-top:6px; flex-wrap:wrap;">
           <button type="button" id="approvePendingPreviewBtn" class="btn btn-primary btn-sm hidden" style="flex:1;">✅ Aprobar &amp; Programar</button>
+          <button type="button" id="enhancePreviewPhotoBtn" class="btn btn-outline btn-sm hidden">✨ Filtro / Mejorar</button>
           <button type="button" id="adjustPreviewPhotoBtn" class="btn btn-outline btn-sm hidden">✂️ Ajustar foto</button>
           <button type="button" id="savePendingPreviewBtn" class="btn btn-outline btn-sm" style="flex:1;">💾 Guardar Cambios</button>
           <button type="button" id="requeuePublishedPreviewBtn" class="btn btn-outline btn-sm hidden">📥 Volver a cola</button>
           <button type="button" id="launchPendingPreviewBtn" class="btn btn-primary btn-sm" style="flex:1;">🤖 Lanzar Bot Ahora</button>
-          <button type="button" id="deletePendingPreviewBtn" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.4);" onclick="const pid = document.getElementById('prevPostId')?.value; if(pid){ document.getElementById('pendingPreviewDialog').close(); deleteClientPost(pid); }">🗑️ Eliminar</button>
+          <button type="button" id="deletePendingPreviewBtn" class="btn btn-outline btn-sm" style="color:var(--ks-rose-text); border-color:rgba(251,113,133,.4);" onclick="const pid = document.getElementById('prevPostId')?.value; if(pid){ document.getElementById('pendingPreviewDialog').close(); deleteClientPost(pid); }">🗑️ Eliminar</button>
         </div>
       </div>
     </div>
@@ -2004,7 +2014,7 @@
           <option value="tech">Studio Tech (Space Grotesk + Inter)</option>
         </select>
       </div>
-      <div id="globalFontPreview" style="padding:14px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(212,175,55,.22);">
+      <div id="globalFontPreview" style="padding:14px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(212,175,55,.22);">
         <div class="font-serif" style="font-size:1.3rem; font-weight:700; color:var(--gold-light); margin-bottom:4px;">Karen Studio — Vista Previa Editorial</div>
         <div style="font-size:12.5px; color:var(--text-muted); line-height:1.45;">Así se verán los títulos, métricas mensuales, menús y portales de clientes en todo el sitio web.</div>
       </div>
@@ -2012,7 +2022,7 @@
         <label style="font-size:12px; color:var(--text-muted); display:block; margin-bottom:5px;">⏱️ Diferencia entre publicaciones automáticas de Bots (minutos)</label>
         <input type="number" id="globalBotStaggerInput" min="0" max="60" value="5" />
       </div>
-      <div style="border-top:1px solid rgba(255,255,255,.1); padding-top:14px;">
+      <div style="border-top:1px solid rgba(var(--ks-ink-rgb),.1); padding-top:14px;">
         <h3 class="font-serif" style="margin:0 0 4px; color:var(--gold-light);">🖼️ Landing, textos y servicios</h3>
         <p style="font-size:11.5px; color:var(--text-muted); margin:0 0 10px;">Editá la imagen principal, los textos estratégicos y los valores que aparecen en la landing. Los cambios se guardan en el servidor y se reflejan para todos.</p>
         <div style="display:grid; grid-template-columns:minmax(0,1fr) minmax(190px,.55fr); gap:8px; align-items:end;">
@@ -2045,7 +2055,7 @@
         <button type="button" onclick="document.getElementById('objectivesDetailDialog').close()" class="btn btn-outline btn-sm">✕</button>
       </div>
     </div>
-    <form id="adminNewObjForm" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; padding:10px; margin-bottom:12px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+    <form id="adminNewObjForm" class="hidden" style="display:flex; gap:8px; flex-wrap:wrap; padding:10px; margin-bottom:12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
       <input id="adminObjTitle" required placeholder="Ej: 40 consultas por semana" style="flex:2; min-width:160px;" />
       <input id="adminObjTarget" type="number" min="1" value="30" style="width:80px;" />
       <input id="adminObjUnit" value="posts" placeholder="unidad" style="width:90px;" />
@@ -2120,7 +2130,7 @@
         <label style="font-size:11px; color:var(--text-muted);">Variantes / Talles / Colores (JSON opcional: [{"size":"M","color":"Negro","stock":5}])</label>
         <textarea id="tcProdVariants" rows="2" placeholder='[{"size":"S","color":"Negro","stock":4},{"size":"M","color":"Negro","stock":8}]' style="width:100%; font-family:monospace; font-size:11.5px;"></textarea>
       </div>
-      <div style="display:flex; gap:12px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+      <div style="display:flex; gap:12px; flex-wrap:wrap; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03);">
         <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdFeatured" /> ⭐ Destacado</label>
         <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdOnSale" /> 🏷️ En Promoción</label>
         <label style="font-size:12px; display:flex; align-items:center; gap:5px;"><input type="checkbox" id="tcProdFlash" /> ⚡ Oferta Flash</label>
@@ -2165,7 +2175,7 @@
           <span>Videos verticales</span>
         </button>
       </div>
-      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,.1);">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(var(--ks-ink-rgb),.1);">
         <button type="button" class="btn btn-outline btn-sm" onclick="selectAdminUploadFormat('logo_business')">🏢 Logo / Fotos del Negocio</button>
         <button type="button" class="btn btn-outline btn-sm" onclick="goAdminUploadStep('gphotos')">📸 Importar de Google Photos</button>
       </div>
@@ -2255,7 +2265,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
   <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -2915,7 +2925,7 @@
       const servicesBox = $('landingServicesFields');
       const services = Array.isArray(overviewData.servicesCatalog) ? overviewData.servicesCatalog : [];
       if (servicesBox) {
-        servicesBox.innerHTML = services.map(s => `<div data-landing-service="${escapeHtml(s.id)}" style="padding:9px; border:1px solid rgba(255,255,255,.1); border-radius:10px; background:rgba(255,255,255,.025);">
+        servicesBox.innerHTML = services.map(s => `<div data-landing-service="${escapeHtml(s.id)}" style="padding:9px; border:1px solid rgba(var(--ks-ink-rgb),.1); border-radius:10px; background:rgba(var(--ks-ink-rgb),.025);">
           <div style="display:grid; grid-template-columns:minmax(0,1fr) 100px; gap:6px;">
             <input data-service-field="title" value="${escapeHtml(s.title || '')}" aria-label="Título ${escapeHtml(s.id)}" />
             <input data-service-field="priceUSD" type="number" min="0" step="1" value="${Number(s.priceUSD) || 0}" aria-label="Precio ${escapeHtml(s.id)}" />
@@ -3233,8 +3243,8 @@
       $('portfolioCardsGrid').innerHTML = filtered.length ? filtered.map(({ c, unreadDms, pendingTotal, b, isPaid, isOverdue }) => {
         const profilePic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
         const avatarInner = profilePic
-          ? `<img src="${escapeHtml(profilePic)}" alt="" loading="lazy" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:#090f24;" />`
-          : `<div style="width:100%; height:100%; border-radius:50%; background:#090f24; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:14px;">${escapeHtml((c.businessName || 'C')[0].toUpperCase())}</div>`;
+          ? `<img src="${escapeHtml(profilePic)}" alt="" loading="lazy" style="width:100%; height:100%; border-radius:50%; object-fit:cover; background:var(--ks-navy);" />`
+          : `<div style="width:100%; height:100%; border-radius:50%; background:var(--ks-navy); display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--gold-light); font-size:14px;">${escapeHtml((c.businessName || 'C')[0].toUpperCase())}</div>`;
         const avatarHtml = `<div class="client-avatar-ring ${c.igConnected ? 'is-connected' : ''}">${avatarInner}</div>`;
         const amountLabel = `US$ ${b.amountDueUSD ?? c.plan?.monthlyPriceUSD ?? 0}`;
         const billingBadge = isPaid
@@ -3440,8 +3450,8 @@
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:12px 14px; border-radius:14px; background:rgba(245,185,66,.07); border:1px solid rgba(245,185,66,.28);">
               <div style="display:flex; align-items:center; gap:12px; min-width:220px; flex:1;">
                 ${p.receiptImage
-                  ? `<img loading="lazy" decoding="async" src="${escapeHtml(p.receiptImage)}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(255,255,255,.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
-                  : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(255,255,255,.05); border:1px dashed rgba(255,255,255,.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
+                  ? `<img loading="lazy" decoding="async" src="${escapeHtml(p.receiptImage)}" alt="Comprobante" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="width:54px; height:54px; object-fit:cover; border-radius:10px; border:1px solid rgba(var(--ks-ink-rgb),.22); cursor:pointer; flex-shrink:0;" title="Clic para ampliar captura" />`
+                  : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.05); border:1px dashed rgba(var(--ks-ink-rgb),.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                     <strong style="font-size:13.5px; color:#fff;">${escapeHtml(p.businessName || 'Cliente')}</strong>
@@ -3451,13 +3461,13 @@
                   <div style="font-size:12px; color:var(--gold-light); margin-top:2px;">${escapeHtml(p.serviceTitle || p.notes || 'Plan / Servicio')}</div>
                   <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">
                     Ref: <b>${escapeHtml(p.reference || '—')}</b> ${dateStr ? `· ${dateStr}` : ''}
-                    ${p.receiptImage ? `· <a href="javascript:void(0)" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="color:#6ee7b7; text-decoration:underline;">Ver captura</a>` : ''}
+                    ${p.receiptImage ? `· <a href="javascript:void(0)" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')" style="color:var(--ks-green-text); text-decoration:underline;">Ver captura</a>` : ''}
                   </div>
                 </div>
               </div>
               <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="btn btn-primary btn-sm" onclick="authorizePayment('${escapeHtml(p.sourceType || 'client_payment')}', '${escapeHtml(p.clientId || '')}', '${escapeHtml(p.paymentId || '')}', '${escapeHtml(p.orderId || '')}', 'approve')">✅ Autorizar y Habilitar</button>
-                <button type="button" class="btn btn-outline btn-sm" style="border-color:rgba(251,113,133,.4); color:#fda4af;" onclick="authorizePayment('${escapeHtml(p.sourceType || 'client_payment')}', '${escapeHtml(p.clientId || '')}', '${escapeHtml(p.paymentId || '')}', '${escapeHtml(p.orderId || '')}', 'reject')">✕ Rechazar</button>
+                <button type="button" class="btn btn-outline btn-sm" style="border-color:rgba(251,113,133,.4); color:var(--ks-rose-text);" onclick="authorizePayment('${escapeHtml(p.sourceType || 'client_payment')}', '${escapeHtml(p.clientId || '')}', '${escapeHtml(p.paymentId || '')}', '${escapeHtml(p.orderId || '')}', 'reject')">✕ Rechazar</button>
               </div>
             </div>`;
         }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px 4px;">✅ No hay pagos pendientes de confirmación en este momento.</div>';
@@ -3480,7 +3490,7 @@
               </div>
               <div style="display:flex; align-items:center; gap:8px;">
                 ${p.receiptImage ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 8px;" onclick="openReceiptLightbox('${cacheKey}', '${escapeHtml(p.businessName)} · US$ ${p.amountUSD}')">🖼️ Comprobante</button>` : ''}
-                <strong class="tabular" style="color:#6ee7b7; font-size:14px;">US$ ${Number(p.amountUSD || 0)}</strong>
+                <strong class="tabular" style="color:var(--ks-green-text); font-size:14px;">US$ ${Number(p.amountUSD || 0)}</strong>
               </div>
             </div>`;
         }).join('') : '<div style="font-size:12.5px; color:var(--text-muted); padding:10px 4px;">Todavía no hay ventas confirmadas registradas.</div>';
@@ -3613,7 +3623,7 @@
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
             ${thumbHtml}
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
-            <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
+            <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:var(--ks-rose-text); font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${p.isUrgent || isApproval || p.rescheduledByClient || p.publishState === 'error' ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
             ${p.publishState === 'error' ? `<span class="badge badge-danger" title="${escapeHtml(p.lastPublishError || 'Error al publicar')}">⚠️ Error · En cola</span>` : ''}
@@ -3621,13 +3631,13 @@
             ${p.isUrgent ? '<span class="badge badge-danger">⚡ URGENTE</span>' : ''}
             ${p.rescheduledByClient ? '<span class="badge" style="background:rgba(251,146,60,.2); color:#fdba74; border:1px solid rgba(251,146,60,.45);">⚠️ Fecha modificada</span>' : ''}
           </div>` : ''}
-          ${schedLabel ? `<div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>⏰ ${schedLabel}</span>${p.autoPublish ? '<span style="color:#6ee7b7;">AUTO</span>' : ''}</div>` : ''}
+          ${schedLabel ? `<div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>⏰ ${schedLabel}</span>${p.autoPublish ? '<span style="color:var(--ks-green-text);">AUTO</span>' : ''}</div>` : ''}
           <div style="display:flex; gap:4px;">
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Previsualizar en Móvil / Editar" onclick="openPendingPreviewModal('${p.id}')">📱</button>
             ${isApproval
               ? `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="approveClientPost('${p.id}')">✅ Aprobar</button>`
               : `<button type="button" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="launchPostBot('${p.id}')">🤖 Lanzar</button>`}
-            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="event.stopPropagation(); deleteClientPost('${p.id}')">🗑️</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:var(--ks-rose-text); border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="event.stopPropagation(); deleteClientPost('${p.id}')">🗑️</button>
           </div>
         </article>`;
       };
@@ -3640,7 +3650,7 @@
         if (needApproval.length) {
           blocks.push(`<div style="grid-column:1/-1; display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; align-items:center; gap:8px; padding-bottom:4px; border-bottom:1px solid rgba(236,72,153,.28);">
-              <strong style="font-size:12px; color:#f9a8d4;">⏳ Faltan aprobar</strong>
+              <strong style="font-size:12px; color:var(--ks-pink-text);">⏳ Faltan aprobar</strong>
               <span class="badge badge-pending" style="font-size:10px;">${needApproval.length}</span>
             </div>
             <div class="pending-posts-grid">${needApproval.map(renderPendingCard).join('')}</div>
@@ -3649,7 +3659,7 @@
         if (approvedList.length) {
           blocks.push(`<div style="grid-column:1/-1; display:flex; flex-direction:column; gap:8px; margin-top:${needApproval.length ? '10px' : '0'};">
             <div style="display:flex; align-items:center; gap:8px; padding-bottom:4px; border-bottom:1px solid rgba(52,211,153,.28);">
-              <strong style="font-size:12px; color:#6ee7b7;">✅ Aprobadas / Programadas</strong>
+              <strong style="font-size:12px; color:var(--ks-green-text);">✅ Aprobadas / Programadas</strong>
               <span class="badge badge-success" style="font-size:10px;">${approvedList.length}</span>
             </div>
             <div class="pending-posts-grid">${approvedList.map(renderPendingCard).join('')}</div>
@@ -3664,7 +3674,7 @@
             ? window.karenPostMediaHtml(p, { style: 'width:38px; height:38px; border-radius:8px; object-fit:cover; flex-shrink:0;' })
             : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="" style="width:38px; height:38px; border-radius:8px; object-fit:cover;" />`;
           return `
-          <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
+          <div style="display:flex; gap:10px; align-items:center; padding:8px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid ${p.isAdActive ? 'var(--border-gold)' : 'var(--border-subtle)'};">
             ${pubThumb}
             <div style="flex:1; min-width:0;">
               <span class="badge badge-${p.type || 'feed'}">${(p.type || 'feed').toUpperCase()}</span>
@@ -3675,7 +3685,7 @@
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${p.id}')">✏️</button>
               <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Archivar publicación" onclick="archiveClientPost('${p.id}')">📦</button>
               <button type="button" class="btn btn-outline btn-sm" onclick="togglePostAdStatus('${p.id}', ${!p.isAdActive})">${p.isAdActive ? '📣 En Pauta' : '📣 Pauta'}</button>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${p.id}')">🗑️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:var(--ks-rose-text); border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${p.id}')">🗑️</button>
             </div>
           </div>`;
         }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Todavía no hay publicaciones realizadas.</div>';
@@ -3772,7 +3782,7 @@
           </div>
           <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; font-size:9.5px;">
             <span class="badge badge-pending" style="font-size:9.5px; padding:1px 6px;" title="Origen: ${escapeHtml(p.createdByAgent || 'Manual')}">${escapeHtml(originLabel)}</span>
-            ${isAuto ? '<span style="color:#6ee7b7; font-weight:600;">AUTO</span>' : ''}
+            ${isAuto ? '<span style="color:var(--ks-green-text); font-weight:600;">AUTO</span>' : ''}
             ${viaLabel ? `<span style="color:var(--text-muted);">· ${escapeHtml(viaLabel)}</span>` : ''}
             ${ttPublished ? '<span class="badge badge-gold" style="font-size:9px; padding:1px 5px;">TikTok ✓</span>' : ''}
           </div>
@@ -3782,7 +3792,7 @@
             ${igUrl ? `<a href="${escapeHtml(igUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm" style="flex:1; padding:4px 6px; font-size:11px; text-align:center; text-decoration:none;">↗ IG</a>` : ''}
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; ${p.isAdActive ? 'border-color:var(--border-gold); color:var(--gold-light);' : ''}" title="${p.isAdActive ? 'Quitar de pauta' : 'Marcar en pauta'}" onclick="togglePostAdStatus('${escapeHtml(p.id)}', ${!p.isAdActive})">📣</button>
             <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px;" title="Editar publicación" onclick="editPublishedPost('${escapeHtml(p.id)}')">✏️</button>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:#fda4af; border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${escapeHtml(p.id)}')">🗑️</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:4px 7px; font-size:11px; color:var(--ks-rose-text); border-color:rgba(251,113,133,.38);" title="Eliminar publicación" onclick="deleteClientPost('${escapeHtml(p.id)}')">🗑️</button>
           </div>
         </article>`;
       }).join('') : '<div style="color:var(--text-muted); font-size:12px; padding:6px;">No hay publicaciones realizadas en este filtro.</div>';
@@ -3840,7 +3850,7 @@
       const reqs = (c.contentRequests || []).filter(r => r.status !== 'completed');
       if ($('adminChangeRequestsList')) {
         $('adminChangeRequestsList').innerHTML = reqs.length ? reqs.map(r => `
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
             <div style="min-width:0;">
               <span class="badge badge-gold" style="font-size:10px;">${(r.format || 'cambio').toUpperCase()}</span>
               <strong style="font-size:12px; margin-left:6px;">${r.topic || r.notes || 'Solicitud'}</strong>
@@ -4016,14 +4026,14 @@
       if (postInfo?.state === 'published') {
         const dt = fmtAdminShortDate(postInfo.post?.publishedAt || u.usedAt);
         const link = postInfo.post?.igPostUrl
-          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#6ee7b7;text-decoration:underline;margin-left:4px;">Ver ↗</a>`
+          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--ks-green-text);text-decoration:underline;margin-left:4px;">Ver ↗</a>`
           : '';
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.92);color:#d1fae5;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.92);color:var(--ks-green-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
       } else if (postInfo?.state === 'scheduled') {
         const dt = fmtAdminShortDate(postInfo.post?.scheduledAt);
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.92);color:#fde68a;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.92);color:var(--ks-gold-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
       } else if (isUsed && u.usedAt) {
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(15,23,42,.9);color:#cbd5e1;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${fmtAdminShortDate(u.usedAt)}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(var(--ks-ground-rgb),.9);color:var(--ks-text-soft);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${fmtAdminShortDate(u.usedAt)}</div>`;
       }
       const photoState = u.type !== 'video' && u.photoEnhancement;
       const photoStateLabel = photoState ? `Foto procesada: ${photoState.enhanced ? 'mejora de calidad' : ''}${photoState.enhanced && photoState.filter && photoState.filter !== 'none' ? ' · ' : ''}${photoState.filter && photoState.filter !== 'none' ? (window.KSPhotoEnhance?.FILTERS?.[photoState.filter]?.label || photoState.filter) : ''}` : '';
@@ -4034,11 +4044,11 @@
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: safeNotes }, { isVideo: true })
         : `<img src="${u.url}" alt="${safeNotes}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       const actionBtns = isTrashed
-        ? `<button type="button" onclick="event.stopPropagation(); restoreAdminUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(110,231,183,.4);border-radius:7px;padding:3px 6px;background:rgba(6,78,59,.9);color:#d1fae5;font-size:11px;cursor:pointer;">↩</button>
-           <button type="button" onclick="event.stopPropagation(); deleteAdminUploadPermanent('${u.id}')" title="Eliminar definitivamente" style="position:absolute;top:8px;right:8px;z-index:5;border:1px solid rgba(251,113,133,.5);border-radius:7px;padding:3px 6px;background:rgba(127,29,29,.9);color:#fecaca;font-size:11px;cursor:pointer;">🗑️</button>`
-        : `<button type="button" onclick="event.stopPropagation(); archiveAdminUpload('${u.id}')" title="Mover a papelera" style="position:absolute;top:8px;right:8px;z-index:4;border:1px solid rgba(251,113,133,.35);border-radius:7px;padding:3px 6px;background:rgba(5,8,18,.82);color:#fda4af;font-size:11px;cursor:pointer;">🗑️</button>`;
+        ? `<button type="button" onclick="event.stopPropagation(); restoreAdminUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(110,231,183,.4);border-radius:7px;padding:3px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);font-size:11px;cursor:pointer;">↩</button>
+           <button type="button" onclick="event.stopPropagation(); deleteAdminUploadPermanent('${u.id}')" title="Eliminar definitivamente" style="position:absolute;top:8px;right:8px;z-index:5;border:1px solid rgba(251,113,133,.5);border-radius:7px;padding:3px 6px;background:rgba(127,29,29,.9);color:var(--ks-rose-text);font-size:11px;cursor:pointer;">🗑️</button>`
+        : `<button type="button" onclick="event.stopPropagation(); archiveAdminUpload('${u.id}')" title="Mover a papelera" style="position:absolute;top:8px;right:8px;z-index:4;border:1px solid rgba(251,113,133,.35);border-radius:7px;padding:3px 6px;background:rgba(var(--ks-ground-rgb),.82);color:var(--ks-rose-text);font-size:11px;cursor:pointer;">🗑️</button>`;
       const readyOutBtn = adminGalleryReadyView && !postInfo
-        ? `<button type="button" onclick="event.stopPropagation(); markAdminUploadsReady(['${u.id}'], false)" title="Sacar de «Listos para publicar»" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(255,255,255,.24);border-radius:7px;padding:3px 6px;background:rgba(5,8,18,.82);color:#fff;font-size:11px;cursor:pointer;">↩</button>`
+        ? `<button type="button" onclick="event.stopPropagation(); markAdminUploadsReady(['${u.id}'], false)" title="Sacar de «Listos para publicar»" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:3px 6px;background:rgba(var(--ks-ground-rgb),.82);color:var(--ks-text);font-size:11px;cursor:pointer;">↩</button>`
         : '';
       return `
         <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._adminDraggingUploadId='${u.id}';" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver · Arrastrá a una pestaña para mover">
@@ -4047,7 +4057,7 @@
           ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />` : ''}
           ${actionBtns}
           ${readyOutBtn}
-          ${!isTrashed && u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:${statusLine ? 56 : 36}px; z-index:4; border:1px solid rgba(255,255,255,.24); border-radius:8px; padding:4px 7px; background:rgba(5,8,18,.82); color:#fff; cursor:pointer;">✏️</button>` : ''}
+          ${!isTrashed && u.type !== 'video' ? `<button type="button" onclick="event.stopPropagation(); editAdminPhoto('${u.id}')" title="Editar esta foto" style="position:absolute; right:8px; bottom:${statusLine ? 56 : 36}px; z-index:4; border:1px solid rgba(var(--ks-ink-rgb),.24); border-radius:8px; padding:4px 7px; background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-text); cursor:pointer;">✏️</button>` : ''}
           ${statusLine}
           <div class="gallery-card-meta">
             <span class="gallery-fmt-pill">${u.type === 'video' ? '🎬 ' : ''}${fmtLabel}</span>
@@ -4137,7 +4147,7 @@
       }).join('');
 
       const looseHtml = loose.map(u => renderAdminThumbCard(u)).join('');
-      $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(255,255,255,.1); border-radius:14px;">Sin material en esta vista.</div>';
+      $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Sin material en esta vista.</div>';
       syncUploadSelectionUI();
     }
 
@@ -4354,18 +4364,26 @@
           const scheduledAt = slotsByKind[unit.kind]?.shift();
           if (!scheduledAt) { failed++; continue; }
           const urls = unit.items.map(u => u.url).filter(Boolean);
+          const isAutoImportNote = (txt) => /^importado desde\s+(álbum de\s+|album de\s+)?(google photos|google drive|drive)\b/i.test(String(txt || '').trim());
+          const realNotes = [...new Set(unit.items.map(u => String(u.notes || '').trim()).filter(n => n && !isAutoImportNote(n)))];
           let caption = '';
+          const genBody = JSON.stringify({
+            format: unit.kind,
+            topic: c.niche || c.businessName,
+            brief: [c.niche && `Rubro: ${c.niche}`, c.city && `Ciudad: ${c.city}`, unit.groupName && `Carrusel: ${unit.groupName}`, realNotes.length && `Notas: ${realNotes.join(' · ')}`].filter(Boolean).join('. '),
+            imageUrl: (unit.items.find(u => u.type !== 'video') || unit.items[0]).url
+          });
           try {
-            const body = JSON.stringify({
-              format: unit.kind,
-              topic: c.niche || c.businessName,
-              brief: [c.niche && `Rubro: ${c.niche}`, c.city && `Ciudad: ${c.city}`, unit.groupName && `Carrusel: ${unit.groupName}`].filter(Boolean).join('. '),
-              imageUrl: (unit.items.find(u => u.type !== 'video') || unit.items[0]).url
-            });
-            const { resp, data } = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body }, getAdminToken(false));
+            const { resp, data } = await fetchAdminEndpoint('', `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body: genBody }, getAdminToken(false));
             if (resp.ok && data?.success) caption = String(data.caption || '').trim();
           } catch (_) {}
-          if (!caption) caption = unit.items.map(u => u.notes).filter(Boolean).join(' · ') || c.businessName || '';
+          if (!caption && bridgeOnline && location.origin !== bridge()) {
+            try {
+              const { resp, data } = await fetchAdminEndpoint(bridge(), `/api/agency/admin/clients/${c.id}/aurora-generate`, { method: 'POST', body: genBody }, getAdminToken(true));
+              if (resp.ok && data?.success) caption = String(data.caption || '').trim();
+            } catch (_) {}
+          }
+          if (!caption) caption = realNotes.join(' · ') || c.businessName || '';
           try {
             const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts`, {
               method: 'POST',
@@ -4581,11 +4599,11 @@
             </div>
             <div style="flex:1; min-width:0; font-size:12px;">
               <div style="color:var(--text-muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">📩 ${escapeHtml(combinedMsg)}</div>
-              <div style="color:#6ee7b7; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${escapeHtml(d.aiSuggestedReply || '')}</div>
+              <div style="color:var(--ks-green-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">🤖 ${escapeHtml(d.aiSuggestedReply || '')}</div>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
               <button type="button" class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openDmThreadPopup('${escapeHtml(d.id)}')" title="Editar respuesta">✏️</button>
-              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af; border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${idsAttr}')" title="Eliminar de la cola">🗑️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="color:var(--ks-rose-text); border-color:rgba(251,113,133,.35);" onclick="event.stopPropagation(); deleteQueuedDm('${idsAttr}')" title="Eliminar de la cola">🗑️</button>
             </div>
           </div>`;
         }).join('') : '<div style="color:var(--text-muted); font-size:12px;">No hay respuestas pendientes en cola.</div>';
@@ -4859,9 +4877,9 @@
                 <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
                   <span class="badge ${badgeCls}" style="font-size:9.5px; padding:2px 7px;">${isCliMod ? '⚠️ ' : ''}${escapeHtml((p.type || 'feed').toUpperCase())}</span>
                   <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(dtLbl)}</span>
-                  ${failed ? `<span class="badge" style="font-size:9.5px; padding:2px 7px; background:#7f1d1d; color:#fecaca;" title="${escapeHtml(p.lastPublishError || '')}">❌ No se publicó</span>` : ''}
+                  ${failed ? `<span class="badge" style="font-size:9.5px; padding:2px 7px; background:#7f1d1d; color:var(--ks-rose-text);" title="${escapeHtml(p.lastPublishError || '')}">❌ No se publicó</span>` : ''}
                 </div>
-                ${failed && p.lastPublishError ? `<small style="display:block; color:#fca5a5; font-size:10.5px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.lastPublishError)}</small>` : ''}
+                ${failed && p.lastPublishError ? `<small style="display:block; color:var(--ks-rose-text); font-size:10.5px; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.lastPublishError)}</small>` : ''}
                 <strong style="display:block; font-size:12.5px; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.title || p.caption || 'Publicación')}</strong>
               </div>
               <span class="btn btn-outline btn-sm" style="padding:5px 10px; font-size:11px; flex-shrink:0;">✏️ Editar</span>
@@ -5050,16 +5068,16 @@
         const thumbHtml = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(
               { url: r.url, thumbnailUrl: r.thumbnailUrl || linkedPost?.thumbnailUrl, type: 'reel', title: r.hook || 'Captura Reel' },
-              { isVideo: true, style: 'width:100%; height:130px; border-radius:7px; object-fit:cover; background:#0b1020; display:block;' }
+              { isVideo: true, style: 'width:100%; height:130px; border-radius:7px; object-fit:cover; background:var(--ks-navy); display:block;' }
             )
-          : `<div style="width:100%; height:130px; border-radius:7px; background:linear-gradient(135deg,#0f172a,#1e293b); display:flex; align-items:center; justify-content:center; color:#cbd5e1; font-size:12px;">🎬 Reel</div>`;
+          : `<div style="width:100%; height:130px; border-radius:7px; background:linear-gradient(135deg,var(--ks-card),var(--ks-raised)); display:flex; align-items:center; justify-content:center; color:var(--ks-text-soft); font-size:12px;">🎬 Reel</div>`;
         return `
-        <div style="min-width:170px; max-width:185px; padding:7px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:5px;">
+        <div style="min-width:170px; max-width:185px; padding:7px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.1); display:flex; flex-direction:column; gap:5px;">
           <div style="position:relative;">
             ${thumbHtml}
-            <span style="position:absolute; top:6px; left:6px; font-size:10px; padding:2px 6px; border-radius:999px; background:rgba(2,6,23,.82); color:#f8fafc; border:1px solid rgba(255,255,255,.16);">${statusLabel}</span>
+            <span style="position:absolute; top:6px; left:6px; font-size:10px; padding:2px 6px; border-radius:999px; background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-text); border:1px solid rgba(var(--ks-ink-rgb),.16);">${statusLabel}</span>
           </div>
-          <strong style="font-size:11px; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.hook || r.filename || '')}">${escapeHtml(r.hook || r.filename || 'Reel generado')}</strong>
+          <strong style="font-size:11px; color:var(--ks-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${escapeHtml(r.hook || r.filename || '')}">${escapeHtml(r.hook || r.filename || 'Reel generado')}</strong>
           <div style="display:flex; gap:5px;">
             ${pubUrl
               ? `<a href="${escapeHtml(pubUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="flex:1; padding:3px 6px; font-size:10.5px;">↗ Ver Reel</a>`
@@ -5688,6 +5706,91 @@
     let prevSlides = [];
     let prevSlideVideos = [];
     let prevSlideIdx = 0;
+    let prevPostStatus = '';
+    let prevOrderDirty = false;
+    let prevDragIdx = null;
+    function movePreviewSlide(fromIdx, toIdx) {
+      if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= prevSlides.length || toIdx >= prevSlides.length) return;
+      const [movedSlide] = prevSlides.splice(fromIdx, 1);
+      const [movedVideo] = prevSlideVideos.splice(fromIdx, 1);
+      prevSlides.splice(toIdx, 0, movedSlide);
+      prevSlideVideos.splice(toIdx, 0, movedVideo);
+      prevSlideIdx = toIdx;
+      prevOrderDirty = true;
+      renderPreviewSlide();
+      renderPrevCarouselOrder();
+    }
+    window.movePreviewSlide = movePreviewSlide;
+    function renderPrevCarouselOrder() {
+      const wrap = $('prevCarouselOrderWrap');
+      const box = $('prevCarouselOrderBox');
+      const dirtyBadge = $('prevCarouselDirtyBadge');
+      if (!wrap || !box) return;
+      const showOrder = prevSlides.length > 1 && prevPostStatus !== 'published';
+      wrap.classList.toggle('hidden', !showOrder);
+      if (dirtyBadge) dirtyBadge.classList.toggle('hidden', !prevOrderDirty);
+      if (!showOrder) { box.innerHTML = ''; return; }
+      const uploads = currentClient()?.uploads || [];
+      box.innerHTML = prevSlides.map((thumb, idx) => {
+        const videoUrl = prevSlideVideos[idx] || '';
+        const isVid = Boolean(videoUrl);
+        const isActive = idx === prevSlideIdx;
+        const matchedUp = !isVid ? uploads.find(u => u.url === thumb) : null;
+        const photoState = matchedUp?.photoEnhancement;
+        const mediaEl = isVid
+          ? `<video src="${escapeHtml(videoUrl)}#t=0.5" preload="metadata" muted playsinline style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
+          : `<img loading="lazy" decoding="async" src="${escapeHtml(thumb)}" alt="Slide ${idx + 1}" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
+        return `
+        <div draggable="true" data-prev-idx="${idx}" class="prev-slide-item" style="position:relative; width:74px; flex:0 0 auto; display:flex; flex-direction:column; gap:3px; cursor:grab;">
+          <div data-prev-select="${idx}" style="position:relative; width:74px; height:88px; border-radius:9px; overflow:hidden; border:2px solid ${isActive ? '#f5b942' : 'rgba(255,255,255,.2)'}; background:var(--ks-navy);" title="Tocá para ver en el celular · Arrastrá para reordenar">
+            ${mediaEl}
+            <span style="position:absolute; top:4px; left:4px; padding:1px 5px; border-radius:6px; background:${idx === 0 ? 'rgba(245,185,66,.95)' : 'rgba(4,7,18,.82)'}; color:${idx === 0 ? '#0b1020' : '#fde68a'}; font-size:9.5px; font-weight:800; line-height:1.3;">${idx === 0 ? 'Portada' : idx + 1}</span>
+            ${isVid ? `<span title="Video" style="position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:5px; background:rgba(var(--ks-ground-rgb),.86); color:var(--ks-green-text); font-size:9.5px; font-weight:700;">🎬</span>` : ''}
+            ${!isVid && photoState ? `<span title="Foto procesada" style="position:absolute; left:4px; bottom:4px; padding:1px 4px; border-radius:5px; background:rgba(var(--ks-ground-rgb),.86); font-size:10px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
+          </div>
+          <div style="display:flex; justify-content:space-between; gap:2px;">
+            <button type="button" onclick="movePreviewSlide(${idx}, ${idx - 1})" ${idx === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda" title="Mover a la izquierda" style="flex:1; height:21px; border-radius:5px; border:1px solid rgba(var(--ks-ink-rgb),.14); background:rgba(var(--ks-ink-rgb),.05); color:var(--ks-text); font-size:10px; cursor:pointer; padding:0; ${idx === 0 ? 'opacity:.35; cursor:not-allowed;' : ''}">←</button>
+            ${idx > 0 ? `<button type="button" onclick="movePreviewSlide(${idx}, 0)" aria-label="Poner como portada" title="Poner como portada" style="flex:1; height:21px; border-radius:5px; border:1px solid rgba(245,185,66,.35); background:rgba(245,185,66,.12); color:var(--ks-gold-text); font-size:10px; cursor:pointer; padding:0;">★</button>` : ''}
+            <button type="button" onclick="movePreviewSlide(${idx}, ${idx + 1})" ${idx === prevSlides.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha" title="Mover a la derecha" style="flex:1; height:21px; border-radius:5px; border:1px solid rgba(var(--ks-ink-rgb),.14); background:rgba(var(--ks-ink-rgb),.05); color:var(--ks-text); font-size:10px; cursor:pointer; padding:0; ${idx === prevSlides.length - 1 ? 'opacity:.35; cursor:not-allowed;' : ''}">→</button>
+          </div>
+        </div>`;
+      }).join('');
+      box.querySelectorAll('[data-prev-select]').forEach(el => {
+        el.onclick = () => {
+          prevSlideIdx = Number(el.dataset.prevSelect);
+          renderPreviewSlide();
+          renderPrevCarouselOrder();
+        };
+      });
+      box.querySelectorAll('.prev-slide-item').forEach(el => {
+        el.ondragstart = (e) => {
+          prevDragIdx = Number(el.dataset.prevIdx);
+          el.style.opacity = '0.45';
+          try { e.dataTransfer.setData('text/plain', String(prevDragIdx)); } catch {}
+        };
+        el.ondragend = () => {
+          prevDragIdx = null;
+          el.style.opacity = '';
+          box.querySelectorAll('.prev-slide-item').forEach(n => { n.style.outline = ''; });
+        };
+        el.ondragover = (e) => {
+          e.preventDefault();
+          el.style.outline = '2px dashed #f5b942';
+          el.style.outlineOffset = '2px';
+        };
+        el.ondragleave = () => {
+          el.style.outline = '';
+        };
+        el.ondrop = (e) => {
+          e.preventDefault();
+          el.style.outline = '';
+          const toIdx = Number(el.dataset.prevIdx);
+          const fromIdx = prevDragIdx !== null ? prevDragIdx : Number(e.dataTransfer?.getData('text/plain'));
+          if (Number.isNaN(fromIdx) || Number.isNaN(toIdx) || fromIdx === toIdx) return;
+          movePreviewSlide(fromIdx, toIdx);
+        };
+      });
+    }
     function renderPreviewSlide() {
       if (!prevSlides.length) return;
       const videoUrl = prevSlideVideos[prevSlideIdx] || '';
@@ -5702,7 +5805,9 @@
         img.style.display = 'block';
         img.src = prevSlides[prevSlideIdx] || '';
       }
-      $('adjustPreviewPhotoBtn')?.classList.toggle('hidden', Boolean(videoUrl || !prevSlides[prevSlideIdx]));
+      const hidePhotoBtns = Boolean(videoUrl || !prevSlides[prevSlideIdx] || prevPostStatus === 'published');
+      $('adjustPreviewPhotoBtn')?.classList.toggle('hidden', hidePhotoBtns);
+      $('enhancePreviewPhotoBtn')?.classList.toggle('hidden', hidePhotoBtns);
       const hasMulti = prevSlides.length > 1;
       $('prevSlidePrevBtn')?.classList.toggle('hidden', !hasMulti);
       $('prevSlideNextBtn')?.classList.toggle('hidden', !hasMulti);
@@ -5710,10 +5815,10 @@
       if ($('prevSlideCounter')) $('prevSlideCounter').textContent = `${prevSlideIdx + 1}/${prevSlides.length}`;
     }
     if ($('prevSlidePrevBtn')) {
-      $('prevSlidePrevBtn').onclick = () => { prevSlideIdx = (prevSlideIdx - 1 + prevSlides.length) % prevSlides.length; renderPreviewSlide(); };
+      $('prevSlidePrevBtn').onclick = () => { prevSlideIdx = (prevSlideIdx - 1 + prevSlides.length) % prevSlides.length; renderPreviewSlide(); renderPrevCarouselOrder(); };
     }
     if ($('prevSlideNextBtn')) {
-      $('prevSlideNextBtn').onclick = () => { prevSlideIdx = (prevSlideIdx + 1) % prevSlides.length; renderPreviewSlide(); };
+      $('prevSlideNextBtn').onclick = () => { prevSlideIdx = (prevSlideIdx + 1) % prevSlides.length; renderPreviewSlide(); renderPrevCarouselOrder(); };
     }
 
     window.openPendingPreviewModal = function(postId) {
@@ -5734,9 +5839,16 @@
         if (!isVid) return u;
         return (window.karenVideoThumbUrl ? window.karenVideoThumbUrl(u, post.thumbnailUrl) : '') || post.thumbnailUrl || u;
       });
-      if (!prevSlides.length && post.thumbnailUrl) prevSlides = [post.thumbnailUrl];
+      if (!prevSlides.length && post.thumbnailUrl) {
+        prevSlides = [post.thumbnailUrl];
+        prevSlideVideos = [''];
+      }
       prevSlideIdx = 0;
+      prevPostStatus = post.status || '';
+      prevOrderDirty = false;
+      prevDragIdx = null;
       renderPreviewSlide();
+      renderPrevCarouselOrder();
       $('prevEditCaption').value = post.caption || '';
       $('prevEditCta').value = post.cta || '';
       $('prevEditScheduledAt').value = post.scheduledAt ? new Date(post.scheduledAt).toISOString().slice(0, 16) : '';
@@ -5777,7 +5889,7 @@
           metaBox.style.borderColor = 'rgba(52,211,153,.35)';
           metaBox.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-              <strong style="color:#6ee7b7;">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
+              <strong style="color:var(--ks-green-text);">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
               <span class="badge badge-success" style="font-size:10px;">${escapeHtml(modeTxt)}</span>
             </div>
             <div style="color:var(--text-soft);">
@@ -5792,8 +5904,8 @@
           metaBox.style.background = 'rgba(244,63,94,.12)';
           metaBox.style.borderColor = 'rgba(251,113,133,.45)';
           metaBox.innerHTML = `
-            <div style="color:#fda4af; font-weight:700; margin-bottom:3px;">⚠️ No se pudo publicar (quedó en cola)</div>
-            <div style="color:#fecdd3; font-size:11px;">${escapeHtml(post.lastPublishError)}</div>`;
+            <div style="color:var(--ks-rose-text); font-weight:700; margin-bottom:3px;">⚠️ No se pudo publicar (quedó en cola)</div>
+            <div style="color:var(--ks-rose-text); font-size:11px;">${escapeHtml(post.lastPublishError)}</div>`;
           metaBox.classList.remove('hidden');
         } else {
           metaBox.classList.add('hidden');
@@ -5815,7 +5927,17 @@
 
     if ($('approvePendingPreviewBtn')) {
       $('approvePendingPreviewBtn').onclick = async () => {
+        const c = currentClient();
         const postId = $('prevPostId').value;
+        if (postId && c && prevOrderDirty && prevSlides.length > 0 && prevPostStatus !== 'published') {
+          try {
+            const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+              method: 'PUT',
+              body: JSON.stringify({ mediaUrls: prevSlides.map((s, i) => prevSlideVideos[i] || s) })
+            });
+            if (saved?.success) prevOrderDirty = false;
+          } catch {}
+        }
         if (postId) await approveClientPost(postId);
         $('pendingPreviewDialog').close();
       };
@@ -5856,21 +5978,89 @@
         const postId = $('prevPostId').value;
         if (!c || !postId) return;
         try {
+          const payload = {
+            title: ($('prevEditCaption').value.trim().split('\n')[0] || 'Publicación').slice(0, 80),
+            caption: $('prevEditCaption').value.trim(),
+            cta: $('prevEditCta').value.trim(),
+            scheduledAt: $('prevEditScheduledAt').value ? new Date($('prevEditScheduledAt').value).toISOString() : null,
+            autoPublish: $('prevEditAutoPublish').checked
+          };
+          if (prevSlides.length > 0 && prevPostStatus !== 'published') {
+            payload.mediaUrls = prevSlides.map((s, i) => prevSlideVideos[i] || s);
+          }
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'PUT',
-            body: JSON.stringify({
-              title: ($('prevEditCaption').value.trim().split('\n')[0] || 'Publicación').slice(0, 80),
-              caption: $('prevEditCaption').value.trim(),
-              cta: $('prevEditCta').value.trim(),
-              scheduledAt: $('prevEditScheduledAt').value ? new Date($('prevEditScheduledAt').value).toISOString() : null,
-              autoPublish: $('prevEditAutoPublish').checked
-            })
+            body: JSON.stringify(payload)
           });
           if (!res.success) throw new Error(res.error || 'No se pudo guardar');
+          const hadOrderChange = prevOrderDirty;
+          prevOrderDirty = false;
           $('pendingPreviewDialog').close();
-          showToast('💾 Publicación pendiente actualizada');
+          showToast(hadOrderChange ? '💾 Publicación y orden del carrusel actualizados' : '💾 Publicación pendiente actualizada');
+          if (hadOrderChange) await pushBridgeToCloud().catch(() => {});
           await loadOverview(true);
         } catch (err) { showToast(explainFetchError(err)); }
+      };
+    }
+
+    if ($('enhancePreviewPhotoBtn')) {
+      $('enhancePreviewPhotoBtn').onclick = async () => {
+        const c = currentClient();
+        const postId = $('prevPostId').value;
+        const startIdx = prevSlideIdx;
+        const curUrl = prevSlides[startIdx];
+        if (!c || !postId || !curUrl || prevSlideVideos[startIdx] || prevPostStatus === 'published' || !window.KSPhotoEnhance) return;
+        const matchedUpload = (c.uploads || []).find(u => u.url === curUrl);
+        const btn = $('enhancePreviewPhotoBtn');
+        btn.disabled = true;
+        try {
+          showToast('⏳ Abriendo editor de filtro y mejora...');
+          const blob = await fetchEditableImageBlob(curUrl);
+          const source = new File([blob], matchedUpload?.filename || `${postId}-slide-${startIdx + 1}.jpg`, { type: blob.type || 'image/jpeg' });
+          const result = await window.KSPhotoEnhance.compare(source, {
+            enhance: matchedUpload?.photoEnhancement?.enhanced !== false,
+            filter: matchedUpload?.photoEnhancement?.filter || 'none'
+          });
+          if (!result?.file || result.file === source) return;
+          showToast('☁️ Guardando foto mejorada...');
+          const nextUrl = await uploadAdminFileDirectToCloudinary(result.file, false);
+          const liveIdx = prevSlides[startIdx] === curUrl ? startIdx : prevSlides.indexOf(curUrl);
+          if (liveIdx < 0) throw new Error('La imagen ya no está en esta vista previa. Volvé a abrirla.');
+          const nextMediaUrls = prevSlides.map((s, i) => prevSlideVideos[i] || s);
+          nextMediaUrls[liveIdx] = nextUrl;
+          const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
+            method: 'PUT',
+            body: JSON.stringify({ mediaUrls: nextMediaUrls })
+          });
+          if (!saved?.success) throw new Error(saved?.error || 'No se pudo guardar la foto mejorada');
+          if (matchedUpload) {
+            try {
+              const upSaved = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${matchedUpload.id}`, {
+                method: 'PUT',
+                body: JSON.stringify({
+                  url: nextUrl,
+                  filename: result.file.name,
+                  photoEnhancement: result.enhancement || photoEnhancementOf(result.file) || { enhanced: true, filter: 'none' }
+                })
+              });
+              if (upSaved?.success) {
+                const idx = c.uploads.findIndex(u => u.id === matchedUpload.id);
+                if (idx >= 0) c.uploads[idx] = { ...c.uploads[idx], ...upSaved.upload };
+              }
+            } catch {}
+          }
+          prevSlides[liveIdx] = nextUrl;
+          prevOrderDirty = false;
+          renderPreviewSlide();
+          renderPrevCarouselOrder();
+          await pushBridgeToCloud().catch(() => {});
+          showToast('✅ Filtro / mejora aplicados y guardados');
+          loadOverview(true);
+        } catch (err) {
+          showToast(explainFetchError(err));
+        } finally {
+          btn.disabled = false;
+        }
       };
     }
 
@@ -5878,8 +6068,9 @@
       $('adjustPreviewPhotoBtn').onclick = async () => {
         const c = currentClient();
         const postId = $('prevPostId').value;
-        const curUrl = prevSlides[prevSlideIdx];
-        if (!c || !postId || !curUrl || prevSlideVideos[prevSlideIdx] || !window.KSFeedCropper) return;
+        const startIdx = prevSlideIdx;
+        const curUrl = prevSlides[startIdx];
+        if (!c || !postId || !curUrl || prevSlideVideos[startIdx] || prevPostStatus === 'published' || !window.KSFeedCropper) return;
         const post = (c.posts || []).find(p => p.id === postId);
         const btn = $('adjustPreviewPhotoBtn');
         btn.disabled = true;
@@ -5888,20 +6079,24 @@
           const blob = await fetchEditableImageBlob(curUrl);
           const resCrop = await window.KSFeedCropper.open(blob, {
             defaultAspect: post?.type === 'story' ? '9:16' : '4:5',
-            filename: `${postId}-slide-${prevSlideIdx + 1}.jpg`
+            filename: `${postId}-slide-${startIdx + 1}.jpg`
           });
           if (!resCrop?.file) return;
           showToast('☁️ Guardando foto ajustada...');
           const nextUrl = await uploadAdminFileDirectToCloudinary(resCrop.file, false);
+          const liveIdx = prevSlides[startIdx] === curUrl ? startIdx : prevSlides.indexOf(curUrl);
+          if (liveIdx < 0) throw new Error('La imagen ya no está en esta vista previa. Volvé a abrirla.');
           const nextMediaUrls = prevSlides.map((s, i) => prevSlideVideos[i] || s);
-          nextMediaUrls[prevSlideIdx] = nextUrl;
+          nextMediaUrls[liveIdx] = nextUrl;
           const saved = await apiAdmin(`/api/agency/admin/clients/${c.id}/posts/${postId}`, {
             method: 'PUT',
             body: JSON.stringify({ mediaUrls: nextMediaUrls })
           });
           if (!saved?.success) throw new Error(saved?.error || 'No se pudo guardar la foto ajustada');
-          prevSlides[prevSlideIdx] = nextUrl;
+          prevSlides[liveIdx] = nextUrl;
+          prevOrderDirty = false;
           renderPreviewSlide();
+          renderPrevCarouselOrder();
           await pushBridgeToCloud().catch(() => {});
           showToast('✅ Foto ajustada y guardada');
           loadOverview(true);
@@ -5956,7 +6151,7 @@
           <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Meta mensual (${goal.toLocaleString('es-AR')} seg.)</span><b>${pct}%</b></div>
           <div class="growth-bar-track"><div class="growth-bar-fill" style="width:${pct}%"></div></div>
         </div>
-        <form id="adminMonthlyStatsForm" style="padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:8px;">
+        <form id="adminMonthlyStatsForm" style="padding:10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; flex-direction:column; gap:8px;">
           <strong style="font-size:12px; color:var(--gold-light);">📅 Guardar / Editar Registro Mensual (visible para el cliente)</strong>
           <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
             <input type="month" id="admMsMonth" value="${escapeHtml(curMonthEntry?.month || curYm)}" required />
@@ -5972,10 +6167,10 @@
           <strong style="font-size:12px; color:var(--gold-light);">Historial Mensual Guardado</strong>
           ${months.length ? months.map(m => {
             const g = Number(m.followersGain ?? (Number(m.followersEnd || 0) - Number(m.followersStart || 0)));
-            return `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(255,255,255,.04); gap:8px;"><span><b>${escapeHtml(m.label || m.month)}</b> (${Number(m.followersStart || 0).toLocaleString('es-AR')} → ${Number(m.followersEnd || 0).toLocaleString('es-AR')})</span><b style="color:${g >= 0 ? '#6ee7b7' : '#fda4af'};">${g >= 0 ? '+' : ''}${g.toLocaleString('es-AR')}</b></div>`;
+            return `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.04); gap:8px;"><span><b>${escapeHtml(m.label || m.month)}</b> (${Number(m.followersStart || 0).toLocaleString('es-AR')} → ${Number(m.followersEnd || 0).toLocaleString('es-AR')})</span><b style="color:${g >= 0 ? '#6ee7b7' : '#fda4af'};">${g >= 0 ? '+' : ''}${g.toLocaleString('es-AR')}</b></div>`;
           }).join('') : '<div style="font-size:12px; color:var(--text-muted);">Guardá el mes actual arriba para iniciar el historial mensual.</div>'}
           <strong style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Registro Diario Reciente</strong>
-          ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:11.5px; padding:5px 10px; border-radius:8px; background:rgba(255,255,255,.02);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
+          ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:11.5px; padding:5px 10px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.02);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
         </div>`;
 
       const form = $('adminMonthlyStatsForm');
@@ -6049,7 +6244,7 @@
         const href = p.igPostUrl || p.instagramUrl || profileHref;
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
-        const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
+        const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:var(--ks-rose-text); font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
           : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
@@ -6234,18 +6429,18 @@
           : `<img loading="lazy" decoding="async" src="${escapeHtml(u)}" alt="Slide ${idx + 1}" style="width:100%; height:100%; object-fit:cover; display:block;" />`;
         return `
         <div draggable="true" data-cmp-idx="${idx}" class="cmp-slide-item" style="position:relative; width:74px; flex:0 0 auto; display:flex; flex-direction:column; gap:3px; cursor:grab;">
-          <div style="position:relative; width:74px; height:92px; border-radius:10px; overflow:hidden; border:2px solid ${isActive ? '#f5b942' : 'rgba(255,255,255,.2)'}; background:#090f24;" onclick="openComposerLightbox(${idx})" title="Tocá para ver en grande">
+          <div style="position:relative; width:74px; height:92px; border-radius:10px; overflow:hidden; border:2px solid ${isActive ? '#f5b942' : 'rgba(255,255,255,.2)'}; background:var(--ks-navy);" onclick="openComposerLightbox(${idx})" title="Tocá para ver en grande">
             ${mediaEl}
-            <span style="position:absolute; top:4px; left:4px; min-width:18px; height:18px; padding:0 4px; border-radius:6px; background:rgba(4,7,18,.82); color:#fde68a; font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center;">${idx + 1}</span>
-            ${isVid ? `<span title="Video real" style="position:absolute; left:4px; bottom:4px; padding:2px 5px; border-radius:5px; background:rgba(5,8,18,.86); color:#6ee7b7; font-size:10px; font-weight:700;">🎬</span>` : ''}
-            ${!isVid && photoState ? `<span title="Foto ya mejorada${photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : ''}" style="position:absolute; left:4px; bottom:4px; padding:2px 4px; border-radius:5px; background:rgba(5,8,18,.86); font-size:11px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
-            ${!isVid ? `<button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${idx})" title="Ajustar encuadre para feed" style="position:absolute; right:4px; bottom:4px; width:20px; height:20px; border-radius:6px; border:1px solid rgba(255,255,255,.25); background:rgba(5,8,18,.86); color:#fde68a; font-size:10px; cursor:pointer; line-height:1;">✂️</button>` : ''}
-            <button type="button" onclick="event.stopPropagation(); removeComposerMedia(${idx})" aria-label="Quitar archivo ${idx + 1}" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,.8); color:#fda4af; font-size:11px; cursor:pointer; line-height:1;">×</button>
+            <span style="position:absolute; top:4px; left:4px; min-width:18px; height:18px; padding:0 4px; border-radius:6px; background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-gold-text); font-size:10px; font-weight:800; display:flex; align-items:center; justify-content:center;">${idx + 1}</span>
+            ${isVid ? `<span title="Video real" style="position:absolute; left:4px; bottom:4px; padding:2px 5px; border-radius:5px; background:rgba(var(--ks-ground-rgb),.86); color:var(--ks-green-text); font-size:10px; font-weight:700;">🎬</span>` : ''}
+            ${!isVid && photoState ? `<span title="Foto ya mejorada${photoState.filter && photoState.filter !== 'none' ? ' y con filtro' : ''}" style="position:absolute; left:4px; bottom:4px; padding:2px 4px; border-radius:5px; background:rgba(var(--ks-ground-rgb),.86); font-size:11px;">${photoState.enhanced ? '✨' : ''}${photoState.filter && photoState.filter !== 'none' ? '🎨' : ''}</span>` : ''}
+            ${!isVid ? `<button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${idx})" title="Ajustar encuadre para feed" style="position:absolute; right:4px; bottom:4px; width:20px; height:20px; border-radius:6px; border:1px solid rgba(var(--ks-ink-rgb),.25); background:rgba(var(--ks-ground-rgb),.86); color:var(--ks-gold-text); font-size:10px; cursor:pointer; line-height:1;">✂️</button>` : ''}
+            <button type="button" onclick="event.stopPropagation(); removeComposerMedia(${idx})" aria-label="Quitar archivo ${idx + 1}" style="position:absolute; top:3px; right:3px; width:18px; height:18px; border-radius:50%; border:none; background:rgba(0,0,0,.8); color:var(--ks-rose-text); font-size:11px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${composerMediaUrls.length > 1 ? `
           <div style="display:flex; justify-content:space-between; gap:2px;">
-            <button type="button" onclick="moveComposerMedia(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda" style="flex:1; height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e2e8f0; font-size:11px; cursor:pointer; ${idx === 0 ? 'opacity:.35; cursor:not-allowed;' : ''}">←</button>
-            <button type="button" onclick="moveComposerMedia(${idx}, 1)" ${idx === composerMediaUrls.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha" style="flex:1; height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.05); color:#e2e8f0; font-size:11px; cursor:pointer; ${idx === composerMediaUrls.length - 1 ? 'opacity:.35; cursor:not-allowed;' : ''}">→</button>
+            <button type="button" onclick="moveComposerMedia(${idx}, -1)" ${idx === 0 ? 'disabled' : ''} aria-label="Mover a la izquierda" style="flex:1; height:22px; border-radius:6px; border:1px solid rgba(var(--ks-ink-rgb),.14); background:rgba(var(--ks-ink-rgb),.05); color:var(--ks-text); font-size:11px; cursor:pointer; ${idx === 0 ? 'opacity:.35; cursor:not-allowed;' : ''}">←</button>
+            <button type="button" onclick="moveComposerMedia(${idx}, 1)" ${idx === composerMediaUrls.length - 1 ? 'disabled' : ''} aria-label="Mover a la derecha" style="flex:1; height:22px; border-radius:6px; border:1px solid rgba(var(--ks-ink-rgb),.14); background:rgba(var(--ks-ink-rgb),.05); color:var(--ks-text); font-size:11px; cursor:pointer; ${idx === composerMediaUrls.length - 1 ? 'opacity:.35; cursor:not-allowed;' : ''}">→</button>
           </div>` : ''}
         </div>`;
       }).join('');
@@ -6864,7 +7059,7 @@
       const durs = allRuns.map(r => r.durationSec).filter(n => Number.isFinite(n) && n >= 0);
       const avgSec = durs.length ? Math.round(durs.reduce((a, b) => a + b, 0) / durs.length) : 0;
       const avgTxt = avgSec < 90 ? `${avgSec} s` : `${Math.round(avgSec / 60)} min`;
-      const card = (lbl, val, color) => `<div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.07);">
+      const card = (lbl, val, color) => `<div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.07);">
         <div style="font-size:10.5px; color:var(--text-muted);">${lbl}</div>
         <div style="font-size:16px; font-weight:700; color:${color};">${val}</div>
       </div>`;
@@ -6886,15 +7081,15 @@
         const dur = Number.isFinite(r.durationSec) && r.durationSec !== null ? (r.durationSec < 90 ? `${r.durationSec}s` : `${Math.round(r.durationSec / 60)}m`) : '';
         const who = r.clientName || r.handle || r.clientId || 'General';
         const tail = Array.isArray(r.logTail) && r.logTail.length ? r.logTail.join('\n') : '';
-        return `<details style="padding:7px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid ${r.result === 'error' ? 'rgba(251,113,133,.28)' : 'rgba(255,255,255,.06)'};">
+        return `<details style="padding:7px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid ${r.result === 'error' ? 'rgba(251,113,133,.28)' : 'rgba(255,255,255,.06)'};">
           <summary style="cursor:pointer; list-style:none; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <span>${icon[r.result] || '•'}</span>
-            <strong style="color:#f8fafc;">${escapeHtml(r.label || r.bot || 'Bot')}</strong>
+            <strong style="color:var(--ks-text);">${escapeHtml(r.label || r.bot || 'Bot')}</strong>
             <span class="badge" style="font-size:10px; padding:1px 7px;">${escapeHtml(who)}</span>
             <span style="margin-left:auto; color:var(--text-muted); font-size:11px;">${escapeHtml(when)}${dur ? ' · ' + dur : ''}</span>
           </summary>
-          <div style="margin-top:6px; font-size:11.5px; color:#cbd5e1;">${escapeHtml(r.summary || '')}</div>
-          ${tail ? `<pre style="margin:6px 0 0; padding:6px 8px; border-radius:8px; background:rgba(0,0,0,.35); font-size:10.5px; color:#94a3b8; white-space:pre-wrap; max-height:110px; overflow:auto;">${escapeHtml(tail)}</pre>` : ''}
+          <div style="margin-top:6px; font-size:11.5px; color:var(--ks-text-soft);">${escapeHtml(r.summary || '')}</div>
+          ${tail ? `<pre style="margin:6px 0 0; padding:6px 8px; border-radius:8px; background:rgba(0,0,0,.35); font-size:10.5px; color:var(--ks-text-muted); white-space:pre-wrap; max-height:110px; overflow:auto;">${escapeHtml(tail)}</pre>` : ''}
         </details>`;
       }).join('');
     }
@@ -7327,7 +7522,7 @@
         ? `${clients.length} cuenta(s) con pendientes${urgent ? ` · ${urgent} urgente(s)` : ''}`
         : 'Todo al día ✨';
       list.innerHTML = clients.slice(0, 24).map(c => `
-        <div style="padding:9px 10px; border:1px solid rgba(255,255,255,.08); border-radius:10px; background:rgba(255,255,255,.025);">
+        <div style="padding:9px 10px; border:1px solid rgba(var(--ks-ink-rgb),.08); border-radius:10px; background:rgba(var(--ks-ink-rgb),.025);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px;">
             <strong style="font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.name)}</strong>
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="enterClientSpace('${escapeHtml(c.clientId)}')">Abrir →</button>
@@ -7339,7 +7534,7 @@
       $('todayLeadsBox')?.classList.toggle('hidden', !leads.length);
       if ($('todayLeadsCount')) $('todayLeadsCount').textContent = String(leads.length);
       if ($('todayLeadsList')) $('todayLeadsList').innerHTML = leads.map(l => `
-        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:7px 9px; border-radius:9px; background:rgba(255,255,255,.03); font-size:12px;">
+        <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap; padding:7px 9px; border-radius:9px; background:rgba(var(--ks-ink-rgb),.03); font-size:12px;">
           <div style="flex:1; min-width:180px;"><strong>${escapeHtml(l.name || l.email || l.whatsapp)}</strong> <span style="color:var(--text-muted);">· ${escapeHtml(l.stepLabel)} · hace ${l.ageDays} día(s)</span></div>
           ${l.whatsappUrl ? `<a class="btn btn-primary btn-sm" style="padding:3px 9px;" href="${escapeHtml(l.whatsappUrl)}" target="_blank" rel="noopener" onclick="markLeadContacted('${escapeHtml(l.leadId)}', false)">WhatsApp</a>` : ''}
           ${l.mailtoUrl ? `<a class="btn btn-outline btn-sm" style="padding:3px 9px;" href="${escapeHtml(l.mailtoUrl)}" onclick="markLeadContacted('${escapeHtml(l.leadId)}', false)">Email</a>` : ''}
@@ -7451,7 +7646,7 @@
       let lastNiche = null;
       $('apList').innerHTML = list.length ? list.map(p => {
         // Separador por rubro (categoría): las carpetas quedan agrupadas
-        const head = apNicheOf(p) !== lastNiche ? `<div class="ap-meta" style="grid-column:1/-1; font-weight:700; margin-top:${lastNiche === null ? 0 : 8}px; padding:4px 2px; border-bottom:1px solid rgba(255,255,255,.08);">🗂 ${escapeHtml(apNicheOf(p))} · ${list.filter(x => apNicheOf(x) === apNicheOf(p)).length}</div>` : '';
+        const head = apNicheOf(p) !== lastNiche ? `<div class="ap-meta" style="grid-column:1/-1; font-weight:700; margin-top:${lastNiche === null ? 0 : 8}px; padding:4px 2px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.08);">🗂 ${escapeHtml(apNicheOf(p))} · ${list.filter(x => apNicheOf(x) === apNicheOf(p)).length}</div>` : '';
         lastNiche = apNicheOf(p);
         const tags = [
           p.flags?.noWeb || ['none', 'whatsapp', 'social', 'linkhub'].includes(p.webPresence) ? '🛒 Sin tienda/landing' : (p.webPresence === 'store' ? '🔁 Pasar a TiendaCloud' : ''),
@@ -7558,7 +7753,7 @@
           <header><b>🔌 API oficial de Meta para prospectos</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
           <div class="ig-api-status ${j.connected ? 'is-ok' : 'is-bad'}">${j.connected ? `✅ Conectada con @${escapeHtml(j.igUsername)} (página ${escapeHtml(j.pageName || '')})${j.expiresAt ? ` · vence ${new Date(j.expiresAt).toLocaleString('es-AR')}` : ''}` : '⚪ Sin conectar.'}${j.note ? `<br>${escapeHtml(j.note)}` : ''}</div>
           <small style="color:var(--text-muted);">Requisito: una cuenta de Instagram <b>profesional</b> (empresa o creador) vinculada a una <b>página de Facebook</b>, y una app de Meta (developers.facebook.com) con el producto <b>Facebook Login</b>. Permisos: instagram_basic, pages_show_list, pages_read_engagement, business_management.</small>
-          <details ${j.appId ? '' : 'open'} style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+          <details ${j.appId ? '' : 'open'} style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03);">
             <summary style="cursor:pointer; font-weight:700; font-size:12.5px;">1 · App de Meta (para que el acceso dure 60 días)</summary>
             <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
               <label style="font-size:12px;">App ID <input id="apMetaAppId" type="text" value="${escapeHtml(j.appId || '')}" inputmode="numeric" /></label>
@@ -7567,10 +7762,10 @@
               <div style="display:flex; gap:6px; flex-wrap:wrap;"><button type="button" id="apMetaSaveApp" class="btn btn-outline btn-sm">💾 Guardar app</button><button type="button" id="apMetaOauth" class="btn btn-primary btn-sm">🔵 Conectar con Facebook</button></div>
             </div>
           </details>
-          <details style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03);">
+          <details style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03);">
             <summary style="cursor:pointer; font-weight:700; font-size:12.5px;">2 · O pegar un token (rápido)</summary>
             <div style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
-              <small style="color:var(--text-muted);">Abrí el <a href="${explorer}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">Explorador de la API Graph</a>, elegí tu app, en "Permisos" agregá los 4 de arriba, tocá "Generate Access Token" y pegalo acá. Con App ID y App Secret guardados se alarga a 60 días.</small>
+              <small style="color:var(--text-muted);">Abrí el <a href="${explorer}" target="_blank" rel="noopener noreferrer" style="color:var(--ks-blue-text);">Explorador de la API Graph</a>, elegí tu app, en "Permisos" agregá los 4 de arriba, tocá "Generate Access Token" y pegalo acá. Con App ID y App Secret guardados se alarga a 60 días.</small>
               <textarea id="apMetaToken" rows="3" placeholder="EAAB…" style="font-size:12px;"></textarea>
               <button type="button" id="apMetaSaveToken" class="btn btn-gold btn-sm">🔌 Conectar con este token</button>
             </div>
@@ -7649,17 +7844,17 @@
           ${kv('Reels', p.reelsShare != null ? `${Math.round(p.reelsShare * 100)}% del feed` : '—')}
           ${kv('Destacadas', p.highlightCount != null ? p.highlightCount : '—')}
           ${kv('Web / tienda', escapeHtml(AP_WEB_LABEL[p.webPresence] || (p.externalUrl ? 'Con link' : 'Sin link')))}
-          ${kv('Link en bio', safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:#93c5fd;">${escapeHtml(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : '—')}
+          ${kv('Link en bio', safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--ks-blue-text);">${escapeHtml(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : '—')}
           ${kv('Encontrado', `${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR') : '—'} · ${AP_FINDER[apFinderOf(p)] || '🤖 Bot'}${p.source ? ` · ${escapeHtml(p.source)}` : ''}`)}
           ${p.niche ? kv('Categoría', escapeHtml(p.niche)) : ''}
           ${(p.contactedAt || p.manualContactAt) ? kv('Contactado', new Date(p.contactedAt || p.manualContactAt).toLocaleDateString('es-AR')) : ''}
         </div>
         ${p.bio ? `<div class="ap-bio" style="max-height:none; white-space:pre-line;"><b>Bio:</b> ${escapeHtml(p.bio)}</div>` : ''}
         ${p.shots?.ig || p.shots?.web ? `<div><strong style="font-size:12.5px;">🖼 Capturas</strong><div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
-          ${[['ig', '📸 Instagram'], ['web', '🌐 Web']].filter(([k]) => p.shots[k]).map(([k, l]) => `<figure style="margin:0; flex:1 1 240px; max-width:420px;"><figcaption class="ap-meta">${l}</figcaption><img data-shot="${escapeHtml(p.shots[k])}" alt="${l} de @${escapeHtml(p.username)}" style="width:100%; min-height:80px; border-radius:10px; border:1px solid rgba(255,255,255,.1); cursor:zoom-in; background:rgba(255,255,255,.03);" /></figure>`).join('')}
+          ${[['ig', '📸 Instagram'], ['web', '🌐 Web']].filter(([k]) => p.shots[k]).map(([k, l]) => `<figure style="margin:0; flex:1 1 240px; max-width:420px;"><figcaption class="ap-meta">${l}</figcaption><img data-shot="${escapeHtml(p.shots[k])}" alt="${l} de @${escapeHtml(p.username)}" style="width:100%; min-height:80px; border-radius:10px; border:1px solid rgba(var(--ks-ink-rgb),.1); cursor:zoom-in; background:rgba(var(--ks-ink-rgb),.03);" /></figure>`).join('')}
         </div></div>` : ''}
         <div class="pr-diag"><strong style="font-size:12.5px;">🩺 Diagnóstico</strong>${diagItems.length ? diagItems.map(t => `<div>${escapeHtml(t)}</div>`).join('') : (p.reasons || []).map(t => `<div>${escapeHtml(t)}</div>`).join('')}</div>
-        ${(p.services || []).length ? `<div class="pr-diag"><strong style="font-size:12.5px;">🧰 Servicios para ofrecerle</strong>${p.services.map(sv => `<div style="background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.25); color:#a7f3d0;">${sv.icon} <b>${escapeHtml(sv.label)}</b> — ${escapeHtml(sv.why || '')}</div>`).join('')}</div>` : ''}
+        ${(p.services || []).length ? `<div class="pr-diag"><strong style="font-size:12.5px;">🧰 Servicios para ofrecerle</strong>${p.services.map(sv => `<div style="background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.25); color:var(--ks-green-text);">${sv.icon} <b>${escapeHtml(sv.label)}</b> — ${escapeHtml(sv.why || '')}</div>`).join('')}</div>` : ''}
         <div>
           <strong style="font-size:12.5px;">💬 Mensaje para contactarlo ${p.country === 'BR' ? '(en portugués)' : ''}</strong>
           <textarea data-msg style="margin-top:6px;">${escapeHtml(p.message || '')}</textarea>
@@ -7671,7 +7866,7 @@
           <input data-note type="text" value="${escapeHtml(p.note || '')}" placeholder="Ej.: respondió que en marzo, llamar al local…" style="width:100%; margin-top:6px; font-size:12.5px;" />
         </div>
         ${p.sentMessage ? `<div class="ap-meta">✉️ Enviado: ${escapeHtml(p.sentMessage)}</div>` : ''}
-        ${p.lastError ? `<div class="ap-meta" style="color:#fda4af;">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
+        ${p.lastError ? `<div class="ap-meta" style="color:var(--ks-rose-text);">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
         <div class="ap-actions">
           <button type="button" class="btn btn-outline" data-act="copy">📋 Copiar mensaje</button>
           ${p.status !== 'approved' && p.status !== 'contacted' && p.status !== 'client' ? '<button type="button" class="btn btn-primary" data-act="approved">✅ Aprobar para DM</button>' : ''}
@@ -7863,9 +8058,9 @@
         log.textContent = (res.logs || []).join('\n');
         log.classList.toggle('hidden', !res.running);
         $('cqList').innerHTML = (res.items || []).slice(0, 15).map(i => `
-          <div style="display:flex; gap:8px; align-items:center; font-size:12px; padding:4px 0; border-bottom:1px solid rgba(255,255,255,.06);">
+          <div style="display:flex; gap:8px; align-items:center; font-size:12px; padding:4px 0; border-bottom:1px solid rgba(var(--ks-ink-rgb),.06);">
             <span style="min-width:112px;">${CQ_LABEL[i.status] || escapeHtml(i.status)}</span>
-            <span style="flex:1;">${escapeHtml(i.clientName || '')} · ${i.kind === 'both' ? 'reel + historia' : i.kind === 'story' ? 'historia' : 'reel'}${i.error ? ` <em style="color:#fca5a5;">— ${escapeHtml(String(i.error).slice(0, 90))}</em>` : ''}</span>
+            <span style="flex:1;">${escapeHtml(i.clientName || '')} · ${i.kind === 'both' ? 'reel + historia' : i.kind === 'story' ? 'historia' : 'reel'}${i.error ? ` <em style="color:var(--ks-rose-text);">— ${escapeHtml(String(i.error).slice(0, 90))}</em>` : ''}</span>
             ${i.status === 'pending' ? `<button type="button" class="btn btn-outline btn-sm" data-cq-cancel="${escapeHtml(i.id)}">Quitar</button>` : ''}
           </div>`).join('') || '<div style="font-size:12px; color:var(--text-muted);">Todavía no hay videos en la cola.</div>';
         clearTimeout(cqState.timer);
@@ -7890,7 +8085,7 @@
           <div style="color:var(--text-muted); margin-top:4px;">${ins.bestHours?.length ? `Mejores horarios: ${ins.bestHours.map(escapeHtml).join(', ')} · ` : ''}${ins.topTemplates?.length ? `Plantillas que rinden: ${ins.topTemplates.map(escapeHtml).join(', ')}` : ''}</div>`
           : '<div style="color:var(--text-muted);">Todavía sin aprendizaje: hacen falta al menos 3 publicaciones medidas (se miden solas a partir de las 24 h).</div>';
         $('grPosts').innerHTML = (g.posts || []).map(p => `
-          <div style="display:flex; gap:8px; font-size:11.5px; border-bottom:1px solid rgba(255,255,255,.05); padding:3px 0;">
+          <div style="display:flex; gap:8px; font-size:11.5px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.05); padding:3px 0;">
             <span style="flex:1;">${p.igPostUrl ? `<a href="${escapeHtml(p.igPostUrl)}" target="_blank" rel="noopener">${escapeHtml(p.title || p.id)}</a>` : escapeHtml(p.title || p.id)}</span>
             <span title="Puntaje de calidad de Gemini">${p.quality ? `🧐 ${p.quality.score}` : ''}</span>
             <span title="Reproducciones">▶ ${fmtNum(p.metrics?.views)}</span>
@@ -8166,7 +8361,7 @@
       list.innerHTML = runs.map(r => {
         const when = r.finishedAt ? new Date(r.finishedAt).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
         const dur = Number.isFinite(r.durationSec) && r.durationSec !== null ? ` · ${r.durationSec < 90 ? r.durationSec + ' s' : Math.round(r.durationSec / 60) + ' min'}` : '';
-        return `<div title="${escapeHtml((r.logTail || []).join('\n'))}" style="display:flex; gap:8px; align-items:flex-start; padding:6px 8px; border-radius:8px; background:rgba(255,255,255,.025);">
+        return `<div title="${escapeHtml((r.logTail || []).join('\n'))}" style="display:flex; gap:8px; align-items:flex-start; padding:6px 8px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.025);">
           <span>${icon[r.result] || '•'}</span>
           <div style="flex:1; min-width:0;">
             <div><strong>${escapeHtml(r.label || r.bot)}</strong> <span style="color:var(--text-muted);">${escapeHtml(when)}${dur}</span></div>
@@ -8537,7 +8732,7 @@
           <header><b>⚡ API propia de Meta (Instagram Login)</b><button value="x" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button></header>
           <p class="ig-api-help">Conexión directa con la App oficial de Meta de la agencia (sin intermediarios). Coexiste con Composio: podés elegir abajo qué conector usar para esta cuenta.</p>
           <div id="metaApiStatus" class="ig-api-status">Revisando conexión con Meta…</div>
-          <div id="metaTesterLine" style="font-size:12px;color:#94a3b8;margin:-4px 0 8px"></div>
+          <div id="metaTesterLine" style="font-size:12px;color:var(--ks-text-muted);margin:-4px 0 8px"></div>
           <div class="ig-api-row" style="flex-wrap:wrap">
             <button type="button" id="metaApiInviteBot" class="btn btn-outline btn-sm">🤖 Invitar @${escapeHtml(String(c.igHandle || '').replace(/^@/, ''))} en Meta (bot)</button>
             <button type="button" id="metaApiMarkInvited" class="btn btn-outline btn-sm">✓ Marcar como invitado</button>
@@ -8953,7 +9148,7 @@
       const barsHtml = bars.map(b => {
         const pct = Math.min(100, Math.round(((b.current || 0) / Math.max(1, b.target || 1)) * 100));
         return `
-          <div style="padding:10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle);">
+          <div style="padding:10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
             <div style="display:flex; justify-content:space-between; font-size:12px;">
               <span>${b.label}</span>
               <strong class="tabular">${b.current}/${b.target} ${b.unit} (${pct}%)</strong>
@@ -8974,24 +9169,24 @@
           <strong style="font-size:12px; color:var(--gold-light); display:block; margin-bottom:4px;">📱 Bio Recomendada (visible en el celular):</strong>
           <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:10px; border-radius:10px; font-size:12px; margin:0; border:1px solid var(--border-subtle);">${a.recommendedBio}</pre>
         </div>
-        ${(a.bottlenecks || []).length ? `<div><strong style="font-size:12px; color:#fda4af;">⚠️ Mejoras prioritarias detectadas:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.bottlenecks.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
-        ${(a.growthRoadmap || []).length ? `<div><strong style="font-size:12px; color:#6ee7b7;">🚀 Plan de Acción:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.growthRoadmap.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+        ${(a.bottlenecks || []).length ? `<div><strong style="font-size:12px; color:var(--ks-rose-text);">⚠️ Mejoras prioritarias detectadas:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.bottlenecks.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
+        ${(a.growthRoadmap || []).length ? `<div><strong style="font-size:12px; color:var(--ks-green-text);">🚀 Plan de Acción:</strong><ul style="margin:4px 0 0 18px; padding:0; font-size:12px; color:var(--text-soft);">${a.growthRoadmap.map(x => `<li>${x}</li>`).join('')}</ul></div>` : ''}
       ` : '<div style="color:var(--text-muted); font-size:12.5px;">Presioná "🔍 Evaluar Ahora" para escanear el perfil en vivo y generar la Bio recomendada y sugerencias de mejora.</div>';
 
       const origBio = c.originalBio || '';
       const liveBio = c.instagramSnapshot?.bio || c.currentBio || '';
       const bioChanged = Boolean(origBio && liveBio && origBio.trim() !== liveBio.trim());
       const bioComparisonHtml = (origBio || liveBio) ? `
-        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid ${bioChanged ? 'rgba(245,185,66,.45)' : 'var(--border-subtle)'};">
+        <div style="display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; padding:10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid ${bioChanged ? 'rgba(245,185,66,.45)' : 'var(--border-subtle)'};">
           <div>
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
-              <strong style="font-size:11.5px; color:#93c5fd;">📌 Bio Original de IG</strong>
+              <strong style="font-size:11.5px; color:var(--ks-blue-text);">📌 Bio Original de IG</strong>
               ${bioChanged ? '<span class="badge badge-pending" style="font-size:10px;">⚠️ Modificada</span>' : (origBio && liveBio ? '<span class="badge badge-success" style="font-size:10px;">✅ Sin cambios</span>' : '')}
             </div>
             <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:8px; border-radius:8px; font-size:11.5px; margin:0; border:1px solid var(--border-subtle);">${escapeHtml(origBio || 'Aún no capturada')}</pre>
           </div>
           <div>
-            <strong style="font-size:11.5px; color:#6ee7b7; display:block; margin-bottom:4px;">🔍 Bio Actual en IG</strong>
+            <strong style="font-size:11.5px; color:var(--ks-green-text); display:block; margin-bottom:4px;">🔍 Bio Actual en IG</strong>
             <pre style="white-space:pre-wrap; background:rgba(0,0,0,.3); padding:8px; border-radius:8px; font-size:11.5px; margin:0; border:1px solid var(--border-subtle);">${escapeHtml(liveBio || 'Ejecutá "Recolectar IG" para leerla')}</pre>
           </div>
         </div>` : '';
@@ -9341,10 +9536,10 @@
             const when = com.timestamp ? new Date(com.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
             const replies = Array.isArray(com.replies) ? com.replies : [];
             const repliesPreview = replies.length
-              ? `<div style="margin-top:4px; padding-left:8px; border-left:2px solid rgba(52,211,153,.4); font-size:11px; color:#a7f3d0;">${replies.slice(0, 2).map(r => `<div>↳ <b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')}${replies.length > 2 ? `<div style="opacity:.75;">+${replies.length - 2} respuestas más</div>` : ''}</div>`
+              ? `<div style="margin-top:4px; padding-left:8px; border-left:2px solid rgba(52,211,153,.4); font-size:11px; color:var(--ks-green-text);">${replies.slice(0, 2).map(r => `<div>↳ <b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')}${replies.length > 2 ? `<div style="opacity:.75;">+${replies.length - 2} respuestas más</div>` : ''}</div>`
               : '';
             const ownReplyPreview = com.reply
-              ? `<div style="margin-top:3px; font-size:11px; color:#93c5fd;">💬 Respuesta (${escapeHtml(st === 'queued_reply' ? 'en cola' : 'enviada')}): ${escapeHtml(com.reply)}</div>`
+              ? `<div style="margin-top:3px; font-size:11px; color:var(--ks-blue-text);">💬 Respuesta (${escapeHtml(st === 'queued_reply' ? 'en cola' : 'enviada')}): ${escapeHtml(com.reply)}</div>`
               : (com.aiSuggestedReply ? `<div style="margin-top:3px; font-size:11px; color:var(--gold-light);">🤖 Borrador IA: ${escapeHtml(com.aiSuggestedReply)}</div>` : '');
             return `
               <div class="dm-inbox-row" onclick="openCommentDetailDialog('${escapeHtml(com.id)}')" style="padding:8px 10px; align-items:flex-start;">
@@ -9370,7 +9565,7 @@
         $('commentsRoundsLogBox').innerHTML = rounds.length
           ? rounds.map(r => {
               const dt = r.timestamp ? new Date(r.timestamp).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
-              return `<div style="padding:5px 8px; border-radius:7px; background:rgba(255,255,255,.03); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+              return `<div style="padding:5px 8px; border-radius:7px; background:rgba(var(--ks-ink-rgb),.03); display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                 <span><b>${escapeHtml(dt)}</b> · ${escapeHtml(r.summary || r.status || 'Ronda')}</span>
                 <span class="badge badge-success" style="font-size:9.5px;">${escapeHtml(r.id || '')}</span>
               </div>`;
@@ -9635,7 +9830,7 @@
               </div>
               <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(ts)}</span>
             </div>
-            <div style="font-size:12.5px; color:#e2e8f0; line-height:1.45;">${escapeHtml(n.message || '')}</div>
+            <div style="font-size:12.5px; color:var(--ks-text); line-height:1.45;">${escapeHtml(n.message || '')}</div>
             <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:2px;">
               ${n.clientId ? `<button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:3px 9px;" onclick="document.getElementById('notifsDialog').close(); enterClientSpace('${escapeHtml(n.clientId)}');">Abrir Cliente →</button>` : ''}
               ${meta.cat === 'billing' ? `<a href="https://wa.me/?text=${waMsg}" target="_blank" rel="noopener noreferrer" class="btn btn-gold btn-sm" style="font-size:11px; padding:3px 9px;">📲 Recordar por WhatsApp</a>` : ''}
@@ -9695,7 +9890,7 @@
           const mediaHtml = isVid
             ? `<video src="${safeUrl}" muted playsinline controls style="width:100%; height:100%; object-fit:cover; display:block;"></video>`
             : `<img loading="lazy" decoding="async" src="${safeUrl}" alt="Preview" onclick="openComposerLightbox(${composerPreviewIdx})" title="Tocá para ver en grande" style="width:100%; height:100%; object-fit:cover; display:block; cursor:zoom-in;" />
-               <button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${composerPreviewIdx})" title="Ajustar encuadre para el feed" style="position:absolute; bottom:10px; left:10px; padding:4px 9px; border-radius:999px; border:1px solid rgba(245,185,66,.5); background:rgba(5,8,18,.82); color:#fde68a; font-size:11px; font-weight:700; cursor:pointer; z-index:3;">✂️ Ajustar foto</button>`;
+               <button type="button" onclick="event.stopPropagation(); adjustComposerFeedPhoto(${composerPreviewIdx})" title="Ajustar encuadre para el feed" style="position:absolute; bottom:10px; left:10px; padding:4px 9px; border-radius:999px; border:1px solid rgba(245,185,66,.5); background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-gold-text); font-size:11px; font-weight:700; cursor:pointer; z-index:3;">✂️ Ajustar foto</button>`;
           const carouselNavHtml = urls.length > 1
             ? `<span style="position:absolute; top:10px; right:10px; padding:3px 9px; border-radius:999px; background:rgba(0,0,0,.72); color:#fff; font-size:11px; font-weight:700; z-index:3;">${composerPreviewIdx + 1}/${urls.length}</span>
                <button type="button" onclick="event.stopPropagation(); setComposerPreviewSlide(${composerPreviewIdx - 1})" aria-label="Foto anterior" style="position:absolute; left:8px; top:50%; transform:translateY(-50%); width:30px; height:30px; border-radius:50%; border:none; background:rgba(0,0,0,.62); color:#fff; font-size:18px; cursor:pointer; z-index:3; display:flex; align-items:center; justify-content:center;">‹</button>
@@ -9703,14 +9898,14 @@
             : '';
           const overlayHtml = type === 'story' && (storyText || storyQuestion || storyMusic)
             ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.48), transparent);">
-                ${storyMusic ? `<div style="background:rgba(12,16,28,.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
-                ${storyText ? `<div style="background:rgba(255,255,255,.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${escapeHtml(storyText)}</div>` : ''}
+                ${storyMusic ? `<div style="background:rgba(var(--ks-ground-rgb),.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
+                ${storyText ? `<div style="background:rgba(var(--ks-ink-rgb),.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${escapeHtml(storyText)}</div>` : ''}
                 ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${escapeHtml(storyQuestion)}</div>` : '<span></span>'}
               </div>`
             : '';
           mediaBox.innerHTML = mediaHtml + carouselNavHtml + overlayHtml;
         } else {
-          mediaBox.innerHTML = '<span style="font-size:12px; color:#64748b; padding:12px; text-align:center;">Seleccioná o pegá una imagen/video para previsualizar</span>';
+          mediaBox.innerHTML = '<span style="font-size:12px; color:var(--ks-text-dim); padding:12px; text-align:center;">Seleccioná o pegá una imagen/video para previsualizar</span>';
         }
       }
 
@@ -9725,7 +9920,7 @@
         if (caption) {
           $('composerMockCaption').innerHTML = `<b>${displayHandle}</b> ${escapeHtml(caption)}`;
         } else {
-          $('composerMockCaption').innerHTML = '<span style="color:#64748b;">Tu copy y CTA aparecerán acá en tiempo real...</span>';
+          $('composerMockCaption').innerHTML = '<span style="color:var(--ks-text-dim);">Tu copy y CTA aparecerán acá en tiempo real...</span>';
         }
       }
     }
@@ -9881,7 +10076,7 @@
         const statusCol = r.readAt ? '#6ee7b7' : '#fcd34d';
         const dt = r.createdAt ? new Date(r.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
         return `
-          <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+          <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.035); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div style="min-width:0; flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:2px;">
                 <strong style="font-size:12.5px; color:#fff;">${ico} ${escapeHtml(r.title || 'Recomendación')}</strong>
@@ -9890,7 +10085,7 @@
               </div>
               <div style="font-size:12px; color:var(--text-soft); white-space:pre-wrap;">${escapeHtml(r.message || '')}</div>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px; color:#fda4af;" onclick="deleteAdminClientRecommendation('${escapeHtml(r.id)}')" title="Eliminar aviso">🗑️</button>
+            <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px; color:var(--ks-rose-text);" onclick="deleteAdminClientRecommendation('${escapeHtml(r.id)}')" title="Eliminar aviso">🗑️</button>
           </div>
         `;
       }).join('');
@@ -10056,7 +10251,7 @@
         if ($('tcProductsList')) {
           $('tcProductsList').innerHTML = `
             <div style="grid-column:1/-1; padding:18px; border-radius:12px; background:rgba(244,63,94,.08); border:1px solid rgba(244,63,94,.28); text-align:center;">
-              <div style="color:#fda4af; font-size:13px; margin-bottom:10px;">No se pudieron cargar los productos de <b>/${escapeHtml(slug)}</b>: ${escapeHtml(err.message)}</div>
+              <div style="color:var(--ks-rose-text); font-size:13px; margin-bottom:10px;">No se pudieron cargar los productos de <b>/${escapeHtml(slug)}</b>: ${escapeHtml(err.message)}</div>
               <button type="button" class="btn btn-outline btn-sm" onclick="refreshTiendaCloudForActiveClient()">🔄 Reintentar</button>
             </div>`;
         }
@@ -10101,7 +10296,7 @@
 
       if (!products.length) {
         container.innerHTML = `
-          <div style="grid-column:1/-1; padding:22px 16px; text-align:center; border-radius:14px; background:rgba(255,255,255,.025); border:1px dashed rgba(255,255,255,.14);">
+          <div style="grid-column:1/-1; padding:22px 16px; text-align:center; border-radius:14px; background:rgba(var(--ks-ink-rgb),.025); border:1px dashed rgba(var(--ks-ink-rgb),.14);">
             <div style="color:var(--text-soft); font-size:13px; margin-bottom:10px;">
               ${q ? 'No se encontraron productos con esa búsqueda.' : 'Esta tienda está conectada pero todavía no tiene productos guardados en TiendaCloud.'}
             </div>
@@ -10126,9 +10321,9 @@
         ].filter(Boolean).join(' · ');
         const safeId = escapeHtml(p.id);
         return `
-          <div style="padding:12px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.09); display:flex; flex-direction:column; gap:8px;">
+          <div style="padding:12px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.09); display:flex; flex-direction:column; gap:8px;">
             <div style="display:flex; gap:10px; align-items:center;">
-              <img loading="lazy" decoding="async" src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:#0f172a; flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.webp'" />
+              <img loading="lazy" decoding="async" src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:var(--ks-card); flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.webp'" />
               <div style="min-width:0; flex:1;">
                 <div style="font-weight:700; font-size:13.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(p.category || 'General')} · SKU ${escapeHtml(p.sku || '—')}</div>
@@ -10139,11 +10334,11 @@
                 </div>
               </div>
             </div>
-            ${badges ? `<div style="font-size:11px; color:#93c5fd;">${escapeHtml(badges)}</div>` : ''}
+            ${badges ? `<div style="font-size:11px; color:var(--ks-blue-text);">${escapeHtml(badges)}</div>` : ''}
             <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:auto;">
               <button type="button" class="btn btn-outline btn-sm" onclick="openTcProductEditor('${safeId}')">✏️ Editar</button>
               <button type="button" class="btn btn-primary btn-sm" onclick="promoteTcProductToSocial('${safeId}')">📣 Publicar en Redes</button>
-              <button type="button" class="btn btn-outline btn-sm" style="color:#fda4af;" onclick="deleteTcProduct('${safeId}')">🗑️</button>
+              <button type="button" class="btn btn-outline btn-sm" style="color:var(--ks-rose-text);" onclick="deleteTcProduct('${safeId}')">🗑️</button>
             </div>
           </div>`;
       }).join('');
@@ -10169,7 +10364,7 @@
       wrap.innerHTML = `
         <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
           <thead>
-            <tr style="text-align:left; color:var(--text-muted); border-bottom:1px solid rgba(255,255,255,.1);">
+            <tr style="text-align:left; color:var(--text-muted); border-bottom:1px solid rgba(var(--ks-ink-rgb),.1);">
               <th style="padding:8px 6px;">Producto</th>
               <th style="padding:8px 6px;">SKU</th>
               <th style="padding:8px 6px;">Stock Actual</th>
@@ -10182,7 +10377,7 @@
               const qty = Number(p.stock || 0);
               const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
               return `
-                <tr style="border-bottom:1px solid rgba(255,255,255,.06);">
+                <tr style="border-bottom:1px solid rgba(var(--ks-ink-rgb),.06);">
                   <td style="padding:8px 6px; font-weight:600; color:#fff;">
                     ${escapeHtml(p.name)}
                     ${hasVariants ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Variantes: ${p.variants.map(v => `${escapeHtml(v.size || v.color || 'Var')}: ${v.stock}`).join(' · ')}</div>` : ''}
@@ -10193,7 +10388,7 @@
                     <div style="display:flex; gap:4px; align-items:center;">
                       <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="adjustTcStock('${sid}', -1)">-1</button>
                       <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="adjustTcStock('${sid}', 1)">+1</button>
-                      <input type="number" min="0" value="${qty}" id="tcStockInput_${sid}" style="width:64px; padding:4px 6px; border-radius:6px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.14); color:#fff;" />
+                      <input type="number" min="0" value="${qty}" id="tcStockInput_${sid}" style="width:64px; padding:4px 6px; border-radius:6px; background:rgba(var(--ks-ground-rgb),.9); border:1px solid rgba(var(--ks-ink-rgb),.14); color:var(--ks-text);" />
                       <button type="button" class="btn btn-primary btn-sm" style="padding:4px 8px;" onclick="setTcExactStock('${sid}')">OK</button>
                     </div>
                   </td>
@@ -10213,12 +10408,12 @@
       }
       const statuses = ['pending', 'paid', 'preparing', 'shipped', 'delivered', 'cancelled'];
       wrap.innerHTML = orders.map(o => `
-        <div style="padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+        <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div>
             <strong style="color:#fff; font-size:13px;">Pedido #${escapeHtml(String(o.id || '').slice(-6))} · ${escapeHtml(o.customerName || 'Cliente')}</strong>
             <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(o.customerEmail || '')} · ${escapeHtml(o.customerPhone || '')} · Total: <strong style="color:var(--gold-light);">$${Number(o.total || 0).toLocaleString('es-AR')}</strong></div>
           </div>
-          <select onchange="updateTcOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:6px 10px; border-radius:8px; background:rgba(11,18,40,.9); border:1px solid rgba(255,255,255,.15); color:#fff; font-size:12px;">
+          <select onchange="updateTcOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:6px 10px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.9); border:1px solid rgba(var(--ks-ink-rgb),.15); color:var(--ks-text); font-size:12px;">
             ${statuses.map(st => `<option value="${st}" ${o.status === st ? 'selected' : ''}>${st.toUpperCase()}</option>`).join('')}
           </select>
         </div>`).join('');
@@ -10430,9 +10625,10 @@
 <script src="/agency-assets/pwa.js"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js"></script>
+<script src="/agency-assets/admin-design.js?v=20261220g"></script>
+<script src="/agency-assets/admin-prospects.js?v=20261220g"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
-<script src="/agency-assets/admin-finance.js"></script>
-<script src="/agency-assets/admin-catalog.js"></script>
+<script src="/agency-assets/admin-finance.js?v=20261220g"></script>
+<script src="/agency-assets/admin-catalog.js?v=20261220g"></script>
 </body>
 </html>

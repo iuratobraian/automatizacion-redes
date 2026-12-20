@@ -1,19 +1,20 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
+  <script src="/agency-assets/theme.js?v=20261220g"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Centro de Soporte — Karen Studio</title>
   <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
   <style>
     .support-hero {
       border-radius: 26px;
       padding: 28px 30px;
-      background: linear-gradient(140deg, rgba(16, 24, 54, 0.94), rgba(6, 9, 22, 0.98));
+      background: linear-gradient(140deg, rgba(var(--ks-ground-rgb), 0.94), rgba(var(--ks-ground-rgb), 0.98));
       border: 1px solid rgba(245, 185, 66, 0.28);
       box-shadow: var(--shadow-premium);
       display: flex;
@@ -33,7 +34,7 @@
       padding: 10px 16px;
       border-radius: 999px;
       border: 1px solid var(--border-bright);
-      background: rgba(255, 255, 255, 0.04);
+      background: rgba(var(--ks-ink-rgb), 0.04);
       color: var(--text-soft);
       font-size: 13px;
       font-weight: 700;
@@ -43,7 +44,7 @@
       gap: 8px;
       transition: all 0.2s ease;
     }
-    .support-tab:hover { border-color: rgba(245, 185, 66, 0.45); color: #fff; }
+    .support-tab:hover { border-color: rgba(245, 185, 66, 0.45); color: var(--ks-text); }
     .support-tab.active {
       background: linear-gradient(135deg, var(--gold), #d97706);
       color: #0b0f19;
@@ -51,7 +52,7 @@
     }
     .support-tab.is-admin.active {
       background: linear-gradient(135deg, #ef4444, #be123c);
-      color: #fff;
+      color: var(--ks-text);
     }
     .support-split {
       display: grid;
@@ -65,7 +66,7 @@
     .ticket-list-card {
       border-radius: 22px;
       padding: 16px;
-      background: rgba(11, 18, 40, 0.85);
+      background: rgba(var(--ks-ground-rgb), 0.85);
       border: 1px solid var(--border-subtle);
       display: flex;
       flex-direction: column;
@@ -79,8 +80,8 @@
     .filter-pill {
       padding: 5px 10px;
       border-radius: 999px;
-      border: 1px solid rgba(255, 255, 255, 0.1);
-      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.1);
+      background: rgba(var(--ks-ink-rgb), 0.03);
       color: var(--text-muted);
       font-size: 11.5px;
       font-weight: 600;
@@ -94,15 +95,15 @@
     .ticket-item {
       padding: 12px 14px;
       border-radius: 14px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.08);
+      background: rgba(var(--ks-ink-rgb), 0.025);
       cursor: pointer;
       transition: all 0.2s ease;
       text-align: left;
       width: 100%;
       color: inherit;
     }
-    .ticket-item:hover { border-color: rgba(245, 185, 66, 0.38); background: rgba(255, 255, 255, 0.045); }
+    .ticket-item:hover { border-color: rgba(245, 185, 66, 0.38); background: rgba(var(--ks-ink-rgb), 0.045); }
     .ticket-item.selected {
       border-color: var(--gold);
       background: rgba(245, 185, 66, 0.1);
@@ -118,13 +119,13 @@
       text-transform: uppercase;
       letter-spacing: 0.04em;
     }
-    .st-open { background: rgba(245, 185, 66, 0.18); color: #fcd34d; border: 1px solid rgba(245, 185, 66, 0.4); }
-    .st-review { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.35); }
-    .st-closed { background: rgba(16, 185, 129, 0.16); color: #6ee7b7; border: 1px solid rgba(16, 185, 129, 0.35); }
+    .st-open { background: rgba(245, 185, 66, 0.18); color: var(--ks-gold-text); border: 1px solid rgba(245, 185, 66, 0.4); }
+    .st-review { background: rgba(56, 189, 248, 0.16); color: var(--ks-blue-text); border: 1px solid rgba(56, 189, 248, 0.35); }
+    .st-closed { background: rgba(16, 185, 129, 0.16); color: var(--ks-green-text); border: 1px solid rgba(16, 185, 129, 0.35); }
 
     .chat-panel {
       border-radius: 22px;
-      background: rgba(11, 18, 40, 0.88);
+      background: rgba(var(--ks-ground-rgb), 0.88);
       border: 1px solid var(--border-subtle);
       display: flex;
       flex-direction: column;
@@ -133,13 +134,13 @@
     }
     .chat-header {
       padding: 16px 20px;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      border-bottom: 1px solid rgba(var(--ks-ink-rgb), 0.08);
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
       flex-wrap: wrap;
-      background: rgba(255, 255, 255, 0.02);
+      background: rgba(var(--ks-ink-rgb), 0.02);
     }
     .chat-messages {
       flex: 1;
@@ -167,8 +168,8 @@
     }
     .msg-other {
       align-self: flex-start;
-      background: rgba(30, 41, 59, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.1);
+      background: rgba(var(--ks-ground-rgb), 0.85);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.1);
       color: var(--text-main);
     }
     .msg-system {
@@ -190,10 +191,10 @@
     }
     .chat-composer {
       padding: 14px 18px;
-      border-top: 1px solid rgba(255, 255, 255, 0.08);
+      border-top: 1px solid rgba(var(--ks-ink-rgb), 0.08);
       display: flex;
       gap: 10px;
-      background: rgba(4, 7, 18, 0.55);
+      background: rgba(var(--ks-ground-rgb), 0.55);
     }
     .faq-grid {
       display: grid;
@@ -203,13 +204,13 @@
     .faq-card {
       padding: 20px;
       border-radius: 20px;
-      background: rgba(11, 18, 40, 0.82);
-      border: 1px solid rgba(255, 255, 255, 0.08);
+      background: rgba(var(--ks-ground-rgb), 0.82);
+      border: 1px solid rgba(var(--ks-ink-rgb), 0.08);
     }
     .faq-card h3 { margin: 0 0 10px; font-size: 1rem; color: var(--gold-light); }
-    .faq-item { padding: 10px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+    .faq-item { padding: 10px 0; border-top: 1px solid rgba(var(--ks-ink-rgb), 0.06); }
     .faq-item:first-of-type { border-top: 0; padding-top: 0; }
-    .faq-item strong { display: block; font-size: 13px; margin-bottom: 4px; color: #fff; }
+    .faq-item strong { display: block; font-size: 13px; margin-bottom: 4px; color: var(--ks-text); }
     .faq-item p { margin: 0; font-size: 12.5px; color: var(--text-muted); }
   </style>
 </head>
@@ -327,7 +328,7 @@
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
   <script>
     const $ = id => document.getElementById(id);
     const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -472,7 +473,7 @@
               </div>
               <span style="font-size:11px; color:var(--text-muted);">${fmtShortDate(t.updatedAt || t.createdAt)}</span>
             </div>
-            <div style="font-weight:700; font-size:13px; color:#fff; margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.subject || t.messages?.[0]?.text || 'Consulta de soporte')}</div>
+            <div style="font-weight:700; font-size:13px; color:var(--ks-text); margin-bottom:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(t.subject || t.messages?.[0]?.text || 'Consulta de soporte')}</div>
             <div style="font-size:11.5px; color:var(--text-muted); display:flex; justify-content:space-between; gap:8px;">
               <span>${escapeHtml(categoryLabel(t.category))}</span>
               <span>${escapeHtml(t.name || '')}</span>
@@ -499,7 +500,7 @@
         host.innerHTML = `
           <div class="chat-header">
             <div>
-              <strong style="font-size:15px; color:#fff;">✍️ Abrir Nuevo Reclamo o Consulta</strong>
+              <strong style="font-size:15px; color:var(--ks-text);">✍️ Abrir Nuevo Reclamo o Consulta</strong>
               <div style="font-size:12px; color:var(--text-muted);">Nuestro equipo recibe notificación inmediata apenas enviás el ticket.</div>
             </div>
           </div>
@@ -590,7 +591,7 @@
         </div>
         <div id="chatMessagesScroll" class="chat-messages">${msgsHtml}</div>
         ${ticket.status === 'closed' ? `
-          <div style="padding:14px 18px; text-align:center; font-size:12.5px; color:#6ee7b7; border-top:1px solid rgba(255,255,255,.08);">
+          <div style="padding:14px 18px; text-align:center; font-size:12.5px; color:var(--ks-green-text); border-top:1px solid rgba(var(--ks-ink-rgb),.08);">
             ✅ Este ticket fue marcado como resuelto. Si necesitás ayuda adicional, abrí un nuevo ticket.
           </div>
         ` : `

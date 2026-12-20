@@ -14,11 +14,11 @@
   const toast = (m) => g('showToast')?.(m);
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
   const C = {
-    card: 'padding:18px;border-radius:18px;background:rgba(14,21,46,0.55);border:1px solid rgba(255,255,255,0.1);display:flex;flex-direction:column;gap:12px;min-width:0',
-    h2: "margin:0;font-family:'Playfair Display',serif;font-size:20px;color:#fde68a",
-    btn: 'height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#0b1228;color:#f8fafc;font-weight:600;font-size:13px;cursor:pointer',
+    card: 'padding:18px;border-radius:18px;background:rgba(var(--ks-ground-rgb),0.55);border:1px solid rgba(var(--ks-ink-rgb),0.1);display:flex;flex-direction:column;gap:12px;min-width:0',
+    h2: "margin:0;font-family:'Playfair Display',serif;font-size:20px;color:var(--ks-gold-text)",
+    btn: 'height:36px;padding:0 12px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-weight:600;font-size:13px;cursor:pointer',
     gold: 'height:36px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:13px;cursor:pointer',
-    row: 'display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:#090f24',
+    row: 'display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:10px 12px;border-radius:12px;background:var(--ks-navy)',
     input: 'width:96px;height:34px;border-radius:8px;padding:0 8px'
   };
   const CATS = { saas: 'Planes de panel (por cuentas)', ecommerce: 'Tiendas', web: 'Web', ads: 'Publicidad', management: 'Gestión mensual', local: 'Negocios con local', automation: 'Desarrollo a medida' };
@@ -74,7 +74,7 @@
     const head = `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px"><h2 style="${C.h2};margin-right:auto">🏷️ Servicios y precios</h2>
       <button type="button" data-ca="reload" style="${C.btn}">↻ Recargar</button>
       <button type="button" data-ca="save" style="${C.gold}" ${S.saving ? 'disabled' : ''}>${S.saving ? 'Guardando…' : 'Guardar cambios'}</button></div>`;
-    if (!d) return `<section style="${C.card}">${head}<div style="color:${S.error ? '#fda4af' : '#94a3b8'};font-size:13px">${S.error ? '❌ ' + esc(S.error) : 'Cargando servicios…'}</div></section>`;
+    if (!d) return `<section style="${C.card}">${head}<div style="color:${S.error ? 'var(--ks-rose-text)' : 'var(--ks-text-muted)'};font-size:13px">${S.error ? '❌ ' + esc(S.error) : 'Cargando servicios…'}</div></section>`;
     const issues = d.coherence?.issues || [];
     const cfg = d.pricingConfig || {};
     const cfgVal = (k) => S.cfgDirty[k] ?? (k === 'hybrid' ? cfg.contentCreationMultiplier?.hybrid : cfg[k]);
@@ -82,15 +82,15 @@
     for (const s of d.services) (byCat[s.category || 'otros'] ||= []).push(s);
     const val = (s, k) => S.dirty[s.id]?.[k] ?? s[k];
     return `<section style="${C.card}">${head}
-      <div style="color:#94a3b8;font-size:13px">Plan mensual administrado típico (12 posteos, 4 reels, 2 historias por día): <b style="color:#f8fafc">US$ ${esc(d.typicalPlan?.totalUSD)}</b>/mes. Los planes de panel deberían costar al menos <b style="color:#f8fafc">US$ ${esc(d.coherence?.minPerAccountUSD)}</b> por cuenta.</div>
-      ${issues.length ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.35);color:#fecdd3;font-size:13px;display:flex;flex-direction:column;gap:4px">${issues.map(i => `<span>⚠️ ${esc(i.message)}</span>`).join('')}</div>` : '<div style="color:#6ee7b7;font-size:13px">✅ Los precios son coherentes entre sí.</div>'}
-      <details style="border-radius:12px;background:#090f24;padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Precio del plan mensual (el que arma el cliente en la web)</summary>
-        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px">${PRICE_FIELDS.map(([k, l]) => `<label style="font-size:12.5px;color:#cbd5e1;display:flex;flex-direction:column;gap:4px">${esc(l)}<input type="number" min="0" step="1" data-cfg="${k}" value="${esc(cfgVal(k) ?? '')}" style="${C.input}"></label>`).join('')}</div></details>
-      ${Object.entries(byCat).map(([cat, list]) => `<div style="display:flex;flex-direction:column;gap:6px"><strong style="font-size:13px;color:#cbd5e1">${esc(CATS[cat] || cat)}</strong>
+      <div style="color:var(--ks-text-muted);font-size:13px">Plan mensual administrado típico (12 posteos, 4 reels, 2 historias por día): <b style="color:var(--ks-text)">US$ ${esc(d.typicalPlan?.totalUSD)}</b>/mes. Los planes de panel deberían costar al menos <b style="color:var(--ks-text)">US$ ${esc(d.coherence?.minPerAccountUSD)}</b> por cuenta.</div>
+      ${issues.length ? `<div style="padding:10px 12px;border-radius:12px;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.35);color:var(--ks-rose-text);font-size:13px;display:flex;flex-direction:column;gap:4px">${issues.map(i => `<span>⚠️ ${esc(i.message)}</span>`).join('')}</div>` : '<div style="color:var(--ks-green-text);font-size:13px">✅ Los precios son coherentes entre sí.</div>'}
+      <details style="border-radius:12px;background:var(--ks-navy);padding:10px 12px"><summary style="cursor:pointer;font-weight:600">Precio del plan mensual (el que arma el cliente en la web)</summary>
+        <div style="display:flex;flex-wrap:wrap;gap:12px;margin-top:10px">${PRICE_FIELDS.map(([k, l]) => `<label style="font-size:12.5px;color:var(--ks-text-soft);display:flex;flex-direction:column;gap:4px">${esc(l)}<input type="number" min="0" step="1" data-cfg="${k}" value="${esc(cfgVal(k) ?? '')}" style="${C.input}"></label>`).join('')}</div></details>
+      ${Object.entries(byCat).map(([cat, list]) => `<div style="display:flex;flex-direction:column;gap:6px"><strong style="font-size:13px;color:var(--ks-text-soft)">${esc(CATS[cat] || cat)}</strong>
         ${list.map(s => { const vis = val(s, 'visible'); const warn = issues.some(i => i.id === s.id); return `<div style="${C.row};${warn ? 'border:1px solid rgba(251,113,133,.4)' : ''}">
-          <span style="flex:1 1 240px;min-width:0;font-size:13.5px">${esc(s.title)}<span style="color:#94a3b8"> · ${s.billingType === 'monthly' ? 'mensual' : 'pago único'}</span></span>
-          <label style="font-size:12.5px;color:#94a3b8;display:flex;align-items:center;gap:6px">US$ <input type="number" min="0" step="1" data-price="${esc(s.id)}" value="${esc(val(s, 'priceUSD'))}" style="${C.input}"></label>
-          <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;color:${vis ? '#6ee7b7' : '#94a3b8'}"><input type="checkbox" data-vis="${esc(s.id)}" ${vis ? 'checked' : ''}> ${vis ? 'Se muestra en la web' : 'Oculto en la web'}</label>
+          <span style="flex:1 1 240px;min-width:0;font-size:13.5px">${esc(s.title)}<span style="color:var(--ks-text-muted)"> · ${s.billingType === 'monthly' ? 'mensual' : 'pago único'}</span></span>
+          <label style="font-size:12.5px;color:var(--ks-text-muted);display:flex;align-items:center;gap:6px">US$ <input type="number" min="0" step="1" data-price="${esc(s.id)}" value="${esc(val(s, 'priceUSD'))}" style="${C.input}"></label>
+          <label style="font-size:12.5px;display:flex;align-items:center;gap:6px;cursor:pointer;color:${vis ? 'var(--ks-green-text)' : 'var(--ks-text-muted)'}"><input type="checkbox" data-vis="${esc(s.id)}" ${vis ? 'checked' : ''}> ${vis ? 'Se muestra en la web' : 'Oculto en la web'}</label>
         </div>`; }).join('')}</div>`).join('')}
     </section>`;
   }

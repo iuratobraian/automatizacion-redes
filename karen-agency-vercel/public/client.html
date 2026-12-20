@@ -1,7 +1,8 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <script src="/agency-assets/ks-boot.js"></script>
+  <script src="/agency-assets/theme.js?v=20261220g"></script>
+  <script src="/agency-assets/ks-boot.js?v=20261220g"></script>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tu Espacio Dedicado — Karen Studio</title>
@@ -10,8 +11,8 @@
   <link rel="icon" href="/agency-assets/karen-logo.jpg" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css" />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; align-items:start; }
@@ -22,24 +23,24 @@
       padding:16px 18px;
       border-radius:18px;
       border:1px solid rgba(245,185,66,.45);
-      background:linear-gradient(135deg, rgba(245,185,66,.15), rgba(15,23,42,.92));
+      background:linear-gradient(135deg, rgba(245,185,66,.15), rgba(var(--ks-ground-rgb),.92));
       box-shadow:0 12px 32px rgba(0,0,0,.35);
       display:flex; justify-content:space-between; align-items:flex-start; gap:14px; flex-wrap:wrap;
     }
     .client-rec-card.sev-critical {
       border-color:rgba(244,63,94,.55);
-      background:linear-gradient(135deg, rgba(244,63,94,.18), rgba(15,23,42,.94));
+      background:linear-gradient(135deg, rgba(244,63,94,.18), rgba(var(--ks-ground-rgb),.94));
     }
     .client-rec-card.sev-info {
       border-color:rgba(56,189,248,.45);
-      background:linear-gradient(135deg, rgba(56,189,248,.14), rgba(15,23,42,.92));
+      background:linear-gradient(135deg, rgba(56,189,248,.14), rgba(var(--ks-ground-rgb),.92));
     }
     .photo-guide-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:14px; margin-top:14px; }
     @media (max-width: 640px){ .photo-guide-grid { grid-template-columns:1fr; } }
-    .photo-guide-card { border-radius:16px; overflow:hidden; border:1px solid rgba(255,255,255,.12); background:rgba(255,255,255,.03); display:flex; flex-direction:column; }
+    .photo-guide-card { border-radius:16px; overflow:hidden; border:1px solid rgba(var(--ks-ink-rgb),.12); background:rgba(var(--ks-ink-rgb),.03); display:flex; flex-direction:column; }
     .photo-guide-card img { width:100%; aspect-ratio:4/3; object-fit:cover; display:block; }
     .photo-guide-card .pg-body { padding:12px 14px; }
-    .phone { width:296px; margin:0 auto; border-radius:42px; padding:10px; background:linear-gradient(160deg,#2a2f45,#0a0d1c); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.12); }
+    .phone { width:296px; margin:0 auto; border-radius:42px; padding:10px; background:linear-gradient(160deg,#2a2f45,#0a0d1c); box-shadow:0 30px 70px rgba(0,0,0,.7), 0 0 0 1px rgba(var(--ks-ink-rgb),.12); }
     .phone-screen { position:relative; border-radius:32px; background:#000; overflow:hidden; height:580px; display:flex; flex-direction:column; }
     .ig-top { padding:26px 14px 8px; display:flex; justify-content:space-between; align-items:center; font-weight:700; font-size:13.5px; }
     .ig-head { display:flex; align-items:center; gap:12px; padding:4px 14px 10px; }
@@ -57,13 +58,13 @@
     .ig-cell.sched img { filter:grayscale(.5) brightness(.72); }
     .stats-strip { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px; margin-bottom:20px; }
     @media (max-width:760px) { .stats-strip { grid-template-columns:repeat(2,1fr); } }
-    .stat-tile { padding:16px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(255,255,255,.03); }
+    .stat-tile { padding:16px; border-radius:16px; border:1px solid var(--border-subtle); background:rgba(var(--ks-ink-rgb),.03); }
     .stat-tile span { display:block; font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em; }
     .stat-tile strong { display:block; font-size:1.65rem; margin-top:4px; color:var(--gold-light); }
-    .client-top-minimal { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px 20px; padding:6px 2px 16px; margin-bottom:16px; border-bottom:1px solid rgba(255,255,255,.07); }
+    .client-top-minimal { display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px 20px; padding:6px 2px 16px; margin-bottom:16px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.07); }
     .client-top-minimal .status-inline { font-size:11.5px; font-weight:500; letter-spacing:.02em; }
-    .client-drive-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 9px; border-radius:999px; border:1px solid rgba(52,211,153,.28); background:rgba(52,211,153,.08); color:#a7f3d0; font-size:11px; }
-    .client-drive-status.is-pending { border-color:rgba(245,185,66,.35); background:rgba(245,185,66,.08); color:#fde68a; }
+    .client-drive-status { display:inline-flex; align-items:center; gap:6px; max-width:100%; padding:5px 9px; border-radius:999px; border:1px solid rgba(52,211,153,.28); background:rgba(52,211,153,.08); color:var(--ks-green-text); font-size:11px; }
+    .client-drive-status.is-pending { border-color:rgba(245,185,66,.35); background:rgba(245,185,66,.08); color:var(--ks-gold-text); }
     .client-drive-status button { border:0; padding:0; background:transparent; color:inherit; font:inherit; text-decoration:underline; cursor:pointer; }
     .cursive-greeting {
       display:inline-block;
@@ -102,8 +103,8 @@
       height:32px;
       padding:0 10px;
       border-radius:999px;
-      border:1px solid rgba(255,255,255,.14);
-      background:rgba(255,255,255,.04);
+      border:1px solid rgba(var(--ks-ink-rgb),.14);
+      background:rgba(var(--ks-ink-rgb),.04);
       color:var(--text-main);
       font-size:11.5px;
       font-weight:600;
@@ -117,7 +118,7 @@
     .client-social-icon-btn.is-store:hover { border-color:var(--gold); background:rgba(245,185,66,.18); }
     .disclosure-triggers { display:flex; flex-wrap:wrap; gap:10px; }
     .disclosure-forms { display:grid; grid-template-columns:repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-top:12px; }
-    .disclosure-form-card { padding:14px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px; }
+    .disclosure-form-card { padding:14px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle); display:flex; flex-direction:column; gap:8px; }
     .dropzone { border:1.5px dashed var(--border-gold); border-radius:16px; padding:22px; text-align:center; background:rgba(245,185,66,.04); cursor:pointer; }
     .mode-pick { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px; }
     @media (max-width:760px) {
@@ -129,55 +130,55 @@
     }
     dialog { margin:auto; max-height:90dvh; overflow-y:auto; }
     dialog:modal { overscroll-behavior:contain; }
-    dialog::backdrop { background:rgba(4,6,12,.76); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); overflow:hidden; overscroll-behavior:contain; }
+    dialog::backdrop { background:rgba(var(--ks-ground-rgb),.76); backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px); overflow:hidden; overscroll-behavior:contain; }
     .clean-carousel-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(112px,1fr)); gap:10px; }
     .clean-photo-item { position:relative; border-radius:10px; overflow:hidden; background:#090b10; transition:transform .15s; cursor:pointer; }
     .clean-photo-item:hover { transform:translateY(-2px); }
-    .clean-folder-card { position:relative; border-radius:12px; overflow:hidden; background:linear-gradient(155deg, rgba(245,185,66,.12), rgba(15,23,42,.9)); border:1px solid rgba(245,185,66,.32); cursor:pointer; transition:transform .15s, border-color .15s; display:flex; flex-direction:column; justify-content:space-between; min-height:112px; }
+    .clean-folder-card { position:relative; border-radius:12px; overflow:hidden; background:linear-gradient(155deg, rgba(245,185,66,.12), rgba(var(--ks-ground-rgb),.9)); border:1px solid rgba(245,185,66,.32); cursor:pointer; transition:transform .15s, border-color .15s; display:flex; flex-direction:column; justify-content:space-between; min-height:112px; }
     .clean-folder-card:hover { transform:translateY(-2px); border-color:var(--gold); }
-    .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:#fda4af; font-size:12px; cursor:pointer; line-height:1; opacity:.9; z-index:4; }
+    .clean-photo-del { position:absolute; top:5px; right:5px; width:22px; height:22px; border-radius:50%; border:none; background:rgba(0,0,0,.78); color:var(--ks-rose-text); font-size:12px; cursor:pointer; line-height:1; opacity:.9; z-index:4; }
     .clean-photo-del:hover { opacity:1; background:rgba(225,29,72,.9); color:#fff; }
     dialog:modal { overscroll-behavior:contain; }
     dialog#clientDmDialog[open], dialog#clientCommentsDialog[open] { display:flex; flex-direction:column; gap:14px; }
-    .dm-card-clean { padding:14px 16px; border-radius:14px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); display:flex; flex-direction:column; gap:10px; }
+    .dm-card-clean { padding:14px 16px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.1); display:flex; flex-direction:column; gap:10px; }
     .dm-card-clean.is-priority { border-color:rgba(248,113,113,.38); background:rgba(248,113,113,.05); }
-    .dm-tag-mini { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; padding:1px 6px; border-radius:999px; background:rgba(255,255,255,.08); color:var(--text-muted); line-height:1.4; }
-    .dm-tag-mini.is-hot { background:rgba(248,113,113,.16); color:#fda4af; }
-    .dm-tag-mini.is-queued { background:rgba(245,185,66,.16); color:#fcd34d; }
-    .dm-tag-mini.is-ok { background:rgba(52,211,153,.15); color:#6ee7b7; }
+    .dm-tag-mini { display:inline-flex; align-items:center; gap:3px; font-size:10px; font-weight:600; padding:1px 6px; border-radius:999px; background:rgba(var(--ks-ink-rgb),.08); color:var(--text-muted); line-height:1.4; }
+    .dm-tag-mini.is-hot { background:rgba(248,113,113,.16); color:var(--ks-rose-text); }
+    .dm-tag-mini.is-queued { background:rgba(245,185,66,.16); color:var(--ks-gold-text); }
+    .dm-tag-mini.is-ok { background:rgba(52,211,153,.15); color:var(--ks-green-text); }
     .billing-due-banner { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding:13px 18px; border-radius:14px; margin-bottom:16px; border:1px solid rgba(245,185,66,.45); background:linear-gradient(135deg, rgba(245,185,66,.12), rgba(225,29,137,.08)); }
-    .billing-due-banner.is-overdue { border-color:rgba(251,113,133,.55); background:linear-gradient(135deg, rgba(225,29,72,.16), rgba(15,23,42,.9)); }
+    .billing-due-banner.is-overdue { border-color:rgba(251,113,133,.55); background:linear-gradient(135deg, rgba(225,29,72,.16), rgba(var(--ks-ground-rgb),.9)); }
     .up-choice-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:14px; }
     .up-choice-grid.two-cols { grid-template-columns:repeat(2,1fr); }
     @media (max-width:560px) { .up-choice-grid, .up-choice-grid.two-cols { grid-template-columns:1fr; } }
-    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:146px; padding:28px 18px; border-radius:20px; border:1px solid rgba(255,255,255,.16); background:linear-gradient(160deg, rgba(255,255,255,.07), rgba(255,255,255,.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:#f8fafc; cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(255,255,255,.15); }
-    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(255,255,255,.25); }
+    .up-choice-btn { position:relative; overflow:hidden; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px; min-height:146px; padding:28px 18px; border-radius:20px; border:1px solid rgba(var(--ks-ink-rgb),.16); background:linear-gradient(160deg, rgba(var(--ks-ink-rgb),.07), rgba(var(--ks-ink-rgb),.02)); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); color:var(--ks-text); cursor:pointer; transition:transform .22s cubic-bezier(.22,1,.36,1), border-color .22s ease, background .22s ease, box-shadow .22s ease; text-align:center; box-shadow:0 10px 28px rgba(0,0,0,.28), inset 0 1px 0 rgba(var(--ks-ink-rgb),.15); }
+    .up-choice-btn:hover { border-color:rgba(245,185,66,.75); background:linear-gradient(160deg, rgba(245,185,66,.16), rgba(225,29,137,.12)); transform:translateY(-4px); box-shadow:0 18px 40px rgba(245,185,66,.16), inset 0 1px 0 rgba(var(--ks-ink-rgb),.25); }
     .up-choice-btn:active { transform:translateY(0) scale(.97); }
     .up-choice-btn .up-ico { font-size:34px; line-height:1; }
     .up-choice-btn strong { font-size:15.5px; }
     .up-choice-btn span { font-size:12px; color:var(--text-muted); }
     .up-preview-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(100px,1fr)); gap:10px; margin-top:14px; max-height:240px; overflow-y:auto; }
-    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(255,255,255,.14); aspect-ratio:1; }
+    .up-preview-tile { position:relative; border-radius:12px; overflow:hidden; background:#05070c; border:1px solid rgba(var(--ks-ink-rgb),.14); aspect-ratio:1; }
     .up-preview-tile img, .up-preview-tile video { width:100%; height:100%; object-fit:cover; display:block; }
     .up-preview-status { position:absolute; bottom:4px; left:4px; right:4px; font-size:9.5px; font-weight:700; padding:2px 5px; border-radius:6px; background:rgba(0,0,0,.78); color:#fff; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .mode-opt { position:relative; }
     .mode-opt input { position:absolute; opacity:0; inset:0; cursor:pointer; }
-    .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(255,255,255,.03); }
+    .mode-opt div { border:1px solid var(--border-subtle); border-radius:14px; padding:11px; font-size:12px; background:rgba(var(--ks-ink-rgb),.03); }
     .mode-opt input:checked + div { border-color:var(--gold); background:rgba(245,185,66,.1); }
     .growth-pill { white-space:nowrap; flex-shrink:0; }
     .ig-stats-kpi-grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
-    .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; gap:4px; }
+    .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; flex-direction:column; gap:4px; }
     .ig-stat-card span { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
-    .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
-    .ig-stat-card small { font-size:11px; color:#6ee7b7; }
+    .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:var(--ks-text); font-variant-numeric:tabular-nums; }
+    .ig-stat-card small { font-size:11px; color:var(--ks-green-text); }
     .ig-format-bars { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:10px; margin-bottom:14px; }
-    .ig-format-box { padding:10px 12px; border-radius:12px; background:rgba(255,255,255,.025); border:1px solid rgba(255,255,255,.07); }
-    .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.06); margin-bottom:14px; }
+    .ig-format-box { padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.025); border:1px solid rgba(var(--ks-ink-rgb),.07); }
+    .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.06); margin-bottom:14px; }
     .ig-trend-bar-col { flex:1; min-width:10px; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
     .ig-trend-bar-fill { width:100%; border-radius:4px 4px 2px 2px; background:linear-gradient(180deg, #f5b942, #e11d89); min-height:4px; transition:height .25s ease; }
     .ig-top-posts-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:10px; }
-    .ig-stat-post-card { display:grid; grid-template-columns:64px 1fr; gap:10px; padding:10px; border-radius:12px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); align-items:start; }
-    .ig-stat-post-card img { width:64px; height:64px; border-radius:9px; object-fit:cover; background:rgba(255,255,255,.05); }
+    .ig-stat-post-card { display:grid; grid-template-columns:64px 1fr; gap:10px; padding:10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); align-items:start; }
+    .ig-stat-post-card img { width:64px; height:64px; border-radius:9px; object-fit:cover; background:rgba(var(--ks-ink-rgb),.05); }
     .ig-stat-post-metrics { display:flex; flex-wrap:wrap; gap:6px; font-size:11px; color:var(--text-muted); margin-top:6px; font-variant-numeric:tabular-nums; }
     @media (max-width:760px) {
       .ig-stats-kpi-grid { grid-template-columns:repeat(2, minmax(0, 1fr)); }
@@ -299,7 +300,7 @@
       <input id="clLinkFb" placeholder="Facebook URL" style="font-size:12px;" />
       <input id="clLinkTt" placeholder="TikTok URL" style="font-size:12px;" />
       <input id="clLinkStore" placeholder="Link de tu Tienda Online" style="font-size:12px;" />
-      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:6px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); cursor:pointer;">
+      <label style="grid-column:1/-1; display:flex; align-items:center; gap:8px; font-size:12px; padding:6px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); cursor:pointer;">
         <input type="checkbox" id="clStoryAutoOverlays" checked />
         <span>✨ Auto-agregar saludo según horario, pregunta al público y música en Historias (si no se definen manuales)</span>
       </label>
@@ -336,7 +337,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
               <strong style="font-size:13px;">🎯 Objetivos</strong>
               <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
-                <span id="clientUnifiedObjectivesPctText" class="tabular" style="color:#6ee7b7; font-weight:700;">0%</span>
+                <span id="clientUnifiedObjectivesPctText" class="tabular" style="color:var(--ks-green-text); font-weight:700;">0%</span>
                 <span class="mobile-hide-compact">Ver detalle ▾</span>
               </div>
             </div>
@@ -436,7 +437,7 @@
             <div style="display:flex; align-items:center; gap:12px; min-width:0;">
               <div style="width:42px; height:42px; border-radius:12px; display:grid; place-items:center; background:linear-gradient(135deg, rgba(245,185,66,.22), rgba(225,29,137,.22)); border:1px solid rgba(245,185,66,.4); font-size:20px; flex-shrink:0;">☁️</div>
               <div style="min-width:0;">
-                <strong style="display:block; font-size:14px; color:#fff;">Subí fotos, videos o Google Drive</strong>
+                <strong style="display:block; font-size:14px; color:var(--ks-text);">Subí fotos, videos o Google Drive</strong>
                 <span style="font-size:11.5px; color:var(--text-muted);">Sin perder calidad original · Listo para tu equipo.</span>
               </div>
             </div>
@@ -540,7 +541,7 @@
         </section>
 
         <!-- MODAL TODAS LAS PUBLICACIONES DEL DÍA (CLIENTE) -->
-        <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(760px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
+        <dialog id="clientCalendarDayDialog" closedby="any" aria-labelledby="clCalDayModalTitle" style="width:min(760px,94vw); border:1px solid rgba(var(--ks-ink-rgb),.16); border-radius:22px; background:linear-gradient(170deg, rgba(var(--ks-ground-rgb),.97), rgba(var(--ks-ground-rgb),.99)); color:var(--ks-text); padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
             <h2 id="clCalDayModalTitle" class="font-serif" style="margin:0; font-size:1.15rem;">📅 Publicaciones del día</h2>
             <button type="button" onclick="document.getElementById('clientCalendarDayDialog').close()" class="btn btn-outline btn-icon" aria-label="Cerrar">✕</button>
@@ -549,7 +550,7 @@
         </dialog>
 
         <!-- MODAL DETALLE Y CAMBIO DE DÍA DE PUBLICACIÓN (CLIENTE) -->
-        <dialog id="clientPostDetailDialog" closedby="any" aria-labelledby="clPostDetailTitle" style="width:min(480px,94vw); border:1px solid rgba(255,255,255,.16); border-radius:22px; background:linear-gradient(170deg, rgba(14,21,44,.97), rgba(7,10,22,.99)); color:#f8fafc; padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
+        <dialog id="clientPostDetailDialog" closedby="any" aria-labelledby="clPostDetailTitle" style="width:min(480px,94vw); border:1px solid rgba(var(--ks-ink-rgb),.16); border-radius:22px; background:linear-gradient(170deg, rgba(var(--ks-ground-rgb),.97), rgba(var(--ks-ground-rgb),.99)); color:var(--ks-text); padding:20px; box-shadow:0 30px 90px rgba(0,0,0,.9);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
               <span id="clPostDetailBadge" class="badge badge-gold">FEED</span>
@@ -561,7 +562,7 @@
           <p id="clPostDetailCaption" style="font-size:12.5px; color:var(--text-soft); margin:0 0 14px; line-height:1.5; max-height:100px; overflow-y:auto;"></p>
           <div id="clPostPublishMeta" class="hidden" style="padding:9px 11px; border-radius:10px; background:rgba(16,185,129,.1); border:1px solid rgba(52,211,153,.32); font-size:11.5px; line-height:1.45; margin-bottom:12px;"></div>
           <!-- Aprobación del cliente: aprobar o pedir cambios antes de que salga -->
-          <div id="clPostApprovalBox" class="hidden" style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid rgba(255,255,255,.08);">
+          <div id="clPostApprovalBox" class="hidden" style="display:flex; flex-direction:column; gap:8px; padding:12px 0; border-top:1px solid rgba(var(--ks-ink-rgb),.08);">
             <strong style="font-size:12.5px;">¿Te gusta cómo quedó?</strong>
             <div id="clPostApprovalState" style="font-size:12px; color:var(--text-muted);"></div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -573,10 +574,10 @@
               <button type="button" id="clPostChangesSend" class="btn btn-gold btn-sm" style="align-self:flex-start;">Enviar pedido</button>
             </div>
           </div>
-          <form id="clientPostRescheduleForm" style="display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid rgba(255,255,255,.08);">
+          <form id="clientPostRescheduleForm" style="display:flex; flex-direction:column; gap:10px; padding-top:12px; border-top:1px solid rgba(var(--ks-ink-rgb),.08);">
             <label for="clPostNewDate" style="font-size:12px; color:var(--text-muted); font-weight:600;">📅 Cambiar día y horario de publicación:</label>
             <input type="datetime-local" id="clPostNewDate" required />
-            <div id="clPostPublishedNote" class="hidden" style="font-size:12px; color:#6ee7b7;">✅ Esta publicación ya fue publicada y no puede moverse de día.</div>
+            <div id="clPostPublishedNote" class="hidden" style="font-size:12px; color:var(--ks-green-text);">✅ Esta publicación ya fue publicada y no puede moverse de día.</div>
             <div style="display:flex; gap:8px; justify-content:flex-end;">
               <button type="button" onclick="document.getElementById('clientPostDetailDialog').close()" class="btn btn-outline btn-sm">Cerrar</button>
               <button type="submit" id="clPostSaveDateBtn" class="btn btn-gold btn-sm">Guardar Nuevo Día →</button>
@@ -585,8 +586,8 @@
         </dialog>
 
         <!-- MODAL DE MENSAJES DIRECTOS (DM) & SEGUIMIENTO -->
-        <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
+        <dialog id="clientDmDialog" closedby="any" aria-labelledby="clientDmTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(var(--ks-ink-rgb),.18); border-radius:20px; background:var(--ks-card); color:var(--ks-text); padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.08); flex-shrink:0;">
             <div style="min-width:0;">
               <h2 id="clientDmTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💬 Mensajes Directos (DM) &amp; Seguimiento</h2>
               <div id="clDmSummaryLine" style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">0 sin leer · 0 en cola · 0 contestados</div>
@@ -596,12 +597,12 @@
 
           <div id="clDmPriorityList" style="display:flex; flex-direction:column; gap:12px; flex:1; min-height:260px; overflow-y:auto; padding-right:4px;"></div>
 
-          <details style="flex-shrink:0; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 14px;">
+          <details style="flex-shrink:0; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.07); border-radius:12px; padding:10px 14px;">
             <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver respondidos, en cola y pausados</summary>
             <div id="clDmAnsweredList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px; max-height:220px; overflow-y:auto;"></div>
           </details>
 
-          <div style="flex-shrink:0; border-top:1px solid rgba(255,255,255,.08); padding-top:12px;">
+          <div style="flex-shrink:0; border-top:1px solid rgba(var(--ks-ink-rgb),.08); padding-top:12px;">
             <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
               <span style="font-size:11.5px; color:var(--text-muted);">🚫 Excluidos:</span>
               <input id="clDmExcludedInput" placeholder="@usuario1, @usuario2" style="flex:1; min-width:180px; font-size:12px;" />
@@ -612,8 +613,8 @@
         </dialog>
 
         <!-- MODAL DE COMENTARIOS & BOT DE RESPUESTAS -->
-        <dialog id="clientCommentsDialog" closedby="any" aria-labelledby="clientCommentsTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(255,255,255,.18); border-radius:20px; background:#0d101b; color:#f8fafc; padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(255,255,255,.08); flex-shrink:0;">
+        <dialog id="clientCommentsDialog" closedby="any" aria-labelledby="clientCommentsTitle" style="width:min(960px,96vw); max-height:92dvh; border:1px solid rgba(var(--ks-ink-rgb),.18); border-radius:20px; background:var(--ks-card); color:var(--ks-text); padding:24px; box-shadow:0 28px 80px rgba(0,0,0,.88); overflow:hidden;">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; padding-bottom:12px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.08); flex-shrink:0;">
             <div style="min-width:0;">
               <h2 id="clientCommentsTitle" class="font-serif" style="margin:0; font-size:1.35rem;">💭 Comentarios en Publicaciones &amp; Registro</h2>
               <div id="clCommentsSummaryLine" style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">0 pendientes · 0 en cola · 0 respondidos</div>
@@ -623,15 +624,15 @@
 
           <div id="clCommentsPendingList" style="display:flex; flex-direction:column; gap:12px; flex:1; min-height:240px; overflow-y:auto; padding-right:4px;"></div>
 
-          <details style="flex-shrink:0; background:rgba(255,255,255,.02); border:1px solid rgba(255,255,255,.07); border-radius:12px; padding:10px 14px;">
+          <details style="flex-shrink:0; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.07); border-radius:12px; padding:10px 14px;">
             <summary style="cursor:pointer; font-size:12.5px; color:var(--text-main); font-weight:600;">✅ Ver respondidos, en cola, ignorados y registro de rondas</summary>
             <div id="clCommentsHistoryList" style="display:flex; flex-direction:column; gap:8px; margin-top:10px; max-height:190px; overflow-y:auto;"></div>
-            <div id="clCommentsRoundsList" style="display:flex; flex-direction:column; gap:5px; margin-top:10px; padding-top:8px; border-top:1px solid rgba(255,255,255,.07); max-height:120px; overflow-y:auto; font-size:11px; color:var(--text-muted);"></div>
+            <div id="clCommentsRoundsList" style="display:flex; flex-direction:column; gap:5px; margin-top:10px; padding-top:8px; border-top:1px solid rgba(var(--ks-ink-rgb),.07); max-height:120px; overflow-y:auto; font-size:11px; color:var(--text-muted);"></div>
           </details>
         </dialog>
 
         <!-- LIGHTBOX TAMAÑO COMPLETO -->
-        <dialog id="photoLightboxDialog" closedby="any" aria-label="Vista completa del archivo" style="width:min(860px,95vw); border:1px solid rgba(255,255,255,.2); border-radius:20px; background:#090b13; color:#f8fafc; padding:16px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
+        <dialog id="photoLightboxDialog" closedby="any" aria-label="Vista completa del archivo" style="width:min(860px,95vw); border:1px solid rgba(var(--ks-ink-rgb),.2); border-radius:20px; background:var(--ks-card); color:var(--ks-text); padding:16px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
           <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
               <span id="lightboxFormatBadge" class="badge badge-gold"></span>
@@ -648,7 +649,7 @@
         </dialog>
 
         <!-- MODAL CELEBRACIÓN DE OBJETIVO COMPLETADO -->
-        <dialog id="objectiveCelebrationDialog" style="width:min(480px,92vw); border:1px solid rgba(236,72,153,.45); border-radius:22px; background:radial-gradient(circle at top,#1c1326,#0b0d14); color:#f8fafc; padding:26px; text-align:center; overflow:hidden;">
+        <dialog id="objectiveCelebrationDialog" style="width:min(480px,92vw); border:1px solid rgba(236,72,153,.45); border-radius:22px; background:radial-gradient(circle at top,rgba(236,72,153,.14),var(--ks-card) 70%); color:var(--ks-text); padding:26px; text-align:center; overflow:hidden;">
           <canvas id="celebrationConfettiCanvas" style="position:fixed; inset:0; width:100vw; height:100vh; pointer-events:none; z-index:999;"></canvas>
           <div style="font-size:48px; margin-bottom:6px; animation:pulse 1.5s infinite;">🏆✨</div>
           <span class="badge badge-gold" style="margin-bottom:8px;">¡META ALCANZADA!</span>
@@ -690,7 +691,7 @@
                 <span>Videos verticales</span>
               </button>
             </div>
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(255,255,255,.1);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-top:18px; padding-top:16px; border-top:1px solid rgba(var(--ks-ink-rgb),.1);">
               <button type="button" class="btn btn-outline btn-sm" onclick="selectUploadFormat('logo_business')">🏢 Logo / Fotos del Negocio</button>
               <button type="button" id="openDriveStepBtn" class="btn btn-gold btn-sm" style="display:inline-flex; align-items:center; gap:8px;">
                 <svg width="16" height="14" viewBox="0 0 87.3 78" aria-hidden="true">
@@ -740,7 +741,7 @@
             <div id="dropzone" class="dropzone-xl" tabindex="0" role="button">
               <input type="file" id="fileInput" accept="image/*,video/*" multiple class="hidden" />
               <div style="font-size:38px; line-height:1;">☁️📸</div>
-              <strong style="font-size:15.5px; color:#fff;">Arrastrá tus fotos o videos aquí, o hacé clic para elegir</strong>
+              <strong style="font-size:15.5px; color:var(--ks-text);">Arrastrá tus fotos o videos aquí, o hacé clic para elegir</strong>
               <span style="font-size:12.5px; color:var(--text-muted); max-width:44ch;">Se suben al instante en máxima calidad original y podés ver la vista previa aquí mismo.</span>
               <span class="btn btn-gold btn-sm" style="margin-top:6px;">Seleccionar Archivos</span>
             </div>
@@ -793,7 +794,7 @@
         </dialog>
 
         <!-- MODAL INFORMAR PAGO DE MENSUALIDAD -->
-        <dialog id="clientMonthlyPayDialog" closedby="any" style="width:min(500px,95vw); border:1px solid rgba(245,185,66,.35); border-radius:20px; background:#0d101b; color:#f8fafc; padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
+        <dialog id="clientMonthlyPayDialog" closedby="any" style="width:min(500px,95vw); border:1px solid rgba(245,185,66,.35); border-radius:20px; background:var(--ks-card); color:var(--ks-text); padding:22px; box-shadow:0 28px 80px rgba(0,0,0,.85);">
           <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
             <h3 class="font-serif" style="margin:0; font-size:1.25rem;">💳 Informar Pago de Mensualidad</h3>
             <button type="button" onclick="document.getElementById('clientMonthlyPayDialog').close()" class="btn btn-outline btn-sm">✕</button>
@@ -813,7 +814,7 @@
               <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
               <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">Acepta capturas de pantalla desde tu celular o PC</div>
               <div id="mpProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
-                <img loading="lazy" decoding="async" id="mpProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+                <img loading="lazy" decoding="async" id="mpProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(var(--ks-ink-rgb),.2);" />
                 <button type="button" id="mpProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
               </div>
             </div>
@@ -830,19 +831,19 @@
           </div>
           <p style="font-size:12.5px; color:var(--text-muted); margin:0 0 12px;">Tu tienda online está conectada con nuestro equipo para carga de productos, stock, precios y banners.</p>
           <div id="clientTiendaCloudStats" class="hidden" style="display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:8px; margin-bottom:12px;">
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Productos</div>
-              <strong id="clTcProducts" style="font-size:1.1rem; color:#fff;">0</strong>
+              <strong id="clTcProducts" style="font-size:1.1rem; color:var(--ks-text);">0</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Stock Total</div>
-              <strong id="clTcStock" style="font-size:1.1rem; color:#34d399;">0 u.</strong>
+              <strong id="clTcStock" style="font-size:1.1rem; color:var(--ks-green-text);">0 u.</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Stock Bajo</div>
-              <strong id="clTcLowStock" style="font-size:1.1rem; color:#fbbf24;">0</strong>
+              <strong id="clTcLowStock" style="font-size:1.1rem; color:var(--ks-gold-strong);">0</strong>
             </div>
-            <div style="padding:8px 10px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07);">
+            <div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Pedidos</div>
               <strong id="clTcOrders" style="font-size:1.1rem; color:#60a5fa;">0</strong>
             </div>
@@ -977,7 +978,7 @@
     </div>
 
     <!-- POPUP RECOMENDACIONES DE FOTOS, ÁNGULOS Y CALIDAD DE CÁMARA -->
-    <dialog id="photoRecommendationsDialog" closedby="any" aria-labelledby="photoRecsTitle" style="width:min(780px,95vw); max-height:90dvh; overflow-y:auto; border:1px solid rgba(245,185,66,.35); border-radius:24px; background:linear-gradient(170deg, rgba(14,21,44,.98), rgba(6,9,20,.99)); color:#f8fafc; padding:24px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
+    <dialog id="photoRecommendationsDialog" closedby="any" aria-labelledby="photoRecsTitle" style="width:min(780px,95vw); max-height:90dvh; overflow-y:auto; border:1px solid rgba(245,185,66,.35); border-radius:24px; background:linear-gradient(170deg, rgba(var(--ks-ground-rgb),.98), rgba(var(--ks-ground-rgb),.99)); color:var(--ks-text); padding:24px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px;">
         <div>
           <h2 id="photoRecsTitle" class="font-serif" style="margin:0; font-size:1.35rem;">📸 Guía de Recomendaciones para tu Contenido</h2>
@@ -986,7 +987,7 @@
         <button type="button" class="btn btn-outline btn-sm" onclick="document.getElementById('photoRecommendationsDialog').close()" aria-label="Cerrar">✕</button>
       </div>
 
-      <div style="padding:14px 16px; border-radius:16px; background:linear-gradient(135deg, rgba(245,185,66,.14), rgba(15,23,42,.8)); border:1px solid rgba(245,185,66,.38); margin-bottom:14px;">
+      <div style="padding:14px 16px; border-radius:16px; background:linear-gradient(135deg, rgba(245,185,66,.14), rgba(var(--ks-ground-rgb),.8)); border:1px solid rgba(245,185,66,.38); margin-bottom:14px;">
         <strong style="display:block; font-size:13.5px; color:var(--gold-light); margin-bottom:6px;">🎥 Calidad de Cámara e Iluminación (Fundamental)</strong>
         <ul style="margin:0; padding-left:18px; font-size:12.5px; color:var(--text-soft); display:flex; flex-direction:column; gap:5px;">
           <li><strong>Usá una cámara de buena calidad</strong> (cámara profesional o la cámara trasera principal de un celular en máxima resolución 1080p / 4K). Limpiá el lente antes de grabar o fotografiar.</li>
@@ -996,7 +997,7 @@
         </ul>
       </div>
 
-      <strong style="display:block; font-size:13px; color:#fff; margin-bottom:4px;">📐 Ejemplos de Ángulos Recomendados (Productos y Servicios)</strong>
+      <strong style="display:block; font-size:13px; color:var(--ks-text); margin-bottom:4px;">📐 Ejemplos de Ángulos Recomendados (Productos y Servicios)</strong>
       <p style="margin:0; font-size:12px; color:var(--text-muted);">Combinar estos 4 ángulos en cada sesión nos permite armar carruseles, Reels e historias con gran impacto visual:</p>
 
       <div class="photo-guide-grid">
@@ -1105,7 +1106,7 @@
         <div class="pay-secret-box">
           <div id="epLockedView" style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
             <div style="font-size:12px; color:var(--text-soft);">
-              <strong style="display:block; color:#fff; margin-bottom:2px;">🔒 Datos de pago ocultos por seguridad</strong>
+              <strong style="display:block; color:var(--ks-text); margin-bottom:2px;">🔒 Datos de pago ocultos por seguridad</strong>
               <span style="color:var(--text-muted);">Hacé clic para ver el Alias, CBU o dirección USDT y copiarlo en un toque.</span>
             </div>
             <button type="button" id="epRevealPayBtn" class="btn btn-gold btn-sm">👁️ Ver datos de pago</button>
@@ -1120,7 +1121,7 @@
             <div style="font-size:12.5px; font-weight:600; color:var(--gold-light);">📋 Pegá la captura acá (Ctrl+V) o hacé clic para subir archivo</div>
             <div style="font-size:11px; color:var(--text-muted); margin-top:3px;">También podés escribir el N° de comprobante abajo</div>
             <div id="epProofPreviewWrap" class="hidden" style="margin-top:10px; display:flex; flex-direction:column; align-items:center; gap:6px;">
-              <img loading="lazy" decoding="async" id="epProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(255,255,255,.2);" />
+              <img loading="lazy" decoding="async" id="epProofPreviewImg" src="" alt="Comprobante" style="max-height:140px; border-radius:8px; border:1px solid rgba(var(--ks-ink-rgb),.2);" />
               <button type="button" id="epProofClearBtn" class="btn btn-outline btn-sm" style="font-size:11px; padding:2px 8px;">✕ Quitar imagen</button>
             </div>
           </div>
@@ -1128,7 +1129,7 @@
           <textarea id="epNotes" rows="2" placeholder="Contanos preferencias, links o detalles para empezar (opcional)..."></textarea>
         </div>
 
-        <div id="epResult" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(245,185,66,.12); border:1px solid rgba(245,185,66,.35); font-size:12.5px; color:#fef3c7; line-height:1.45;"></div>
+        <div id="epResult" class="hidden" style="padding:12px 14px; border-radius:12px; background:rgba(245,185,66,.12); border:1px solid rgba(245,185,66,.35); font-size:12.5px; color:var(--ks-gold-text); line-height:1.45;"></div>
 
         <div style="display:flex; gap:10px; margin-top:2px;">
           <button type="button" onclick="document.getElementById('extraPayDialog').close()" class="btn btn-outline" style="flex:0.8;">Cancelar</button>
@@ -1138,12 +1139,12 @@
     </div>
   </dialog>
 
-  <dialog id="clientDriveConnectDialog" style="width:min(450px,calc(100vw - 32px)); border:1px solid rgba(245,185,66,.38); border-radius:20px; padding:26px; color:#f8fafc; background:linear-gradient(145deg,#111827,#0b1220); box-shadow:0 24px 80px rgba(0,0,0,.7);">
+  <dialog id="clientDriveConnectDialog" style="width:min(450px,calc(100vw - 32px)); border:1px solid rgba(245,185,66,.38); border-radius:20px; padding:26px; color:var(--ks-text); background:linear-gradient(145deg,var(--ks-card),var(--ks-navy)); box-shadow:0 24px 80px rgba(0,0,0,.7);">
     <div style="font-size:30px; margin-bottom:8px;">☁️</div>
     <h2 style="margin:0 0 8px; font-size:21px;">Conectá tu Google Drive</h2>
-    <p style="margin:8px 0; color:#cbd5e1; line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde cualquier PC, incluso si pesan hasta 500 MB.</p>
+    <p style="margin:8px 0; color:var(--ks-text-soft); line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde cualquier PC, incluso si pesan hasta 500 MB.</p>
     <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:#bbf7d0; background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido. Después de conectarlo una vez, no tendrás que repetirlo en otros dispositivos.</p>
-    <div id="clientDriveConnectError" class="hidden" role="alert" style="margin-top:10px; padding:9px 11px; border-radius:10px; color:#fecdd3; background:rgba(225,29,72,.12); border:1px solid rgba(251,113,133,.3); font-size:12px; line-height:1.4;"></div>
+    <div id="clientDriveConnectError" class="hidden" role="alert" style="margin-top:10px; padding:9px 11px; border-radius:10px; color:var(--ks-rose-text); background:rgba(225,29,72,.12); border:1px solid rgba(251,113,133,.3); font-size:12px; line-height:1.4;"></div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px;">
       <button id="clientDriveConnectBtn" type="button" class="btn btn-primary btn-sm">☁️ Conectar Google Drive</button>
       <button id="clientDriveSkipBtn" type="button" class="btn btn-outline btn-sm">Ahora no</button>
@@ -1151,7 +1152,7 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
-  <script src="/agency-assets/portal-shared.js"></script>
+  <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
   <script src="https://accounts.google.com/gsi/client"></script>
   <script>
     const $ = id => document.getElementById(id);
@@ -1715,7 +1716,7 @@
                 <span style="font-size:10.5px; font-weight:800; letter-spacing:.08em; color:var(--gold-light);">${ico} ${label}</span>
                 ${dateStr ? `<span style="font-size:11px; color:var(--text-muted);">· ${escapeHtml(dateStr)}</span>` : ''}
               </div>
-              <strong style="display:block; font-size:14.5px; color:#fff; margin-bottom:4px;">${escapeHtml(r.title || 'Recomendación del equipo')}</strong>
+              <strong style="display:block; font-size:14.5px; color:var(--ks-text); margin-bottom:4px;">${escapeHtml(r.title || 'Recomendación del equipo')}</strong>
               <p style="margin:0; font-size:13px; color:var(--text-soft); line-height:1.5; white-space:pre-wrap;">${escapeHtml(r.message || '')}</p>
             </div>
             <button type="button" class="btn btn-gold btn-sm" onclick="ackClientRecommendation('${escapeHtml(r.id)}')" style="flex-shrink:0;">✓ Entendido</button>
@@ -1894,7 +1895,7 @@
           : `Faltan <b>${diffDays} día(s)</b> para el vencimiento de tu mensualidad (${dueStr}).`);
       el.innerHTML = `
         <div style="font-size:13px;">
-          <strong style="color:${isOverdue ? '#fda4af' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
+          <strong style="color:${isOverdue ? 'var(--ks-rose-text)' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
             ${isOverdue ? '🔴 Aviso de Vencimiento de Cuenta' : '💳 Recordatorio Próximo Vencimiento'}
           </strong>
           <span>${msg} Monto: <b>US$ ${amt}</b></span>
@@ -2099,9 +2100,9 @@
         if (locked.length > 0) {
           $('lockedModulesCard').classList.remove('hidden');
           $('lockedModulesGrid').innerHTML = locked.map(d => `
-            <div style="padding:10px 12px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
+            <div style="padding:10px 12px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; flex-direction:column; justify-content:space-between; gap:8px;">
               <div>
-                <div style="font-size:12.5px; font-weight:700; color:#fff;">🔒 ${d.label}</div>
+                <div style="font-size:12.5px; font-weight:700; color:var(--ks-text);">🔒 ${d.label}</div>
                 <div style="font-size:11px; color:var(--text-muted); margin-top:2px;">${d.desc}</div>
               </div>
               <button type="button" class="btn btn-outline btn-sm" style="font-size:11px; padding:4px 8px;" onclick="openExtraCheckout('${d.serviceId}')">Habilitar este Panel →</button>
@@ -2330,7 +2331,7 @@
       window._visibleGalleryItems = looseItems;
       const looseHtml = looseItems.map(u => renderSingleUploadCard(u)).join('');
       const combined = folderCardsHtml + looseHtml;
-      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(255,255,255,.1); border-radius:14px;">Aún no subiste archivos en esta vista. Tocá <b>Subir Material</b> para comenzar.</div>';
+      $('mediaCarousel').innerHTML = combined || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Aún no subiste archivos en esta vista. Tocá <b>Subir Material</b> para comenzar.</div>';
     }
 
     function renderSingleUploadCard(u) {
@@ -2344,20 +2345,20 @@
       if (postInfo?.state === 'published') {
         const dt = formatShortDateEs(postInfo.post?.publishedAt || u.usedAt);
         const link = postInfo.post?.igPostUrl
-          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:#6ee7b7;text-decoration:underline;margin-left:4px;">Ver ↗</a>`
+          ? `<a href="${escapeHtml(postInfo.post.igPostUrl)}" target="_blank" rel="noopener" onclick="event.stopPropagation()" style="color:var(--ks-green-text);text-decoration:underline;margin-left:4px;">Ver ↗</a>`
           : '';
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.9);color:#d1fae5;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${dt || 'Publicado'}${link}</div>`;
       } else if (postInfo?.state === 'scheduled') {
         const dt = formatShortDateEs(postInfo.post?.scheduledAt);
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.9);color:#fde68a;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(120,53,15,.9);color:var(--ks-gold-text);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">⏰ ${dt || 'Programado'}</div>`;
       } else if (isUsed && u.usedAt) {
-        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(15,23,42,.88);color:#cbd5e1;font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${formatShortDateEs(u.usedAt)}</div>`;
+        statusLine = `<div style="position:absolute;left:6px;right:6px;bottom:30px;z-index:4;padding:3px 6px;border-radius:6px;background:rgba(var(--ks-ground-rgb),.88);color:var(--ks-text-soft);font-size:9.5px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">✓ ${formatShortDateEs(u.usedAt)}</div>`;
       }
       const mediaEl = u.type === 'video' && window.karenPostMediaHtml
         ? window.karenPostMediaHtml({ url: u.url, thumbnailUrl: u.thumbnailUrl, type: 'video', title: escapeHtml(u.notes || 'Video') }, { isVideo: true })
         : `<img src="${u.url}" alt="${escapeHtml(u.notes || 'Material de marca')}" loading="lazy" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`;
       const actionBtns = isTrashed
-        ? `<button type="button" onclick="event.stopPropagation(); restoreClientUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:6px;right:34px;z-index:5;width:24px;height:24px;border-radius:50%;border:0;background:rgba(6,78,59,.9);color:#d1fae5;font-size:12px;cursor:pointer;">↩</button>
+        ? `<button type="button" onclick="event.stopPropagation(); restoreClientUpload('${u.id}')" title="Restaurar desde papelera" style="position:absolute;top:6px;right:34px;z-index:5;width:24px;height:24px;border-radius:50%;border:0;background:rgba(6,78,59,.9);color:var(--ks-green-text);font-size:12px;cursor:pointer;">↩</button>
            <button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); deleteClientUpload('${u.id}')" title="Eliminar definitivamente" aria-label="Eliminar definitivamente">×</button>`
         : `<button type="button" class="gallery-del-btn" onclick="event.stopPropagation(); archiveClientUpload('${u.id}')" title="Mover a papelera" aria-label="Mover a papelera">×</button>`;
       return `
@@ -2619,7 +2620,7 @@
       if (mockTab !== 'all') posts = posts.filter(p => p.type === mockTab);
       const profileHref = c.igHandle ? `https://www.instagram.com/${encodeURIComponent(c.igHandle)}/` : '';
       if (!posts.length) {
-        $('mockGrid').innerHTML = `<div style="grid-column:1/-1; padding:26px 14px; text-align:center; color:#94a3b8; font-size:11.5px; line-height:1.45;">Aún no hay publicaciones en esta pestaña.<br/>Apenas se publiquen o sincronicen aparecerán aquí.</div>`;
+        $('mockGrid').innerHTML = `<div style="grid-column:1/-1; padding:26px 14px; text-align:center; color:var(--ks-text-muted); font-size:11.5px; line-height:1.45;">Aún no hay publicaciones en esta pestaña.<br/>Apenas se publiquen o sincronicen aparecerán aquí.</div>`;
         return;
       }
       $('mockGrid').innerHTML = posts.map(p => {
@@ -2819,7 +2820,7 @@
       b.id = 'ksCollapseHintBubble';
       b.className = 'ks-collapse-hint-bubble';
       b.setAttribute('role', 'status');
-      b.innerHTML = '<span>💡 Si apretás el título de cualquier caja, podés colapsarla</span><button type="button" aria-label="Entendido" style="background:transparent;border:0;color:#fde68a;cursor:pointer;font-weight:700;padding:0 2px;">✕</button>';
+      b.innerHTML = '<span>💡 Si apretás el título de cualquier caja, podés colapsarla</span><button type="button" aria-label="Entendido" style="background:transparent;border:0;color:var(--ks-gold-text);cursor:pointer;font-weight:700;padding:0 2px;">✕</button>';
       firstCard.parentElement.insertBefore(b, firstCard);
       const dismiss = () => {
         b.classList.add('is-fading');
@@ -2837,7 +2838,7 @@
         dlg = document.createElement('dialog');
         dlg.id = 'clientOnboardingDialog';
         dlg.setAttribute('aria-labelledby', 'clOnbTitle');
-        dlg.style.cssText = 'max-width:540px;width:calc(100% - 24px);padding:0;border:1px solid rgba(245,185,66,0.38);border-radius:18px;background:#0b1228;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.65);margin:auto;';
+        dlg.style.cssText = 'max-width:540px;width:calc(100% - 24px);padding:0;border:1px solid rgba(245,185,66,0.38);border-radius:18px;background:var(--ks-card);color:var(--ks-text);box-shadow:0 24px 60px rgba(0,0,0,0.65);margin:auto;';
         document.body.appendChild(dlg);
       }
       const d = c.nicheDossier || {};
@@ -2848,29 +2849,29 @@
           <div style="padding:22px;display:flex;flex-direction:column;gap:12px;font-family:inherit;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div>
-                <span style="font-size:11px;color:#f5b942;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 1 de ${igConnected ? '1' : '2'} · Bienvenida</span>
+                <span style="font-size:11px;color:var(--ks-gold-strong);font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 1 de ${igConnected ? '1' : '2'} · Bienvenida</span>
                 <h2 id="clOnbTitle" style="margin:2px 0 0;font-size:19px;font-family:'Playfair Display',serif;">🧠 Completá los datos de tu cuenta</h2>
               </div>
-              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
+              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(var(--ks-ink-rgb),0.16);color:var(--ks-text-soft);border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
             </div>
-            <p style="margin:0;font-size:13px;color:#94a3b8;">Contanos sobre tu negocio para armar guiones a medida y dejar lista tu cuenta.</p>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+            <p style="margin:0;font-size:13px;color:var(--ks-text-muted);">Contanos sobre tu negocio para armar guiones a medida y dejar lista tu cuenta.</p>
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ks-text-soft);">
               <strong>1. ¿Qué te preguntan todos los días por WhatsApp o Instagram?</strong>
-              <textarea id="clOnbFreq" rows="2" autofocus placeholder="Ej: ¿Cuánto sale?, ¿hacen envíos?, ¿tienen stock?" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.frequentQuestions))}</textarea>
+              <textarea id="clOnbFreq" rows="2" autofocus placeholder="Ej: ¿Cuánto sale?, ¿hacen envíos?, ¿tienen stock?" style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px;">${escapeHtml(val(d.frequentQuestions))}</textarea>
             </label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ks-text-soft);">
               <strong>2. ¿Qué problemas o dudas frecuentes tienen tus clientes?</strong>
-              <textarea id="clOnbPain" rows="2" placeholder="Ej: No saben elegir el producto adecuado, desconfían de comprar online..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.painPoints))}</textarea>
+              <textarea id="clOnbPain" rows="2" placeholder="Ej: No saben elegir el producto adecuado, desconfían de comprar online..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px;">${escapeHtml(val(d.painPoints))}</textarea>
             </label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ks-text-soft);">
               <strong>3. ¿Qué productos o servicios querés destacar primero?</strong>
-              <textarea id="clOnbOffers" rows="2" placeholder="Ej: Pack mensual, consulta inicial, producto estrella..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.priorityOffers))}</textarea>
+              <textarea id="clOnbOffers" rows="2" placeholder="Ej: Pack mensual, consulta inicial, producto estrella..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px;">${escapeHtml(val(d.priorityOffers))}</textarea>
             </label>
-            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:#cbd5e1;">
+            <label style="display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--ks-text-soft);">
               <strong>4. ¿Qué cosas NUNCA querés que digamos? (opcional)</strong>
-              <textarea id="clOnbNever" rows="1" placeholder="Ej: No prometer resultados mágicos, no decir precios fijos..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(255,255,255,0.14);background:#060b1c;color:#f8fafc;font-size:13px;">${escapeHtml(val(d.voiceAndLimits?.neverSay))}</textarea>
+              <textarea id="clOnbNever" rows="1" placeholder="Ej: No prometer resultados mágicos, no decir precios fijos..." style="width:100%;padding:9px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-deep);color:var(--ks-text);font-size:13px;">${escapeHtml(val(d.voiceAndLimits?.neverSay))}</textarea>
             </label>
-            <div id="clOnbErr" style="font-size:12px;color:#fda4af;" class="hidden"></div>
+            <div id="clOnbErr" style="font-size:12px;color:var(--ks-rose-text);" class="hidden"></div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
               <button type="button" id="clOnbSaveBtn" class="btn btn-gold" style="flex:1;min-width:180px;">${igConnected ? 'Guardar datos ✓' : 'Guardar y conectar Instagram →'}</button>
               <button type="button" id="clOnbLaterBtn" class="btn btn-outline btn-sm">Más tarde</button>
@@ -2918,12 +2919,12 @@
           <div style="padding:22px;display:flex;flex-direction:column;gap:14px;font-family:inherit;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;">
               <div>
-                <span style="font-size:11px;color:#6ee7b7;font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 2 de 2 · Conexión oficial</span>
+                <span style="font-size:11px;color:var(--ks-green-text);font-weight:700;letter-spacing:.08em;text-transform:uppercase;">Paso 2 de 2 · Conexión oficial</span>
                 <h2 id="clOnbTitle" style="margin:2px 0 0;font-size:19px;font-family:'Playfair Display',serif;">🔗 Conectá tu Instagram oficial</h2>
               </div>
-              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
+              <button type="button" id="clOnbCloseBtn" aria-label="Cerrar" style="background:transparent;border:1px solid rgba(var(--ks-ink-rgb),0.16);color:var(--ks-text-soft);border-radius:8px;width:32px;height:32px;cursor:pointer;">✕</button>
             </div>
-            <div style="padding:12px 14px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);font-size:13px;color:#6ee7b7;">
+            <div style="padding:12px 14px;border-radius:12px;background:rgba(16,185,129,0.12);border:1px solid rgba(16,185,129,0.3);font-size:13px;color:var(--ks-green-text);">
               ✅ ¡Datos guardados! Ahora solo falta vincular tu cuenta con la API oficial de Meta para publicar y medir tus métricas sin riesgo de bloqueos.
             </div>
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
@@ -3196,7 +3197,7 @@
           </div>
           <div style="display:flex; gap:4px; flex-wrap:wrap; align-items:center; font-size:9.5px;">
             <span class="badge badge-pending" style="font-size:9.5px; padding:1px 6px;">${escapeHtml(originLabel)}</span>
-            ${isAuto ? '<span style="color:#6ee7b7; font-weight:600;">AUTO</span>' : ''}
+            ${isAuto ? '<span style="color:var(--ks-green-text); font-weight:600;">AUTO</span>' : ''}
           </div>
           <div style="display:flex; gap:4px;">
             <button type="button" class="btn btn-outline btn-sm" style="flex:1; padding:4px 6px; font-size:11px;" onclick="openClientPostDetail('${escapeHtml(p.id)}')">👁️ Ver</button>
@@ -3267,7 +3268,7 @@
           const channels = ['Instagram', ...(post.tiktok?.state === 'published' ? ['TikTok'] : [])].join(' + ');
           metaBox.innerHTML = `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:4px;">
-              <strong style="color:#6ee7b7;">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
+              <strong style="color:var(--ks-green-text);">✅ Publicada el ${escapeHtml(pubWhen)}</strong>
               <span class="badge badge-published" style="font-size:10px;">${escapeHtml(modeTxt)}</span>
             </div>
             <div style="color:var(--text-soft);">
@@ -3465,7 +3466,7 @@
 
       box.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-          <span style="font-size:11px; color:#6ee7b7; font-weight:600;">🔓 Datos visibles · Tocá Copiar para usarlos en tu app</span>
+          <span style="font-size:11px; color:var(--ks-green-text); font-weight:600;">🔓 Datos visibles · Tocá Copiar para usarlos en tu app</span>
           <button type="button" class="btn btn-outline btn-sm" style="padding:3px 9px; font-size:11px;" onclick="toggleExtraPaymentReveal(false)">🙈 Ocultar</button>
         </div>
         ${rows.map(r => `
@@ -4146,7 +4147,7 @@
               const reps = Array.isArray(c.replies) ? c.replies : [];
               const repsHtml = reps.length
                 ? `<div style="padding:8px 10px; border-radius:8px; background:rgba(16,185,129,.08); border:1px solid rgba(16,185,129,.22); font-size:12px;">
-                    <div style="font-size:10.5px; color:#6ee7b7; font-weight:600; margin-bottom:4px;">Respuestas encontradas (${reps.length}):</div>
+                    <div style="font-size:10.5px; color:var(--ks-green-text); font-weight:600; margin-bottom:4px;">Respuestas encontradas (${reps.length}):</div>
                     ${reps.map(r => `<div>↳ <b>@${escapeHtml(r.username)}</b>: ${escapeHtml(r.text)}</div>`).join('')}
                   </div>`
                 : '';
@@ -4180,14 +4181,14 @@
               const badge = c.status === 'replied' ? '✅ Respondido' : c.status === 'queued_reply' ? '⏳ Por enviar' : '🚫 Ignorado';
               const reps = Array.isArray(c.replies) ? c.replies : [];
               return `
-                <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08); font-size:12px;">
+                <div style="padding:9px 11px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); font-size:12px;">
                   <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
                     <strong>@${escapeHtml(c.username || 'usuario')}</strong>
                     <span class="dm-tag-mini ${c.status === 'replied' ? 'is-ok' : c.status === 'queued_reply' ? 'is-queued' : ''}">${badge}</span>
                   </div>
                   <div style="color:var(--text-soft); margin-top:3px;">${escapeHtml(c.text || '')}</div>
-                  ${c.reply ? `<div style="color:#93c5fd; margin-top:4px;">💬 Respuesta: ${escapeHtml(c.reply)}</div>` : ''}
-                  ${reps.length ? `<div style="color:#6ee7b7; margin-top:3px; font-size:11px;">↳ ${reps.length} respuesta(s) en IG</div>` : ''}
+                  ${c.reply ? `<div style="color:var(--ks-blue-text); margin-top:4px;">💬 Respuesta: ${escapeHtml(c.reply)}</div>` : ''}
+                  ${reps.length ? `<div style="color:var(--ks-green-text); margin-top:3px; font-size:11px;">↳ ${reps.length} respuesta(s) en IG</div>` : ''}
                 </div>`;
             }).join('')
           : '<div style="font-size:12px; color:var(--text-muted);">Sin historial de comentarios todavía.</div>';
@@ -4388,7 +4389,7 @@
                 <div style="display:flex; align-items:center; gap:6px;">
                   <span style="font-size:11px; color:var(--text-muted);">${escapeHtml(timeLabel)}</span>
                   <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="pauseClientDm('${escapeHtml(d.id)}')" title="No responder a esta cuenta">⏸️ Pausar</button>
-                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:#fda4af;" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar mensaje">🗑️</button>
+                  <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:var(--ks-rose-text);" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar mensaje">🗑️</button>
                 </div>
               </div>
               <div style="font-size:13.5px; color:#f1f5f9; line-height:1.55; word-break:break-word; background:rgba(0,0,0,.26); padding:10px 12px; border-radius:10px;">${escapeHtml(d.message || '')}</div>
@@ -4406,13 +4407,13 @@
           const tagClass = d.status === 'queued_reply' ? 'is-queued' : (d.status === 'paused' ? '' : 'is-ok');
           const tagLabel = d.status === 'queued_reply' ? 'En cola' : (d.status === 'paused' ? 'Pausado' : 'Respondido');
           return `
-            <div style="padding:9px 11px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.07); font-size:12px;">
+            <div style="padding:9px 11px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07); font-size:12px;">
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
                 <div style="display:flex; align-items:center; gap:6px;">
                   <b>@${escapeHtml(d.username || 'usuario')}</b>
                   <span class="dm-tag-mini ${tagClass}">${tagLabel}</span>
                 </div>
-                <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10.5px; color:#fda4af;" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar">🗑️</button>
+                <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10.5px; color:var(--ks-rose-text);" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar">🗑️</button>
               </div>
               <div style="color:var(--text-muted); margin-top:4px; word-break:break-word;">"${escapeHtml(d.message || '')}"</div>
               ${d.aiSuggestedReply ? `<div style="color:var(--gold-light); margin-top:4px; word-break:break-word;">↳ "${escapeHtml(d.aiSuggestedReply)}"</div>` : ''}
@@ -4504,14 +4505,14 @@
       wrap.classList.remove('hidden');
       wrap.innerHTML = `
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:6px;">
-          <strong style="color:#6ee7b7;">☁️ Carpetas de Google Drive conectadas: vemos tu material nuevo enseguida</strong>
+          <strong style="color:var(--ks-green-text);">☁️ Carpetas de Google Drive conectadas: vemos tu material nuevo enseguida</strong>
           <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="runClientDriveSyncNow()">🔄 Sincronizar ahora</button>
         </div>
         <div style="display:flex; flex-direction:column; gap:5px;">
           ${folders.map(f => `
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; background:rgba(0,0,0,.22); padding:5px 8px; border-radius:8px;">
               <span style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--text-soft);">📁 ${escapeHtml(f.url)}</span>
-              <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10px; color:#fda4af;" onclick="unlinkClientDriveFolder('${escapeHtml(f.folderId)}')" title="Dejar de sincronizar">✕</button>
+              <button type="button" class="btn btn-outline btn-sm" style="padding:1px 6px; font-size:10px; color:var(--ks-rose-text);" onclick="unlinkClientDriveFolder('${escapeHtml(f.folderId)}')" title="Dejar de sincronizar">✕</button>
             </div>`).join('')}
         </div>`;
     }
@@ -4630,7 +4631,7 @@
       if (!dlg) {
         dlg = document.createElement('dialog');
         dlg.id = 'igMetaGuideDlg';
-        dlg.style.cssText = 'max-width:480px;width:calc(100% - 24px);padding:0;border:1px solid rgba(255,255,255,0.14);border-radius:18px;background:#0b1228;color:#f8fafc;box-shadow:0 24px 60px rgba(0,0,0,0.55)';
+        dlg.style.cssText = 'max-width:480px;width:calc(100% - 24px);padding:0;border:1px solid rgba(var(--ks-ink-rgb),0.14);border-radius:18px;background:var(--ks-card);color:var(--ks-text);box-shadow:0 24px 60px rgba(0,0,0,0.55)';
         document.body.appendChild(dlg);
       }
       const invited = Boolean(statusData?.metaTester?.invitedAt);
@@ -4638,29 +4639,29 @@
         <div style="padding:22px;display:flex;flex-direction:column;gap:14px;font-family:inherit">
           <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
             <strong style="font-size:18px">🔗 Conectá tu Instagram en 2 pasos</strong>
-            <button type="button" id="igMetaGuideClose" style="background:transparent;border:1px solid rgba(255,255,255,0.16);color:#cbd5e1;border-radius:8px;width:32px;height:32px;cursor:pointer">✕</button>
+            <button type="button" id="igMetaGuideClose" style="background:transparent;border:1px solid rgba(var(--ks-ink-rgb),0.16);color:var(--ks-text-soft);border-radius:8px;width:32px;height:32px;cursor:pointer">✕</button>
           </div>
-          <div style="padding:10px 12px;border-radius:10px;font-size:13px;${invited ? 'background:rgba(16,185,129,0.14);color:#6ee7b7' : 'background:rgba(245,185,66,0.12);color:#fde68a'}">
+          <div style="padding:10px 12px;border-radius:10px;font-size:13px;${invited ? 'background:rgba(16,185,129,0.14);color:var(--ks-green-text)' : 'background:rgba(245,185,66,0.12);color:var(--ks-gold-text)'}">
             ${invited ? '✅ Tu invitación ya fue enviada y está lista para aceptar.' : 'ℹ️ Entrá al enlace del Paso 1 para verificar si ya tenés tu invitación activa.'}
           </div>
-          <div style="padding:10px 12px;border-radius:10px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.28);font-size:12px;color:#cbd5e1">
+          <div style="padding:10px 12px;border-radius:10px;background:rgba(59,130,246,0.1);border:1px solid rgba(59,130,246,0.28);font-size:12px;color:var(--ks-text-soft)">
             <b>Antes de empezar:</b> asegurate de haber iniciado sesión en Instagram con tu <b>cuenta profesional</b> (Empresa o Creador, no Personal).
           </div>
-          <div style="padding:14px;border-radius:12px;background:#090f24;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:8px">
-            <div style="font-weight:700;color:#fde68a">Paso 1 · Aceptá la invitación en Instagram</div>
-            <ol style="margin:0;padding-left:18px;font-size:13px;color:#cbd5e1;line-height:1.6">
+          <div style="padding:14px;border-radius:12px;background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.08);display:flex;flex-direction:column;gap:8px">
+            <div style="font-weight:700;color:var(--ks-gold-text)">Paso 1 · Aceptá la invitación en Instagram</div>
+            <ol style="margin:0;padding-left:18px;font-size:13px;color:var(--ks-text-soft);line-height:1.6">
               <li>Tocá el botón de abajo para abrir tus permisos en Instagram.</li>
               <li>Entrá a la pestaña <b>«Invitaciones de evaluador»</b> (<i>Tester Invites</i>).</li>
               <li>Apretá <b>«Aceptar»</b> junto a <b>Agency KS Marketing</b> y volvé a esta pantalla.</li>
             </ol>
-            <div style="font-size:12px;color:#fda4af;background:rgba(251,113,133,0.1);padding:8px 10px;border-radius:8px">
+            <div style="font-size:12px;color:var(--ks-rose-text);background:rgba(251,113,133,0.1);padding:8px 10px;border-radius:8px">
               ⚠️ <b>Importante:</b> si saltás este paso, Instagram te va a mostrar <i>«Rol de desarrollador insuficiente»</i>.
             </div>
-            <a href="https://www.instagram.com/accounts/manage_access/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(245,185,66,0.45);background:rgba(245,185,66,0.12);color:#fde68a;text-decoration:none;font-weight:700;font-size:13px;margin-top:2px">1 · Abrir invitaciones en Instagram ↗</a>
+            <a href="https://www.instagram.com/accounts/manage_access/" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;justify-content:center;height:40px;padding:0 14px;border-radius:10px;border:1px solid rgba(245,185,66,0.45);background:rgba(245,185,66,0.12);color:var(--ks-gold-text);text-decoration:none;font-weight:700;font-size:13px;margin-top:2px">1 · Abrir invitaciones en Instagram ↗</a>
           </div>
-          <div style="padding:14px;border-radius:12px;background:#090f24;border:1px solid rgba(255,255,255,0.08);display:flex;flex-direction:column;gap:8px">
-            <div style="font-weight:700;color:#6ee7b7">Paso 2 · Autorizá la conexión oficial</div>
-            <div style="font-size:13px;color:#cbd5e1">Una vez aceptada la invitación, tocá el botón para vincular tu cuenta y publicar sin bloqueos.</div>
+          <div style="padding:14px;border-radius:12px;background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.08);display:flex;flex-direction:column;gap:8px">
+            <div style="font-weight:700;color:var(--ks-green-text)">Paso 2 · Autorizá la conexión oficial</div>
+            <div style="font-size:13px;color:var(--ks-text-soft)">Una vez aceptada la invitación, tocá el botón para vincular tu cuenta y publicar sin bloqueos.</div>
             <button type="button" id="igMetaGuideGo" style="height:44px;padding:0 16px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:14px;cursor:pointer">2 · Ya acepté, conectar Instagram ahora</button>
           </div>
         </div>`;
@@ -4810,6 +4811,6 @@
   })();
   </script>
   <script src="/agency-assets/ks-templates.js"></script>
-  <script src="/agency-assets/client-design.js?v=4"></script>
+  <script src="/agency-assets/client-design.js?v=20261220g"></script>
 </body>
 </html>
