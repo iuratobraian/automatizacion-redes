@@ -3767,7 +3767,8 @@ details > summary { outline-offset: 4px; }
 
 /* ── Panel de administración con el diseño aprobado (admin-design.js) ── */
 body.ksd { background: #040712 !important; color: #f8fafc; font-family: 'Plus Jakarta Sans', sans-serif; }
-body.ksd .topbar.ks-top, body.ksd .scroll-progress { display: none !important; }
+body.ksd:not(.ks-fabrica-open) .topbar.ks-top, body.ksd .scroll-progress { display: none !important; }
+body.ksd.ks-fabrica-open .topbar.ks-top { position: fixed; top: 0; left: 0; right: 0; z-index: 50; }
 body.ksd .admin-shell { max-width: none; width: 100%; padding: 0 0 60px; gap: 0; }
 #ksdRoot { width: 100%; }
 #ksdRoot button, #ksdRoot input { font-family: inherit; }

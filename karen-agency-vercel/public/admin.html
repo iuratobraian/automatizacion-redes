@@ -276,7 +276,7 @@
     /* ── Fábrica de Reels Full-Viewport Workspace & Blur Loader ── */
     .fabrica-reels-workspace {
       position: fixed;
-      top: 64px;
+      top: var(--fabrica-top, 64px);
       left: 0;
       right: 0;
       bottom: 0;
@@ -4290,16 +4290,28 @@
       const all = [...new Set([...ids, ...(c.uploads || []).filter(u => groups.has(u.groupId)).map(u => u.id)])]
         .filter(id => byId.get(id) && byId.get(id).status !== 'trashed');
       let ok = 0;
+      let staleBackend = false;
       for (const id of all) {
         try {
           const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(id)}`, {
             method: 'PUT',
             body: JSON.stringify({ readyToPublish: ready })
           });
-          if (res?.success) { ok++; selectedUploadIds.delete(id); }
+          if (res?.success) {
+            if (res.upload && Boolean(res.upload.readyToPublish) !== Boolean(ready)) {
+              staleBackend = true;
+              continue;
+            }
+            ok++;
+            selectedUploadIds.delete(id);
+          }
         } catch (_) {}
       }
-      if (!ok) return showToast('No se pudo mover a «Listos para publicar».');
+      if (!ok) {
+        return showToast(staleBackend
+          ? '⚠️ El servidor no guardó «Listos para publicar». Si estás usando el puente local, reinicialo para cargar la actualización.'
+          : 'No se pudo mover a «Listos para publicar».');
+      }
       showToast(ready ? `✅ ${ok} archivo(s) en «Listos para publicar». Programando…` : `↩ ${ok} archivo(s) sacado(s) de «Listos»`);
       await loadOverview(true);
       if (ready) await scheduleAdminReadyQueue();
@@ -5405,12 +5417,24 @@
       }
     }
 
+    function syncFabricaTop() {
+      const bar = document.querySelector('.topbar');
+      const h = bar ? Math.ceil(bar.getBoundingClientRect().height) : 0;
+      document.documentElement.style.setProperty('--fabrica-top', `${h > 0 ? h : 64}px`);
+    }
+    window.addEventListener('resize', () => {
+      if (document.body.classList.contains('ks-fabrica-open')) syncFabricaTop();
+    });
+
     function openFabricaReelsView(autoLoadVideos = false, opts = {}) {
       $('adminMainShell')?.classList.add('hidden');
       document.querySelector('.site-footer')?.classList.add('hidden');
       $('fabricaReelsView')?.classList.remove('hidden');
+      document.body.classList.add('ks-fabrica-open');
       document.body.style.overflow = 'hidden';
       document.querySelector('.topbar')?.classList.remove('is-hidden');
+      syncFabricaTop();
+      requestAnimationFrame(syncFabricaTop);
       if ($('openFabricaReelsBtn')) {
         $('openFabricaReelsBtn').className = 'btn btn-primary btn-sm desktop-only';
         $('openFabricaReelsBtn').textContent = '← Volver';
@@ -5428,6 +5452,7 @@
       const view = $('fabricaReelsView');
       if (!view || view.classList.contains('hidden')) return;
       view.classList.add('hidden');
+      document.body.classList.remove('ks-fabrica-open');
       document.body.style.overflow = '';
       const isAuthed = $('adminAuthSection')?.classList.contains('hidden');
       if (isAuthed) $('adminMainShell')?.classList.remove('hidden');
