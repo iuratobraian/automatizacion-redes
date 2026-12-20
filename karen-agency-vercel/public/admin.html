@@ -6540,8 +6540,11 @@
       if ($('postMediaUrl')) $('postMediaUrl').value = composerMediaUrls[0] || '';
       renderComposerMediaUrls();
       if ($('postType')) {
-        if (items.length > 1 || items[0].targetFormat === 'feed') {
+        const isVideoItem = items.length === 1 && (items[0].type === 'video' || /\/video\/upload\/|=dv$/i.test(items[0].url || ''));
+        if (items.length > 1) {
           $('postType').value = 'feed';
+        } else if (isVideoItem && items[0].targetFormat !== 'story') {
+          $('postType').value = 'reel';
         } else if (['feed', 'reel', 'story'].includes(items[0].targetFormat)) {
           $('postType').value = items[0].targetFormat;
         } else {

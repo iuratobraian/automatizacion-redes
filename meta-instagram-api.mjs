@@ -450,7 +450,9 @@ export function isVideoMediaUrl(url) {
   const s = String(url || '').trim();
   if (!s) return false;
   if (/\.(jpg|jpeg|png|webp|gif)(\?.*)?$/i.test(s)) return false;
-  return /\.(mp4|mov|m4v|webm|mkv|avi)(\?.*)?$/i.test(s) || /\/video\/upload\//i.test(s);
+  return /\.(mp4|mov|m4v|webm|mkv|avi)(\?.*)?$/i.test(s)
+    || /\/video\/upload\//i.test(s)
+    || /^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[^=]+=dv$/i.test(s);
 }
 
 export function ensureMetaCompatibleVideoUrl(url) {

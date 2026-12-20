@@ -77,7 +77,7 @@ import {
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
-import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, publishableGooglePhotosUrl } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
@@ -3832,6 +3832,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     let autoDraftPost = null;
     const autoReelTriggered = uploadItem.type === 'video' && validFormat !== 'logo_business' && autoCreateReel;
     if (autoReelTriggered) {
+      const nextReelSlot = regimeNextSlots(client, 'reel', 1)[0] || null;
       autoDraftPost = {
         id: `post_${Date.now().toString(36)}`,
         type: 'reel',
@@ -3841,9 +3842,9 @@ export function mountAgencyRoutes(app, orchestrator) {
         mediaUrl: finalUrl,
         mediaUrls: [finalUrl],
         sourceUploadId: uploadItem.id,
-        scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
-        autoPublish: true,
-        status: approvalStatus(client),
+        scheduledAt: nextReelSlot,
+        autoPublish: Boolean(nextReelSlot),
+        status: nextReelSlot ? approvalStatus(client) : 'pending_approval',
         createdByAgent: 'Bot Fábrica de Reels + Aurora AI',
         likes: 0,
         comments: 0
@@ -3911,7 +3912,7 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── Material del cliente para la Fábrica (fotos, videos y biblioteca de audio) ──
   function clientMediaPayload(client) {
     const uploads = (client.uploads || []).filter(u => u && u.url && u.targetFormat !== 'logo_business').map(u => ({
-      id: u.id, kind: (u.type === 'video' || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
+      id: u.id, kind: (u.type === 'video' || isGooglePhotosVideoUrl(u.url) || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
       status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
       category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
       isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''
@@ -7883,11 +7884,22 @@ export function mountAgencyRoutes(app, orchestrator) {
     const since = new Date(db.settings.contentQueue.enabledSince).getTime();
     let added = 0;
     for (const client of db.clients || []) {
+      // No encolar en masa un banco de fotos (ej. álbumes de Google Fotos) ni más de lo que permite el ritmo.
+      const pendingForClient = contentQueue.list().filter(i => i.clientId === client.id && (i.status === 'pending' || i.status === 'running')).length;
+      const maxAutoQueue = Math.max(1, Math.min(4, Number(client.plan?.reelsPerMonth) || 2));
+      if (pendingForClient >= maxAutoQueue) continue;
+      let queuedForClient = pendingForClient;
       for (const up of client.uploads || []) {
-        if (up.type !== 'video' || up.status !== 'pending' || up.targetFormat === 'logo_business') continue;
+        if (queuedForClient >= maxAutoQueue) break;
+        if (up.type !== 'video' || up.status !== 'pending') continue;
+        if (up.targetFormat === 'logo_business' || up.targetFormat === 'photo_bank') continue;
+        if (isGooglePhotosUrl(up.url) && !isGooglePhotosVideoUrl(up.url)) continue;
         const t = new Date(up.uploadedAt || 0).getTime();
         if (!Number.isFinite(t) || t < since || contentQueue.has(up.id)) continue;
-        if (contentQueue.enqueue({ clientId: client.id, uploadId: up.id, kind: queueKindFor(up, cfg, client) })) added++;
+        if (contentQueue.enqueue({ clientId: client.id, uploadId: up.id, kind: queueKindFor(up, cfg, client) })) {
+          added++;
+          queuedForClient++;
+        }
       }
     }
     return added;
@@ -8105,7 +8117,7 @@ export function mountAgencyRoutes(app, orchestrator) {
           const post = client.posts.find(p => p.id === s.postId);
           if (!post) continue;
           post.createdByAgent = 'Cola de contenido · Fábrica de Reels';
-          post.status = approvalStatus(client);
+          post.status = post.scheduledAt ? approvalStatus(client) : 'pending_approval';
           post.autoPublish = true;
           if (s.templateId && !post.templateId) post.templateId = s.templateId;
         }
@@ -9046,6 +9058,10 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!c0) return;
       const vid = (c0.uploads || []).find(u => u.id === uploadId);
       if (!vid) return;
+      if (vid.type !== 'video' || (isGooglePhotosUrl(vid.url) && !isGooglePhotosVideoUrl(vid.url))) {
+        console.warn(`[REELS-FACTORY] Omitiendo auto-reel para ${uploadId}: no es un video real (${vid.type}, ${String(vid.url || '').slice(0, 60)}).`);
+        return;
+      }
 
       const dirs = getClientProfileMediaDirs(c0);
       let localInput = resolveLocalMediaFile(vid.url);
@@ -9054,6 +9070,11 @@ export function mountAgencyRoutes(app, orchestrator) {
         try {
           const resp = await fetch(vid.url);
           if (resp.ok) {
+            const ctype = String(resp.headers.get('content-type') || '').toLowerCase();
+            if (ctype.startsWith('image/')) {
+              console.warn(`[REELS-FACTORY] Omitiendo auto-reel para ${uploadId}: la URL devolvió una imagen (${ctype}), no un video.`);
+              return;
+            }
             const buf = Buffer.from(await resp.arrayBuffer());
             tempDownload = path.join(dirs.uploadsDir, `tmp_auto_${Date.now()}.mp4`);
             fs.writeFileSync(tempDownload, buf);
@@ -9062,6 +9083,12 @@ export function mountAgencyRoutes(app, orchestrator) {
         } catch {}
       }
       if (!localInput || !fs.existsSync(localInput)) return;
+      const inputDuration = await probeDuration(localInput).catch(() => 0);
+      if (!Number.isFinite(inputDuration) || inputDuration < 1) {
+        if (tempDownload && fs.existsSync(tempDownload)) { try { fs.unlinkSync(tempDownload); } catch {} }
+        console.warn(`[REELS-FACTORY] Omitiendo auto-reel para ${uploadId}: duración inválida (${inputDuration}s), parece una foto o archivo dañado.`);
+        return;
+      }
 
       const nicheBrief = `${c0.businessName} (${c0.niche || 'marca comercial'}, tono ${c0.brandTone || 'cercano y profesional'}). ${vid.notes || ''}`.trim();
       const aiIdeas = await generateReelIdeasForFactory({ count: 1, brief: nicheBrief, client: c0 }).catch(() => ({ ok: false }));
@@ -9125,12 +9152,13 @@ export function mountAgencyRoutes(app, orchestrator) {
       client.posts = Array.isArray(client.posts) ? client.posts : [];
       let post = postId ? client.posts.find(p => p.id === postId) : null;
       if (!post) {
+        const nextReelSlot = nextReelPublishSlots(client, 1)[0] || null;
         post = {
           id: `post_${stamp}`,
           type: 'reel',
-          scheduledAt: new Date(Date.now() + 60 * 60_000).toISOString(),
-          autoPublish: true,
-          status: approvalStatus(client),
+          scheduledAt: nextReelSlot,
+          autoPublish: Boolean(nextReelSlot),
+          status: nextReelSlot ? approvalStatus(client) : 'pending_approval',
           likes: 0,
           comments: 0
         };
@@ -9145,7 +9173,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       post.localFilePath = outAbs;
       post.producedReelId = prodItem.id;
       post.sourceUploadId = uploadId;
-      post.status = approvalStatus(client);
+      post.status = post.scheduledAt ? approvalStatus(client) : 'pending_approval';
       post.createdByAgent = 'Bot Fábrica de Reels + Aurora AI';
       prodItem.postId = post.id;
 

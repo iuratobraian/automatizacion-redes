@@ -100,12 +100,21 @@ export function repairGooglePhotosItems(client, items, { isPublished = p => /^pu
   }
   for (const p of client?.posts || []) {
     if (isPublished(p)) continue;
+    let touched = false;
+    let hasVideo = false;
     if (Array.isArray(p.mediaUrls)) {
       const next = p.mediaUrls.map(fix);
-      if (next.some((u, i) => u !== p.mediaUrls[i])) { p.mediaUrls = next; changed++; }
+      if (next.some((u, i) => u !== p.mediaUrls[i])) { p.mediaUrls = next; touched = true; changed++; }
+      hasVideo = p.mediaUrls.some(isGooglePhotosVideoUrl);
     }
     const one = fix(p.mediaUrl);
-    if (one !== p.mediaUrl) { p.mediaUrl = one; changed++; }
+    if (one !== p.mediaUrl) { p.mediaUrl = one; touched = true; changed++; }
+    if (isGooglePhotosVideoUrl(p.mediaUrl)) hasVideo = true;
+    const isSingle = !Array.isArray(p.mediaUrls) || p.mediaUrls.length <= 1;
+    if (hasVideo && isSingle && /^(feed|image|photo)$/i.test(String(p.type || ''))) {
+      p.type = 'reel';
+      if (!touched) changed++;
+    }
   }
   return changed;
 }
