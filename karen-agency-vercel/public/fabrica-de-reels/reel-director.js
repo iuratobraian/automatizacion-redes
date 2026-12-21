@@ -340,21 +340,24 @@
     }
     // Si no es Charla y PremiumProducer está disponible (y no fue desactivado), delegar al Modo Producción Audiovisual Premium
     if (style !== 'charla' && own.length !== 1 && window.PremiumProducer && row.cfg?.premiumMode !== false) {
-      return window.PremiumProducer.prepareReel(i, { log });
+      return window.PremiumProducer.prepareReel(i, { log, usePixabay: Boolean(b?.directorMode?.()) });
     }
     if (style !== 'charla' && window.PremiumProducer && row.cfg?.premiumMode !== false) {
       // Si hay 1 video propio, solo usar Charla si tiene voz hablada; si no, PremiumProducer lo dirige
       const r = await prepareCharla(i, row, own[0], plan, log).catch(err => ({ ok: false, reason: err.message }));
       if (r.ok) return r;
       log?.(`${r.reason} → Producción Premium`);
-      return window.PremiumProducer.prepareReel(i, { log });
+      return window.PremiumProducer.prepareReel(i, { log, usePixabay: Boolean(b?.directorMode?.()) });
     }
     // Máx. 4 clips por reel: al grabar, el navegador deja de decodificar a partir del 5.º reproductor
     // (las escenas salían en negro). Cada clip cubre varias frases; los textos van por su cuenta.
     const MAX_CLIPS = 4;
     // Sin material (sin videos del cliente ni Pixabay) igual sale el reel dirigido sobre fondo liso:
     // antes volvía a la plantilla vieja, con todas sus capas encimadas.
-    const vids = await gatherVideos(i, Math.min(MAX_CLIPS, plan.beats.length), log).catch(() => []);
+    // Solo buscar en Pixabay si el usuario activó explícitamente el modo Director.
+    const vids = b?.directorMode?.()
+      ? await gatherVideos(i, Math.min(MAX_CLIPS, plan.beats.length), log).catch(() => [])
+      : own.slice(0, MAX_CLIPS);
     if (!vids.length) log?.('Sin material: se arma sobre fondo liso');
 
     let t = 0;

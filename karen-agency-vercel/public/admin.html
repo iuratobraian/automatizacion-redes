@@ -5674,33 +5674,42 @@
       };
     }
 
-    window.addEventListener('message', async (ev) => {
+    let reelsExportSaveQueue = Promise.resolve();
+    window.addEventListener('message', (ev) => {
       if (ev.data?.type === 'karen:media-updated') {
-        await loadOverview(true);
+        loadOverview(true);
         return;
       }
       if (!ev.data || ev.data.type !== 'karen:reels-exported') return;
       const c = currentClient();
       if (!c || !ev.data.blob) return;
-      try {
-        if ($('reelsFactoryStatus')) {
-          $('reelsFactoryStatus').textContent = `⏳ Guardando Reel grabado en la carpeta de @${c.igHandle || c.businessName} y programando...`;
-        }
-        const res = await saveProducedBlobToProfile(c, ev.data);
-        if (res.success) {
-          const stLabel = res.post?.status === 'pending_approval' ? 'programado (esperando aprobación)' : 'programado';
+      const payload = ev.data;
+      // Serializamos los guardados para evitar colisiones de DB y slots duplicados al exportar en lote.
+      reelsExportSaveQueue = reelsExportSaveQueue.then(async () => {
+        try {
           if ($('reelsFactoryStatus')) {
-            $('reelsFactoryStatus').textContent = `✅ Reel guardado en carpeta y ${stLabel} con su descripción.`;
+            $('reelsFactoryStatus').textContent = `⏳ Guardando Reel grabado en la carpeta de @${c.igHandle || c.businessName} y programando...`;
           }
-          showToast(`🎬 Reel guardado y ${stLabel} para @${c.igHandle || c.businessName}`);
-          await refreshReelsProfileState();
-          await loadOverview(true);
+          const res = await saveProducedBlobToProfile(c, payload);
+          if (res.success) {
+            const stLabel = res.post?.status === 'pending_approval' ? 'programado (esperando aprobación)' : 'programado';
+            if ($('reelsFactoryStatus')) {
+              $('reelsFactoryStatus').textContent = `✅ Reel guardado en carpeta y ${stLabel} con su descripción.`;
+            }
+            showToast(`🎬 Reel guardado y ${stLabel} para @${c.igHandle || c.businessName}`);
+            await refreshReelsProfileState();
+            await loadOverview(true);
+          } else {
+            const msg = res?.error || 'No se pudo guardar el reel en la cola.';
+            if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `❌ ${msg}`;
+            showToast(msg);
+          }
+        } catch (err) {
+          const msg = explainFetchError(err);
+          if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `❌ ${msg}`;
+          showToast(msg);
         }
-      } catch (err) {
-        const msg = explainFetchError(err);
-        if ($('reelsFactoryStatus')) $('reelsFactoryStatus').textContent = `❌ ${msg}`;
-        showToast(msg);
-      }
+      }).catch(() => {});
     });
 
     let prevSlides = [];

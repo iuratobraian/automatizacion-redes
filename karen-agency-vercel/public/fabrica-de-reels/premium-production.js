@@ -1181,7 +1181,7 @@
     return res.blob();
   }
 
-  async function selectClipsForStages(i, row, narrative, bridge, log, { usePixabay = true, forceNewClips = false, onProgress, shouldCancel } = {}) {
+  async function selectClipsForStages(i, row, narrative, bridge, log, { usePixabay = false, forceNewClips = false, onProgress, shouldCancel } = {}) {
     const ownIdxs = !forceNewClips
       ? [...new Set([
           ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
@@ -1406,7 +1406,7 @@
     }
   }
 
-  async function prepareReel(i, { log, onProgress, shouldCancel, usePixabay = true, useVoice = true, forceNewClips = false, rotateArchetype = false } = {}) {
+  async function prepareReel(i, { log, onProgress, shouldCancel, usePixabay = false, useVoice = true, forceNewClips = false, rotateArchetype = false } = {}) {
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
@@ -1666,12 +1666,12 @@
     return { ok: true, total: narrative.total, evaluation: row.premiumEvaluation };
   }
 
-  async function ensureQualityBeforeExport(i, { log } = {}) {
+  async function ensureQualityBeforeExport(i, { log, usePixabay = false } = {}) {
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false };
     if (!row.directorPlan?.premium || !row.premiumEvaluation) {
-      return prepareReel(i, { log });
+      return prepareReel(i, { log, usePixabay });
     }
     return { ok: true, evaluation: row.premiumEvaluation };
   }

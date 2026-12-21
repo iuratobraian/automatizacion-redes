@@ -1394,7 +1394,6 @@
         makeAct('🎨', 'Cambiar estilo / arquetipo de este reel', '', async () => {
           if (!window.PremiumProducer) return toast('Producción Premium no disponible');
           status(`🎨 Rotando estilo del reel ${i + 1}…`);
-          state.directorMode = true;
           state.premiumMode = true;
           await window.PremiumProducer.prepareReel(i, {
             usePixabay: false,
@@ -8107,12 +8106,12 @@
       try {
         const parsed = JSON.parse(localStorage.getItem(BATCH_PREFS_KEY) || 'null');
         return {
-          usePixabay: parsed?.usePixabay !== false,
+          usePixabay: Boolean(parsed?.usePixabay),
           autoProduce: parsed?.autoProduce !== false,
           useVoice: parsed?.useVoice !== false
         };
       } catch {
-        return { usePixabay: true, autoProduce: true, useVoice: true };
+        return { usePixabay: false, autoProduce: true, useVoice: true };
       }
     };
     const saveBatchPrefs = prefs => {
@@ -8279,10 +8278,9 @@
     });
     $('batchProgressCloseBtn')?.addEventListener('click', () => batchProgress.hide());
 
-    const prepareBatchWithPremium = async ({ usePixabay = true, useVoice = true } = {}) => {
+    const prepareBatchWithPremium = async ({ usePixabay = false, useVoice = true } = {}) => {
       if (!window.PremiumProducer || !state.rows.length) return;
       const runId = ++activeBatchRunId;
-      state.directorMode = true;
       state.premiumMode = true;
       state.factoryMode = true;
       const total = state.rows.length;
@@ -8326,7 +8324,7 @@
         : `🎬 ${total} reel(s) armados y listos para revisar o exportar`);
     };
 
-    const runLibraryBatch = ({ usePixabay = true, autoProduce = true, useVoice = true } = {}) => {
+    const runLibraryBatch = ({ usePixabay = false, autoProduce = true, useVoice = true } = {}) => {
       const requested = Math.max(1, Number(ideaCount.value) || 6);
       const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, requested);
       setIdeasBatchInProject(ideas, 'la base de datos local', requested);
@@ -8838,6 +8836,36 @@
       status('Deteniendo después del reel actual…');
     };
 
+    async function saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format }) {
+      const clientId = String(state.clientContext?.id || '').trim();
+      if (!clientId || !blob) return { ok: false, skipped: true };
+      const outFormat = format === 'story' ? 'story' : 'reel';
+      try {
+        const { res } = await localApiFetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/reels-factory/save-production`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': blob.type || 'video/webm',
+            'X-Filename': encodeURIComponent(filename || `${outFormat}_${Date.now()}.webm`),
+            'X-Hook': encodeURIComponent(idea?.hook || ''),
+            'X-Reveal': encodeURIComponent(idea?.reveal || ''),
+            'X-Caption': encodeURIComponent(idea?.description || ''),
+            'X-Hashtags': encodeURIComponent(idea?.hashtags || ''),
+            'X-Auto-Publish': '1',
+            'X-Publish-Now': '0',
+            'X-Format': outFormat
+          },
+          body: blob
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data?.success) {
+          return { ok: false, error: data?.error || `HTTP ${res.status}` };
+        }
+        return { ok: true, data };
+      } catch (err) {
+        return { ok: false, error: err?.message || 'Error de conexión' };
+      }
+    }
+
     async function exportRange({ from, to, autoDownload = true } = {}) {
       if (!state.rows.length) {
         throw new Error('Sube videos o importa frases antes de exportar.');
@@ -8873,7 +8901,10 @@
           const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
           if (usePremium) {
             status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
-            const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, { log: m => status(`✨ Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
+            const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, {
+              usePixabay: state.directorMode === true,
+              log: m => status(`✨ Reel ${i + 1}: ${m}`)
+            }).catch(err => ({ ok: false, reason: err.message }));
             if (!prep.ok && prep.reason) status(`⚠️ Reel ${i + 1}: ${prep.reason}`);
           } else if (state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(state.rows[i])) {
             status(`🎬 Director: armando el reel ${i + 1} (material y textos)…`);
@@ -8917,6 +8948,14 @@
                   format: kind
                 }, '*');
               } catch {}
+            } else if (state.clientContext?.id) {
+              status(`📅 Programando ${kind === 'story' ? 'historia' : 'reel'} ${i + 1} en la cola…`);
+              const saved = await saveExportedBlobToAgency({ blob, filename, idea, thumbnailDataUrl, format: kind });
+              if (saved.ok) {
+                status(`✅ ${kind === 'story' ? 'Historia' : 'Reel'} ${i + 1} programado automáticamente.`);
+              } else if (!saved.skipped) {
+                status(`⚠️ ${kind === 'story' ? 'Historia' : 'Reel'} ${i + 1} descargado, pero no se pudo programar: ${saved.error}`);
+              }
             }
           }
 
@@ -9232,12 +9271,46 @@
           rendered.push({ ...data, index: i, idea: state.rows[i] || {} });
 
           if (autoDownload) {
+            const dlUrl = `${baseUrl}${data.downloadUrl}`;
             const a = document.createElement('a');
-            a.href = `${baseUrl}${data.downloadUrl}`;
+            a.href = dlUrl;
             a.download = data.filename;
             document.body.appendChild(a);
             a.click();
             a.remove();
+
+            if ((window.parent && window.parent !== window) || state.clientContext?.id) {
+              try {
+                const blobRes = await fetch(dlUrl);
+                if (!blobRes.ok) {
+                  status(`⚠️ ${state.outKind === 'story' ? 'Historia' : 'Reel'} ${i + 1} descargado, pero no se pudo leer el archivo para programarlo (HTTP ${blobRes.status}).`);
+                } else {
+                  const blob = await blobRes.blob();
+                  const idea = state.rows[i] || {};
+                  const outFormat = state.outKind === 'story' ? 'story' : 'reel';
+                  if (window.parent && window.parent !== window) {
+                    window.parent.postMessage({
+                      type: 'karen:reels-exported',
+                      blob,
+                      filename: data.filename,
+                      idea,
+                      thumbnailDataUrl: '',
+                      format: outFormat
+                    }, '*');
+                  } else {
+                    status(`📅 Programando ${outFormat === 'story' ? 'historia' : 'reel'} ${i + 1} en la cola…`);
+                    const saved = await saveExportedBlobToAgency({ blob, filename: data.filename, idea, thumbnailDataUrl: '', format: outFormat });
+                    if (saved.ok) {
+                      status(`✅ ${outFormat === 'story' ? 'Historia' : 'Reel'} ${i + 1} programado automáticamente.`);
+                    } else if (!saved.skipped) {
+                      status(`⚠️ ${outFormat === 'story' ? 'Historia' : 'Reel'} ${i + 1} descargado, pero no se pudo programar: ${saved.error}`);
+                    }
+                  }
+                }
+              } catch (err) {
+                status(`⚠️ ${state.outKind === 'story' ? 'Historia' : 'Reel'} ${i + 1} descargado, pero no se pudo programar: ${err?.message || 'error de red'}`);
+              }
+            }
           }
 
           const pct = Math.round(((i - startIdx + 1) / total) * 100);
@@ -9670,6 +9743,7 @@
       return { ...state.clientContext, visualProfile: state.clientContext.visualProfile || loadClientVisualProfile(state.clientContext) };
     },
     handle: () => state.handle || '',
+    directorMode: () => state.directorMode === true,
     fetch: localApiFetch,
     async addVideos(files) {
       const start = state.videos.length;
