@@ -366,15 +366,25 @@ async function createMobileBrowser(sessionPath, headless) {
   if (useMyChrome) {
     // Tu Chrome real, con una pestaña que se hace pasar por celular (como "Inspeccionar → modo dispositivo")
     await acquireChromeTurn(`historia en @${selectedAccount}`);
-    await ensurePlaywriterReady();
+    await ensurePlaywriterReady({ account: selectedAccount });
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
-    await verifyChromeAccount(page, cdpUrl);
-    await enableMobileModeInMyChrome(context, page);
+    try {
+      await verifyChromeAccount(page, cdpUrl);
+      await enableMobileModeInMyChrome(context, page);
+    } catch (err) {
+      await page.close().catch(() => {});
+      await tabTracker.closeAll().catch(() => {});
+      await browser.close().catch(() => {});
+      page = undefined;
+      tabTracker = undefined;
+      browser = undefined;
+      throw err;
+    }
     return { browser, context, page };
   }
   console.log('📱 Levantando Chromium local dedicado en modo MOBILE (iPhone 14 Pro Max)...');
@@ -468,7 +478,7 @@ async function createDesktopBrowser(sessionPath, headless) {
 
   try {
     console.log('🔗 [DESKTOP] Intentando conectar a Playwriter (Puerto 19988)...');
-    if (useMyChrome) { await acquireChromeTurn(`publicar en @${selectedAccount}`); await ensurePlaywriterReady(); }
+    if (useMyChrome) { await acquireChromeTurn(`publicar en @${selectedAccount}`); await ensurePlaywriterReady({ account: selectedAccount }); }
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: useMyChrome ? selectedAccount : '' });
     browser = await coreChromium.connectOverCDP(cdpUrl);
     isPlaywriterUsed = true;
@@ -476,7 +486,17 @@ async function createDesktopBrowser(sessionPath, headless) {
     context = browser.contexts()[0];
     tabTracker = trackOpenedTabs(context);
     page = await context.newPage();
-    if (useMyChrome) await verifyChromeAccount(page, cdpUrl);
+    try {
+      if (useMyChrome) await verifyChromeAccount(page, cdpUrl);
+    } catch (err) {
+      await page.close().catch(() => {});
+      await tabTracker.closeAll().catch(() => {});
+      await browser.close().catch(() => {});
+      page = undefined;
+      tabTracker = undefined;
+      browser = undefined;
+      throw err;
+    }
   } catch (e) {
     if (useMyChrome) {
       throw new Error(/Tu Chrome está con|No pude|No tengo la clave|contraseña|clave|campo de usuario|Cambiar de cuenta|Playwriter/.test(e.message) ? e.message
@@ -1670,11 +1690,12 @@ async function publishStory(sessionPath, headless) {
     const normalizedPath = await normalizeStoryMedia(resolvedImagePath);
     let uploadMediaPath = normalizedPath;
     if ((storyText || storyQuestion) && /\.(jpg|jpeg|png|webp)$/i.test(normalizedPath)) {
+      let canvasPage = null;
       try {
         const b64 = fs.readFileSync(normalizedPath).toString('base64');
         const mime = /\.png$/i.test(normalizedPath) ? 'image/png' : 'image/jpeg';
         const dataUri = `data:${mime};base64,${b64}`;
-        const canvasPage = await context.newPage();
+        canvasPage = await context.newPage();
         await canvasPage.setViewportSize({ width: 1080, height: 1920 });
         await canvasPage.setContent(`<!DOCTYPE html><html><body style="margin:0;background:#090d16;width:1080px;height:1920px;overflow:hidden;position:relative;font-family:system-ui,-apple-system,sans-serif;">
           <img src="${dataUri}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;" />
@@ -1689,12 +1710,13 @@ async function publishStory(sessionPath, headless) {
         const outPath = path.join(ROOT, '.agent', `story_composed_${Date.now()}.jpg`);
         // scale 'css': 1080×1920 exactos (sin esto el celular simulado la saca al triple y deformada)
         await canvasPage.screenshot({ path: outPath, type: 'jpeg', quality: 92, scale: 'css' });
-        await canvasPage.close();
         uploadMediaPath = outPath;
         composedOverlayApplied = true;
         console.log(`  🎨 Historia compuesta (1080x1920) con texto/pregunta: ${outPath}`);
       } catch (compErr) {
         console.log(`  ⚠️ No se pudo componer overlay en historia: ${compErr.message}`);
+      } finally {
+        if (canvasPage) await canvasPage.close().catch(() => {});
       }
     }
 

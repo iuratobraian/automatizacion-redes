@@ -126,17 +126,19 @@ async function runViaChrome() {
   const releaseTurn = await acquireChromeTurn(`cambiar a @${handle}`, { log });
   let browser = null;
   let tabs = null;
+  let page = null;
   try {
     const cdpUrl = await getPlaywriterCdpUrl({ port: 19988, host: '127.0.0.1', account: handle });
     browser = await chromium.connectOverCDP(cdpUrl);
     const context = browser.contexts()[0];
     tabs = trackOpenedTabs(context);
-    const page = await context.newPage();
+    page = await context.newPage();
     const sw = await ensureInstagramAccount(page, handle, { extensionId: extensionIdFromCdpUrl(cdpUrl), log });
     let authorized = false;
     if (oauthUrl) { await acceptTesterInvites(page); authorized = await authorizeInstagramLogin(page); }
     result({ ok: true, handle, browser: 'chrome', switched: sw.switched, method: sw.method, authorized });
   } finally {
+    if (page) await page.close().catch(() => {});
     if (tabs) await tabs.closeAll().catch(() => {});
     if (browser) await browser.close().catch(() => {});
     releaseTurn();

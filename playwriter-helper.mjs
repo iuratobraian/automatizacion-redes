@@ -125,12 +125,15 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
           if (!res?.skipped) {
             launchedClientAccount = want;
             launchedProfileName = res.profile;
+            log(`🪟 Tu Chrome no estaba conectado: abro el perfil "${res.profile}" para @${want} y espero a Playwriter…`);
+          } else {
+            log(`🪟 El perfil "${res.profile}" ya está abierto: no abro otra pestaña. Esperando a Playwriter…`);
           }
-          log(`🪟 Tu Chrome no estaba conectado: abro el perfil "${res.profile}" para @${want} y espero a Playwriter…`);
         } else {
           const { openPersonalChrome } = await import('./chrome-profiles.mjs');
-          openPersonalChrome();
-          log('🪟 Tu Chrome no estaba conectado: lo abro y espero a Playwriter…');
+          const opened = openPersonalChrome();
+          if (opened) log('🪟 Tu Chrome no estaba conectado: lo abro y espero a Playwriter…');
+          else log('🪟 Tu Chrome ya está abierto: no abro otra pestaña. Tocá el ícono de Playwriter (verde) en tu pestaña de Instagram.');
         }
         until = Math.max(until, Date.now() + 45_000);
       } catch (err) { log(`⚠️ ${err.message}`); }

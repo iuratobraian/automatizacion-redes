@@ -179,8 +179,29 @@ export function startIdleChromeReaper({ intervalMs = 60_000, log = console.log }
   return timer;
 }
 
+/** Verifica si ya hay un proceso principal de Chrome abierto (opcionalmente de un perfil KS-… específico). */
+export function isChromeProcessRunning(profileName = '') {
+  if (process.platform !== 'linux' && process.platform !== 'darwin') return false;
+  try {
+    const out = spawnSync('ps', ['-eo', 'args='], { encoding: 'utf8' }).stdout || '';
+    for (const line of out.split('\n')) {
+      const args = line.trim();
+      if (!args) continue;
+      if (/--type=|crashpad|(?:^|\/|\s)(?:bwrap|flatpak)(?:\s|$)/.test(args)) continue;
+      if (!/(^|\/)(chrome|google-chrome(-stable)?|Google Chrome)(\s|$)/.test(args)) continue;
+      if (!profileName) return true;
+      const profile = (args.match(/--profile-directory=(\S+)/) || [])[1] || '';
+      if (profile === profileName) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 /** Abre tu Chrome de siempre (último perfil usado) con la pestaña de arranque del bot, para que Playwriter se conecte. */
-export function openPersonalChrome() {
+export function openPersonalChrome({ skipIfRunning = true } = {}) {
+  if (skipIfRunning && isChromeProcessRunning()) return null;
   const exe = findChrome();
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   recordChromeLaunch('bot');
@@ -206,6 +227,10 @@ export function openClientChromeProfile(client, { force = false, manual = false,
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
   const handle = String(client.igHandle || profile).replace(/^@/, '').toLowerCase();
+  // Si el bot pide abrir en modo blank y ese perfil ya está abierto, no inyectar otra pestaña data:text/html basura.
+  if (blank && !manual && isChromeProcessRunning(profile)) {
+    return { profile, chrome: exe, home: os.homedir(), skipped: true, reason: 'already_running' };
+  }
   const recent = Date.now() - (lastOpened.get(client.id) || 0) < 15 * 60_000;
   if (recent && !force) return { profile, chrome: exe, home: os.homedir(), skipped: true };
   if (!force) {
