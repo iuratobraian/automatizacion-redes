@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperframes-builder.mjs';
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
+import { probeMedia } from './media-probe.mjs';
 import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
 import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
@@ -153,13 +154,13 @@ function saveLocalFactoryLibrary(nextLib) {
   writeFileSync(STANDALONE_LIB_PATH, JSON.stringify(nextLib, null, 2), 'utf8');
 }
 
-async function readJson(req) {
+async function readJson(req, maxBytes = 2_000_000) {
   // Juntamos Buffers y decodificamos una sola vez: sumar chunks como texto rompe acentos/emoji partidos entre chunks.
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
     size += chunk.length;
-    if (size > 2_000_000) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
+    if (size > maxBytes) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
     chunks.push(chunk);
   }
   const body = Buffer.concat(chunks).toString('utf8');
@@ -399,6 +400,8 @@ async function renderHyperframes(req, res) {
       quality: width >= 1080 ? 'high' : 'standard'
     });
     const size = statSync(mp4Path).size;
+    const videoSeconds = Number(/data-duration="([\d.]+)"/.exec(html)?.[1]) || null;
+    const probe = await safeProbe(mp4Path, { width, height, minSeconds: videoSeconds || 1 });
     return send(res, 200, {
       success: true,
       filename: `${safeBase}.mp4`,
@@ -406,6 +409,9 @@ async function renderHyperframes(req, res) {
       downloadUrl: `/api/hyperframes/download/${encodeURIComponent(uniqueName)}?name=${encodeURIComponent(`${safeBase}.mp4`)}`,
       size,
       durationMs: Date.now() - startedAt,
+      // Duración real de la composición: el editor la usa para mezclar voz y música al mismo largo
+      videoSeconds,
+      probe,
       theme: resolveTheme(input.theme, input.style)
     });
   } catch (err) {
@@ -488,9 +494,16 @@ function runFfmpegMux({ videoPath, audioPath, outPath }) {
   });
 }
 
+/** Validación final del archivo (duración, tamaño, audio, negros, silencios). Nunca rompe la entrega. */
+async function safeProbe(file, expect) {
+  try { return await probeMedia(file, { ffmpeg: getFfmpegPath() || 'ffmpeg', expect }); }
+  catch (err) { return { ok: null, error: `No se pudo analizar el video: ${err.message}` }; }
+}
+
 async function addAudioToRender(req, res) {
   let input;
-  try { input = await readJson(req); }
+  // La mezcla de voz + música viaja en base64 (~1 MB cada 15 s de WAV mono): límite propio de 40 MB
+  try { input = await readJson(req, 40_000_000); }
   catch (err) { return send(res, err.status || 400, { error: err.message }); }
   const safe = path.basename(String(input.storedFilename || ''));
   if (!safe || !safe.endsWith('.mp4')) return send(res, 400, { error: 'Falta storedFilename del render ya generado.' });
@@ -508,8 +521,10 @@ async function addAudioToRender(req, res) {
     writeFileSync(audioPath, Buffer.from(cleanBase64, 'base64'));
     await runFfmpegMux({ videoPath, audioPath, outPath });
     const size = statSync(outPath).size;
+    const probe = await safeProbe(outPath, { needsAudio: true });
     return send(res, 200, {
       success: true,
+      probe,
       storedFilename: outName,
       filename: outName,
       downloadUrl: `/api/hyperframes/download/${encodeURIComponent(outName)}?name=${encodeURIComponent(outName)}`,

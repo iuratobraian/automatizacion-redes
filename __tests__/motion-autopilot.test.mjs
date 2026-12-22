@@ -28,14 +28,19 @@ const segs = [
   { text: 'Guardá este video para después', start: 11.5, dur: 3, role: 'cta' }
 ];
 
-test('coloca widget, sticker o sonido en cada tramo y un 3D de guardar en el cierre', () => {
+test('coloca piezas solo donde la frase lo justifica y un 3D de guardar en el cierre', () => {
   const MA = loadAutopilot({ sceneFor: t => (/tip/i.test(t) ? { id: 'ms-tip-bulb', full: true, props: { title: t } } : null) });
   const out = MA.place({ id: 'r1', hook: 'x', cfg: {} }, segs, { widgetY: 0.6 });
   assert.ok(out.fx.some(f => f.preset === 'ms-tip-bulb' && f.start >= 5.5 && f.start < 6), 'escena del tip en su momento');
   const cta = out.fx.find(f => f.start >= 11.5);
   assert.ok(cta && ['crystal-save', 'save-this'].includes(cta.preset), 'widget 3D de guardar en el cierre');
-  assert.ok(out.stickers.some(s => s.start < 2.5), 'sticker en el gancho');
-  assert.ok(out.sfx.length >= 4, 'un sonido por tramo');
+  // «Esto le pasa a todos» no tiene señal semántica: sin sticker de relleno en el gancho
+  assert.ok(!out.stickers.some(s => s.start < 2.5), 'sin sticker de relleno en el gancho');
+  assert.ok(out.stickers.some(s => s.start >= 2.5 && s.start < 5.5), 'el «error» sí lleva su sticker');
+  // Cada sonido acompaña la entrada de un widget o sticker, nunca suelto
+  const starts = [...out.fx.map(f => f.start), ...out.stickers.map(s => s.start)];
+  out.sfx.forEach(x => assert.ok(starts.some(t => Math.abs(t - x.time) < 0.3), `sonido suelto en ${x.time}`));
+  assert.ok(out.sfx.length >= 2);
   // Sin repetir modelo y todo marcado para poder rehacerlo
   assert.equal(new Set(out.fx.map(f => f.preset)).size, out.fx.length);
   [...out.fx, ...out.stickers, ...out.sfx].forEach(x => assert.equal(x.motionAuto, true));

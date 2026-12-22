@@ -1439,6 +1439,14 @@
 
     onProgress?.(0.05, '🎨 Definiendo estilo y guion visual…');
 
+    // Candados del usuario: lo bloqueado no se toca y se informa qué se respetó/cambió
+    const L = root.ReelAILocks;
+    const locked = key => Boolean(L?.isLocked(row, key));
+    const keepEl = el => (L ? L.keep(el) : Boolean(el) && !el.auto && !el.autoDirector);
+    const lockedStyle = locked('style') && L ? L.styleSnapshot(row) : null;
+    const changes = [];
+    const respected = (L?.KEYS || []).filter(locked);
+
     const clientMeta = bridge.clientMeta?.() || {};
     const dossier = root.KSStrategy?.get?.()?.dossier || null;
     const recent = defaultMemory.recent(6);
@@ -1471,12 +1479,20 @@
 
     // 3. Voz neural + sincronización exacta por WordBoundary antes de cortar escenas y tarjetas
     let hasVoice = Boolean(row.voice?.url);
-    if (useVoice) {
+    if (locked('voice')) {
+      onProgress?.(0.25, '🔒 Voz protegida: se usa tal cual');
+    } else if (useVoice) {
       onProgress?.(0.12, '🎙 Generando voz en off neural y subtítulos…');
+      const hadVoice = hasVoice;
       hasVoice = await tryGenerateVoice(i, row, narrative, bridge, log, shouldCancel);
+      if (hasVoice && !hadVoice) { if (row.voice) row.voice.generatedBy = 'premium'; changes.push('Voz en off generada'); }
       onProgress?.(0.34, hasVoice ? '🎙 Voz en off sincronizada' : '🎙 Continuando sin voz neural…');
     } else {
-      if (row.voice) {
+      // Solo se quita una voz que generó la propia IA; la que subió el usuario no se borra nunca
+      if (row.voice && row.voice.generatedBy !== 'premium') {
+        log?.('🎙 Se conserva la voz que cargaste (Premium sin voz solo quita voces generadas por la IA).');
+      } else if (row.voice) {
+        changes.push('Voz generada quitada');
         delete row.voice;
         delete row.voiceClips;
         delete row.voiceWordTimings;
@@ -1491,7 +1507,10 @@
 
     // 4. Escenas HD por etapa (sincronizadas con la duración real)
     let clips;
-    if (rotateArchetype && !forceNewClips && Array.isArray(row.clips) && row.clips.length) {
+    if (locked('clips')) {
+      if (!Array.isArray(row.clips)) row.clips = [];
+      clips = row.clips; // bloqueado: se respeta tal cual, aunque esté vacío
+    } else if (rotateArchetype && !forceNewClips && Array.isArray(row.clips) && row.clips.length) {
       const existingSources = [...new Set(row.clips.map(c => c.mediaIndex))].map(ix => ({
         type: row.clips.find(c => c.mediaIndex === ix)?.type || 'video',
         mediaIndex: ix,
@@ -1505,7 +1524,8 @@
       clips = assembleMontageClips(selectedSources, arch, narrative, defaultMemory);
     }
     if (shouldCancel?.()) return { ok: false, cancelled: true };
-    if (typeof bridge.cloneVideo === 'function' && Array.isArray(clips) && clips.length > 1) {
+    if (clips !== row.clips) changes.push(`Montaje nuevo: ${clips?.length || 0} cortes`);
+    if (!locked('clips') && typeof bridge.cloneVideo === 'function' && Array.isArray(clips) && clips.length > 1) {
       // Si el mismo video se reutiliza saltando hacia atrás o consecutivamente, clonar su reproductor para evitar seeks bloqueantes
       const lastEndByMedia = new Map();
       let clonedCount = 0;
@@ -1544,7 +1564,8 @@
         })
       : (arch.musicTracks[seed % arch.musicTracks.length]);
 
-    await bridge.setMusicTrack?.(musicTrackId, {
+    if (!locked('music')) changes.push(`Música: ${musicTrackId}`);
+    if (!locked('music')) await bridge.setMusicTrack?.(musicTrackId, {
       hookEnd: narrative.hookEnd,
       deliveryStart: narrative.deliveryStart,
       ctaStart: narrative.ctaStart
@@ -1552,10 +1573,11 @@
     if (shouldCancel?.() || bridge.row(i) !== row) return { ok: false, cancelled: true };
 
     // 7. Subtítulos editoriales: limpiar duplicación sobre el póster inicial de Hook y garantizar <= 21 chars/s
-    if (Array.isArray(row.subtitles) && row.subtitles.length) {
+    if (!locked('subtitles') && Array.isArray(row.subtitles) && row.subtitles.length) {
       row.subtitles = row.subtitles.filter(c => c.start >= Math.max(0.4, narrative.hookEnd - 0.15));
     }
-    if (!row.subtitles?.length) {
+    if (!locked('subtitles') && !row.subtitles?.length) {
+      changes.push('Subtítulos armados desde el guion');
       row.subtitles = buildSubtitlesFromStages(narrative, narrative.total, root.ReelSubtitles);
     }
 
@@ -1586,8 +1608,8 @@
 
     // Diseño manual del usuario (capas KS, widgets y stickers que no generó la máquina): se respeta.
     // Si ya hay widgets manuales, Premium no suma los suyos para no encimar tarjetas.
-    const manualKs = (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector);
-    const manualFx = (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector);
+    const manualKs = (row.cfg?.ksElements || []).filter(keepEl);
+    const manualFx = (row.cfg?.dynamicFx || []).filter(keepEl);
     row.cfg = {
       ...(row.cfg || {}),
       director: true,
@@ -1605,12 +1627,16 @@
       dynamicFx: manualFx.length ? manualFx : [...manualFx, ...design.fx],
       beats: design.dyn,
       beatsOn: design.dyn.length > 0,
-      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x?.autoRevealStage),
-      stickers: (row.cfg?.stickers || []).filter(s => !s?.auto && !s?.autoDirector),
-      customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...design.sfx],
+      extraTexts: (row.cfg?.extraTexts || []).filter(x => x?.locked === true || !x?.autoRevealStage),
+      stickers: (row.cfg?.stickers || []).filter(keepEl),
+      customSfx: [...(row.cfg?.customSfx || []).filter(keepEl), ...design.sfx],
       ksElements: manualKs,
-      speed: 1
+      speed: locked('clips') ? (row.cfg?.speed ?? 1) : 1,
+      ...(lockedStyle || {})
     };
+    if (!lockedStyle) changes.push(`Estilo: ${arch.id} · ${palette} · ${hookLayout}`);
+    row.directorPlan.aiReport = { at: new Date().toISOString(), respected, changes, keptLayers: manualKs.length + manualFx.length };
+    if (respected.length) log?.(`🔒 Respetado: ${respected.map(k => L.LABELS[k]).join(', ')}`);
 
     // 7. Control de calidad y Autoevaluación 1–10 con auto-reparación
     const verified = repairAndVerify({
@@ -1646,16 +1672,19 @@
       });
       verified.design.dyn.sort((x, y) => x.start - y.start);
       const cards = verified.design.dyn.filter(d => d.kind === 'phrase');
-      verified.subtitles = (verified.subtitles || row.subtitles || []).filter(c => !cards.some(d => c.start < d.start + d.dur && c.end > d.start));
-      row.subtitles = verified.subtitles;
+      if (!locked('subtitles')) {
+        verified.subtitles = (verified.subtitles || row.subtitles || []).filter(c => !cards.some(d => c.start < d.start + d.dur && c.end > d.start));
+        row.subtitles = verified.subtitles;
+      }
     }
 
-    row.clips = verified.clips;
+    if (!locked('clips')) row.clips = verified.clips;
     row.directorPlan.design = verified.design;
-    row.cfg.dynamicFx = verified.design.fx;
+    // Los efectos y sonidos manuales o bloqueados se conservan: la IA solo reemplaza los suyos
+    row.cfg.dynamicFx = manualFx.length ? manualFx : [...manualFx, ...verified.design.fx];
     row.cfg.beats = verified.design.dyn;
-    row.cfg.customSfx = [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...verified.design.sfx];
-    if (verified.subtitles?.length) row.subtitles = verified.subtitles;
+    row.cfg.customSfx = [...(row.cfg?.customSfx || []).filter(keepEl), ...verified.design.sfx];
+    if (!locked('subtitles') && verified.subtitles?.length) row.subtitles = verified.subtitles;
     row.premiumEvaluation = {
       ...verified.evaluation,
       archetype: arch.id,

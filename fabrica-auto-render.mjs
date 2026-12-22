@@ -234,7 +234,9 @@ try {
         'X-Content-Type': encodeURIComponent(src.idea?.contentType || idea.contentType || ''),
         'X-Series-Id': encodeURIComponent(src.idea?.seriesName || idea.seriesName || ''),
         'X-Archetype': encodeURIComponent(idea.premiumEvaluation?.archetype || idea.cfg?.archetype || ''),
-        'X-Premium-Evaluation': idea.premiumEvaluation ? encodeURIComponent(JSON.stringify(idea.premiumEvaluation)) : ''
+        'X-Premium-Evaluation': idea.premiumEvaluation ? encodeURIComponent(JSON.stringify(idea.premiumEvaluation)) : '',
+        // Informe del control de calidad (VQC): estado, puntaje y lo que se reparó
+        'X-QC-Report': idea.qcReport ? encodeURIComponent(JSON.stringify({ status: idea.qcReport.status, score: idea.qcReport.score, issues: idea.qcReport.issues.map(x => x.code), repairs: idea.qcReport.repairs || [] })) : ''
       };
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
       try {
@@ -249,12 +251,21 @@ try {
           format: it.format || 'reel',
           filename: it.filename,
           premiumScore: idea.premiumEvaluation?.average ?? null,
+          qcStatus: idea.qcReport?.status || '',
+          qcScore: idea.qcReport?.score ?? null,
           error: j.error || (r.ok ? '' : `HTTP ${r.status}`)
         });
       } catch (e) {
         out.push({ ok: false, uploadId: src.id, uploadIds, format: it.format || 'reel', filename: it.filename, error: String(e.message || e) });
       }
     }
+    // Reels que el control de calidad frenó: quedan informados para reintentarlos solos, sin rehacer el lote
+    const exportedIdx = new Set((exported || []).map(it => Number(it.index)));
+    (st.rows || []).forEach((row, idx) => {
+      if (row?.qcReport?.status === 'rechazado' && !exportedIdx.has(idx)) {
+        out.push({ ok: false, index: idx, qcStatus: 'rechazado', qcScore: row.qcReport.score, error: `Control de calidad: ${row.qcReport.critical.map(x => x.code).join(', ')}` });
+      }
+    });
     return out;
   }, cfg), TIMEOUT_MS, 'Render de la Fábrica');
 

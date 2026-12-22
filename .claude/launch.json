@@ -4,19 +4,41 @@
     {
       "name": "fabrica-de-reels",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["fabrica de reels/server.mjs"],
+      "runtimeArgs": [
+        "fabrica de reels/server.mjs"
+      ],
       "port": 4173
     },
     {
       "name": "fabrica-de-reels-4174",
       "runtimeExecutable": "env",
-      "runtimeArgs": ["REELS_PORT=4174", "node", "fabrica de reels/server.mjs"],
+      "runtimeArgs": [
+        "REELS_PORT=4174",
+        "node",
+        "fabrica de reels/server.mjs"
+      ],
       "port": 4174
+    },
+    {
+      "name": "fabrica-de-reels-4175",
+      "runtimeExecutable": "env",
+      "runtimeArgs": [
+        "REELS_PORT=4175",
+        "node",
+        "fabrica de reels/server.mjs"
+      ],
+      "port": 4175
     },
     {
       "name": "agency-panels-static",
       "runtimeExecutable": "python3",
-      "runtimeArgs": ["-m", "http.server", "4180", "--directory", "karen-agency-vercel/public"],
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4180",
+        "--directory",
+        "karen-agency-vercel/public"
+      ],
       "port": 4180
     }
   ]

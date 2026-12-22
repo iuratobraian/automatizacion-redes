@@ -5,22 +5,38 @@
  * Solo toca lo que generó la máquina y el usuario no movió a mano (dx/dy = 0). Lo manual, los textos del reel
  * (gancho, revelación, mensajes), la marca de agua y el logo son obstáculos fijos.
  *
- * Prioridad (el de mayor prioridad se ubica primero y los demás lo esquivan):
- *   widgets Motion (dynamicfx) 3 > capas KS automáticas 2 > stickers 1
+ * Importancia (la más importante se ubica primero; si no hay lugar se achica o quita primero la menos importante):
+ *   CTA 4 > texto editorial (capas KS automáticas) 3 > widget Motion (dynamicfx) 2 > sticker 1
+ * Los subtítulos (caja medida como 'subtitle', o una franja reservada: opts/cfg.subtitleBand = {top,bottom} en
+ * fracciones del alto) son obstáculo para TODO lo automático. Nunca se mueve ni quita lo manual ni lo `locked: true`.
+ * Zonas seguras por plataforma: SAFE_ZONES (opts.safeZone o cfg.safeZone: 'instagram' | 'tiktok' | 'generic' | {top,bottom,right}).
  * Además, en ningún momento hay más de MAX_AT_ONCE piezas automáticas a la vez (fluidez: no amontonar).
  *
- * window.LayoutOrganizer = { organize(row, { measure, W, H, total }), signature(row), boxesOverlap }
+ * window.LayoutOrganizer = { organize(row, { measure, W, H, total, safeZone, subtitleBand }), signature(row), boxesOverlap, SAFE_ZONES }
  */
 (() => {
   'use strict';
 
   const MAX_AT_ONCE = 3;
   const PAD = 6;              // aire mínimo entre cajas (px sobre 540×960)
-  const TOP = 0.06, BOTTOM = 0.80; // debajo de 0.80 va la descripción / barra de Instagram
+  // Zonas seguras (fracciones del cuadro): top/bottom = franja reservada arriba/abajo; right = columna de botones.
+  // generic = la franja de siempre (0.06–0.82, sin columna lateral).
+  const SAFE_ZONES = Object.freeze({
+    generic: Object.freeze({ top: 0.06, bottom: 0.18, right: 0 }),
+    instagram: Object.freeze({ top: 0.08, bottom: 0.20, right: 0.12 }),
+    tiktok: Object.freeze({ top: 0.09, bottom: 0.22, right: 0.14 })
+  });
+  function resolveZone(row, opts) {
+    const z = opts?.safeZone ?? row?.cfg?.safeZone;
+    if (z && typeof z === 'object') {
+      return { top: num(z.top, SAFE_ZONES.generic.top), bottom: num(z.bottom, SAFE_ZONES.generic.bottom), right: num(z.right, 0) };
+    }
+    return SAFE_ZONES[String(z || '').toLowerCase()] || SAFE_ZONES.generic;
+  }
   const IGNORE = new Set(['media']);
 
   const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
-  const isAuto = x => Boolean(x && (x.auto || x.motionAuto || x.autoDirector || x.autoKs));
+  const isAuto = x => Boolean(x && x.locked !== true && (x.auto || x.motionAuto || x.autoDirector || x.autoKs));
   const userMoved = x => Boolean(num(x?.dx) || num(x?.dy));
 
   function overlapRatio(a, b, pad = PAD) {
@@ -40,12 +56,12 @@
     (cfg.dynamicFx || []).forEach(f => {
       if (!f?.id || !isAuto(f) || userMoved(f)) return;
       const s = num(f.start), d = num(f.duration, 3);
-      out.push({ key: `dynamicfx:${f.id}`, obj: f, kind: 'fx', prio: 3, start: s, end: s + d, x: num(f.x, 0.5), y: num(f.y, 0.5), scaleKey: 'scale' });
+      out.push({ key: `dynamicfx:${f.id}`, obj: f, kind: 'fx', prio: 2, start: s, end: s + d, x: num(f.x, 0.5), y: num(f.y, 0.5), scaleKey: 'scale' });
     });
     (cfg.ksElements || []).forEach(e => {
-      if (!e?.id || !e.autoKs || userMoved(e)) return;
+      if (!e?.id || !isAuto(e) || userMoved(e)) return;
       const s = num(e.start), d = num(e.dur) > 0 ? num(e.dur) : Math.max(0.5, total - s);
-      out.push({ key: `ks:${e.id}`, obj: e, kind: 'ks', prio: 2, start: s, end: s + d, x: num(e.x, 0.5), y: num(e.y, 0.5), scaleKey: null });
+      out.push({ key: `ks:${e.id}`, obj: e, kind: 'ks', prio: /cta/i.test(String(e.role || e.kind || e.type || '')) ? 4 : 3, start: s, end: s + d, x: num(e.x, 0.5), y: num(e.y, 0.5), scaleKey: null });
     });
     (cfg.stickers || []).forEach(st => {
       if (!st?.id || !isAuto(st) || userMoved(st)) return;
@@ -75,7 +91,7 @@
     const xs = it.kind === 'fx' ? [it.x, 0.5]
       : it.kind === 'ks' ? [it.x, 0.25, 0.5, 0.75]
         : [it.x, 0.16, 0.84, 0.5];
-    const scales = it.kind === 'fx' ? [1, 0.86, 0.74] : [1];
+    const scales = it.kind === 'fx' ? [1, 0.86, 0.74] : it.kind === 'emoji' ? [1, 0.8, 0.65] : [1];
     const list = [];
     scales.forEach(sc => xs.forEach(x => [it.y, ...ys].forEach(y => list.push({ x, y, sc }))));
     const seen = new Set();
@@ -89,7 +105,7 @@
     const w = box.w * c.sc, h = box.h * c.sc;
     return { x: cx - w / 2, y: cy - h / 2, w, h };
   }
-  const inFrame = (b, W, H) => b.x >= 4 && b.x + b.w <= W - 4 && b.y >= H * TOP && b.y + b.h <= H * (BOTTOM + 0.02);
+  const inFrame = (b, W, H, z = SAFE_ZONES.generic) => b.x >= 4 && b.x + b.w <= W * (1 - z.right) - 4 && b.y >= H * z.top && b.y + b.h <= H * (1 - z.bottom);
 
   /**
    * @param {object} row
@@ -101,6 +117,9 @@
     const total = Math.max(1, num(opts.total, 10));
     const measure = opts.measure;
     const stats = { moved: 0, removed: 0, checked: 0 };
+    const zone = resolveZone(row, opts);
+    const band = opts.subtitleBand ?? row?.cfg?.subtitleBand;
+    const bandBox = band && num(band.bottom) > num(band.top) ? { x: 0, y: H * num(band.top), w: W, h: H * (num(band.bottom) - num(band.top)) } : null;
     if (!row?.cfg || typeof measure !== 'function') return stats;
 
     for (let pass = 0; pass < (opts.passes || 2); pass++) {
@@ -120,12 +139,12 @@
           const obs = [];
           Object.entries(f.boxes).forEach(([k, b]) => {
             if (k === it.key || IGNORE.has(k) || !b || !(b.w > 0 && b.h > 0)) return;
-            // Los subtítulos ya esquivan solos a los widgets Motion
-            if (k === 'subtitle' && it.kind === 'fx') return;
             // Piezas automáticas: solo cuentan las ya ubicadas (las de menor prioridad se mueven después)
             if (movableKeys.has(k)) { const p = placed.get(k)?.get(f.t); if (p) obs.push(p); return; }
             obs.push(b);
           });
+          // Subtítulos: si no hay caja medida en este cuadro, vale la franja reservada (si está configurada)
+          if (bandBox && !(f.boxes.subtitle?.w > 0)) obs.push(bandBox);
           return obs;
         };
         // Fluidez: no más de MAX_AT_ONCE piezas automáticas visibles a la vez (los stickers ceden primero)
@@ -135,7 +154,7 @@
           for (const c of candidates(it)) {
             const ok = mine.every(f => {
               const b = project(f.boxes[it.key], it, c, W, H);
-              return inFrame(b, W, H) && obstaclesAt(f).every(o => !boxesOverlap(b, o));
+              return inFrame(b, W, H, zone) && obstaclesAt(f).every(o => !boxesOverlap(b, o));
             });
             if (ok) { best = c; break; }
           }
@@ -167,10 +186,11 @@
     const cfg = row?.cfg || {};
     const ids = [...(cfg.dynamicFx || []), ...(cfg.ksElements || []), ...(cfg.stickers || []), ...(cfg.beats || []), ...(cfg.extraTexts || [])]
       .map(x => `${x?.id || ''}@${num(x?.start)}`);
-    return `${ids.length}|${ids.join(',')}|${row?.hook || ''}`;
+    const z = cfg.safeZone && typeof cfg.safeZone === 'object' ? JSON.stringify(cfg.safeZone) : (cfg.safeZone || '');
+    return `${ids.length}|${ids.join(',')}|${row?.hook || ''}|${z}`;
   }
 
-  const api = Object.freeze({ organize, signature, boxesOverlap, overlapRatio, movableItems });
+  const api = Object.freeze({ organize, signature, boxesOverlap, overlapRatio, movableItems, SAFE_ZONES });
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   if (typeof window !== 'undefined') window.LayoutOrganizer = api;
 })();

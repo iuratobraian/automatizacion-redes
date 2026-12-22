@@ -2,9 +2,9 @@
  *
  * Recorre los tramos de la narración (escenas de Motion Studio o etapas de Producción Premium) y a cada
  * uno le suma lo que le corresponde según lo que dice la frase:
- *   - escena/widget animado (ms-*, UI, 3D) elegido por DirectorDesign.sceneFor (o cinematográfico de reserva)
- *   - sticker animado al costado cuando el centro ya tiene tarjeta
- *   - sonido al entrar el tramo (respetando 1,1 s entre sonidos)
+ *   - escena/widget animado (ms-*, UI, 3D) SOLO si DirectorDesign.sceneFor devuelve una escena para la frase
+ *   - sticker animado al costado solo si la frase lo justifica (números, comparación, pregunta, lista, tip...)
+ *   - sonido solo cuando entra un elemento visual (máx. 1 cada 2,5 s, sin repetir preset seguido)
  *   - widget 3D social (guardar / like / seguir / comentar) en el cierre
  * Regla anti-encimado: nunca pone un widget central en un tramo que ya tiene widget o tarjeta,
  * nunca repite el mismo modelo en un reel y respeta la zona de la descripción (y>0.80).
@@ -19,42 +19,42 @@
   function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
   const pick = (arr, r) => arr[Math.floor(r() * arr.length) % arr.length];
   const round2 = n => Math.round(n * 100) / 100;
-  // Titular con la idea COMPLETA de la frase (no las 6 primeras palabras): null si es muy larga para un titular
-  const headline = text => {
-    const src = String(text || '').replace(/\s+/g, ' ').trim();
-    const C = window.ScriptClarity;
-    const out = (C?.phrase ? C.phrase(src, 7, { hardMax: 10, minWords: 3 }) : src).replace(/[.;:,]+$/, '');
-    const n = out.split(' ').filter(Boolean).length;
-    return n >= 2 && n <= 10 ? out : null;
+  // Elige por intención: el menos usado hasta ahora; el azar (r) solo desempata
+  const choose = (list, count, keyOf, r) => {
+    const min = Math.min(...list.map(x => count.get(keyOf(x)) || 0));
+    const tied = list.filter(x => (count.get(keyOf(x)) || 0) === min);
+    const got = tied[Math.floor(r() * tied.length) % tied.length];
+    count.set(keyOf(got), (count.get(keyOf(got)) || 0) + 1);
+    return got;
   };
 
-  // Escenas Motion Studio que sirven para CUALQUIER frase (se llenan con la idea completa del tramo):
-  // se prefieren a los titulares cinematográficos porque son lo más vistoso de la Fábrica.
-  const STOPW = /^(para|como|cuando|porque|sobre|entre|desde|hasta|donde|tenés|tiene|hacer|estás|están|todos|todas|esto|esta|este|pero|más|muy|siempre|nunca)$/i;
-  const keyWordOf = t => String(t || '').replace(/[¿?¡!.,;:«»"]/g, '').split(/\s+/).filter(w => w.length > 4 && !STOPW.test(w)).sort((a, b) => b.length - a.length)[0] || '';
-  function genericScene(text, role, has, r) {
-    const C = window.ScriptClarity;
-    const src = String(text || '').replace(/\s+/g, ' ').trim();
-    const full = (C?.phrase ? C.phrase(src, 14, { hardMax: 18, minWords: 4 }) : src).replace(/[.;:,]+$/, '');
-    const n = full.split(' ').filter(Boolean).length;
-    if (n < 3) return null;
-    const kw = keyWordOf(full);
-    const opts = [];
-    if (has('ms-quote')) opts.push({ id: 'ms-quote', props: { title: full, subtitle: '', badge: role === 'problem' ? 'OJO CON ESTO' : 'LA CLAVE', value: '' } });
-    if (kw && n <= 12 && has('ms-highlighter')) opts.push({ id: 'ms-highlighter', full: true, props: { title: full, value: kw, subtitle: '', badge: '' } });
-    if (role === 'value' && has('ms-tip-bulb')) opts.push({ id: 'ms-tip-bulb', full: true, props: { title: full, value: '1', badge: 'TIP', subtitle: '' } });
-    return opts.length ? pick(opts, r) : null;
-  }
-
-  // Sticker y sonido según el rol del tramo
-  const ROLE_KIT = {
-    hook: { stickers: [['eyes-look', '👀'], ['mind-blown', '🤯'], ['hand-wave', '👋'], ['comic-burst', '💥'], ['think-tilt', '🤔']], sfx: ['whoosh-deep', 'riser-snap', 'dramatic-hit'] },
-    problem: { stickers: [['alert-shake', '⚠️'], ['think-tilt', '🤔'], ['eyes-look', '👀']], sfx: ['error-buzz', 'pop', 'ui-click'] },
-    value: { stickers: [['bulb-flicker', '💡'], ['check-pop', '✅'], ['star-twinkle', '⭐'], ['target-hit', '🎯'], ['clap-hands', '👏']], sfx: ['ding-bright', 'correct-chime', 'pop', 'magic-wand'] },
-    data: { stickers: [['hundred-stamp', '💯'], ['money-bounce', '💸'], ['rocket-launch', '🚀']], sfx: ['stamp-thud', 'cash-register', 'ding-bright'] },
-    question: { stickers: [['typing-bubble', '💬'], ['think-tilt', '🤔']], sfx: ['notification', 'bubble-pop'] },
-    cta: { stickers: [['tap-finger', '👆'], ['arrow-down', '⬇️'], ['heart-pop', '❤️']], sfx: ['pop-triple', 'sparkle-rise', 'ding-bright'] }
+  // Intención de la frase → stickers y sonidos que la justifican. Sin señal semántica no hay sticker.
+  // El orden importa: gana la primera que coincide.
+  const INTENTS = [
+    { re: /\b(paso|pasos|primero|segundo|tercero|checklist|lista)\b|\b\d+\s+(cosas|errores|tips|formas|razones|claves|pasos|ideas)\b/i, stickers: [['check-pop', '✅'], ['star-twinkle', '⭐']], sfx: ['ui-click', 'pop'] }, // lista → pasos
+    { re: /\bvs\b|versus|comparad|en vez de|mejor que|peor que|diferencia|\bcontra\b/i, stickers: [['think-tilt', '🤔'], ['comic-burst', '💥']], sfx: ['pop', 'ui-click'] }, // comparación → versus
+    { re: /\?|¿|\bsab[ée]s\b|qu[eé] pasa si/i, stickers: [['typing-bubble', '💬'], ['think-tilt', '🤔']], sfx: ['notification', 'bubble-pop'] }, // pregunta
+    { re: /\$|usd|d[oó]lar|plata|dinero|ganar|ingres|factur/i, stickers: [['money-bounce', '💸'], ['hundred-stamp', '💯']], sfx: ['cash-register', 'stamp-thud'] },
+    { re: /\d/, stickers: [['hundred-stamp', '💯'], ['rocket-launch', '🚀']], sfx: ['stamp-thud', 'ding-bright'] }, // números → contador
+    { re: /error|cuidado|no hagas|problema|mito|peligro|nunca/i, stickers: [['alert-shake', '⚠️']], sfx: ['error-buzz', 'pop'] },
+    { re: /\b(tip|truco|idea|consejo|secreto|clave|hack)\b/i, stickers: [['bulb-flicker', '💡'], ['star-twinkle', '⭐']], sfx: ['ding-bright', 'magic-wand'] },
+    { re: /nadie|incre[ií]ble|sorpresa|locura|no vas a creer|impresion/i, stickers: [['mind-blown', '🤯'], ['eyes-look', '👀'], ['comic-burst', '💥']], sfx: ['whoosh-deep', 'dramatic-hit'] },
+    { re: /logr|resultado|funcion|[eé]xito|consegu|listo/i, stickers: [['check-pop', '✅'], ['clap-hands', '👏'], ['target-hit', '🎯']], sfx: ['correct-chime', 'ding-bright'] }
+  ];
+  // Cierre: el sticker acompaña la acción que pide el CTA (sin pedido explícito no hay sticker)
+  const CTA_INTENTS = [
+    { re: /guard|save|volv[eé] a ver/i, stickers: [['arrow-down', '⬇️']], sfx: ['pop-triple', 'sparkle-rise'] },
+    { re: /segu[ií]|follow|perfil/i, stickers: [['tap-finger', '👆'], ['heart-pop', '❤️']], sfx: ['pop-triple', 'sparkle-rise'] },
+    { re: /compart|envi[aá]|share|mand[aá]/i, stickers: [['tap-finger', '👆']], sfx: ['sparkle-rise', 'pop-triple'] },
+    { re: /coment|escrib|dm|mensaje|pregunt/i, stickers: [['typing-bubble', '💬']], sfx: ['notification', 'bubble-pop'] },
+    { re: /like|me gusta|coraz/i, stickers: [['heart-pop', '❤️']], sfx: ['pop-triple', 'sparkle-rise'] }
+  ];
+  // Sonido al entrar un widget, según el rol del tramo
+  const WIDGET_SFX = {
+    hook: ['whoosh-deep', 'riser-snap', 'dramatic-hit'], problem: ['error-buzz', 'pop', 'ui-click'], value: ['ding-bright', 'correct-chime', 'magic-wand', 'pop'],
+    data: ['stamp-thud', 'cash-register', 'ding-bright'], question: ['notification', 'bubble-pop'], cta: ['pop-triple', 'sparkle-rise', 'ding-bright']
   };
+  const SFX_GAP = 2.5; // s mínimos entre sonidos
   // Widgets 3D del cierre según lo que pide el CTA
   const CTA_3D = [
     [/guard|save|volv[eé] a ver/i, ['crystal-save', 'save-this']],
@@ -64,8 +64,6 @@
     [/like|me gusta|coraz/i, ['neon-heart']]
   ];
   const CTA_3D_DEFAULT = ['magnetic-cta', 'crystal-save', 'neon-heart', 'glass-follow-card'];
-  // Reserva cuando la frase no dispara ninguna escena: titular cinematográfico con la idea del tramo
-  const CINEMATIC = ['cinematic-headline', 'spotlight-reveal', 'particle-reveal', 'chrome-typography'];
 
   function roleOf(seg, idx, total) {
     if (seg.role) return seg.role;
@@ -93,7 +91,6 @@
     const sceneFor = window.DirectorDesign?.sceneFor;
     const r = rng(hashStr(`${row?.id || ''}|${row?.hook || ''}|${opts.salt || 0}`));
     const busy = (opts.busy || []).slice();
-    const sfxTimes = (opts.sfxTimes || []).slice();
     const widgetY = Number(opts.widgetY) || 0.58;
     const maxWidgets = Number.isFinite(opts.maxWidgets) ? opts.maxWidgets : 6;
     const fx = [], stickers = [], sfx = [];
@@ -101,27 +98,30 @@
     let widgets = 0, side = r() < 0.5 ? 0 : 1;
     const segs = segments.filter(s => s && Number(s.dur) > 0.5 && Number.isFinite(Number(s.start)));
     const has = id => Boolean(DX?.byId?.[id]) && !used.has(id);
-    const addFx = (id, props) => { used.add(id); fx.push(DX.createEffect(id, { theme: 'dark', ...props, auto: true, motionAuto: true })); };
-    const addSfx = (presets, time) => {
-      if (sfxTimes.some(t => Math.abs(t - time) < 1.1)) return;
-      sfxTimes.push(time);
-      sfx.push({ id: `ma-sfx-${sfx.length}-${Math.round(time * 100)}`, preset: pick(presets, r), time: round2(time), auto: true, autoFx: true, motionAuto: true });
+    const stickerUse = new Map();
+    const events = []; // elementos visuales que entran: { time, w (peso: widget > sticker), sfx: [presets] }
+    const addFx = (id, props, role) => {
+      used.add(id); fx.push(DX.createEffect(id, { theme: 'dark', ...props, auto: true, motionAuto: true }));
+      events.push({ time: props.start, w: 2, sfx: WIDGET_SFX[role] || WIDGET_SFX.value });
     };
-    const addSticker = (choices, props) => {
-      const ok = choices.filter(([id]) => !MS?.byId || MS.byId[id]);
-      if (!ok.length) return;
-      const [id, emoji] = pick(ok, r);
+    // Sticker solo si hay una intención que lo justifique (no hay sticker "de relleno")
+    const addSticker = (intents, text, props) => {
+      const hit = intents.find(i => i.re.test(String(text || '')));
+      if (!hit) return false;
+      const ok = hit.stickers.filter(([id]) => !MS?.byId || MS.byId[id]);
+      if (!ok.length) return false;
+      const [id, emoji] = choose(ok, stickerUse, x => x[0], r);
       stickers.push({ id: `ma-stk-${stickers.length}-${id}`, motionPreset: id, emoji, anim: MS?.byId?.[id]?.anim, transition: pick(['pop', 'bounce', 'zoom'], r), auto: true, motionAuto: true, ...props });
+      events.push({ time: props.start, w: 1, sfx: hit.sfx });
+      return true;
     };
 
     segs.forEach((seg, idx) => {
       const start = Number(seg.start), dur = Number(seg.dur), end = start + dur;
       const role = roleOf(seg, idx, segs.length);
-      const kit = ROLE_KIT[role] || ROLE_KIT.value;
-      addSfx(kit.sfx, Math.max(0.03, start + 0.05));
 
       if (role === 'hook') {
-        addSticker(kit.stickers, { x: 0.85, y: 0.105, scale: 0.6, start: round2(start + 0.45), duration: round2(Math.max(0.9, dur - 0.6)) });
+        addSticker(INTENTS, seg.text, { x: 0.85, y: 0.105, scale: 0.6, start: round2(start + 0.45), duration: round2(Math.max(0.9, dur - 0.6)) });
         return;
       }
 
@@ -131,33 +131,40 @@
         const id = want.find(has) || CTA_3D_DEFAULT.find(has);
         if (DX?.createEffect && id) {
           // Arriba si el centro ya tiene la tarjeta del CTA; así el botón 3D acompaña sin taparla
-          addFx(id, { start: round2(start + 0.1), duration: round2(Math.max(1.2, dur + 0.3)), x: 0.5, y: centerBusy ? 0.24 : widgetY, scale: centerBusy ? 0.9 : 1.05 });
+          addFx(id, { start: round2(start + 0.1), duration: round2(Math.max(1.2, dur + 0.3)), x: 0.5, y: centerBusy ? 0.24 : widgetY, scale: centerBusy ? 0.9 : 1.05 }, 'cta');
           busy.push([start, end]);
         }
-        addSticker(kit.stickers, { x: 0.74, y: 0.72, scale: 0.7, start: round2(start + 0.7), duration: round2(Math.max(0.8, dur - 0.6)) });
+        addSticker(CTA_INTENTS, seg.text, { x: 0.74, y: 0.72, scale: 0.7, start: round2(start + 0.7), duration: round2(Math.max(0.8, dur - 0.6)) });
         return;
       }
 
       if (!centerBusy && widgets < maxWidgets && DX?.createEffect && dur >= 1.2) {
+        // Widget solo si DirectorDesign.sceneFor devuelve una escena para esta frase (sin widgets de reserva)
         let scene = typeof sceneFor === 'function' ? sceneFor(seg.text || '') : null;
         if (scene && !has(scene.id)) scene = null;
-        if (!scene && dur >= 1.6 && r() < 0.75) scene = genericScene(seg.text, role, has, r);
-        if (!scene && dur >= 1.8) {
-          const pool = CINEMATIC.filter(has);
-          const id = pool.length ? pick(pool, r) : null;
-          const title = headline(seg.text);
-          // value y badge vacíos: si no, el modelo mostraba su texto de ejemplo ("EVOLUCIONÁ", "NEXT LEVEL")
-          if (id && title) scene = { id, props: { title: title.toUpperCase(), subtitle: '', badge: '', value: '' } };
-        }
         if (scene) {
-          addFx(scene.id, { start: round2(start + 0.05), duration: round2(Math.max(1, dur - 0.1)), x: 0.5, y: scene.full ? 0.5 : widgetY, scale: scene.full ? 1.1 : 1.02, ...scene.props });
+          addFx(scene.id, { start: round2(start + 0.05), duration: round2(Math.max(1, dur - 0.1)), x: 0.5, y: scene.full ? 0.5 : widgetY, scale: scene.full ? 1.1 : 1.02, ...scene.props }, role);
           busy.push([start, end]);
           widgets++;
           return; // con widget central no va sticker: ocuparía el mismo ancho
         }
       }
-      side = 1 - side;
-      addSticker(kit.stickers, { x: side ? 0.84 : 0.16, y: 0.43, scale: 0.6, start: round2(start + 0.35), duration: round2(Math.max(0.8, dur - 0.5)) });
+      if (addSticker(INTENTS, seg.text, { x: (side = 1 - side) ? 0.84 : 0.16, y: 0.43, scale: 0.6, start: round2(start + 0.35), duration: round2(Math.max(0.8, dur - 0.5)) })) return;
+    });
+
+    // Sonido solo cuando entra un elemento visual (tiempo = su inicio), con 2,5 s entre sonidos y sin repetir preset seguido
+    const sfxTimes = (opts.sfxTimes || []).slice();
+    const sfxCount = new Map();
+    let lastPreset = '';
+    events.slice().sort((a, b) => b.w - a.w || a.time - b.time).forEach(ev => {
+      if (sfxTimes.some(t => Math.abs(t - ev.time) < SFX_GAP)) return;
+      sfxTimes.push(ev.time); ev.ok = true;
+    });
+    events.filter(ev => ev.ok).sort((a, b) => a.time - b.time).forEach(ev => {
+      const pool = ev.sfx.filter(p => p !== lastPreset);
+      const preset = choose(pool.length ? pool : ev.sfx, sfxCount, x => x, r);
+      lastPreset = preset;
+      sfx.push({ id: `ma-sfx-${sfx.length}-${Math.round(ev.time * 100)}`, preset, time: round2(Math.max(0.03, ev.time)), auto: true, autoFx: true, motionAuto: true });
     });
 
     return { fx, stickers, sfx, counts: { widgets: fx.length, stickers: stickers.length, sfx: sfx.length } };
@@ -184,7 +191,7 @@
 
   /** Quita lo que puso el piloto automático (para rehacerlo sin duplicar). */
   function strip(cfg = {}) {
-    const keep = x => x && !x.motionAuto;
+    const keep = x => x && (x.locked === true || !x.motionAuto); // lo bloqueado por el usuario no se quita
     cfg.dynamicFx = (cfg.dynamicFx || []).filter(keep);
     cfg.stickers = (cfg.stickers || []).filter(keep);
     cfg.customSfx = (cfg.customSfx || []).filter(keep);

@@ -9442,6 +9442,32 @@
             const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
             if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
           }
+          // VQC: chequeos medibles + reparación segura (no toca lo manual ni lo bloqueado). Queda en row.qcReport
+          // y viaja con los metadatos del reel. En modo fábrica un error crítico frena ESE reel, no el lote.
+          // Se evalúa una vez por reel (en la primera pasada) y contra el reel completo, no el corte de 15 s de historia
+          if (window.ReelQC && state.rows[i] && kind === kinds[0]) {
+            const wasStory = state._storyPass;
+            state._storyPass = false;
+            const fullTotal = effectiveReelDuration(i);
+            state._storyPass = wasStory;
+            const { report } = window.ReelQC.repair(state.rows[i], {
+              total: fullTotal,
+              voiceRequired: Boolean(state.rows[i].directorPlan?.premium && state.rows[i].voice),
+              maxDuration: 90
+            });
+            state.rows[i].qcReport = report;
+            if (report.repairs.length) status(`🛠 Reel ${i + 1}: ${report.repairs.join(' · ')}`);
+            if (report.status === 'rechazado') {
+              const why = report.critical.map(x => x.message).join(' ');
+              if (state.factoryMode) {
+                status(`⛔ Reel ${i + 1} no se grabó (control de calidad): ${why} Corregilo y volvé a exportar solo ese reel.`);
+                toast(`⛔ Reel ${i + 1} necesita revisión: ${why}`);
+                state._storyPass = false;
+                break; // ni reel ni historia de este reel; el lote sigue con el próximo
+              }
+              toast(`⚠️ Reel ${i + 1} tiene errores graves (${why}). Se graba igual porque lo exportaste a mano.`);
+            }
+          }
           releaseClipVideosExcept(i);
           await loadVideo(i);
           setCounter();
@@ -9554,6 +9580,48 @@
     };
 
     /* HyperFrames MP4 Pro Integration (Pure Motion Graphics — No Images/Videos Needed) */
+    /**
+     * HyperFrames renderiza solo imagen: le pegamos la voz en off (con sus cortes y velocidad) y la música del
+     * editor, mezcladas con ducking. Si algo falla, se avisa y queda el MP4 mudo (no se pierde el render).
+     */
+    async function muxEditorAudioIntoHyperframes(i, data) {
+      const r = state.rows[i];
+      if (!r?.voice?.url && !state.audio?.url) return data;
+      if (!window.ReelAudioMix) return data;
+      try {
+        const voiceEnd = r?.voice?.url ? window.ReelAudioTimeline.endOf(r.voiceClips?.length ? r.voiceClips : [{ start: 0, srcIn: 0, dur: null }], r.voice.duration) : 0;
+        const total = Number(data.videoSeconds) || Math.max(voiceEnd, effectiveReelDuration(i));
+        status(`🎚 Mezclando voz y música del reel #${i + 1} en el MP4…`);
+        const mix = await window.ReelAudioMix.renderWav({
+          total,
+          voice: r?.voice,
+          voiceClips: r?.voiceClips,
+          voiceVolume: state.mix.voice,
+          music: state.audio,
+          musicClips: state.musicClips,
+          musicVolume: state.audioVolume,
+          musicFade: state.audioFade
+        });
+        if (!mix) return data;
+        const audioUrl = await window.ReelAudioMix.blobToDataUrl(mix.blob);
+        const { res } = await localApiFetch('/api/hyperframes/add-audio', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ storedFilename: data.storedFilename, audioUrl })
+        });
+        const out = await res.json().catch(() => ({}));
+        if (!res.ok || !out.downloadUrl) throw new Error(out.error || `HTTP ${res.status}`);
+        if (voiceEnd > total + 0.25) {
+          toast(`⚠️ Reel #${i + 1}: la voz dura ${voiceEnd.toFixed(1)} s y el video HyperFrames ${total.toFixed(1)} s; el final de la voz quedó cortado.`);
+        }
+        return { ...data, ...out, filename: data.filename, audioMixed: true, audioPeak: mix.peak };
+      } catch (err) {
+        console.warn('[hyperframes] no se pudo mezclar el audio', err);
+        toast(`⚠️ Reel #${i + 1}: el MP4 de HyperFrames salió sin audio (${err?.message || err}).`);
+        return data;
+      }
+    }
+
     function buildHyperframesPayload(i) {
       const row = state.rows[i] || { hook: 'Tu idea principal aparece aquí', reveal: '', badge: '' };
       const opts = options(i);
@@ -9797,10 +9865,11 @@
             headers: { 'content-type': 'application/json' },
             body: JSON.stringify(payload)
           });
-          const data = await res.json().catch(() => ({}));
+          let data = await res.json().catch(() => ({}));
           if (!res.ok || !data.downloadUrl) {
             throw new Error(data.error || 'Falló el renderizado con HyperFrames. Inicia el servidor local de la agencia.');
           }
+          data = await muxEditorAudioIntoHyperframes(i, data);
 
           rendered.push({ ...data, index: i, idea: state.rows[i] || {} });
 

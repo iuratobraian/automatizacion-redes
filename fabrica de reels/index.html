@@ -275,6 +275,10 @@
                 <label class="checkline" title="Cuando la Fábrica arma reels nuevos, los graba y descarga sola, uno detrás del otro."><input id="autoExportToggle" type="checkbox" checked> Exportar solos</label>
                 <label class="checkline" title="Modo Producción Audiovisual Premium: dirección creativa propia, montaje en 6 etapas, subtítulos editoriales, música narrativa y control de calidad >= 8/10 en cada reel automático."><input id="premiumModeToggle" type="checkbox" checked> ✨ Producción Premium</label>
                 <label class="checkline" title="Motion automático dentro de Producción Premium: en cada etapa del reel suma escenas animadas, widgets 3D, stickers y sonidos en su momento (sin encimar las tarjetas)."><input id="motionAutopilotToggle" type="checkbox" checked> 🧩 Motion automático</label>
+                <details id="aiLocksBox" class="director-inline-box">
+                  <summary class="mini-btn" title="Elegí qué partes de este reel no puede cambiar la IA">🔒 Proteger de la IA ▾</summary>
+                  <div class="director-inline-body ai-locks-body"></div>
+                </details>
                 <label class="checkline" title="Muestra u oculta los subtítulos en todos los reels (vista previa y video exportado). No se borran: al prenderlos vuelven."><input id="subtitlesToggle" data-subtitles-toggle type="checkbox" checked> 💬 Subtítulos</label>
                 <details class="director-inline-box">
                   <summary class="mini-btn" title="Opciones del Director automático">🎬 Director ▾</summary>
@@ -1422,6 +1426,7 @@
   <script defer src="./reel-renderer.js"></script>
   <script defer src="./subtitles.js"></script>
   <script defer src="./audio-timeline.js"></script>
+  <script defer src="./render-audio-mix.js"></script>
   <script defer src="./layout-organizer.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./panel-collapse.js"></script>
@@ -1440,6 +1445,8 @@
   <script defer src="/agency-assets/ks-templates.js"></script>
   <script defer src="./client-media-panel.js"></script>
   <script defer src="./strategy-panel.js"></script>
+  <script defer src="./ai-locks.js"></script>
+  <script defer src="./video-qc.js"></script>
   <script defer src="./premium-production.js"></script>
   <script defer src="./director-design.js"></script>
   <script defer src="./motion-autopilot.js"></script>
