@@ -571,7 +571,8 @@
     ctx.save();
     ctx.textAlign = 'left';
     ctx.shadowColor = 'transparent';
-    ctx.globalAlpha = Math.min(ease, beat === plan.beats[plan.beats.length - 1] ? 1 : outP);
+    const firstFrameVisible = beat.kind === 'hook' && beat.start <= 0.01 ? 0.9 : 0; // portada con el gancho
+    ctx.globalAlpha = Math.min(Math.max(ease, firstFrameVisible), beat === plan.beats[plan.beats.length - 1] ? 1 : outP);
     ctx.translate(0, (1 - ease) * H * 0.012);
     if (beat.kind === 'hook') {
       // Etiqueta del tema arriba del gancho (píldora de color)
@@ -644,7 +645,8 @@
     const badge = String(row.badge || row.pillar || '').toUpperCase().slice(0, 18);
 
     ctx.save();
-    ctx.globalAlpha = Math.min(ease, outP);
+    // El gancho se ve desde el primer cuadro (portada y arranque de la grabación): entra con movimiento, no desde transparente
+    ctx.globalAlpha = Math.min(Math.max(ease, beat.start <= 0.01 ? 0.9 : 0), outP);
     ctx.translate(ov.dx, ov.dy + (1 - ease) * H * 0.015);
     ctx.translate(anchor.x, anchor.y);
     ctx.scale(ov.scale, ov.scale);

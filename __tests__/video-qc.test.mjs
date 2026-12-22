@@ -109,3 +109,15 @@ test('el gancho que dibuja la plantilla del Director cuenta como texto inicial',
   row.directorPlan = { beats: [{ kind: 'hook', stage: 'HOOK', text: 'Tu negocio pierde clientes', start: 0, dur: 2.5 }] };
   assert.ok(!QC.evaluate(row, { total: 12 }).issues.some(x => x.code === 'hook-tarde'));
 });
+
+test('cola larga sin voz al final: aviso', () => {
+  const row = goodRow();
+  assert.ok(QC.evaluate(row, { total: 15 }).issues.some(x => x.code === 'cola-sin-voz'));
+  assert.ok(!QC.evaluate(row, { total: 10 }).issues.some(x => x.code === 'cola-sin-voz'));
+});
+
+test('reel largo sin clips: aviso de falta de material', () => {
+  const row = goodRow();
+  row.clips = [];
+  assert.ok(QC.evaluate(row, { total: 12 }).issues.some(x => x.code === 'sin-material'));
+});

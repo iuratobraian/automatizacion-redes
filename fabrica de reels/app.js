@@ -1984,7 +1984,9 @@
     const rowAutoDuration = row?.cfg?.durationMode === 'auto'
       ? (Number(row.estimatedDuration) > 0 ? clamp(Number(row.estimatedDuration), 10, 60) : scriptDurationForRow(row, i))
       : 0;
-    const base = rowAutoDuration || Number(state.rows.length ? value(i, 'duration') : state.base.duration) || 8;
+    // Un reel armado por el Director/Premium dura lo que planeó (ya ajustado a la voz), no la duración genérica de la plantilla
+    const planTotal = Number(row?.directorPlan?.total) > 0 ? Math.min(90, Number(row.directorPlan.total)) : 0;
+    const base = planTotal || rowAutoDuration || Number(state.rows.length ? value(i, 'duration') : state.base.duration) || 8;
     const total = voice > base ? Math.min(90, Number(voice.toFixed(2))) : base;
     // Al grabar la versión HISTORIA, Instagram corta a los 15 s: se ajusta para que el cierre se vea
     return state._storyPass ? Math.min(total, 15) : total;
@@ -8819,7 +8821,7 @@
       } else {
         PQ()?.mark(row, 'control');
         if (window.ReelQC) {
-          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice && row.voice), maxDuration: 90 });
+          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice), maxDuration: 90 }); // se pidió voz: si no se generó, el reel no se aprueba
           row.qcReport = report;
           PQ()?.afterQc(row, report);
         } else PQ()?.mark(row, 'listo');
@@ -9526,7 +9528,7 @@
             state._storyPass = wasStory;
             const { report } = window.ReelQC.repair(state.rows[i], {
               total: fullTotal,
-              voiceRequired: Boolean(state.rows[i].directorPlan?.premium && state.rows[i].voice),
+              voiceRequired: Boolean(state.rows[i].directorPlan?.premium && (state.rows[i].voice || state.lastBatchPrefs?.useVoice)),
               maxDuration: 90
             });
             state.rows[i].qcReport = report;

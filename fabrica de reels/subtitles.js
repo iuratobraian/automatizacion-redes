@@ -137,6 +137,84 @@
   }
 
   /**
+   * Tiempos ESTIMADOS por palabra cuando la voz no los trae (VoxStudio/Gemini): reparte las palabras del guion
+   * solo sobre los tramos con voz (los silencios reales del audio quedan como pausas) según el peso de cada palabra.
+   * Una palabra nunca queda partida por un silencio. Cada palabra lleva `estimated: true`.
+   */
+  function estimateWordTimings(text, duration, silences = []) {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const total = Number(duration) || 0;
+    if (!words.length || total <= 0) return [];
+    const sil = [...silences].filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
+    const lead = sil.find(x => x.start <= 0.02);
+    const tail = sil.find(x => x.end >= total - 0.05);
+    const from = lead ? lead.end : 0;
+    const to = tail && tail.start > from ? tail.start : total;
+    const inner = sil.filter(x => x.start > from && x.end < to);
+    const weights = words.map(wordWeight); // mismo peso que fromScript: palabras y subtítulos coinciden
+
+    /** Reparte words[i0..i1) sobre [a, b] saltando los silencios de ese tramo; ninguna palabra queda partida. */
+    const distribute = (i0, i1, a, b, sils, out) => {
+      const segs = [];
+      let cur = a;
+      for (const x of sils) {
+        if (x.start <= a || x.end >= b) continue;
+        if (x.start > cur + 0.05) segs.push([cur, x.start]);
+        cur = Math.max(cur, x.end);
+      }
+      if (b > cur + 0.05) segs.push([cur, b]);
+      if (!segs.length) segs.push([a, Math.max(b, a + 0.05)]);
+      const voiced = segs.reduce((n, [p, q]) => n + (q - p), 0);
+      const toReal = v => {
+        let left = v;
+        for (const [p, q] of segs) { if (left <= q - p + 1e-6) return p + left; left -= q - p; }
+        return segs[segs.length - 1][1];
+      };
+      const segOf = t => segs.findIndex(([p, q]) => t >= p - 1e-6 && t <= q + 1e-6);
+      const sum = weights.slice(i0, i1).reduce((n, w) => n + w, 0) || 1;
+      let acc = 0;
+      for (let i = i0; i < i1; i++) {
+        let start = toReal((acc / sum) * voiced);
+        acc += weights[i];
+        let end = toReal((acc / sum) * voiced - 0.001);
+        const ks = segOf(start), ke = segOf(end);
+        if (ks >= 0 && ke >= 0 && ks !== ke) {
+          if (segs[ks][1] - start >= end - segs[ke][0]) end = segs[ks][1]; else start = segs[ke][0];
+        }
+        out[i] = { text: words[i], start: round(start), end: round(Math.max(end, start + 0.05)), estimated: true };
+      }
+    };
+
+    // 1) Reparto parejo sobre toda la voz
+    const naive = [];
+    distribute(0, words.length, from, to, inner, naive);
+    // 2) Cada fin de oración se ancla al silencio real más cercano (a menos de 1,2 s) y se reparte por tramos
+    const anchors = [];
+    const used = new Set();
+    words.forEach((w, i) => {
+      if (i === words.length - 1 || !/[.!?…:;]$/.test(w)) return;
+      let best = -1;
+      inner.forEach((x, k) => {
+        if (used.has(k) || (anchors.length && x.start <= anchors[anchors.length - 1].sil.end)) return;
+        const d = Math.abs(x.start - naive[i].end);
+        if (d < 1.2 && (best < 0 || d < Math.abs(inner[best].start - naive[i].end))) best = k;
+      });
+      if (best >= 0) { used.add(best); anchors.push({ i, sil: inner[best] }); }
+    });
+    if (!anchors.length) return naive;
+    const out = [];
+    let i0 = 0;
+    let a = from;
+    for (const an of anchors) {
+      distribute(i0, an.i + 1, a, an.sil.start, inner, out);
+      i0 = an.i + 1;
+      a = an.sil.end;
+    }
+    distribute(i0, words.length, a, to, inner, out);
+    return out;
+  }
+
+  /**
    * Agrupa timestamps reales por palabra (WordBoundary de Edge TTS) en bloques de hasta maxWords
    * palabras, cortando ante puntuación fuerte, pausas > 0.35s o > 34 caracteres.
    */
@@ -460,6 +538,7 @@
     formatTime,
     splitScript,
     detectSilences,
+    estimateWordTimings,
     fromScript,
     fromWordTimings,
     textAt,

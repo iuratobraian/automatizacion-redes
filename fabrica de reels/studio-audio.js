@@ -204,6 +204,11 @@
     } catch {}
     r.subtitles = SRT.fromScript(text, duration, silences, 4);
     r.subtitlesSource = 'voice';
+    // Sin tiempos reales por palabra: se estiman sobre los tramos con voz para que el montaje pueda cortar en las pausas
+    if (typeof SRT.estimateWordTimings === 'function') {
+      const est = SRT.estimateWordTimings(text, duration, silences);
+      if (est.length >= 4) r.voiceWordTimings = est;
+    }
     return 'pausas';
   }
 

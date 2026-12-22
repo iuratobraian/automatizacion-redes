@@ -150,3 +150,7 @@ test('fitStagesToVoice: etapas apretadas y voz más larga quedan ordenadas, sin 
   }
   assert.ok(nav.total >= voiceEnd + 0.19, 'el cierre llega hasta después de la última palabra');
 });
+
+test('«Antes: … después: …» es una apertura de transformación', () => {
+  assert.equal(ND.detectHookType('Antes: contenido aislado; después: recorrido'), 'transformacion');
+});

@@ -63,7 +63,7 @@
   });
 
   const HOOK_RULES = [
-    ['transformacion', /\b(antes y despu(e|é)s|antes\b.*\bahora|pas(e|é) de|de \d+ a \d+|transform)/],
+    ['transformacion', /\b(antes y despu(e|é)s|antes\b.*\b(ahora|despu(e|é)s)|pas(e|é) de|de \d+ a \d+|transform)/],
     ['contraste', /\b(vs\.?|versus|en vez de|en lugar de|no es .* es|mientras (que )?|la diferencia entre|error)\b/],
     ['resultado', /(\d+\s?(%|k|mil|clientes|ventas|seguidores|kg|d(i|í)as|consultas|pedidos|turnos|reservas|personas|alumnos))|\b(logr(e|é|amos)|consegu(i|í)|result(o|ó|ado))\b/],
     ['controvertida', /\b(mito|nadie te dice|la verdad|deja de|basta de|nunca|jam(a|á)s|est(a|á)s haciendo mal)\b/],
@@ -249,7 +249,8 @@
       for (let i = 0; i < inside.length - 1; i++) {
         const gap = Number(inside[i + 1].start) - Number(inside[i].end);
         const punct = /[,.;:!?]$/.test(String(inside[i].text).trim());
-        if (gap >= 0.12 || punct) cuts.push({ t: (Number(inside[i].end) + Number(inside[i + 1].start)) / 2, weight: gap + (punct ? 0.25 : 0) });
+        // Todo límite entre palabras es un corte posible (nunca a mitad de palabra); las pausas y la puntuación pesan más
+        cuts.push({ t: (Number(inside[i].end) + Number(inside[i + 1].start)) / 2, weight: Math.max(0, gap) + (punct ? 0.25 : 0) + (gap >= 0.12 ? 0.2 : 0) });
       }
       // Intensidad alta → planos más cortos; ritmo no uniforme: el objetivo varía con la semilla
       const intensity = st.direction?.intensity ?? 0.5;

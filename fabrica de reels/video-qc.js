@@ -70,6 +70,7 @@
     if (row?.voice?.url && !(num(row.voice.duration) > 0)) add('audio', 'warning', 'voz-sin-duracion', 'No se conoce la duración de la voz: no se puede verificar la sincronía.');
     if (vEnd > maxDuration + 0.05) add('audio', 'critical', 'voz-excede-maximo', `La voz dura ${vEnd.toFixed(1)} s y el reel tiene un máximo de ${maxDuration} s: el final queda cortado.`, 'Acortar el guion o quitar silencios.');
     else if (vEnd > T + 0.3) add('audio', 'critical', 'voz-cortada', `La voz termina en ${vEnd.toFixed(1)} s pero el reel dura ${T.toFixed(1)} s.`, 'Alargar el montaje hasta el final de la voz.');
+    if (row?.voice?.url && vEnd > 0 && T - vEnd > 3) add('audio', 'warning', 'cola-sin-voz', `La voz termina en ${vEnd.toFixed(1)} s y el reel sigue ${(T - vEnd).toFixed(1)} s más sin narración.`, 'Acortar el reel al cierre.');
     const sfx = (cfg.customSfx || []).map(s => num(s.time)).sort((a, b) => a - b);
     if (T > 0 && sfx.length / T > 0.5) add('audio', 'warning', 'sfx-saturados', `${sfx.length} efectos de sonido en ${T.toFixed(0)} s (más de 1 cada 2 s).`, 'Dejar solo los que acompañan una entrada visual.');
     for (let i = 1; i < sfx.length; i++) {
@@ -103,6 +104,9 @@
     if (shortEd.length) add('tipografia', 'warning', 'texto-poco-tiempo', `${shortEd.length} texto(s) en pantalla menos tiempo del que lleva leerlos.`);
 
     /* ---------- Visual ---------- */
+    // Sin clips el reel es plantilla sobre fondo: en piezas largas quedan tramos sin nada que mirar
+    const imgCount = (row?.cfg?.images || row?.images || []).length;
+    if (!clips.length && !imgCount && T > 10) add('visual', 'warning', 'sin-material', `${T.toFixed(0)} s sin clips ni fotos: gran parte del reel es fondo vacío con subtítulos.`, 'Sumar material del cliente o de Pixabay.');
     if (clips.length && T > 0 && clipsTotal < T - 0.6) add('visual', 'critical', 'fondo-vacio', `Los clips cubren ${clipsTotal.toFixed(1)} s de ${T.toFixed(1)} s: el final queda sin imagen.`, 'Sumar o alargar clips.');
     const tiny = clips.filter(c => clipDur(c) > 0 && clipDur(c) < 0.35);
     if (tiny.length) add('visual', 'warning', 'corte-flash', `${tiny.length} corte(s) de menos de 0,35 s (se ven como un parpadeo).`);
