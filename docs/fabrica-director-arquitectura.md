@@ -60,7 +60,22 @@ Responsabilidades → módulo real:
 - **AI locks (nuevo)**: `ai-locks.js`.
 - **QualityControl + AutoRepair (nuevo)**: `video-qc.js` (plan) y `media-probe.mjs` (archivo).
 - **RenderManager**: `recordOne` (Canvas) y HyperFrames (`server.mjs`).
-- **ProductionQueue**: `_exportRange` + `fabrica-auto-render.mjs`.
+- **ProductionQueue**: `production-queue.js` (estado por reel en `row.production`, se guarda con el proyecto) +
+  `_exportRange` + `fabrica-auto-render.mjs`.
+- **AI Video Factory (tablero)**: `factory-board.js`, sobre la barra de progreso del lote.
+
+### 3.3 AI Video Factory
+
+- Se usa el diálogo de lote que ya existía («Usar biblioteca»): tema, cantidad, formato, Pixabay, voz y ahora
+  **nivel de automatización**: *Asistido* (arma el lote y se revisa el storyboard antes de grabar) o *Fábrica*
+  (arma y graba sola solo los reels que aprobó el control de calidad).
+- Cada reel pasa por: pendiente → analizando → buscando material → editando → control de calidad → listo →
+  grabando → grabado; o queda en *con error* / *necesita revisión*. Un fallo (incluso al grabar) no frena el lote.
+- El tablero muestra el conteo por etapa, el puntaje del VQC, el error de cada reel, el **storyboard** del Director
+  (etapas, tiempos, emoción, intensidad, plano, texto, aperturas alternativas, qué respetó la IA) y **Reintentar**
+  por reel o todos los fallidos, con las opciones del último lote y sin rehacer los demás.
+- Al recargar, lo que estaba a medias o listo vuelve a *pendiente* (los clips no se guardan); lo grabado y lo fallido
+  se conservan.
 
 ### 3.1 Candados (edición no destructiva)
 
@@ -96,7 +111,6 @@ No se cambió todavía: el VQC marca como crítico una voz que pase el máximo.
 2. Usar las variantes de apertura en lotes (hoy se proponen en `directorPlan.hookVariants`; aplicarlas cambia la voz).
 3. Puntuar los videos subidos al editor (sin descripción): necesita análisis de contenido (fotogramas o transcripción).
 4. `organizeRowLayout` (`app.js`) todavía no pasa `safeZone`/`subtitleBand`: falta el selector de plataforma en la interfaz.
-5. AI Video Factory (pantalla de lote con estados por reel) y storyboard previo al render.
 6. Plantillas 4:5 nativas y pausa con plantilla por segmento.
 7. VQC sobre el WebM del render en el navegador (hoy el probe de archivo corre solo en HyperFrames).
 8. Pruebas A–G con videos reales de clientes (necesitan material y VoxStudio abierto).

@@ -130,7 +130,9 @@
     if (clips.length >= 4 && strong / (clips.length - 1 || 1) > 0.6) add('movimiento', 'warning', 'transiciones-de-mas', 'Más del 60 % de los cambios de plano usan una transición fuerte.', 'Preferir cortes limpios.');
 
     /* ---------- Narrativa ---------- */
-    const firstVisual = Math.min(...[...eds.map(e => e.start), ...subs.map(c => num(c.start))].filter(Number.isFinite), Infinity);
+    // El gancho del Director/Premium lo dibuja la plantilla (directorPlan.beats), no es tarjeta ni subtítulo
+    const planHook = (row?.directorPlan?.beats || []).filter(b => b?.text && (b.kind === 'hook' || b.stage === 'HOOK')).map(b => num(b.start));
+    const firstVisual = Math.min(...[...planHook, ...eds.map(e => e.start), ...subs.map(c => num(c.start))].filter(Number.isFinite), Infinity);
     if (Number.isFinite(firstVisual) && firstVisual > 1.2) add('narrativa', 'warning', 'hook-tarde', `El primer texto aparece a los ${firstVisual.toFixed(1)} s: el gancho tiene que estar en el primer segundo.`);
     const close = (cfg.beats || []).filter(b => b?.kind === 'close' || /cta/i.test(String(b?.stage || ''))).pop();
     if (close && T > 0 && num(close.start) + Math.min(1.2, num(close.dur, 1.2)) > T + 0.05) add('narrativa', 'critical', 'cta-cortado', 'El cierre/CTA empieza demasiado cerca del final y queda cortado.', 'Darle al menos 1,2 s.');

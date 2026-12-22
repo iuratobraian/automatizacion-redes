@@ -100,3 +100,12 @@ test('voz más allá del máximo de 90 s: crítico', () => {
   const r = QC.evaluate(row, { total: 90 });
   assert.ok(r.critical.some(x => x.code === 'voz-excede-maximo'));
 });
+
+test('el gancho que dibuja la plantilla del Director cuenta como texto inicial', () => {
+  const row = goodRow();
+  row.subtitles = row.subtitles.map(c => ({ ...c, start: c.start + 2, end: c.end + 2 }));
+  row.cfg.beats = [];
+  assert.ok(QC.evaluate(row, { total: 12 }).issues.some(x => x.code === 'hook-tarde'));
+  row.directorPlan = { beats: [{ kind: 'hook', stage: 'HOOK', text: 'Tu negocio pierde clientes', start: 0, dur: 2.5 }] };
+  assert.ok(!QC.evaluate(row, { total: 12 }).issues.some(x => x.code === 'hook-tarde'));
+});

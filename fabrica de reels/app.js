@@ -5660,10 +5660,12 @@
       favorites: [...state.favorites],
       varietySeed: state.varietySeed,
       defaults: { ...state.base },
-      rows: state.rows.map(({ id, topicId, badge, hook, hook2, bridge, scriptSections, problem, development, value, delivery, solution, application, question, contactReason, reveal, cta, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration, contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName, screens, gift, commentKeyword, mediaQuery, keywords }) => ({
+      rows: state.rows.map(({ id, topicId, badge, hook, hook2, bridge, scriptSections, problem, development, value, delivery, solution, application, question, contactReason, reveal, cta, description, hashtags, subtitles, cfg, motionScenes, motionSource, narrativeMode, estimatedDuration, contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName, screens, gift, commentKeyword, mediaQuery, keywords, production }) => ({
         // Estrategia del guion (Biblia: tipo A–G, pilar, mensajes): sin esto se perdía al guardar/recargar
         contentType, contentTypeCode, pillar, framework, interaction, messages, voiceover, pinnedComment, coverText, highlight, seriesName,
         screens, gift, commentKeyword, mediaQuery, keywords,
+        // Estado de producción del reel (cola de la fábrica): sobrevive a recargar para reintentar solo lo que falló
+        ...(production ? { production } : {}),
         id,
         topicId: topicId || '',
         badge: badge || '',
@@ -8617,10 +8619,11 @@
         return {
           usePixabay: Boolean(parsed?.usePixabay),
           autoProduce: parsed?.autoProduce !== false,
-          useVoice: parsed?.useVoice !== false
+          useVoice: parsed?.useVoice !== false,
+          level: parsed?.level === 'fabrica' ? 'fabrica' : 'asistido'
         };
       } catch {
-        return { usePixabay: false, autoProduce: true, useVoice: true };
+        return { usePixabay: false, autoProduce: true, useVoice: true, level: 'asistido' };
       }
     };
     const saveBatchPrefs = prefs => {
@@ -8787,30 +8790,83 @@
     });
     $('batchProgressCloseBtn')?.addEventListener('click', () => batchProgress.hide());
 
+    /**
+     * Produce UN reel del lote: Premium + control de calidad, dejando su estado en row.production
+     * (ProductionQueue). Lo usan el lote y el botón «Reintentar» del tablero. Nunca lanza: devuelve { ok }.
+     */
+    const PQ = () => window.ProductionQueue;
+    const notifyProduction = () => emit('reels:production', { rows: state.rows.length });
+    const produceOneReel = async (i, { usePixabay = false, useVoice = true, runId = activeBatchRunId, onProgress } = {}) => {
+      const row = state.rows[i];
+      if (!row) return { ok: false };
+      PQ()?.mark(row, 'analisis');
+      notifyProduction();
+      const res = await window.PremiumProducer.prepareReel(i, {
+        usePixabay,
+        useVoice,
+        onProgress: (frac, label) => {
+          if (runId !== activeBatchRunId) return;
+          onProgress?.(frac, label);
+          const stage = PQ()?.fromProgress(frac, label);
+          if (stage && row.production?.stage !== stage) { PQ().mark(row, stage, label); notifyProduction(); }
+        },
+        shouldCancel: () => runId !== activeBatchRunId,
+        log: m => { if (runId === activeBatchRunId) status(`✨ Reel ${i + 1}: ${m}`); }
+      }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
+      if (res?.cancelled) { PQ()?.mark(row, 'pendiente', 'cancelado'); notifyProduction(); return res; }
+      if (!res?.ok) {
+        PQ()?.fail(row, res?.error || res?.reason || 'Premium no pudo armar el reel');
+      } else {
+        PQ()?.mark(row, 'control');
+        if (window.ReelQC) {
+          const { report } = window.ReelQC.repair(row, { total: effectiveReelDuration(i), voiceRequired: Boolean(useVoice && row.voice), maxDuration: 90 });
+          row.qcReport = report;
+          PQ()?.afterQc(row, report);
+        } else PQ()?.mark(row, 'listo');
+      }
+      notifyProduction();
+      changed();
+      return res;
+    };
+
+    /** Reintenta un solo reel con las opciones del último lote, sin rehacer los demás. */
+    const retryReel = async i => {
+      if (!window.PremiumProducer || !state.rows[i]) return { ok: false };
+      if (state._batchRunning || state.exporting) {
+        toast('Esperá a que termine el lote o la exportación para reintentar');
+        return { ok: false, busy: true };
+      }
+      const prefs = state.lastBatchPrefs || readBatchPrefs();
+      status(`🔁 Reintentando el reel ${i + 1}…`);
+      const res = await produceOneReel(i, { ...prefs, runId: activeBatchRunId });
+      renderList();
+      if (state.current === i) await loadVideo(i).then(() => drawCurrent(state.scrubT || 0));
+      toast(res?.ok ? `🔁 Reel ${i + 1}: ${PQ()?.STAGES[state.rows[i].production?.stage]?.label || 'listo'}` : `⚠️ Reel ${i + 1} volvió a fallar: ${state.rows[i].production?.error || ''}`);
+      return res;
+    };
+    window.__reelsFactory = Object.freeze({ retryReel, produceOneReel });
+
     const prepareBatchWithPremium = async ({ usePixabay = false, useVoice = true } = {}) => {
       if (!window.PremiumProducer || !state.rows.length) return;
       const runId = ++activeBatchRunId;
       state.premiumMode = true;
       state.factoryMode = true;
+      state.lastBatchPrefs = { usePixabay, useVoice };
+      state._batchRunning = true;
+      const done = () => { if (runId === activeBatchRunId) state._batchRunning = false; };
       const total = state.rows.length;
       let okCount = 0;
       let failCount = 0;
+      state.rows.forEach(r => PQ()?.mark(r, 'pendiente'));
+      notifyProduction();
       batchProgress.start(total, { usePixabay, useVoice });
       for (let i = 0; i < total; i++) {
-        if (runId !== activeBatchRunId) return;
+        if (runId !== activeBatchRunId) return false;
         ideaStatus.textContent = `✨ Armando reel ${i + 1} de ${total} (escenas, voz y subtítulos)…`;
         status(`✨ Producción Premium: armando reel ${i + 1}/${total}…`);
         batchProgress.step(i, 0.02, 'Iniciando producción del reel…');
-        const res = await window.PremiumProducer.prepareReel(i, {
-          usePixabay,
-          useVoice,
-          onProgress: (frac, label) => {
-            if (runId === activeBatchRunId) batchProgress.step(i, frac, label);
-          },
-          shouldCancel: () => runId !== activeBatchRunId,
-          log: m => { if (runId === activeBatchRunId) status(`✨ Reel ${i + 1}/${total}: ${m}`); }
-        }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' }));
-        if (runId !== activeBatchRunId) return;
+        const res = await produceOneReel(i, { usePixabay, useVoice, runId, onProgress: (frac, label) => batchProgress.step(i, frac, label) });
+        if (runId !== activeBatchRunId) return false;
         if (res?.ok) okCount++;
         else failCount++;
         batchProgress.reelDone(i + 1);
@@ -8818,9 +8874,9 @@
           await loadVideo(0).then(() => drawCurrent(0));
         }
         renderList();
-        changed();
       }
-      if (runId !== activeBatchRunId) return;
+      done();
+      if (runId !== activeBatchRunId) return false;
       batchProgress.finish({ okCount, failCount });
       ideaStatus.textContent = failCount
         ? `⚠️ Lote terminado: ${okCount} de ${total} reel(s) listos (${failCount} con error).`
@@ -8831,14 +8887,25 @@
       toast(failCount
         ? `⚠️ ${okCount}/${total} reel(s) listos (${failCount} con error)`
         : `🎬 ${total} reel(s) armados y listos para revisar o exportar`);
+      return true;
     };
 
-    const runLibraryBatch = ({ usePixabay = false, autoProduce = true, useVoice = true } = {}) => {
+    const runLibraryBatch = ({ usePixabay = false, autoProduce = true, useVoice = true, level = 'asistido' } = {}) => {
       const requested = Math.max(1, Number(ideaCount.value) || 6);
       const ideas = window.ReelsIdeaLibrary.pick(ideaTopic.value, requested);
       setIdeasBatchInProject(ideas, 'la base de datos local', requested);
       if (autoProduce && window.PremiumProducer) {
-        prepareBatchWithPremium({ usePixabay, useVoice });
+        // Nivel «fábrica»: después de armar, graba sola todo el lote (el control de calidad saltea los rechazados)
+        prepareBatchWithPremium({ usePixabay, useVoice }).then(completed => {
+          if (!completed) return; // lote cancelado o reemplazado: no se graba nada
+          if (level !== 'fabrica' || typeof state._exportRange !== 'function' || state.exporting || !state.rows.length) return;
+          const ready = state.rows.filter(r => ['listo', 'entregado'].includes(r.production?.stage)).length;
+          if (!ready) return toast('Ningún reel pasó el control de calidad: revisalos en el tablero antes de grabar');
+          status(`🎥 Nivel fábrica: grabando ${ready} reel(s) aprobados…`);
+          state._exportOnlyReady = true; // solo los aprobados: los fallidos y frenados por calidad quedan para revisar
+          return Promise.resolve(state._exportRange({ from: 0, to: state.rows.length - 1, autoDownload: true }))
+            .finally(() => { state._exportOnlyReady = false; });
+        }).catch(err => status(`⚠️ Lote: ${err?.message || err}`));
       } else {
         activeBatchRunId++;
         batchProgress.hide();
@@ -8854,7 +8921,8 @@
         const prefs = {
           usePixabay: Boolean($('batchOptPixabay')?.checked),
           autoProduce: Boolean($('batchOptAutoProduce')?.checked),
-          useVoice: Boolean($('batchOptVoice')?.checked)
+          useVoice: Boolean($('batchOptVoice')?.checked),
+          level: $('batchOptLevel')?.value === 'fabrica' ? 'fabrica' : 'asistido'
         };
         saveBatchPrefs(prefs);
         closeDlg();
@@ -8882,6 +8950,7 @@
         if ($('batchOptPixabay')) $('batchOptPixabay').checked = prefs.usePixabay;
         if ($('batchOptAutoProduce')) $('batchOptAutoProduce').checked = prefs.autoProduce;
         if ($('batchOptVoice')) $('batchOptVoice').checked = prefs.useVoice;
+        if ($('batchOptLevel')) $('batchOptLevel').value = prefs.level;
         if (typeof batchDlg.showModal === 'function') {
           if (!batchDlg.open) batchDlg.showModal();
         } else {
@@ -9442,6 +9511,11 @@
             const prep = await window.ReelDirector.prepare(i, { log: m => status(`🎬 Reel ${i + 1}: ${m}`) }).catch(err => ({ ok: false, reason: err.message }));
             if (!prep.ok) status(`⚠️ Reel ${i + 1}: ${prep.reason} · se graba con la plantilla.`);
           }
+          if (state._exportOnlyReady && !['listo', 'entregado'].includes(state.rows[i]?.production?.stage)) {
+            status(`⏭ Reel ${i + 1} no se graba: está «${window.ProductionQueue?.STAGES[state.rows[i]?.production?.stage]?.label || 'sin armar'}».`);
+            state._storyPass = false;
+            break;
+          }
           // VQC: chequeos medibles + reparación segura (no toca lo manual ni lo bloqueado). Queda en row.qcReport
           // y viaja con los metadatos del reel. En modo fábrica un error crítico frena ESE reel, no el lote.
           // Se evalúa una vez por reel (en la primera pasada) y contra el reel completo, no el corte de 15 s de historia
@@ -9456,6 +9530,8 @@
               maxDuration: 90
             });
             state.rows[i].qcReport = report;
+            window.ProductionQueue?.afterQc(state.rows[i], report);
+            emit('reels:production', { index: i });
             if (report.repairs.length) status(`🛠 Reel ${i + 1}: ${report.repairs.join(' · ')}`);
             if (report.status === 'rechazado') {
               const why = report.critical.map(x => x.message).join(' ');
@@ -9476,7 +9552,19 @@
           status(`Grabando ${kind === 'story' ? 'historia' : 'reel'} ${i + 1} de ${endIdx + 1} (${P.templateById[value(i, 'style')]?.label || ''})…`);
 
           let blob;
-          try { blob = await recordOne(i, quality); } finally { state._storyPass = false; }
+          window.ProductionQueue?.mark(state.rows[i], 'render', kind === 'story' ? 'historia' : 'reel');
+          emit('reels:production', { index: i });
+          try { blob = await recordOne(i, quality); }
+          catch (err) {
+            // Un reel que no se pudo grabar no frena el lote: queda con su error para reintentarlo
+            window.ProductionQueue?.fail(state.rows[i], err);
+            emit('reels:production', { index: i });
+            persist();
+            status(`⚠️ Reel ${i + 1} no se pudo grabar: ${err?.message || err}. Sigo con el próximo.`);
+            break;
+          }
+          finally { state._storyPass = false; }
+          if (blob) { window.ProductionQueue?.mark(state.rows[i], 'entregado', kind === 'story' ? 'historia' : 'reel'); emit('reels:production', { index: i }); persist(); }
           let thumbnailDataUrl = '';
           try {
             const thumbCanvas = document.createElement('canvas');
@@ -9537,6 +9625,7 @@
         return blobs;
       } finally {
         state.exporting = false;
+        emit('reels:production', { exportDone: true }); // el tablero vuelve a mostrar «Reintentar»
         $('export').disabled = false;
         $('stop').disabled = true;
         state.stop = false;

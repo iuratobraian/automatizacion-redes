@@ -18,7 +18,7 @@ cd "$(dirname "$0")"
 
 ORIGEN="fabrica de reels"
 DESTINO="karen-agency-vercel/public/fabrica-de-reels"
-FRONT=(index.html app.js styles.css studio.css studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js)
+FRONT=(index.html app.js styles.css studio.css studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js)
 
 mkdir -p "$DESTINO/guias"
 for f in "${FRONT[@]}"; do
@@ -34,7 +34,7 @@ cp GUIAS/*.md "$DESTINO/guias/"
 
 echo "Comprobando sintaxis..."
 node --check karen-agency-vercel/api/index.js
-for f in app.js studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js; do
+for f in app.js studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js; do
   node --check "$DESTINO/$f"
 done
 node --check agency-routes.mjs

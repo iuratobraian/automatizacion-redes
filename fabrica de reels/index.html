@@ -325,6 +325,8 @@
           <div id="quickImageChips" class="video-chips-row" hidden></div>
         </div>
 
+        <section id="factoryBoard" class="factory-board" aria-label="AI Video Factory: estado de cada reel del lote" aria-live="polite" hidden></section>
+
         <div id="batchProgressPanel" class="batch-progress-panel" role="region" aria-label="Progreso de creación de lote" hidden>
           <div class="batch-progress-head">
             <div class="batch-progress-title-wrap">
@@ -1389,6 +1391,12 @@
       <label class="checkline"><input id="batchOptPixabay" type="checkbox"> Buscar y agregar videos HD automáticos de Pixabay por escena</label>
       <label class="checkline"><input id="batchOptAutoProduce" type="checkbox" checked> Armar el lote listo para ver ahora (Producción Premium: cortes, música y subtítulos)</label>
       <label class="checkline"><input id="batchOptVoice" type="checkbox" checked> Incluir voz en off neural sincronizada</label>
+      <label class="checkline" for="batchOptLevel">Nivel de automatización
+        <select id="batchOptLevel" class="mini-btn">
+          <option value="asistido">Asistido: arma el lote y lo revisás (storyboard) antes de grabar</option>
+          <option value="fabrica">Fábrica: arma y graba solo lo que aprueba el control de calidad</option>
+        </select>
+      </label>
     </div>
     <div style="display:flex;gap:10px;justify-content:flex-end">
       <button id="batchOptionsCancel" type="button" class="secondary-btn">Cancelar</button>
@@ -1430,6 +1438,8 @@
   <script defer src="./layout-organizer.js"></script>
   <script defer src="./app.js"></script>
   <script defer src="./panel-collapse.js"></script>
+  <script defer src="./production-queue.js"></script>
+  <script defer src="./factory-board.js"></script>
   <script defer src="./studio-items.js"></script>
   <script defer src="./studio-audio.js"></script>
   <script defer src="./voice-edit.js"></script>
