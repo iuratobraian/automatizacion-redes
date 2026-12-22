@@ -37,9 +37,9 @@ Flujo automático real: `handleVideoFiles` (`app.js`) → `ReelDirector.prepare`
 | 7 | Motion sin composición cuidada | **Mejorado hoy** | Subtítulos como obstáculo, zonas seguras IG/TikTok, importancia CTA>editorial>widget>sticker. |
 | 8 | Stickers que parecen pegados | **Mejorado hoy** | Sin stickers ni widgets de relleno: solo con señal semántica; SFX solo con entrada visual, ≥2,5 s entre sí. |
 | 9 | Subtítulo y texto editorial duplicados | **Resuelto hoy** | VQC detecta por contenido + solapamiento y oculta el subtítulo (si no está bloqueado). |
-| 10 | Clips mal sincronizados con la voz | Abierto | Premium asigna fuentes por turnos y alinea etapas a la voz, no clips a palabras. Próxima fase. |
-| 11 | Material sin narrativa visual | Parcial | Prioridad cliente>stock existe; el material del cliente se puntúa solo contra la 1.ª etapa. Próxima fase. |
-| 12 | Motion/transiciones/SFX no contextuales | Parcial | Motion y SFX ya por intención (hoy); transiciones de Premium siguen rotando por índice. |
+| 10 | Clips mal sincronizados con la voz | **Resuelto (fase 2–3)** | Con tiempos por palabra los planos cortan en las pausas de la voz (`shotsFromWords`), las etapas se ajustan a la voz real (`fitStagesToVoice`) y el reencuadre automático también cae en una pausa. Probado: ningún corte dentro de una palabra y el montaje termina con la voz. |
+| 11 | Material sin narrativa visual | **Mejorado (fase 2–3)** | El material del cliente (biblioteca) se puntúa contra cada etapa y cada plano toma la fuente con mejor puntaje para su etapa (`assignSources`). Pendiente: los videos subidos al editor no tienen descripción con qué compararlos. |
+| 12 | Motion/transiciones/SFX no contextuales | **Resuelto (fase 2–3)** | Transiciones por cambio de etapa (`transitionFor`): corte limpio dentro de la etapa, revelación en la entrega, comparación con barrido, tope de transiciones fuertes según la duración. |
 | extra | Deploy a Vercel sin 3 scripts | **Resuelto hoy** | `layout-organizer.js`, `panel-collapse.js`, `viral-panel.js` no se copiaban → 404 en Vercel. |
 | extra | No había QC que bloqueara | **Resuelto hoy** | `ensureQualityBeforeExport` devolvía `ok` siempre. Ahora VQC frena el reel (no el lote) en modo fábrica. |
 
@@ -48,9 +48,11 @@ Flujo automático real: `handleVideoFiles` (`app.js`) → `ReelDirector.prepare`
 Responsabilidades → módulo real:
 
 - **VideoDirector**: `reel-director.js` (elige Charla / Tarjetas / Premium) + `premium-production.js` (prepareReel).
-- **ScriptAnalyzer / StoryboardBuilder**: `parseNarrativeArchitecture` + `script-clarity.js`. *Pendiente*: arquitecturas
-  por tipo de video (educativo, comercial, testimonial…) y 10 tipos de hook en vez de 6 etapas fijas.
-- **MediaSelector**: `selectClipsForStages`. *Pendiente*: puntuar cada fuente contra cada frase/rango de palabras.
+- **ScriptAnalyzer / StoryboardBuilder**: `parseNarrativeArchitecture` + `script-clarity.js` + `narrative-director.js`
+  (tipo de video, 10 tipos de apertura, variantes de apertura sacadas del propio guion, perfil por duración y dirección
+  por etapa: emoción, intensidad, plano, texto editorial, gráfico y SFX sugerido). Todo queda en `row.directorPlan`
+  (`videoType`, `hookType`, `durationProfile`, `hookVariants`, `stageDirection`, `voiceSyncedCuts`).
+- **MediaSelector**: `selectClipsForStages` (puntaje por etapa) + `NarrativeDirector.assignSources` (fuente por plano).
 - **SceneComposer**: `layout-organizer.js` (cajas medidas, zonas, importancia).
 - **MotionEngine**: `motion-autopilot.js` + `director-design.js`.
 - **AudioEngine**: `audio-timeline.js` (cortes), `voice-edit.js` (resincronía), `render-audio-mix.js` (mezcla offline).
@@ -89,9 +91,10 @@ No se cambió todavía: el VQC marca como crítico una voz que pase el máximo.
 
 ## 5. Pendiente (próximas fases)
 
-1. Fase 2: arquitecturas narrativas por tipo de video y 10 tipos de hook con variantes.
-2. Fase 3: asignar clips a rangos de palabras de la voz y puntuar el material del cliente por frase (problemas 10–11).
-3. Transiciones de Premium por contexto (cambio de tema, revelación, comparación) en vez de rotación.
+1. Que el tipo de video cambie también el ORDEN de las etapas (hoy cambia ritmo, intensidad, texto y transiciones;
+   la secuencia sigue siendo HOOK → PUENTE → PROBLEMA → DESARROLLO → ENTREGA → CTA).
+2. Usar las variantes de apertura en lotes (hoy se proponen en `directorPlan.hookVariants`; aplicarlas cambia la voz).
+3. Puntuar los videos subidos al editor (sin descripción): necesita análisis de contenido (fotogramas o transcripción).
 4. `organizeRowLayout` (`app.js`) todavía no pasa `safeZone`/`subtitleBand`: falta el selector de plataforma en la interfaz.
 5. AI Video Factory (pantalla de lote con estados por reel) y storyboard previo al render.
 6. Plantillas 4:5 nativas y pausa con plantilla por segmento.

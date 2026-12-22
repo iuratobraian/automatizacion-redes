@@ -17,6 +17,10 @@
   const Clarity = root.ScriptClarity || (() => {
     try { return typeof require === 'function' ? require('./script-clarity.js') : null; } catch { return null; }
   })();
+  // Director narrativo (narrative-director.js): tipo de video, hook, planos por la voz y transiciones por contexto
+  const ND = () => root.NarrativeDirector || (() => {
+    try { return typeof require === 'function' ? require('./narrative-director.js') : null; } catch { return null; }
+  })();
   // Memoria que aprende (reel-brain.js): calidad + correcciones + métricas reales. Opcional.
   const Brain = () => root.ReelBrain || null;
   const noEmoji = s => String(s || '').replace(/\p{Extended_Pictographic}|\uFE0F/gu, '').replace(/\s+/g, ' ').trim();
@@ -679,39 +683,40 @@
     let prevCam = '';
     let prevTx = '';
 
-    // Ritmo viral: el gancho se parte en dos planos distintos (primer corte antes de ~1,5 s)
-    const shots = [];
-    stages.forEach(st => {
-      const d = Number(st.dur) || 0;
-      if (st.stage === 'HOOK' && d >= 2.2 && sources.length >= 2) {
-        const first = round2(clamp(d * 0.45, 0.9, 1.5));
-        shots.push({ ...st, dur: first }, { ...st, dur: round2(d - first) });
-      } else shots.push(st);
-    });
+    // Planos: con tiempos por palabra cortan en las pausas de la voz (Director narrativo); si no, uno por etapa
+    // y el gancho partido en dos (primer corte antes de ~1,5 s)
+    const nd = ND();
+    const profile = nd ? nd.durationProfile(narrative.total) : null;
+    const synced = Boolean(nd && Array.isArray(narrative.wordTimings) && narrative.wordTimings.length >= 4);
+    let shots;
+    if (synced) {
+      shots = nd.shotsFromWords(stages, narrative.wordTimings, { profile, seed: txOffset });
+    } else {
+      shots = [];
+      stages.forEach(st => {
+        const d = Number(st.dur) || 0;
+        if (st.stage === 'HOOK' && d >= 2.2 && sources.length >= 2) {
+          const first = round2(clamp(d * 0.45, 0.9, 1.5));
+          shots.push({ stage: st.stage, dur: first, stageRef: st }, { stage: st.stage, dur: round2(d - first), stageRef: st });
+        } else shots.push({ stage: st.stage, dur: d, stageRef: st });
+      });
+    }
+    const srcFor = nd ? nd.assignSources(shots, sources) : shots.map((_, k) => sources[k % sources.length]);
+    const strongMax = profile ? Math.max(1, Math.ceil(profile.strongTxRatio * shots.length)) : Infinity;
+    let strongUsed = 0;
+
     shots.forEach((st, idx) => {
-      const src = sources[idx % sources.length];
-      const realDur = Number(src.duration) || 8;
-      const fullDur = Math.min(realDur, Math.max(0.8, realDur - 0.35)); // nunca más largo que el archivo
-      const startFrom = Number(src.trimStartOffset || 0);
-      const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
-      const needed = clamp(st.dur, 0.8, 4.2);
-
-      let trimStart = clamp(cur, 0, Math.max(0, fullDur - 0.5));
-      if (trimStart + needed > fullDur) {
-        trimStart = Math.max(0, Math.min(startFrom, fullDur - needed));
-      }
-      const trimEnd = round2(clamp(trimStart + needed, Math.min(fullDur, trimStart + 0.5), fullDur));
-      mediaCursor.set(src.mediaIndex, trimEnd);
-
       const camPool = arch.cameraPool.filter(c => c !== prevCam);
       const cameraMotion = camPool[(idx + (lastCamSeq.includes(camPool[0]) ? 1 : 0)) % camPool.length] || arch.cameraPool[0];
       prevCam = cameraMotion;
 
       let transition = 'none';
-      if (idx > 0) {
-        // Ritmo: 2 de cada 3 cortes llevan transición (antes 1 de cada 2 y el reel se sentía quieto);
-        // en entretenimiento y polémico van en todos. El punto de partida rota con el reel (txOffset)
-        // para que dos reels del mismo arquetipo no corten con la misma secuencia que el anterior.
+      if (idx > 0 && nd) {
+        // Corte limpio dentro de la etapa; transición elegida por el cambio de etapa y con tope de transiciones fuertes
+        transition = nd.transitionFor(shots[idx - 1], st, { archTransitions: arch.transitions, prevTx, seed: idx + txOffset, strongBudget: strongMax - strongUsed });
+        if (nd.isStrongTransition(transition)) strongUsed++;
+        if (transition !== 'none') prevTx = transition;
+      } else if (idx > 0) {
         const useCleanCut = idx % 3 === 0 && arch.id !== 'entretenimiento' && arch.id !== 'polemico';
         if (!useCleanCut) {
           const lastHere = lastTxSeq.split('>')[idx];
@@ -722,25 +727,44 @@
       }
 
       const shot = scaleBias[idx % scaleBias.length];
-      const speedRamp = (st.stage === 'HOOK' || st.stage === 'ENTREGA') && arch.speedRamp !== 'none'
+      const speedRamp = !synced && (st.stage === 'HOOK' || st.stage === 'ENTREGA') && arch.speedRamp !== 'none'
         ? arch.speedRamp
         : 'none';
 
-      clips.push({
-        type: src.type || 'video',
-        mediaIndex: src.mediaIndex,
-        trimStart: round2(trimStart),
-        trimEnd,
-        transition,
-        sfx: transition === 'none' ? 'none' : 'auto',
-        cameraMotion,
-        zoomBias: shot.zoomBias,
-        panBiasX: shot.panBiasX,
-        panBiasY: shot.panBiasY,
-        speedRamp,
-        stage: st.stage,
-        fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
-      });
+      // Sincronizado: el plano dura exactamente lo que marca la voz. Si el archivo no alcanza, se completa
+      // con la fuente siguiente (corte limpio) para que los cortes posteriores no se desfasen.
+      let remaining = synced ? Number(st.dur) : clamp(st.dur, 0.8, 4.2);
+      let src = srcFor[idx];
+      let first = true;
+      for (let guard = 0; remaining > 0.05 && guard < (synced ? 4 : 1); guard++) {
+        const realDur = Number(src.duration) || 8;
+        const fullDur = Math.min(realDur, Math.max(0.8, realDur - 0.35)); // nunca más largo que el archivo
+        const startFrom = Number(src.trimStartOffset || 0);
+        const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
+        let trimStart = clamp(cur, 0, Math.max(0, fullDur - 0.5));
+        if (trimStart + remaining > fullDur) trimStart = Math.max(0, Math.min(startFrom, fullDur - remaining));
+        const piece = Math.min(remaining, Math.max(0.5, fullDur - trimStart));
+        const trimEnd = round2(trimStart + piece);
+        mediaCursor.set(src.mediaIndex, trimEnd);
+        clips.push({
+          type: src.type || 'video',
+          mediaIndex: src.mediaIndex,
+          trimStart: round2(trimStart),
+          trimEnd,
+          transition: first ? transition : 'none',
+          sfx: first && transition !== 'none' ? 'auto' : 'none',
+          cameraMotion,
+          zoomBias: shot.zoomBias,
+          panBiasX: shot.panBiasX,
+          panBiasY: shot.panBiasY,
+          speedRamp: first ? speedRamp : 'none',
+          stage: st.stage,
+          fingerprint: src.fingerprint || src.name || `media-${src.mediaIndex}`
+        });
+        remaining = round2(remaining - piece);
+        first = false;
+        src = sources[(sources.indexOf(src) + 1) % sources.length];
+      }
     });
 
     // Asegurar que la suma de clips cubra al menos narrative.total (sin caer a fondo vacío al final si la voz dura más)
@@ -1067,10 +1091,21 @@
       // Reparar planos largos (> 4.4 s) dividiéndolos con cambio de escala de plano sin retroceder el video
       if (evalResult.scores.rhythm < 8 && Array.isArray(state.clips) && state.clips.length) {
         const nextClips = [];
+        // Con voz, el reencuadre cae en la pausa más cercana a la mitad del plano (nunca a mitad de palabra)
+        const voiceWords = Array.isArray(state.row?.voiceWordTimings) ? state.row.voiceWordTimings : [];
+        const nd = ND();
+        let reelT = 0;
         for (const c of state.clips) {
           const dur = (Number(c.trimEnd) || 0) - (Number(c.trimStart) || 0);
+          const clipStartReel = reelT;
+          reelT += Math.max(0, dur);
           if (dur > 4.2) {
-            const mid = round2(c.trimStart + dur / 2);
+            let half = dur / 2;
+            if (nd && voiceWords.length >= 4) {
+              const off = nd.snapToGap(clipStartReel + half, voiceWords) - clipStartReel;
+              if (off >= 0.6 && dur - off >= 0.6) half = off;
+            }
+            const mid = round2(c.trimStart + half);
             nextClips.push({ ...c, trimEnd: mid });
             nextClips.push({
               ...c,
@@ -1240,9 +1275,19 @@
         const { res } = await bridge.fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media`);
         const data = await res.json().catch(() => ({}));
         for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook)) {
-          const scored = scoreVisualCandidate({ ...item, isClientMedia: true }, narrative.stages[0], defaultMemory);
-          if (scored.ok && !excludeFps.has(scored.fingerprint)) candidates.push({ ...item, source: 'client', ...scored });
+          // Cada video del cliente se compara con lo que se dice en cada etapa, no solo con el gancho
+          const stageScores = {};
+          let best = null;
+          for (const st of narrative.stages || []) {
+            const q = buildStageVisualQueries(st, row, clientMeta).join(' ') + ' ' + (st.narration || '');
+            const sc = scoreVisualCandidate({ ...item, isClientMedia: true, tags: [item.tags, item.description, item.name, item.filename].filter(Boolean).join(' ') }, st, defaultMemory, q);
+            if (!sc.ok) continue;
+            stageScores[st.stage] = Math.max(stageScores[st.stage] || 0, sc.score);
+            if (!best || sc.score > best.score) best = sc;
+          }
+          if (best && !excludeFps.has(best.fingerprint)) candidates.push({ ...item, source: 'client', ...best, stageScores });
         }
+        candidates.sort((a, b) => b.score - a.score);
       } catch {}
     }
 
@@ -1302,6 +1347,9 @@
           const top = stagePool.filter(c => c.score >= (stagePool[0]?.score || 0) - 8).slice(0, 4);
           const pickC = top.length ? top[(vSeed >>> 8) % top.length] : null;
           if (pickC) {
+            pickC.stageScores = { ...(pickC.stageScores || {}), [st.stage]: pickC.score };
+            if (st.stage === 'PROBLEMA') pickC.stageScores.PUENTE = Math.round(pickC.score * 0.8);
+            if (st.stage === 'DESARROLLO') pickC.stageScores.HOOK = Math.round(pickC.score * 0.7);
             chosen.push(pickC);
             if (pickC.id) usedIds.add(pickC.id);
           }
@@ -1367,7 +1415,9 @@
       trimStartOffset: Math.round(skip * 100) / 100,
       fingerprint: metaList[k]?.fingerprint || `video:${ix}`,
       width: metaList[k]?.width || 0,
-      height: metaList[k]?.height || 0
+      height: metaList[k]?.height || 0,
+      stageScores: metaList[k]?.stageScores || null,
+      source: metaList[k]?.source || ''
       };
     });
   }
@@ -1503,7 +1553,18 @@
     if (shouldCancel?.()) return { ok: false, cancelled: true };
     if (hasVoice) {
       alignStagesToWordTimings(narrative, row.voiceWordTimings || [], Number(row.voice?.duration) || 0);
+      // Los planos cortan en las pausas de esta voz (ver assembleMontageClips)
+      if (Array.isArray(row.voiceWordTimings) && row.voiceWordTimings.length >= 4) {
+        narrative.wordTimings = row.voiceWordTimings;
+        // Etapas que no se encontraron en el audio no pueden estirar el reel más allá de la voz ni cortar palabras
+        ND()?.fitStagesToVoice(narrative, row.voiceWordTimings, Number(row.voice?.duration) || 0);
+      }
     }
+    // Director narrativo: tipo de video, tipo de apertura y dirección de cada etapa (emoción, intensidad, plano…)
+    const nd = ND();
+    const hasOwnVideo = Boolean(bridge.videos?.()?.length);
+    if (nd) nd.annotateStages(narrative, row, { hasOwnVideo });
+    if (nd) log?.(`🎬 Video ${narrative.videoType} · apertura «${nd.HOOK_TYPES[narrative.hookType] || narrative.hookType}» · perfil ${narrative.profile}`);
 
     // 4. Escenas HD por etapa (sincronizadas con la duración real)
     let clips;
@@ -1603,7 +1664,13 @@
       })),
       total: narrative.total,
       strategicSilence,
-      design
+      design,
+      videoType: narrative.videoType || '',
+      hookType: narrative.hookType || '',
+      durationProfile: narrative.profile || '',
+      hookVariants: nd ? nd.hookVariants(row, 3) : [],
+      voiceSyncedCuts: Boolean(narrative.wordTimings),
+      stageDirection: narrative.stages.map(s => ({ stage: s.stage, start: s.start, dur: s.dur, ...(s.direction || {}) }))
     };
 
     // Diseño manual del usuario (capas KS, widgets y stickers que no generó la máquina): se respeta.
