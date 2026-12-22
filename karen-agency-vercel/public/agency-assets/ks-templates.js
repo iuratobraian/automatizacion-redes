@@ -555,6 +555,7 @@
     const y = el.y * HH + (Number(el.dy) || 0) * 2;
     const baseS = Math.max(16, (el.size || 60) * (Number(el.scale) || 1));
     const isBox = el.kind === 'button' || el.kind === 'badge';
+    const isTallBox = isBox && (el.style === 'card' || el.style === 'bubble');
     const align = el.align || 'center';
     const maxAllowedW = Number(el.maxW) > 0
       ? Number(el.maxW)
@@ -563,7 +564,7 @@
           : align === 'right'
             ? Math.max(240, Math.min(W - 100, x - 64))
             : Math.max(280, Math.min(W - 110, 2 * Math.min(x - 48, W - 48 - x))));
-    const maxLines = Number(el.maxLines) > 0 ? Number(el.maxLines) : (isBox ? 2 : baseS >= 80 ? 3 : 4);
+    const maxLines = Number(el.maxLines) > 0 ? Number(el.maxLines) : (isTallBox ? 4 : isBox ? 2 : baseS >= 80 ? 3 : 4);
     const minS = Math.max(22, baseS * 0.45);
     const fontMaker = FONTS[el.font] || (isBox ? FONTS.subtitulo : FONTS.titulo);
     const rawParas = String(el.text || '').split('\n');
@@ -629,6 +630,85 @@
     return { x: laid.x, y: laid.y, w: laid.w, h: laid.h };
   }
   const BACKDROP_KINDS = new Set(['background', 'photo', 'brush']);
+  // Estilos extra de cajas / botones / etiquetas (el.style). Cada uno dibuja el fondo y el texto.
+  function boxText(ctx, laid, ls, fill, left = false) {
+    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent'; ctx.fillStyle = fill; ctx.textBaseline = 'middle';
+    ctx.textAlign = left ? 'left' : 'center';
+    const cx = left ? laid.x + ls * 0.95 : laid.x + laid.w / 2, cy = laid.y + laid.h / 2;
+    laid.lines.forEach((l, i, arr) => ctx.fillText(l, cx, cy - (arr.length - 1) * ls * 0.56 + i * ls * 1.12));
+  }
+  const lightOf = c => (/^#[0-9a-f]{6}$/i.test(c || '') && c.toLowerCase() !== '#ffffff' ? c : null);
+  const BOX_STYLES = {
+    glass(ctx, b, el, L, ls) {
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, Math.min(L.h / 2, ls * 0.6));
+      ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 30; ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.fill();
+      ctx.shadowBlur = 0; const g = ctx.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, 'rgba(255,255,255,0.28)'); g.addColorStop(0.5, 'rgba(255,255,255,0.04)'); g.addColorStop(1, 'rgba(255,255,255,0.1)');
+      ctx.fillStyle = g; ctx.fill(); ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(2, ls / 18); ctx.stroke();
+      boxText(ctx, L, ls, '#fff');
+    },
+    outline(ctx, b, el, L, ls, color) {
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, Math.min(L.h / 2, ls * 0.7));
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(3, ls / 10); ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 14; ctx.stroke();
+      boxText(ctx, L, ls, color);
+    },
+    '3d'(ctx, b, el, L, ls) {
+      const d = Math.max(6, ls * 0.2), r = Math.min(L.h / 2, ls * 0.55), base = lightOf(el.color) || b.accent;
+      ctx.beginPath(); ctx.roundRect(L.x, L.y + d, L.w, L.h, r); ctx.fillStyle = base; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 24; ctx.shadowOffsetY = 8; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.fillStyle = 'rgba(0,0,0,0.38)'; ctx.fill();
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, r); ctx.fillStyle = base; ctx.fill();
+      const g = ctx.createLinearGradient(0, L.y, 0, L.y + L.h); g.addColorStop(0, 'rgba(255,255,255,0.32)'); g.addColorStop(0.55, 'rgba(255,255,255,0)'); ctx.fillStyle = g; ctx.fill();
+      boxText(ctx, L, ls, '#fff');
+    },
+    sticker(ctx, b, el, L, ls) {
+      const cx = L.x + L.w / 2, cy = L.y + L.h / 2; ctx.translate(cx, cy); ctx.rotate(-0.05); ctx.translate(-cx, -cy);
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, ls * 0.35);
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.4)'; ctx.shadowBlur = 18; ctx.shadowOffsetY = 6; ctx.fill();
+      ctx.shadowColor = 'transparent'; ctx.strokeStyle = lightOf(el.color) || b.accent; ctx.lineWidth = Math.max(4, ls / 7); ctx.stroke();
+      boxText(ctx, L, ls, '#0b0712');
+    },
+    marker(ctx, b, el, L, ls) {
+      const col = lightOf(el.color) || '#fde047', j = ls * 0.12;
+      ctx.fillStyle = col; ctx.globalAlpha *= 0.92;
+      ctx.beginPath(); ctx.moveTo(L.x + j, L.y + j); ctx.lineTo(L.x + L.w, L.y); ctx.lineTo(L.x + L.w - j, L.y + L.h - j * 0.5); ctx.lineTo(L.x, L.y + L.h); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha /= 0.92; boxText(ctx, L, ls, '#0b0712');
+    },
+    card(ctx, b, el, L, ls) {
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, ls * 0.4);
+      ctx.fillStyle = 'rgba(12,8,24,0.84)'; ctx.shadowColor = 'rgba(0,0,0,0.5)'; ctx.shadowBlur = 26; ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.strokeStyle = 'rgba(255,255,255,0.14)'; ctx.lineWidth = 2; ctx.stroke();
+      ctx.fillStyle = lightOf(el.color) || b.accent; ctx.beginPath(); ctx.roundRect(L.x + ls * 0.32, L.y + ls * 0.4, ls * 0.16, L.h - ls * 0.8, ls * 0.08); ctx.fill();
+      boxText(ctx, L, ls, '#fff', true);
+    },
+    bubble(ctx, b, el, L, ls) {
+      const r = ls * 0.6, tx = L.x + L.w * 0.18;
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, r);
+      ctx.moveTo(tx, L.y + L.h - 1); ctx.lineTo(tx - ls * 0.25, L.y + L.h + ls * 0.6); ctx.lineTo(tx + ls * 0.55, L.y + L.h - 1);
+      ctx.fillStyle = '#fff'; ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 6; ctx.fill();
+      boxText(ctx, L, ls, '#0b0712');
+    },
+    shine(ctx, b, el, L, ls) {
+      const r = Math.min(L.h / 2, ls * 0.7);
+      ctx.beginPath(); ctx.roundRect(L.x, L.y, L.w, L.h, r);
+      const g = ctx.createLinearGradient(L.x, 0, L.x + L.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2);
+      ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); ctx.shadowColor = 'transparent';
+      ctx.save(); ctx.clip();
+      const ph = ((Number(b._t) || 0) % 2.2) / 2.2, sx = L.x - L.w * 0.4 + ph * L.w * 1.8;
+      const sg = ctx.createLinearGradient(sx, 0, sx + L.w * 0.3, 0); sg.addColorStop(0, 'rgba(255,255,255,0)'); sg.addColorStop(0.5, 'rgba(255,255,255,0.55)'); sg.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = sg; ctx.fillRect(L.x, L.y, L.w, L.h); ctx.restore();
+      boxText(ctx, L, ls, '#fff');
+    }
+  };
+  // Movimiento continuo opcional (el.idle) una vez que el elemento ya entró
+  function idleMotion(ctx, el, t, cx, cy) {
+    const k = el.idle; if (!k || k === 'none') return;
+    if (k === 'pulse') { const s = 1 + Math.max(0, Math.sin(t * 5)) * 0.05; ctx.translate(cx, cy); ctx.scale(s, s); ctx.translate(-cx, -cy); }
+    else if (k === 'float') ctx.translate(0, Math.sin(t * 2.4) * 10);
+    else if (k === 'wiggle') { ctx.translate(cx, cy); ctx.rotate(Math.sin(t * 7) * 0.035); ctx.translate(-cx, -cy); }
+    else if (k === 'breathe') ctx.globalAlpha *= 0.82 + 0.18 * (0.5 + 0.5 * Math.sin(t * 3));
+  }
+  const ANIMS = [['pop', 'Pop'], ['fade', 'Aparecer'], ['slide-up', 'Subir'], ['slide-down', 'Bajar'], ['slide-left', 'Entrar de costado'], ['slide-right', 'Entrar desde la izquierda'],
+    ['zoom', 'Zoom'], ['bounce', 'Rebote'], ['drop', 'Caer y rebotar'], ['flip', 'Girar (flip)'], ['spin', 'Girar y crecer'], ['blur', 'Desenfoque a nítido'], ['typewriter', 'Máquina de escribir'], ['stamp', 'Sello'], ['none', 'Sin animación']];
+  const BOX_STYLE_LIST = [['', 'Neón (por defecto)'], ['filled', 'Relleno degradé'], ['white', 'Blanco'], ['glass', 'Vidrio'], ['outline', 'Contorno'], ['3d', 'Botón 3D'], ['sticker', 'Sticker'], ['marker', 'Marcador'], ['card', 'Caja de texto'], ['bubble', 'Globo de diálogo'], ['shine', 'Brillo que pasa']];
   function drawElement(ctx, b, el, HH = H) {
     if (el.hidden) return;
     const box = elBox(ctx, el, HH), s = (el.size || 60) * (Number(el.scale) || 1), color = el.color || '#ffffff';
@@ -695,6 +775,7 @@
       const ls = laid.s;
       const bCx = laid.x + laid.w / 2, bCy = laid.y + laid.h / 2;
       ctx.font = (FONTS[el.font] || FONTS.subtitulo)(ls);
+      if (BOX_STYLES[el.style]) { BOX_STYLES[el.style](ctx, b, el, laid, ls, color); ctx.restore(); return; }
       ctx.beginPath(); ctx.roundRect(laid.x, laid.y, laid.w, laid.h, el.kind === 'badge' ? laid.h / 2 : Math.min(laid.h / 2, ls * 0.7));
       if (el.style === 'white') { ctx.fillStyle = '#fff'; ctx.shadowColor = b.accent; ctx.shadowBlur = 36; ctx.fill(); }
       else if (el.style === 'filled') { const g = ctx.createLinearGradient(laid.x, 0, laid.x + laid.w, 0); g.addColorStop(0, b.accent); g.addColorStop(1, b.accent2); ctx.fillStyle = g; ctx.shadowColor = b.accent; ctx.shadowBlur = 30; ctx.fill(); }
@@ -751,11 +832,29 @@
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, anim === 'none' ? out : Math.min(e, out)));
       const cx = box.x + box.w / 2, cy = box.y + box.h / 2;
-      if (anim === 'pop' && p < 1) { const k = 0.6 + 0.4 * e + Math.sin(p * Math.PI) * 0.08; ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); }
-      else if (anim === 'zoom' && p < 1) { const k = 1.6 - 0.6 * e; ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); }
+      const scaleAt = k => { ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); };
+      const back = q => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(q - 1, 3) + c1 * Math.pow(q - 1, 2); };
+      const bounceOut = q => { const n = 7.5625, d = 2.75; if (q < 1 / d) return n * q * q; if (q < 2 / d) return n * (q -= 1.5 / d) * q + 0.75; if (q < 2.5 / d) return n * (q -= 2.25 / d) * q + 0.9375; return n * (q -= 2.625 / d) * q + 0.984375; };
+      const p2 = Math.min(1, (t - start) / 0.7);
+      if (anim === 'pop' && p < 1) scaleAt(0.6 + 0.4 * e + Math.sin(p * Math.PI) * 0.08);
+      else if (anim === 'zoom' && p < 1) scaleAt(1.6 - 0.6 * e);
       else if (anim === 'slide-up' && p < 1) ctx.translate(0, (1 - e) * 90);
+      else if (anim === 'slide-down' && p < 1) ctx.translate(0, (e - 1) * 90);
       else if (anim === 'slide-left' && p < 1) ctx.translate((1 - e) * 160, 0);
-      drawElement(ctx, b, el, HH);
+      else if (anim === 'slide-right' && p < 1) ctx.translate((e - 1) * 160, 0);
+      else if (anim === 'bounce' && p2 < 1) scaleAt(Math.max(0.01, back(p2)));
+      else if (anim === 'drop' && p2 < 1) { ctx.globalAlpha = Math.min(1, out, p2 * 4); ctx.translate(0, (bounceOut(p2) - 1) * 260); }
+      else if (anim === 'flip' && p < 1) { ctx.translate(cx, cy); ctx.scale(Math.max(0.02, e), 1); ctx.translate(-cx, -cy); }
+      else if (anim === 'spin' && p2 < 1) { const q = 1 - Math.pow(1 - p2, 3); ctx.translate(cx, cy); ctx.rotate((1 - q) * -Math.PI * 0.9); ctx.scale(0.2 + 0.8 * q, 0.2 + 0.8 * q); ctx.translate(-cx, -cy); }
+      else if (anim === 'blur' && p < 1 && 'filter' in ctx) ctx.filter = `blur(${((1 - e) * 18).toFixed(1)}px)`;
+      else if (anim === 'stamp' && p < 1) { ctx.globalAlpha = Math.min(1, out, p * 3); scaleAt(2.2 - 1.2 * e); if (p > 0.6) ctx.translate(Math.sin(p * 70) * 6 * (1 - p), 0); }
+      else if (anim === 'typewriter') ctx.globalAlpha = out;
+      idleMotion(ctx, el, t - start, cx, cy);
+      b._t = t - start;
+      if (anim === 'typewriter' && typeof el.text === 'string' && ['text', 'button', 'badge'].includes(el.kind)) {
+        const n = Math.floor((t - start) * 24);
+        drawElement(ctx, b, n >= el.text.length ? el : { ...el, text: el.text.slice(0, Math.max(1, n)), maxW: el.maxW || elBox(ctx, el, HH).w + 2 }, HH);
+      } else drawElement(ctx, b, el, HH);
       ctx.restore();
     });
     return boxes;
@@ -927,6 +1026,9 @@
     presets: Object.entries(FREE_PRESETS).map(([id, p]) => ({ id, name: p.name.replace(/^Libre · /, '') })),
     rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
     icons: ICON_LIST,
+    anims: ANIMS.map(([id, label]) => ({ id, label })),
+    boxStyles: BOX_STYLE_LIST.map(([id, label]) => ({ id, label })),
+    idles: [{ id: "", label: "Quieto" }, { id: "pulse", label: "Latido" }, { id: "float", label: "Flotar" }, { id: "wiggle", label: "Vibrar" }, { id: "breathe", label: "Respirar" }],
     defaults: DEFAULTS,
     defaultBrand,
     size: { width: W, height: H },

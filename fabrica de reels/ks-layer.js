@@ -341,6 +341,14 @@
       cv.width = 1080; cv.height = 1920;
       for (const i of rowsIdx) {
         s.current = i;
+        // Fila con plantilla de Feed 4:5: lámina nativa 1080×1350 (no recorte del 9:16)
+        const feedId = s.rows[i]?.cfg?.feedTemplate;
+        if (fmt === 'feed' && feedId && window.PostDesigner?.renderFeedRow) {
+          const fc = window.PostDesigner.renderFeedRow(s.rows[i], feedId, { index: i, handle: s.rows[i]?.cfg?.handle ?? s.base?.handle ?? '' });
+          const fb = await new Promise((res, rej) => { try { fc.toBlob(b => b ? res(b) : rej(new Error('vacía')), 'image/jpeg', 0.93); } catch (e) { rej(e); } });
+          out.push(new File([fb], `feed-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
+          continue;
+        }
         const els = s.rows[i]?.cfg?.ksElements || [];
         const t = Math.max(1.4, ...els.map(e => (Number(e.start) || 0) + 0.6));
         RS().drawCurrent(t, { exporting: true, still: true, pixelWidth: 1080, pixelHeight: 1920 });
@@ -383,7 +391,8 @@
   const tainted = err => (String(err?.message).includes('Tainted') || err?.name === 'SecurityError') ? 'Una foto no permite exportarse (viene de otro sitio). Subila con «↑ Subir medios».' : err.message;
   async function downloadStills(opts = {}) {
     const idx = opts.rowsIdx || which();
-    const fmt = opts.format || (st()?.outKind && st().outKind !== 'both' ? st().outKind : K.format) || 'reel';
+    const allFeed = idx.length > 0 && idx.every(i => st()?.rows?.[i]?.cfg?.feedTemplate);
+    const fmt = opts.format || (allFeed ? 'feed' : null) || (st()?.outKind && st().outKind !== 'both' ? st().outKind : K.format) || 'reel';
     if (!idx.length) return say('No hay láminas o reels para exportar como imagen.');
     say(`Preparando ${idx.length} imagen(es) en formato ${fmt === 'feed' ? 'Feed 4:5' : fmt === 'story' ? 'Historia 9:16' : 'Reel 9:16'}…`);
     try {
@@ -429,7 +438,15 @@
   function newElement(kind) {
     const m = { text: { kind: 'text', text: 'Tu texto', font: 'titulo', size: 90 }, manuscrita: { kind: 'text', text: 'Tu frase', font: 'manuscrita', size: 90 }, destacado: { kind: 'text', text: 'DESTACADO', font: 'destacado', size: 100, gradient: true, glow: true },
       button: { kind: 'button', text: K.brand?.cta || '¡Hablemos!', size: 48 }, badge: { kind: 'badge', text: 'NUEVO', size: 40, style: 'filled' }, icon: { kind: 'icon', icon: 'star', size: 100, color: '#c084fc' },
-      iconRing: { kind: 'iconRing', icon: 'megaphone', size: 90 }, glowline: { kind: 'glowline', size: 40 }, logo: { kind: 'logo', size: 80 } }[kind];
+      iconRing: { kind: 'iconRing', icon: 'megaphone', size: 90 }, glowline: { kind: 'glowline', size: 40 }, logo: { kind: 'logo', size: 80 },
+      caja: { kind: 'button', style: 'card', text: 'Tu idea clave en\ndos o tres líneas', size: 44, anim: 'slide-up' },
+      vidrio: { kind: 'button', style: 'glass', text: 'Dato importante', size: 50, anim: 'blur' },
+      boton3d: { kind: 'button', style: '3d', text: K.brand?.cta || 'Escribime', size: 52, anim: 'bounce', idle: 'pulse' },
+      brillo: { kind: 'button', style: 'shine', text: 'Link en la bio', size: 50, anim: 'zoom' },
+      sticker: { kind: 'badge', style: 'sticker', text: '¡NUEVO!', size: 44, anim: 'stamp', idle: 'wiggle' },
+      marcador: { kind: 'badge', style: 'marker', text: 'la parte clave', size: 56, anim: 'typewriter' },
+      globo: { kind: 'button', style: 'bubble', text: '¿Te pasó esto?', size: 46, anim: 'drop', idle: 'float' },
+      contorno: { kind: 'button', style: 'outline', text: 'Guardalo', size: 46, anim: 'slide-right' } }[kind] || { kind: 'text', text: 'Tu texto', font: 'titulo', size: 90 };
     return { id: uid(), x: 0.5, y: 0.5, start: Math.round((st()?.scrubT || 0) * 10) / 10, dur: 0, anim: 'pop', ...m };
   }
   const selected = () => { const key = st()?.selectedElement; if (!String(key || '').startsWith('ks:')) return null; const id = key.slice(3); return curRow()?.cfg?.ksElements?.find(e => e.id === id) || null; };
@@ -473,6 +490,18 @@
     if ($('tlKsFrame')) $('tlKsFrame').checked = Boolean(row?.cfg?.ks?.frame);
     if ($('tlKsStreaks')) $('tlKsStreaks').checked = Boolean(row?.cfg?.ks?.streaks);
   }
+  // Estilo de caja y movimiento continuo del elemento KS elegido (se guardan con data-el)
+  function elStyleRow() {
+    const el = selected(); if (!el) return '';
+    const T = TPL() || {};
+    const opt = (list, cur) => (list || []).map(o => `<option value="${esc(o.id)}" ${String(cur || '') === o.id ? 'selected' : ''}>${esc(o.label)}</option>`).join('');
+    const isBox = el.kind === 'button' || el.kind === 'badge';
+    return `<div class="ksl-row" style="font-size:12px;">
+      ${isBox ? `<label class="ksl-field">Estilo de caja<select data-el="style">${opt(T.boxStyles, el.style)}</select></label>` : ''}
+      <label class="ksl-field">Entrada<select data-el="anim">${opt(T.anims, el.anim || 'pop')}</select></label>
+      <label class="ksl-field">Movimiento<select data-el="idle">${opt(T.idles, el.idle)}</select></label>
+    </div>`;
+  }
   function renderQuickBar() {
     const bar = $('ksQuickBar');
     if (!bar) return;
@@ -487,6 +516,7 @@
         ${K.format !== 'reel' ? '<button type="button" class="mini-btn" data-k="slides">🖼 1 lámina por foto</button>' : ''}
         <span class="ksl-client" style="font-size:12px;">${list.length ? `Cliente: <select data-k="client"><option value="">— elegir —</option>${list.map(x => `<option value="${esc(x.id)}" ${c?.id === x.id ? 'selected' : ''}>${esc(x.businessName || x.name || x.igHandle || x.id)}</option>`).join('')}</select>` : c ? `Cliente: <strong>${esc(c.name)}</strong>` : '<span class="ksl-hint">Sin cliente</span>'}</span>
       </div>
+      ${elStyleRow()}
       <details class="ksl-brand-details">
         <summary class="ksl-title" style="font-size:12px;">🎨 Marca del cliente (sigla, nombre, colores, logo)</summary>
         <div class="ksl-row" style="margin-top:6px;">
@@ -515,6 +545,10 @@
     const tlBar = $('tlKsBar');
     if (tlBar && !tlBar.dataset.ksBound) {
       tlBar.dataset.ksBound = '1';
+      // Cajas y botones con estilos nuevos (vidrio, 3D, sticker, marcador, globo…), cada uno con su entrada animada
+      let anchor = tlBar.querySelector('[data-ks-add="logo"]');
+      [['caja', '📦 Caja'], ['vidrio', '🧊 Vidrio'], ['boton3d', '🎯 Botón 3D'], ['brillo', '✨ Botón brillo'], ['contorno', '⬜ Contorno'], ['sticker', '🏷 Sticker'], ['marcador', '🖍 Marcador'], ['globo', '💬 Globo']]
+        .forEach(([k, l]) => { if (tlBar.querySelector(`[data-ks-add="${k}"]`)) return; const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'mini-btn'; btn.dataset.ksAdd = k; btn.textContent = l; if (anchor) { anchor.after(btn); anchor = btn; } else tlBar.append(btn); });
       tlBar.addEventListener('click', e => {
         const b = e.target.closest('[data-ks-add]');
         if (b) addElement(b.dataset.ksAdd);
@@ -641,9 +675,59 @@
     if (m === 'fotos' || m === 'feed') setTimeout(() => open('feed'), 400);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init); else init();
+  // ── Capas KS automáticas (Director, Fábrica y lote): 1 etiqueta en la mitad y 1 botón en el cierre, solo donde
+  // la franja de arriba está libre (sin widgets Motion ni otras capas en ese momento). Llevan auto/autoKs para
+  // rehacerlas sin duplicar y para que el Director las limpie al regenerar.
+  const PILLAR_LABEL = { educativo: 'TOMÁ NOTA ✍️', autoridad: 'DATO REAL 📊', emocional: 'LEELO 👀', conversion: 'OPORTUNIDAD 🔥', entretenimiento: 'POV 😅' };
+  function autoAccents(row, total) {
+    if (!row) return 0;
+    row.cfg ??= {};
+    const keep = (row.cfg.ksElements || []).filter(e => e && !e.autoKs);
+    row.cfg.ksElements = keep;
+    // Con un diseño KS completo (plantilla) no se suma nada: ya tiene su propia composición
+    if (row.cfg.ks?.preset && row.cfg.ks.preset !== 'motion-studio') return 0;
+    const dur = Math.max(4, Number(total) || 0);
+    if (dur < 7) return 0;
+    let seed = 0; for (const c of String(`${row.id || ''}|${row.hook || ''}`)) seed = (seed * 31 + c.charCodeAt(0)) >>> 0;
+    const pickS = arr => arr[seed++ % arr.length];
+    const topBusy = (a, b) => (row.cfg.dynamicFx || []).some(f => {
+      const s0 = Number(f.start) || 0, s1 = s0 + (Number(f.duration) || 3);
+      const fy = Number(f.y) || 0.5;
+      // Las escenas Motion grandes (ms-*) ocupan casi todo el alto: también cuentan como ocupado arriba
+      return a < s1 && b > s0 && (fy <= 0.42 || (String(f.preset || '').startsWith('ms-') && fy <= 0.6));
+    }) || keep.some(e => {
+      const s0 = Number(e.start) || 0, d = Number(e.dur) || dur, ey = Number(e.y) || 0.5;
+      return a < s0 + d && b > s0 && ey < 0.3;
+    });
+    const added = [];
+    // 1) Etiqueta en la mitad del reel (arriba a la izquierda)
+    const pillar = String(row.pillar || '').toLowerCase();
+    const label = PILLAR_LABEL[pillar] || pickS(['LA CLAVE 🔑', 'OJO 👀', 'TIP 💡', 'IMPORTANTE ⚡']);
+    for (const f of [0.42, 0.52, 0.34, 0.6]) {
+      const st0 = Math.round(dur * f * 10) / 10, en = st0 + 2.6;
+      if (en > dur - 3.4 || topBusy(st0, en)) continue;
+      added.push({ id: uid(), kind: 'badge', style: pickS(['sticker', 'marker', 'filled']), text: label, size: 40, x: 0.24, y: 0.15,
+        start: st0, dur: 2.6, anim: pickS(['stamp', 'pop', 'typewriter']), idle: 'wiggle', auto: true, autoKs: true });
+      break;
+    }
+    // 2) Botón de acción en el cierre (arriba al centro), con el pedido real del CTA
+    const cta = String(row.cta || '').toLowerCase();
+    const btnText = /compart|envi|mand|etiquet/.test(cta) ? 'Mandáselo a alguien 📤'
+      : /segu|perfil/.test(cta) ? 'Seguime para más ➕'
+      : /link|bio|web/.test(cta) ? 'Link en la bio 🔗'
+      : 'Guardalo para después 📌';
+    const bs = Math.round((dur - 3.0) * 10) / 10;
+    if (!topBusy(bs, dur)) {
+      added.push({ id: uid(), kind: 'button', style: pickS(['shine', '3d', 'glass']), text: btnText, size: 42, x: 0.5, y: 0.14,
+        start: bs, dur: Math.round((dur - bs - 0.1) * 10) / 10, anim: pickS(['zoom', 'bounce', 'slide-up']), idle: 'pulse', auto: true, autoKs: true });
+    }
+    row.cfg.ksElements = keep.concat(added);
+    return added.length;
+  }
+
   window.KSLayer = Object.freeze({
     draw, drawBackdrop, mask, open, format: () => K.format, brand: () => K.brand,
     setFormat, cycleFormat, applyPreset, applyPresetToCurrent, clearFromRow, syncFromRowTexts,
-    addElement, renderQuickBar, syncFormatBtn, downloadStills, sendToClient
+    addElement, renderQuickBar, syncFormatBtn, downloadStills, sendToClient, autoAccents
   });
 })();

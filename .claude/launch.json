@@ -8,6 +8,12 @@
       "port": 4173
     },
     {
+      "name": "fabrica-de-reels-4174",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["REELS_PORT=4174", "node", "fabrica de reels/server.mjs"],
+      "port": 4174
+    },
+    {
       "name": "agency-panels-static",
       "runtimeExecutable": "python3",
       "runtimeArgs": ["-m", "http.server", "4180", "--directory", "karen-agency-vercel/public"],

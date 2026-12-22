@@ -28388,7 +28388,285 @@
     "v2": true
   }
 ];
-  const all = CURATED_AI_BANK.concat(EVERYDAY_BANK, NICHE_EXTRA_BANK).map((it, idx) => enrichScript(it, idx));
+  /* Guiones de tono positivo / aspiracional (dic-2026): 10 por tema base, sin cifras ni promesas de resultados.
+   * Estáticos a propósito: quedan versionados en git, no dependen de la BD (sin fusiones, tombstones ni
+   * deduplicación entre listas) y no se pueden borrar sin querer (solo ocultar). */
+  const POSITIVE_RAW = {
+    "trading": [
+      ["Lo que cambia cuando respetás tu plan una semana entera", "Se nota más de lo que pensás", "Al final de la semana revisá cuántas operaciones siguieron tu plan, sin mirar el resultado. Ese número es tu verdadero avance como trader.", "Guardalo", "educativo"],
+      ["Cerrar la plataforma a tiempo también es una victoria", "Tu capital y tu mente lo agradecen", "Definí de antemano una hora o una condición para dejar de operar. Cuando se cumple, cerrás y lo celebrás como parte del proceso.", "Comentá CALMA", "emocional"],
+      ["Así se ve un trader que lleva su bitácora al día", "Anotar cambia cómo decidís", "Registrá el motivo de entrada, cómo te sentías y qué harías distinto. Con el tiempo la bitácora te muestra tus propios patrones.", "Guardalo", "educativo"],
+      ["Fijar tu pérdida máxima antes de abrir el gráfico", "Es un acto de cuidado", "Decidí en frío cuánto estás dispuesto a perder en el día. Con ese límite claro, operás con más tranquilidad y menos presión.", "Contanos tu límite", "autoridad"],
+      ["Esperar la confirmación es una habilidad que se entrena", "Cada espera suma", "Escribí qué condiciones necesitás ver antes de entrar. Si no están todas, no hay operación, y eso también es operar bien.", "Guardalo", "educativo"],
+      ["Una semana difícil también te deja aprendizaje", "Mirala con curiosidad", "Revisá tus operaciones y marcá una cosa que hiciste bien aunque el resultado no acompañara. Construí sobre eso la semana siguiente.", "Contanos tu avance", "emocional"],
+      ["Tamaño de posición: la decisión que te da paz", "Pensalo antes de entrar", "Calculá el tamaño de cada operación según el riesgo que aceptás, no según la emoción del momento. Así cada decisión pesa menos en tu cabeza.", "Comentá RIESGO", "autoridad"],
+      ["Qué pasa cuando separás una regla testeada de una corazonada", "Tu proceso gana claridad", "Anotá qué reglas probaste y cuáles son impulsos del momento. Operá solo lo que puedas explicar con tu plan escrito.", "Guardalo", "educativo"],
+      ["Descansar entre sesiones es parte de tu entrenamiento", "Un trader fresco decide mejor", "Poné pausas reales en tu rutina: caminar, tomar agua, desconectar. Volvés con la cabeza despejada y menos ganas de forzar entradas.", "Comentá PAUSA", "emocional"],
+      ["El día que no operaste y igual hiciste las cosas bien", "Eso también es progreso", "Si no se dio tu setup, anotá en la bitácora que esperaste con paciencia. Valorar los días sin operar fortalece tu disciplina.", "Contanos tu avance", "emocional"]
+    ],
+    "finanzas": [
+      ["Lo que se aprende al entender tus números una vez al mes", "Tomar el control se siente bien", "Reservá un rato mensual para mirar cuánto entra, cuánto sale y a dónde va. Entender tus números es el primer paso para decidir con criterio.", "Guardalo", "educativo"],
+      ["Cómo se ve una base financiera sólida", "Empieza por lo simple", "Antes de buscar cosas complejas, ordená lo básico: saber qué tenés, qué debés y cuánto necesitás disponible. Lo demás se construye encima.", "Comentá BASE", "educativo"],
+      ["El tiempo trabaja a favor de quien es constante", "Paciencia que se nota", "Aportar de manera regular y sostenida, sin apuros, es lo que le da sentido a pensar a largo plazo. Constancia antes que intensidad.", "Guardalo", "autoridad"],
+      ["Un hábito que te da tranquilidad: comparar antes de decidir", "Con criterios simples alcanza", "Cuando tengas dos opciones, anotá plazo, riesgo, costos y liquidez de cada una. Comparar con la misma vara te ayuda a elegir sin ansiedad.", "Contanos cómo comparás", "educativo"],
+      ["Revisar comisiones: un gesto chiquito con gran claridad", "Mirá lo que realmente pagás", "Pedí el detalle de costos de cada producto que usás. Saber cuánto cuesta cada cosa te permite decidir con información y sin sorpresas.", "Guardalo", "educativo"],
+      ["Cuando aprendés a detectar una oferta dudosa", "Tu criterio crece", "Si algo suena demasiado fácil o te apura a decidir ya, frená y preguntá. Desconfiar de las promesas mágicas es una señal de madurez financiera.", "Comentá CRITERIO", "autoridad"],
+      ["Tener liquidez disponible es una forma de cuidarte", "Pensalo como tranquilidad", "Definí cuánto necesitás a mano para imprevistos. Con eso resuelto, el resto de tus decisiones se toman con menos presión.", "Guardalo", "emocional"],
+      ["Qué significa entender riesgo y plazo", "Dos preguntas que ordenan todo", "Antes de cualquier decisión preguntate cuánto riesgo podés tolerar y para cuándo necesitás ese dinero. Responder eso ya te da dirección.", "Contanos tu duda", "educativo"],
+      ["Poner todo por escrito: tu orden patrimonial", "Verlo claro cambia todo", "Armá una lista simple con lo que tenés, lo que debés y tus objetivos. Ver el panorama completo te devuelve sensación de control.", "Guardalo", "educativo"],
+      ["Pequeños avances financieros que merecen celebrarse", "Reconocelos", "Haber anotado tus gastos o revisado un costo ya es progreso. Celebrar los pasos chicos te ayuda a sostener el hábito en el tiempo.", "Contanos tu avance", "emocional"]
+    ],
+    "dinero": [
+      ["Lo que pasa cuando ahorrás apenas cobrás", "Pagarte primero te cambia el chip", "Separá tu ahorro el mismo día que cobrás, aunque sea un monto pequeño. Lo que queda después se organiza mucho más fácil.", "Guardalo", "educativo"],
+      ["Tu primer colchón de respaldo ya cuenta", "Cada paso suma", "Empezá con una meta chica y alcanzable para tu fondo de tranquilidad. Verlo crecer de a poco te da seguridad y ganas de seguir.", "Comentá COLCHÓN", "emocional"],
+      ["La regla de las 24 horas y la satisfacción de elegir mejor", "Esperar tiene su premio", "Antes de una compra no urgente, esperá un día entero. Si al día siguiente sigue siendo importante, comprás con convicción.", "Guardalo", "educativo"],
+      ["Cinco minutos para saber a dónde va tu plata", "Mirar es el primer paso", "Revisá los últimos movimientos de tu cuenta y agrupalos por categoría. Entender tus hábitos te da poder para ajustar con calma.", "Contanos qué descubriste", "educativo"],
+      ["Cómo se siente cancelar una suscripción que no usabas", "Respirás más liviano", "Hacé un repaso de tus pagos automáticos y quedate solo con lo que realmente disfrutás. Es una forma simple de ordenar tu mes.", "Comentá REVISIÓN", "emocional"],
+      ["Ordenar tus deudas te devuelve claridad", "Ponelas en una lista", "Anotá cada deuda con su monto y fecha. Elegí por cuál empezar y definí un paso concreto para esta semana. Tener un plan alivia.", "Guardalo", "educativo"],
+      ["Ingresos variables: un presupuesto que se adapta", "Tranquilidad aunque cambie el mes", "Calculá una base con tus ingresos más bajos y asigná los extras a tus metas. Así tus meses buenos construyen, sin desordenar los otros.", "Comentá VARIABLE", "autoridad"],
+      ["Un presupuesto realista también puede ser amable", "Dejá lugar para disfrutar", "Incluí un monto para gustos personales dentro de tu presupuesto. Cuando disfrutar está planificado, es más fácil sostener el resto.", "Guardalo", "emocional"],
+      ["Pequeños gastos, gran claridad", "Visibilizá tus gastos hormiga", "Anotá durante una semana cada gasto chico. Al verlos juntos, vos decidís cuáles valen la pena y cuáles no. Sin culpa, con información.", "Contanos tu hallazgo", "educativo"],
+      ["El orgullo de cumplir tu meta de ahorro del mes", "Celebralo en serio", "Cuando llegues a tu meta mensual, marcalo y reconocé el esfuerzo. Las pequeñas victorias refuerzan el hábito para el mes que viene.", "Contanos tu avance", "emocional"]
+    ],
+    "psicologia": [
+      ["Lo que cambia cuando te hablás con más amabilidad", "Probalo durante una semana", "Cuando notes una crítica dura hacia vos, reformulala como se la dirías a un amigo. Con el tiempo, tu diálogo interno se vuelve un aliado.", "Comentá AMABLE", "emocional"],
+      ["Poner un límite con calma se puede aprender", "Es una forma de cuidarte", "Probá con una frase simple y clara, sin justificarte de más. Con práctica, decir que no se siente cada vez más natural.", "Guardalo", "educativo"],
+      ["Dar el primer paso aunque no te sientas listo", "La confianza llega haciendo", "Elegí una acción muy chica que puedas hacer hoy. La seguridad suele aparecer después de empezar, no antes.", "Contanos tu primer paso", "emocional"],
+      ["Cómo se ve soltar un poco el perfeccionismo", "Hecho es mejor que perfecto", "Definí qué es suficientemente bueno antes de empezar una tarea. Cuando llegás a ese punto, cerrala y celebrá que avanzaste.", "Guardalo", "educativo"],
+      ["Un minuto para bajar revoluciones", "Tu mente también necesita pausa", "Cuando sientas que todo se acelera, frená, respirá lento y nombrá lo que sentís. Ponerle palabras ayuda a ganar claridad.", "Comentá PAUSA", "emocional"],
+      ["Hábitos chicos que cuidan tu tranquilidad", "Tres para empezar hoy", "Probá desconectarte de pantallas antes de dormir, caminar un rato y anotar lo que agradecés. Pequeños gestos, diario, hacen la diferencia.", "Contanos tu hábito", "educativo"],
+      ["Qué pasa cuando dejás de vivir pendiente del qué dirán", "Más espacio para vos", "Preguntate qué elegirías si nadie fuera a opinar. Esa respuesta te marca por dónde empezar a ser más fiel a vos.", "Guardalo", "emocional"],
+      ["Tomar una decisión difícil con más serenidad", "Una guía simple", "Escribí tus opciones, lo que valorás de cada una y cómo te imaginás un año después. Ponerlo en papel ordena las ideas.", "Comentá DECISIÓN", "educativo"],
+      ["Descansar la mente es productivo", "No es perder tiempo", "Reservá un momento al día sin tareas ni pantallas. Cuando la mente descansa, volvés con más ideas y mejor ánimo.", "Guardalo", "emocional"],
+      ["Celebrar tu constancia emocional", "Los días tranquilos también cuentan", "Anotá una cosa que manejaste mejor esta semana que antes. Reconocer tu evolución fortalece la confianza en vos.", "Contanos tu avance", "emocional"]
+    ],
+    "productividad": [
+      ["Lo que logra un bloque de foco de 25 minutos", "Un tema, cero interrupciones", "Elegí una sola tarea, silenciá el celular y trabajá un bloque corto. Al terminar, descansá unos minutos y repetí con tranquilidad.", "Guardalo", "educativo"],
+      ["Empezar con 2 minutos cambia todo", "El arranque es lo difícil", "Cuando algo te cuesta, comprometete a trabajar solo dos minutos. Casi siempre, empezar es lo que te pone en movimiento.", "Comentá EMPEZAR", "educativo"],
+      ["Tres prioridades al día y la satisfacción de cumplirlas", "Menos es más", "Cada noche elegí las tres cosas que más importan para mañana. Cumplirlas te deja con sensación de avance real.", "Guardalo", "educativo"],
+      ["Cómo se siente cerrar tu jornada con orden", "Dormís más liviano", "Dedicá cinco minutos al final del día a anotar lo pendiente y definir el primer paso de mañana. Tu mente descansa mejor.", "Comentá CIERRE", "emocional"],
+      ["Una mañana que te prepara para el día", "Armá tu rutina de arranque", "Elegí dos o tres gestos simples para empezar: agua, un poco de movimiento y mirar tus prioridades. Repetirlos crea estabilidad.", "Contanos tu rutina", "emocional"],
+      ["Tu entorno puede ayudarte a enfocarte", "Preparalo antes de empezar", "Despejá tu escritorio, dejá el celular lejos y tené a mano solo lo que necesitás. Un espacio ordenado invita a concentrarte.", "Guardalo", "educativo"],
+      ["Planificar la semana en 10 minutos", "Un domingo bien aprovechado", "Mirá tu agenda, elegí los objetivos de la semana y repartilos por día. Con el panorama claro, arrancás el lunes con confianza.", "Guardalo", "educativo"],
+      ["Constancia sostenible: avanzar sin quemarte", "Mejor suave y seguido", "Elegí un ritmo que puedas mantener incluso en días complicados. Un avance chico cada día le gana a un arranque explosivo.", "Comentá RITMO", "emocional"],
+      ["Reuniones más útiles con una sola pregunta", "Cuál es el resultado esperado", "Antes de cada reunión definí qué querés que quede resuelto. Con un objetivo claro, todos aprovechan mejor el tiempo.", "Guardalo", "autoridad"],
+      ["Celebrar lo que sí hiciste hoy", "Tu lista de logros importa", "Al terminar el día anotá lo que completaste, no solo lo pendiente. Reconocer tu avance te da energía para seguir.", "Contanos tu logro", "emocional"]
+    ],
+    "motivacion": [
+      ["Hoy alcanza con dar un paso chico", "Los grandes cambios empiezan así", "No necesitás resolver todo hoy. Elegí una acción pequeña, hacela con ganas y dejá que la constancia haga el resto.", "Compartilo", "emocional"],
+      ["Tu esfuerzo de hoy es la base de lo que viene", "Aunque todavía no se vea", "Cada vez que seguís, aunque nadie lo note, estás construyendo algo. Confiá en el proceso y seguí avanzando.", "Guardalo", "emocional"],
+      ["Mirá cuánto avanzaste desde que empezaste", "Pocas veces lo reconocemos", "Pensá dónde estabas hace un tiempo y lo que aprendiste desde entonces. Reconocer tu camino te da fuerza para continuar.", "Contanos tu avance", "emocional"],
+      ["La constancia le gana a la motivación", "Y se puede entrenar", "Hay días con ganas y días sin ellas. Lo que te hace avanzar es cumplir un pequeño compromiso igual, todos los días.", "Comentá CONSTANCIA", "educativo"],
+      ["Sentirte lento no significa que estés atrasado", "Cada uno tiene su ritmo", "Avanzar despacio sigue siendo avanzar. Compará tu camino solo con quien eras ayer y celebrá la diferencia.", "Guardalo", "emocional"],
+      ["Cuando te animás, algo se mueve", "Empezá aunque tengas dudas", "No hace falta tener todo claro para arrancar. Dar el primer paso te muestra el camino siguiente.", "Compartilo", "emocional"],
+      ["Un recordatorio para este lunes", "Vos podés más de lo que creés", "Elegí una meta para la semana, partila en pasos chicos y empezá por el más fácil. Cada tilde que marques suma ánimo.", "Guardalo", "educativo"],
+      ["Los días difíciles también construyen", "Seguí a tu manera", "No todos los días se sienten con energía. Hacer lo mínimo en un día complicado también es sostener tu rumbo.", "Comentá FUERZA", "emocional"],
+      ["Agradecer lo logrado te impulsa a lo próximo", "Probá este ejercicio", "Antes de dormir anotá tres cosas que hiciste bien hoy. Esa costumbre cambia la forma en que te mirás.", "Contanos tus tres", "emocional"],
+      ["Lo que sembrás con paciencia florece", "Confiá en tu tiempo", "Cuidá tus hábitos, regalate paciencia y seguí. Los frutos de la constancia llegan cuando menos lo esperás.", "Compartilo", "emocional"]
+    ],
+    "frases-cotidianas": [
+      ["Esas pequeñas cosas que hacen lindo el día", "Un café, un abrazo, un mate", "A veces lo que más nos llena son los gestos simples. Hoy prestale atención a uno y disfrutalo sin apuro.", "Contanos tu momento", "entretenimiento"],
+      ["Hoy es un buen día para hacer lo que venís postergando", "Sin presión, a tu ritmo", "Elegí algo chico que te hayas quedado debiendo y hacelo ahora. Esa sensación de haberlo resuelto no tiene precio.", "Comentá HOY", "emocional"],
+      ["Agradecer lo cotidiano cambia la mirada", "Probalo esta semana", "Cada noche pensá en algo simple que te hizo bien. Con el tiempo empezás a notar más cosas lindas en tu rutina.", "Guardalo", "emocional"],
+      ["Las mejores charlas pasan en la sobremesa", "Quedate un ratito más", "Dejá el celular de lado y disfrutá de la conversación. Estar presente es uno de los mejores regalos que podés dar.", "Etiquetá a alguien", "entretenimiento"],
+      ["Cuidar tus vínculos es cuidarte", "Hacelo simple", "Mandá un mensaje a alguien que quiere saber de vos. Un gesto chiquito puede alegrarle el día a los dos.", "Compartilo", "emocional"],
+      ["Un domingo tranquilo también es productivo", "Descansar suma", "Permitite un día sin exigencias, con algo rico y buena compañía. Recargar energías te prepara para lo que viene.", "Contanos tu plan", "entretenimiento"],
+      ["Lo lindo de empezar el día con calma", "Cinco minutos para vos", "Antes de revisar el celular, tomá algo caliente y respirá. Arrancar sin apuro cambia el tono de toda la jornada.", "Guardalo", "emocional"],
+      ["Frases que nos recuerdan que vamos bien", "Quedate con esta", "No hace falta hacerlo todo perfecto. Hacerlo con cariño y constancia ya es un gran camino.", "Compartilo", "emocional"],
+      ["Disfrutar lo simple es un talento", "Ejercitalo hoy", "Fijate en una cosa cotidiana que normalmente pasás por alto: una luz, un olor, una risa. Detenerte a disfrutarla te cambia el día.", "Contanos qué notaste", "educativo"],
+      ["Un buen hábito empieza con una decisión chica", "Elegí uno para esta semana", "Podés tomar agua al levantarte, salir a caminar o acostarte un poco antes. Un solo cambio, bien sostenido, ya suma.", "Comentá HÁBITO", "educativo"]
+    ],
+    "marketing": [
+      ["Tu mensaje claro ya es medio camino andado", "Así se ve una propuesta que se entiende", "Escribí en una frase qué resolvés y para quién. Cuando alguien lo lee y dice 'eso necesito', tu marketing ya está funcionando.", "Guardalo", "educativo"],
+      ["Celebrá la primera consulta que te llega por un reel", "Es una señal de que vas bien", "Anotá qué publicación la generó y qué dijo la persona. Ese registro te muestra qué mensajes abren conversaciones y cuáles repetir.", "Contanos tu avance", "emocional"],
+      ["¿Y si tu mejor contenido son las dudas de tus clientes?", "Ahí hay oro para tus reels", "Juntá las preguntas que más te hacen por DM y convertí cada una en un reel corto. Ayudás de verdad y te posicionás como referente.", "Comentá QUIERO", "educativo"],
+      ["Qué lindo se ve el progreso de una marca coherente", "Se nota en cada detalle", "Elegí colores, tono y estilo de mensaje y mantenelos en cada publicación. La coherencia hace que te reconozcan y te recuerden.", "Guardalo para tu marca", "autoridad"],
+      ["Mostrá el antes y después real de tu servicio", "Sin filtros, la gente conecta más", "Elegí un caso con permiso del cliente y mostrá el proceso con honestidad. Lo auténtico genera confianza y abre conversaciones.", "Comentá EJEMPLO", "conversion"],
+      ["Un buen llamado a la acción cambia el final de tu reel", "Probalo en tu próximo video", "Cerrá siempre con un paso concreto y fácil: comentar una palabra, escribir por mensaje o guardar. Así tu audiencia sabe qué hacer.", "Comentá SÍ", "conversion"],
+      ["Tu oferta simple es tu mejor aliada", "Mirá cómo se arma en tres pasos", "Decí qué incluye, para quién es y cómo se pide. Cuando todo se entiende de un vistazo, las consultas llegan con más ganas de avanzar.", "Guardalo", "educativo"],
+      ["Gracias a cada cliente que confió en vos", "Agradecer también es marketing", "Mostrá tu gratitud con un reel sencillo y sincero, sin inventar nada. La gente se acerca a negocios que valoran a su comunidad.", "Etiquetá a quien te apoya", "emocional"],
+      ["Tu negocio local tiene mucho para contar", "Empezá por lo que ya hacés", "Mostrá tu espacio, tu equipo y tu forma de trabajar. Lo cercano y real hace que tu barrio te elija y te recomiende.", "Contanos tu rubro", "entretenimiento"],
+      ["Cada seguimiento amable abre una puerta", "Así podés hacerlo con naturalidad", "Retomá una consulta pendiente con un mensaje corto y cordial, sin presionar. Muchas ventas se concretan cuando alguien se siente acompañado.", "Guardalo", "comercial"]
+    ],
+    "ia": [
+      ["Qué bien se siente recuperar tiempo con la IA", "Empezá por una tarea repetitiva", "Elegí algo que hacés siempre igual, como responder las mismas preguntas, y pedile a la IA un borrador. Vos revisás y ajustás.", "Contanos qué automatizarías", "educativo"],
+      ["Un buen prompt lo cambia todo", "Dale contexto y mirá la diferencia", "Contale a la IA quién sos, a quién le hablás y qué tono querés. Con contexto claro, las respuestas suenan más humanas y útiles.", "Guardalo", "educativo"],
+      ["Tu asistente de IA puede ser tu mejor aliado", "Armalo a tu medida", "Cargale tus preguntas frecuentes y tu forma de hablar para que te ayude con respuestas rápidas. Siempre con tu criterio como última palabra.", "Comentá ASISTENTE", "autoridad"],
+      ["Imaginá planificar todo tu contenido en una tarde", "Con IA es posible y ordenado", "Pedile ideas por tema, elegí las que te representan y escribí los guiones por lotes. Después solo te queda grabar con calma.", "Guardalo para tu semana", "educativo"],
+      ["Lo mejor de la IA es sumar, no reemplazar", "Tu criterio sigue siendo clave", "Usala para ordenar, resumir y generar ideas, y sumá tu experiencia y tu voz. Ahí está lo que nadie más puede ofrecer.", "Contanos cómo la usás", "autoridad"],
+      ["Celebrá cada tarea que dejás de hacer a mano", "Es tiempo que vuelve a vos", "Anotá una tarea por semana que podés automatizar con herramientas sin código. Con el tiempo, el cambio se nota en tu energía.", "Contanos tu avance", "emocional"],
+      ["Atender rápido y con calidez sí se puede", "Combiná IA con tu trato humano", "Preparate respuestas base para consultas comunes y personalizalas antes de enviar. La gente valora la rapidez y también el cariño.", "Comentá RESPUESTAS", "comercial"],
+      ["Resumir reuniones y textos ya no pesa", "Probalo con tu próximo documento", "Pegá el texto y pedile los puntos clave y los próximos pasos. Revisalo y listo, ganaste claridad y minutos para lo importante.", "Guardalo", "educativo"],
+      ["Tu primer flujo automático puede ser sencillo", "Conectá un formulario con un aviso", "Cuando alguien completa tu formulario, que te llegue una notificación al instante. Así ninguna consulta queda sin respuesta.", "Comentá FLUJO", "educativo"],
+      ["Qué orgullo ver un sistema que funciona solo", "Empezá chico y mejorá de a poco", "Automatizá una cosa, probala, ajustala y después sumá la siguiente. Los sistemas sólidos se construyen paso a paso.", "Contanos tu primer paso", "emocional"]
+    ],
+    "emprendimiento": [
+      ["Cada cliente nuevo es una pequeña gran victoria", "Celebrala y aprendé de ella", "Preguntale cómo te encontró y qué lo convenció. Esa respuesta te marca qué canal y qué mensaje seguir potenciando.", "Contanos tu último cliente", "emocional"],
+      ["Poner tu precio con seguridad se entrena", "Así se practica", "Explicá qué incluye tu trabajo y qué resuelve para el cliente antes de decir el número. El valor bien contado vuelve el precio mucho más natural.", "Guardalo", "educativo"],
+      ["Qué lindo es que te recomienden", "Podés invitarlo con naturalidad", "Después de entregar un buen trabajo, agradecé y preguntá si conoce a alguien que también lo necesite. Un cliente contento suele ayudar con gusto.", "Comentá RECOMIENDO", "comercial"],
+      ["Tu negocio crece cuando ordenás tus procesos", "Empezá con una lista simple", "Escribí los pasos que seguís desde la consulta hasta la entrega. Con un recorrido claro, trabajás más tranquilo y el cliente lo nota.", "Guardalo", "educativo"],
+      ["Validar una idea con personas reales da mucha paz", "Probala antes de invertir", "Ofrecela a un grupo chico y escuchá qué les gusta y qué ajustarían. Esa información vale más que cualquier suposición.", "Contanos tu idea", "autoridad"],
+      ["Lo que te diferencia ya lo tenés", "Solo falta contarlo", "Pensá qué hacés distinto en tu trato, tu proceso o tu estilo, y ponelo al frente de tu mensaje. Lo propio es lo que la gente recuerda.", "Comentá DIFERENCIAL", "autoridad"],
+      ["El seguimiento amable también es parte del servicio", "Mirá cómo hacerlo", "Escribí unos días después de enviar un presupuesto para ofrecer resolver dudas. Sin presionar, muestra que te importa el proyecto del otro.", "Guardalo", "comercial"],
+      ["Delegar una tarea es un paso de crecimiento", "Elegí la primera con calma", "Fijate qué tarea te quita más tiempo y no necesita tu sello personal. Delegarla libera espacio para lo que solo vos podés hacer.", "Contanos qué delegarías", "educativo"],
+      ["Un cliente fiel vale muchísimo", "Cuidalo después de la venta", "Enviá un mensaje de agradecimiento y preguntá cómo le fue. Ese gesto simple construye relaciones largas y confianza.", "Comentá POSTVENTA", "emocional"],
+      ["Hoy podés dar un paso chiquito por tu emprendimiento", "Los grandes cambios empiezan así", "Elegí una acción concreta, como mejorar tu perfil o escribirle a un contacto, y hacela hoy. La constancia suma más que la perfección.", "Contanos cuál elegís", "emocional"]
+    ],
+    "creadores": [
+      ["Tu primer reel no tiene que ser perfecto, tiene que existir", "Así se empieza", "Grabá con tu celular, con luz natural y una idea clara. Cada video publicado te enseña algo que ningún tutorial te muestra.", "Contanos tu primer reel", "emocional"],
+      ["Un buen gancho abre la puerta de tu reel", "Probá esta fórmula", "Arrancá con una pregunta, una promesa clara o una escena que despierte curiosidad. Lo que decís al inicio define si siguen mirando.", "Guardalo", "educativo"],
+      ["Grabar por lotes te devuelve la tranquilidad", "Una tarde y listo", "Elegí un día, cambiá de remera o de fondo, y grabá varios videos seguidos. Después editás y programás sin apuro durante la semana.", "Comentá LOTES", "educativo"],
+      ["Los subtítulos hacen que más gente te entienda", "Cuidalos con cariño", "Usá letras grandes, buen contraste y frases cortas. Mucha gente mira sin sonido y así tu mensaje llega igual.", "Guardalo", "educativo"],
+      ["Qué bien se siente ver un comentario sincero", "Podés provocarlos con una pregunta", "Cerrá tu reel con una pregunta fácil de responder sobre tu tema. Cuando la gente participa, tu comunidad empieza a tomar forma.", "Dejá tu respuesta abajo", "entretenimiento"],
+      ["Tu mejor tema puede tener mil versiones", "Reciclalo con otro ángulo", "Tomá un video que funcionó y contalo desde otra mirada, con otro ejemplo o formato. Es constancia sin quedarte sin ideas.", "Guardalo para tu calendario", "educativo"],
+      ["Una cuenta chica también construye comunidad", "Empezá por responder a todos", "Contestá cada comentario y mensaje con calidez. Las relaciones reales hacen crecer una cuenta de forma sana y sostenida.", "Contanos tu avance", "emocional"],
+      ["Hablarle a cámara se vuelve natural con práctica", "Mirá cómo mejorar", "Imaginá que le hablás a un amigo, respirá y usá frases cortas. Cada grabación te suma soltura y estilo propio.", "Comentá CÁMARA", "educativo"],
+      ["Una serie de contenido te ordena la cabeza", "Elegí un formato y repetilo", "Definí un nombre, un día y una estructura para tus videos. Tu audiencia aprende a esperarte y vos ganás ritmo.", "Comentá SERIE", "autoridad"],
+      ["Gracias a quien te mira desde el primer día", "Esa comunidad vale oro", "Hacé un reel de agradecimiento sincero y preguntales qué quieren ver. Escuchar a tu audiencia te marca el camino.", "Etiquetá a alguien de tu comunidad", "emocional"]
+    ],
+    "tendencias": [
+      ["Lo crudo y real está ganando lugar en las redes", "Y se puede hacer fácil", "Mostrá tu proceso sin filtros ni guion perfecto. La gente conecta con lo humano y se queda a ver cómo lo hacés.", "Contanos qué mostrarías", "entretenimiento"],
+      ["Una pregunta de un comentario puede ser tu próximo reel", "Respondela en video", "Elegí la pregunta más interesante y contestala mirando a cámara. Tu audiencia se siente escuchada y tu contenido nace de lo que le importa.", "Dejá tu pregunta abajo", "entretenimiento"],
+      ["Los debates A o B se disfrutan mucho", "Armá el tuyo en minutos", "Presentá dos opciones de tu rubro y pedí que elijan en comentarios. Es divertido, fácil de responder y sirve para conocer gustos.", "Comentá A o B", "entretenimiento"],
+      ["Una enseñanza chiquita puede lucirse en pocos segundos", "Elegí una sola idea", "Contá un consejo práctico, mostralo en pantalla y cerralo con una frase clara. Lo breve y útil se comparte y se guarda.", "Guardalo", "educativo"],
+      ["El detrás de escena te acerca a tu gente", "Mostrá un día de trabajo", "Grabá cómo preparás un pedido, cómo ordenás tu espacio o cómo pensás una idea. Lo cotidiano genera confianza y cercanía.", "Contanos qué mostrarías", "emocional"],
+      ["Un resumen semanal puede ser tu sección favorita", "Armalo con lo que ya hiciste", "Contá en un video qué lograste, qué aprendiste y qué viene. Te ayuda a ordenarte y tu comunidad te acompaña en el camino.", "Comentá RESUMEN", "autoridad"],
+      ["Un reto sencillo puede unir a tu comunidad", "Pensá uno fácil de cumplir", "Proponé una acción chica durante unos días y pedí que cuenten cómo les va. La participación crece cuando el desafío es amable.", "Sumate con un comentario", "entretenimiento"],
+      ["Tu opinión fundada puede destacarte", "Elegí un tema que dominás", "Compartí tu mirada sobre algo de tu nicho, explicá por qué la tenés y escuchá otras posturas con respeto. Eso genera conversación sana.", "Contanos tu opinión", "autoridad"],
+      ["Una microhistoria bien contada se recuerda", "Armala con inicio y cierre", "Contá una situación real de tu trabajo en pocos segundos, con un giro y una enseñanza. Sencillo, humano y fácil de compartir.", "Guardalo", "entretenimiento"],
+      ["Adaptar una tendencia a tu estilo es una buena idea", "Hacela tuya", "Tomá el formato que ves en todos lados y llevalo a tu tema con tu voz. Seguís lo actual sin perder tu identidad.", "Comentá TENDENCIA", "educativo"]
+    ],
+    "interaccion": [
+      ["Contanos algo que lograste esta semana", "Lo chico también cuenta", "Tu avance puede inspirar a alguien más. Escribilo abajo y celebremos juntos cada paso.", "Contanos tu avance", "emocional"],
+      ["Hoy tomate un minuto para agradecer", "Pensá en una persona que sumó", "Escribile un mensaje corto contándole qué valorás. Un gracias sincero mejora el día de dos personas.", "Etiquetala", "emocional"],
+      ["Elegí tu próximo hábito favorito", "Uno solo, el que más te llama", "Pensá en un hábito que te haga bien y pueda ser parte de tu rutina. Empezar con uno solo ya es un gran paso.", "Comentá cuál elegís", "educativo"],
+      ["¿Cuál fue tu mejor decisión del año?", "Quiero leerte en comentarios", "Tomate un rato para reconocer lo que hiciste bien. Mirar hacia atrás con orgullo da fuerza para lo que viene.", "Contanos la tuya", "emocional"],
+      ["Si hoy pudieras aprender algo nuevo, ¿qué sería?", "Tu curiosidad dice mucho", "Elegir algo que te entusiasme es el primer paso para animarte. Compartilo y quizás alguien se sume.", "Comentá tu elección", "entretenimiento"],
+      ["Etiquetá a alguien que te hace bien", "Hoy le toca saberlo", "A veces una mención alcanza para alegrarle el día a otra persona. Que se sienta valorada también es construir comunidad.", "Etiquetá ahora", "emocional"],
+      ["¿Mañana o noche para vos?", "Elegí tu momento favorito del día", "Conocer cuándo te sentís mejor te ayuda a organizar lo importante. Contanos cuál es el tuyo y por qué.", "Comentá MAÑANA o NOCHE", "entretenimiento"],
+      ["Mirá lo lejos que llegaste", "Hacé este pequeño repaso", "Pensá en algo que hace un tiempo te parecía difícil y hoy ya es parte de tu vida. Reconocerlo te impulsa a seguir.", "Contanos qué superaste", "emocional"],
+      ["Una frase que te acompañe esta semana", "Compartí la que más te inspira", "Las palabras justas en el momento justo pueden darte empuje. Dejá la tuya y llevate la de alguien más.", "Dejá tu frase", "emocional"],
+      ["¿Qué te gustaría ver en este canal?", "Tu opinión marca el camino", "Quiero crear contenido que realmente te sirva. Contame qué temas te interesan y los traigo en próximos videos.", "Dejá tu idea abajo", "conversion"]
+    ],
+    "ecommerce": [
+      ["Comprar desde el celu puede ser simple y lindo", "Así lo pensamos para vos", "Elegís el producto, completás tus datos y confirmás tu pedido en pocos pasos. Si tenés dudas, te acompañamos por mensaje.", "Escribinos por WhatsApp", "comercial"],
+      ["Elegir el modelo ideal es más fácil comparando", "Mirá cómo hacerlo", "Pensá en cómo vas a usarlo todos los días y compará las características que más te importan. Si querés, te asesoramos.", "Comentá COMPARAR", "educativo"],
+      ["Así cuidamos cada paquete antes de despacharlo", "Detrás de tu pedido hay mucho cariño", "Revisamos el producto, lo protegemos bien y lo embalamos con atención. Queremos que llegue perfecto a tus manos.", "Guardalo", "emocional"],
+      ["Pagar a tu manera es parte de comprar tranquilo", "Conocé las opciones", "Podés elegir el medio de pago que mejor te quede y consultarnos cualquier duda antes de confirmar. Todo claro desde el principio.", "Consultanos por mensaje", "comercial"],
+      ["Llegó stock nuevo a la tienda", "Enterate antes que nadie", "Activá las notificaciones y escribinos para avisarte cuando entren novedades. Así elegís primero lo que te gusta.", "Comentá AVISAME", "comercial"],
+      ["Seguir tu envío es muy fácil", "Te mostramos el paso a paso", "Una vez despachado, te pasamos el código de seguimiento para que veas por dónde va tu paquete. Estamos para ayudarte en el camino.", "Guardalo", "educativo"],
+      ["Un combo bien armado te ordena la compra", "Elegí lo que realmente usás", "Sumá productos que se complementan y mirá si tienen una oferta conjunta. Comprar con criterio también es disfrutar más.", "Comentá COMBO", "comercial"],
+      ["El cuidado después de la compra también importa", "Hacé que dure más", "Leé las indicaciones de uso y guardá tu producto como te sugerimos. Si tenés dudas, escribinos y te orientamos.", "Guardalo para después", "educativo"],
+      ["Gracias por elegir tienda chica y atención cercana", "Detrás de cada pedido hay personas", "Preparamos cada compra con dedicación y respondemos tus consultas con gusto. Tu confianza nos impulsa a seguir mejorando.", "Contanos tu experiencia", "emocional"],
+      ["Encontrá el producto justo según tu uso diario", "Te ayudamos a elegir", "Contanos qué necesitás, dónde lo vas a usar y qué te gustaría que tenga. Con esos datos te recomendamos la mejor opción.", "Escribinos por WhatsApp", "conversion"]
+    ],
+    "estetica": [
+      ["Tu piel también celebra la constancia", "Un paso simple, todos los días", "Elegí una rutina corta que puedas sostener: limpiar, hidratar y protegerte del sol. Lo que hacés seguido pesa más que lo que hacés una vez.", "Guardalo", "educativo"],
+      ["Hoy regalate un momento de cuidado", "Diez minutos para vos", "Apagá el celu, poné música que te guste y dedicale unos minutos a tu rostro. El cuidado personal también es un hábito que suma bienestar.", "Contanos tu ritual", "emocional"],
+      ["Así se ve un resultado natural", "Sin filtros, a tu medida", "Un buen tratamiento se adapta a tu rostro y a lo que vos buscás. Contale a la profesional qué te gustaría realzar y armen el plan juntas.", "Reservá tu turno", "autoridad"],
+      ["Tu primera consulta es más simple de lo que imaginás", "Te contamos cómo es", "Se empieza conversando: qué necesitás, qué rutina tenés y qué dudas traés. Con eso la profesional te orienta paso a paso, sin apuros.", "Reservá tu turno", "conversion"],
+      ["Cuidar lo que te hiciste también es parte del proceso", "Seguí estas pautas", "Después de cada sesión, seguí las indicaciones que te dio tu profesional. Preguntale todo lo que quieras, así cuidás tu piel con tranquilidad.", "Guardalo", "educativo"],
+      ["Elegir tu tratamiento ideal es un gusto", "Empezá por una charla", "Anotá qué querés mejorar y cómo es tu día a día. Con esa información, una consulta profesional te ayuda a elegir lo que mejor va con vos.", "Escribinos", "conversion"],
+      ["Protector solar: el hábito que tu piel agradece", "Es el que más se disfruta con el tiempo", "Hacelo parte de tu mañana, igual que lavarte los dientes. Un hábito chiquito, repetido todos los días, es una gran forma de cuidarte.", "Compartilo", "educativo"],
+      ["Una rutina simple también es una gran rutina", "No hace falta mil productos", "Elegí pocos productos, usalos con constancia y observá cómo responde tu piel. Ante dudas, consultá con un profesional de confianza.", "Guardalo", "educativo"],
+      ["Ese turno de belleza que te debías", "Hoy es buen día para agendarlo", "Cuidarte no es capricho, es tiempo para vos. Reservá ese espacio en la semana y disfrutalo sin culpa.", "Reservá tu turno", "emocional"],
+      ["Mostranos tu momento favorito de cuidado", "Queremos conocer tu ritual", "Mascarilla, masaje, un buen té o un baño largo: cada persona tiene su manera de mimarse. Contanos cuál es la tuya e inspirá a otras.", "Contanos", "entretenimiento"]
+    ],
+    "gastronomia": [
+      ["Así nace nuestro plato estrella", "Mirá todo el detalle", "Cada preparación se arma con paciencia y cariño en la cocina. Pasá a probarla y contanos qué te pareció.", "Reservá tu mesa", "comercial"],
+      ["Etiquetá a quien invitarías a probar esto", "Seguro ya sabés quién es", "Los buenos platos saben mejor en compañía. Compartí este reel con esa persona y armen la salida juntos.", "Etiquetalo", "entretenimiento"],
+      ["Un día en nuestra cocina", "Lo que no se ve desde el salón", "Desde temprano preparamos ingredientes, probamos salsas y ajustamos cada detalle. Te mostramos el proceso para que disfrutes más cada bocado.", "Seguinos", "entretenimiento"],
+      ["Hoy comés rico y sin pensar de más", "Menú del día listo", "Elegí tu plato, sentate tranquilo y disfrutá un rato de pausa. Preguntanos por las opciones del día y armá tu combinación favorita.", "Escribinos", "comercial"],
+      ["El secreto de un buen plato es el ingrediente", "Elegimos con cuidado", "Priorizamos productos de buena calidad y los trabajamos con respeto. Si querés saber cómo lo preparamos, preguntanos cuando vengas.", "Guardalo", "autoridad"],
+      ["¿Dulce o salado para hoy?", "Votá en comentarios", "Armamos la carta pensando en todos los gustos. Contanos qué elegís hoy y probamos sugerirte el plato ideal para tu antojo.", "Contanos", "entretenimiento"],
+      ["Pedí fácil y recibí en casa", "Tu comida sin vueltas", "Escribinos por mensaje, contanos qué se te antoja y coordinamos tu pedido. Disfrutá de tu plato favorito sin salir.", "Pedí por mensaje", "conversion"],
+      ["Una salida con amigos que se disfruta", "Mesa lista, charla larga", "Los mejores recuerdos se arman alrededor de una mesa. Elegí con quiénes querés compartir y reservá tu lugar.", "Reservá tu mesa", "emocional"],
+      ["El postre que cierra con una sonrisa", "Se prepara con ganas", "Cada postre de la casa se hace pensando en ese último bocado feliz. Dejá lugar y pedí el que más te tiente.", "Guardalo", "comercial"],
+      ["Lo nuevo de la carta ya está acá", "Llegó para quedarse un tiempo", "Renovamos la carta con propuestas pensadas para esta temporada. Venite a descubrirlas y contanos cuál es tu favorita.", "Contanos", "comercial"]
+    ],
+    "fitness": [
+      ["Empezar hoy ya es un gran avance", "El primer paso es el más lindo", "No necesitás la rutina perfecta, necesitás empezar con algo posible. Elegí una actividad que te guste y hacela de manera constante.", "Guardalo", "emocional"],
+      ["Veinte minutos también cuentan", "Constancia por encima de todo", "Una sesión corta y bien organizada suma a tu semana. Elegí un horario fijo y sostenelo, el hábito se construye de a poco.", "Guardalo", "educativo"],
+      ["Celebrá que hoy te moviste", "Cada sesión suma", "Más allá de cuánto hiciste, apareciste. Reconocerlo ayuda a mantener la motivación y a que entrenar sea parte de tu vida.", "Contanos tu logro", "emocional"],
+      ["Así se ve el progreso real", "No solo en el espejo", "Mirá cómo dormís, cuánta energía tenés y cómo te sentís al entrenar. Anotarlo te ayuda a ver avances que no siempre se notan a simple vista.", "Guardalo", "educativo"],
+      ["Tu rutina se adapta a tu semana", "Planificá con flexibilidad", "Elegí los días que realmente podés y armá una versión corta para los más cargados. Un plan realista es el que se sostiene.", "Compartilo", "educativo"],
+      ["Comer rico y ordenado se puede", "Sin extremos ni prohibiciones", "Armá platos variados con alimentos que disfrutes y consultá con un profesional de la nutrición si querés una guía personalizada.", "Guardalo", "educativo"],
+      ["Tu cuerpo también necesita descansar", "Recuperar es parte del plan", "Dormir bien y darte días de pausa forman parte de un buen hábito. Escuchá cómo te sentís y consultá a tu profesor si tenés dudas.", "Compartilo", "educativo"],
+      ["Primer día de gimnasio: vos podés", "Todos empezamos alguna vez", "Pedí una charla con el profe, contale tus objetivos y arrancá con ejercicios simples. Preguntar es una gran forma de sentirte cómodo.", "Reservá tu clase", "conversion"],
+      ["Mostranos tu rutina favorita", "Inspirá a la comunidad", "Pesas, baile, caminata o yoga: cada persona tiene su forma de moverse. Contanos cuál es la tuya y animá a otros a empezar.", "Contanos", "entretenimiento"],
+      ["La técnica cuidada te hace disfrutar más", "Pedí una corrección", "Consultale al profesor cómo mejorar tu postura en un ejercicio. Entrenar con confianza te ayuda a sostener la constancia.", "Reservá tu clase", "autoridad"]
+    ],
+    "inmobiliaria": [
+      ["Tu próximo hogar puede estar más cerca", "Empezá con una lista simple", "Anotá qué necesitás: zona, ambientes, presupuesto y tiempos. Con esa lista clara, la búsqueda se vuelve más ordenada y tranquila.", "Guardalo", "educativo"],
+      ["El día que recibís las llaves", "Un momento que se recuerda", "Detrás de cada mudanza hay planificación, paciencia y un buen acompañamiento. Contanos cómo imaginás tu próximo hogar.", "Contanos", "emocional"],
+      ["Así preparás tu casa para mostrarla", "Pequeños detalles que suman", "Ordená, ventilá y sumá luz natural antes de cada visita. Un ambiente cuidado ayuda a que quienes visitan se imaginen viviendo ahí.", "Guardalo", "educativo"],
+      ["Visitar una propiedad con ojo atento", "Llevá esta lista", "Revisá luz, ventilación, estado de instalaciones y los alrededores. Anotá tus impresiones y preguntá todo lo que quieras al asesor.", "Compartilo", "educativo"],
+      ["Un buen asesoramiento hace la diferencia", "Acompañamiento paso a paso", "Un profesional te explica documentación, tiempos y opciones para que decidas con información clara y tranquilidad.", "Escribinos", "autoridad"],
+      ["¿Qué es lo primero que mirás en una casa?", "Contanos tu prioridad", "Algunos buscan luz, otros ubicación o espacio para el jardín. Comentá qué es esencial para vos y te ayudamos a encontrar opciones.", "Contanos", "entretenimiento"],
+      ["Conocer la zona antes de elegir", "Caminala a distintas horas", "Pasá por el barrio de mañana, de tarde y de noche. Mirá transporte, comercios y ambiente para saber si es el lugar que imaginás.", "Guardalo", "educativo"],
+      ["Vender tu propiedad con información clara", "Empezá por una tasación profesional", "Un asesor te ayuda a entender el valor de tu inmueble según su estado y zona. Con eso podés definir un plan con calma.", "Consultanos", "conversion"],
+      ["Tu primer hogar, tu primer gran paso", "Hay mucho para celebrar", "Informate, hacé preguntas y tomate tu tiempo. Un proceso ordenado ayuda a disfrutar cada etapa del camino.", "Escribinos", "emocional"],
+      ["Papeles al día, mente más tranquila", "Una buena base para avanzar", "Antes de avanzar con cualquier operación, revisá que la documentación esté completa y consultá con un profesional. Esa tranquilidad se nota.", "Guardalo", "autoridad"]
+    ],
+    "moda": [
+      ["Tu placard tiene más looks de los que pensás", "Probá combinar distinto", "Elegí una prenda básica y armá tres combinaciones nuevas con lo que ya tenés. A veces el mejor outfit está esperando en tu ropero.", "Guardalo", "entretenimiento"],
+      ["Del trabajo a la salida en un minuto", "Un cambio simple", "Sumá un accesorio, cambiá el calzado o sacate una capa. Con pocos detalles, un mismo look cambia de clima y se adapta a tu plan.", "Compartilo", "entretenimiento"],
+      ["Ese outfit que te hace sentir vos", "La comodidad también es estilo", "Elegí prendas con las que te sientas bien al moverte. Cuando te gusta lo que llevás puesto, se nota en tu actitud.", "Contanos el tuyo", "emocional"],
+      ["Colores que combinan con todo", "Probalo con tu placard", "Elegí dos o tres tonos base y sumá uno que te guste para destacar. Una paleta simple facilita armar looks sin pensar de más.", "Guardalo", "educativo"],
+      ["Tu talle ideal en cuatro pasos", "Medí una prenda que te quede bien", "Apoyá en una superficie plana una prenda tuya favorita, medila y compará con la tabla de talles. Escribinos si tenés dudas.", "Escribinos", "conversion"],
+      ["Llegó lo nuevo de la temporada", "Mirá cómo se mueve", "Probamos cada prenda en movimiento para que veas cómo cae y cómo se siente. Pasá por el showroom y armá tu look.", "Mirá el catálogo", "comercial"],
+      ["Cuidá tus prendas y disfrutalas más", "Un lavado atento hace la diferencia", "Leé la etiqueta, separá por colores y secá a la sombra. Cuidar lo que te gusta ayuda a que dure más en tu placard.", "Guardalo", "educativo"],
+      ["La prenda básica que nunca falla", "Combina con casi todo", "Una remera buena, un jean que calza bien o un blazer versátil. Con pocas piezas clave, armás un guardarropa práctico.", "Compartilo", "educativo"],
+      ["Los accesorios cambian todo", "Un detalle y listo", "Un cinturón, un pañuelo o unos aros pueden darle personalidad a un look simple. Animate a probar y jugar con lo que tenés.", "Contanos tu favorito", "entretenimiento"],
+      ["Agendá tu asesoría de estilo", "Armamos tu look juntas", "Venite al showroom, contanos tus gustos y tu día a día. Te ayudamos a elegir prendas que se sientan como vos.", "Reservá tu turno", "conversion"]
+    ],
+    "salud": [
+      ["Cuidarte hoy es un regalo para mañana", "Un control a tiempo suma", "Agendar tus controles de rutina es una forma de cuidarte con calma. Consultá a tu profesional cuáles te corresponden.", "Reservá tu turno", "emocional"],
+      ["Anotá tus dudas antes de la consulta", "Así aprovechás mejor el turno", "Escribí tus preguntas, tus hábitos y los medicamentos que tomás. Llegar preparado ayuda a que la charla con tu profesional sea más completa.", "Guardalo", "educativo"],
+      ["Pequeños hábitos, gran bienestar", "Elegí uno para esta semana", "Tomar agua, caminar un rato o dormir a horario son hábitos al alcance. Elegí uno y sostenelo, y consultá a tu médico para adaptarlo a vos.", "Guardalo", "educativo"],
+      ["Tu primera visita, paso a paso", "Esto es lo que va a pasar", "Te recibimos, charlamos sobre tu historia y tus inquietudes y definimos juntos cómo seguir. Nada de apuros, todo con explicación clara.", "Reservá tu turno", "conversion"],
+      ["Información confiable, tu mejor aliada", "Preguntale a tu profesional", "Antes de seguir un consejo que viste en redes, consultalo con quien te atiende. Una buena orientación cuida tu bienestar.", "Compartilo", "autoridad"],
+      ["Un buen descanso también es salud", "Armá tu rutina de noche", "Bajá las luces, dejá el celu un rato antes de dormir y mantené horarios parecidos. Si tenés dudas sobre tu sueño, consultá a un profesional.", "Guardalo", "educativo"],
+      ["Contanos tu hábito de bienestar favorito", "Inspirá a la comunidad", "Caminar, cocinar casero, meditar o estirar un rato. Compartí qué te hace bien y sumá ideas para quienes están empezando.", "Contanos", "entretenimiento"],
+      ["Tu salud, acompañada de cerca", "Seguimiento con calidez", "Un equipo profesional te escucha, te explica y te acompaña a lo largo del tiempo. Preguntanos cómo trabajamos.", "Escribinos", "autoridad"],
+      ["Turnos fáciles para cuidarte sin vueltas", "Reservá en pocos pasos", "Escribinos, elegí un horario que te quede cómodo y llegá con tus dudas anotadas. Cuidarte puede ser simple.", "Reservá tu turno", "conversion"],
+      ["Cuidarte también es pedir ayuda", "Consultar es un acto de cariño", "Si algo te inquieta, hablarlo con un profesional es un gran paso. No hace falta esperar: estamos para escucharte.", "Escribinos", "emocional"]
+    ],
+    "servicios": [
+      ["Un buen presupuesto empieza con una buena charla", "Así lo armamos juntos", "Te preguntamos qué necesitás, vemos el lugar y detallamos qué incluye cada ítem. Con información clara, decidís con tranquilidad.", "Pedí tu presupuesto", "conversion"],
+      ["Mirá cómo trabajamos paso a paso", "Prolijidad en cada detalle", "Mostramos nuestro proceso desde la primera visita hasta la entrega final. Así sabés qué esperar en cada etapa.", "Seguinos", "autoridad"],
+      ["Una revisión a tiempo te da tranquilidad", "Programá tu mantenimiento", "Un chequeo preventivo ayuda a mantener todo en orden. Consultanos por la mejor frecuencia según tu caso.", "Escribinos", "educativo"],
+      ["Qué datos preparar para cotizar rápido", "Tené esto a mano", "Una foto, las medidas, la ubicación y lo que necesitás resolver. Con eso, podemos armar una propuesta clara en menos tiempo.", "Guardalo", "educativo"],
+      ["Trabajo terminado, cliente conforme", "Eso es lo que más disfrutamos", "Cumplir plazos y dejar todo en orden es parte de nuestra manera de trabajar. Contanos qué necesitás y lo vemos juntos.", "Contactanos", "emocional"],
+      ["Elegir bien al profesional, un gran primer paso", "Preguntá estas cosas", "Consultá por experiencia, plazos, qué incluye el trabajo y garantía. Un profesional serio responde con gusto y claridad.", "Guardalo", "autoridad"],
+      ["Contanos qué proyecto tenés en mente", "Lo hacemos realidad", "Con una buena idea y un plan ordenado, cada trabajo avanza más fácil. Escribinos y armemos el siguiente paso.", "Contanos", "conversion"],
+      ["Cada obra deja una historia", "Esta es la que más disfrutamos", "Ver el antes y el después de un espacio bien resuelto es una gran satisfacción. Preguntanos cómo podemos ayudarte.", "Escribinos", "entretenimiento"],
+      ["Atención rápida en tu zona", "Coordinamos tu visita", "Decinos dónde estás y qué necesitás, y organizamos una visita en un horario que te quede cómodo.", "Consultanos", "conversion"],
+      ["Un trabajo bien hecho se nota con los años", "Cuidamos cada detalle", "Elegimos materiales con criterio, trabajamos con método y te explicamos cada paso. Esa es nuestra forma de acompañarte.", "Guardalo", "autoridad"]
+    ]
+  };
+  const POSITIVE_BANK = Object.entries(POSITIVE_RAW).flatMap(([topicId, rows]) => {
+    const theme = themes.find(t => t.id === topicId) || EVERYDAY_THEMES.find(t => t.id === topicId) || { label: topicId, tags: '' };
+    const topicLabel = String(theme.label).replace(/^[^\p{L}\p{N}]+/u, '').trim();
+    return rows.map(([hook, hook2, reveal, cta, pillar], i) => ({
+      id: `${topicId}-positivo-${String(i + 1).padStart(3, '0')}`,
+      topicId,
+      topic: topicLabel,
+      badge: topicLabel.toUpperCase().slice(0, 22),
+      hook,
+      hook2,
+      reveal,
+      cta,
+      pillar,
+      tone: 'positivo',
+      question: cta,
+      description: `${hook}\n\n${reveal}\n\n${cta}`,
+      hashtags: theme.tags || '',
+      voiceover: `${hook}. ${hook2}. ${reveal} ${cta}.`,
+      ...currentStrategyFields(hook, hook2, reveal, cta)
+    }));
+  });
+  const all = CURATED_AI_BANK.concat(EVERYDAY_BANK, NICHE_EXTRA_BANK, POSITIVE_BANK).map((it, idx) => enrichScript(it, idx));
 
   function shuffled(items) {
     const copy = items.slice();
@@ -28797,6 +29075,27 @@
     return false;
   }
 
+  /**
+   * Mueve todos los guiones de una carpeta propia a otra (tema base o carpeta propia; la crea si no existe)
+   * y borra la de origen. Sirve para fusionar carpetas duplicadas. Devuelve { moved, dropped }.
+   * Los ganchos que ya existen en el destino se descartan (no se duplican).
+   */
+  function moveList(fromId, toId, toLabel = '') {
+    if (!fromId || !toId || fromId === toId) return { moved: 0, dropped: 0 };
+    const src = customLists.find(l => l.id === fromId);
+    if (!src) return { moved: 0, dropped: 0 };
+    const items = src.items.map(x => ({ ...x }));
+    const dest = customLists.find(l => l.id === toId);
+    const baseDest = baseThemeList.find(t => t.id === toId);
+    const label = String(toLabel || dest?.label || (baseDest ? baseDest.label.replace(/\s*\(.*$/, '') : '') || toId).trim();
+    // Primero se quita el origen: si no, sus ganchos cuentan como "ya existentes" y no se copiarían.
+    customLists = customLists.filter(l => l.id !== fromId);
+    deletedListIds[fromId] = new Date().toISOString();
+    const moved = appendToList({ id: toId, label, source: dest?.source || src.source || 'ai', items });
+    if (!moved) { persistCustomLists(); notifyChanged(); }
+    return { moved, dropped: items.length - moved };
+  }
+
   function getCustomLists() {
     return customLists.map(l => ({
       id: l.id,
@@ -28825,7 +29124,10 @@
     resolveTopicForClient,
     addCustomList,
     removeCustomList,
+    moveList,
     getCustomLists,
+    /** Ids de los temas base (estáticos): una lista propia con ese id se muestra dentro del tema. */
+    baseThemeIds: () => baseThemeList.map(t => t.id),
     migrateStoredScripts,
     markUsed,
     all: () => getAllItems().map(x => ({ ...x })),

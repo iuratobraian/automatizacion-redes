@@ -13,9 +13,9 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ffmpegBin } from './video-compat.mjs';
+import { geminiTextModels, shouldTryNextModel, isRetiredModelError, markModelRetired } from './gemini-models.mjs';
 
 const execFileAsync = promisify(execFile);
-const MODELS = ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'];
 
 const PROMPT = `Transcribí EXACTAMENTE lo que dice la persona en este audio (español; respetá voseo y modismos).
 Dividilo en trozos de 2 a 4 palabras, en orden, como subtítulos que aparecen mientras habla.
@@ -67,23 +67,27 @@ export async function transcribeVideo(videoBuffer, { apiKey, duration = Infinity
     await execFileAsync(ffmpegBin(), ['-y', '-i', inPath, '-vn', '-ac', '1', '-ar', '16000', '-b:a', '32k', '-t', '180', audioPath], { timeout: 120_000 });
     const b64 = fs.readFileSync(audioPath).toString('base64');
     let lastErr = null;
-    for (const model of MODELS) {
-      const res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ inline_data: { mime_type: 'audio/mp3', data: b64 } }, { text: PROMPT }] }],
-          generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 8192 }
-        }),
-        signal: AbortSignal.timeout(120_000)
-      });
+    for (const model of geminiTextModels()) {
+      let res;
+      try {
+        res = await fetchImpl(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+          method: 'POST',
+          headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+          body: JSON.stringify({
+            contents: [{ parts: [{ inline_data: { mime_type: 'audio/mp3', data: b64 } }, { text: PROMPT }] }],
+            generationConfig: { temperature: 0.1, responseMimeType: 'application/json', maxOutputTokens: 8192 }
+          }),
+          signal: AbortSignal.timeout(120_000)
+        });
+      } catch (err) { lastErr = err; continue; }
       const payload = await res.json().catch(() => ({}));
       if (!res.ok) {
         lastErr = new Error(payload?.error?.message || `Gemini respondió ${res.status}`);
-        if ([429, 500, 503].includes(res.status)) continue;
+        if (isRetiredModelError(res.status, lastErr.message)) markModelRetired(model);
+        if (shouldTryNextModel(res.status, lastErr.message)) continue;
         throw lastErr;
       }
-      const text = payload?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '{}';
+      const text = payload?.candidates?.[0]?.content?.parts?.filter(p => !p.thought).map(p => p.text || '').join('') || '{}';
       let parsed;
       try { parsed = JSON.parse(text.replace(/^```(?:json)?|```$/g, '').trim()); } catch { lastErr = new Error('Gemini no devolvió JSON'); continue; }
       const chunks = normalizeChunks(parsed.chunks, duration);

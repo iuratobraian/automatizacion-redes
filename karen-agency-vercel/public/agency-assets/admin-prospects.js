@@ -17,7 +17,7 @@
   const g = (k) => { try { return G[k](); } catch { return undefined; } };
   const GOAL_KEY = 'ks-prospect-goal';
   const goal = () => { const v = parseInt(localStorage.getItem(GOAL_KEY) || '', 10); return v > 0 ? v : 6; };
-  const S = { mount: null, filter: 'all' };
+  const S = { mount: null, below: null, filter: 'all' };
   const dayKey = (d) => new Date(d).toLocaleDateString('en-CA');
   const ago = (iso) => {
     if (!iso) return '';
@@ -69,14 +69,16 @@
     const auto = d?.auto || {};
     const chipTxt = !online ? 'PC apagada · la prospección usa tu PC' : !d ? 'Cargando prospectos…' : d.hunting ? 'Buscando prospectos ahora…' : d.dmRunning ? 'Ronda de DMs en curso…'
       : auto.enabled === false ? 'Búsqueda automática pausada' : `Búsqueda automática diaria · ${auto.hour ?? 10} hs`;
+    const counts = ps.reduce((a, p) => (a[p.status] = (a[p.status] || 0) + 1, a), {});
+    const summary = d ? `${plural(counts.new || 0, 'carpeta nueva', 'carpetas nuevas')} (${d.hotNew || 0} calientes) · ${counts.approved || 0} aprobadas · ${plural(d.followUpsDue || 0, 'seguimiento pendiente', 'seguimientos pendientes')} · ${d.sentToday || 0}/${d.dailyLimit || 0} DMs hoy` : '';
     const hero = `<section class="ksx-hero">
-      <div><h1>Prospección activa. <em>${d ? (ready ? `${plural(ready, 'oportunidad lista', 'oportunidades listas')}.` : 'Sin urgencias.') : 'Oportunidades listas.'}</em></h1>
+      <div style="display:flex;flex-direction:column;gap:4px">${summary ? `<span class="ksx-sync" style="width:fit-content;background:color-mix(in srgb,var(--md-surface-lowest) 80%,transparent);box-shadow:none"><i class="apx-dot ok"></i>${esc(summary)}</span>` : ''}<h1>Prospección activa. <em>${d ? (ready ? `${plural(ready, 'oportunidad lista', 'oportunidades listas')}.` : 'Sin urgencias.') : 'Oportunidades listas.'}</em></h1>
         <p>Los bots detectan marcas con potencial en Instagram y Google Maps; vos decidís a quién contactar o cerrar.</p></div>
       <div class="ksx-tools">
         <span class="ksx-sync" style="background:color-mix(in srgb,var(--md-surface-lowest) 75%,transparent)">${ic(online ? 'radar' : 'power_off', online ? 'c-ter' : 'c-err')}${esc(chipTxt)}</span>
         <button type="button" data-kp="hunt" class="ksx-act pri" style="gap:4px"${online ? '' : ' disabled title="Encendé la PC para buscar"'}>${ic('person_search')}Lanzar búsqueda</button>
       </div></section>`;
-    if (!d) return `<div style="display:flex;flex-direction:column;gap:32px">${hero}<div class="ksx-card"><span class="ksx-body-sm">${online ? 'Cargando prospectos…' : 'Encendé la PC (puente local) para ver y buscar prospectos: las búsquedas usan el navegador de tu PC.'}</span></div></div>`;
+    if (!d) return { top: `<div style="display:flex;flex-direction:column;gap:32px">${hero}<div class="ksx-card"><span class="ksx-body-sm">${online ? 'Cargando prospectos…' : 'Encendé la PC (puente local) para ver y buscar prospectos: las búsquedas usan el navegador de tu PC.'}</span></div></div>`, below: '' };
 
     const card = (icon, iconTone, label, title, pct, tone, bar, foot, attrs = '') => `<div class="ksx-card${attrs ? ' ksx-click' : ''}"${attrs}>
       <div class="ksx-between"><div><span class="ksx-label">${ic(icon, iconTone)}${label}</span><p class="ksx-title-lg">${title}</p></div><span class="ksx-display ${tone}">${pct}%</span></div>
@@ -124,10 +126,21 @@
         <a href="#" data-kp="discarded" class="ksx-link">Ver descartados (${discarded})${ic('arrow_forward')}</a>
       </div></aside>`;
 
-    return `<div style="display:flex;flex-direction:column;gap:32px">${hero}${goals}${kpis}<section class="ksx-cols">${opps}${campaigns}</section></div>`;
+    // Orden del diseño: encabezado arriba, herramienta de carpetas en el medio (#agencyProspectsCard), y debajo metas, KPIs, oportunidades y campañas
+    return { top: hero, below: `<div style="display:flex;flex-direction:column;gap:32px">${goals}${kpis}<section class="ksx-cols">${opps}${campaigns}</section></div>` };
   }
 
-  function paint() { if (S.mount?.isConnected) S.mount.innerHTML = render(); }
+  function paint() {
+    if (!S.mount?.isConnected) return;
+    const r = render();
+    S.mount.innerHTML = r.top;
+    const below = document.getElementById('ksProspectsBelow');
+    if (below) {
+      if (!below.dataset.kpBound) { below.dataset.kpBound = '1'; below.addEventListener('click', onClick); }
+      S.below = below;
+      below.innerHTML = r.below;
+    }
+  }
   function openTool(filter, username) {
     const st = g('state');
     if (st) { if (filter) st.filter = filter; st.open = username || null; }
@@ -138,7 +151,7 @@
   }
   async function onClick(e) {
     const el = e.target.closest('[data-kp]');
-    if (!el || !S.mount?.contains(el)) return;
+    if (!el || !(S.mount?.contains(el) || S.below?.contains(el))) return;
     e.preventDefault();
     const a = el.dataset.kp, st = g('state'), p = (st?.data?.prospects || []).find(x => x.username === el.dataset.u);
     if (a === 'filter') { S.filter = el.dataset.k; paint(); }

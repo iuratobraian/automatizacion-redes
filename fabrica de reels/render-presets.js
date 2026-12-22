@@ -175,7 +175,27 @@
     { id: 'whip-down', label: '⇣ Barrido vertical rápido hacia abajo' },
     { id: 'slide-down', label: 'Deslizamiento abajo' },
     { id: 'spin-zoom', label: '🌀 Giro con zoom' },
-    { id: 'light-leak', label: '🌅 Destello de luz cálida (Light Leak)' }
+    { id: 'light-leak', label: '🌅 Destello de luz cálida (Light Leak)' },
+    // Ya dibujadas por reel-renderer.js (antes quedaban ocultas como alias)
+    { id: 'slide-right', label: 'Deslizamiento derecha' },
+    { id: 'glitch-cut', label: '📺 Corte glitch' },
+    { id: 'laser-slice', label: '🔦 Corte láser' },
+    { id: 'tetris-blocks', label: '🧱 Bloques que caen' },
+    { id: 'glass-shatter', label: '🪟 Vidrio que se rompe' },
+    { id: 'prism-split', label: '🔺 Prisma dividido' },
+    { id: 'cube-spin', label: '🧊 Cubo giratorio 3D' },
+    { id: 'portal-iris', label: '🌀 Portal (iris)' },
+    { id: 'blinds-3d', label: '🪟 Persianas 3D' },
+    { id: 'whirl-zoom', label: '🌪️ Remolino con zoom' },
+    { id: 'curtain-split', label: '🎭 Telón que se abre' },
+    { id: 'rgb-wave', label: '🌈 Onda RGB' },
+    { id: 'diamond-wipe', label: '💎 Apertura en diamante' },
+    // Nuevas
+    { id: 'shake-cut', label: '🫨 Corte con temblor' },
+    { id: 'zoom-blur', label: '💨 Zoom con desenfoque' },
+    { id: 'pixelate', label: '👾 Pixelado' },
+    { id: 'door-open', label: '🚪 Puertas que se abren' },
+    { id: 'stripes', label: '〰️ Franjas alternadas' }
   ];
 
   const LEGACY_CLIP_TX_ALIASES = {
@@ -208,7 +228,13 @@
     { id: 'chime', label: 'Destello editorial' },
     { id: 'sparkle-rise', label: 'Sparkle Rise moderno' },
     { id: 'typewriter-tick', label: 'Tecla mecánica / Typewriter' },
-    { id: 'stamp-thud', label: 'Golpe Sello / Póster' }
+    { id: 'stamp-thud', label: 'Golpe Sello / Póster' },
+    { id: 'whoosh-impact', label: 'Whoosh con impacto' },
+    { id: 'zoom-punch', label: 'Punch de zoom' },
+    { id: 'glitch-stutter', label: 'Glitch entrecortado' },
+    { id: 'magic-wand', label: 'Varita mágica' },
+    { id: 'shake-rumble', label: 'Temblor con golpe' },
+    { id: 'pixel-bits', label: 'Bits de píxel (8 bits)' }
   ];
 
   const LEGACY_SFX_ALIASES = {
@@ -288,6 +314,80 @@
     { id: 'arctic-ice', label: 'Plata & Azul Noche', fg: '#f7fbff', secondary: '#c8dcf5', accent: '#7ab8ff', tint: ['#132740', '#0a101d'] }
   ];
 
+  /* Pack «Pausa» (20): plantillas de diseño propio que funcionan como pausa entre clips.
+   * Cada una tiene arquitectura real (reel-layouts-extra.js o un layout clásico) y un texto de muestra. */
+  const PACK_BASE = { textEffect: 'clean', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', clipTransition: 'crossfade', bgEffect: 'none', shade: 0, colorGrade: 'none', progressBar: false, autoContrast: false, position: 'center' };
+  const pk = (tpl, defaults) => ({ dynamicLayout: false, mode: 'pack', pack: 'pausa', scale: 1, ...tpl, defaults: { ...PACK_BASE, ...defaults } });
+  const PAUSE_PACK = [
+    /* Editorial */
+    pk({ id: 'vogue-editorial', label: 'Vogue Editorial Noche', layout: 'vogue', category: 'Editorial & Lujo', align: 'center', italicHook: true, tag: 'LUJO',
+      fg: '#EAF1FF', secondary: '#c9d6ec', accent: '#FFE8B3', tint: ['#213145', '#16223a'], scale: 1.08, sample: { hook: '“Menos ruido, más criterio.”', reveal: 'La elegancia también se edita.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'cinema-fade', cameraMotion: 'zoom-in-slow', sceneTransition: 'none' }),
+    pk({ id: 'noir-de-autor', label: 'Noir de Autor', layout: 'noir-pill', category: 'Editorial & Lujo', align: 'center', italicHook: true, tag: 'AUTOR', signature: '@tumarca', pillFill: '#F8F9FF', pillInk: '#0B1C30',
+      fg: '#F8F9FF', secondary: '#c7cfdc', accent: '#F8F9FF', tint: ['#0B1C30', '#06101d'], scale: 1.08, sample: { hook: '“El detalle que cambia todo.”', reveal: 'Lo que nadie mira es lo que te diferencia.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'focus-zoom', cameraMotion: 'zoom-in-slow', sceneTransition: 'none', bgEffect: 'grain' }),
+    pk({ id: 'revista-marfil', label: 'Revista Marfil', layout: 'issue-rule', category: 'Editorial & Lujo', align: 'left', italicHook: true, lightSurface: true, tag: 'EDICIÓN 03', panelFill: '#FFE8B3',
+      fg: '#523800', secondary: '#6b5216', accent: '#7C5800', tint: ['#FFE8B3', '#f6dc9e'], scale: 1.04, sample: { hook: '3 secretos de marca que nadie cuenta.', reveal: 'El primero: tu feed habla antes que vos.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'slide-left' }),
+    pk({ id: 'seda-minimal', label: 'Seda Minimal', layout: 'swipe-cta', category: 'Editorial & Lujo', align: 'left', lightSurface: true, tag: 'MARCA', ctaLabel: 'Deslizá →', panelFill: '#F1F5FF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#7C5800', tint: ['#F1F5FF', '#e4ebfb'], scale: 1.04, sample: { hook: 'Tu estética vende antes de hablar.', reveal: 'Cuidá el primer vistazo.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'fade-up' }),
+    /* Viral */
+    pk({ id: 'karaoke-capsula', revealBoost: 1.6, label: 'Karaoke Cápsula', layout: 'capsule-stack', category: 'Viral & Limpio', align: 'center', upper: true, hookInk: '#FFFFFF', revealInk: '#0B1C30', capsuleAlt: '#FFFFFF',
+      fg: '#FFFFFF', secondary: '#0B1C30', accent: '#DC1786', tint: ['#213145', '#121d2e'], scale: 1.04, sample: { hook: 'Este error', reveal: 'te frena' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'pop', cameraMotion: 'pulse-zoom' }),
+    pk({ id: 'gancho-impacto', label: 'Gancho Impacto', layout: 'impact-poster', category: 'Viral & Limpio', align: 'center', upper: true, tag: 'ATENCIÓN', ctaLabel: 'Mirá cómo ↓', accentInk: '#B3006A',
+      fg: '#FFFFFF', secondary: '#ffe3f1', accent: '#FFFFFF', tint: ['#DC1786', '#B3006A'], scale: 1.12, sample: { hook: 'Dejá de perder ventas en DM', reveal: 'Tres respuestas que cierran solas.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'zoom-in', cameraMotion: 'pulse-zoom', sceneTransition: 'zoom-burst' }),
+    pk({ id: 'mito-vs-realidad', revealBoost: 1.6, label: 'Mito vs Realidad', layout: 'split-myth', category: 'Viral & Limpio', align: 'center', lightSurface: true, hookInk: '#891933', revealInk: '#004D33',
+      panelTop: '#FFDADC', panelBottom: '#D1FAE5', labelTop: 'MITO', labelBottom: 'REALIDAD', labelTopInk: '#891933', labelBottomBg: '#004D33',
+      fg: '#891933', secondary: '#004D33', accent: '#891933', tint: ['#FFDADC', '#D1FAE5'], scale: 1.0, sample: { hook: 'Necesitás miles de seguidores', reveal: 'Necesitás una oferta clara' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'pop' }),
+    pk({ id: 'pregunta-directa', label: 'Pregunta Directa', layout: 'question-mark', category: 'Viral & Limpio', align: 'center', lightSurface: true, ctaLabel: 'Te explico →', panelFill: '#E5EEFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#DC1786', tint: ['#E5EEFF', '#d6e3ff'], scale: 1.0, sample: { hook: '¿Por qué tu Reel tiene vistas pero no ventas?', reveal: 'Te falta un paso entre el like y el DM.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'pop' }),
+    /* CTA */
+    pk({ id: 'bento-seda-clara', label: 'Bento Seda Clara', layout: 'bento-duo', category: 'Tarjetas & Conversión', align: 'center', lightSurface: true, tag: 'GUÍA GRATIS', keyword: 'QUIERO', cardFill: '#FFFFFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#B3006A', tint: ['#FFECF0', '#ffdfe7'], scale: 0.96, sample: { hook: 'Guía gratuita', reveal: 'Comentá QUIERO y te la paso por DM.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'ascend-mask' }),
+    pk({ id: 'tarjeta-story-cta', label: 'Tarjeta Story CTA', layout: 'offer-card', category: 'Tarjetas & Conversión', align: 'center', lightSurface: true, hookInk: '#0B1C30', revealInk: '#3d4b60', cardFill: '#FFFFFF', tag: 'OFERTA', ctaLabel: 'Link en bio ↗',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#DC1786', tint: ['#DC1786', '#7C5800'], scale: 0.98, sample: { hook: 'Agenda abierta', reveal: 'Quedan 5 lugares para enero.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'kinetic-pop' }),
+    pk({ id: 'checklist-3-pasos', label: 'Checklist 3 Pasos', layout: 'checklist', category: 'Tarjetas & Conversión', align: 'left', lightSurface: true, tag: 'CHECKLIST', checkFill: '#D1FAE5', checkInk: '#004D33', cardFill: '#FFFFFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#004D33', tint: ['#FFFFFF', '#F1F5FF'], scale: 1.0, sample: { hook: 'Antes de publicar', reveal: '1. Gancho claro / 2. Prueba social / 3. CTA directo' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'fade-up' }),
+    pk({ id: 'antes-y-despues', revealBoost: 1.6, label: 'Antes y Después', layout: 'before-after', category: 'Tarjetas & Conversión', align: 'center', lightSurface: true, hookInk: '#26364d', revealInk: '#004D33',
+      panelTop: '#E5EEFF', panelBottom: '#D1FAE5', labelTop: 'ANTES', labelBottom: 'DESPUÉS', labelTopInk: '#46546a', labelBottomBg: '#004D33',
+      fg: '#0B1C30', secondary: '#004D33', accent: '#004D33', tint: ['#F1F5FF', '#e6edfc'], scale: 1.0, sample: { hook: 'Feed sin orden', reveal: 'Sistema + ventas' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'ascend-mask' }),
+    /* Cine */
+    pk({ id: 'cine-letterbox', label: 'Cine Letterbox', layout: 'cinema', category: 'Cine & Tech', align: 'center', italicHook: true, tag: 'ESCENA 01', barColor: '#213145',
+      fg: '#F8F9FF', secondary: '#FFE8B3', accent: '#FFE8B3', tint: ['#0B1C30', '#162a44'], scale: 1.0, sample: { hook: 'Detrás de cada marca hay una historia.', reveal: 'Esta es la nuestra.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'cinema-fade', cameraMotion: 'pan-right', sceneTransition: 'none', bgEffect: 'grain' }),
+    pk({ id: 'cristal-flotante', label: 'Cristal Flotante Claro', layout: 'glass-card', category: 'Cine & Tech', align: 'center', lightSurface: true, tag: 'APPLE GLASS', blobA: '#DCE7FF', blobB: '#FFECF0', cardFill: 'rgba(255,255,255,0.62)',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#B3006A', tint: ['#DCE7FF', '#FFECF0'], scale: 1.0, sample: { hook: 'Estética limpia que retiene', reveal: 'Menos capas, más claridad.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'blur-in', cameraMotion: 'float-handheld' }),
+    pk({ id: 'hud-metrica', label: 'HUD Métrica', layout: 'kpi-hud', category: 'Cine & Tech', align: 'center', italicHook: true, tag: 'RESULTADO', accentInk: '#004D33',
+      fg: '#EAF1FF', secondary: '#b8c6dc', accent: '#D1FAE5', tint: ['#213145', '#101b2c'], scale: 1.0, sample: { hook: '+340%', reveal: 'Alcance orgánico en 30 días' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'fade-up' }),
+    pk({ id: 'terminal-ia', label: 'Terminal IA', layout: 'terminal', category: 'Cine & Tech', align: 'left', tag: 'IA · SYSTEM 01', ctaLabel: 'Run →', accentInk: '#0B1C30', cardFill: '#10243d',
+      fg: '#F8F9FF', secondary: '#D1FAE5', accent: '#D1FAE5', tint: ['#0B1C30', '#071322'], scale: 0.96, sample: { hook: 'Automatizá tu contenido sin perder tu voz.', reveal: '> guion · voz · edición en 1 clic' } },
+    { font: 'plus-jakarta', bodyFont: 'jetbrains-mono', textMode: 'typewriter', transition: 'typewriter' }),
+    /* Educativo */
+    pk({ id: 'tip-numerado', label: 'Tip Numerado', layout: 'big-number', category: 'Educativo', align: 'left', italicHook: true, lightSurface: true, panelFill: '#FFFFFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#7C5800', tint: ['#FFFFFF', '#f6f3ec'], scale: 1.0, sample: { hook: 'Mostrá el beneficio en los primeros 2 segundos.', reveal: 'Si no, el pulgar sigue de largo.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'slide-left' }),
+    pk({ id: 'salvia-serena', label: 'Salvia Serena', layout: 'organic-blob', category: 'Educativo', align: 'center', italicHook: true, lightSurface: true, tag: 'RUTINA', ctaLabel: '🔖  Guardalo', panelFill: '#D1FAE5', blobA: '#FFFFFF',
+      fg: '#004D33', secondary: '#1f5f45', accent: '#006947', tint: ['#D1FAE5', '#bff2d9'], scale: 1.04, sample: { hook: 'Cuidá la luz natural antes de grabar.', reveal: 'Ventana de frente, nunca de espaldas.' } },
+    { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'cinema-fade', cameraMotion: 'zoom-in-slow' }),
+    pk({ id: 'error-comun', label: 'Error Común', layout: 'alert-banner', category: 'Educativo', align: 'center', lightSurface: true, tag: 'NO HAGAS ESTO', alertFill: '#FFDADC', alertInk: '#891933', cardFill: '#FFFFFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#891933', tint: ['#F1F5FF', '#e6ecfa'], scale: 1.0, sample: { hook: 'Subir videos sin subtítulos ni gancho.', reveal: 'El 80% mira sin sonido.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', transition: 'pop' }),
+    pk({ id: 'mini-carrusel', label: 'Mini Carrusel', layout: 'carousel-progress', category: 'Educativo', align: 'center', lightSurface: true, steps: 4, panelFill: '#FFFFFF',
+      fg: '#0B1C30', secondary: '#3d4b60', accent: '#B3006A', tint: ['#FFFFFF', '#f7f3f6'], scale: 1.0, sample: { hook: '4 ideas para vender hoy mismo.', reveal: 'Deslizá y guardalo para después.' } },
+    { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'line-by-line', transition: 'slide-left' })
+  ];
+
   /* 25 plantillas curadas con identidad propia en 5 categorías prácticas:
    * - Viral & Limpio (5)
    * - Editorial & Lujo (5)
@@ -318,7 +418,7 @@
 
     /* === 2. EDITORIAL & LUJO (5) === */
     {
-      id: 'editorial', dynamicLayout: true, label: 'Vogue Editorial', layout: 'vogue', mode: 'editorial', category: 'Editorial & Lujo',
+      id: 'editorial', dynamicLayout: true, label: 'Vogue Dorado', layout: 'vogue', mode: 'editorial', category: 'Editorial & Lujo',
       fg: '#fbf7f0', secondary: '#dfd2bc', accent: '#d8b26e', align: 'left',
       tint: ['#1c1613', '#0d1016'], scale: 1.05, italicHook: true,
       defaults: { font: 'playfair', bodyFont: 'plus-jakarta', textMode: 'two-act', textEffect: 'clean', transition: 'fade-up', framing: 'ken-burns', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'vignette', colorGrade: 'warm-cine', position: 'center' }
@@ -356,22 +456,10 @@
       defaults: { font: 'plus-jakarta', bodyFont: 'sora', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'blur-focus', bgEffect: 'particles', colorGrade: 'cool-tech', position: 'center' }
     },
     {
-      id: 'pastel', dynamicLayout: true, label: 'Bento Seda Clara', layout: 'bento', mode: 'pastel', category: 'Tarjetas & Conversión',
-      fg: '#211c2b', secondary: '#574c68', accent: '#c94c7c', align: 'center',
-      tint: ['#f3d1dc', '#d8cdf2'], scale: 0.95,
-      defaults: { font: 'fraunces', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'fade-up', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'blur-focus', bgEffect: 'particles', colorGrade: 'natural', position: 'center' }
-    },
-    {
       id: 'tarjeta', dynamicLayout: true, label: 'Post Verificado', layout: 'social-verified', mode: 'card', category: 'Tarjetas & Conversión',
       fg: '#14171f', secondary: '#4b5563', accent: '#1d9bf0', align: 'left',
       tint: ['#181c28', '#29223a'], scale: 0.92,
       defaults: { font: 'plus-jakarta', bodyFont: 'plus-jakarta', textMode: 'block', textEffect: 'clean', transition: 'slide-left', framing: 'framed-blur', cameraMotion: 'static', sceneTransition: 'none', bgEffect: 'particles', colorGrade: 'natural', position: 'center' }
-    },
-    {
-      id: 'story-poll', dynamicLayout: true, label: 'Tarjeta Story CTA', layout: 'story-card', mode: 'story-card', category: 'Tarjetas & Conversión',
-      fg: '#17191f', secondary: '#4d5563', accent: '#ff4d79', align: 'center',
-      tint: ['#2d153d', '#731d47'], scale: 0.92,
-      defaults: { font: 'outfit', bodyFont: 'plus-jakarta', textMode: 'line-by-line', textEffect: 'clean', transition: 'kinetic-pop', framing: 'framed-blur', cameraMotion: 'float-handheld', sceneTransition: 'flash-white', bgEffect: 'aura-glow', colorGrade: 'vivid', position: 'center' }
     },
 
     /* === 4. CREATIVO & CANVA (5) === */
@@ -390,12 +478,6 @@
       defaults: { font: 'cinzel', bodyFont: 'cormorant', textMode: 'line-by-line', textEffect: 'outline', transition: 'blur-in', framing: 'cinema-wide', cameraMotion: 'zoom-out-slow', sceneTransition: 'film-burn', bgEffect: 'grain', colorGrade: 'warm-cine', position: 'center' }
     },
     {
-      id: 'monocromo', dynamicLayout: true, label: 'Noir de Autor', layout: 'vogue', mode: 'monocromo', category: 'Cine & Tech',
-      fg: '#ffffff', secondary: '#d1d5db', accent: '#ffffff', align: 'center', italicHook: true,
-      tint: ['#2b2b2b', '#0b0b0b'], scale: 1.03,
-      defaults: { font: 'bodoni', bodyFont: 'sora', textMode: 'two-act', textEffect: 'clean', transition: 'cinema-fade', framing: 'cinema-wide', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'grain', colorGrade: 'noir', position: 'center' }
-    },
-    {
       id: 'gradient-aurora', dynamicLayout: true, label: 'Aurora Mesh Studio', layout: 'aurora-mesh', mode: 'aurora', category: 'Cine & Tech',
       fg: '#ffffff', secondary: '#e4e8ff', accent: '#7df9ff', align: 'left',
       tint: ['#2d1b69', '#0f4c75'], scale: 1.0,
@@ -404,7 +486,7 @@
 
     /* === 6. MINIMAL DINÁMICO: cajas que abrazan el texto y viajan con él === */
     {
-      id: 'glass-float', dynamicLayout: true, label: 'Cristal Flotante', layout: 'float-glass', mode: 'minimal', category: 'Minimal Dinámico',
+      id: 'glass-float', dynamicLayout: true, label: 'Cristal Nocturno', layout: 'float-glass', mode: 'minimal', category: 'Minimal Dinámico',
       fg: '#ffffff', secondary: '#e8ecf4', accent: '#a5b4fc', align: 'center',
       tint: ['#14161d', '#0b0c11'], scale: 1.22,
       defaults: { font: 'dm-serif', bodyFont: 'manrope', textMode: 'line-by-line', textEffect: 'clean', transition: 'blur-in', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'blur-focus', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
@@ -420,12 +502,6 @@
       fg: '#3a1f2b', secondary: '#5e3a49', accent: '#d9738f', align: 'center', boxFill: '#f8e3e8', boxInk: '#3a1f2b', boxInkSoft: '#5e3a49', boxRadius: 26,
       tint: ['#2a1a21', '#140d11'], scale: 1.26,
       defaults: { font: 'great-vibes', bodyFont: 'manrope', textMode: 'block', textEffect: 'clean', transition: 'cinema-fade', framing: 'full', cameraMotion: 'zoom-in-slow', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'f-suave', position: 'center' }
-    },
-    {
-      id: 'sage-card', dynamicLayout: true, label: 'Salvia Serena', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
-      fg: '#1f2a22', secondary: '#3e4c41', accent: '#6f8f73', align: 'left', boxFill: '#e3eadf', boxInk: '#1f2a22', boxInkSoft: '#3e4c41', boxRadius: 12,
-      tint: ['#18201a', '#0c100d'], scale: 1.18,
-      defaults: { font: 'italiana', bodyFont: 'inter-tight', textMode: 'line-by-line', textEffect: 'clean', transition: 'ascend-mask', framing: 'full', cameraMotion: 'pan-left', sceneTransition: 'fade-black', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
     },
     {
       id: 'cobalt-card', dynamicLayout: true, label: 'Cobalto Nítido', layout: 'ink-card', mode: 'minimal', category: 'Minimal Dinámico',
@@ -474,12 +550,18 @@
       fg: '#ffffff', secondary: '#ececec', accent: '#ffffff', align: 'center',
       tint: ['#121212', '#060606'], scale: 1.24,
       defaults: { font: 'inter-tight', bodyFont: 'inter-tight', textMode: 'word', textEffect: 'clean', transition: 'fade-up', framing: 'full', cameraMotion: 'still', sceneTransition: 'none', bgEffect: 'none', colorGrade: 'natural', position: 'center' }
-    }
+    },
+    ...PAUSE_PACK
   ];
 
   // Alias de compatibilidad: cualquier proyecto JSON o guion viejo con uno de estos IDs
   // resuelve automáticamente a su plantilla equivalente mejorada.
   const LEGACY_TEMPLATE_ALIASES = {
+    // Retiradas por duplicar nombre y diseño con el pack «Pausa» (2026-12)
+    'pastel': 'bento-seda-clara',
+    'story-poll': 'tarjeta-story-cta',
+    'monocromo': 'noir-de-autor',
+    'sage-card': 'salvia-serena',
     // Plantillas retiradas por rígidas o poco profesionales → su reemplazo minimal dinámico
     'kinetic-marquee': 'cobalt-card',
     'ember': 'coral-bar',
@@ -524,20 +606,20 @@
     'hook-neon': 'neon',
     'lead-coral': 'story-poll',
     'client-proof': 'tarjeta',
-    'myth-buster': 'split',
+    'myth-buster': 'mito-vs-realidad',
     'mini-tutorial': 'cristal',
-    'before-after': 'split-diagonal',
+    'before-after': 'antes-y-despues',
     'founder-story': 'editorial',
     'product-drop': 'kinetic-marquee',
     'faq-fast': 'cristal',
-    'checklist-save': 'split',
+    'checklist-save': 'checklist-3-pasos',
     'price-breakdown': 'pastel',
     'day-in-life': 'polaroid',
     'hot-take': 'ember',
     'quick-win': 'neon',
     'behind-scenes': 'film-strip',
     'service-menu': 'tarjeta',
-    'mistake-fix': 'ember',
+    'mistake-fix': 'error-comun',
     'community-poll': 'story-poll',
     'testimonial-quote': 'cita',
     'cta-dm': 'story-poll',

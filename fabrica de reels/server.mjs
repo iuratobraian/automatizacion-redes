@@ -8,8 +8,9 @@ import { buildHyperframesHtml, HYPERFRAMES_THEMES, resolveTheme } from './hyperf
 import { buildSceneReelHtml } from './hyperframes-scenes.mjs';
 import { buildReelScriptPrompt, parseReelScripts, callChatGPTForIdeas, REEL_TOPICS } from '../reel-scripts.mjs';
 import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/client-strategy.mjs';
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
+import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
 import { transcribeVideo } from '../video-transcribe.mjs';
+import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from '../viral-script-extractor.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -69,6 +70,12 @@ function localPixabayKey() {
   return pixabayKey()
     || envFileValue(path.join(path.resolve(ROOT, '..'), '.env.local'), 'PIXABAY_API_KEY')
     || envFileValue(path.join(path.resolve(ROOT, '..'), '.env'), 'PIXABAY_API_KEY');
+}
+
+function localPexelsKey() {
+  return pexelsKey()
+    || envFileValue(path.join(path.resolve(ROOT, '..'), '.env.local'), 'PEXELS_API_KEY')
+    || envFileValue(path.join(path.resolve(ROOT, '..'), '.env'), 'PEXELS_API_KEY');
 }
 
 function getGeminiKey() {
@@ -147,11 +154,15 @@ function saveLocalFactoryLibrary(nextLib) {
 }
 
 async function readJson(req) {
-  let body = '';
+  // Juntamos Buffers y decodificamos una sola vez: sumar chunks como texto rompe acentos/emoji partidos entre chunks.
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 2_000_000) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
+    size += chunk.length;
+    if (size > 2_000_000) throw Object.assign(new Error('La solicitud es demasiado grande.'), { status: 413 });
+    chunks.push(chunk);
   }
+  const body = Buffer.concat(chunks).toString('utf8');
   try { return JSON.parse(body || '{}'); }
   catch { throw Object.assign(new Error('El cuerpo debe ser JSON válido.'), { status: 400 }); }
 }
@@ -268,9 +279,11 @@ async function generateIdeas(req, res) {
     let dbSaved = { saved: false };
     if (input.saveToDb !== false && Array.isArray(out.ideas) && out.ideas.length) {
       try {
-        const cleanSlug = String(topicId).replace(/[^a-z0-9-]/gi, '').slice(0, 26) || 'variados';
-        const listId = String(input.listId || `ia-${ksMode ? 'ks-' : ''}${cleanSlug}`);
-        const label = String(input.listLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${String(topic).split('(')[0].trim().slice(0, 48)}`);
+        // El cliente siempre manda listId/listLabel (elegidos en el diálogo de carpetas). Si falta, se usa
+        // el id del tema tal cual (tema base = su carpeta) y nunca un id derivado de una etiqueta nueva.
+        const cleanSlug = String(topicId).toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 40);
+        const listId = String(input.listId || (cleanSlug && cleanSlug !== 'all' ? cleanSlug : 'ia-variados'));
+        const label = String(input.listLabel || String(topic).split('(')[0].trim().slice(0, 48) || 'Variados');
         const saved = appendScriptsToLibrary(readLocalFactoryLibrary(), { listId, label, source: 'ai', items: out.ideas });
         saveLocalFactoryLibrary(saved.library);
         dbSaved = { saved: true, listId: saved.listId, label: saved.label, addedCount: saved.addedCount, totalCustomScripts: saved.customScriptsCount };
@@ -573,6 +586,22 @@ const server = createServer(async (req, res) => {
     saveLocalFactoryLibrary(out.library);
     return send(res, 200, { success: true, removed: out.removed, totalCustomScripts: out.customScriptsCount, totalLists: out.customListsCount, updatedAt: out.updatedAt });
   }
+  // 🔥 Extractor de guiones virales: buscar virales, sacar el guion completo y reescribirlo
+  if (req.method === 'POST' && url.pathname.startsWith('/api/agency/admin/fabrica/viral/')) {
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (!ct.includes('application/json')) return send(res, 415, { success: false, error: 'Se esperaba application/json.' });
+    let input;
+    try { input = await readJson(req); } catch (err) { return send(res, err.status || 400, { success: false, error: err.message }); }
+    const action = url.pathname.slice('/api/agency/admin/fabrica/viral/'.length);
+    try {
+      if (action === 'search') return send(res, 200, { success: true, ...(await searchViralVideos(input || {})) });
+      if (action === 'extract') return send(res, 200, { success: true, ...(await extractVideoScript(input?.url, { apiKey: getGeminiKey(), preferLang: input?.preferLang || 'es' })) });
+      if (action === 'rewrite') return send(res, 200, { success: true, ...(await analyzeAndRewrite({ ...(input || {}), apiKey: getGeminiKey() })) });
+      return send(res, 404, { success: false, error: 'Acción desconocida.' });
+    } catch (err) {
+      return send(res, err.status === 400 ? 400 : 502, { success: false, error: err.message });
+    }
+  }
   // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
   if (req.method === 'POST' && url.pathname === '/api/agency/admin/fabrica/transcribe') {
     const parts = [];
@@ -589,14 +618,14 @@ const server = createServer(async (req, res) => {
       return send(res, 502, { success: false, error: err.message });
     }
   }
-  // Pixabay para el Director (el servidor escucha solo en 127.0.0.1; la clave sale de .env.local)
+  // Pixabay + Pexels para el Director (el servidor escucha solo en 127.0.0.1; las claves salen de .env.local)
   if (req.method === 'GET' && url.pathname === '/api/agency/admin/pixabay/search') {
-    const out = await searchPixabay({ q: url.searchParams.get('q'), kind: url.searchParams.get('kind'), page: url.searchParams.get('page'), orientation: url.searchParams.get('orientation'), lang: url.searchParams.get('lang'), key: localPixabayKey() });
+    const out = await searchStock({ q: url.searchParams.get('q'), kind: url.searchParams.get('kind'), page: url.searchParams.get('page'), orientation: url.searchParams.get('orientation'), lang: url.searchParams.get('lang'), provider: url.searchParams.get('provider') || 'all', key: localPixabayKey(), pexels: localPexelsKey() });
     return send(res, out.ok ? 200 : out.status, out.ok ? { success: true, total: out.total, items: out.items } : { success: false, error: out.error });
   }
   if (req.method === 'GET' && url.pathname === '/api/agency/admin/pixabay/file') {
     const fileUrl = url.searchParams.get('url') || '';
-    if (!isAllowedPixabayFile(fileUrl)) return send(res, 403, { success: false, error: 'Solo archivos de pixabay.com' });
+    if (!isAllowedPixabayFile(fileUrl)) return send(res, 403, { success: false, error: 'Solo archivos de pixabay.com o pexels.com' });
     const up = await fetch(fileUrl, { signal: AbortSignal.timeout(120_000) }).catch(() => null);
     if (!up?.ok) return send(res, 502, { success: false, error: `Pixabay respondió ${up?.status || 'sin conexión'}` });
     res.writeHead(200, { 'content-type': up.headers.get('content-type') || 'application/octet-stream', 'cache-control': 'no-store' });

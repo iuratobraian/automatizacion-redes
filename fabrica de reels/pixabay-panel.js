@@ -87,10 +87,11 @@
     dlg.id = 'pixabayDlg';
     dlg.className = 'modal';
     dlg.innerHTML = `
-      <div class="modal-head"><h3>🖼 Pixabay · medios libres para tus reels</h3><button id="pxClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
+      <div class="modal-head"><h3>🖼 Pixabay + Pexels · medios libres para tus reels</h3><button id="pxClose" type="button" class="icon-btn" aria-label="Cerrar">×</button></div>
       <div class="px-tabs" id="pxTabs">${KINDS.map(k => `<button type="button" data-k="${k.id}">${k.label}</button>`).join('')}</div>
       <div id="pxSearchBar" class="px-bar">
         <input id="pxQuery" type="search" placeholder="Buscar (ej.: café, uñas, oficina, playa, ropa)" />
+        <select id="pxProvider" title="Banco de medios"><option value="all">Pixabay + Pexels</option><option value="pixabay">Solo Pixabay</option><option value="pexels">Solo Pexels</option></select>
         <select id="pxOrient" title="Orientación"><option value="vertical">Vertical (ideal reels)</option><option value="all">Cualquiera</option><option value="horizontal">Horizontal</option></select>
         <button id="pxSearch" type="button" class="primary-btn">Buscar</button>
       </div>
@@ -112,7 +113,7 @@
         </div>
       </div>
       <div class="px-foot" id="pxFoot">
-        <div class="px-note">Licencia de Pixabay: uso libre comercial, sin atribución obligatoria. <span id="pxSelCount">0 seleccionados</span></div>
+        <div class="px-note">Licencias libres para uso comercial. Fotos y videos de <a href="https://www.pixabay.com" target="_blank" rel="noopener">Pixabay</a> y <a href="https://www.pexels.com" target="_blank" rel="noopener">Pexels</a> (Pexels pide mostrar su crédito cuando sea posible). <span id="pxSelCount">0 seleccionados</span></div>
         <div style="display:flex;gap:6px">
           <button id="pxMore" type="button" class="secondary-btn" hidden>Más resultados</button>
           <button id="pxAdd" type="button" class="primary-btn" disabled>➕ Agregar a la Fábrica</button>
@@ -133,6 +134,7 @@
     $('pxSearch').onclick = () => search(true);
     $('pxQuery').addEventListener('keydown', e => { if (e.key === 'Enter') search(true); });
     $('pxMore').onclick = () => search(false);
+    $('pxProvider').onchange = () => { if (st.q && !['music', '3d'].includes(st.kind)) search(true); };
     $('pxAdd').onclick = addSelected;
     $('pxOpenMusic').onclick = () => {
       const q = encodeURIComponent(($('pxQuery').value || '').trim());
@@ -171,6 +173,7 @@
     $('pxGrid').hidden = music || threeD;
     $('pxFoot').hidden = music || threeD;
     $('pxOrient').hidden = music || threeD || st.kind === 'video';
+    $('pxProvider').hidden = music || threeD;
     $('pxSearch').hidden = music || threeD;
     if (music) { $('pxStatus').textContent = ''; }
     syncSel();
@@ -186,15 +189,15 @@
     st.q = q;
     st.page = reset ? 1 : st.page + 1;
     if (reset) { st.items = []; st.selected.clear(); }
-    $('pxStatus').textContent = '🔎 Buscando en Pixabay…';
+    $('pxStatus').textContent = '🔎 Buscando en los bancos de medios…';
     try {
-      const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value });
+      const params = new URLSearchParams({ q, kind: st.kind, page: String(st.page), orientation: $('pxOrient').value, provider: $('pxProvider').value });
       const res = await pixabayFetch(`/api/agency/admin/pixabay/search?${params}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.success) throw new Error(data.error || `Error ${res.status}`);
       st.items = reset ? data.items : st.items.concat(data.items);
       render();
-      $('pxStatus').textContent = data.items.length ? `${data.total.toLocaleString('es-AR')} resultados en Pixabay` : 'Sin resultados. Probá con otra palabra (en español o inglés).';
+      $('pxStatus').textContent = data.items.length ? `${data.total.toLocaleString('es-AR')} resultados (${$('pxProvider').selectedOptions[0]?.textContent || 'Pixabay'})` : 'Sin resultados. Probá con otra palabra (en español o inglés).';
       $('pxMore').hidden = st.items.length >= data.total || !data.items.length;
     } catch (err) {
       $('pxStatus').textContent = `❌ ${err.message}`;
@@ -210,7 +213,7 @@
           ? `<video src="${esc(it.preview)}" poster="${esc(it.thumb)}" muted loop playsinline preload="none" onmouseenter="this.play()" onmouseleave="this.pause()"></video>`
           : `<img src="${esc(it.thumb)}" alt="${esc(it.tags)}" loading="lazy">`}
         <span class="px-check">${st.selected.has(it.id) ? '✓' : ''}</span>
-        <span class="px-meta">${it.kind === 'video' ? `▶ ${it.duration}s · ` : ''}${esc(it.tags)}</span>
+        <span class="px-meta">${it.source === 'pexels' ? 'Pexels · ' : ''}${it.kind === 'video' ? `▶ ${it.duration}s · ` : ''}${esc(it.tags)}</span>
       </div>`).join('');
   }
 
@@ -250,7 +253,7 @@
         const blob = await download(it.url);
         const isVideo = it.kind === 'video';
         const ext = isVideo ? 'mp4' : (String(blob.type).includes('png') ? 'png' : 'jpg');
-        files.push(new File([blob], `pixabay-${it.id}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
+        files.push(new File([blob], `${String(it.id).startsWith('pexels-') ? '' : 'pixabay-'}${it.id}.${ext}`, { type: blob.type || (isVideo ? 'video/mp4' : 'image/jpeg') }));
       } catch (err) {
         toast(`No se pudo bajar un archivo: ${err.message}`);
       }
@@ -259,7 +262,7 @@
     if (!files.length) { $('pxStatus').textContent = '❌ No se pudo descargar ningún archivo.'; syncSel(); return; }
     injectFiles('mediaFiles', files);
     $('pxStatus').textContent = `✅ ${files.length} archivo(s) agregados a la Fábrica.`;
-    toast(`🖼 ${files.length} medio(s) de Pixabay agregados`);
+    toast(`🖼 ${files.length} medio(s) libres agregados`);
     st.selected.clear();
     render();
     syncSel();

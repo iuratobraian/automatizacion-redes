@@ -268,6 +268,7 @@
     factoryMode: true,
     autoExport: true,
     premiumMode: true,
+    motionAutopilot: true,
     safeZones: false,
     videos: [],
     images: [],
@@ -842,6 +843,10 @@
     if ($('filterCardsTpl')) $('filterCardsTpl').textContent = `🗂 Tarjetas & CTA (${catCount('Tarjetas & Conversión')})`;
     if ($('filterCreativeTpl')) $('filterCreativeTpl').textContent = `◇ Minimal Dinámico (${catCount('Minimal Dinámico') + catCount('Creativo & Canva')})`;
     if ($('filterCinemaTpl')) $('filterCinemaTpl').textContent = `🎬 Cine & Tech (${catCount('Cine & Tech')})`;
+    if ($('filterEduTpl')) $('filterEduTpl').textContent = `🎓 Educativo (${catCount('Educativo')})`;
+    if ($('filterFeedTpl')) $('filterFeedTpl').textContent = `▭ Feed 4:5 (${window.PostDesigner?.FEED_TEMPLATES?.length || 0})`;
+    if ($('filterEduTpl') && !$('filterEduTpl').onclick) $('filterEduTpl').onclick = () => { state.tplFilter = 'edu'; renderTemplateGrid(); };
+    if ($('filterFeedTpl') && !$('filterFeedTpl').onclick) $('filterFeedTpl').onclick = () => { state.tplFilter = 'feed'; renderTemplateGrid(); };
     if ($('filterKsTpl')) $('filterKsTpl').textContent = `✦ KS+ (${ksPresets.length})`;
     $('filterFavTpl').textContent = `★ Favoritas (${state.favorites.length})`;
 
@@ -852,17 +857,21 @@
     $('filterCreativeTpl')?.classList.toggle('active', state.tplFilter === 'creative');
     $('filterCinemaTpl')?.classList.toggle('active', state.tplFilter === 'cinema');
     $('filterKsTpl')?.classList.toggle('active', state.tplFilter === 'ks');
+    $('filterEduTpl')?.classList.toggle('active', state.tplFilter === 'edu');
+    $('filterFeedTpl')?.classList.toggle('active', state.tplFilter === 'feed');
     $('filterFavTpl').classList.toggle('active', state.tplFilter === 'fav');
 
     window.KSLayer?.renderQuickBar?.();
 
     grid.replaceChildren();
+    if (state.tplFilter === 'feed') { renderFeedGrid(grid, curRow); return; }
     const visibleTemplates = state.tplFilter === 'ks' ? ksPresets
       : state.tplFilter === 'viral' ? P.templates.filter(t => t.category === 'Viral & Limpio')
       : state.tplFilter === 'editorial' ? P.templates.filter(t => t.category === 'Editorial & Lujo')
       : state.tplFilter === 'cards' ? P.templates.filter(t => t.category === 'Tarjetas & Conversión')
       : state.tplFilter === 'creative' ? P.templates.filter(t => t.category === 'Minimal Dinámico' || t.category === 'Creativo & Canva')
       : state.tplFilter === 'cinema' ? P.templates.filter(t => t.category === 'Cine & Tech')
+      : state.tplFilter === 'edu' ? P.templates.filter(t => t.category === 'Educativo')
       : state.tplFilter === 'fav'
       ? [...ksPresets.filter(k => state.favorites.includes(k.id)), ...P.templates.filter(t => state.favorites.includes(t.id))]
       : [...P.templates, ...ksPresets];
@@ -984,6 +993,103 @@
       );
 
       wrap.append(btn, star, tools);
+      grid.append(wrap);
+    });
+  }
+
+  /* Sector «Feed 4:5»: láminas estáticas nativas 1080×1350 (PostDesigner) con el texto del reel */
+  const feedThumbCache = new Map();
+  function feedThumb(row, tplId, index, maxW = 300) {
+    const key = `${tplId}|${index}|${row.hook || ''}|${row.reveal || ''}|${row.cta || ''}|${row.badge || ''}|${maxW}`;
+    if (feedThumbCache.has(key)) return feedThumbCache.get(key);
+    let url = '';
+    try {
+      const big = window.PostDesigner.renderFeedRow(row, tplId, { index });
+      const c = document.createElement('canvas');
+      c.width = maxW; c.height = Math.round(maxW * 1350 / 1080);
+      c.getContext('2d').drawImage(big, 0, 0, c.width, c.height);
+      url = c.toDataURL('image/jpeg', 0.82);
+    } catch { url = ''; }
+    if (feedThumbCache.size > 120) feedThumbCache.clear();
+    feedThumbCache.set(key, url);
+    return url;
+  }
+
+  function renderFeedGrid(grid, row) {
+    const PD = window.PostDesigner;
+    const note = (txt) => {
+      const el = document.createElement('div');
+      el.style.cssText = 'grid-column:1/-1;padding:14px;text-align:center;color:var(--muted);font-size:12px;border:1px dashed var(--line);border-radius:10px';
+      el.textContent = txt;
+      grid.append(el);
+    };
+    if (!PD?.FEED_TEMPLATES) return note('El diseñador de feed no cargó (post-designer.js).');
+    const hasText = row && String(row.hook || '').trim();
+    const sample = hasText ? row : { hook: 'Tu idea en una frase', reveal: 'Primero esto / después aquello / y el cierre', cta: 'Comentá GUIA' };
+    const sel = row?.cfg?.feedTemplate || '';
+    const head = document.createElement('div');
+    head.className = 'feed-sector-head';
+    head.style.cssText = 'grid-column:1/-1;display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--md-surface-container-low, transparent)';
+    if (sel && PD.FEED_BY_ID[sel]) {
+      const img = document.createElement('img');
+      img.src = feedThumb(sample, sel, state.current, 360);
+      img.alt = `Vista 4:5 de ${PD.FEED_BY_ID[sel].label}`;
+      img.style.cssText = 'width:120px;aspect-ratio:4/5;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);flex-shrink:0';
+      head.append(img);
+    }
+    const info = document.createElement('div');
+    info.style.cssText = 'display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.4';
+    const title = document.createElement('strong');
+    title.textContent = sel ? `Feed 4:5 · ${PD.FEED_BY_ID[sel]?.label || sel}` : 'Feed 4:5 · láminas estáticas';
+    const desc = document.createElement('span');
+    desc.style.color = 'var(--muted)';
+    desc.textContent = !row
+      ? 'Cargá una idea o un reel para diseñar su lámina de feed.'
+      : `Tamaño real 1080×1350 (no es un recorte del 9:16). Usa el gancho, la revelación y el CTA de este reel${hasText ? '' : ' (todavía sin texto: se ve un ejemplo)'}.`;
+    info.append(title, desc);
+    if (row && sel) {
+      const actions = document.createElement('div');
+      actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
+      const dl = document.createElement('button');
+      dl.type = 'button'; dl.className = 'seg-btn'; dl.textContent = '⬇ Descargar lámina 4:5';
+      dl.onclick = () => window.KSLayer?.downloadStills?.({ rowsIdx: [state.current], format: 'feed' });
+      const off = document.createElement('button');
+      off.type = 'button'; off.className = 'seg-btn'; off.textContent = 'Quitar';
+      off.onclick = () => { delete row.cfg.feedTemplate; changed(); renderTemplateGrid(); };
+      actions.append(dl, off);
+      info.append(actions);
+    }
+    head.append(info);
+    grid.append(head);
+    PD.FEED_TEMPLATES.forEach(tpl => {
+      const wrap = document.createElement('div');
+      wrap.className = 'tpl-card-wrap is-feed-card';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tpl-card' + (tpl.id === sel ? ' active' : '');
+      btn.dataset.feedId = tpl.id;
+      const img = document.createElement('img');
+      img.src = feedThumb(sample, tpl.id, state.current);
+      img.alt = '';
+      img.loading = 'lazy';
+      img.style.cssText = 'width:100%;aspect-ratio:4/5;object-fit:cover;border-radius:8px;display:block';
+      const name = document.createElement('span');
+      name.className = 'tpl-name';
+      name.textContent = tpl.label;
+      const cat = document.createElement('span');
+      cat.className = 'tpl-cat';
+      cat.textContent = `Feed 4:5 · ${PD.BRANDS[tpl.brandId]?.label || tpl.brandId}`;
+      btn.append(img, name, cat);
+      btn.onclick = () => {
+        if (!row) return toast('Primero cargá una idea o un reel.');
+        row.cfg ??= {};
+        if (row.cfg.feedTemplate === tpl.id) delete row.cfg.feedTemplate;
+        else row.cfg.feedTemplate = tpl.id;
+        changed();
+        renderTemplateGrid();
+        toast(row.cfg.feedTemplate ? `▭ Lámina de feed: ${tpl.label}. «Descargar imágenes» la exporta en 1080×1350.` : 'Lámina de feed quitada');
+      };
+      wrap.append(btn);
       grid.append(wrap);
     });
   }
@@ -1753,7 +1859,83 @@
     segment.enabled = segment.enabled !== false;
     segment.duration = clamp(Number(segment.duration) || fallbackDuration, 0.4, 12);
     segment.transition ||= 'crossfade';
+    // Cada pausa puede tener su plantilla y su texto (vacío = plantilla y texto del reel)
+    if (segment.styleId && !P.templateById[segment.styleId]) delete segment.styleId;
     return segment;
+  }
+
+  // Plantillas del pack «Pausa» que se reparten al activar las pausas, para que cada una se vea distinta
+  const PAUSE_ROTATION = ['mito-vs-realidad', 'checklist-3-pasos', 'hud-metrica', 'pregunta-directa', 'antes-y-despues', 'error-comun', 'tip-numerado', 'tarjeta-story-cta'];
+  function templateSegmentLabel(segment, row) {
+    const id = segment?.styleId || row?.cfg?.style || state.base.style;
+    return P.templateById[id]?.label || 'plantilla';
+  }
+  // Inspector de una pausa: su plantilla y su texto propio (gancho + revelación)
+  function syncTemplateSegmentEditor(segment, row) {
+    const anchor = $('layerInspTxWrap');
+    if (!anchor) return;
+    let wrap = $('layerInspTplSegWrap');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.id = 'layerInspTplSegWrap';
+      wrap.className = 'field';
+      wrap.innerHTML = '<label for="tlSegStyle">Plantilla de esta pausa</label><select id="tlSegStyle"></select>'
+        + '<label for="tlSegHook" style="margin-top:6px">Texto principal de la pausa</label><input id="tlSegHook" type="text" maxlength="120" placeholder="Vacío = gancho del reel">'
+        + '<label for="tlSegReveal" style="margin-top:6px">Texto secundario</label><textarea id="tlSegReveal" rows="2" maxlength="220" placeholder="Vacío = revelación del reel. Para listas: 1. … / 2. … / 3. …"></textarea>';
+      anchor.after(wrap);
+    }
+    wrap.hidden = !segment;
+    if (!segment) return;
+    const sel = $('tlSegStyle');
+    const rowStyle = row?.cfg?.style || value(state.current, 'style');
+    const groups = {};
+    P.templates.forEach(tpl => { (groups[tpl.category || 'Otras'] ??= []).push(tpl); });
+    sel.replaceChildren();
+    const same = document.createElement('option');
+    same.value = '';
+    same.textContent = `Igual que el reel (${P.templateById[rowStyle]?.label || rowStyle})`;
+    sel.append(same);
+    Object.entries(groups).forEach(([cat, list]) => {
+      const og = document.createElement('optgroup');
+      og.label = cat;
+      list.forEach(tpl => { const op = document.createElement('option'); op.value = tpl.id; op.textContent = tpl.label; og.append(op); });
+      sel.append(og);
+    });
+    sel.value = segment.styleId && P.templateById[segment.styleId] ? segment.styleId : '';
+    $('tlSegHook').value = segment.hook || '';
+    $('tlSegReveal').value = segment.reveal || '';
+    const apply = (persist) => {
+      const st = sel.value;
+      if (st) segment.styleId = st; else delete segment.styleId;
+      segment.hook = $('tlSegHook').value.trim().slice(0, 120);
+      segment.reveal = $('tlSegReveal').value.trim().slice(0, 220);
+      if (!segment.hook) delete segment.hook;
+      if (!segment.reveal) delete segment.reveal;
+      drawCurrent(state.scrubT);
+      if (persist) { renderLayersTimeline(); changed(); }
+    };
+    sel.onchange = () => apply(true);
+    $('tlSegHook').oninput = () => apply(false);
+    $('tlSegReveal').oninput = () => apply(false);
+    $('tlSegHook').onchange = () => apply(true);
+    $('tlSegReveal').onchange = () => apply(true);
+  }
+
+  function setInterleaveTemplates(i, on) {
+    const row = state.rows[i];
+    if (!row) return;
+    row.cfg ??= {};
+    row.cfg.interleaveTemplate = Boolean(on);
+    if (on) {
+      const clips = getClipsForRow(i);
+      const rowStyle = P.resolveStyleId?.(value(i, 'style')) || value(i, 'style');
+      const pool = PAUSE_ROTATION.filter(id => P.templateById[id] && id !== rowStyle);
+      clips.slice(0, -1).forEach((_, idx) => {
+        const seg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg.templateGap) || 2.1, 0.8, 4.5));
+        seg.enabled = true;
+        if (!seg.styleId && pool.length) seg.styleId = pool[idx % pool.length];
+      });
+    }
   }
 
   // La plantilla recupera el protagonismo entre medios. Estos segmentos son
@@ -1838,7 +2020,8 @@
         const localT = clamp(t - acc, 0, dur);
         if (entry.kind === 'template') {
           return { clipIndex: -1, clip: null, prevClip: null, clipLocalT: localT, clipDur: dur,
-            clipStartGlobal: acc, transitionId: entry.segment?.transition || 'none', transitionProgress: 1, isTemplate: true };
+            clipStartGlobal: acc, transitionId: entry.segment?.transition || 'none', transitionProgress: 1, isTemplate: true,
+            segment: entry.segment ? { ...entry.segment, start: acc, duration: dur } : null };
         }
         const c = entry.clip;
         const idx = entry.clipIndex;
@@ -2045,7 +2228,7 @@
       state.activeTimelineClipIdx = -1;
       prevFrameReady = false;
       return { current: null, prev: null, transition: 'none', transitionProgress: 1,
-        clipTime: info.clipLocalT, clipDuration: info.clipDur, clipIndex: -1, isTemplate: true };
+        clipTime: info.clipLocalT, clipDuration: info.clipDur, clipIndex: -1, isTemplate: true, segment: info.segment };
     }
 
     const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
@@ -2310,14 +2493,22 @@
       tray.replaceChildren();
       tray.hidden = (vCount + iCount) === 0;
       if (!tray.hidden) {
-        const lbl = document.createElement('div');
+        // Plegada por defecto: es la misma galería de "Medios", acá solo como atajo para arrastrar.
+        const box = document.createElement('details');
+        box.className = 'timeline-media-tray-box';
+        try { box.open = localStorage.getItem('fx-collapse:tlMediaTray') === 'open'; } catch (_) {}
+        box.addEventListener('toggle', () => {
+          try { localStorage.setItem('fx-collapse:tlMediaTray', box.open ? 'open' : 'closed'); } catch (_) {}
+        });
+        const lbl = document.createElement('summary');
         lbl.className = 'timeline-media-tray-lbl';
-        lbl.textContent = '🎞 Arrastra tus medios a la línea de tiempo (o pulsa +):';
+        lbl.textContent = `🎞 Tus medios (${vCount + iCount}) — abrir para arrastrar a la línea de tiempo`;
         const row = document.createElement('div');
         row.className = 'timeline-media-tray-row';
         state.videos.forEach((v, idx) => row.append(makeMediaTile('video', v, idx)));
         state.images.forEach((im, idx) => row.append(makeMediaTile('image', im, idx)));
-        tray.append(lbl, row);
+        box.append(lbl, row);
+        tray.append(box);
       }
     }
 
@@ -2631,25 +2822,135 @@
       return { listId: existing.id, listLabel: existing.label, isNew: false };
     }
 
-    const defaultLabel = suggestedLabel || `🤖 IA${ksMode ? ' KS+' : ''} · ${themeTitle}`;
-    const typed = typeof window.prompt === 'function'
-      ? window.prompt(
-          'Esta categoría todavía no existe en tu biblioteca.\n¿Cómo querés que se llame la nueva categoría para guardar estos guiones?',
-          defaultLabel
-        )
-      : defaultLabel;
-    const finalLabel = String(typed ?? '').trim() || defaultLabel;
-    const labelSlug = finalLabel
+    // Sin preguntar (modo fábrica / sin diálogo): id determinista a partir del nombre, así
+    // el mismo tema siempre cae en la MISMA carpeta y no se crea una nueva por click.
+    const finalLabel = String(suggestedLabel || (topic === 'all' && !customTopic ? 'Variados' : themeTitle)).trim() || 'Variados';
+    const sameName = findScriptsFolderByLabel(finalLabel);
+    if (sameName) return { ...sameName, isNew: false };
+    return { listId: scriptsFolderIdFor(finalLabel), listLabel: finalLabel, isNew: true };
+  }
+
+  /* ---------- Carpetas de guiones: id determinista + diálogo "¿en qué carpeta van?" ---------- */
+  function scriptsFolderNorm(s) {
+    return String(s || '')
       .toLowerCase()
-      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-      .replace(/🤖|\bia\b|ks\+/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 32) || cleanSlug;
-    const listId = labelSlug.startsWith('ia-') || labelSlug.startsWith('csv-')
-      ? labelSlug
-      : `ia-${ksMode ? 'ks-' : ''}${labelSlug}`;
-    return { listId, listLabel: finalLabel, isNew: true };
+      .normalize('NFD').replace(/[̀-ͯ]/g, '')
+      .replace(/🤖\s*ia(\s*ks\+)?\s*·\s*/gi, '')
+      .replace(/^📂\s*/, '')
+      .replace(/\s*\(.*$/, '')
+      .replace(/[^a-z0-9]+/g, ' ')
+      .trim();
+  }
+  function scriptsFolderIdFor(label) {
+    const slug = scriptsFolderNorm(label).replace(/\s+/g, '-').slice(0, 72) || 'variados';
+    return `ia-${slug}`;
+  }
+  /** Busca una carpeta (tema base o propia) que ya tenga ese nombre, para no duplicarla. */
+  function findScriptsFolderByLabel(label) {
+    const want = scriptsFolderNorm(label);
+    if (!want) return null;
+    const lib = window.ReelsIdeaLibrary;
+    const baseIds = new Set(lib?.baseThemeIds?.() || []);
+    const base = (lib?.themes || []).find(t => baseIds.has(t.id) && t.id !== 'saludo-hora' && scriptsFolderNorm(t.label) === want);
+    if (base) return { listId: base.id, listLabel: String(base.label).replace(/\s*\(.*$/, '').trim() };
+    const wantId = scriptsFolderIdFor(label);
+    const own = (lib?.getCustomLists?.() || []).find(l => scriptsFolderNorm(l.label) === want || l.id === wantId);
+    return own ? { listId: own.id, listLabel: own.label } : null;
+  }
+
+  /**
+   * Diálogo para elegir la carpeta destino de guiones nuevos (temas base + carpetas propias, o una nueva).
+   * Devuelve { listId, listLabel } o null si se cancela. `suggested` viene de resolveTargetCategoryForAi.
+   */
+  function pickScriptsFolder({ title = '📁 ¿En qué carpeta van estos guiones?', desc = '', suggested = null, okLabel = 'Guardar en esta carpeta', excludeId = '' } = {}) {
+    return new Promise(resolve => {
+      const lib = window.ReelsIdeaLibrary;
+      let dlg = document.getElementById('scriptsFolderDialog');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.id = 'scriptsFolderDialog';
+        dlg.className = 'modal';
+        dlg.setAttribute('aria-labelledby', 'scriptsFolderTitle');
+        dlg.innerHTML = `
+          <div class="modal-head">
+            <h3 id="scriptsFolderTitle"></h3>
+            <button type="button" class="icon-btn" data-act="cancel" aria-label="Cerrar">×</button>
+          </div>
+          <p id="scriptsFolderDesc"></p>
+          <div class="field-grid" style="margin-top:10px">
+            <div class="field full">
+              <label for="scriptsFolderSelect">Carpeta</label>
+              <select id="scriptsFolderSelect"></select>
+            </div>
+            <div class="field full" id="scriptsFolderNewWrap" hidden>
+              <label for="scriptsFolderNew">Nombre de la carpeta nueva</label>
+              <input id="scriptsFolderNew" type="text" maxlength="60" placeholder="Ej.: Trading positivo, Clientes de estética…">
+              <small id="scriptsFolderHint" style="opacity:.75"></small>
+            </div>
+          </div>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;flex-wrap:wrap">
+            <button type="button" class="secondary-btn" data-act="cancel">Cancelar</button>
+            <button type="button" class="primary-btn" data-act="ok"></button>
+          </div>`;
+        document.body.append(dlg);
+      }
+      const sel = dlg.querySelector('#scriptsFolderSelect');
+      const newWrap = dlg.querySelector('#scriptsFolderNewWrap');
+      const newInput = dlg.querySelector('#scriptsFolderNew');
+      const hint = dlg.querySelector('#scriptsFolderHint');
+      dlg.querySelector('#scriptsFolderTitle').textContent = title;
+      dlg.querySelector('#scriptsFolderDesc').textContent = desc || 'Elegí un tema o una carpeta que ya tengas. Creá una nueva solo si ninguna corresponde.';
+      dlg.querySelector('[data-act="ok"]').textContent = okLabel;
+
+      const baseIds = new Set(lib?.baseThemeIds?.() || []);
+      const themes = lib?.themes || [];
+      const own = (lib?.getCustomLists?.() || []).filter(l => !baseIds.has(l.id) && l.id !== excludeId);
+      sel.replaceChildren();
+      const gOwn = document.createElement('optgroup');
+      gOwn.label = 'Tus carpetas';
+      own.forEach(l => gOwn.append(new Option(`📂 ${l.label} · ${l.count}`, l.id)));
+      const gBase = document.createElement('optgroup');
+      gBase.label = 'Temas';
+      themes.filter(t => baseIds.has(t.id) && t.id !== 'saludo-hora' && t.id !== excludeId)
+        .forEach(t => gBase.append(new Option(`${String(t.label).replace(/\s*\(.*$/, '')} · ${t.count}`, t.id)));
+      if (own.length) sel.append(gOwn);
+      sel.append(gBase, new Option('➕ Nueva carpeta…', '__new__'));
+
+      const sugId = suggested?.listId || '';
+      const sugExists = Boolean(sugId) && [...sel.options].some(o => o.value === sugId);
+      sel.value = sugExists ? sugId : (suggested ? '__new__' : (sel.options[0]?.value || '__new__'));
+      newInput.value = sugExists ? '' : String(suggested?.listLabel || '').replace(/🤖\s*IA(\s*KS\+)?\s*·\s*/i, '');
+      const syncNew = () => {
+        newWrap.hidden = sel.value !== '__new__';
+        const match = sel.value === '__new__' ? findScriptsFolderByLabel(newInput.value) : null;
+        hint.textContent = match ? `Ya existe "${match.listLabel}": se van a guardar ahí.` : '';
+      };
+      sel.onchange = () => { syncNew(); if (sel.value === '__new__') newInput.focus(); };
+      newInput.oninput = syncNew;
+      syncNew();
+
+      let done = false;
+      const finish = result => {
+        if (done) return;
+        done = true;
+        if (dlg.open) dlg.close();
+        resolve(result);
+      };
+      dlg.oncancel = e => { e.preventDefault(); finish(null); };
+      dlg.querySelectorAll('[data-act="cancel"]').forEach(b => { b.onclick = () => finish(null); });
+      dlg.querySelector('[data-act="ok"]').onclick = () => {
+        if (sel.value === '__new__') {
+          const name = newInput.value.trim();
+          if (!name) { newInput.focus(); return; }
+          finish(findScriptsFolderByLabel(name) || { listId: scriptsFolderIdFor(name), listLabel: name });
+          return;
+        }
+        const ownHit = own.find(l => l.id === sel.value);
+        const baseHit = themes.find(t => t.id === sel.value);
+        finish({ listId: sel.value, listLabel: ownHit?.label || String(baseHit?.label || sel.value).replace(/\s*\(.*$/, '').trim() });
+      };
+      dlg.showModal();
+    });
   }
 
   /* ---------- Fábrica: ideas para un lote de contenido nuevo ---------- */
@@ -2658,7 +2959,12 @@
     const topic = choice.topic || 'marketing';
     let ideas = null;
     if (choice.useAI) {
-      const targetCat = resolveTargetCategoryForAi({ topic, customTopic: choice.customTopic || '' });
+      const autoCat = resolveTargetCategoryForAi({ topic, customTopic: choice.customTopic || '' });
+      // En modo fábrica no se frena: usa la carpeta determinista. A mano, pregunta dónde guardarlos.
+      const targetCat = state.factoryMode ? autoCat : ((await pickScriptsFolder({
+        desc: `La IA va a crear guiones para ${count} archivo(s). Elegí en qué carpeta guardarlos.`,
+        suggested: autoCat
+      })) || autoCat);
       try {
         const { res } = await localApiFetch('/api/generate-ideas', {
           method: 'POST',
@@ -3673,6 +3979,24 @@
       const clipLbl = document.createElement('div');
       clipLbl.className = 'layer-track-label';
       clipLbl.textContent = '🎬 Clips';
+      const pauseToggle = document.createElement('button');
+      pauseToggle.type = 'button';
+      pauseToggle.className = 'tl-pause-toggle' + (row.cfg?.interleaveTemplate === true ? ' is-on' : '');
+      pauseToggle.textContent = row.cfg?.interleaveTemplate === true ? '▧ Pausas ✓' : '▧ + Pausas';
+      pauseToggle.title = row.cfg?.interleaveTemplate === true
+        ? 'Quitar las plantillas-pausa entre clips'
+        : 'Intercalar una plantilla entre cada clip (video → plantilla → imagen → plantilla). Cada pausa puede tener su plantilla y su texto.';
+      pauseToggle.style.cssText = 'display:block;margin-top:4px;font-size:10px;padding:2px 6px;border-radius:999px;border:1px solid var(--line);background:transparent;color:inherit;cursor:pointer';
+      pauseToggle.onclick = e => {
+        e.stopPropagation();
+        const on = row.cfg?.interleaveTemplate !== true;
+        setInterleaveTemplates(state.current, on);
+        renderLayersTimeline();
+        drawCurrent(clamp(state.scrubT, 0, effectiveReelDuration(state.current)));
+        changed();
+        toast(on ? '▧ Pausas activadas: tocá cada barra ▧ para elegir su plantilla y su texto' : 'Pausas entre clips quitadas');
+      };
+      clipLbl.append(pauseToggle);
       const clipLane = document.createElement('div');
       clipLane.className = 'layer-track-lane';
 
@@ -3769,7 +4093,7 @@
         };
         clipLane.append(seg);
         acc += eff;
-        if (row.cfg?.interleaveTemplate !== false && idx < clips.length - 1) {
+        if (row.cfg?.interleaveTemplate === true && idx < clips.length - 1) {
           const gapCfg = templateSegmentConfig(row, `between-${idx}`, clamp(Number(row.cfg?.templateGap) || 2.1, 0.8, 4.5));
           if (!gapCfg.enabled) return;
           const gap = gapCfg.duration;
@@ -3780,7 +4104,8 @@
           templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
           templateSeg.style.width = `${clamp((gap / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
           templateSeg.title = 'Plantilla entre medios · clic para editar o ✕ para eliminar';
-          templateSeg.innerHTML = '<span class="layer-bar-text">▧ plantilla</span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
+          templateSeg.innerHTML = '<span class="layer-bar-text"></span><span class="tpl-seg-del" title="Eliminar esta plantilla entre clips">✕</span>';
+          templateSeg.querySelector('.layer-bar-text').textContent = `▧ ${templateSegmentLabel(gapCfg, row)}`;
           const templateStart = acc;
           templateSeg.onclick = e => {
             if (e.target?.closest?.('.tpl-seg-del')) {
@@ -3801,7 +4126,7 @@
           acc += gap;
         }
       });
-      if (row.cfg?.interleaveTemplate !== false && acc < totalDur - 0.1) {
+      if (row.cfg?.interleaveTemplate === true && acc < totalDur - 0.1) {
         const tailCfg = templateSegmentConfig(row, 'tail', totalDur - acc);
         if (tailCfg.enabled) {
           const tailKey = `template:${tailCfg.id}`;
@@ -3811,7 +4136,8 @@
           templateSeg.style.left = `${clamp((acc / totalDur) * 100, 0, 98)}%`;
           templateSeg.style.width = `${clamp((tailCfg.duration / totalDur) * 100, 3, 100 - (acc / totalDur) * 100)}%`;
           templateSeg.title = 'Plantilla después del último medio · clic para editar o ✕ para eliminar';
-          templateSeg.innerHTML = '<span class="layer-bar-text">▧ cierre de plantilla</span><span class="tpl-seg-del" title="Eliminar este cierre de plantilla">✕</span>';
+          templateSeg.innerHTML = '<span class="layer-bar-text"></span><span class="tpl-seg-del" title="Eliminar este cierre de plantilla">✕</span>';
+          templateSeg.querySelector('.layer-bar-text').textContent = `▧ cierre · ${templateSegmentLabel(tailCfg, row)}`;
           const tailStart = acc;
           templateSeg.onclick = e => {
             if (e.target?.closest?.('.tpl-seg-del')) {
@@ -3875,7 +4201,7 @@
         key: `template:${entry.templateId}`,
         icon: '▧',
         label: entry.tail ? 'Plantilla final' : 'Plantilla entre medios',
-        text: `${entry.transition || segment?.transition || 'crossfade'} · editable`,
+        text: `${templateSegmentLabel(segment, row)} · ${segment?.hook ? segment.hook.slice(0, 24) : (entry.transition || segment?.transition || 'crossfade')}`,
         start,
         dur: entry.duration,
         cls: 'layer-template-seg',
@@ -4310,6 +4636,7 @@
     const isBeat = Boolean(beatBlk);
     const isAudio = Boolean(audioSel);
     $('layerInspSrcWrap').hidden = !isAudio;
+    window.VoiceEdit?.refreshInspector?.(audioSel);
 
     if ((isKs && !ksBlk) || (key.startsWith('beat:') && !beatBlk) || (key.startsWith('audio:') && !audioSel) || (isSub && !subBlk) || (isExtra && !extraBlk) || (isTemplate && !templateBlk) || (isEmoji && !emojiBlk) || (isSfx && !sfxBlk) || (isDynamicFx && !dynamicFxBlk)) {
       state.selectedTimelineLayer = null;
@@ -4422,6 +4749,7 @@
       if ($('tlMotionValue')) $('tlMotionValue').value = dynamicFxBlk.value || '';
       if ($('tlMotionBadge')) $('tlMotionBadge').value = dynamicFxBlk.badge || '';
     }
+    syncTemplateSegmentEditor(isTemplate ? templateBlk : null, row);
     if (isTemplate) {
       fillSelect('tlLayerTransition', P.transitions, templateBlk.transition || 'crossfade');
     }
@@ -4445,7 +4773,7 @@
         ];
         fillSelect('tlLayerFont', ksFonts, ksBlk.font || (ksBlk.kind === 'text' ? 'titulo' : 'subtitulo'));
       }
-      fillSelect('tlLayerTransition', [
+      fillSelect('tlLayerTransition', window.KSTemplates?.anims || [
         { id: 'pop', label: 'Pop' },
         { id: 'fade', label: 'Aparecer' },
         { id: 'slide-up', label: 'Subir' },
@@ -4680,7 +5008,8 @@
       ? options(state.current)
       : { ...state.base, handle: state.handle, watermarkSize: state.watermarkSize };
 
-    const mediaState = state.rows.length ? buildMediaStateFor(state.current, t, renderOpts) : video;
+    // Al medir capas no se tocan los reproductores (buscar/pausar videos de otro reel dejaba la vista previa rota)
+    const mediaState = state.rows.length && !renderOpts.measuring ? buildMediaStateFor(state.current, t, renderOpts) : video;
     const hitBoxes = {};
 
     // Sonido dinámico al aparecer gancho o revelación/cartel (respetando tiempos de la línea de tiempo)
@@ -4742,7 +5071,10 @@
         interactive: false,
         ksActive: true,
         outHitBoxes: hitBoxes,
-        onAfterMedia: c => { try { adaptMotionToFrame(c, row, t); } catch (err) { console.warn('[Motion adapt]', err); } },
+        onAfterMedia: (c, hb) => {
+          try { adaptMotionToFrame(c, row, t); } catch (err) { console.warn('[Motion adapt]', err); }
+          try { window.KSLayer?.drawBackdrop?.(c, row, t, hb, renderOpts); } catch (err) { console.warn('[KSLayer backdrop]', err); }
+        },
         onDrawKsForeground: c => { try { window.ReelDirector.draw(c, row, t, R.W, R.H, { accent: o.accent, handle: state.handle, hitBoxes: renderOpts.exporting ? null : hitBoxes }); } catch (err) { console.warn('[Director]', err); } }
       });
       (row.cfg.dynamicFx || []).forEach(fx => {
@@ -4752,6 +5084,8 @@
         const box = window.MotionStickers?.drawSticker?.(ctx, stk, t, R.W, R.H, sIdx, o.accent || '#ffd84d');
         if (box && stk.id) hitBoxes[`emoji:${stk.id}`] = box;
       });
+      // Capas KS (textos, botones, formas) también en los reels del Director: antes no se dibujaban nunca
+      try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       const avoidBoxesD = Object.entries(hitBoxes)
         .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
         .map(([, b]) => b);
@@ -4766,8 +5100,9 @@
       if (subBoxD) hitBoxes.subtitle = subBoxD;
       if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
       if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
-      if (!renderOpts.exporting) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
-      return;
+      if (!renderOpts.exporting && !renderOpts.measuring) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
+      if (!renderOpts.measuring && !renderOpts.exporting) scheduleLayoutOrganize();
+      return hitBoxes;
     }
 
     const ksActive = Boolean(row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly);
@@ -4787,10 +5122,6 @@
         try { window.KSLayer?.draw(c, row, t, hb, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
       }
     });
-    // Diseños KS (ks-layer.js): cuando no está aislado por ksActive, se dibuja encima del reel estándar
-    if (!ksActive) {
-      try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
-    }
     if (row && window.DynamicFX?.draw && Array.isArray(row.cfg?.dynamicFx)) {
       row.cfg.dynamicFx.forEach(fx => {
         try {
@@ -4847,6 +5178,11 @@
       ctx.fillText(stk.emoji, 0, 0);
       ctx.restore();
     });
+    // Diseños KS (ks-layer.js) agregados encima del reel estándar: van DESPUÉS de los widgets Motion y stickers,
+    // si no quedaban tapados ("se agregan pero no se ven")
+    if (!ksActive) {
+      try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
+    }
     const subOv = row?.cfg?.layoutOverrides?.subtitle || {};
     const avoidBoxes = Object.entries(hitBoxes)
       .filter(([k]) => k.startsWith('dynamicfx:') || k.startsWith('beat:'))
@@ -4865,10 +5201,48 @@
     }
     if (!renderOpts.still) window.StudioAudio?.sync(t, renderOpts);
 
-    if (!renderOpts.exporting) {
+    if (!renderOpts.exporting && !renderOpts.measuring) {
       state.lastHitBoxes = hitBoxes;
       updateTimeUI(t);
     }
+    if (!renderOpts.measuring && !renderOpts.exporting) scheduleLayoutOrganize();
+    return hitBoxes;
+  }
+
+  // ── Organizador de capas (layout-organizer.js): mide las cajas reales dibujando el reel en varios momentos y
+  // reubica lo automático que quedó encimado. Corre solo cuando cambian las capas del reel (huella), no en cada cuadro.
+  let layoutOrganizeTimer = 0;
+  function scheduleLayoutOrganize() {
+    const row = state.rows[state.current];
+    if (!row?.cfg || !window.LayoutOrganizer || state.playing || state.exporting || layoutOrganizeTimer) return;
+    if (row.cfg.layoutSig === window.LayoutOrganizer.signature(row)) return;
+    layoutOrganizeTimer = setTimeout(() => { layoutOrganizeTimer = 0; organizeRowLayout(state.current); }, 120);
+  }
+  function organizeRowLayout(idx, { quiet = false } = {}) {
+    const row = state.rows[idx];
+    const LO = window.LayoutOrganizer;
+    if (!row?.cfg || !LO || state.playing || state.exporting) return null;
+    const prevIdx = state.current, prevT = state.scrubT || 0;
+    let res = null;
+    // La huella se guarda antes: si la medición falla no se reintenta en bucle
+    row.cfg.layoutSig = LO.signature(row);
+    try {
+      state.current = idx;
+      const total = effectiveReelDuration(idx) || 10;
+      res = LO.organize(row, { W: R.W, H: R.H, total, measure: t => drawCurrent(t, { still: true, measuring: true }) });
+      row.cfg.layoutSig = LO.signature(row);
+    } catch (err) {
+      console.warn('[Organizador de capas]', err);
+    } finally {
+      state.current = prevIdx;
+      drawCurrent(prevT); // la huella ya está guardada: este dibujo no vuelve a disparar el organizador
+    }
+    if (res && (res.moved || res.removed)) {
+      renderLayersTimeline();
+      changed();
+      if (!quiet && idx === prevIdx) toast(`🧩 Capas ordenadas: ${res.moved} reubicada(s)${res.removed ? `, ${res.removed} quitada(s) por falta de lugar` : ''}`);
+    }
+    return res;
   }
 
   function cancelPlay() {
@@ -4879,6 +5253,7 @@
     window.StudioAudio?.stop();
     $('play').disabled = false;
     $('play').textContent = '▶ Reproducir';
+    $('play').classList.remove('is-playing');
     if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '▶';
   }
 
@@ -4894,6 +5269,7 @@
     syncQuickPreviewControls();
     state.playing = true;
     $('play').textContent = '❚❚ Pausar';
+    $('play').classList.add('is-playing');
     if ($('tlPlayBtn')) $('tlPlayBtn').textContent = '❚❚';
     await loadVideo(state.current);
     await window.StudioAudio?.prepare();
@@ -5163,6 +5539,8 @@
     if (row.ksPreset && !row.cfg.ksElements?.length && window.KSLayer?.applyPreset && (row.visualStyle === 'ks-alto-impacto' || row.topicId === 'ks-disenos')) {
       window.KSLayer.applyPreset(row, row.ksPreset);
     }
+    // Textos y botones KS automáticos (etiqueta en la mitad y botón en el cierre) donde no tapan nada
+    try { window.KSLayer?.autoAccents?.(row, dur); } catch (err) { console.warn('[KS auto]', err); }
   }
 
   // Escena de Motion Studio → widget animado de la Fábrica (mismas tarjetas, editables y movibles)
@@ -5275,6 +5653,7 @@
       factoryMode: state.factoryMode,
       autoExport: state.autoExport,
       premiumMode: state.premiumMode !== false,
+      motionAutopilot: state.motionAutopilot !== false,
       dynamicBeats: state.dynamicBeats === true,
       mix: { ...state.mix },
       audioVolume: state.audioVolume,
@@ -5343,6 +5722,7 @@
       state.factoryMode = p.factoryMode !== undefined ? Boolean(p.factoryMode) : true;
       state.autoExport = p.autoExport !== undefined ? Boolean(p.autoExport) : true;
       state.premiumMode = p.premiumMode !== undefined ? Boolean(p.premiumMode) : true;
+      state.motionAutopilot = p.motionAutopilot !== false;
       state.dynamicBeats = p.dynamicBeats === true;
       state.mix = { ...state.mix, ...p.mix };
       state.audioVolume = Number(p.audioVolume ?? state.audioVolume);
@@ -7287,11 +7667,29 @@
       };
     }
 
-    if ($('applyMotionToFactoryBtn')) {
-      $('applyMotionToFactoryBtn').onclick = () => {
-        const row = state.rows[state.current];
+    // Motion automático: suma escenas animadas, widgets 3D, stickers y sonidos en el momento de cada frase
+    const autopilotMotionRow = (row, scenes) => {
+      const MA = window.MotionAutopilot;
+      if (!MA || !row) return null;
+      MA.strip(row.cfg);
+      const span = (a, d) => [Number(a) || 0, (Number(a) || 0) + (Number(d) || 2)];
+      const busy = [
+        ...(row.cfg.dynamicFx || []).map(f => span(f.start, f.duration)),
+        // Textos de escena en la zona media (los títulos van arriba y dejan libre el centro)
+        ...(row.cfg.ksElements || []).filter(el => el.motionScene && el.kind !== 'icon' && Number(el.y) >= 0.45).map(el => span(el.start, el.dur))
+      ];
+      const placed = MA.place(row, MA.segmentsFromScenes(scenes), {
+        busy, sfxTimes: (row.cfg.customSfx || []).map(x => Number(x.time) || 0), widgetY: 0.6, salt: state.motionSalt || 0
+      });
+      row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []), ...placed.fx];
+      row.cfg.stickers = [...(row.cfg.stickers || []), ...placed.stickers];
+      row.cfg.customSfx = [...(row.cfg.customSfx || []), ...placed.sfx];
+      return placed;
+    };
+
+    const applyMotionNarrativeToRow = row => {
         const plan = window.MotionStudio?.planForFactoryRow?.(row);
-        if (!row || !plan) return toast('Motion Studio todavía no está disponible');
+        if (!row || !plan) return null;
         row.originalConcept ||= { hook: row.hook || '', reveal: row.reveal || '' };
         row.hook = plan.hook || row.hook;
         row.hook2 = plan.hook2 || row.hook2;
@@ -7329,12 +7727,36 @@
         }
         row.cfg.ksElements = [];
         materializeMotionStudioElements(row, plan.reel.scenes);
-        renderList();
-        syncControls();
-        renderLayersTimeline();
-        drawCurrent(0);
-        changed();
-        toast(`🧩 Narrativa Motion Studio aplicada (${Math.round(plan.reel.duration)} s)`);
+        const placed = autopilotMotionRow(row, plan.reel.scenes);
+        return { plan, placed };
+    };
+    const motionSummary = placed => (placed ? ` · ${placed.counts.widgets} widget(s), ${placed.counts.stickers} sticker(s), ${placed.counts.sfx} sonido(s)` : '');
+    const refreshAfterMotion = () => {
+      renderList();
+      syncControls();
+      renderLayersTimeline();
+      drawCurrent(0);
+      changed();
+    };
+
+    if ($('applyMotionToFactoryBtn')) {
+      $('applyMotionToFactoryBtn').onclick = () => {
+        const row = state.rows[state.current];
+        if (!row) return toast('Primero creá o seleccioná un reel');
+        const out = applyMotionNarrativeToRow(row);
+        if (!out) return toast('Motion Studio todavía no está disponible');
+        refreshAfterMotion();
+        toast(`🧩 Motion automático aplicado (${Math.round(out.plan.reel.duration)} s)${motionSummary(out.placed)}`);
+      };
+    }
+    if ($('applyMotionToBatchBtn')) {
+      $('applyMotionToBatchBtn').onclick = () => {
+        if (!state.rows.length) return toast('Todavía no hay reels en el lote');
+        let ok = 0;
+        state.rows.forEach(row => { if (applyMotionNarrativeToRow(row)) ok++; });
+        if (!ok) return toast('Motion Studio todavía no está disponible');
+        refreshAfterMotion();
+        toast(`🧩 Motion automático aplicado a ${ok} reel(s) del lote`);
       };
     }
 
@@ -7381,16 +7803,27 @@
         const rows = parseCSV(await f.text());
         if (!rows.length) throw Error('El CSV no contiene guiones válidos.');
         const listName = f.name.replace(/\.csv$/i, '');
-        if (window.ReelsIdeaLibrary?.addCustomList) {
-          const entry = window.ReelsIdeaLibrary.addCustomList({ label: listName, source: 'csv', items: rows });
-          if (typeof state._refreshIdeaTopicsUI === 'function') state._refreshIdeaTopicsUI();
-          await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: entry.id, label: entry.label, source: 'csv', items: entry.items });
+        let savedCsvToDb = false;
+        if (window.ReelsIdeaLibrary?.appendToList) {
+          // Preguntar la carpeta destino (si se cancela, igual se cargan al proyecto pero no se guardan en BD).
+          const target = await pickScriptsFolder({
+            desc: `El CSV "${f.name}" trae ${rows.length} guion(es). Elegí en qué carpeta guardarlos en la biblioteca.`,
+            suggested: findScriptsFolderByLabel(listName) || { listId: scriptsFolderIdFor(listName), listLabel: listName }
+          });
+          savedCsvToDb = Boolean(target);
+          if (target) {
+            const before = window.ReelsIdeaLibrary.getCustomLists().find(l => l.id === target.listId)?.count || 0;
+            window.ReelsIdeaLibrary.appendToList({ id: target.listId, label: target.listLabel, source: 'csv', items: rows });
+            const fresh = (window.ReelsIdeaLibrary.getCustomLists().find(l => l.id === target.listId)?.items || []).slice(before);
+            if (typeof state._refreshIdeaTopicsUI === 'function') state._refreshIdeaTopicsUI();
+            if (fresh.length) await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: target.listId, label: target.listLabel, source: 'csv', items: fresh });
+          }
         }
         loadRows(rows, { keepMedia: true });
         state.projectName = listName;
         activateWorkspaceStep('scriptsCard');
-        status(`Se importaron ${state.rows.length} guiones desde ${f.name} y se guardaron en la base de datos.`);
-        toast(`✅ ${state.rows.length} guiones importados y guardados en BD`);
+        status(`Se importaron ${state.rows.length} guiones desde ${f.name}${savedCsvToDb ? ' y se guardaron en la base de datos' : ' (no se guardaron en la biblioteca)'}.`);
+        toast(`✅ ${state.rows.length} guiones importados${savedCsvToDb ? ' y guardados en BD' : ''}`);
       } catch (err) {
         status(err.message || 'No se pudo leer el CSV.');
         toast(err.message || 'No se pudo leer el CSV');
@@ -7662,12 +8095,16 @@
         $('autoExportToggle').checked = state.autoExport;
         $('autoExportToggle').disabled = !state.factoryMode;
         if ($('premiumModeToggle')) $('premiumModeToggle').checked = state.premiumMode !== false;
+        if ($('motionAutopilotToggle')) $('motionAutopilotToggle').checked = state.motionAutopilot !== false;
         updateFactoryStatus();
       };
       $('factoryModeToggle').onchange = () => { state.factoryMode = $('factoryModeToggle').checked; syncFactoryUi(); changed(); };
       $('autoExportToggle').onchange = () => { state.autoExport = $('autoExportToggle').checked; syncFactoryUi(); changed(); };
       if ($('premiumModeToggle')) {
         $('premiumModeToggle').onchange = () => { state.premiumMode = $('premiumModeToggle').checked; syncFactoryUi(); changed(); };
+      }
+      if ($('motionAutopilotToggle')) {
+        $('motionAutopilotToggle').onchange = () => { state.motionAutopilot = $('motionAutopilotToggle').checked; changed(); };
       }
       syncFactoryUi();
     }
@@ -7973,7 +8410,11 @@
     const renderCustomCsvListsBar = () => {
       const bar = $('customCsvListsBar');
       if (!bar || !window.ReelsIdeaLibrary?.getCustomLists) return;
-      const lists = window.ReelsIdeaLibrary.getCustomLists();
+      // Las listas con id de tema base se muestran dentro de ese tema (selector), no como pastilla aparte.
+      const baseIds = new Set(window.ReelsIdeaLibrary.baseThemeIds?.() || []);
+      const lists = window.ReelsIdeaLibrary.getCustomLists()
+        .filter(l => !baseIds.has(l.id))
+        .sort((a, b) => b.count - a.count);
       bar.replaceChildren();
       if (!lists.length) {
         bar.hidden = true;
@@ -7982,12 +8423,72 @@
       bar.hidden = false;
       const title = document.createElement('span');
       title.className = 'custom-csv-title';
-      title.textContent = 'Listados CSV en BD:';
+      title.textContent = `Tus carpetas (${lists.length}):`;
       bar.append(title);
 
-      lists.forEach(list => {
+      // Carpetas con el mismo nombre (p.ej. varias "🤖 IA · Trading"): botón para fusionarlas en una.
+      const groups = new Map();
+      for (const l of window.ReelsIdeaLibrary.getCustomLists()) {
+        const k = baseIds.has(l.id) ? `base:${l.id}` : scriptsFolderNorm(l.label);
+        const base = findScriptsFolderByLabel(l.label);
+        const key = base && baseIds.has(base.listId) ? `base:${base.listId}` : k;
+        if (!groups.has(key)) groups.set(key, []);
+        groups.get(key).push(l);
+      }
+      const dupGroups = [...groups.entries()].filter(([, g]) => g.length > 1);
+      if (dupGroups.length) {
+        const mergeBtn = document.createElement('button');
+        mergeBtn.type = 'button';
+        mergeBtn.className = 'custom-csv-use';
+        mergeBtn.textContent = `🧹 Fusionar ${dupGroups.reduce((n, [, g]) => n + g.length - 1, 0)} carpeta(s) repetida(s)`;
+        mergeBtn.title = 'Junta las carpetas que tienen el mismo nombre (o el de un tema) en una sola, sin repetir guiones';
+        mergeBtn.onclick = () => {
+          let moved = 0;
+          for (const [key, g] of dupGroups) {
+            const dest = key.startsWith('base:')
+              ? { id: key.slice(5), label: '' }
+              : [...g].sort((a, b) => b.count - a.count)[0];
+            for (const l of g) {
+              if (l.id === dest.id) continue;
+              moved += window.ReelsIdeaLibrary.moveList(l.id, dest.id, dest.label).moved;
+            }
+          }
+          window.__reelsSyncDb?.pushLibrarySnapshot?.().catch(() => {});
+          refreshIdeaTopicsUI();
+          if ($('scriptsBrowserDialog')?.open) renderScriptsBrowser();
+          toast(`🧹 Carpetas fusionadas (${moved} guiones movidos)`);
+        };
+        bar.append(mergeBtn);
+      }
+
+      const VISIBLE = 8;
+      const expanded = bar.dataset.expanded === '1';
+      lists.forEach((list, idx) => {
+        if (idx >= VISIBLE && !expanded) return;
         const chip = document.createElement('span');
         chip.className = 'custom-csv-chip';
+
+        const moveBtn = document.createElement('button');
+        moveBtn.type = 'button';
+        moveBtn.className = 'custom-csv-del';
+        moveBtn.textContent = '⇄';
+        moveBtn.title = `Mover los guiones de "${list.label}" a otra carpeta o tema`;
+        moveBtn.onclick = async () => {
+          const dest = await pickScriptsFolder({
+            title: `⇄ Mover "${list.label}"`,
+            desc: `Los ${list.count} guiones de esta carpeta pasan a la que elijas y esta carpeta se borra. Los repetidos no se duplican.`,
+            okLabel: 'Mover acá',
+            excludeId: list.id
+          });
+          if (!dest || dest.listId === list.id) return;
+          const r = window.ReelsIdeaLibrary.moveList(list.id, dest.listId, dest.listLabel);
+          // Sin DELETE aparte: el snapshot lleva el tombstone del origen y el destino juntos (no se pisan).
+          window.__reelsSyncDb?.pushLibrarySnapshot?.().catch(() => {});
+          refreshIdeaTopicsUI();
+          if ($('scriptsBrowserDialog')?.open) renderScriptsBrowser();
+          toast(`⇄ ${r.moved} guiones movidos a "${dest.listLabel}"${r.dropped ? ` (${r.dropped} ya estaban)` : ''}`);
+        };
+        chip.append(moveBtn);
 
         const useBtn = document.createElement('button');
         useBtn.type = 'button';
@@ -8016,6 +8517,14 @@
         chip.append(useBtn, delBtn);
         bar.append(chip);
       });
+      if (lists.length > VISIBLE) {
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'custom-csv-use';
+        more.textContent = expanded ? 'Mostrar menos' : `+${lists.length - VISIBLE} más`;
+        more.onclick = () => { bar.dataset.expanded = expanded ? '' : '1'; renderCustomCsvListsBar(); };
+        bar.append(more);
+      }
     };
 
     const refreshIdeaTopicsUI = (selectId = null) => {
@@ -8396,7 +8905,11 @@
       const count = clamp(Number(ideaCount.value) || 6, 1, 25);
       const { provider, ksMode } = getAiOpts();
       const topic = ideaTopic.value;
-      const targetCat = resolveTargetCategoryForAi({ topic, ksMode });
+      const targetCat = await pickScriptsFolder({
+        desc: `La IA va a crear ${count} guion(es). Elegí en qué carpeta guardarlos.`,
+        suggested: resolveTargetCategoryForAi({ topic, ksMode })
+      });
+      if (!targetCat) return;
       $('generateAI').disabled = true;
       ideaStatus.textContent = `${provider === 'chatgpt' ? 'ChatGPT' : provider === 'gemini' ? 'Gemini' : 'La IA (Gemini / ChatGPT)'} está creando exactamente ${count} guion(es)…`;
       try {
@@ -8466,7 +8979,11 @@
         const topic = ideaTopic.value || 'all';
         const rounds = clamp(Number($('harvestRounds')?.value) || 1, 1, 5);
         const { provider, ksMode } = getAiOpts();
-        const targetCat = resolveTargetCategoryForAi({ topic, ksMode });
+        const targetCat = await pickScriptsFolder({
+          desc: `Se van a traer guiones nuevos en ${rounds} ronda(s). Elegí en qué carpeta guardarlos.`,
+          suggested: resolveTargetCategoryForAi({ topic, ksMode })
+        });
+        if (!targetCat) return;
         const listId = targetCat.listId;
         const listLabel = targetCat.listLabel;
         const btn = $('harvestScriptsBtn');
@@ -8524,9 +9041,20 @@
         const text = await file.text();
         const parsed = parseCSV(text);
         if (!parsed.length) throw new Error('El CSV está vacío o no tiene guiones válidos.');
-        const label = file.name.replace(/\.csv$/i, '').trim() || 'Listado CSV';
-        const added = window.ReelsIdeaLibrary.addCustomList({ label, source: 'csv', items: parsed });
-        const syncRes = await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: added.id, label: added.label, source: 'csv', items: added.items });
+        const fileLabel = file.name.replace(/\.csv$/i, '').trim() || 'Listado CSV';
+        const target = await pickScriptsFolder({
+          desc: `El CSV "${file.name}" trae ${parsed.length} guion(es). Elegí en qué carpeta guardarlos.`,
+          suggested: findScriptsFolderByLabel(fileLabel) || { listId: scriptsFolderIdFor(fileLabel), listLabel: fileLabel }
+        });
+        if (!target) { ideaStatus.textContent = 'Importación cancelada.'; return; }
+        const before = window.ReelsIdeaLibrary.getCustomLists().find(l => l.id === target.listId)?.count || 0;
+        const newCount = window.ReelsIdeaLibrary.appendToList({ id: target.listId, label: target.listLabel, source: 'csv', items: parsed });
+        const listNow = window.ReelsIdeaLibrary.getCustomLists().find(l => l.id === target.listId);
+        const added = { id: target.listId, label: target.listLabel, items: listNow ? listNow.items.slice(before) : [] };
+        if (!newCount) toast('Todos los guiones del CSV ya estaban en la biblioteca');
+        const syncRes = added.items.length
+          ? await window.__reelsSyncDb?.pushScriptsToDb?.({ listId: added.id, label: added.label, source: 'csv', items: added.items })
+          : { ok: true, savedTo: ['sin cambios'] };
         refreshIdeaTopicsUI(added.id);
         const where = syncRes?.ok ? ` · BD: ${syncRes.savedTo.join(' + ')}` : ' · guardado local (pendiente sync)';
         ideaStatus.textContent = `✅ "${added.label}" incorporado a la base de datos (${added.items.length} guiones${where}).`;
@@ -8807,7 +9335,8 @@
             ? window.ReelsIdeaLibrary.enrichScript({ hook, hook2, reveal, cta, hashtags, source: 'manual' })
             : { hook, hook2, reveal, cta, hashtags, source: 'manual' };
           const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'propias';
-          const listId = `manual-${slug}`;
+          // Si ya hay una carpeta (o tema) con ese nombre, la idea va ahí en vez de crear otra.
+          const listId = findScriptsFolderByLabel(label)?.listId || `manual-${slug}`;
           window.ReelsIdeaLibrary?.appendToList?.({ id: listId, label, source: 'manual', items: [enriched] });
           const syncRes = await window.__reelsSyncDb?.pushScriptsToDb?.({ listId, label, source: 'manual', items: [enriched] });
           if ($('sbNewHook')) $('sbNewHook').value = '';
@@ -8878,6 +9407,8 @@
       if (endIdx < startIdx) {
         throw new Error('El reel final debe ser igual o mayor al inicial.');
       }
+      // Que ningún reel salga con capas encimadas aunque no se haya abierto en la vista previa
+      for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
 
       state.exporting = true;
       state.stop = false;
@@ -8994,6 +9525,8 @@
     const syncOutKind = () => {
       document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => b.classList.toggle('on', b.dataset.kind === state.outKind));
       if ($('export')) $('export').textContent = state.outKind === 'story' ? '● Exportar historias' : state.outKind === 'both' ? '● Exportar reels + historias' : state.outKind === 'feed' ? '● Exportar video 4:5' : '● Exportar reels';
+      const ex = $('export'); // ícono + tooltip del rediseño (studio.css dibuja data-ic)
+      if (ex) { ex.dataset.ic = state.outKind === 'story' ? 'amp_stories' : state.outKind === 'both' ? 'collections' : state.outKind === 'feed' ? 'crop_portrait' : 'movie'; ex.dataset.tip = ex.textContent.replace(/^●\s*/, ''); }
     };
     document.querySelectorAll('#outKindGroup [data-kind]').forEach(b => {
       b.onclick = () => {
@@ -9237,6 +9770,7 @@
       const startIdx = Math.min(from, to);
       const endIdx = Math.max(from, to);
       const total = endIdx - startIdx + 1;
+      for (let k = startIdx; k <= endIdx; k++) organizeRowLayout(k, { quiet: true });
 
       state.exporting = true;
       state.stop = false;
@@ -9538,21 +10072,41 @@
     if (!bar || !tabs || !chips) return;
 
     let activeTab = 'mstudio';
+    const ksBar = $('tlKsBar');
+    const search = $('tlMotionSearch');
+    const hint = $('tlAddHint');
+    const tabFilter = {
+      mstudio: c => Boolean(c.motionScene),
+      cinematic: c => Boolean(c.cinematicFx),
+      social3d: c => Boolean(c.socialCta && c.social3d),
+      social: c => Boolean(c.socialCta && !c.social3d),
+      favs: c => Boolean(window.DynamicFX?.isFavorite?.(c.id))
+    };
+    const norm = v => String(v || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const renderChips = () => {
-      const cat = window.DynamicFX?.CATALOG || [];
+      const cat = (window.DynamicFX?.CATALOG || []).filter(c => c.category !== 'Ambiente');
       const FX = window.DynamicFX;
-      const favCount = FX?.favorites?.().length || 0;
-      const favTab = tabs.querySelector('[data-motion-tab="favs"]');
-      if (favTab) favTab.textContent = `★ Favoritos (${favCount})`;
-      const items = cat.filter(c => {
-        if (activeTab === 'favs') return FX?.isFavorite?.(c.id);
-        if (activeTab === 'mstudio') return Boolean(c.motionScene);
-        if (activeTab === 'all') return c.category !== 'Ambiente';
-        if (activeTab === 'social') return c.socialCta && !c.social3d;
-        if (activeTab === 'social3d') return c.socialCta && c.social3d;
-        if (activeTab === 'cinematic') return Boolean(c.cinematicFx);
-        return Boolean(c.socialCta || c.cinematicFx);
+      const q = norm(search?.value).trim();
+      // Etiquetas de pestañas con el conteo real del catálogo
+      tabs.querySelectorAll('[data-motion-tab]').forEach(b => {
+        const f = tabFilter[b.dataset.motionTab];
+        // "Textos y formas" sin número: ks-layer.js suma sus botones recién cuando arranca
+        b.textContent = f ? `${b.dataset.label || b.textContent} (${cat.filter(f).length})` : (b.dataset.label || b.textContent);
       });
+      const isKs = activeTab === 'ks';
+      chips.hidden = isKs;
+      if (ksBar) {
+        ksBar.hidden = !isKs;
+        ksBar.querySelectorAll('[data-ks-add]').forEach(b => { b.hidden = Boolean(q) && !norm(b.textContent).includes(q); });
+      }
+      if (hint) hint.textContent = isKs
+        ? 'Textos, botones y formas simples. Se agregan arriba de todo en el cabezal; arrastralos en la vista previa para moverlos.'
+        : (q ? `Buscando "${search.value.trim()}" en todos los modelos Motion.` : 'Tocá un modelo y se agrega en el cabezal del reel actual. La ☆ lo marca como favorito para los reels automáticos.');
+      if (isKs) return;
+      // Con búsqueda se busca en todo el catálogo, sin importar la pestaña
+      const items = q
+        ? cat.filter(c => norm(`${c.label} ${c.desc} ${c.category} ${c.defaults?.title || ''}`).includes(q))
+        : cat.filter(tabFilter[activeTab] || tabFilter.mstudio);
       chips.innerHTML = '';
       items.forEach(c => {
         const btn = document.createElement('button');
@@ -9577,7 +10131,7 @@
         empty.className = 'tl-motion-empty';
         empty.textContent = activeTab === 'favs'
           ? 'Todavía no hay favoritos. Tocá la ☆ de cualquier modelo para que los reels automáticos lo usen más seguido.'
-          : 'Sin modelos en esta pestaña.';
+          : (q ? 'Ningún modelo coincide con esa búsqueda.' : 'Sin modelos en esta pestaña.');
         chips.appendChild(empty);
       }
     };
@@ -9585,10 +10139,14 @@
     tabs.onclick = e => {
       const tabBtn = e.target?.closest?.('[data-motion-tab]');
       if (!tabBtn) return;
-      activeTab = tabBtn.dataset.motionTab || 'social';
+      activeTab = tabBtn.dataset.motionTab || 'mstudio';
       tabs.querySelectorAll('.tl-motion-tab').forEach(b => b.classList.toggle('is-active', b === tabBtn));
+      if (search) search.value = '';
       renderChips();
     };
+    if (search) search.oninput = () => renderChips();
+    // Al abrir el panel se recalculan los conteos (ks-layer.js suma sus botones después de este init)
+    bar.closest('details')?.addEventListener('toggle', () => renderChips());
 
     chips.onclick = e => {
       const star = e.target?.closest?.('[data-motion-fav]');
@@ -9744,6 +10302,7 @@
     },
     handle: () => state.handle || '',
     directorMode: () => state.directorMode === true,
+    motionAutopilot: () => state.motionAutopilot !== false,
     fetch: localApiFetch,
     async addVideos(files) {
       const start = state.videos.length;

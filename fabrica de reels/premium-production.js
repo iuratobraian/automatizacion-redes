@@ -47,7 +47,7 @@
       colorGrades: ['f-mejorada', 'natural'],
       bgEffects: ['none', 'vignette'],
       cameraPool: ['zoom-in-slow', 'pan-right', 'static', 'pan-left'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'circle-reveal', 'wipe-diagonal'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'circle-reveal', 'wipe-diagonal', 'stripes', 'door-open'],
       subtitleStyle: 'editorial-clean',
       musicTracks: ['minimal-tech', 'corporativo-limpio', 'lofi-chill'],
       hookLayouts: ['editorial-poster', 'glass-headline', 'minimal-authority'],
@@ -65,7 +65,7 @@
       colorGrades: ['warm-cine', 'f-calido'],
       bgEffects: ['vignette', 'light-leak'],
       cameraPool: ['zoom-in-slow', 'zoom-out-slow', 'pan-up', 'pan-left'],
-      transitions: ['crossfade', 'film-burn', 'light-leak', 'slide-up', 'zoom-in', 'portal-iris'],
+      transitions: ['crossfade', 'film-burn', 'light-leak', 'slide-up', 'zoom-in', 'portal-iris', 'zoom-blur', 'diamond-wipe'],
       subtitleStyle: 'cinema-minimal',
       musicTracks: ['sunset-chill', 'acustico-calido', 'upbeat-pop'],
       hookLayouts: ['cinema-band', 'editorial-poster', 'split-accent'],
@@ -83,7 +83,7 @@
       colorGrades: ['f-cine', 'f-suave'],
       bgEffects: ['bokeh-warm', 'vignette'],
       cameraPool: ['float-handheld', 'zoom-in-slow', 'zoom-out-slow'],
-      transitions: ['crossfade', 'fade-black', 'stack-up', 'light-leak', 'film-burn', 'zoom-out'],
+      transitions: ['crossfade', 'fade-black', 'stack-up', 'light-leak', 'film-burn', 'zoom-out', 'zoom-blur', 'curtain-split'],
       subtitleStyle: 'organic-story',
       musicTracks: ['acustico-calido', 'lofi-chill', 'epico-trailer'],
       hookLayouts: ['cinema-band', 'glass-headline', 'editorial-poster'],
@@ -101,7 +101,7 @@
       colorGrades: ['vivid', 'cool-tech', 'duotone'],
       bgEffects: ['vignette', 'scanlines'],
       cameraPool: ['whip-enter', 'dutch-drift', 'pan-left', 'zoom-in-slow'],
-      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'spin-zoom'],
+      transitions: ['whip-up', 'whip-pan', 'flash-white', 'whip-down', 'wipe-diagonal', 'glitch-cut', 'laser-slice', 'spin-zoom', 'shake-cut', 'rgb-wave'],
       subtitleStyle: 'contrast-strip',
       musicTracks: ['cinematic-rise', 'trap-motivacional'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'editorial-poster'],
@@ -119,8 +119,8 @@
       colorGrades: ['f-vivido', 'vivid'],
       bgEffects: ['none', 'prism-flare'],
       cameraPool: ['pulse-zoom', 'whip-enter', 'pan-right', 'zoom-out-slow'],
-      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up', 'spin-zoom', 'glitch-cut', 'prism-split', 'tetris-blocks', 'cube-spin'],
-      subtitleStyle: 'kinetic-duo',
+      transitions: ['scroll-down', 'whip-pan', 'zoom-in', 'stack-up', 'scroll-up', 'spin-zoom', 'glitch-cut', 'prism-split', 'tetris-blocks', 'cube-spin', 'shake-cut', 'pixelate', 'stripes'],
+      subtitleStyle: 'word-pop',
       musicTracks: ['upbeat-pop', 'house-energia'],
       hookLayouts: ['kinetic-impact', 'split-accent', 'glass-headline'],
       speedRamp: 'accelerate-out',
@@ -137,7 +137,7 @@
       colorGrades: ['f-cine', 'cool-tech'],
       bgEffects: ['vignette', 'none'],
       cameraPool: ['zoom-in-slow', 'static', 'pan-right', 'zoom-out-slow'],
-      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'wipe-diagonal', 'laser-slice'],
+      transitions: ['crossfade', 'scroll-down', 'slide-left', 'scroll-up', 'zoom-in', 'wipe-diagonal', 'laser-slice', 'blinds-3d', 'door-open'],
       subtitleStyle: 'authority-pill',
       musicTracks: ['corporativo-limpio', 'cinematic-rise', 'minimal-tech'],
       hookLayouts: ['minimal-authority', 'editorial-poster', 'cinema-band'],
@@ -679,10 +679,19 @@
     let prevCam = '';
     let prevTx = '';
 
-    stages.forEach((st, idx) => {
+    // Ritmo viral: el gancho se parte en dos planos distintos (primer corte antes de ~1,5 s)
+    const shots = [];
+    stages.forEach(st => {
+      const d = Number(st.dur) || 0;
+      if (st.stage === 'HOOK' && d >= 2.2 && sources.length >= 2) {
+        const first = round2(clamp(d * 0.45, 0.9, 1.5));
+        shots.push({ ...st, dur: first }, { ...st, dur: round2(d - first) });
+      } else shots.push(st);
+    });
+    shots.forEach((st, idx) => {
       const src = sources[idx % sources.length];
       const realDur = Number(src.duration) || 8;
-      const fullDur = Math.max(0.8, realDur - 0.35);
+      const fullDur = Math.min(realDur, Math.max(0.8, realDur - 0.35)); // nunca más largo que el archivo
       const startFrom = Number(src.trimStartOffset || 0);
       const cur = mediaCursor.has(src.mediaIndex) ? mediaCursor.get(src.mediaIndex) : startFrom;
       const needed = clamp(st.dur, 0.8, 4.2);
@@ -741,7 +750,7 @@
     while (totalTarget > 0 && clipsSum < totalTarget - 0.25 && clips.length < 24) {
       const src = sources[extraIdx % sources.length];
       const realDur = Number(src.duration) || 8;
-      const fullDur = Math.max(0.8, realDur - 0.35);
+      const fullDur = Math.min(realDur, Math.max(0.8, realDur - 0.35)); // nunca más largo que el archivo
       const needed = clamp(totalTarget - clipsSum, 0.8, 3.8);
       const prevCur = mediaCursor.get(src.mediaIndex) || 0;
       const trimStart = clamp(prevCur + needed <= fullDur ? prevCur : Math.max(0, fullDur - needed), 0, Math.max(0, fullDur - 0.5));
@@ -1097,7 +1106,7 @@
             ...(state.row?.cfg || {}),
             archetype: altArch,
             palette: pickAvoiding(arch.palettes, [last.palette], pass + 1),
-            subtitleStyle: pickAvoiding(['editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'], [last.subtitleStyle], pass + 1)
+            subtitleStyle: pickAvoiding(['editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story', 'karaoke-pill', 'highlight-box', 'word-pop'], [last.subtitleStyle], pass + 1)
           }
         };
         repairsApplied.push(`Rotada dirección creativa a arquetipo "${altArch}"`);
@@ -1260,30 +1269,41 @@
         const st = uniqueStages[sIdx];
         if (chosen.length >= MAX_VIDEO_DECODERS) break;
         const queries = buildStageVisualQueries(st, row, clientMeta);
-        const q = queries[0];
+        // Variedad entre reels del lote: cada reel/tramo rota la búsqueda y la página de resultados
+        // (antes todos usaban la misma consulta y la página 1, y los reels salían parecidos)
+        const vSeed = hashStr(`${row.id || ''}|${row.hook || ''}|${st.stage}|${sIdx}|${forceNewClips ? Date.now() : ''}`);
+        const q = queries[vSeed % Math.min(2, queries.length)] || queries[0];
         if (!q) continue;
+        const page = String(1 + ((vSeed >>> 4) % 3) + (forceNewClips ? 1 : 0));
         onProgress?.(
           0.35 + ((sIdx + 0.5) / Math.max(1, uniqueStages.length)) * 0.20,
           `🔎 Buscando video HD (${sIdx + 1}/${uniqueStages.length}): ${st.stage}…`
         );
         try {
           log?.(`🔎 Escena "${st.stage}" (${q})…`);
-          const qs = new URLSearchParams({ q, kind: 'video', page: forceNewClips ? '2' : '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
-          let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
-          if (res.status === 401 || res.status === 404) {
-            res = (await bridge.fetch(`/api/pixabay/search?${qs}`)).res;
-          }
-          const data = await res.json().catch(() => ({}));
           const stagePool = [];
-          for (const it of data.items || []) {
-            if (!it.url || usedIds.has(it.id)) continue;
-            const scored = scoreVisualCandidate(it, st, defaultMemory, q);
-            if (scored.ok && !excludeFps.has(scored.fingerprint)) stagePool.push({ ...it, source: 'pixabay', ...scored });
+          // Página variable; si no deja ningún candidato válido (vacía o todo repetido/descartado) se prueba la 1
+          for (const pg of [page, '1'].filter((x, k, a) => a.indexOf(x) === k)) {
+            const qs = new URLSearchParams({ q, kind: 'video', page: pg, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' });
+            let { res } = await bridge.fetch(`/api/agency/admin/pixabay/search?${qs}`);
+            if (res.status === 401 || res.status === 404) {
+              res = (await bridge.fetch(`/api/pixabay/search?${qs}`)).res;
+            }
+            const data = await res.json().catch(() => ({}));
+            for (const it of data.items || []) {
+              if (!it.url || usedIds.has(it.id)) continue;
+              const scored = scoreVisualCandidate(it, st, defaultMemory, q);
+              if (scored.ok && !excludeFps.has(scored.fingerprint)) stagePool.push({ ...it, source: 'pixabay', ...scored });
+            }
+            if (stagePool.length) break;
           }
           stagePool.sort((a, b) => b.score - a.score);
-          if (stagePool[0]) {
-            chosen.push(stagePool[0]);
-            if (stagePool[0].id) usedIds.add(stagePool[0].id);
+          // Entre los buenos (hasta 8 puntos debajo del mejor, máx. 4) se sortea: misma calidad, más variedad
+          const top = stagePool.filter(c => c.score >= (stagePool[0]?.score || 0) - 8).slice(0, 4);
+          const pickC = top.length ? top[(vSeed >>> 8) % top.length] : null;
+          if (pickC) {
+            chosen.push(pickC);
+            if (pickC.id) usedIds.add(pickC.id);
           }
         } catch {}
       }
@@ -1337,14 +1357,19 @@
     onProgress?.(0.85, '🎞 Cargando videos en el estudio…');
     const idxs = await bridge.addVideos(files);
     if (shouldCancel?.() || bridge.row(i) !== row) return [];
-    return idxs.map((ix, k) => ({
+    return idxs.map((ix, k) => {
+      const dur = Number(bridge.videos()[ix]?.duration) || Number(metaList[k]?.duration) || 8;
+      // Los videos de stock suelen arrancar con un segundo quieto: se entra ya en movimiento (punto variable)
+      const skip = metaList[k]?.source === 'pixabay' && dur > 6 ? Math.min(2, dur * 0.22) * ((hashStr(`${row.id || ''}|${ix}`) % 100) / 100) + 0.4 : 0;
+      return {
       mediaIndex: ix,
-      duration: Number(bridge.videos()[ix]?.duration) || Number(metaList[k]?.duration) || 8,
-      trimStartOffset: 0,
+      duration: dur,
+      trimStartOffset: Math.round(skip * 100) / 100,
       fingerprint: metaList[k]?.fingerprint || `video:${ix}`,
       width: metaList[k]?.width || 0,
       height: metaList[k]?.height || 0
-    }));
+      };
+    });
   }
 
   function safeVoiceClip(text, maxChars = 2800) {
@@ -1436,7 +1461,7 @@
     const bgEffect = pickAvoiding(arch.bgEffects, [], seed);
     const hookLayout = pickLearned('hookLayout', arch.hookLayouts, avoidLayouts, seed);
     const subtitleStyle = (vp?.subtitleStyle) ? vp.subtitleStyle : pickLearned('subtitleStyle',
-      [arch.subtitleStyle, 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
+      [arch.subtitleStyle, 'karaoke-pill', 'highlight-box', 'word-pop', 'editorial-clean', 'cinema-minimal', 'authority-pill', 'kinetic-duo', 'contrast-strip', 'organic-story'],
       avoidSubStyles,
       seed
     );
@@ -1559,6 +1584,10 @@
       design
     };
 
+    // Diseño manual del usuario (capas KS, widgets y stickers que no generó la máquina): se respeta.
+    // Si ya hay widgets manuales, Premium no suma los suyos para no encimar tarjetas.
+    const manualKs = (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector);
+    const manualFx = (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector);
     row.cfg = {
       ...(row.cfg || {}),
       director: true,
@@ -1573,13 +1602,13 @@
       bgEffect,
       subtitleStyle,
       directorShade: 0.14,
-      dynamicFx: design.fx,
+      dynamicFx: manualFx.length ? manualFx : [...manualFx, ...design.fx],
       beats: design.dyn,
       beatsOn: design.dyn.length > 0,
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x?.autoRevealStage),
       stickers: (row.cfg?.stickers || []).filter(s => !s?.auto && !s?.autoDirector),
       customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoDirector), ...design.sfx],
-      ksElements: [],
+      ksElements: manualKs,
       speed: 1
     };
 
@@ -1633,6 +1662,30 @@
       archetypeLabel: arch.label,
       musicTrackId
     };
+
+    // Motion automático: suma escenas animadas, widgets 3D, stickers y sonidos en cada etapa que quedó
+    // sin pieza visual (Premium solo pone 2 widgets como máximo). Se apaga con el tilde «🧩 Motion automático».
+    if (root.MotionAutopilot && bridge.motionAutopilot?.() !== false) {
+      try {
+        root.MotionAutopilot.strip(row.cfg);
+        const busy = [
+          ...(row.cfg.dynamicFx || []).map(f => [Number(f.start) || 0, (Number(f.start) || 0) + (Number(f.duration) || 2)]),
+          ...(row.cfg.beats || []).map(d => [Number(d.start) || 0, (Number(d.start) || 0) + (Number(d.dur) || 1.5)])
+        ];
+        const placed = root.MotionAutopilot.place(row, root.MotionAutopilot.segmentsFromStages(narrative.stages), {
+          busy, sfxTimes: (row.cfg.customSfx || []).map(x => Number(x.time) || 0), widgetY: 0.36, maxWidgets: 4, salt: arch.id
+        });
+        row.cfg.dynamicFx = [...(row.cfg.dynamicFx || []), ...placed.fx];
+        row.cfg.stickers = [...(row.cfg.stickers || []), ...placed.stickers];
+        row.cfg.customSfx = [...(row.cfg.customSfx || []), ...placed.sfx];
+        log?.(`🧩 Motion automático: ${placed.counts.widgets} widget(s), ${placed.counts.stickers} sticker(s), ${placed.counts.sfx} sonido(s)`);
+      } catch (err) { console.warn('[Premium] Motion automático', err); }
+    }
+    // Textos y botones KS automáticos (etiqueta + botón de cierre) donde la franja de arriba está libre
+    try {
+      const totalP = Math.max(0, ...(narrative.stages || []).map(st => (Number(st.start) || 0) + (Number(st.dur) || 0)));
+      root.KSLayer?.autoAccents?.(row, totalP);
+    } catch (err) { console.warn('[Premium] KS automático', err); }
 
     defaultMemory.record({
       id: row.id,

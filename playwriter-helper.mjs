@@ -193,6 +193,16 @@ export function trackOpenedTabs(context) {
     context.off?.('page', onPage);
     await Promise.all([...opened].map(p => p.close().catch(() => {})));
     opened.clear();
+    // Si quedó visible alguna pestaña placeholder del bot (data:text/html con ks-bot-start), cerrarla también.
+    try {
+      const leftover = (context.pages?.() || []).filter(p => {
+        try {
+          const u = p.url() || '';
+          return u.startsWith('data:text/html') && u.includes('ks-bot-start');
+        } catch { return false; }
+      });
+      await Promise.all(leftover.map(p => p.close().catch(() => {})));
+    } catch {}
   };
   const onSignal = async (sig) => {
     await Promise.race([closeAll(), new Promise(r => setTimeout(r, 3000))]);

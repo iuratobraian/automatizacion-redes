@@ -393,13 +393,13 @@ export function extractJsonRobust(text, expectArray = false) {
 
 /**
  * Cadena multi-IA resiliente:
- * 1) Gemini liviano primero (2.5-flash-lite -> 2.0-flash-lite -> 2.0-flash -> 2.5-flash): más cupo gratis
+ * 1) Gemini liviano primero (flash-lite-latest -> 3.1-flash-lite -> 3.5-flash-lite -> 2.5-flash): más cupo gratis
  * 2) OpenAI (gpt-4o-mini, si hay OPENAI_API_KEY)
  * 3) Groq (llama-3.3-70b-versatile, si hay GROQ_API_KEY)
  * 4) Pollinations AI (gratuita sin clave, respaldo final)
  */
 /** Modelos Gemini en orden: los livianos primero (más cupo gratis); el 2.5-flash queda de último recurso. */
-export const STUDIO_GEMINI_MODELS = ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-2.5-flash'];
+export const STUDIO_GEMINI_MODELS = ['gemini-flash-lite-latest', 'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 /** La API gratis de Pollinations rechaza prompts de más de ~16.000 caracteres. */
 const POLLINATIONS_PROMPT_LIMIT = 14_000;
 

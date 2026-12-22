@@ -42,8 +42,7 @@ export function chromeProfileNameFor(client) {
 export function fixKsProfileNames() {
   try {
     const roots = [path.join(os.homedir(), '.var/app/com.google.Chrome/config/google-chrome'), path.join(os.homedir(), '.config/google-chrome')];
-    const running = spawnSync('pgrep', ['-f', '(/app/chrome/chrome|google-chrome|com\\.google\\.Chrome)'], { encoding: 'utf8' }).stdout.trim();
-    if (running) return false;
+    if (isChromeProcessRunning()) return false;
     for (const root of roots) {
       const statePath = path.join(root, 'Local State');
       if (!fs.existsSync(statePath)) continue;
@@ -54,7 +53,17 @@ export function fixKsProfileNames() {
         const prefPath = path.join(root, dir, 'Preferences');
         if (fs.existsSync(prefPath)) {
           const pref = JSON.parse(fs.readFileSync(prefPath, 'utf8'));
-          if (pref.profile?.name !== dir) { pref.profile = { ...(pref.profile || {}), name: dir }; fs.writeFileSync(prefPath, JSON.stringify(pref)); }
+          let prefChanged = false;
+          if (pref.profile?.name !== dir) {
+            pref.profile = { ...(pref.profile || {}), name: dir };
+            prefChanged = true;
+          }
+          // Evita que Chrome restaure pestañas viejas (ej. "Preparando el bot…") en cada arranque con restore_on_startup=1.
+          if (pref.session?.restore_on_startup === 1) {
+            pref.session = { ...(pref.session || {}), restore_on_startup: 5 };
+            prefChanged = true;
+          }
+          if (prefChanged) fs.writeFileSync(prefPath, JSON.stringify(pref));
         }
         if (cache[dir] && (cache[dir].name !== dir || cache[dir].is_using_default_name !== false)) { cache[dir].name = dir; cache[dir].is_using_default_name = false; changed = true; }
       }
@@ -76,9 +85,30 @@ function readLaunches() { try { return JSON.parse(fs.readFileSync(LAUNCHES_FILE(
 function recordChromeLaunch(by, profile = '') {
   try {
     const data = readLaunches();
-    data[by === 'manual' ? 'lastManualOpenAt' : 'lastBotOpenAt'] = Date.now();
+    const now = Date.now();
+    data[by === 'manual' ? 'lastManualOpenAt' : 'lastBotOpenAt'] = now;
     data.lastProfile = profile;
+    if (by !== 'manual' && profile) {
+      data.botProfiles = { ...(data.botProfiles && typeof data.botProfiles === 'object' ? data.botProfiles : {}), [profile]: now };
+    }
     fs.mkdirSync(path.dirname(LAUNCHES_FILE()), { recursive: true });
+    fs.writeFileSync(LAUNCHES_FILE(), JSON.stringify(data));
+  } catch {}
+}
+
+function clearBotProfiles(profiles = null, beforeMs = Infinity) {
+  try {
+    const data = readLaunches();
+    if (!data.botProfiles) return;
+    if (!profiles) {
+      for (const [p, ts] of Object.entries(data.botProfiles)) {
+        if (!ts || ts <= beforeMs) delete data.botProfiles[p];
+      }
+    } else {
+      for (const p of profiles) {
+        if (!data.botProfiles[p] || data.botProfiles[p] <= beforeMs) delete data.botProfiles[p];
+      }
+    }
     fs.writeFileSync(LAUNCHES_FILE(), JSON.stringify(data));
   } catch {}
 }
@@ -110,7 +140,7 @@ export function listBotChromeProcesses() {
     const [, pid, etimes, args] = m;
     // Solo el proceso principal: sin --type= (pestañas/GPU), y no los envoltorios de flatpak/bwrap.
     if (/--type=|crashpad|(?:^|\/|\s)(?:bwrap|flatpak)(?:\s|$)/.test(args)) continue;
-    if (!/(^|\/)(chrome|google-chrome(-stable)?|Google Chrome)(\s|$)/.test(args)) continue;
+    if (!/(^|\/)(chrome|google-chrome(-stable)?|chromium(-browser)?|Google Chrome)(\s|$)/.test(args)) continue;
     const profile = (args.match(/--profile-directory=(\S+)/) || [])[1] || '';
     if (!/^KS-/.test(profile) && !args.includes('https://www.instagram.com/') && !args.includes(BOT_START_MARK)) continue;
     list.push({ pid: Number(pid), uptimeSec: Number(etimes), profile });
@@ -157,7 +187,10 @@ export async function closeIdleBotChrome({ log = () => {}, minUptimeSec = 0 } = 
     try { process.kill(p.pid, 'SIGTERM'); closed++; } catch {}
   }
   const names = procs.map(p => p.profile).filter(Boolean).join(', ');
-  if (closed) log(`🧹 Cerré Chrome${names ? ` (${names})` : ''}: no hay tareas de Instagram en curso.`);
+  if (closed) {
+    clearBotProfiles(procs.map(p => p.profile).filter(Boolean), now);
+    log(`🧹 Cerré Chrome${names ? ` (${names})` : ''}: no hay tareas de Instagram en curso.`);
+  }
   return closed;
 }
 
@@ -188,7 +221,7 @@ export function isChromeProcessRunning(profileName = '') {
       const args = line.trim();
       if (!args) continue;
       if (/--type=|crashpad|(?:^|\/|\s)(?:bwrap|flatpak)(?:\s|$)/.test(args)) continue;
-      if (!/(^|\/)(chrome|google-chrome(-stable)?|Google Chrome)(\s|$)/.test(args)) continue;
+      if (!/(^|\/)(chrome|google-chrome(-stable)?|chromium(-browser)?|Google Chrome)(\s|$)/.test(args)) continue;
       if (!profileName) return true;
       const profile = (args.match(/--profile-directory=(\S+)/) || [])[1] || '';
       if (profile === profileName) return true;
@@ -227,8 +260,11 @@ export function openClientChromeProfile(client, { force = false, manual = false,
   if (!exe) throw new Error('No encontré Google Chrome instalado en esta PC.');
   const profile = client.chromeProfile?.name || chromeProfileNameFor(client);
   const handle = String(client.igHandle || profile).replace(/^@/, '').toLowerCase();
-  // Si el bot pide abrir en modo blank y ese perfil ya está abierto, no inyectar otra pestaña data:text/html basura.
-  if (blank && !manual && isChromeProcessRunning(profile)) {
+  // Si el bot pide abrir en modo blank y ese perfil ya está abierto (o Chrome ya corre y se abrió hace poco:
+  // en multi-perfil ps solo muestra el primer --profile-directory=), no volver a disparar otra pestaña.
+  const recentlyOpenedBotProfile = isChromeProcessRunning()
+    && Date.now() - (readLaunches().botProfiles?.[profile] || 0) < 2 * 60_000;
+  if (blank && !manual && (isChromeProcessRunning(profile) || recentlyOpenedBotProfile)) {
     return { profile, chrome: exe, home: os.homedir(), skipped: true, reason: 'already_running' };
   }
   const recent = Date.now() - (lastOpened.get(client.id) || 0) < 15 * 60_000;
@@ -247,11 +283,13 @@ export function openClientChromeProfile(client, { force = false, manual = false,
       const profileDir = path.join(chromeRoot, profile);
       if (!fs.existsSync(profileDir)) {
         fs.mkdirSync(profileDir, { recursive: true });
-        fs.writeFileSync(path.join(profileDir, 'Preferences'), JSON.stringify({ profile: { name: profile } }));
+        fs.writeFileSync(path.join(profileDir, 'Preferences'), JSON.stringify({ profile: { name: profile }, session: { restore_on_startup: 5 } }));
       }
     } catch {}
   }
-  let urls = [blank && !manual ? botStartPageUrl() : 'https://www.instagram.com/'];
+  // Para perfiles KS-* en modo blank no abrir data:text/html ("Preparando el bot…"): Chrome bloquea window.close()
+  // en pestañas abiertas por CLI y terminan acumulándose. listBotChromeProcesses() ya reconoce el perfil por --profile-directory=KS-*.
+  let urls = blank && !manual ? (/^KS-/.test(profile) ? [] : [botStartPageUrl()]) : ['https://www.instagram.com/'];
   try {
     const db = readAgencyDB();
     const c = db.clients.find(x => x.id === client.id);

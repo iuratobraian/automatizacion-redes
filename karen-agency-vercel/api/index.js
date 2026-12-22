@@ -24,7 +24,7 @@ import {
   applyMetaAnalyticsToClient
 } from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
-import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
+import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
@@ -3294,7 +3294,7 @@ async function callGeminiAI({ promptText, imageUrl = '', jsonMode = false }) {
   if (apiKey) {
     const parts = [{ text: promptText }];
     if (image) parts.push({ inline_data: image });
-    for (const model of ['gemini-2.5-flash', 'gemini-2.5-flash-lite', 'gemini-2.0-flash']) {
+    for (const model of ['gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-3.1-flash-lite']) {
       try {
         const resp = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
           method: 'POST',
@@ -5567,10 +5567,10 @@ app.get('/api/agency/sync/export', async (req, res) => {
   res.json({ success: true, db });
 });
 
-// Pixabay (API oficial): fotos, ilustraciones, vectores y videos libres
+// Pixabay + Pexels (APIs oficiales): fotos, ilustraciones, vectores y videos libres
 app.get('/api/agency/admin/pixabay/search', async (req, res) => {
   try {
-    const out = await searchPixabay({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, lang: req.query.lang, key: pixabayKey() });
+    const out = await searchStock({ q: req.query.q, kind: req.query.kind, page: req.query.page, orientation: req.query.orientation, lang: req.query.lang, provider: req.query.provider || 'all', key: pixabayKey(), pexels: pexelsKey() });
     if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
     res.json({ success: true, ...out });
   } catch (err) {
@@ -5579,7 +5579,7 @@ app.get('/api/agency/admin/pixabay/search', async (req, res) => {
 });
 // En Vercel la respuesta no puede pasar de ~4,5 MB: sirve para imágenes y audios cortos.
 app.get('/api/agency/admin/pixabay/file', async (req, res) => {
-  if (!isAllowedPixabayFile(req.query.url)) return res.status(400).json({ success: false, error: 'Solo se pueden descargar archivos de Pixabay.' });
+  if (!isAllowedPixabayFile(req.query.url)) return res.status(400).json({ success: false, error: 'Solo se pueden descargar archivos de Pixabay o Pexels.' });
   try {
     const r = await fetch(String(req.query.url), { headers: { 'user-agent': 'Mozilla/5.0 KarenStudio' }, signal: AbortSignal.timeout(60_000) });
     if (!r.ok) return res.status(502).json({ success: false, error: `Pixabay respondió ${r.status}` });

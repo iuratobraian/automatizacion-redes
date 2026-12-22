@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261222c" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ground-rgb), 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
@@ -695,99 +695,138 @@
         </div>
       </section>
 
-      <!-- 🎯 SECTOR PROSPECTOS: carpetas por prospecto + búsqueda automática diaria + plan de búsqueda -->
+      <!-- 🎯 SECTOR PROSPECTOS: carpetas por prospecto + búsqueda automática diaria + plan de búsqueda (diseño «Pipeline y Prospección IA») -->
       <section id="agencyProspectsCard" class="glass-card" style="padding:16px 18px;">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+        <div class="apx-legacy-head" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
           <div>
             <h2 class="font-serif" style="margin:0; font-size:1.15rem;">🎯 PROSPECTOS</h2>
             <span id="apSummary" style="font-size:11.5px; color:var(--text-muted);">Negocios de 🇦🇷 Argentina y 🇧🇷 Brasil que necesitan web, redes, branding o publicidad</span>
           </div>
         </div>
         <div>
-          <div id="apBridgeOff" class="hidden" style="font-size:12px; color:var(--ks-gold-text);">💻 Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
-          <div id="apBody" style="display:flex; flex-direction:column; gap:12px;">
-            <!-- Cuenta de la agencia: acceso rápido para conectarla en tu Chrome -->
-            <div class="pr-auto" style="background:rgba(245,185,66,.07); border-color:rgba(245,185,66,.28);">
-              <label style="display:flex; gap:6px; align-items:center;">👤 <b>Cuenta de la agencia</b>
-                <select id="apAccountQuick" style="font-size:12px; padding:4px 8px; width:auto;"></select></label>
-              <button type="button" id="apConnectBtn" class="btn btn-gold btn-sm" style="margin-left:auto;">🔑 Conectar cuenta</button>
-              <span id="apAccountInfo" style="flex-basis:100%;"></span>
-            </div>
-
-            <!-- API oficial de Meta: leer prospectos sin abrir el navegador -->
-            <div class="pr-auto" style="background:rgba(59,130,246,.07); border-color:rgba(59,130,246,.3);">
-              <span id="apMetaInfo">🔌 API de Meta: —</span>
-              <button type="button" id="apMetaBtn" class="btn btn-outline btn-sm" style="margin-left:auto;">⚙️ Configurar API</button>
+          <div id="apBridgeOff" class="hidden apx-card" style="font-size:13px; color:var(--md-secondary);"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">power_off</span> Esta herramienta usa el navegador de tu PC: encendé el puente local.</div>
+          <div id="apBody" class="apx">
+            <!-- Cuenta de la agencia + API de Meta -->
+            <div class="apx-g12">
+              <div class="apx-card apx-c7 apx-gold">
+                <div class="apx-between">
+                  <div class="apx-row">
+                    <span class="apx-title"><span class="material-symbols-outlined ksx-ic lg c-pri" aria-hidden="true">account_circle</span>Cuenta de la agencia</span>
+                    <label for="apAccountQuick" class="sr-only">Cuenta de Instagram de la agencia</label>
+                    <select id="apAccountQuick" class="apx-select"></select>
+                  </div>
+                  <button type="button" id="apConnectBtn" class="apx-btn pri"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">key</span>Conectar cuenta</button>
+                </div>
+                <div id="apAccountInfo" class="apx-stack"></div>
+              </div>
+              <div class="apx-card apx-c5">
+                <div class="apx-between">
+                  <div class="apx-row">
+                    <span class="apx-title"><span class="material-symbols-outlined ksx-ic lg c-sec" aria-hidden="true">hub</span>API de Meta:</span>
+                    <span id="apMetaInfo"><span class="apx-pill neu"><i class="apx-dot"></i>—</span></span>
+                  </div>
+                  <button type="button" id="apMetaBtn" class="apx-btn"><span class="material-symbols-outlined ksx-ic c-sec" aria-hidden="true">settings</span>Configurar API</button>
+                </div>
+                <p id="apMetaNote" class="apx-note">Conectala para leer prospectos sin abrir el navegador (más rápido y sin riesgo de detección).</p>
+              </div>
             </div>
 
             <!-- Automático: una búsqueda por día -->
-            <div class="pr-auto">
-              <label><input type="checkbox" id="apAutoEnabled" /> <b>Búsqueda automática diaria</b></label>
-              <label>desde las <input type="number" id="apAutoHour" min="0" max="23" value="10" /> hs</label>
-              <label>hasta <input type="number" id="apAutoMax" min="5" max="60" value="25" /> prospectos</label>
-              <label><input type="checkbox" id="apCountryAR" checked /> 🇦🇷 Argentina</label>
-              <label><input type="checkbox" id="apCountryBR" checked /> 🇧🇷 Brasil</label>
-              <span id="apAutoInfo" style="color:var(--text-muted); font-size:11.5px;"></span>
-              <button type="button" id="apHuntTodayBtn" class="btn btn-primary btn-sm" style="margin-left:auto;">▶ Buscar ahora (plan de hoy)</button>
+            <div class="apx-card apx-auto">
+              <div class="apx-row" style="gap:16px;">
+                <label class="apx-check"><input type="checkbox" id="apAutoEnabled" /> <span class="apx-title">Búsqueda automática diaria</span></label>
+                <div class="apx-row apx-muted" style="gap:4px;">
+                  <span>desde las</span><input type="number" id="apAutoHour" class="apx-num" min="0" max="23" value="10" aria-label="Hora de inicio" />
+                  <span>hs hasta</span><input type="number" id="apAutoMax" class="apx-num" min="5" max="60" value="25" aria-label="Cantidad máxima de prospectos" />
+                  <span>prospectos</span>
+                </div>
+                <div class="apx-row">
+                  <label class="apx-check apx-chipbox"><input type="checkbox" id="apCountryAR" checked /> AR · Argentina</label>
+                  <label class="apx-check apx-chipbox"><input type="checkbox" id="apCountryBR" checked /> BR · Brasil</label>
+                </div>
+                <span id="apAutoInfo" class="apx-muted"></span>
+              </div>
+              <button type="button" id="apHuntTodayBtn" class="apx-btn pri lg"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">play_arrow</span>Buscar ahora (plan de hoy)</button>
             </div>
 
-            <!-- El camino exacto para buscar -->
-            <details class="pr-plan" id="apPlanBox" style="padding:10px 12px; border-radius:14px; background:rgba(139,92,246,.06); border:1px solid rgba(139,92,246,.25);">
-              <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">🧭 Plan de búsqueda · el camino exacto para conseguir clientes</summary>
-              <div id="apPlanToday" class="pr-plan-today"></div>
-              <ol id="apPlanSteps"></ol>
-              <div id="apPlanRotation" style="margin-top:8px; font-size:11.5px; color:var(--text-muted);"></div>
-              <div id="apNicheList" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
-              <form id="apNicheForm" style="display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid rgba(var(--ks-ink-rgb),.08);">
-                <b style="flex-basis:100%; font-size:12px;">➕ Agregar un rubro a mano (entra en la rotación diaria)</b>
-                <label class="ap-field" style="flex:1 1 160px;"><span>Rubro</span><input id="apNicheLabel" type="text" maxlength="80" placeholder="Ej. Ópticas" required /></label>
-                <label class="ap-field" style="flex:2 1 200px;"><span>Palabras clave (separadas por coma)</span><input id="apNicheKeywords" type="text" maxlength="400" placeholder="optica, anteojos, lentes de contacto" /></label>
-                <label class="ap-field" style="flex:2 1 200px;"><span>🇦🇷 Hashtags (opcional)</span><input id="apNicheTagsAR" type="text" maxlength="400" placeholder="opticaargentina, anteojosderecetas" /></label>
-                <label class="ap-field" style="flex:2 1 200px;"><span>🇧🇷 Hashtags (opcional)</span><input id="apNicheTagsBR" type="text" maxlength="400" placeholder="otica, oculosdegrau" /></label>
-                <button type="submit" class="btn btn-outline btn-sm">➕ Agregar rubro</button>
-              </form>
-            </details>
-
-            <!-- Búsqueda manual y configuración -->
-            <details style="padding:10px 12px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.025); border:1px solid rgba(var(--ks-ink-rgb),.08);">
-              <summary style="cursor:pointer; font-size:12.5px; font-weight:700;">⚙️ Cuenta de la agencia, búsqueda manual y DMs</summary>
-              <div style="display:flex; flex-direction:column; gap:10px; margin-top:10px;">
-                <div class="ap-controls">
-                  <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
-                  <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = plan del día)</span><input id="apHashtags" type="text" placeholder="unasrosario, cafeteriaargentina, showroomargentina" /></label>
-                  <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
-                  <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
+            <!-- Plan de búsqueda + configuración manual -->
+            <div class="apx-g2">
+              <details class="apx-acc pr-plan" id="apPlanBox">
+                <summary>
+                  <span class="apx-title"><span class="material-symbols-outlined ksx-ic lg c-sec apx-chev" aria-hidden="true">chevron_right</span><span class="material-symbols-outlined ksx-ic c-pri" aria-hidden="true">explore</span>Plan de búsqueda · el camino exacto para conseguir clientes</span>
+                  <span class="apx-label c-sec">Ver pasos</span>
+                </summary>
+                <div class="apx-acc-body">
+                  <div id="apPlanToday" class="pr-plan-today"></div>
+                  <ol id="apPlanSteps"></ol>
+                  <div id="apPlanRotation" class="apx-muted" style="margin-top:8px;"></div>
+                  <div id="apNicheList" style="display:flex; flex-wrap:wrap; gap:6px; margin-top:8px;"></div>
+                  <form id="apNicheForm" style="display:flex; flex-wrap:wrap; gap:6px; align-items:flex-end; margin-top:10px; padding-top:10px; border-top:1px solid rgba(var(--md-on-surface-rgb),.1);">
+                    <b style="flex-basis:100%; font-size:12px;">Agregar un rubro a mano (entra en la rotación diaria)</b>
+                    <label class="ap-field" style="flex:1 1 160px;"><span>Rubro</span><input id="apNicheLabel" type="text" maxlength="80" placeholder="Ej. Ópticas" required /></label>
+                    <label class="ap-field" style="flex:2 1 200px;"><span>Palabras clave (separadas por coma)</span><input id="apNicheKeywords" type="text" maxlength="400" placeholder="optica, anteojos, lentes de contacto" /></label>
+                    <label class="ap-field" style="flex:2 1 200px;"><span>AR · Hashtags (opcional)</span><input id="apNicheTagsAR" type="text" maxlength="400" placeholder="opticaargentina, anteojosderecetas" /></label>
+                    <label class="ap-field" style="flex:2 1 200px;"><span>BR · Hashtags (opcional)</span><input id="apNicheTagsBR" type="text" maxlength="400" placeholder="otica, oculosdegrau" /></label>
+                    <button type="submit" class="apx-btn"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">add</span>Agregar rubro</button>
+                  </form>
                 </div>
-                <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
-                  <button type="button" id="apHuntBtn" class="btn btn-outline btn-sm">🔎 Buscar con estos hashtags</button>
-                  <button type="button" id="apApproveBatchBtn" class="btn btn-outline btn-sm" disabled title="Aprueba las carpetas nuevas con score ≥ 70, hasta el tope diario de DMs">✅ Aprobar lote caliente</button>
-                  <button type="button" id="apDmBtn" class="btn btn-gold btn-sm">💬 Enviar ronda de DMs a aprobados (desde tu Chrome)</button>
-                  <button type="button" id="apStopBtn" class="btn btn-outline btn-sm hidden">🛑 Detener ronda</button>
-                </div>
-                <div style="font-size:11.5px; color:var(--text-muted);">🧑‍💻 Los DMs salen desde <b>tu Chrome personal</b> con Playwriter (no del navegador bot). Antes de enviar: abrí Chrome con la cuenta de la agencia logueada en instagram.com y dejá el ícono de Playwriter en verde.</div>
-                <div id="apDmLog" class="hidden" style="font-size:11px; color:var(--text-muted); white-space:pre-line; padding:8px 10px; border-radius:10px; background:rgba(0,0,0,.2);"></div>
-              </div>
-            </details>
+              </details>
 
-            <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-              <div class="gallery-pill-group" id="apFilterTabs">
-                <button type="button" class="btn btn-outline btn-sm active" data-st="new">Nuevos</button>
-                <button type="button" class="btn btn-outline btn-sm" data-st="approved">Aprobados</button>
-                <button type="button" class="btn btn-outline btn-sm" data-st="contacted">Contactados</button>
-                <button type="button" class="btn btn-outline btn-sm" data-st="replied">Respondieron</button>
-                <button type="button" class="btn btn-outline btn-sm" data-st="client">Clientes</button>
-                <button type="button" class="btn btn-outline btn-sm" data-st="discarded">Descartados</button>
-              </div>
-              <select id="apFinderFilter" title="Filtrar por la IA que lo trajo" style="font-size:12px; padding:5px 8px; width:auto;"><option value="">🧠 Todas las IAs</option></select>
-              <select id="apNicheFilter" title="Filtrar por rubro" style="font-size:12px; padding:5px 8px; width:auto;"><option value="">🗂 Todos los rubros</option></select>
-              <input id="apSearch" type="search" placeholder="Buscar carpeta…" style="flex:1 1 160px; font-size:12px; padding:6px 10px;" />
-              <span id="apStatus" style="font-size:11.5px; color:var(--text-muted);"></span>
+              <details class="apx-acc">
+                <summary>
+                  <span class="apx-title"><span class="material-symbols-outlined ksx-ic lg c-sec apx-chev" aria-hidden="true">chevron_right</span><span class="material-symbols-outlined ksx-ic c-ter" aria-hidden="true">tune</span>Cuenta de la agencia, búsqueda manual y DMs</span>
+                  <span class="apx-label c-sec">Configurar</span>
+                </summary>
+                <div class="apx-acc-body">
+                  <div class="ap-controls">
+                    <label class="ap-field"><span>Cuenta de la agencia</span><select id="apAccountSelect"></select></label>
+                    <label class="ap-field" style="flex:2;"><span>Hashtags (vacío = plan del día)</span><input id="apHashtags" type="text" placeholder="unasrosario, cafeteriaargentina, showroomargentina" /></label>
+                    <label class="ap-field ap-small"><span>Cantidad</span><input id="apMax" type="number" min="5" max="60" value="25" /></label>
+                    <label class="ap-field ap-small"><span>DMs/día</span><input id="apDailyLimit" type="number" min="1" max="40" value="15" /></label>
+                  </div>
+                  <div class="apx-row">
+                    <button type="button" id="apHuntBtn" class="apx-btn"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">search</span>Buscar con estos hashtags</button>
+                    <button type="button" id="apApproveBatchBtn" class="apx-btn" disabled title="Aprueba las carpetas nuevas con score ≥ 70, hasta el tope diario de DMs">Aprobar lote caliente</button>
+                    <button type="button" id="apDmBtn" class="apx-btn pri"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">send</span>Enviar ronda de DMs a aprobados</button>
+                    <button type="button" id="apStopBtn" class="apx-btn hidden"><span class="material-symbols-outlined ksx-ic" aria-hidden="true">stop_circle</span>Detener ronda</button>
+                  </div>
+                  <p class="apx-note">Los DMs salen desde <b>tu Chrome personal</b> con Playwriter (no del navegador bot). Antes de enviar: abrí Chrome con la cuenta de la agencia logueada en instagram.com y dejá el ícono de Playwriter en verde.</p>
+                  <div id="apDmLog" class="hidden apx-log"></div>
+                </div>
+              </details>
             </div>
-            <div id="apList" class="pr-folders ks-inner-scroll" style="max-height:460px;"></div>
-            <div id="apFolderDetail" class="hidden"></div>
+
+            <!-- Pipeline de carpetas: etapas + filtros + buscador + carpetas por rubro -->
+            <div class="apx-card apx-pipe">
+              <div class="apx-between">
+                <div class="apx-tabs" id="apFilterTabs" role="tablist" aria-label="Etapas de prospectos">
+                  <button type="button" role="tab" class="apx-tab active" data-st="new">Nuevos</button>
+                  <button type="button" role="tab" class="apx-tab" data-st="approved">Aprobados</button>
+                  <button type="button" role="tab" class="apx-tab" data-st="contacted">Contactados</button>
+                  <button type="button" role="tab" class="apx-tab" data-st="replied">Respondieron</button>
+                  <button type="button" role="tab" class="apx-tab" data-st="client">Clientes</button>
+                  <button type="button" role="tab" class="apx-tab" data-st="discarded">Descartados</button>
+                </div>
+                <div class="apx-row">
+                  <label for="apFinderFilter" class="sr-only">Filtrar por IA</label>
+                  <select id="apFinderFilter" class="apx-select" title="Filtrar por la IA que lo trajo"><option value="">Todas las IAs</option></select>
+                  <label for="apNicheFilter" class="sr-only">Filtrar por rubro</label>
+                  <select id="apNicheFilter" class="apx-select" title="Filtrar por rubro"><option value="">Todos los rubros</option></select>
+                </div>
+              </div>
+              <div class="apx-search">
+                <span class="material-symbols-outlined ksx-ic" aria-hidden="true">search</span>
+                <input id="apSearch" type="search" placeholder="Buscar carpeta por @handle, nombre o diagnóstico…" aria-label="Buscar carpeta" />
+              </div>
+              <span id="apStatus" class="apx-muted"></span>
+              <div id="apList" class="apx-groups"></div>
+              <div id="apFolderDetail" class="hidden"></div>
+            </div>
           </div>
         </div>
       </section>
+      <!-- Resumen de prospección (metas, KPIs, oportunidades, campañas): lo dibuja admin-prospects.js debajo de la herramienta -->
+      <div id="ksProspectsBelow" data-ov-sec="prospectos"></div>
 
       <!-- FILTROS Y BUSCADOR + GRILLA DE CLIENTES INMEDIATAMENTE VISIBLE -->
       <section id="ovClientsBlock" class="ov-block">
@@ -7581,6 +7620,7 @@
     const AP_WEB_LABEL = { none: 'Sin link en la bio', whatsapp: 'Solo WhatsApp', social: 'Solo redes', linkhub: 'Solo Linktree', store: 'Tiene tienda', landing: 'Tiene web' };
     const AP_FINDER = { claude: '🟠 Claude', chatgpt: '⚫ ChatGPT', antigravity: '🔵 Antigravity', gemini: '🟣 Gemini', opencode: '🟢 OpenCode', manual: '✋ A mano', bot: '🤖 Bot' };
     const apFinderOf = p => p.addedBy || 'bot';
+    const apFinderName = k => (AP_FINDER[k] || k).replace(/^\S+\s/, '');
     const apNicheOf = p => p.niche || 'Sin rubro';
     /** Completa un <select> de filtro conservando lo elegido. */
     function apFillFilter(sel, allLabel, options) {
@@ -7634,7 +7674,7 @@
         b.textContent = `${b.textContent.replace(/\s\(\d+\)$/, '')} (${counts[b.dataset.st] || 0})`;
       });
       $('apSummary').textContent = `${counts.new || 0} carpetas nuevas (${d.hotNew || 0} calientes) · ${counts.approved || 0} aprobadas · ${d.followUpsDue || 0} seguimientos pendientes · ${d.sentToday}/${d.dailyLimit} DMs hoy`;
-      $('apApproveBatchBtn').textContent = `✅ Aprobar lote caliente (${Math.min(d.hotNew || 0, d.dailyLimit || 15)})`;
+      $('apApproveBatchBtn').textContent = `Aprobar lote caliente (${Math.min(d.hotNew || 0, d.dailyLimit || 15)})`;
       $('apApproveBatchBtn').disabled = !d.hotNew;
       $('apStatus').textContent = d.hunting ? '🔎 Buscando… las carpetas aparecen solas.' : (d.dmRunning ? '💬 Ronda de DMs en curso…' : '');
       $('apStopBtn').classList.toggle('hidden', !d.dmRunning);
@@ -7646,8 +7686,8 @@
       const countBy = (fn) => inTab.reduce((a, p) => (a[fn(p)] = (a[fn(p)] || 0) + 1, a), {});
       const byFinder = countBy(apFinderOf);
       const byNiche = countBy(apNicheOf);
-      apFillFilter($('apFinderFilter'), '🧠 Todas las IAs', Object.keys(byFinder).sort().map(k => [k, `${AP_FINDER[k] || k} (${byFinder[k]})`]));
-      apFillFilter($('apNicheFilter'), '🗂 Todos los rubros', Object.keys(byNiche).sort((a, b) => a.localeCompare(b, 'es')).map(k => [k, `${k} (${byNiche[k]})`]));
+      apFillFilter($('apFinderFilter'), 'Todas las IAs', Object.keys(byFinder).sort().map(k => [k, `${apFinderName(k)} (${byFinder[k]})`]));
+      apFillFilter($('apNicheFilter'), 'Todos los rubros', Object.keys(byNiche).sort((a, b) => a.localeCompare(b, 'es')).map(k => [k, `${k} (${byNiche[k]})`]));
       const finderF = $('apFinderFilter').value;
       const nicheF = $('apNicheFilter').value;
       const list = inTab
@@ -7655,36 +7695,44 @@
         .filter(p => !nicheF || apNicheOf(p) === nicheF)
         .filter(p => !q || `${p.username} ${p.fullName || ''} ${p.category || ''} ${p.city || ''} ${p.niche || ''} ${p.country === 'BR' ? 'brasil br' : 'argentina ar'} ${(p.services || []).map(sv => sv.label).join(' ')}`.toLowerCase().includes(q))
         .sort((a, b) => apNicheOf(a).localeCompare(apNicheOf(b), 'es') || (b.score || 0) - (a.score || 0));
-      let lastNiche = null;
-      $('apList').innerHTML = list.length ? list.map(p => {
-        // Separador por rubro (categoría): las carpetas quedan agrupadas
-        const head = apNicheOf(p) !== lastNiche ? `<div class="ap-meta" style="grid-column:1/-1; font-weight:700; margin-top:${lastNiche === null ? 0 : 8}px; padding:4px 2px; border-bottom:1px solid rgba(var(--ks-ink-rgb),.08);">🗂 ${escapeHtml(apNicheOf(p))} · ${list.filter(x => apNicheOf(x) === apNicheOf(p)).length}</div>` : '';
-        lastNiche = apNicheOf(p);
+      // Carpetas agrupadas por rubro en desplegables (diseño «Pipeline y Prospección IA»)
+      const hot = d.hotScore || 70;
+      const icx = (n, cls = '') => `<span class="material-symbols-outlined ksx-ic ${cls}" aria-hidden="true">${n}</span>`;
+      const folderCard = p => {
+        const noWeb = p.flags?.noWeb || ['none', 'whatsapp', 'social', 'linkhub'].includes(p.webPresence);
         const tags = [
-          p.flags?.noWeb || ['none', 'whatsapp', 'social', 'linkhub'].includes(p.webPresence) ? '🛒 Sin tienda/landing' : (p.webPresence === 'store' ? '🔁 Pasar a TiendaCloud' : ''),
-          p.flags?.disorganized ? '🧩 IG desordenado' : '',
-          p.flags?.lowPositioning ? '📉 Mal posicionado' : ''
+          noWeb ? ['', 'Sin tienda/landing'] : (p.webPresence === 'store' ? ['', 'Pasar a TiendaCloud'] : null),
+          p.flags?.disorganized ? ['ter', 'IG desordenado'] : null,
+          p.flags?.lowPositioning ? ['sec', 'Mal posicionado'] : null
         ].filter(Boolean);
-        return `${head}<button type="button" class="pr-folder ${p.score >= 70 ? 'is-hot' : ''}" data-open="${escapeHtml(p.username)}" title="Abrir carpeta de @${escapeHtml(p.username)}">
-          <span class="pr-folder-score">${p.score}</span>
-          <span class="pr-folder-user">📁 ${p.country === 'BR' ? '🇧🇷' : '🇦🇷'} @${escapeHtml(p.username)}</span>
-          <span class="pr-folder-sub">${escapeHtml(p.category || p.fullName || 'Negocio')}${p.city ? ` · ${escapeHtml(p.city)}` : ''}</span>
-          <span class="pr-folder-sub">👥 ${Number(p.followers || 0).toLocaleString('es-AR')}${p.engagementRate != null ? ` · ${p.engagementRate}% eng.` : ''}</span>
-          ${tags.length ? `<span class="pr-folder-tags">${tags.map(t => `<span>${t}</span>`).join('')}</span>` : ''}
-          ${(p.services || []).length ? `<span class="pr-folder-sub" title="Servicios recomendados">${p.services.slice(0, 4).map(sv => sv.icon).join(' ')}</span>` : ''}
-          <span class="pr-folder-date">${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : ''} · ${AP_FINDER[apFinderOf(p)] || '🤖 Bot'}${p.shots?.at ? ' · 🖼' : ''}</span>
+        const icons = [noWeb ? icx('language', 'c-ter') : '', p.flags?.disorganized ? icx('smartphone', 'c-pri') : '', p.flags?.lowPositioning ? icx('campaign', 'c-sec') : '', p.shots?.at ? icx('image', 'c-var') : ''].join('');
+        const isHot = (p.score || 0) >= hot;
+        return `<button type="button" class="apx-folder${isHot ? ' is-hot' : ''}" data-open="${escapeHtml(p.username)}" title="Abrir carpeta de @${escapeHtml(p.username)}${p.services?.length ? ' · ' + escapeHtml(p.services.map(sv => sv.label).join(', ')) : ''}">
+          <span class="apx-folder-top"><span class="apx-folder-id">${icx('folder', 'c-sec')}<span class="apx-cc">${p.country === 'BR' ? 'BR' : 'AR'}</span><span class="apx-user">@${escapeHtml(p.username)}</span></span><span class="apx-pill ${isHot ? 'ter' : 'sec'}">${Number(p.score || 0)}</span></span>
+          <span class="apx-sub">${escapeHtml(p.fullName || p.category || 'Negocio')}${p.city ? ` · ${escapeHtml(p.city)}` : ''}</span>
+          <span class="apx-fol">${icx('group')}${Number(p.followers || 0).toLocaleString('es-AR')}${p.engagementRate != null ? `<span class="apx-muted"> · ${p.engagementRate}% eng.</span>` : ''}</span>
+          ${tags.length ? `<span class="apx-tags">${tags.map(([t, l]) => `<span class="${t}">${l}</span>`).join('')}</span>` : ''}
+          <span class="apx-foot"><span class="apx-foot-ic">${icons}</span><span>${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }).replace(/\.?\s/g, '-').replace(/\.$/, '') : ''} · ${apFinderName(apFinderOf(p))}</span></span>
         </button>`;
-      }).join('') : `<div class="ap-meta" style="grid-column:1/-1; padding:12px;">${d.prospects.length ? 'No hay carpetas en esta lista.' : 'Todavía no hay prospectos. Tocá <b>▶ Buscar ahora</b> o esperá la búsqueda automática del día.'}</div>`;
+      };
+      const groups = list.reduce((a, p) => ((a[apNicheOf(p)] = a[apNicheOf(p)] || []).push(p), a), {});
+      apState.closedNiches = apState.closedNiches || new Set();
+      $('apList').innerHTML = list.length ? Object.entries(groups).map(([niche, items]) => `<details class="apx-group" data-niche="${escapeHtml(niche)}"${apState.closedNiches.has(niche) ? '' : ' open'}>
+          <summary><span class="apx-row" style="gap:4px">${icx('chevron_right', 'c-var apx-chev')}${icx('folder_open', 'c-sec')}<span class="apx-title">${escapeHtml(niche)} · ${items.length}</span></span><span class="apx-label c-var">Mostrando ${items.length} carpeta${items.length === 1 ? '' : 's'}</span></summary>
+          <div class="apx-grid">${items.map(folderCard).join('')}</div>
+        </details>`).join('')
+        : `<div class="apx-empty">${d.prospects.length ? 'No hay carpetas en esta lista.' : 'Todavía no hay prospectos. Tocá <b>Buscar ahora</b> o esperá la búsqueda automática del día.'}</div>`;
     }
     // ── 🔑 Acceso rápido: conectar la cuenta de la agencia en tu Chrome (Playwriter) ──
     async function refreshAgencyAccountInfo() {
       try {
         const j = await apiAdmin('/api/agency/admin/agency-account/connect', {}, true);
         apState.connect = j;
-        const st = j.state === 'running' ? '⏳ conectando…' : j.state === 'error' ? '❌ no se pudo conectar' : j.loggedInAt ? `✅ conectada (${new Date(j.loggedInAt).toLocaleDateString('es-AR')})` : '';
+        const ico = n => `<span class="material-symbols-outlined ksx-ic" aria-hidden="true">${n}</span>`;
+        const st = j.state === 'running' ? `<span class="apx-pill neu">${ico('hourglass_top')}conectando…</span>` : j.state === 'error' ? `<span class="apx-pill err">${ico('error')}no se pudo conectar</span>` : j.loggedInAt ? `<span class="apx-pill ter">${ico('check_circle')}conectada (${new Date(j.loggedInAt).toLocaleDateString('es-AR')})</span>` : '';
         $('apAccountInfo').innerHTML = j.handle
-          ? `${j.hasCredential ? '🔒 clave guardada' : '⚠️ sin clave guardada'} ${st ? '· ' + st : ''}<br><small style="color:var(--text-muted);">Las búsquedas, las IAs y los DMs usan esta cuenta en tu Chrome. ${j.hasCredential ? 'Si el Chrome abre la cuenta sin sesión, las IAs y la ronda de DMs inician sesión solas con esta clave.' : 'Guardá la clave para que se conecte sola cuando la sesión esté cerrada.'}</small>`
-          : '⚠️ Elegí la cuenta de la agencia en el selector.';
+          ? `<div class="apx-row">${j.hasCredential ? `<span class="apx-pill sec">${ico('lock')}clave guardada</span>` : `<span class="apx-pill err">${ico('lock_open')}sin clave guardada</span>`}${st}</div><p class="apx-note">Las búsquedas, las IAs y los DMs usan esta cuenta en tu Chrome. ${j.hasCredential ? 'Si el Chrome abre la cuenta sin sesión, las IAs y la ronda de DMs inician sesión solas con esta clave.' : 'Guardá la clave para que se conecte sola cuando la sesión esté cerrada.'}</p>`
+          : `<p class="apx-note">Elegí la cuenta de la agencia en el selector.</p>`;
         $('apConnectBtn').disabled = !j.handle;
       } catch {}
     }
@@ -7751,8 +7799,11 @@
         const j = await apiAdmin('/api/agency/admin/meta-discovery', {}, true);
         apState.meta = j;
         $('apMetaInfo').innerHTML = j.connected
-          ? `🔌 API de Meta: <b>✅ conectada</b> con @${escapeHtml(j.igUsername)}${j.expiresAt ? ` · vence ${new Date(j.expiresAt).toLocaleDateString('es-AR')}` : ''}<br><small style="color:var(--text-muted);">Las cuentas profesionales se leen por la API (sin navegador, con engagement real). Las personales, en tu Chrome.</small>`
-          : `🔌 API de Meta: <b>${j.expired ? '⚠️ token vencido' : '⚪ sin conectar'}</b><br><small style="color:var(--text-muted);">Conectala para leer prospectos sin abrir el navegador (más rápido y sin riesgo de detección).</small>`;
+          ? `<span class="apx-pill ter"><i class="apx-dot"></i>conectada · @${escapeHtml(j.igUsername)}</span>`
+          : `<span class="apx-pill ${j.expired ? 'err' : 'neu'}"><i class="apx-dot"></i>${j.expired ? 'token vencido' : 'sin conectar'}</span>`;
+        $('apMetaNote').textContent = j.connected
+          ? `Las cuentas profesionales se leen por la API (sin navegador, con engagement real). Las personales, en tu Chrome.${j.expiresAt ? ` Vence el ${new Date(j.expiresAt).toLocaleDateString('es-AR')}.` : ''}`
+          : 'Conectala para leer prospectos sin abrir el navegador (más rápido y sin riesgo de detección).';
       } catch {}
     }
     async function openMetaDiscoveryDialog() {
@@ -7821,72 +7872,134 @@
       dlg.showModal();
     }
 
+    // Carpeta abierta: ficha del prospecto con el diseño «Ficha y Diagnóstico IA»
+    const AP_TAB_LABEL = { new: 'Nuevos', approved: 'Aprobados', contacted: 'Contactados', replied: 'Respondieron', client: 'Clientes', discarded: 'Descartados' };
+    /** Mismo orden que la lista de carpetas de la pestaña (rubro, después score), para pasar de una a otra. */
+    const apFolderOrder = (status) => (apState.data?.prospects || []).filter(p => p.status === status)
+      .sort((a, b) => apNicheOf(a).localeCompare(apNicheOf(b), 'es') || (b.score || 0) - (a.score || 0));
     function renderAgencyProspectFolder(username) {
       const p = (apState.data?.prospects || []).find(x => x.username === username);
       if (!p) { apState.open = null; renderAgencyProspects(); return; }
       $('apList').classList.add('hidden');
       const box = $('apFolderDetail');
       box.classList.remove('hidden');
-      const kv = (k, v) => `<div class="pr-kv">${k}<b>${v}</b></div>`;
-      const diag = p.diagnosis || {};
-      const diagItems = [...(diag.web || []), ...(diag.order || []), ...(diag.position || [])];
+      const E = escapeHtml;
+      const ic = (n, cls = '') => `<span class="material-symbols-outlined ksx-ic ${cls}" aria-hidden="true">${n}</span>`;
+      const num = (v) => Number(v || 0).toLocaleString('es-AR');
+      const hot = apState.data?.hotScore || 70;
+      const isHot = (p.score || 0) >= hot;
+      const order = apFolderOrder(p.status);
+      const idx = order.findIndex(x => x.username === p.username);
+      const prev = order[idx - 1], next = order[idx + 1];
+      const navBtn = (to, icon, tip) => `<button type="button" class="pfx-icon" data-act="nav" data-to="${to ? E(to.username) : ''}" data-tip="${tip}" title="${tip}" aria-label="${tip}"${to ? '' : ' disabled'}>${ic(icon)}</button>`;
+      const initials = E(String(p.fullName || p.username || '?').replace(/[^\p{L}\p{N}\s]/gu, ' ').trim().split(/\s+/).slice(0, 2).map(x => x.charAt(0)).join('').toUpperCase() || '?');
       const igUrl = `https://www.instagram.com/${encodeURIComponent(p.username)}/`;
       const safeUrl = /^https?:\/\//i.test(p.externalUrl || '') ? p.externalUrl : '';
-      box.innerHTML = `<div class="pr-detail" data-u="${escapeHtml(p.username)}">
-        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" data-act="back">← Carpetas</button>
-            <strong style="font-size:15px;">📂 ${p.country === 'BR' ? '🇧🇷' : '🇦🇷'} @${escapeHtml(p.username)}</strong>
-            <span class="ap-score ${p.score >= 70 ? 'hot' : ''}">${p.score}/100</span>
-            <span class="ap-meta">${AP_STATUS_LABEL[p.status] || ''}</span>
+      const place = [p.city, p.country === 'BR' ? 'Brasil' : 'Argentina'].filter(Boolean).join(', ');
+      const found = `${apFinderName(apFinderOf(p))}${p.foundAt ? ` · ${new Date(p.foundAt).toLocaleDateString('es-AR')}` : ''}`;
+
+      // Acciones: la principal cambia según la etapa; el resto va en íconos con globo de ayuda
+      const NEXT = { new: ['approved', 'check_circle', 'Aprobar para DM'], approved: ['contacted', 'mark_email_read', 'Ya lo contacté'], contacted: ['replied', 'forum', 'Respondió'], replied: ['client', 'star', 'Pasó a cliente'], discarded: ['new', 'undo', 'Recuperar'] };
+      const main = NEXT[p.status];
+      const tipBtn = (act, icon, tip, tone = '') => `<button type="button" class="pfx-icon lg ${tone}" data-act="${act}" data-tip="${tip}" title="${tip}" aria-label="${tip}">${ic(icon)}</button>`;
+      const actions = [
+        `<a class="pfx-icon lg" href="${igUrl}" target="_blank" rel="noopener noreferrer" data-tip="Abrir perfil en Instagram" title="Abrir perfil en Instagram" aria-label="Abrir perfil en Instagram">${ic('open_in_new')}</a>`,
+        p.status === 'new' ? tipBtn('contacted', 'mark_email_read', 'Ya lo contacté a mano') : '',
+        ['contacted', 'replied'].includes(p.status) && main[0] !== 'client' ? tipBtn('client', 'star', 'Pasó a cliente', 'ter') : '',
+        p.status !== 'discarded' ? tipBtn('discarded', 'block', 'Descartar prospecto', 'err') : '',
+        tipBtn('delete', 'delete_outline', 'Borrar carpeta', 'err'),
+        main ? `<button type="button" class="pfx-cta" data-act="${main[0]}">${ic(main[1])}${main[2]}</button>` : ''
+      ].join('');
+
+      // Radiografía: solo los números que existen; el resto queda plegado
+      const metrics = [
+        ['Seguidores', p.followers != null ? num(p.followers) : null],
+        ['Siguiendo', p.following != null ? num(p.following) : null],
+        ['Publicaciones', p.posts != null ? num(p.posts) : null],
+        ['Inactividad', p.daysSinceLastPost != null ? `${num(p.daysSinceLastPost)} d` : null, p.daysSinceLastPost >= 30]
+      ].filter(m => m[1] != null);
+      const tech = [
+        ['Nombre', p.fullName ? E(p.fullName) : null],
+        ['Rubro', p.category ? E(p.category) : null],
+        ['Engagement', p.engagementRate != null ? `${p.engagementRate}%` : null],
+        ['Interacciones/post', p.avgInteractions != null ? num(p.avgInteractions) : null],
+        ['Frecuencia', p.avgDaysBetweenPosts != null ? `cada ${p.avgDaysBetweenPosts} días` : null],
+        ['Destacadas', p.highlightCount != null ? num(p.highlightCount) : null],
+        ['Link en bio', safeUrl ? `<a href="${E(safeUrl)}" target="_blank" rel="noopener noreferrer">${E(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : null],
+        ['Contactado', (p.contactedAt || p.manualContactAt) ? new Date(p.contactedAt || p.manualContactAt).toLocaleDateString('es-AR') : null]
+      ];
+      const missing = tech.filter(t => t[1] == null).length;
+      const webLabel = AP_WEB_LABEL[p.webPresence] || (p.externalUrl ? 'Con link' : 'Sin link en bio');
+      const webBad = !['store', 'landing'].includes(p.webPresence);
+      const shots = [['ig', 'Instagram'], ['web', 'Web']].filter(([k]) => p.shots?.[k]);
+      const xray = `<section class="pfx-card">
+        <div class="pfx-head"><h2>Radiografía de la cuenta</h2><span class="apx-pill ${webBad ? 'err' : 'ter'}">${E(webLabel)}</span></div>
+        ${metrics.length ? `<div class="pfx-metrics">${metrics.map(([l, v, warn]) => `<div class="pfx-metric${warn ? ' warn' : ''}"><span>${l}</span><b>${v}</b></div>`).join('')}</div>` : ''}
+        ${p.bio || p.source || p.reelsShare != null ? `<div class="pfx-bio">
+          <div class="pfx-head"><span class="pfx-label">Bio detectada</span>${p.reelsShare != null ? `<span class="pfx-label c-pri">${Math.round(p.reelsShare * 100)}% Reels en el feed</span>` : ''}</div>
+          ${p.bio ? `<p>“${E(p.bio)}”</p>` : '<p class="pfx-muted">Sin bio.</p>'}
+          <span class="pfx-muted">Origen: ${E(found)}${p.source ? ` · ${E(p.source)}` : ''}</span>
+        </div>` : ''}
+        <details class="pfx-more"><summary><span>Ver ficha técnica completa${missing ? ` (${missing} campo${missing === 1 ? '' : 's'} sin datos)` : ''}</span>${ic('expand_more')}</summary>
+          <div class="pfx-tech">${tech.map(([l, v]) => `<span>${l}: <b>${v ?? '—'}</b></span>`).join('')}</div></details>
+        ${shots.length ? `<div class="pfx-shots">${shots.map(([k, l]) => `<figure><figcaption class="pfx-label">${l}</figcaption><img data-shot="${E(p.shots[k])}" alt="${l} de @${E(p.username)}" /></figure>`).join('')}</div>` : ''}
+      </section>`;
+
+      // Diagnóstico IA: cada hallazgo con ícono según el tema y título + detalle
+      const diag = p.diagnosis || {};
+      const finds = [...(diag.web || []), ...(diag.order || []), ...(diag.position || [])];
+      const items = (finds.length ? finds : (p.reasons || [])).filter(Boolean);
+      const topicIcon = (t) => /tienda|web|landing|link|cat[aá]logo/i.test(t) ? ['storefront', 'c-err'] : /bio|contact|whatsapp|llamado/i.test(t) ? ['contact_support', 'c-sec'] : /d[ií]as|inactiv|publica|frecuen|constan/i.test(t) ? ['schedule', 'c-sec'] : /reel|video/i.test(t) ? ['movie', 'c-pri'] : /seguidor|comunidad|audiencia|engagement/i.test(t) ? ['groups', 'c-ter'] : /destacad|orden|feed|est[eé]tica/i.test(t) ? ['grid_view', 'c-pri'] : ['lightbulb', 'c-sec'];
+      const split = (t) => { const m = String(t).match(/^(.{6,70}?)(?::\s+|\s+[—–-]\s+|\.\s+)(.+)$/); return m ? [m[1], m[2].charAt(0).toUpperCase() + m[2].slice(1)] : [t, '']; };
+      const diagCard = `<section class="pfx-card gold">
+        <div class="pfx-head"><h2>${ic('biotech', 'lg c-sec')}Diagnóstico IA</h2><span class="apx-pill sec">${items.length} hallazgo${items.length === 1 ? '' : 's'}</span></div>
+        ${items.length ? `<ul class="pfx-finds">${items.map(t => { const [i, tone] = topicIcon(t); const [a, b] = split(t); return `<li>${ic(i, 'lg ' + tone)}<div><b>${E(a)}</b>${b ? `<span>${E(b)}</span>` : ''}</div></li>`; }).join('')}</ul>` : '<p class="pfx-muted">Todavía no hay diagnóstico para esta cuenta.</p>'}
+      </section>`;
+
+      const services = p.services || [];
+      const servCard = services.length ? `<section class="pfx-card ter">
+        <div class="pfx-head"><h2>${ic('work_outline', 'lg c-ter')}Servicios para ofrecerle</h2><span class="pfx-label c-ter">${services.length} recomendado${services.length === 1 ? '' : 's'}</span></div>
+        <div class="pfx-servs">${services.map((sv, i) => `<div class="pfx-serv${i === 0 ? ' on' : ''}">${ic(i === 0 ? 'check_circle' : 'add_circle', i === 0 ? 'c-ter' : 'c-var')}<div><b>${E(sv.label)}</b>${sv.why ? `<span>${E(sv.why)}</span>` : ''}</div></div>`).join('')}</div>
+      </section>` : '';
+
+      const msgCard = `<section class="pfx-card pri">
+        <div class="pfx-head"><h2>${ic('chat_bubble_outline', 'lg c-pri')}Mensaje para contactarlo</h2>
+          <div class="pfx-row">${tipBtn('regen', 'autorenew', 'Generar otro mensaje')}${tipBtn('copy', 'content_copy', 'Copiar mensaje', 'pri')}</div></div>
+        ${p.country === 'BR' ? '<span class="pfx-label c-sec">En portugués</span>' : ''}
+        <textarea data-msg rows="7" aria-label="Mensaje para enviar por DM">${E(p.message || '')}</textarea>
+        <span class="pfx-muted">Se guarda solo al salir del cuadro. Es el que sale en la ronda de DMs (o copialo y mandalo a mano).</span>
+        <label class="pfx-label" style="display:flex;flex-direction:column;gap:4px">Nota interna
+          <input data-note type="text" value="${E(p.note || '')}" placeholder="Ej.: respondió que en marzo, llamar al local…" /></label>
+        ${p.sentMessage ? `<span class="pfx-muted">${ic('outgoing_mail')} Enviado: ${E(p.sentMessage)}</span>` : ''}
+        ${p.lastError ? `<span class="pfx-muted c-err">${ic('error')} ${E(p.lastError)}</span>` : ''}
+      </section>`;
+
+      box.innerHTML = `<div class="pfx" data-u="${E(p.username)}">
+        <div class="pfx-bar">
+          <div class="pfx-row"><button type="button" class="pfx-back" data-act="back">${ic('arrow_back')}Carpetas</button>
+            <span class="pfx-label">${AP_TAB_LABEL[p.status] || ''} (${order.length})${idx >= 0 ? ` · Prospecto ${idx + 1} de ${order.length}` : ''}</span></div>
+          <div class="pfx-row">${navBtn(prev, 'chevron_left', 'Prospecto anterior')}${navBtn(next, 'chevron_right', 'Siguiente prospecto')}</div>
+        </div>
+        <section class="pfx-card pfx-hero">
+          <div class="pfx-id">
+            <div class="pfx-avatar"><span>${initials}</span></div>
+            <div class="pfx-id-t">
+              <div class="pfx-row wrap"><h1>@${E(p.username)}</h1>
+                <span class="apx-pill ${isHot ? 'ter' : 'sec'}">${Number(p.score || 0)}/100${isHot ? ' · Caliente' : ''}</span>
+                <span class="apx-pill neu">${E((AP_STATUS_LABEL[p.status] || '').replace(/^\S+\s/, ''))}</span></div>
+              ${p.fullName || p.category ? `<p class="pfx-sub">${E(p.fullName || p.category)}</p>` : ''}
+              <div class="pfx-row wrap pfx-muted">
+                <span>${ic('location_on', 'c-pri')}${E(place)}</span>
+                ${p.niche || p.category ? `<span>${ic('category', 'c-sec')}${E(p.niche || p.category)}</span>` : ''}
+                <span>${ic('auto_awesome', 'c-ter')}${E(found)}</span>
+              </div>
+            </div>
           </div>
-          <a href="${igUrl}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">📸 Abrir Instagram ↗</a>
-        </div>
-        <div class="pr-detail-grid">
-          ${kv('Nombre', escapeHtml(p.fullName || '—'))}
-          ${kv('Rubro', escapeHtml(p.category || '—'))}
-          ${kv('País / ciudad', `${p.country === 'BR' ? '🇧🇷 Brasil' : '🇦🇷 Argentina'}${p.city ? ` · ${escapeHtml(p.city)}` : ''}`)}
-          ${kv('Seguidores', Number(p.followers || 0).toLocaleString('es-AR'))}
-          ${kv('Siguiendo', Number(p.following || 0).toLocaleString('es-AR'))}
-          ${kv('Publicaciones', Number(p.posts || 0).toLocaleString('es-AR'))}
-          ${kv('Engagement', p.engagementRate != null ? `${p.engagementRate}%` : '—')}
-          ${kv('Interacciones / post', p.avgInteractions != null ? p.avgInteractions : '—')}
-          ${kv('Último post', p.daysSinceLastPost != null ? `hace ${p.daysSinceLastPost} días` : '—')}
-          ${kv('Frecuencia', p.avgDaysBetweenPosts != null ? `cada ${p.avgDaysBetweenPosts} días` : '—')}
-          ${kv('Reels', p.reelsShare != null ? `${Math.round(p.reelsShare * 100)}% del feed` : '—')}
-          ${kv('Destacadas', p.highlightCount != null ? p.highlightCount : '—')}
-          ${kv('Web / tienda', escapeHtml(AP_WEB_LABEL[p.webPresence] || (p.externalUrl ? 'Con link' : 'Sin link')))}
-          ${kv('Link en bio', safeUrl ? `<a href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer" style="color:var(--ks-blue-text);">${escapeHtml(safeUrl.replace(/^https?:\/\//, '').slice(0, 40))}</a>` : '—')}
-          ${kv('Encontrado', `${p.foundAt ? new Date(p.foundAt).toLocaleDateString('es-AR') : '—'} · ${AP_FINDER[apFinderOf(p)] || '🤖 Bot'}${p.source ? ` · ${escapeHtml(p.source)}` : ''}`)}
-          ${p.niche ? kv('Categoría', escapeHtml(p.niche)) : ''}
-          ${(p.contactedAt || p.manualContactAt) ? kv('Contactado', new Date(p.contactedAt || p.manualContactAt).toLocaleDateString('es-AR')) : ''}
-        </div>
-        ${p.bio ? `<div class="ap-bio" style="max-height:none; white-space:pre-line;"><b>Bio:</b> ${escapeHtml(p.bio)}</div>` : ''}
-        ${p.shots?.ig || p.shots?.web ? `<div><strong style="font-size:12.5px;">🖼 Capturas</strong><div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;">
-          ${[['ig', '📸 Instagram'], ['web', '🌐 Web']].filter(([k]) => p.shots[k]).map(([k, l]) => `<figure style="margin:0; flex:1 1 240px; max-width:420px;"><figcaption class="ap-meta">${l}</figcaption><img data-shot="${escapeHtml(p.shots[k])}" alt="${l} de @${escapeHtml(p.username)}" style="width:100%; min-height:80px; border-radius:10px; border:1px solid rgba(var(--ks-ink-rgb),.1); cursor:zoom-in; background:rgba(var(--ks-ink-rgb),.03);" /></figure>`).join('')}
-        </div></div>` : ''}
-        <div class="pr-diag"><strong style="font-size:12.5px;">🩺 Diagnóstico</strong>${diagItems.length ? diagItems.map(t => `<div>${escapeHtml(t)}</div>`).join('') : (p.reasons || []).map(t => `<div>${escapeHtml(t)}</div>`).join('')}</div>
-        ${(p.services || []).length ? `<div class="pr-diag"><strong style="font-size:12.5px;">🧰 Servicios para ofrecerle</strong>${p.services.map(sv => `<div style="background:rgba(16,185,129,.07); border-color:rgba(16,185,129,.25); color:var(--ks-green-text);">${sv.icon} <b>${escapeHtml(sv.label)}</b> — ${escapeHtml(sv.why || '')}</div>`).join('')}</div>` : ''}
-        <div>
-          <strong style="font-size:12.5px;">💬 Mensaje para contactarlo ${p.country === 'BR' ? '(en portugués)' : ''}</strong>
-          <textarea data-msg style="margin-top:6px;">${escapeHtml(p.message || '')}</textarea>
-          <button type="button" class="btn btn-outline btn-sm" data-act="regen" style="margin-top:4px;">🔄 Otro mensaje</button>
-          <div class="ap-meta">Se guarda solo al salir del cuadro. Es el que se envía en la ronda de DMs (o copialo y mandalo a mano).</div>
-        </div>
-        <div>
-          <strong style="font-size:12.5px;">📝 Nota interna</strong>
-          <input data-note type="text" value="${escapeHtml(p.note || '')}" placeholder="Ej.: respondió que en marzo, llamar al local…" style="width:100%; margin-top:6px; font-size:12.5px;" />
-        </div>
-        ${p.sentMessage ? `<div class="ap-meta">✉️ Enviado: ${escapeHtml(p.sentMessage)}</div>` : ''}
-        ${p.lastError ? `<div class="ap-meta" style="color:var(--ks-rose-text);">⚠️ ${escapeHtml(p.lastError)}</div>` : ''}
-        <div class="ap-actions">
-          <button type="button" class="btn btn-outline" data-act="copy">📋 Copiar mensaje</button>
-          ${p.status !== 'approved' && p.status !== 'contacted' && p.status !== 'client' ? '<button type="button" class="btn btn-primary" data-act="approved">✅ Aprobar para DM</button>' : ''}
-          ${['new', 'approved'].includes(p.status) ? '<button type="button" class="btn btn-outline" data-act="contacted">✉️ Ya lo contacté</button>' : ''}
-          ${p.status === 'contacted' ? '<button type="button" class="btn btn-primary" data-act="replied">💬 Respondió</button>' : ''}
-          ${['contacted', 'replied'].includes(p.status) ? '<button type="button" class="btn btn-gold" data-act="client">⭐ Pasó a cliente</button>' : ''}
-          ${p.status !== 'discarded' ? '<button type="button" class="btn btn-outline" data-act="discarded">🚫 Descartar</button>' : '<button type="button" class="btn btn-outline" data-act="new">↩️ Recuperar</button>'}
-          <button type="button" class="btn btn-outline" data-act="delete" title="Borrar carpeta">🗑️</button>
+          <div class="pfx-row wrap pfx-actions">${actions}</div>
+        </section>
+        <div class="pfx-grid">
+          <div class="pfx-col">${xray}${diagCard}</div>
+          <div class="pfx-col">${servCard}${msgCard}</div>
         </div>
       </div>`;
     }
@@ -8233,6 +8346,12 @@
       renderAgencyProspects();
       $('agencyProspectsCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
+    $('apList').addEventListener('toggle', e => {
+      const g = e.target.closest?.('details.apx-group');
+      if (!g) return;
+      apState.closedNiches = apState.closedNiches || new Set();
+      if (g.open) apState.closedNiches.delete(g.dataset.niche); else apState.closedNiches.add(g.dataset.niche);
+    }, true);
     $('apSearch')?.addEventListener('input', () => renderAgencyProspects());
     $('apFinderFilter')?.addEventListener('change', () => renderAgencyProspects());
     $('apNicheFilter')?.addEventListener('change', () => renderAgencyProspects());
@@ -8258,6 +8377,7 @@
       const u = card.dataset.u;
       const act = btn.dataset.act;
       if (act === 'back') { apState.open = null; renderAgencyProspects(); return; }
+      if (act === 'nav') { if (btn.dataset.to) { apState.open = btn.dataset.to; renderAgencyProspects(); $('agencyProspectsCard')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); } return; }
       if (act === 'regen') {
         try {
           const r = await apiAdmin(`/api/agency/admin/agency-prospects/${encodeURIComponent(u)}/regenerate`, { method: 'POST', body: '{}' }, true);
@@ -10638,7 +10758,7 @@
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
 <script src="/agency-assets/admin-design.js?v=20261220g"></script>
-<script src="/agency-assets/admin-prospects.js?v=20261220g"></script>
+<script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261220g"></script>

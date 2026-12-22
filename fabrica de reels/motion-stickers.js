@@ -30,8 +30,30 @@
     { id: 'alert-shake', label: '⚠️ Alerta vibrando', kind: 'emoji', emoji: '⚠️', anim: 'shake', defaultX: 0.2, defaultY: 0.22 },
     { id: 'eyes-look', label: '👀 Ojos mirando', kind: 'emoji', emoji: '👀', anim: 'bounce', defaultX: 0.78, defaultY: 0.26 },
     { id: 'lightning-zap', label: '⚡ Rayo flash', kind: 'emoji', emoji: '⚡', anim: 'pulse', defaultX: 0.22, defaultY: 0.3 },
-    { id: 'swipe-up', label: '⬆️ Deslizar arriba', kind: 'emoji', emoji: '⬆️', anim: 'float', defaultX: 0.5, defaultY: 0.78 }
+    { id: 'swipe-up', label: '⬆️ Deslizar arriba', kind: 'emoji', emoji: '⬆️', anim: 'float', defaultX: 0.5, defaultY: 0.78 },
+    // Vectores animados nuevos
+    { id: 'confetti-burst', label: '🎊 Lluvia de confeti', kind: 'vector', emoji: '🎊', defaultX: 0.5, defaultY: 0.3 },
+    { id: 'hearts-rise', label: '💕 Corazones en vivo', kind: 'vector', emoji: '💕', defaultX: 0.84, defaultY: 0.7 },
+    { id: 'typing-bubble', label: '💬 Escribiendo…', kind: 'vector', emoji: '💬', defaultX: 0.26, defaultY: 0.7 },
+    { id: 'scribble-underline', label: '〰️ Subrayado a mano', kind: 'vector', emoji: '〰️', defaultX: 0.5, defaultY: 0.46 },
+    { id: 'comic-burst', label: '💥 Estallido «WOW»', kind: 'vector', emoji: '💥', defaultX: 0.78, defaultY: 0.2 },
+    // Emojis vivos (animación propia + partículas)
+    { id: 'party-tada', label: '🎉 Festejo con confeti', kind: 'emoji', emoji: '🎉', anim: 'tada', defaultX: 0.82, defaultY: 0.24 },
+    { id: 'mind-blown', label: '🤯 Cabeza explotando', kind: 'emoji', emoji: '🤯', anim: 'squash', defaultX: 0.2, defaultY: 0.26 },
+    { id: 'laugh-wobble', label: '😂 Risa gelatina', kind: 'emoji', emoji: '😂', anim: 'wobble', defaultX: 0.8, defaultY: 0.3 },
+    { id: 'hand-wave', label: '👋 Mano saludando', kind: 'emoji', emoji: '👋', anim: 'wave', defaultX: 0.2, defaultY: 0.7 },
+    { id: 'coin-spin', label: '🪙 Moneda girando', kind: 'emoji', emoji: '🪙', anim: 'spin3d', defaultX: 0.8, defaultY: 0.3 },
+    { id: 'hundred-stamp', label: '💯 Sello 100', kind: 'emoji', emoji: '💯', anim: 'stamp', defaultX: 0.78, defaultY: 0.6 },
+    { id: 'rocket-launch', label: '🚀 Cohete despegando', kind: 'emoji', emoji: '🚀', anim: 'launch', defaultX: 0.82, defaultY: 0.66 },
+    { id: 'think-tilt', label: '🤔 Pensando', kind: 'emoji', emoji: '🤔', anim: 'tilt', defaultX: 0.2, defaultY: 0.28 },
+    { id: 'clap-hands', label: '👏 Aplausos', kind: 'emoji', emoji: '👏', anim: 'clap', defaultX: 0.8, defaultY: 0.62 },
+    { id: 'bulb-flicker', label: '💡 Idea encendiéndose', kind: 'emoji', emoji: '💡', anim: 'flicker', defaultX: 0.8, defaultY: 0.22 },
+    { id: 'star-twinkle', label: '⭐ Estrella brillando', kind: 'emoji', emoji: '⭐', anim: 'twinkle', defaultX: 0.2, defaultY: 0.22 },
+    { id: 'target-hit', label: '🎯 Diana en el blanco', kind: 'emoji', emoji: '🎯', anim: 'hit', defaultX: 0.8, defaultY: 0.3 }
   ];
+  const EMOJI_FONT = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif';
+  const CONFETTI = ['#f43f5e', '#f59e0b', '#22c55e', '#3b82f6', '#a855f7', '#facc15'];
+  const rnd = (i, k) => { const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453; return x - Math.floor(x); };
 
   const byId = Object.fromEntries(CATALOG.map(c => [c.id, c]));
 
@@ -180,6 +202,94 @@
     ctx.restore();
   }
 
+  function drawConfetti(ctx, localT, H, n = 26, spread = 1) {
+    const S = H * 0.16 * spread;
+    for (let i = 0; i < n; i++) {
+      const life = (localT * 0.9 + rnd(i, 1) * 0.6) % 1.6;
+      const ang = -Math.PI / 2 + (rnd(i, 2) - 0.5) * Math.PI * 1.3;
+      const v = 0.55 + rnd(i, 3) * 0.6;
+      const x = Math.cos(ang) * S * v * Math.min(1, life * 2.2);
+      const y = Math.sin(ang) * S * v * Math.min(1, life * 2.2) + life * life * S * 0.9;
+      ctx.save();
+      ctx.globalAlpha *= clamp(1.6 - life, 0, 1);
+      ctx.translate(x, y); ctx.rotate(localT * (4 + rnd(i, 4) * 6) + i); ctx.scale(1, Math.cos(localT * 8 + i));
+      ctx.fillStyle = CONFETTI[i % CONFETTI.length];
+      ctx.fillRect(-H * 0.005, -H * 0.0028, H * 0.01, H * 0.0056);
+      ctx.restore();
+    }
+  }
+  function drawHeartsRise(ctx, localT, H) {
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = 0; i < 7; i++) {
+      const life = (localT * 0.55 + i / 7) % 1;
+      const x = Math.sin(life * 7 + i * 2) * H * 0.025 + (rnd(i, 5) - 0.5) * H * 0.03;
+      const y = -life * H * 0.22 + H * 0.06;
+      ctx.save(); ctx.globalAlpha *= clamp((1 - life) * 1.6, 0, 1) * clamp(life * 6, 0, 1);
+      ctx.font = `${Math.round(H * (0.03 + rnd(i, 6) * 0.025) * (0.7 + life * 0.5))}px ${EMOJI_FONT}`;
+      ctx.fillText(['❤️', '💖', '💗', '😍'][i % 4], x, y); ctx.restore();
+    }
+  }
+  function drawTypingBubble(ctx, localT, H, accent) {
+    const w = H * 0.11, h = H * 0.055;
+    ctx.save();
+    ctx.shadowColor = 'rgba(0,0,0,0.35)'; ctx.shadowBlur = H * 0.012;
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.roundRect(-w / 2, -h / 2, w, h, h / 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(-w / 2 + h * 0.2, h / 2 - h * 0.05, h * 0.16, 0, Math.PI * 2); ctx.fill();
+    ctx.shadowColor = 'transparent';
+    for (let i = 0; i < 3; i++) {
+      const b = Math.max(0, Math.sin(localT * 7 - i * 0.9));
+      ctx.fillStyle = b > 0.5 ? (accent || '#64748b') : '#94a3b8';
+      ctx.beginPath(); ctx.arc((i - 1) * h * 0.42, -b * h * 0.16, h * 0.12, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  function drawScribble(ctx, localT, H, accent) {
+    const w = H * 0.2, p = clamp(localT / 0.6, 0, 1);
+    ctx.save();
+    ctx.strokeStyle = accent || '#ffd84d'; ctx.lineWidth = Math.max(4, H * 0.007); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.shadowColor = accent || '#ffd84d'; ctx.shadowBlur = H * 0.01;
+    ctx.beginPath();
+    const N = 40;
+    for (let i = 0; i <= N * p; i++) {
+      const u = i / N, x = -w / 2 + u * w, y = Math.sin(u * Math.PI * 3) * H * 0.006 + (u > 0.85 ? (u - 0.85) * -H * 0.12 : 0);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke(); ctx.restore();
+  }
+  function drawComicBurst(ctx, localT, H, accent, label) {
+    const r = H * 0.07 * (1 + Math.sin(localT * 9) * 0.04);
+    ctx.save(); ctx.rotate(-0.12 + Math.sin(localT * 3) * 0.04);
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) { const a = (i / 24) * Math.PI * 2, rr = i % 2 ? r * 0.68 : r; i ? ctx.lineTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.8) : ctx.moveTo(Math.cos(a) * rr, Math.sin(a) * rr * 0.8); }
+    ctx.closePath();
+    ctx.fillStyle = accent || '#facc15'; ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = H * 0.012; ctx.fill();
+    ctx.shadowColor = 'transparent'; ctx.lineWidth = Math.max(3, H * 0.004); ctx.strokeStyle = '#111'; ctx.stroke();
+    ctx.fillStyle = '#111'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.font = `900 ${Math.round(H * 0.03)}px Impact,"Arial Black",sans-serif`;
+    ctx.fillText(String(label || 'WOW!').slice(0, 8).toUpperCase(), 0, H * 0.002);
+    ctx.restore();
+  }
+  // Partículas que acompañan a algunos emojis vivos
+  function drawCompanion(ctx, anim, localT, H) {
+    if (anim === 'tada') { ctx.save(); ctx.translate(0, -H * 0.02); drawConfetti(ctx, localT, H, 18, 0.7); ctx.restore(); }
+    else if (anim === 'twinkle' || anim === 'hit') {
+      for (let i = 0; i < 5; i++) {
+        const a = localT * 1.8 + (i / 5) * Math.PI * 2, rr = H * (0.06 + 0.012 * Math.sin(localT * 4 + i));
+        const tw = 0.5 + 0.5 * Math.sin(localT * 9 + i * 2);
+        ctx.save(); ctx.globalAlpha *= tw; ctx.translate(Math.cos(a) * rr, Math.sin(a) * rr); ctx.rotate(Math.PI / 4);
+        ctx.fillStyle = '#fff7c2'; const k = H * 0.008 * (0.6 + tw);
+        ctx.fillRect(-k / 2, -k * 1.6, k, k * 3.2); ctx.fillRect(-k * 1.6, -k / 2, k * 3.2, k); ctx.restore();
+      }
+    } else if (anim === 'launch') {
+      for (let i = 0; i < 8; i++) {
+        const life = (localT * 1.6 + i / 8) % 1;
+        ctx.save(); ctx.globalAlpha *= (1 - life) * 0.55; ctx.fillStyle = i % 2 ? '#fb923c' : '#e5e7eb';
+        ctx.beginPath(); ctx.arc(-H * 0.03 - life * H * 0.05 + (rnd(i, 7) - 0.5) * H * 0.02, H * 0.03 + life * H * 0.07, H * (0.008 + life * 0.016), 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      }
+    }
+  }
+
   function drawSticker(ctx, stk, t, W, H, sIdx = 0, accent = '#ffd84d') {
     if (!stk || (!stk.emoji && !stk.motionPreset)) return null;
     const sStart = Number(stk.start) || 0;
@@ -210,6 +320,19 @@
     else if (anim === 'float') dy += Math.sin(localT * 4.0) * H * 0.012;
     else if (anim === 'ring') rot += Math.sin(localT * 14) * 0.22;
     else if (anim === 'shake') dx += Math.sin(localT * 18) * H * 0.006;
+    let sx = 1, sy = 1, pivot = 0, alphaK = 1;
+    if (anim === 'tada') { const c = localT % 1.4; if (c < 0.7) { rot += Math.sin(c * 30) * 0.12 * (1 - c / 0.7); sc *= 1 + Math.sin(c / 0.7 * Math.PI) * 0.15; } }
+    else if (anim === 'squash') { const c = (localT * 1.6) % 1, j = Math.sin(c * Math.PI); dy -= j * H * 0.03; sy = c < 0.12 || c > 0.88 ? 0.78 : 1 + j * 0.08; sx = 2 - sy; }
+    else if (anim === 'wobble') { sx = 1 + Math.sin(localT * 11) * 0.09; sy = 1 - Math.sin(localT * 11) * 0.09; rot += Math.sin(localT * 5.5) * 0.08; }
+    else if (anim === 'wave') { pivot = H * 0.035; rot += Math.sin(localT * 9) * 0.35; }
+    else if (anim === 'spin3d') { sx = Math.cos(localT * 5); dy += Math.sin(localT * 2.5) * H * 0.008; }
+    else if (anim === 'stamp') { const p = clamp(localT / 0.3, 0, 1); sc *= 2.2 - 1.2 * p; rot += -0.18; if (p >= 1 && localT < 0.55) dx += Math.sin(localT * 80) * H * 0.006; }
+    else if (anim === 'launch') { dx += Math.sin(localT * 40) * H * 0.0025; dy -= Math.min(1, localT / 1.6) * H * 0.03; rot -= 0.6; }
+    else if (anim === 'tilt') { rot += Math.sin(localT * 2.2) * 0.22; dy += Math.sin(localT * 4.4) * H * 0.004; }
+    else if (anim === 'clap') sc *= 1 + Math.max(0, Math.sin(localT * 16)) * 0.14;
+    else if (anim === 'flicker') alphaK = localT < 0.7 ? (Math.floor(localT * 22) % 3 ? 1 : 0.25) : 0.85 + 0.15 * Math.sin(localT * 6);
+    else if (anim === 'twinkle') { rot += Math.sin(localT * 2) * 0.2; sc *= 1 + Math.sin(localT * 7) * 0.07; }
+    else if (anim === 'hit') { const p = clamp(localT / 0.35, 0, 1); sc *= 1.8 - 0.8 * p; if (p >= 1) sc *= 1 + Math.max(0, Math.sin((localT - 0.35) * 18)) * 0.06 * Math.max(0, 1 - (localT - 0.35)); }
 
     const px = W * (Number.isFinite(Number(stk.x)) ? Number(stk.x) : (preset?.defaultX ?? 0.5)) + (Number(stk.dx) || 0);
     const py = H * (Number.isFinite(Number(stk.y)) ? Number(stk.y) : (preset?.defaultY ?? (0.26 + (sIdx % 3) * 0.1))) + (Number(stk.dy) || 0);
@@ -218,10 +341,13 @@
     const box = { x: px - half, y: py - half, w: half * 2, h: half * 2 };
 
     ctx.save();
-    ctx.globalAlpha = alpha;
-    ctx.translate(px + dx, py + dy);
+    ctx.globalAlpha = alpha * alphaK;
+    ctx.translate(px + dx, py + dy + pivot);
     if (rot) ctx.rotate(rot);
+    ctx.translate(0, -pivot);
     ctx.scale(sc, sc);
+    if (anim && ['tada', 'twinkle', 'hit', 'launch'].includes(anim)) drawCompanion(ctx, anim, localT, H);
+    if (sx !== 1 || sy !== 1) ctx.scale(Math.abs(sx) < 0.04 ? 0.04 * Math.sign(sx || 1) : sx, sy);
 
     const mp = stk.motionPreset || '';
     if (mp === 'click-cursor') drawClickCursor(ctx, localT, H, accent);
@@ -232,10 +358,15 @@
     else if (mp === 'arrow-up') drawArrow(ctx, 'up', localT, H, accent);
     else if (mp === 'arrow-curved') drawCurvedArrow(ctx, localT, H, accent);
     else if (mp === 'highlight-circle') drawHighlightCircle(ctx, localT, H, accent);
+    else if (mp === 'confetti-burst') drawConfetti(ctx, localT, H, 34, 1.2);
+    else if (mp === 'hearts-rise') drawHeartsRise(ctx, localT, H);
+    else if (mp === 'typing-bubble') drawTypingBubble(ctx, localT, H, accent);
+    else if (mp === 'scribble-underline') drawScribble(ctx, localT, H, accent);
+    else if (mp === 'comic-burst') drawComicBurst(ctx, localT, H, accent, stk.text);
     else {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.font = `${Math.round(H * 0.095)}px "Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",system-ui,sans-serif`;
+      ctx.font = `${Math.round(H * 0.095)}px ${EMOJI_FONT}`;
       ctx.shadowColor = 'rgba(0,0,0,.5)';
       ctx.shadowBlur = H * 0.012;
       ctx.fillText(stk.emoji || preset?.emoji || '✨', 0, 0);

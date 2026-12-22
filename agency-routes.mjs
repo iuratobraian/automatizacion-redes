@@ -79,6 +79,7 @@ import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/c
 import { ensureInstagramMp4 } from './video-compat.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
+import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './viral-script-extractor.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
@@ -6484,7 +6485,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       res.json({ success: true, ...result, client: sanitizeClientForPublic(target) });
     } catch (err) {
-      res.status(502).json({ success: false, error: err.message });
+      res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
 
@@ -7725,7 +7726,21 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (!out.ok) return res.status(out.status || 500).json({ success: false, error: out.error });
       res.json({ success: true, ...out });
     } catch (err) {
-      res.status(502).json({ success: false, error: err.message });
+      res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
+    }
+  });
+  // 🔥 Extractor de guiones virales: buscar virales, sacar el guion completo y reescribirlo
+  const viralGeminiKey = () => loadAuroraEnvKey('GEMINI_API_KEY') || loadAuroraEnvKey('GOOGLE_API_KEY') || loadAuroraEnvKey('GOOGLE_AI_API_KEY') || process.env.GEMINI_API_KEY || '';
+  app.post('/api/agency/admin/fabrica/viral/:action', async (req, res) => {
+    const input = req.body && typeof req.body === 'object' ? req.body : {};
+    try {
+      const action = req.params.action;
+      if (action === 'search') return res.json({ success: true, ...(await searchViralVideos(input)) });
+      if (action === 'extract') return res.json({ success: true, ...(await extractVideoScript(input.url, { apiKey: viralGeminiKey(), preferLang: input.preferLang || 'es' })) });
+      if (action === 'rewrite') return res.json({ success: true, ...(await analyzeAndRewrite({ ...input, apiKey: viralGeminiKey() })) });
+      res.status(404).json({ success: false, error: 'Acción desconocida.' });
+    } catch (err) {
+      res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
   // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
@@ -7737,7 +7752,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const out = await transcribeVideo(buffer, { apiKey, duration: Number(req.query.duration) || Infinity });
       res.json({ success: true, ...out });
     } catch (err) {
-      res.status(502).json({ success: false, error: err.message });
+      res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
   app.get('/api/agency/admin/pixabay/file', async (req, res) => {
@@ -7751,7 +7766,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.setHeader('access-control-allow-origin', '*');
       res.send(buf);
     } catch (err) {
-      res.status(502).json({ success: false, error: err.message });
+      res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
 

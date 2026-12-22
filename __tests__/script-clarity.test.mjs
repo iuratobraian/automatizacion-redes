@@ -65,7 +65,8 @@ test('repairMessages completa mensajes cortados desde el campo original y limpia
 test('la biblioteca de guiones no tiene mensajes ni pantallas cortados', () => {
   const code = fs.readFileSync(new URL('../fabrica de reels/ideas-library.js', import.meta.url), 'utf8');
   const a = code.indexOf('const CURATED_AI_BANK = ') + 'const CURATED_AI_BANK = '.length;
-  const bank = JSON.parse(code.slice(a, code.indexOf('];\n  const all = CURATED_AI_BANK', a) + 1));
+  // El banco curado cierra con «];» en la columna 0 (después pueden venir otros bancos, p. ej. POSITIVE_RAW).
+  const bank = JSON.parse(code.slice(a, code.indexOf('\n];\n', a) + 2));
   const cut = bank.flatMap(it => [...(it.messages || []), ...(it.screens || [])]).filter(m => C.isTruncated(m));
   assert.deepEqual(cut, []);
 });

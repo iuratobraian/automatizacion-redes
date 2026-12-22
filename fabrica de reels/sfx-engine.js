@@ -64,6 +64,8 @@
     { id: 'shimmer-reveal', label: '✨ Brillo elegante (Shimmer)' },
     { id: 'deep-braam', label: '🎺 Braam profundo de tráiler' },
     { id: 'riser-snap', label: '🚀 Riser corto + chasquido' },
+    { id: 'shake-rumble', label: '🫨 Temblor con golpe' },
+    { id: 'pixel-bits', label: '👾 Bits de píxel (8 bits)' },
     { id: 'none', label: 'Sin sonido' }
   ];
 
@@ -117,6 +119,23 @@
     'slide-down': 'swipe-scroll',
     'spin-zoom': 'whoosh-impact',
     'light-leak': 'shimmer-reveal',
+    'film-burn': 'tape-rewind',
+    'laser-slice': 'laser-sweep',
+    'tetris-blocks': 'stack-thump',
+    'glass-shatter': 'impact-cinematic',
+    'prism-split': 'shimmer-reveal',
+    'cube-spin': 'whoosh-impact',
+    'portal-iris': 'magic-wand',
+    'blinds-3d': 'card-flip',
+    'whirl-zoom': 'whoosh-deep',
+    'curtain-split': 'swoosh',
+    'rgb-wave': 'glitch',
+    'diamond-wipe': 'sparkle',
+    'shake-cut': 'shake-rumble',
+    'zoom-blur': 'whoosh-fast',
+    'pixelate': 'pixel-bits',
+    'door-open': 'swoosh',
+    'stripes': 'whoosh',
     'none': 'none'
   };
 
@@ -1057,6 +1076,27 @@
         const rev = reverbSend(ac, master, 1.1, 3.5, 0.28);
         pitchDrop(ac, master, now, { from: 180, to: 44, time: 0.12, peak: 1, release: 0.45 }).connect(rev);
         noiseBurst(ac, master, now, { dur: 0.07, type: 'highpass', f0: 1800, f1: 4200, peak: 0.45, attack: 0.001 }).connect(rev);
+        break;
+      }
+      case 'shake-rumble': {
+        pitchDrop(ac, master, now, { type: 'sine', from: 90, to: 32, time: 0.5, peak: 0.85, release: 0.7 });
+        for (let k = 0; k < 6; k++) noiseBurst(ac, master, now + k * 0.05, { dur: 0.06, type: 'lowpass', f0: 420, f1: 160, peak: 0.5 - k * 0.06, attack: 0.002 });
+        noiseBurst(ac, master, now, { dur: 0.12, type: 'bandpass', f0: 1800, f1: 600, q: 0.8, peak: 0.35 });
+        break;
+      }
+      case 'pixel-bits': {
+        [880, 660, 1320, 990, 1760].forEach((f, k) => {
+          const t0 = now + k * 0.05;
+          const o = ac.createOscillator();
+          o.type = 'square';
+          o.frequency.setValueAtTime(f, t0);
+          const g = ac.createGain();
+          g.gain.setValueAtTime(0.0001, t0);
+          g.gain.exponentialRampToValueAtTime(0.22, t0 + 0.004);
+          g.gain.exponentialRampToValueAtTime(0.0008, t0 + 0.045);
+          o.connect(g); g.connect(master);
+          o.start(t0); o.stop(t0 + 0.05);
+        });
         break;
       }
       case 'glitch-stutter': {

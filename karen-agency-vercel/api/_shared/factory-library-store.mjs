@@ -240,8 +240,11 @@ export function appendScriptsToLibrary(existingLib = null, { listId, label, sour
   const now = new Date().toISOString();
 
   const cleanLabel = cleanStr(label || listId || 'Listado CSV', 120) || 'Listado CSV';
-  const slug = cleanLabel.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'lista';
-  const targetId = cleanStr(listId, 80) || `${source}-${slug}`;
+  // Sin listId: id determinista igual al del cliente (scriptsFolderIdFor en app.js) para no abrir otra carpeta.
+  const slug = cleanLabel.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/🤖\s*ia(\s*ks\+)?\s*·\s*/gi, '').replace(/\s*\(.*$/, '')
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'variados';
+  const targetId = cleanStr(listId, 80) || `ia-${slug}`;
 
   // Quitar tombstone si el usuario vuelve a crear/cargar esta lista explícitamente
   if (scripts.deletedListIds && scripts.deletedListIds[targetId]) {
