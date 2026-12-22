@@ -325,7 +325,6 @@
     ['new-content','✦','New Content','Insignia NEW con destellos.','Promoción','NUEVO CONTENIDO','Ya está disponible','NEW','RECIÉN PUBLICADO',3],
     ['glass-follow','◎','Glass Follow','Botón de Instagram de cristal con reflejos.','3D / Glass','SEGUIME EN INSTAGRAM','No te pierdas lo que viene','@tuusuario','INSTAGRAM'],
     ['neon-heart','♥','Neon Heart','Corazón 3D con resplandor y pulsaciones.','3D / Neon','REGALAME UN LIKE','Si te gustó este contenido','♥','LIKE'],
-    ['chrome-share','➤','Chrome Share','Flecha metálica tridimensional con destellos.','3D / Metallic','COMPARTILO','Hagamos que llegue más lejos','SHARE','COMPARTIR'],
     ['crystal-save','▣','Crystal Save','Marcador de cristal con efecto de guardado.','3D / Glass','GUARDÁ ESTE VIDEO','Lo vas a querer ver nuevamente','SAVE','BOOKMARK'],
     ['hologram-repost','⟳','Hologram Repost','Flechas holográficas con rotación.','3D / Holographic','REPOSTEALO','Compartilo con tu comunidad','REPOST','DIFUNDIR'],
     ['liquid-comment','●','Liquid Comment','Burbuja líquida con ondas y escritura.','3D / Liquid','DEJÁ TU COMENTARIO','Quiero conocer tu opinión','COMENTAR','CONVERSACIÓN'],
@@ -360,6 +359,8 @@
   });
 
   const byId = Object.fromEntries(CATALOG.map(c => [c.id, c]));
+  // 'chrome-share' se quitó por feo: proyectos viejos que lo usaban se dibujan con 'send-someone'
+  byId['chrome-share'] = byId['send-someone'];
 
   function createEffect(presetId, overrides = {}) {
     const p = byId[overrides.modelId || presetId] || CATALOG[0];
@@ -1605,6 +1606,36 @@
     const accent = opts.accent || '#e8743b';
     const maxW = opts.maxW || 460;
 
+    // La frase se muestra COMPLETA: primero se achica la letra y, si no alcanza, pasa a dos renglones.
+    // Recién como último recurso se recortan palabras (antes quedaban títulos cortados tipo "TENER UN").
+    const px = Number((font.match(/(\d+(?:\.\d+)?)px/) || [])[1]) || 34;
+    const withPx = n => font.replace(/(\d+(?:\.\d+)?)px/, `${Math.round(n * 10) / 10}px`);
+    ctx.save();
+    ctx.font = font;
+    const fullW = ctx.measureText(str).width;
+    ctx.restore();
+    if (!opts._line && fullW > maxW) {
+      const scale = maxW / fullW;
+      const ws = str.split(/\s+/).filter(Boolean);
+      if (scale >= 0.66 || ws.length < 3) {
+        return draw3DText(ctx, str, x, y, { ...opts, _line: true, font: withPx(Math.max(px * 0.5, px * scale * 0.98)) });
+      }
+      // Dos renglones lo más parejos posible
+      let best = 1, bestDiff = Infinity;
+      for (let k = 1; k < ws.length; k++) {
+        const d = Math.abs(ws.slice(0, k).join(' ').length - ws.slice(k).join(' ').length);
+        if (d < bestDiff) { bestDiff = d; best = k; }
+      }
+      const lines = [ws.slice(0, best).join(' '), ws.slice(best).join(' ')];
+      const lpx = px * 0.78;
+      ctx.save(); ctx.font = withPx(lpx);
+      const widest = Math.max(...lines.map(l => ctx.measureText(l).width));
+      ctx.restore();
+      const lineFont = withPx(widest > maxW ? Math.max(px * 0.42, lpx * maxW / widest * 0.98) : lpx);
+      const lineH = Number((lineFont.match(/(\d+(?:\.\d+)?)px/) || [])[1]) * 1.08;
+      lines.forEach((l, i) => draw3DText(ctx, l, x, y + (i - 0.5) * lineH, { ...opts, _line: true, font: lineFont, depth: Math.max(1, Math.round(depth * 0.75)) }));
+      return;
+    }
     ctx.save();
     ctx.font = font;
     ctx.textAlign = opts.align || 'center';
@@ -2868,19 +2899,6 @@
       return { w: 356, h: 262 };
     }
 
-    // 18. CHROME SHARE — Avión cromo líquido sobre placa biselada 45° gunmetal-cromo
-    if (id === 'chrome-share') {
-      draw3DEllipseRing(ctx, 0, -52 + bob, 94, 34, -0.16, 'rgba(226,232,240,0.48)', 2.4);
-      draw3DPaperPlane(ctx, 0, -52 + bob, 78, -0.3 + Math.sin(lp * 2.5) * 0.08, { chrome: true });
-      drawSparkle4(ctx, 44, -76 + bob, 11, '#ffffff', 0.9, lp * 2.5);
-      drawChamferedPanel(ctx, -188, 16 + bob, 376, 78, 18, { alpha: 0.80, accent: '#94a3b8', borderColor: 'rgba(226,232,240,0.78)', doubleBorder: true, depth: 7 });
-      draw3DText(ctx, title, 0, 42 + bob, { font: `900 21px ${TEXT_FONT}`, style: 'chrome', maxW: 324, depth: 3 });
-      ctx.fillStyle = '#cbd5e1'; ctx.font = `600 12.5px ${TEXT_FONT}`; ctx.textAlign = 'center';
-      ctx.fillText(fitText(ctx, sub, 324), 0, 72 + bob);
-      ctx.restore();
-      return { w: 400, h: 220 };
-    }
-
     // 19. CRYSTAL SAVE — Prisma vertical octogonal cristalino
     if (id === 'crystal-save') {
       drawChamferedPanel(ctx, -123, -128 + bob, 246, 256, 30, { alpha: 0.20, accent: '#38bdf8', doubleBorder: true, depth: 7 });
@@ -3428,7 +3446,7 @@
       const hasKw = /[Cc]oment[áa]\s+(?:la\s+palabra\s+)?["“«']?[A-ZÁÉÍÓÚÑ0-9]{3,}(?![a-záéíóúñ])/.test(String(text || '').replace(/^.*?(?=[Cc]oment)/, ''));
       pool = hasKw ? ['ms-keyword-cta', 'liquid-comment', 'comment-dm', 'cta-typewriter', 'ms-keyword-cta'] : ['liquid-comment', 'comment-below', 'cta-typewriter'];
     } else if (/compart|etiquet|envi[aá]selo|mand[aá]|amig|alguien|historia|repost/.test(t)) {
-      pool = ['chrome-share', 'send-someone', 'share-friends', 'hologram-repost', 'repost-loop'];
+      pool = ['send-someone', 'share-friends', 'hologram-repost', 'repost-loop'];
     } else if (/segu|instagram|perfil|comunidad|cuenta/.test(t)) {
       pool = ['glass-follow', 'instagram-follow', 'glass-follow-card', 'follow-us'];
     } else if (/\blike\b|me gusta|coraz[oó]n|doble toque|apoy/.test(t)) {
@@ -3575,6 +3593,8 @@
     const seed = hashStr(`${row.id || ''}|${row.hook || ''}|${row.topicId || ''}|${row.visualStyle || ''}|${opts.salt || 0}`);
     const rnd = mulberry32(seed);
     const kw = extractKeyword(row.cta, 'QUIERO');
+    // Palabra destacada solo si el CTA trae una de verdad (antes salía "QUIERO" o el ejemplo del modelo, tipo "EVOLUCIONÁ")
+    const realKw = extractKeyword(row.cta, '');
     const style = String(row.visualStyle || '').toLowerCase();
     const theme = /tech|noche|cyber|cine|alto/.test(style) ? 'dark' : 'cream';
     const fullText = [row.tema, row.hook, row.bridge, row.problem, row.development, row.value, row.solution, row.reveal, row.cta, row.badge, row.pillar].filter(Boolean).join(' ');
@@ -3606,8 +3626,8 @@
       y: act1Y,
       scale: 0.76,
       title: headlineTitle(row, rnd),
-      subtitle: cutWords(row.bridge || row.problem || row.value || fontDef1.subtitle || '', 56),
-      value: kw,
+      subtitle: cutWords(row.bridge || row.problem || row.value || '', 56),
+      value: realKw,
       badge: String(row.pillar || fontDef1.badge || 'PRO').toUpperCase().slice(0, 16)
     }));
 
@@ -3623,7 +3643,8 @@
         // Escenas de Motion Studio con el contenido REAL del guion (pasos, problemas, pregunta, frase clave)
         const scenes = motionScenesFromScript(row);
         const sceneIds = Object.keys(scenes).filter(id => byId[id]);
-        if (!proofId && sceneIds.length && rnd() < 0.8) {
+        // Motion Studio primero: es lo más vistoso; la segunda Fuente 3D queda solo de reserva
+        if (!proofId && sceneIds.length) {
           const sid = choose(sceneIds, 'headline', rnd);
           const sDur = Number(clamp(Math.max(midDur, 3.6), 2.4, Math.max(2.4, dur - 3.6 - midStart - 0.4)).toFixed(1));
           effects.push(createEffect(sid, { auto: true, theme: 'dark', start: midStart, duration: sDur, x: 0.5, y: 0.34, scale: 0.84, ...scenes[sid] }));
@@ -3640,8 +3661,8 @@
           y: 0.22,
           scale: 0.74,
           title: proofId ? (midDef.title || 'RESULTADO') : midTitle(row, rnd),
-          subtitle: cutWords(row.value || row.solution || midDef.subtitle || '', 64),
-          value: (['stats-chart', 'glass-metric', 'goal-card'].includes(midId) ? verifiedFigure() : '') || midDef.value || kw,
+          subtitle: cutWords(row.value || row.solution || (proofId ? midDef.subtitle : '') || '', 64),
+          value: (['stats-chart', 'glass-metric', 'goal-card'].includes(midId) ? verifiedFigure() : '') || (proofId ? midDef.value : '') || realKw,
           badge: String(row.badge || midDef.badge || 'CLAVE').toUpperCase().slice(0, 16)
         }));
         lastEnd = midStart + midDur;

@@ -14,7 +14,7 @@
 
   const $ = id => document.getElementById(id);
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const state = { snap: null, selected: [], error: '', loading: false };
+  const state = { snap: null, selected: [], error: '', loading: false, open: false };
 
   /* ---- Control de afirmaciones: copia de karen-agency-vercel/api/shared/claims-check.mjs ---- */
   const ANECDOTE_RE = /\b(?:(?:ayer|anoche|hoy|el otro d[ií]a|la semana pasada|hace (?:poco|unos d[ií]as))\b[^.?!]{0,50}\b)?(?:un[ao]?|una|mi|nuestr[oa])\s+(?:client[ae]s?|clienta|paciente|alumn[oa]|seguidor[a]?|comprador[a]?)\s+(?:me|nos)\s+(?:dijo|cont[oó]|escribi[oó]|pregunt[oó]|coment[oó]|mand[oó])(?![a-záéíóúñ])/i;
@@ -159,14 +159,16 @@
     const types = s.contentTypes || [];
     const deficits = new Map((s.balance?.deficits || []).map(x => [x.code, x]));
     const facts = d.verifiedFacts?.length || 0;
-    box.innerHTML = `
-      <div class="ks-st-head">
+    // Comprimido por defecto: solo la cabecera; se despliega con un clic (se recuerda en esta pestaña).
+    box.innerHTML = `<details class="ks-st-details"${state.open ? ' open' : ''}>
+      <summary class="ks-st-head">
         <strong>🎯 Estrategia de ${esc(s.businessName || 'este cliente')}</strong>
         ${chip(s.researched ? '✅ Nicho investigado' : '⚠️ Falta investigar el nicho', 'Admin → cliente → Estrategia & Biblia')}
         ${chip(facts ? `📌 ${facts} dato(s) comprobado(s)` : '📌 Sin datos comprobados: la IA no puede usar cifras', 'Las cifras del guion tienen que estar acá')}
-        <button type="button" class="mini-btn" data-st="reload" title="Volver a leer el dossier">↻</button>
-      </div>
-      <div class="ks-st-row"><span class="ks-st-muted">Tipos A–G para los próximos guiones (Biblia · últimos ${s.balance?.windowDays || 30} días):</span></div>
+        <span class="ks-st-toggle" aria-hidden="true"></span>
+      </summary>
+      <div class="ks-st-body">
+      <div class="ks-st-row"><button type="button" class="mini-btn" data-st="reload" title="Volver a leer el dossier">↻ Releer</button><span class="ks-st-muted">Tipos A–G para los próximos guiones (Biblia · últimos ${s.balance?.windowDays || 30} días):</span></div>
       <div class="ks-st-types">${types.map(t => {
         const df = deficits.get(t.code) || {};
         const on = state.selected.includes(t.code);
@@ -184,7 +186,9 @@
         <button type="button" class="mini-btn" data-st="plan" title="Arma 6 reels nuevos con la estrategia del cliente (IA o, si no hay, el dossier)">🎯 Armar reels del cliente</button>
         <button type="button" class="mini-btn" data-st="brief" title="Escribe los dolores y preguntas reales en «Enfoque opcional»">➕ Usar dolores y preguntas en el enfoque</button>
         <span class="ks-st-muted">La IA recibe el dossier completo y los tipos marcados.</span>
-      </div>`;
+      </div>
+      </div></details>`;
+    box.querySelector('.ks-st-details')?.addEventListener('toggle', ev => { state.open = ev.currentTarget.open; });
   }
 
   document.addEventListener('click', e => {

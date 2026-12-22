@@ -1151,6 +1151,24 @@ details[open] > summary .collapse-chevron {
   background: #0e1116;
 }
 
+.motion-auto-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--pink, #c084fc);
+  background: var(--pink-soft, rgba(192, 132, 252, .12));
+}
+.motion-auto-note {
+  flex: 1 1 220px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.4;
+}
+
 .editor-head {
   display: flex;
   align-items: center;
@@ -3314,7 +3332,7 @@ dialog.modal code {
 .cm-tabs { display: flex; gap: 6px; flex-wrap: wrap; padding: 10px 18px; }
 .cm-tabs button { padding: 5px 11px; border-radius: 999px; font-size: 12px; cursor: pointer; color: inherit; background: rgba(255, 255, 255, .05); border: 1px solid rgba(255, 255, 255, .1); }
 .cm-tabs button.is-on { background: #f5b942; color: #1a1205; border-color: transparent; }
-.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; padding: 4px 18px 14px; max-height: 58vh; overflow: auto; }
+.cm-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; padding: 4px 18px 14px; max-height: 58vh; overflow: auto; }
 .cm-card { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: rgba(255, 255, 255, .03); border: 2px solid transparent; }
 .cm-card img, .cm-card video { display: block; width: 100%; aspect-ratio: 9 / 12; object-fit: cover; background: #000; }
 .cm-card.is-sel { border-color: #f5b942; }
@@ -3898,6 +3916,35 @@ body.ui-v2 .layer-track-label {
 .tl-insert-drawer[open] > .tl-ks-bar,
 .tl-insert-drawer[open] > .tl-motion-bar { margin-top: 8px; }
 .audio-mixer-drawer[open] > .audio-bar { margin-top: 10px; }
+
+/* Panel único "Agregar al reel": pestañas + buscador + grilla pareja de modelos */
+.tl-add-panel[open] > .tl-add-box { margin-top: 8px; }
+.tl-add-box .tl-motion-head { gap: 8px; }
+.tl-add-box .tl-motion-tabs { flex: 1 1 auto; }
+.tl-add-search {
+  flex: 0 1 170px; min-width: 120px; padding: 4px 9px; font-size: 12px;
+  border-radius: 8px; border: 1px solid rgba(255, 255, 255, .12);
+  background: rgba(15, 23, 42, .72); color: #e2e8f0;
+}
+.tl-add-hint { margin: 6px 0 0; font-size: 11px; color: #94a3b8; }
+.tl-add-grid {
+  display: grid !important;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: 6px; margin-top: 8px; max-height: 210px; overflow-y: auto;
+  padding: 2px 2px 4px; background: none !important; border: 0 !important;
+}
+.tl-add-grid[hidden] { display: none !important; }
+.tl-add-grid > .mini-btn {
+  display: flex; align-items: center; gap: 6px; justify-content: flex-start;
+  min-height: 34px; padding: 6px 9px; font-size: 12px; text-align: left;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.tl-add-grid > .mini-btn[hidden] { display: none; }
+.tl-add-grid .tl-ks-opts, .tl-add-grid .tl-motion-empty { grid-column: 1 / -1; }
+.tl-ks-opts {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  padding-top: 6px; margin-top: 2px; border-top: 1px solid rgba(255, 255, 255, .07);
+}
 
 /* Dinamismo opcional por reel */
 .tl-dyn-bar {

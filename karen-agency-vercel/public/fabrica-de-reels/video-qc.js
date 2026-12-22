@@ -1,0 +1,216 @@
+/* VQC — Video Quality Control de la Fábrica de Reels.
+ *
+ * Revisa el PLAN de un reel (clips, voz, subtítulos, textos editoriales, capas, SFX) con chequeos programáticos
+ * medibles, no con una nota inventada por la IA. Los errores críticos bloquean la aprobación aunque el resto sea
+ * perfecto. repair() corrige lo seguro (sin tocar nada manual ni bloqueado) con un límite de pasadas.
+ *
+ *   ReelQC.evaluate(row, { total, voiceRequired, maxDuration }) → { status, score, critical[], issues[], categories }
+ *   ReelQC.repair(row, opts)  → { report, repairs[] }   (muta row solo en lo autorizado)
+ *
+ * status: 'aprobado' | 'aprobado-con-observaciones' | 'requiere-revision' | 'rechazado'
+ * Funciona en el navegador (window.ReelQC) y en Node (module.exports). */
+(root => {
+  'use strict';
+
+  const WEIGHTS = Object.freeze({ narrativa: 20, visual: 25, tipografia: 20, movimiento: 15, audio: 20 });
+  const MAX_PASSES = 2;
+  const round2 = n => Math.round(Number(n || 0) * 100) / 100;
+  const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d);
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9ñ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+  const Locks = () => root.ReelAILocks || (typeof require === 'function' ? (() => { try { return require('./ai-locks.js'); } catch { return null; } })() : null);
+  const isLocked = (row, key) => Boolean(Locks()?.isLocked(row, key));
+  const canTouch = el => Boolean(el) && el.locked !== true && Boolean(el.auto || el.autoDirector || el.motionAuto);
+
+  /** Parecido entre dos textos (0–1) por palabras compartidas. */
+  function similarity(a, b) {
+    const A = new Set(norm(a).split(' ').filter(w => w.length > 2));
+    const B = new Set(norm(b).split(' ').filter(w => w.length > 2));
+    if (!A.size || !B.size) return 0;
+    let shared = 0;
+    for (const w of A) if (B.has(w)) shared++;
+    return shared / Math.min(A.size, B.size);
+  }
+
+  const clipDur = c => Math.max(0, num(c.trimEnd) - num(c.trimStart)) / Math.max(0.25, num(c.speed, 1) || 1);
+
+  /** Textos editoriales con tiempo (tarjetas del Director/Premium y textos extra). */
+  function editorialTexts(row) {
+    const out = [];
+    for (const b of row?.cfg?.beats || []) {
+      if (b?.text) out.push({ ref: b, list: 'beats', text: b.text, start: num(b.start), end: num(b.start) + num(b.dur, 1.5) });
+    }
+    for (const x of row?.cfg?.extraTexts || []) {
+      if (x?.text && x.start != null) out.push({ ref: x, list: 'extraTexts', text: x.text, start: num(x.start), end: x.end != null ? num(x.end) : num(x.start) + num(x.dur, 2) });
+    }
+    return out;
+  }
+
+  function voiceEnd(row) {
+    if (!row?.voice) return 0;
+    const md = num(row.voice.duration);
+    const clips = Array.isArray(row.voiceClips) && row.voiceClips.length ? row.voiceClips : [{ start: 0, srcIn: 0, dur: null }];
+    return clips.reduce((m, c) => {
+      const d = num(c.dur) > 0 ? num(c.dur) : Math.max(0, (md - num(c.srcIn)) / (num(c.rate, 1) || 1));
+      return Math.max(m, num(c.start) + d);
+    }, 0);
+  }
+
+  function evaluate(row, { total, voiceRequired = false, maxDuration = 90 } = {}) {
+    const issues = [];
+    const add = (category, severity, code, message, fix = '') => issues.push({ category, severity, code, message, fix });
+    const cfg = row?.cfg || {};
+    const clips = Array.isArray(row?.clips) ? row.clips : [];
+    const vEnd = voiceEnd(row);
+    const clipsTotal = clips.reduce((s, c) => s + clipDur(c), 0);
+    const T = num(total) || Math.max(clipsTotal, vEnd, num(row?.directorPlan?.total)) || 0;
+
+    /* ---------- Audio ---------- */
+    if (voiceRequired && !row?.voice?.url) add('audio', 'critical', 'voz-faltante', 'El reel necesita voz en off y no tiene.', 'Generar la voz o cargar el audio.');
+    if (row?.voice?.url && !(num(row.voice.duration) > 0)) add('audio', 'warning', 'voz-sin-duracion', 'No se conoce la duración de la voz: no se puede verificar la sincronía.');
+    if (vEnd > maxDuration + 0.05) add('audio', 'critical', 'voz-excede-maximo', `La voz dura ${vEnd.toFixed(1)} s y el reel tiene un máximo de ${maxDuration} s: el final queda cortado.`, 'Acortar el guion o quitar silencios.');
+    else if (vEnd > T + 0.3) add('audio', 'critical', 'voz-cortada', `La voz termina en ${vEnd.toFixed(1)} s pero el reel dura ${T.toFixed(1)} s.`, 'Alargar el montaje hasta el final de la voz.');
+    if (row?.voice?.url && vEnd > 0 && T - vEnd > 3) add('audio', 'warning', 'cola-sin-voz', `La voz termina en ${vEnd.toFixed(1)} s y el reel sigue ${(T - vEnd).toFixed(1)} s más sin narración.`, 'Acortar el reel al cierre.');
+    const sfx = (cfg.customSfx || []).map(s => num(s.time)).sort((a, b) => a - b);
+    if (T > 0 && sfx.length / T > 0.5) add('audio', 'warning', 'sfx-saturados', `${sfx.length} efectos de sonido en ${T.toFixed(0)} s (más de 1 cada 2 s).`, 'Dejar solo los que acompañan una entrada visual.');
+    for (let i = 1; i < sfx.length; i++) {
+      if (sfx[i] - sfx[i - 1] < 0.35) { add('audio', 'warning', 'sfx-encimados', `Dos efectos de sonido casi juntos en ${sfx[i].toFixed(1)} s.`); break; }
+    }
+
+    /* ---------- Subtítulos y sincronía ---------- */
+    const subs = Array.isArray(row?.subtitles) ? row.subtitles : [];
+    const badCues = subs.filter(c => !(num(c.end) > num(c.start)));
+    if (badCues.length) add('tipografia', 'warning', 'subtitulo-invalido', `${badCues.length} subtítulo(s) con fin antes del inicio.`);
+    if (row?.voice?.url && subs.length && vEnd > 0) {
+      const lastSub = Math.max(...subs.map(c => num(c.end)));
+      const firstSub = Math.min(...subs.map(c => num(c.start)));
+      if (lastSub > vEnd + 1.5 || firstSub > vEnd) add('audio', 'critical', 'subtitulos-desincronizados', `Los subtítulos siguen hasta ${lastSub.toFixed(1)} s y la voz termina en ${vEnd.toFixed(1)} s.`, 'Regenerar los subtítulos desde la voz.');
+    }
+    if (subs.some(c => num(c.end) > T + 0.2)) add('tipografia', 'warning', 'subtitulo-fuera-de-tiempo', 'Hay subtítulos después del final del reel.', 'Recortarlos al final.');
+    const longCues = subs.filter(c => String(c.text || '').length > 84 || (String(c.text || '').length / Math.max(0.2, num(c.end) - num(c.start))) > 22);
+    if (longCues.length) add('tipografia', 'warning', 'subtitulo-ilegible', `${longCues.length} subtítulo(s) demasiado largos para leerse a tiempo (>22 caracteres/s).`);
+
+    /* ---------- Texto editorial ---------- */
+    const eds = editorialTexts(row);
+    const dups = [];
+    for (const e of eds) {
+      const hit = subs.find(c => num(c.start) < e.end && num(c.end) > e.start && similarity(c.text, e.text) >= 0.8);
+      if (hit) dups.push({ e, cue: hit });
+    }
+    if (dups.length) add('tipografia', 'warning', 'texto-duplicado', `${dups.length} texto(s) editoriales repiten el subtítulo que se ve al mismo tiempo.`, 'Ocultar el subtítulo durante la tarjeta.');
+    const longEd = eds.filter(e => String(e.text).length > 70);
+    if (longEd.length) add('tipografia', 'warning', 'texto-editorial-largo', `${longEd.length} texto(s) editoriales de más de 70 caracteres: no es un subtítulo, debería ser una idea corta.`);
+    const shortEd = eds.filter(e => e.end - e.start < Math.max(0.9, String(e.text).length / 18));
+    if (shortEd.length) add('tipografia', 'warning', 'texto-poco-tiempo', `${shortEd.length} texto(s) en pantalla menos tiempo del que lleva leerlos.`);
+
+    /* ---------- Visual ---------- */
+    // Sin clips el reel es plantilla sobre fondo: en piezas largas quedan tramos sin nada que mirar
+    const imgCount = (row?.cfg?.images || row?.images || []).length;
+    if (!clips.length && !imgCount && T > 10) add('visual', 'warning', 'sin-material', `${T.toFixed(0)} s sin clips ni fotos: gran parte del reel es fondo vacío con subtítulos.`, 'Sumar material del cliente o de Pixabay.');
+    if (clips.length && T > 0 && clipsTotal < T - 0.6) add('visual', 'critical', 'fondo-vacio', `Los clips cubren ${clipsTotal.toFixed(1)} s de ${T.toFixed(1)} s: el final queda sin imagen.`, 'Sumar o alargar clips.');
+    const tiny = clips.filter(c => clipDur(c) > 0 && clipDur(c) < 0.35);
+    if (tiny.length) add('visual', 'warning', 'corte-flash', `${tiny.length} corte(s) de menos de 0,35 s (se ven como un parpadeo).`);
+    for (let i = 1; i < clips.length; i++) {
+      const a = clips[i - 1], b = clips[i];
+      if (a.mediaIndex === b.mediaIndex && Math.abs(num(a.trimEnd) - num(b.trimStart)) < 0.05 && (a.transition || 'none') === 'none') {
+        add('visual', 'warning', 'corte-invisible', `Clips ${i} y ${i + 1} son el mismo plano continuo: el corte no aporta.`);
+        break;
+      }
+    }
+    if (clips.length >= 5) {
+      const d = clips.map(clipDur);
+      const mean = d.reduce((s, x) => s + x, 0) / d.length;
+      const sd = Math.sqrt(d.reduce((s, x) => s + (x - mean) ** 2, 0) / d.length);
+      if (mean > 0 && sd / mean < 0.12) add('movimiento', 'warning', 'ritmo-monotono', 'Todos los cortes duran casi lo mismo: el ritmo se siente mecánico.');
+    }
+    const fps = clips.map(c => c.fingerprint || `m${c.mediaIndex}`);
+    const uniq = new Set(fps).size;
+    if (clips.length >= 6 && uniq / clips.length < 0.34) add('visual', 'warning', 'material-repetido', `Solo ${uniq} fuente(s) distintas para ${clips.length} cortes.`);
+
+    /* ---------- Movimiento y gráficos ---------- */
+    const autoStickers = (cfg.stickers || []).filter(s => s && (s.auto || s.autoDirector || s.motionAuto));
+    if (autoStickers.length > 3) add('movimiento', 'warning', 'stickers-de-mas', `${autoStickers.length} stickers automáticos: parecen pegados, no parte de la composición.`, 'Dejar como máximo 3.');
+    const strong = clips.filter(c => c.transition && !['none', 'crossfade', 'fade-black'].includes(c.transition)).length;
+    if (clips.length >= 4 && strong / (clips.length - 1 || 1) > 0.6) add('movimiento', 'warning', 'transiciones-de-mas', 'Más del 60 % de los cambios de plano usan una transición fuerte.', 'Preferir cortes limpios.');
+
+    /* ---------- Narrativa ---------- */
+    // El gancho del Director/Premium lo dibuja la plantilla (directorPlan.beats), no es tarjeta ni subtítulo
+    const planHook = (row?.directorPlan?.beats || []).filter(b => b?.text && (b.kind === 'hook' || b.stage === 'HOOK')).map(b => num(b.start));
+    const firstVisual = Math.min(...[...planHook, ...eds.map(e => e.start), ...subs.map(c => num(c.start))].filter(Number.isFinite), Infinity);
+    if (Number.isFinite(firstVisual) && firstVisual > 1.2) add('narrativa', 'warning', 'hook-tarde', `El primer texto aparece a los ${firstVisual.toFixed(1)} s: el gancho tiene que estar en el primer segundo.`);
+    const close = (cfg.beats || []).filter(b => b?.kind === 'close' || /cta/i.test(String(b?.stage || ''))).pop();
+    if (close && T > 0 && num(close.start) + Math.min(1.2, num(close.dur, 1.2)) > T + 0.05) add('narrativa', 'critical', 'cta-cortado', 'El cierre/CTA empieza demasiado cerca del final y queda cortado.', 'Darle al menos 1,2 s.');
+    if (T > 0 && T < 5) add('narrativa', 'warning', 'muy-corto', `Dura ${T.toFixed(1)} s: poco para desarrollar una idea.`);
+
+    /* ---------- Puntaje ---------- */
+    const categories = {};
+    for (const [cat, w] of Object.entries(WEIGHTS)) {
+      const mine = issues.filter(x => x.category === cat);
+      const lost = mine.reduce((s, x) => s + (x.severity === 'critical' ? 0.6 : 0.15), 0);
+      categories[cat] = round2(Math.max(0, w * (1 - lost)));
+    }
+    const score = Math.round(Object.values(categories).reduce((s, x) => s + x, 0));
+    const critical = issues.filter(x => x.severity === 'critical');
+    const status = critical.length ? 'rechazado' : score < 70 ? 'requiere-revision' : issues.length ? 'aprobado-con-observaciones' : 'aprobado';
+    return { status, score, total: round2(T), critical, issues, categories, checkedAt: new Date().toISOString() };
+  }
+
+  /** Corrige lo que es seguro corregir. Nunca toca capas manuales ni lo bloqueado. */
+  function repair(row, opts = {}) {
+    const repairs = [];
+    let report = evaluate(row, opts);
+    for (let pass = 0; pass < MAX_PASSES && report.issues.length; pass++) {
+      const codes = new Set(report.issues.map(x => x.code));
+      const before = repairs.length;
+      const cfg = row.cfg || (row.cfg = {});
+      const T = report.total;
+
+      if (!isLocked(row, 'subtitles') && Array.isArray(row.subtitles)) {
+        if (codes.has('texto-duplicado')) {
+          const eds = editorialTexts(row);
+          const n0 = row.subtitles.length;
+          row.subtitles = row.subtitles.filter(c => !eds.some(e => num(c.start) < e.end && num(c.end) > e.start && similarity(c.text, e.text) >= 0.8));
+          if (row.subtitles.length < n0) repairs.push(`Ocultados ${n0 - row.subtitles.length} subtítulo(s) que repetían la tarjeta en pantalla`);
+        }
+        if (codes.has('subtitulo-fuera-de-tiempo') && T > 0) {
+          const n0 = row.subtitles.length;
+          row.subtitles = row.subtitles.filter(c => num(c.start) < T - 0.2).map(c => (num(c.end) > T ? { ...c, end: round2(T) } : c));
+          repairs.push(`Subtítulos recortados al final del reel (${n0 - row.subtitles.length} quitados)`);
+        }
+        if (codes.has('subtitulo-invalido')) {
+          row.subtitles = row.subtitles.filter(c => num(c.end) > num(c.start));
+          repairs.push('Quitados subtítulos con tiempos inválidos');
+        }
+      }
+      if (codes.has('sfx-saturados') || codes.has('sfx-encimados')) {
+        const list = [...(cfg.customSfx || [])].sort((a, b) => num(a.time) - num(b.time));
+        const out = [];
+        for (const s of list) {
+          const prev = out[out.length - 1];
+          if (canTouch(s) && prev && num(s.time) - num(prev.time) < 2) continue;
+          out.push(s);
+        }
+        if (out.length < list.length) { repairs.push(`Quitados ${list.length - out.length} efecto(s) de sonido automáticos de más`); cfg.customSfx = out; }
+      }
+      if (codes.has('stickers-de-mas')) {
+        let autos = 0;
+        const n0 = (cfg.stickers || []).length;
+        cfg.stickers = (cfg.stickers || []).filter(s => !canTouch(s) || ++autos <= 3);
+        if (cfg.stickers.length < n0) repairs.push(`Quitados ${n0 - cfg.stickers.length} sticker(s) automáticos sin función`);
+      }
+      if (codes.has('transiciones-de-mas') && !isLocked(row, 'clips') && Array.isArray(row.clips)) {
+        let k = 0;
+        row.clips = row.clips.map(c => (c.transition && !['none', 'crossfade', 'fade-black'].includes(c.transition) && (k++ % 2 === 1) ? { ...c, transition: 'none', sfx: 'none' } : c));
+        repairs.push('La mitad de las transiciones fuertes pasaron a corte limpio');
+      }
+      if (repairs.length === before) break; // nada más que se pueda arreglar solo
+      report = evaluate(row, opts);
+    }
+    report.repairs = repairs;
+    return { report, repairs };
+  }
+
+  const api = Object.freeze({ evaluate, repair, similarity, voiceEnd, WEIGHTS, MAX_PASSES });
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  else root.ReelQC = api;
+})(typeof window !== 'undefined' ? window : globalThis);

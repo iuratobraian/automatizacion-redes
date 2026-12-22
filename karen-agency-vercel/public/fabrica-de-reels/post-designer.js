@@ -453,5 +453,69 @@
     return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' });
   }
 
-  window.PostDesigner = Object.freeze({ render, renderAll, zip, BRANDS, BRAND_LIST, BRAND_IDS, pickRotatedBrand });
+  /* Sector «Feed 4:5» de la Fábrica: plantillas ESTÁTICAS nativas 1080×1350 (no recorte del 9:16).
+   * Cada una combina un tipo de lámina con una marca; el texto sale del reel (gancho / revelación / CTA). */
+  const FEED_TEMPLATES = [
+    ['feed-portada-crema', 'Portada Crema', 'cover', 'crema'],
+    ['feed-portada-esmeralda', 'Portada Esmeralda', 'cover', 'esmeralda'],
+    ['feed-cita-vogue', 'Cita Vogue', 'quote', 'vogue'],
+    ['feed-cita-obsidiana', 'Cita Obsidiana', 'quote', 'obsidiana'],
+    ['feed-dato-pizarra', 'Dato Ejecutivo', 'stat', 'pizarra'],
+    ['feed-dato-sol', 'Dato Impacto', 'stat', 'sol'],
+    ['feed-lista-menta', 'Lista Sí', 'list', 'menta', { tone: 'good' }],
+    ['feed-lista-fuego', 'Lista Errores', 'list', 'fuego', { tone: 'bad' }],
+    ['feed-paso-champagne', 'Paso a Paso', 'step', 'champagne'],
+    ['feed-versus-tinta', 'Versus Tinta', 'versus', 'tinta'],
+    ['feed-pregunta-lavanda', 'Pregunta Lavanda', 'question', 'lavanda'],
+    ['feed-encuesta-cielo', 'Encuesta Cielo', 'poll', 'cielo'],
+    ['feed-cta-rosa', 'CTA Comentá', 'cta', 'rosa'],
+    ['feed-cta-noche', 'CTA Noche', 'cta', 'noche']
+  ].map(([id, label, kind, brandId, extra = {}]) => ({ id, label, kind, brandId, category: 'Feed 4:5', ...extra }));
+  const FEED_BY_ID = Object.fromEntries(FEED_TEMPLATES.map(t => [t.id, t]));
+
+  function splitItems(text) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    let parts = raw.split(/\s*(?:\n|\s\/\s|\/|;|•)\s*/).filter(Boolean);
+    if (parts.length < 2) parts = raw.split(/(?<=[.!?])\s+/).filter(Boolean);
+    return parts.map(p => p.replace(/^\d{1,2}[.)]\s*/, '').trim()).filter(Boolean);
+  }
+
+  function itemFromRow(row = {}, tplId, index = 0) {
+    const tpl = FEED_BY_ID[tplId] || FEED_TEMPLATES[0];
+    const hook = String(row.hook || '').trim() || 'Tu idea en una frase';
+    const reveal = String(row.reveal || '').trim();
+    const cta = String(row.cta || '').trim();
+    const items = splitItems(reveal);
+    const kpi = (hook.match(/[+\-]?\d+(?:[.,]\d+)?\s?(?:%|x|k|K|M)?/) || reveal.match(/[+\-]?\d+(?:[.,]\d+)?\s?(?:%|x|k|K|M)?/) || [])[0];
+    switch (tpl.kind) {
+      case 'cover': return { kind: 'cover', title: hook, sub: cta || row.badge || items[0] || '', emoji: row.emoji || '' };
+      case 'quote': return { kind: 'quote', text: hook, note: reveal.slice(0, 60), tag: row.badge || 'Idea' };
+      case 'stat': return { kind: 'stat', value: (kpi || String(index + 1)).trim(), title: (kpi ? hook.replace(kpi, '').trim() : row.badge) || 'Resultado', note: reveal };
+      case 'list': return { kind: 'list', title: hook, items: items.length ? items : [reveal || hook], tone: tpl.tone };
+      case 'step': return { kind: 'step', n: index + 1, title: hook, body: reveal };
+      case 'versus': {
+        const pair = reveal.split(/\s+vs\.?\s+|\s\/\s/i).map(s => s.trim()).filter(Boolean);
+        const half = Math.max(1, Math.ceil(items.length / 2));
+        const left = pair.length === 2 ? [pair[0]] : items.slice(0, half);
+        const right = pair.length === 2 ? [pair[1]] : items.slice(half);
+        return { kind: 'versus', title: hook, left: { title: 'Antes', items: left.length ? left : ['Sin sistema'] }, right: { title: 'Ahora', items: right.length ? right : [reveal || 'Con sistema'] } };
+      }
+      case 'question': return { kind: 'question', title: hook, items: [reveal || '¿Qué opinás?'], options: ['Sí', 'No'] };
+      case 'poll': return { kind: 'poll', title: hook, options: items.length >= 2 ? items.slice(0, 3) : ['Sí', 'No'] };
+      case 'cta': {
+        const kw = (cta.match(/\b[A-ZÁÉÍÓÚÑ]{3,}\b/) || [])[0] || (cta.split(/\s+/).pop() || 'INFO');
+        return { kind: 'cta', title: 'Comentá', keyword: kw.replace(/[^\wÁÉÍÓÚÑáéíóúñ]/g, '').toUpperCase() || 'INFO', note: hook, foot: reveal };
+      }
+      default: return { kind: 'cover', title: hook, sub: reveal };
+    }
+  }
+
+  /* Lámina de feed nativa 1080×1350 a partir de una fila de la Fábrica */
+  function renderFeedRow(row, tplId, opts = {}) {
+    const tpl = FEED_BY_ID[tplId] || FEED_TEMPLATES[0];
+    return render(itemFromRow(row, tpl.id, opts.index || 0), { ...opts, format: 'feed', brandId: opts.brandId || tpl.brandId });
+  }
+
+  window.PostDesigner = Object.freeze({ render, renderAll, zip, BRANDS, BRAND_LIST, BRAND_IDS, pickRotatedBrand, FEED_TEMPLATES, FEED_BY_ID, itemFromRow, renderFeedRow });
 })();

@@ -137,6 +137,84 @@
   }
 
   /**
+   * Tiempos ESTIMADOS por palabra cuando la voz no los trae (VoxStudio/Gemini): reparte las palabras del guion
+   * solo sobre los tramos con voz (los silencios reales del audio quedan como pausas) según el peso de cada palabra.
+   * Una palabra nunca queda partida por un silencio. Cada palabra lleva `estimated: true`.
+   */
+  function estimateWordTimings(text, duration, silences = []) {
+    const words = String(text || '').replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+    const total = Number(duration) || 0;
+    if (!words.length || total <= 0) return [];
+    const sil = [...silences].filter(x => x.end > x.start).sort((a, b) => a.start - b.start);
+    const lead = sil.find(x => x.start <= 0.02);
+    const tail = sil.find(x => x.end >= total - 0.05);
+    const from = lead ? lead.end : 0;
+    const to = tail && tail.start > from ? tail.start : total;
+    const inner = sil.filter(x => x.start > from && x.end < to);
+    const weights = words.map(wordWeight); // mismo peso que fromScript: palabras y subtítulos coinciden
+
+    /** Reparte words[i0..i1) sobre [a, b] saltando los silencios de ese tramo; ninguna palabra queda partida. */
+    const distribute = (i0, i1, a, b, sils, out) => {
+      const segs = [];
+      let cur = a;
+      for (const x of sils) {
+        if (x.start <= a || x.end >= b) continue;
+        if (x.start > cur + 0.05) segs.push([cur, x.start]);
+        cur = Math.max(cur, x.end);
+      }
+      if (b > cur + 0.05) segs.push([cur, b]);
+      if (!segs.length) segs.push([a, Math.max(b, a + 0.05)]);
+      const voiced = segs.reduce((n, [p, q]) => n + (q - p), 0);
+      const toReal = v => {
+        let left = v;
+        for (const [p, q] of segs) { if (left <= q - p + 1e-6) return p + left; left -= q - p; }
+        return segs[segs.length - 1][1];
+      };
+      const segOf = t => segs.findIndex(([p, q]) => t >= p - 1e-6 && t <= q + 1e-6);
+      const sum = weights.slice(i0, i1).reduce((n, w) => n + w, 0) || 1;
+      let acc = 0;
+      for (let i = i0; i < i1; i++) {
+        let start = toReal((acc / sum) * voiced);
+        acc += weights[i];
+        let end = toReal((acc / sum) * voiced - 0.001);
+        const ks = segOf(start), ke = segOf(end);
+        if (ks >= 0 && ke >= 0 && ks !== ke) {
+          if (segs[ks][1] - start >= end - segs[ke][0]) end = segs[ks][1]; else start = segs[ke][0];
+        }
+        out[i] = { text: words[i], start: round(start), end: round(Math.max(end, start + 0.05)), estimated: true };
+      }
+    };
+
+    // 1) Reparto parejo sobre toda la voz
+    const naive = [];
+    distribute(0, words.length, from, to, inner, naive);
+    // 2) Cada fin de oración se ancla al silencio real más cercano (a menos de 1,2 s) y se reparte por tramos
+    const anchors = [];
+    const used = new Set();
+    words.forEach((w, i) => {
+      if (i === words.length - 1 || !/[.!?…:;]$/.test(w)) return;
+      let best = -1;
+      inner.forEach((x, k) => {
+        if (used.has(k) || (anchors.length && x.start <= anchors[anchors.length - 1].sil.end)) return;
+        const d = Math.abs(x.start - naive[i].end);
+        if (d < 1.2 && (best < 0 || d < Math.abs(inner[best].start - naive[i].end))) best = k;
+      });
+      if (best >= 0) { used.add(best); anchors.push({ i, sil: inner[best] }); }
+    });
+    if (!anchors.length) return naive;
+    const out = [];
+    let i0 = 0;
+    let a = from;
+    for (const an of anchors) {
+      distribute(i0, an.i + 1, a, an.sil.start, inner, out);
+      i0 = an.i + 1;
+      a = an.sil.end;
+    }
+    distribute(i0, words.length, a, to, inner, out);
+    return out;
+  }
+
+  /**
    * Agrupa timestamps reales por palabra (WordBoundary de Edge TTS) en bloques de hasta maxWords
    * palabras, cortando ante puntuación fuerte, pausas > 0.35s o > 34 caracteres.
    */
@@ -257,8 +335,79 @@
     'authority-pill': { font: '"Montserrat","Plus Jakarta Sans",system-ui,sans-serif', bg: 'rgba(12,17,28,0.84)', fg: '#f8fafc', radius: 16, border: 'rgba(255,255,255,0.2)', upper: false, italicAccent: false },
     'kinetic-duo': { font: '"Syne","Outfit",system-ui,sans-serif', bg: 'rgba(14,14,22,0.82)', fg: '#ffffff', radius: 12, border: '', upper: false, italicAccent: false },
     'contrast-strip': { font: '"Outfit","Montserrat",system-ui,sans-serif', bg: 'rgba(15,15,20,0.92)', fg: '#ffffff', radius: 8, border: 'rgba(255,255,255,0.24)', upper: true, italicAccent: false },
-    'organic-story': { font: '"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif', bg: 'rgba(24,20,18,0.62)', fg: '#fffaf3', radius: 18, border: '', upper: false, italicAccent: true }
+    'organic-story': { font: '"Plus Jakarta Sans","Segoe UI",system-ui,sans-serif', bg: 'rgba(24,20,18,0.62)', fg: '#fffaf3', radius: 18, border: '', upper: false, italicAccent: true },
+    // Modelos con dibujo propio (mode): karaoke palabra a palabra, caja resaltada y palabra que salta
+    'karaoke-pill': { mode: 'karaoke', font: '"Montserrat","Plus Jakarta Sans",system-ui,sans-serif', bg: 'rgba(10,12,18,0.78)', fg: '#ffffff', radius: 14, border: '', upper: false, italicAccent: false },
+    'highlight-box': { mode: 'highlight', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 6, border: '', upper: false, italicAccent: false },
+    'word-pop': { mode: 'pop', font: '"Montserrat","Outfit",system-ui,sans-serif', bg: '', fg: '#ffffff', radius: 0, border: '', upper: true, italicAccent: false }
   });
+
+  /** Índice de la palabra que se está diciendo (aprox. por letras según el avance del subtítulo). */
+  function activeWordIndex(words, progress) {
+    const lens = words.map(w => w.length + 1);
+    const total = lens.reduce((a, b) => a + b, 0) || 1;
+    let acc = 0;
+    const target = clamp(Number(progress) || 0, 0, 1) * total;
+    for (let i = 0; i < lens.length; i++) { acc += lens[i]; if (target < acc) return i; }
+    return words.length - 1;
+  }
+
+  /** Dibujo de los modelos con `mode`: devuelve la caja ocupada. */
+  function drawModeStyle(ctx, st, lines, { cx, cy, size, lineH, scale, fg, accent, important, progress, actIndex }) {
+    const words = lines.flat();
+    const act = Number.isFinite(actIndex) ? actIndex : activeWordIndex(words.map(w => w.text), progress);
+    const space = ctx.measureText(' ').width;
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    const grow = (x, y, w, h) => { minX = Math.min(minX, x); maxX = Math.max(maxX, x + w); minY = Math.min(minY, y); maxY = Math.max(maxY, y + h); };
+    let n = 0;
+    lines.forEach((ln, li) => {
+      const gap = st.mode === 'karaoke' ? size * 0.64 + space * 0.4 : st.mode === 'pop' ? space * 2 : space;
+      const lineW = ln.reduce((a, w) => a + w.w, 0) + gap * (ln.length - 1);
+      let x = cx - lineW / 2;
+      const y = cy - ((lines.length - 1) * lineH) / 2 + li * lineH + 1;
+      ln.forEach(w => {
+        const idx = n++;
+        const isAct = idx === act, isPast = idx < act;
+        const isKey = important.has(normWord(w.text));
+        ctx.save();
+        if (st.mode === 'karaoke') {
+          const ph = size * 0.32, pw = w.w + ph * 2, hh = size * 1.3;
+          const pop = isAct ? 1 + 0.08 * Math.sin(clamp(progress * 40, 0, Math.PI)) : 1;
+          ctx.translate(x + w.w / 2, y); ctx.scale(pop, pop);
+          ctx.fillStyle = isAct ? accent : 'rgba(10,12,18,0.78)';
+          ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(-pw / 2, -hh / 2, pw, hh, hh / 2); else ctx.rect(-pw / 2, -hh / 2, pw, hh); ctx.fill();
+          ctx.fillStyle = isAct ? '#0b0712' : (isPast ? fg : 'rgba(255,255,255,0.62)');
+          ctx.textAlign = 'center'; ctx.fillText(w.text, 0, 1);
+          grow(x - ph, y - hh / 2, pw, hh);
+        } else if (st.mode === 'highlight') {
+          ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(3, size * 0.2); ctx.strokeStyle = 'rgba(0,0,0,0.85)';
+          if (isKey || isAct) {
+            const px = size * 0.18, hh = size * 1.18;
+            ctx.save(); ctx.translate(x + w.w / 2, y); ctx.rotate(isKey ? -0.035 : 0);
+            ctx.fillStyle = isKey ? accent : 'rgba(255,255,255,0.18)';
+            ctx.fillRect(-w.w / 2 - px, -hh / 2, w.w + px * 2, hh); ctx.restore();
+            ctx.fillStyle = isKey ? '#0b0712' : fg;
+            ctx.textAlign = 'left'; ctx.fillText(w.text, x, y);
+          } else {
+            ctx.textAlign = 'left'; ctx.strokeText(w.text, x, y); ctx.fillStyle = fg; ctx.fillText(w.text, x, y);
+          }
+          grow(x - size * 0.2, y - size * 0.65, w.w + size * 0.4, size * 1.3);
+        } else {
+          const k = isAct ? 1.18 : 1;
+          ctx.translate(x + w.w / 2, y); ctx.scale(k, k);
+          ctx.lineJoin = 'round'; ctx.lineWidth = Math.max(4, size * 0.26); ctx.strokeStyle = '#000';
+          ctx.shadowColor = 'rgba(0,0,0,0.6)'; ctx.shadowBlur = 8 * scale;
+          ctx.textAlign = 'center'; ctx.strokeText(w.text, 0, 1); ctx.shadowBlur = 0;
+          ctx.fillStyle = isAct ? accent : (isKey ? accent : fg);
+          ctx.fillText(w.text, 0, 1);
+          grow(x - 4, y - size * 0.7, w.w + 8, size * 1.4);
+        }
+        ctx.restore();
+        x += w.w + gap;
+      });
+    });
+    return { x: minX, y: minY, w: maxX - minX, h: maxY - minY };
+  }
 
   function boxesOverlap(a, b) {
     return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
@@ -320,6 +469,34 @@
     const bx = cx - boxW / 2;
     const by = cy - boxH / 2;
 
+    if (st.mode) {
+      const important = pickImportantWords(rawText, { highlight, max: rawText.split(/\s+/).length >= 6 ? 2 : 1 });
+      const bigSize = st.mode === 'pop' ? Math.round(size * 1.25) : st.mode === 'highlight' ? Math.round(size * 1.12) : size;
+      ctx.font = `900 ${bigSize}px ${st.font}`;
+      ctx.textBaseline = 'middle';
+      const extra = st.mode === 'karaoke' ? bigSize * 0.64 + ctx.measureText(' ').width * 0.4 : ctx.measureText(' ').width * (st.mode === 'pop' ? 2 : 1);
+      const budget = Math.min(W * 0.8, maxW * (st.mode === 'pop' ? 1.05 : 1));
+      const wl = [[]]; let lw = 0;
+      text.split(/\s+/).filter(Boolean).forEach(t => {
+        const w = ctx.measureText(t).width;
+        if (wl[wl.length - 1].length && lw + extra + w > budget) { wl.push([]); lw = 0; }
+        lw += (wl[wl.length - 1].length ? extra : 0) + w;
+        wl[wl.length - 1].push({ text: t, w });
+      });
+      let actIndex;
+      // La palabra-pop muestra solo la línea que se está diciendo (más grande y legible)
+      let show = wl;
+      if (st.mode === 'pop' && wl.length > 1) {
+        const act = activeWordIndex(wl.flat().map(w => w.text), detail.progress);
+        let acc = 0; const li = wl.findIndex(l => (acc += l.length) > act);
+        show = [wl[Math.max(0, li)]];
+        actIndex = act - wl.slice(0, Math.max(0, li)).reduce((a, l) => a + l.length, 0);
+      }
+      const box = drawModeStyle(ctx, st, show, { cx, cy, size: bigSize, lineH: bigSize * (st.mode === 'karaoke' ? 1.55 : 1.3), scale, fg: color !== '#ffffff' ? color : st.fg, accent, important, progress: detail.progress ?? 1, actIndex });
+      ctx.restore();
+      return box;
+    }
+
     ctx.fillStyle = st.bg;
     ctx.beginPath();
     if (ctx.roundRect) ctx.roundRect(bx, by, boxW, boxH, st.radius * scale);
@@ -361,6 +538,7 @@
     formatTime,
     splitScript,
     detectSilences,
+    estimateWordTimings,
     fromScript,
     fromWordTimings,
     textAt,

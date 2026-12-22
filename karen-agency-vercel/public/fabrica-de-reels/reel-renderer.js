@@ -81,7 +81,7 @@
         secondary: preset.secondary,
         accent: preset.accent,
         tint: preset.tint || ['#141821', '#222834'],
-        isLightSurface: fixedLightModes.includes(preset.mode) || preset.mode === 'pastel'
+        isLightSurface: fixedLightModes.includes(preset.mode) || preset.mode === 'pastel' || preset.lightSurface === true
       };
     }
     const forceDarkText = ['paper', 'card', 'polaroid', 'story-card'].includes(preset.mode);
@@ -785,6 +785,71 @@
         ctx.lineWidth = 4;
         ctx.stroke();
         ctx.restore();
+        break;
+      }
+
+      // Corte con temblor de cámara: sacude cada vez más, corta en el golpe y se asienta
+      case 'shake-cut': {
+        const amp = Math.sin(Math.PI * p) * rw * 0.035;
+        const sx = Math.sin(p * 97) * amp, sy = Math.cos(p * 83) * amp * 0.7;
+        pane2(p < 0.5 ? prev : cur, sx, sy, 1.04 + 0.06 * Math.sin(Math.PI * p), 0, 0, Math.sin(p * 61) * 0.02 * Math.sin(Math.PI * p));
+        if (p > 0.42 && p < 0.62) { ctx.save(); ctx.fillStyle = `rgba(255,255,255,${(0.55 * (1 - Math.abs(p - 0.52) / 0.1)).toFixed(3)})`; ctx.fillRect(rx, ry, rw, rh); ctx.restore(); }
+        break;
+      }
+      // Zoom con desenfoque: entra al clip actual y sale del siguiente
+      case 'zoom-blur': {
+        if (p < 0.5) { const q = p / 0.5; withBlur(q * 14, () => pane2(prev, 0, 0, 1 + 0.45 * q * q)); }
+        else { const q = (p - 0.5) / 0.5; withBlur((1 - q) * 14, () => pane2(cur, 0, 0, 1.45 - 0.45 * easeOutCubic(q))); }
+        glow(Math.max(0, 0.35 - Math.abs(p - 0.5)) * 1.2);
+        break;
+      }
+      // Pixelado: el clip se rompe en píxeles grandes y se rearma en el siguiente
+      case 'pixelate': {
+        const src = p < 0.5 ? prev : cur;
+        const amt = p < 0.5 ? p / 0.5 : (1 - p) / 0.5;
+        const cell = Math.max(1, Math.round(2 + amt * amt * 46));
+        if (cell <= 2) { pane2(src, 0, 0, 1); break; }
+        const pw = Math.max(2, Math.round(rw / cell)), ph = Math.max(2, Math.round(rh / cell));
+        const off = drawVideoCover._pix || (drawVideoCover._pix = document.createElement('canvas'));
+        if (off.width !== pw || off.height !== ph) { off.width = pw; off.height = ph; }
+        const octx = off.getContext('2d');
+        octx.clearRect(0, 0, pw, ph);
+        drawSingleMediaCover(octx, src, 0, 0, pw, ph, fZoom, fPanX * (pw / rw), fPanY * (ph / rh), rot);
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        ctx.drawImage(off, rx, ry, rw, rh);
+        ctx.restore();
+        break;
+      }
+      // Puertas: el clip actual se parte al medio y se abre hacia los costados
+      case 'door-open': {
+        pane2(cur, 0, 0, 1.08 - 0.08 * e);
+        const open = rw * 0.5 * e;
+        [-1, 1].forEach(side => {
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(side < 0 ? rx - open : rx + rw / 2 + open, ry, rw / 2, rh);
+          ctx.clip();
+          pane2(prev, side * open, 0, 1, 0, 0.35 * e);
+          ctx.restore();
+        });
+        break;
+      }
+      // Franjas: el siguiente clip entra en bandas horizontales que llegan desde lados alternos
+      case 'stripes': {
+        drawSingleMediaCover(ctx, prev, rx, ry, rw, rh, fZoom, fPanX, fPanY, rot);
+        const n = 7, bh = rh / n;
+        for (let i = 0; i < n; i++) {
+          const local = clamp((p - i * 0.05) / 0.65, 0, 1);
+          const m = easeOutCubic(local);
+          const dir = i % 2 ? 1 : -1;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(rx, ry + i * bh - 0.5, rw, bh + 1);
+          ctx.clip();
+          pane2(cur, dir * (1 - m) * rw, 0, 1);
+          ctx.restore();
+        }
         break;
       }
 
@@ -1513,9 +1578,14 @@
 
   function drawLayoutArchitecture(ctx, t, preset, colors, o, row, index, layoutBox, mediaBounds) {
     const layout = preset.layout || 'vogue';
+    // Pack de plantillas «pausa»: layouts propios en reel-layouts-extra.js
+    if (window.ReelLayoutsExtra?.has(layout)) {
+      return window.ReelLayoutsExtra.draw(ctx, t, preset, colors, o, row, index, layoutBox,
+        { W, H, setFont, rgba, clamp, easeOutCubic, wrapLines }) || { badgeHandled: false };
+    }
     const accent = colors.accent;
     const numStr = String(index + 1).padStart(2, '0');
-    const badge = (row.badge || '').trim();
+    const badge = (row.badge || preset.tag || '').trim();
     const ctaText = (row.cta || '').trim();
     const handleText = (o.handle || '').trim();
     const enter = easeOutCubic(clamp(t / 0.46, 0, 1));
@@ -1676,7 +1746,7 @@
     if (layout === 'cinema') {
       const barH = 122;
       if (o.framing !== 'cinema-wide') {
-        ctx.fillStyle = '#050608';
+        ctx.fillStyle = preset.barColor || '#050608';
         ctx.fillRect(0, 0, W, barH);
         ctx.fillRect(0, H - barH, W, barH);
       }
@@ -2929,6 +2999,29 @@
       return;
     }
 
+    // Plantilla como pausa entre clips: cada segmento puede tener su propia plantilla y su propio texto
+    if (video?.isTemplate && video.segment) {
+      const sg = video.segment;
+      const segTpl = sg.styleId ? window.ReelPresets.templateById[sg.styleId] : null;
+      if (segTpl && sg.styleId !== o.style) {
+        const d = segTpl.defaults || {};
+        o = { ...o, style: sg.styleId, palette: 'auto', font: d.font || o.font, bodyFont: d.bodyFont || 'auto',
+          textMode: d.textMode || o.textMode, textEffect: d.textEffect || 'clean', transition: d.transition || o.transition,
+          bgEffect: d.bgEffect || 'none', colorGrade: d.colorGrade || 'none', shade: Number(d.shade) || 0,
+          position: d.position || 'center', framing: 'full', cameraMotion: 'still', layoutOverrides: {}, hookStyle: {}, revealStyle: {} };
+      }
+      // El texto de la pausa (o el del reel si la pausa no tiene uno) entra dentro de su propio tramo
+      const segHook = String(sg.hook || '').trim();
+      const segReveal = String(sg.reveal || '').trim();
+      const ownText = Boolean(segHook || segReveal);
+      if (ownText || segTpl) {
+        const s0 = Math.max(0, Number(sg.start) || 0);
+        const dur = Math.max(0.4, Number(sg.duration) || 2);
+        row = { ...row, hook: ownText ? segHook : row.hook, reveal: ownText ? segReveal : row.reveal, badge: sg.badge ?? row.badge };
+        o = { ...o, hookStart: s0 + 0.08, hookDuration: dur - 0.1, revealStart: s0 + Math.min(0.9, dur * 0.38),
+          revealDuration: Math.max(0.3, dur - Math.min(0.9, dur * 0.38) - 0.05), extraTexts: [] };
+      }
+    }
     const preset = window.ReelPresets.templateById[o.style] || window.ReelPresets.templates[0];
     const colors = resolveColors(preset, o.palette);
 
@@ -3039,7 +3132,7 @@
     const scale = (preset.scale || 1) * textScale;
 
     let gSize = (preset.layout === 'brutalist' ? 40 : (preset.layout === 'social-verified' || preset.layout === 'story-card') ? 24 : 31) * scale;
-    let rSize = (preset.layout === 'cinema' ? 21 : (preset.layout === 'social-verified' || preset.layout === 'story-card') ? 17 : 18.5) * scale;
+    let rSize = (preset.layout === 'cinema' ? 21 : (preset.layout === 'social-verified' || preset.layout === 'story-card') ? 17 : 18.5) * scale * (Number(preset.revealBoost) || 1);
 
     const hookText = (preset.upper || o.uppercaseHook) ? row.hook.toLocaleUpperCase() : row.hook;
     const stagedReveal = Array.isArray(o.extraTexts) && o.extraTexts.some(blk => blk && blk.kind === 'reveal' && blk.text && blk.autoRevealStage);
@@ -3061,11 +3154,23 @@
     const overlapWrapBoost = textMode === 'script-overlap'
       ? (SCRIPT_REVEAL_FONTS.includes(revealFont) ? 1.48 : 1.08)
       : 1;
+    // Plantillas de dos bloques (pack «Pausa»): cada texto tiene que entrar en SU zona
+    const textZones = !mediaBounds && window.ReelLayoutsExtra?.has(preset.layout)
+      ? window.ReelLayoutsExtra.zones(preset.layout, H, { kpi: window.ReelLayoutsExtra.kpiOf(row.hook) })
+      : null;
     for (let attempt = 0; attempt < 14; attempt++) {
       gLines = wrapLines(ctx, hookText, maxW - 8, hookFont, gSize, 800, hookItalic);
       rLines = wrapLines(ctx, revealText, (maxW - 18) / overlapWrapBoost, revealFont, rSize, 500, revealItalic);
       const gH = gLines.length * gSize * hookLineFactor;
       const rH = rLines.length * rSize * revLineFactor;
+      if (textZones) {
+        const hookFits = gH <= textZones.hook.maxH || gSize <= 14;
+        const revFits = textZones.own || rH <= textZones.reveal.maxH || rSize <= 11;
+        if (hookFits && revFits) break;
+        if (!hookFits) gSize *= 0.92;
+        if (!revFits) rSize *= 0.92;
+        continue;
+      }
       const total = isTwoAct ? Math.max(gH, rH + gH * 0.76 + sepGap) : (gH + sepGap + rH);
       if (total <= availableH || gSize <= 15) break;
       gSize *= 0.92;
@@ -3178,14 +3283,61 @@
     }
 
     const effectiveHookH = isTwoAct ? hookBlockH * 0.78 : hookBlockH;
-    const revealStartY = topY + effectiveHookH + sepGap;
+    let revealStartY = topY + effectiveHookH + sepGap;
     const inStage = segIdx > 0;
+    const extraLayout = window.ReelLayoutsExtra?.has(preset.layout) ? window.ReelLayoutsExtra : null;
+    const kpiHook = extraLayout ? extraLayout.kpiOf(row.hook) : false;
+    if (extraLayout && !mediaBounds && (!inStage || textZones)) {
+      const plan = extraLayout.place(preset.layout, { H, topY, hookH: effectiveHookH, revealH: revealBlockH, sepGap, kpi: kpiHook });
+      if (plan) {
+        topY = plan.topY;
+        revealStartY = plan.revealY;
+      }
+    }
+    let zoneReveal = null;
+    // Pack «Pausa»: la etapa visible de la revelación entra en su zona (dos bloques) o justo debajo del
+    // gancho, con letra que entra hasta la barra de IG; así las tarjetas la pueden abrazar.
+    const hookPersists = Boolean(textZones) || !(Number(o.hookDuration) > 0.2);
+    if (extraLayout && !mediaBounds && hookPersists && Array.isArray(o.extraTexts)) {
+      const blk = o.extraTexts.find(b => b && b.kind !== 'hook' && String(b.text || '').trim()
+        && t >= (Number(b.start) || 0) && t < (Number(b.start) || 0) + Math.max(0.3, Number(b.duration) || 2.5));
+      if (blk) {
+        const zr = textZones ? textZones.reveal : { top: revealStartY, maxH: Math.max(60, H - 196 - revealStartY) };
+        const font = blk.font || revealFont;
+        let size = rSize * clamp(Number(blk.scale) || 1, 0.45, 2.4);
+        let lines = wrapLines(ctx, String(blk.text), maxW - 18, font, size, 500, revealItalic);
+        for (let k = 0; k < 18 && lines.length * size * revLineFactor > zr.maxH && size > 11; k++) {
+          size *= 0.92;
+          lines = wrapLines(ctx, String(blk.text), maxW - 18, font, size, 500, revealItalic);
+        }
+        const hh = lines.length * size * revLineFactor;
+        zoneReveal = { blk, lines, size, lineH: size * revLineFactor, h: hh, font,
+          y: textZones ? zr.top + Math.max(0, (zr.maxH - hh) / 2) : zr.top, start: Number(blk.start) || 0, dur: Math.max(0.3, Number(blk.duration) || 2.5) };
+      }
+    }
+    const stageBox = inStage && !textZones;
     const archInfo = drawLayoutArchitecture(ctx, t, preset, colors, o, row, index, {
-      top: topY + (inStage || DYNAMIC_BOX_LAYOUTS.includes(preset.layout) ? curDy : 0),
-      height: inStage || glide < 1 ? curH : effectiveHookH + sepGap + revealBlockH,
-      sepY: inStage ? topY + curH + 6 : topY + effectiveHookH + sepGap * 0.48,
-      revealY: inStage ? topY : revealStartY,
-      revealH: inStage ? curH : revealBlockH,
+      stageText: zoneReveal ? String(zoneReveal.blk.text) : '',
+      stageStart: zoneReveal ? zoneReveal.start : null,
+      stageDur: zoneReveal ? zoneReveal.dur : null,
+      hasMedia: Boolean((video?.current || video?.src) && !video?.isTemplate),
+      kpi: kpiHook,
+      hookH: effectiveHookH,
+      hookLines: gLines,
+      gSize,
+      lineH,
+      hookFont,
+      hookItalic,
+      revealLines: zoneReveal ? zoneReveal.lines : rLines,
+      rSize: zoneReveal ? zoneReveal.size : rSize,
+      rLineH: zoneReveal ? zoneReveal.lineH : rLineH,
+      revealFont: zoneReveal ? zoneReveal.font : revealFont,
+      hookColor: preset.hookInk || colors.fg,
+      top: topY + (stageBox || DYNAMIC_BOX_LAYOUTS.includes(preset.layout) ? curDy : 0),
+      height: stageBox || (glide < 1 && !textZones) ? curH : effectiveHookH + sepGap + revealBlockH,
+      sepY: stageBox ? topY + curH + 6 : topY + effectiveHookH + sepGap * 0.48,
+      revealY: stageBox ? topY : (zoneReveal ? zoneReveal.y : revealStartY),
+      revealH: stageBox ? curH : (zoneReveal ? zoneReveal.h : revealBlockH),
       width: curW,
       x: (align === 'center' ? W / 2 - curW / 2 : marginX) + curDx,
       segIdx,
@@ -3200,6 +3352,9 @@
     if (preset.mode === 'polaroid') { hookColor = '#1b1d22'; revealColor = '#4e5563'; }
     // Cajas claras (tarjetas dinámicas): tinta oscura fija para que siempre se lea
     if (preset.boxInk) { hookColor = preset.boxInk; revealColor = preset.boxInkSoft || preset.boxInk; }
+    // Plantillas con zonas de color propias (mito/realidad, antes/después, cápsulas): tinta por bloque
+    if (preset.hookInk) hookColor = preset.hookInk;
+    if (preset.revealInk) revealColor = preset.revealInk;
 
     const ov = o.layoutOverrides || {};
     if (ov.hook?.color) hookColor = ov.hook.color;
@@ -3285,9 +3440,12 @@
 
     const duration = Math.max(3, Number(o.duration) || 8);
     const defaultRevealStart = Math.max(0.85, duration * 0.34);
-    const hookStart = Number.isFinite(Number(o.hookStart)) && o.hookStart !== '' && o.hookStart !== null && o.hookStart !== undefined
+    // Pack «Pausa»: el arranque automático (0.08 s) se toma como «sin definir» para que el gancho esté en el primer cuadro
+    const packFirstFrame = preset.pack === 'pausa' && !(Number(o.hookStart) > 0.08);
+    const hookStart = !packFirstFrame && Number.isFinite(Number(o.hookStart)) && o.hookStart !== '' && o.hookStart !== null && o.hookStart !== undefined
       ? clamp(Number(o.hookStart), 0, Math.max(0.1, duration - 0.5))
-      : 0.08;
+      // Pack «Pausa»: el gancho ya está armado en el primer cuadro (portada / pausa sin hueco vacío)
+      : (preset.pack === 'pausa' ? -0.6 : 0.08);
     const revealStart = Number.isFinite(Number(o.revealStart)) && o.revealStart !== '' && o.revealStart !== null && o.revealStart !== undefined
       ? clamp(Number(o.revealStart), 0.1, Math.max(0.2, duration - 0.4))
       : defaultRevealStart;
@@ -3297,7 +3455,7 @@
     const revealBlockDur = Number(o.revealDuration) > 0.2
       ? clamp(Number(o.revealDuration), 0.3, duration)
       : Math.max(0.6, duration - revealStart - 0.3);
-    const hookExplicitEnd = Number(o.hookDuration) > 0.2 ? hookStart + Number(o.hookDuration) : null;
+    const hookExplicitEnd = !textZones && Number(o.hookDuration) > 0.2 ? hookStart + Number(o.hookDuration) : null;
     const revealExplicitEnd = Number(o.revealDuration) > 0.2 ? revealStart + Number(o.revealDuration) : null;
     const effect = o.transition || 'fade-up';
     const textEffect = o.textEffect || 'clean';
@@ -3575,12 +3733,12 @@
     const rSizeAdj = rSize * revealOv.scale;
     const rLineHAdj = rLineH * revealOv.scale;
 
-    const hookVisAlpha = t < hookStart
+    const hookVisAlpha = archInfo.hookHandled || t < hookStart
       ? 0
       : (hookExplicitEnd !== null
         ? (t >= hookExplicitEnd ? 0 : t > hookExplicitEnd - 0.15 ? clamp((hookExplicitEnd - t) / 0.15, 0, 1) : 1)
         : 1);
-    const revealVisAlpha = t < revealStart
+    const revealVisAlpha = archInfo.revealHandled || t < revealStart
       ? 0
       : (revealExplicitEnd !== null
         ? (t >= revealExplicitEnd ? 0 : t > revealExplicitEnd - 0.15 ? clamp((revealExplicitEnd - t) / 0.15, 0, 1) : 1)
@@ -3659,6 +3817,14 @@
         const bAlpha = t > bEnd - 0.15 ? clamp((bEnd - t) / 0.15, 0, 1) : 1;
         if (bAlpha <= 0.01) return;
         const isHookKind = blk.kind === 'hook';
+        if (zoneReveal && blk === zoneReveal.blk) {
+          if (archInfo.stageHandled) return;
+          ctx.save();
+          ctx.globalAlpha = bAlpha;
+          renderTextBlock(zoneReveal.lines, bStart, bDur, zoneReveal.y, zoneReveal.size, zoneReveal.lineH, blk.color || revealColor, 500, zoneReveal.font, false, revealItalic, revIndent + (Number(blk.dx) || 0), blk);
+          ctx.restore();
+          return;
+        }
         const bFont = blk.font || (isHookKind ? hookFont : revealFont);
         const soloStage = blk.autoRevealStage && !isHookKind && hookExplicitEnd !== null && bStart >= hookExplicitEnd - 0.35;
         const bScale = clamp(Number(blk.scale) || 1, 0.45, 2.4);

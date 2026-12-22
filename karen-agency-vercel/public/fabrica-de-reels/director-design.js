@@ -9,7 +9,7 @@
  *   costado (x≈0.84):     sticker chico, solo junto a la tarjeta que le corresponde
  * La barra derecha de Instagram (x>0.86, y>0.55) y la descripción (y>0.80) quedan libres.
  *
- * window.DirectorDesign = { build(row, plan, index), draw(ctx, row, t, W, H, opts) }
+ * window.DirectorDesign = { build(row, plan, index), draw(ctx, row, t, W, H, opts), sceneFor(text) }
  */
 (() => {
   'use strict';
@@ -39,19 +39,62 @@
     G: [{ skins: ['glass', 'rounded'], emoji: '📍', sfx: 'pop' }, { skin: 'card-alert', emoji: '😬', sfx: 'ui-click' },
       { skins: ['outline', 'glass'], emoji: '🔄', sfx: 'pop' }, { skin: 'card-check', emoji: '🙌', sfx: 'correct-chime' }]  // historia
   };
-  const IN_ANIMS =['pop', 'slide-left', 'slide-right', 'zoom-punch', 'bounce-up'];
+  const IN_ANIMS = ['pop', 'slide-left', 'slide-right', 'zoom-punch', 'bounce-up', 'drop', 'rotate'];
   // Las tarjetas de reel-dynamics se diseñaron chicas (20 px sobre 540): en el Director van 1,5×
   const SCALE = 1.5;
-  const CLOSE_BUTTONS = ['btn-glow', 'btn-3d', 'btn-gradient', 'btn-arrow'];
+  const CLOSE_BUTTONS = ['btn-glow', 'btn-3d', 'btn-gradient', 'btn-arrow', 'btn-ig', 'btn-tap'];
   // Todas existen en reel-renderer.js; se sortean por reel, así no se repite siempre el mismo corte
-  const TRANSITIONS = ['zoom-in', 'whip-pan', 'slide-up', 'flash-white', 'crossfade', 'whip-up', 'scroll-down', 'spin-zoom', 'light-leak', 'glitch-cut', 'circle-reveal', 'wipe-diagonal', 'stack-up', 'portal-iris', 'laser-slice'];
+  const TRANSITIONS = ['zoom-in', 'whip-pan', 'slide-up', 'flash-white', 'crossfade', 'whip-up', 'scroll-down', 'spin-zoom', 'light-leak', 'glitch-cut', 'circle-reveal', 'wipe-diagonal', 'stack-up', 'portal-iris', 'laser-slice',
+    'zoom-blur', 'shake-cut', 'door-open', 'stripes', 'cube-spin', 'blinds-3d', 'diamond-wipe', 'curtain-split', 'whirl-zoom', 'rgb-wave', 'pixelate'];
+  // Orden de transiciones sin repetir la misma dos veces seguidas (ni la misma familia: zoom tras zoom)
+  const txFamily = id => (/zoom|whirl/.test(id) ? 'zoom' : /whip|slide|scroll|stack/.test(id) ? 'move' : /flash|leak|glitch|rgb|pixel|shake/.test(id) ? 'hit' : 'reveal');
+  function transitionSequence(r, n) {
+    const out = [];
+    for (let k = 0; k < n; k++) {
+      let pickId = pick(TRANSITIONS, r);
+      for (let tries = 0; tries < 8 && out.length && (pickId === out[out.length - 1] || txFamily(pickId) === txFamily(out[out.length - 1]) || out.includes(pickId)); tries++) pickId = pick(TRANSITIONS, r);
+      out.push(pickId);
+    }
+    return out;
+  }
+  // Emoji vivo (sticker animado) que acompaña a cada rol de tarjeta
+  const LIVE_EMOJI = { '🤔': 'think-tilt', '💡': 'bulb-flicker', '✅': 'clap-hands', '🙌': 'clap-hands', '😂': 'laugh-wobble', '😅': 'laugh-wobble', '🙃': 'laugh-wobble',
+    '🔥': 'fire-pulse', '⚠️': 'alert-shake', '❌': 'alert-shake', '👀': 'eyes-look', '💬': 'typing-bubble', '😩': 'mind-blown', '😬': 'mind-blown', '⚡': 'lightning-zap',
+    '🛠️': 'star-twinkle', '📍': 'target-hit', '⚖️': 'coin-spin', '🗳️': 'hundred-stamp', '🔄': 'star-twinkle' };
+  const LIVE_FALLBACK = ['star-twinkle', 'clap-hands', 'mind-blown', 'bulb-flicker', 'hundred-stamp', 'target-hit'];
   const TOPIC_KEYS = { gastronomia: /gastro|pizza|comida|restaur|cafe|cocina/i, estetica: /estet|belle|spa|uñas|skin/i, fitness: /fit|gym|entren/i, trading: /trading|invers|cripto/i };
 
   // Escenas animadas (Motion Studio) estilo explicativo: se eligen por lo que dice la frase y se
   // llenan con SUS palabras (los valores de ejemplo de los modelos traen números inventados).
-  const firstWords = (t, n) => String(t || '').replace(/[¿?¡!.,]/g, '').split(/\s+/).filter(Boolean).slice(0, n).join(' ');
+  // Frase COMPLETA (sin cortar a la mitad tipo "TENER UN"): con ScriptClarity se toma la primera idea entera;
+  // en etiquetas cortas se sacan las palabras colgadas del final ("de", "un", "para"…).
+  const DANGLE = /^(a|al|de|del|el|la|las|lo|los|un|una|unos|unas|y|o|e|u|que|con|sin|en|por|para|tu|tus|su|sus|mi|mis|se|te|me|no|muy|más|mas|es|si|ni|pero|como|cuando)$/i;
+  const firstWords = (t, n) => {
+    const src = String(t || '').replace(/\s+/g, ' ').trim();
+    const C = window.ScriptClarity;
+    let out = n >= 5 && C?.phrase ? C.phrase(src, n, { hardMax: n + 3, minWords: 3 }) : '';
+    if (!out) {
+      const ws = src.replace(/[¿?¡!.,;:]/g, '').split(/\s+/).filter(Boolean).slice(0, n);
+      while (ws.length > 1 && DANGLE.test(ws[ws.length - 1])) ws.pop();
+      out = ws.join(' ');
+    }
+    return out.replace(/[¿?¡!.,;:]+$/g, '').replace(/^[¿¡]/, '');
+  };
+  // Palabra fuerte de la frase (la más larga que no sea relleno) para resaltar
+  const STOP = /^(para|como|cuando|porque|sobre|entre|desde|hasta|donde|tenés|tiene|hacer|estás|están|todos|todas|esto|esta|este|pero|más|muy)$/i;
+  const keyWord = t => String(t || '').replace(/[¿?¡!.,;:«»"]/g, '').split(/\s+/).filter(w => w.length > 4 && !STOP.test(w)).sort((a, b) => b.length - a.length)[0] || '';
   function sceneFor(text) {
     const t = String(text || '').toLowerCase();
+    const pct = t.match(/\b(\d{1,3})\s*%/);
+    if (/\bmito|\bmitos\b|te dijeron|no es verdad|falso que/.test(t)) return { id: 'ms-myth-fact', full: true, props: { title: String(text), subtitle: 'Te cuento lo que sí funciona 👇', badge: 'REALIDAD' } };
+    if (/(no hagas|error|errores|evitá|dejá de|nunca)/.test(t)) return { id: 'ms-error-dialog', props: { title: firstWords(text, 7), subtitle: '', badge: 'Error común', value: 'Corregirlo' } };
+    if (pct && Number(pct[1]) <= 100) return { id: 'ms-progress-ring', props: { title: firstWords(text.replace(pct[0], ''), 3) || 'Resultado', value: pct[1], subtitle: '' } };
+    if (/(tip|truco|consejo|hack)/.test(t)) return { id: 'ms-tip-bulb', full: true, props: { title: String(text), value: '1', badge: 'TIP' } };
+    if (/(google|buscá|buscando|busca )/.test(t)) return { id: 'ms-search-bar', props: { title: firstWords(text, 6).toLowerCase(), subtitle: '' } };
+    if (/(local|dirección|direccion|vení|visitanos|estamos en|sucursal)/.test(t)) return { id: 'ms-map-pin', props: { title: firstWords(text, 5), subtitle: 'Te esperamos' } };
+    const daysN = t.match(/\b(\d{1,2})\s*d[ií]as\s+seguid/);
+    if (daysN) return { id: 'ms-streak-grid', props: { title: firstWords(text, 5), value: daysN[1] } };
+    if (/(secreto|clave|lo importante|la diferencia)/.test(t) && keyWord(text)) return { id: 'ms-highlighter', full: true, props: { title: String(text), value: keyWord(text) } };
     const days = t.match(/\b(\d{1,3})\s*d[ií]as?\b/);
     if (days) return { id: 'calendar-flip', props: { title: firstWords(text, 2).toUpperCase(), subtitle: 'días', value: days[1], badge: 'DÍA' } };
     if (/\b(ia|inteligencia artificial|autom\w*|agente|robot|bot|sistema)\b/.test(t)) return { id: 'terminal-window', props: { title: 'Asistente', subtitle: firstWords(text, 5), value: firstWords(text, 6), badge: 'activo' } };
@@ -81,13 +124,17 @@
     const emojis = topicEmojis(row);
     const dyn = [], fx = [], stickers = [], sfx = [];
     let screenN = 0;
+    const usedScenes = new Set();
+    let liveSide = r() < 0.5 ? 0 : 1;
+    const MAX_SCENES = 3;
     const id = (p, k) => `dir-${p}-${index}-${k}`;
 
     plan.beats.forEach((b, k) => {
       const end = b.start + b.dur;
       if (b.kind === 'hook') {
         sfx.push({ id: id('sfx', k), preset: 'whoosh-deep', time: Math.max(0.02, b.start), auto: true, autoDirector: true });
-        stickers.push({ id: id('stk', k), motionPreset: 'eyes-look', emoji: '👀', x: 0.85, y: 0.105, scale: 0.62, start: b.start + 0.5, duration: Math.max(1, b.dur - 0.6), transition: 'pop', autoDirector: true });
+        const hookStk = pick([['eyes-look', '👀'], ['mind-blown', '🤯'], ['hand-wave', '👋'], ['comic-burst', '💥'], ['think-tilt', '🤔']], r);
+        stickers.push({ id: id('stk', k), motionPreset: hookStk[0], emoji: hookStk[1], text: hookStk[0] === 'comic-burst' ? pick(['WOW!', 'OJO!', 'BOOM!'], r) : undefined, x: 0.85, y: 0.105, scale: 0.62, start: b.start + 0.5, duration: Math.max(1, b.dur - 0.6), transition: 'pop', autoDirector: true });
         return;
       }
       if (b.kind === 'close') {
@@ -108,16 +155,30 @@
         const roles = ROLES_BY_TYPE[plan.typeCode] || SCREEN_ROLES;
         const role = roles[Math.min(screenN, roles.length - 1)];
         // Escena animada arriba-centro (y≈0.36) y la frase como tarjeta abajo (zona 5): nunca se tocan
-        const scene = DX?.createEffect ? sceneFor(b.text) : null;
-        if (scene) fx.push(DX.createEffect(scene.id, { start: b.start + 0.05, duration: b.dur - 0.1, x: 0.5, y: 0.36, scale: 1.12, theme: 'cream', auto: true, ...scene.props }));
+        // Máx. 3 escenas por reel y nunca la misma dos veces: el resto va como tarjeta + emoji vivo
+        let scene = DX?.createEffect && usedScenes.size < MAX_SCENES ? sceneFor(b.text) : null;
+        if (scene && (usedScenes.has(scene.id) || !DX.byId?.[scene.id])) scene = null;
+        if (scene) {
+          usedScenes.add(scene.id);
+          // Las escenas que ya muestran la frase completa reemplazan la tarjeta (sin texto repetido)
+          fx.push(DX.createEffect(scene.id, { start: b.start + 0.05, duration: b.dur - 0.1, x: 0.5, y: scene.full ? 0.5 : 0.36, scale: scene.full ? 1.18 : 1.12, theme: pick(['cream', 'dark'], r), auto: true, ...scene.props }));
+        }
         screenN++;
-        dyn.push({
+        if (!role.sticker && !scene) { // con escena no va: el widget ocupa el ancho y el emoji quedaría encima
+          const live = LIVE_EMOJI[role.emoji] || pick(LIVE_FALLBACK, r);
+          const ms = window.MotionStickers?.byId?.[live];
+          if (ms) {
+            liveSide = 1 - liveSide;
+            stickers.push({ id: id('live', k), motionPreset: live, emoji: ms.emoji, anim: ms.anim, x: liveSide ? 0.84 : 0.16, y: 0.43, scale: 0.62, start: b.start + 0.35, duration: Math.max(0.8, b.dur - 0.5), transition: pick(['pop', 'bounce', 'zoom'], r), autoDirector: true });
+          }
+        }
+        if (!scene?.full) dyn.push({
           id: id('dyn', k), kind: 'phrase', emoji: (!ROLES_BY_TYPE[plan.typeCode] && screenN === 1) ? pick(emojis, r) : role.emoji, text: b.text,
           start: b.start + 0.05, dur: Math.max(0.9, b.dur - 0.2), inAnim: pick(IN_ANIMS, r), outAnim: 'fade-slide',
           align: 'center', zone: scene ? 5 : 4, variant: k % 3, skin: role.skin || pick(role.skins, r), tilt: 0, rain: false, stepNum: screenN, scale: SCALE, maxTextW: 240
         });
         sfx.push({ id: id('sfx', k), preset: role.sfx, time: b.start + 0.05, auto: true, autoDirector: true });
-        if (role.sticker) stickers.push({ id: id('stk', k), motionPreset: role.sticker, emoji: '⚠️', x: 0.84, y: 0.47, scale: 0.6, start: b.start + 0.3, duration: Math.max(0.8, b.dur - 0.5), transition: 'pop', autoDirector: true });
+        if (role.sticker && !scene) stickers.push({ id: id('stk', k), motionPreset: role.sticker, emoji: '⚠️', x: 0.84, y: 0.47, scale: 0.6, start: b.start + 0.3, duration: Math.max(0.8, b.dur - 0.5), transition: 'pop', autoDirector: true });
         return;
       }
       if (b.kind === 'gift') {
@@ -134,7 +195,8 @@
           skin: pick(['btn-ig', 'btn-3d', 'btn-glow'], r), tilt: 0, rain: false, scale: SCALE, maxTextW: 240
         });
         stickers.push({ id: id('stk', k), motionPreset: 'tap-finger', emoji: '👆', x: 0.74, y: 0.71, scale: 0.75, start: b.start + 0.8, duration: b.dur - 0.9, transition: 'pop', autoDirector: true });
-        stickers.push({ id: id('stk2', k), motionPreset: 'sparkle-burst', emoji: '✨', x: 0.14, y: 0.3, scale: 0.6, start: b.start + 0.2, duration: b.dur - 0.4, transition: 'pop', autoDirector: true });
+        const giftStk = pick([['sparkle-burst', '✨'], ['party-tada', '🎉'], ['star-twinkle', '⭐']], r);
+        stickers.push({ id: id('stk2', k), motionPreset: giftStk[0], emoji: giftStk[1], x: 0.14, y: 0.3, scale: 0.6, start: b.start + 0.2, duration: b.dur - 0.4, transition: 'pop', autoDirector: true });
         sfx.push({ id: id('sfx', k), preset: 'ding-bright', time: b.start + 0.05, auto: true, autoDirector: true });
         return;
       }
@@ -149,7 +211,7 @@
       sfx.push({ id: id('sfx', k), preset: 'pop-triple', time: b.start + 0.05, auto: true, autoDirector: true });
     });
 
-    return { dyn, fx, stickers, sfx, transitions: Array.from({ length: 8 }, () => pick(TRANSITIONS, r)) };
+    return { dyn, fx, stickers, sfx, transitions: transitionSequence(r, 8) };
   }
 
   /** Dibuja tarjetas, widgets 3D y stickers del plan (el gancho lo dibuja reel-director.js). */
@@ -162,5 +224,5 @@
     (d.stickers || []).forEach((s, k) => { try { window.MotionStickers?.drawSticker(ctx, s, t, W, H, k, accent); } catch (err) { console.warn('[Director stk]', err); } });
   }
 
-  window.DirectorDesign = Object.freeze({ build, draw });
+  window.DirectorDesign = Object.freeze({ build, draw, sceneFor });
 })();

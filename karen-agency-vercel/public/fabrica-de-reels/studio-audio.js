@@ -69,6 +69,12 @@
       const hit = live && tr.media ? TL.playingAt(tr.clips, t, total, dur, tr.loop) : null;
       if (hit) {
         if (tr.el.dataset.url !== tr.media.url) { tr.el.src = tr.media.url; tr.el.dataset.url = tr.media.url; }
+        const rate = TL.rateOf(hit.clip);
+        if (tr.el.playbackRate !== rate) {
+          // Misma velocidad en la vista previa y en el export (mismo elemento); sin cambiar el tono
+          tr.el.preservesPitch = tr.el.mozPreservesPitch = tr.el.webkitPreservesPitch = true;
+          tr.el.playbackRate = rate;
+        }
         if (tr.el.dataset.clip !== hit.clip.id || tr.el.paused || Math.abs(tr.el.currentTime - hit.src) > 0.3) {
           tr.el.dataset.clip = hit.clip.id;
           try { tr.el.currentTime = hit.src; } catch (_) {}
@@ -198,6 +204,11 @@
     } catch {}
     r.subtitles = SRT.fromScript(text, duration, silences, 4);
     r.subtitlesSource = 'voice';
+    // Sin tiempos reales por palabra: se estiman sobre los tramos con voz para que el montaje pueda cortar en las pausas
+    if (typeof SRT.estimateWordTimings === 'function') {
+      const est = SRT.estimateWordTimings(text, duration, silences);
+      if (est.length >= 4) r.voiceWordTimings = est;
+    }
     return 'pausas';
   }
 
@@ -212,6 +223,7 @@
     r.voice = { name: file.name, url, duration };
     r.voiceClips = [TL.newClip()];
     await buildVoiceSubtitles(r, file, duration, scriptText, wordTimings);
+    window.VoiceEdit?.reset(r);
     s.refreshTimeline();
     s.changed();
     return true;
@@ -255,9 +267,11 @@
     r.voice = { name: file.name, url, duration };
     r.voiceClips = [TL.newClip()];
     // Los subtítulos se rehacen con la voz nueva (salvo un .srt que subiste vos)
+    if (r.subtitlesSource === 'srt') delete r.voiceWordTimings; // eran de la voz anterior
     const how = r.subtitlesSource === 'srt'
       ? ''
       : await buildVoiceSubtitles(r, file, duration, text, wordTimings || file.wordTimings || []);
+    window.VoiceEdit?.reset(r);
     s.refreshTimeline();
     s.changed();
     const total = s.effectiveReelDuration(index === null ? s.state.current : index);
@@ -273,6 +287,7 @@
     voiceEl.pause();
     delete r.voice;
     delete r.voiceClips;
+    for (const k of ['_voiceMapClips', 'voiceCutCues', 'voiceWordTimings', 'voiceWordTimingsSrc', '_voiceWordsSig']) delete r[k];
     studio().refreshTimeline();
     studio().changed();
   }
@@ -361,6 +376,7 @@
       lbl.textContent = LABELS[kind];
       const lane = document.createElement('div');
       lane.className = 'layer-track-lane';
+      if (kind === 'voice') window.VoiceEdit?.ensureSnapshot(row());
 
       tr.clips.forEach((clip, n) => {
         if (clip.start >= totalDur) return;
@@ -375,11 +391,13 @@
         bar.title = 'Arrastra para mover, usa los bordes para recortar';
         bar.innerHTML = '<span class="layer-handle left"></span><span class="layer-bar-text"></span><span class="layer-bar-time"></span><span class="layer-bar-del" title="Eliminar corte">✕</span><span class="layer-handle right"></span>';
         bar.querySelector('.layer-bar-text').textContent = `${n + 1}. ${tr.media.name}`;
-        bar.querySelector('.layer-bar-time').textContent = `desde ${mmss(clip.srcIn)}`;
+        bar.querySelector('.layer-bar-time').textContent = `desde ${mmss(clip.srcIn)}${TL.rateOf(clip) !== 1 ? ` · ${TL.rateOf(clip).toFixed(2)}×` : ''}`;
         const delEl = bar.querySelector('.layer-bar-del');
         delEl.addEventListener('pointerdown', e => e.stopPropagation());
+        if (kind === 'voice') delEl.title = 'Borrar este tramo y cerrar el hueco';
         delEl.onclick = e => {
           e.stopPropagation();
+          if (kind === 'voice' && window.VoiceEdit) return window.VoiceEdit.rippleDelete(clip.id);
           setClips(kind, tr.clips.filter(c => c !== clip));
           if (s.state.selectedTimelineLayer === key) s.state.selectedTimelineLayer = null;
           s.renderLayersTimeline();
@@ -389,7 +407,11 @@
         const orig = { ...clip };
         const audioTr = {
           key, start: clip.start, dur, freeMove: true,
-          onTimingChange: (start, d, mode) => Object.assign(clip, TL.applyDrag(orig, mode, start, d))
+          onTimingChange: (start, d, mode) => {
+            if (kind === 'voice') window.VoiceEdit?.ensureSnapshot(row());
+            Object.assign(clip, TL.applyDrag(orig, mode, start, d));
+            if (kind === 'voice') window.VoiceEdit?.remap(row());
+          }
         };
         s.setupLayerBarInteraction(bar, lane, audioTr, totalDur);
         s.registerTimelineBar?.(key, { bar, tr: audioTr, applyTiming: audioTr.onTimingChange });
@@ -524,7 +546,9 @@
     const tr = track(kind);
     const next = tr.media && TL.splitAt(tr.clips, t, total, tr.media.duration, tr.loop);
     if (!next) return s.toast('Poné el cabezal en medio del audio que querés cortar');
+    if (kind === 'voice') window.VoiceEdit?.ensureSnapshot(row());
     setClips(kind, next);
+    if (kind === 'voice') window.VoiceEdit?.remap(row());
     s.state.selectedTimelineLayer = `audio:${kind}:${next.find(c => Math.abs(c.start - t) < 0.02)?.id}`;
     s.renderLayersTimeline();
     s.changed();
@@ -535,6 +559,7 @@
     const s = studio();
     const found = parseKey(s.state.selectedTimelineLayer);
     if (!found) return;
+    if (found.kind === 'voice' && window.VoiceEdit) return window.VoiceEdit.rippleDelete(found.clip.id);
     setClips(found.kind, found.tr.clips.filter(c => c !== found.clip));
     s.state.selectedTimelineLayer = null;
     s.renderLayersTimeline();
@@ -545,7 +570,9 @@
   function editSelected(field, value) {
     const found = parseKey(studio().state.selectedTimelineLayer);
     if (!found) return false;
+    if (found.kind === 'voice') window.VoiceEdit?.ensureSnapshot(row());
     found.clip[field] = Math.max(0, Number(value) || 0);
+    if (found.kind === 'voice') window.VoiceEdit?.remap(row());
     studio().renderLayersTimeline();
     studio().changed();
     return true;
@@ -561,6 +588,7 @@
     $('srtName').textContent = r?.subtitles?.length ? `${r.subtitles.length} líneas` : 'Sin subtítulos';
     $('clearVoice').disabled = !r?.voice;
     $('downloadSrt').disabled = $('clearSrt').disabled = !r?.subtitles?.length;
+    window.VoiceEdit?.refreshPanel();
 
     const start = $('musicStart');
     start.disabled = !state.audio;
@@ -590,7 +618,7 @@
     onFile('srtFile', loadSrt);
     $('clearAudio').onclick = () => { $('musicLibrary').value = ''; setMusic(null); };
     $('clearVoice').onclick = clearVoice;
-    $('clearSrt').onclick = () => { delete row()?.subtitles; s.refreshTimeline(); s.changed(); };
+    $('clearSrt').onclick = () => { delete row()?.subtitles; delete row()?.voiceCutCues; s.refreshTimeline(); s.changed(); };
     $('downloadSrt').onclick = () => s.download(new Blob([SRT.stringify(row().subtitles)], { type: 'application/x-subrip' }), `subtitulos-reel-${s.state.current + 1}.srt`);
 
     $('musicStart').addEventListener('input', () => {

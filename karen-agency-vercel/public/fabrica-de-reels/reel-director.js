@@ -144,6 +144,15 @@
     return clientMediaCache.filter(x => !used.client.has(x.url));
   }
 
+  // Varias búsquedas por reel (cada video sale de una distinta): tema, cada palabra clave y el rubro.
+  // Antes todo el reel salía de UNA sola búsqueda y los reels del lote se parecían entre sí.
+  function queriesFor(row) {
+    const list = [String(row.mediaQuery || '').trim(), ...String(row.keywords || '').split(/[,|]/).map(x => x.trim()), queryFor(row)]
+      .filter(Boolean).map(q => q.slice(0, 40));
+    return list.filter((q, i) => list.findIndex(x => x.toLowerCase() === q.toLowerCase()) === i).slice(0, 4);
+  }
+  const seedOf = str => { let h = 2166136261; for (const c of String(str || '')) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; };
+
   function queryFor(row) {
     const q = String(row.mediaQuery || '').trim();
     if (q) return q;
@@ -155,7 +164,7 @@
   const GENERIC = new Set(['person', 'people', 'man', 'woman', 'friends', 'hand', 'hands', 'night', 'day', 'home', 'kitchen', 'phone', 'smartphone', 'looking', 'worried', 'happy', 'sharing', 'party', 'in', 'on', 'at', 'the', 'a', 'of', 'with', 'and', 'for', 'de', 'la', 'el', 'en', 'con', 'y']);
 
   /** Busca y se queda con videos cuyas etiquetas incluyan la palabra concreta (ej. «pizza»). */
-  async function pixabayVideos(query, need) {
+  async function pixabayVideos(query, need, seed = 0) {
     const w = words(query.toLowerCase());
     const anchors = w.filter(x => !GENERIC.has(x) && x.length > 2);
     const anchor = anchors[0] || w[0] || '';
@@ -163,13 +172,18 @@
     const tries = [query, [anchor, ...anchors.slice(1, 2)].join(' '), anchor, w.slice(0, 2).join(' ')]
       .filter((q, i, a) => q && a.indexOf(q) === i);
     const picked = [];
-    for (const q of tries) {
-      const data = await apiJson(`/api/agency/admin/pixabay/search?${new URLSearchParams({ q, kind: 'video', page: '1', orientation: 'vertical', lang: /[ñáéíóú]/i.test(q) ? 'es' : 'en' })}`);
+    // La página de resultados varía por reel (la 1 siempre traía los mismos videos para todos)
+    const pages = [String(1 + (seed % 3)), '1'].filter((p, i, a) => a.indexOf(p) === i);
+    for (const q of tries.flatMap(q => pages.map(page => ({ q, page })))) {
+      const data = await apiJson(`/api/agency/admin/pixabay/search?${new URLSearchParams({ q: q.q, kind: 'video', page: q.page, orientation: 'vertical', lang: /[ñáéíóú]/i.test(q.q) ? 'es' : 'en' })}`).catch(() => ({}));
       const items = (data.items || []).filter(it => it.url && !used.pixabay.has(it.id) && !picked.some(p => p.id === it.id) && Number(it.duration) >= 3
         && !/facebook|instagram|youtube|tiktok|logo|icon|emoji|animation|cartoon|3d|render|text|green screen|chroma/i.test(String(it.tags || ''))
         && (!anchors.length || anchors.some(a => String(it.tags || '').toLowerCase().includes(a))));
       items.sort((a, b) => (b.height > b.width) - (a.height > a.width));
-      picked.push(...items.slice(0, need - picked.length));
+      // Entre los 6 mejores se sortea el orden: misma calidad, distinta combinación en cada reel
+      const top = items.slice(0, 6);
+      for (let n = top.length - 1; n > 0; n--) { const j = (seed >>> (n % 16)) % (n + 1); [top[n], top[j]] = [top[j], top[n]]; }
+      picked.push(...top.slice(0, need - picked.length));
       if (picked.length >= need) break;
     }
     return picked;
@@ -192,9 +206,17 @@
       } catch {}
     }
     if (!files.length) {
-      const q = queryFor(row);
-      log?.(`🔎 Pixabay: «${q}»`);
-      for (const it of await pixabayVideos(q, need)) {
+      const qs = queriesFor(row);
+      const seed = seedOf(`${row.id || ''}|${row.hook || ''}`);
+      log?.(`🔎 Pixabay: «${qs.join('», «')}»`);
+      // Un video por búsqueda (rotando), y si alguna no trae nada se completa con la principal
+      const found = [];
+      for (let v = 0; v < need && qs.length; v++) {
+        const got = await pixabayVideos(qs[(seed + v) % qs.length], 1, seed + v).catch(() => []);
+        got.forEach(it => { if (!found.some(f => f.id === it.id)) { found.push(it); used.pixabay.add(it.id); } });
+      }
+      if (found.length < need) (await pixabayVideos(qs[0] || queryFor(row), need - found.length, seed).catch(() => [])).forEach(it => { if (!found.some(f => f.id === it.id)) found.push(it); });
+      for (const it of found) {
         try {
           files.push(new File([await blobFrom(it.urlLight || it.url, '/api/agency/admin/pixabay/file')], `pixabay-${it.id}.mp4`, { type: 'video/mp4' }));
           used.pixabay.add(it.id);
@@ -249,13 +271,17 @@
     };
     row.directorPlan = { style: 'charla', editable: true, hookSource: row.hook || '', chunks, hook: shortLine(row.hook || '', 16), hookEnd, keyword: plan.keyword, total: Number(total.toFixed(2)), beats: [{ kind: 'charla', start: 0, dur: total }], design };
     row.cfg = {
-      ...(row.cfg || {}), director: true, interleaveTemplate: false, dynamicFx: [], ksElements: [], speed: 1,
+      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
+      // El diseño manual (capas KS y widgets que no generó la máquina) se respeta
+      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
       beats: design.dyn, beatsOn: true,
       stickers: [...(row.cfg?.stickers || []).filter(s => !s.auto && !s.autoDirector), ...design.stickers],
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
       customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoFx && !s.autoDirector), ...design.sfx]
     };
     delete row.cfg.durationMode;
+    try { window.KSLayer?.autoAccents?.(row, total); } catch (_) {} // textos y botones KS automáticos
     b.refresh(i);
     return { ok: true, total: row.directorPlan.total, style: 'charla' };
   }
@@ -373,14 +399,18 @@
     let k = 0;
     for (let v = 0; v < vids.length && k < plan.beats.length; v++) {
       const ix = vids[v];
-      const from = ownStart.get(ix) || 0;
+      const vDur = Number(b.videos()[ix]?.duration) || 6;
+      // Stock: se entra ya en movimiento (los videos suelen arrancar con un segundo quieto); punto variable por reel
+      const stockSkip = row.__fromStock && vDur > 6 ? Math.round((0.3 + Math.min(1.6, vDur * 0.2) * ((seedOf(`${row.id || ''}|${ix}`) % 100) / 100)) * 100) / 100 : 0;
+      const from = ownStart.get(ix) || stockSkip;
       // Margen de 0,4 s: el archivo termina unas décimas antes de su duración y el final salía en negro
       const full = Math.max(1, (Number(b.videos()[ix]?.duration) || 6) - from - 0.4);
       const isLast = v === vids.length - 1;
       let dur = 0;
       while (k < plan.beats.length) {
         const next = plan.beats[k].dur;
-        if (dur > 0 && (dur + next > full - 0.05 || (!isLast && dur >= target - 0.5))) break;
+        // Ritmo: el primer video cubre solo el gancho, así el primer corte llega enseguida
+        if (dur > 0 && (dur + next > full - 0.05 || (!isLast && dur >= target - 0.5) || (v === 0 && vids.length > 1))) break;
         dur += next; k++;
       }
       clips.push({ type: 'video', mediaIndex: ix, trimStart: Number(from.toFixed(2)), trimEnd: Number((from + Math.min(full, dur)).toFixed(2)), transition: 'none', sfx: 'none' });
@@ -407,7 +437,8 @@
       director: true,
       interleaveTemplate: false,
       // Todo lo que agrega el Director queda en las capas del editor: se puede mover, agrandar y editar
-      dynamicFx: design?.fx || [],
+      // Diseño manual respetado: si ya hay widgets manuales, el Director no suma los suyos (no se enciman)
+      dynamicFx: (() => { const man = (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector); return man.length ? man : (design?.fx || []); })(),
       stickers: [...(row.cfg?.stickers || []).filter(s => !s.auto && !s.autoDirector), ...(design?.stickers || [])],
       beats: [{ id: `dir-hook-${i}`, kind: 'opener', emoji: '🔥', text: plan.beats[0].text, start: 0.1, dur: Math.max(1, plan.beats[0].dur - 0.15),
         inAnim: 'zoom-punch', outAnim: 'fade-slide', align: 'left-in', zone: 1, variant: 0, skin: 'rounded', tilt: 0, rain: false, scale: 1.55, maxTextW: 230 },
@@ -416,12 +447,13 @@
       extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
       // Sonidos de cada mensaje: los dispara la Fábrica en vivo y en la exportación
       customSfx: [...(row.cfg?.customSfx || []).filter(s => !s.auto && !s.autoFx && !s.autoDirector), ...(design?.sfx || [])],
-      ksElements: [],
+      ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
       speed: 1
     };
     delete row.cfg.durationMode;
     if (!clips.length) row.cfg.duration = Number(total.toFixed(2)); // sin clips la duración sale de la configuración
     b.autoMusic?.(row.topicId || row.topic || '');
+    try { window.KSLayer?.autoAccents?.(row, total); } catch (_) {} // textos y botones KS automáticos
     b.refresh(i);
     return { ok: true, total: row.directorPlan.total };
   }
@@ -539,7 +571,8 @@
     ctx.save();
     ctx.textAlign = 'left';
     ctx.shadowColor = 'transparent';
-    ctx.globalAlpha = Math.min(ease, beat === plan.beats[plan.beats.length - 1] ? 1 : outP);
+    const firstFrameVisible = beat.kind === 'hook' && beat.start <= 0.01 ? 0.9 : 0; // portada con el gancho
+    ctx.globalAlpha = Math.min(Math.max(ease, firstFrameVisible), beat === plan.beats[plan.beats.length - 1] ? 1 : outP);
     ctx.translate(0, (1 - ease) * H * 0.012);
     if (beat.kind === 'hook') {
       // Etiqueta del tema arriba del gancho (píldora de color)
@@ -612,7 +645,8 @@
     const badge = String(row.badge || row.pillar || '').toUpperCase().slice(0, 18);
 
     ctx.save();
-    ctx.globalAlpha = Math.min(ease, outP);
+    // El gancho se ve desde el primer cuadro (portada y arranque de la grabación): entra con movimiento, no desde transparente
+    ctx.globalAlpha = Math.min(Math.max(ease, beat.start <= 0.01 ? 0.9 : 0), outP);
     ctx.translate(ov.dx, ov.dy + (1 - ease) * H * 0.015);
     ctx.translate(anchor.x, anchor.y);
     ctx.scale(ov.scale, ov.scale);
