@@ -5976,19 +5976,28 @@
 
     recorder.start(250);
     const start = performance.now();
+    // Cuántos cuadros se dibujaron de verdad: si el navegador no llega a tiempo, el video sale «a saltos»
+    let frames = 0;
+    let lastNow = start;
+    let maxGap = 0;
     await new Promise(resolve => {
       const tick = now => {
         const elapsed = (now - start) / 1000;
+        maxGap = Math.max(maxGap, now - lastNow);
+        lastNow = now;
         if (state.stop || elapsed >= duration) {
           drawCurrent(duration, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
           resolve();
           return;
         }
         drawCurrent(elapsed, { pixelWidth: pxW, pixelHeight: pxH, exporting: true });
+        frames++;
         requestAnimationFrame(tick);
       };
       requestAnimationFrame(tick);
     });
+    const realSecs = Math.max(0.1, (performance.now() - start) / 1000);
+    if (state.rows[i]) state.rows[i].lastRender = { fps: Math.round((frames / realSecs) * 10) / 10, targetFps: fps, maxGapMs: Math.round(maxGap), seconds: Math.round(realSecs * 10) / 10, at: new Date().toISOString() };
 
     recorder.stop();
     await done;
@@ -9566,7 +9575,14 @@
             break;
           }
           finally { state._storyPass = false; }
-          if (blob) { window.ProductionQueue?.mark(state.rows[i], 'entregado', kind === 'story' ? 'historia' : 'reel'); emit('reels:production', { index: i }); persist(); }
+          // Grabación a saltos (el navegador dibujó pocos cuadros): el archivo existe pero no se da por bueno
+          const rend = state.rows[i]?.lastRender;
+          if (blob && rend && rend.fps < Math.min(20, rend.targetFps * 0.6)) {
+            window.ProductionQueue?.needsHuman(state.rows[i], `La grabación salió a ${rend.fps} cuadros/s (se esperaban ${rend.targetFps}): el video se ve a saltos. Grabalo con la pestaña visible y sin otras tareas pesadas.`);
+            status(`⚠️ Reel ${i + 1}: grabado a ${rend.fps} cuadros/s, se ve a saltos. Queda para revisar.`);
+            emit('reels:production', { index: i });
+            persist();
+          } else if (blob) { window.ProductionQueue?.mark(state.rows[i], 'entregado', kind === 'story' ? 'historia' : 'reel'); emit('reels:production', { index: i }); persist(); }
           let thumbnailDataUrl = '';
           try {
             const thumbCanvas = document.createElement('canvas');
@@ -9581,10 +9597,14 @@
           const ext = String(blob.type || '').toLowerCase().includes('mp4') ? 'mp4' : 'webm';
           const filename = `${kind === 'story' ? 'historia' : 'reel'}-${String(i + 1).padStart(3, '0')}.${ext}`;
           const idea = state.rows[i] || {};
-          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl, format: kind });
+          // Un reel frenado por calidad (p. ej. grabado a saltos) se descarga para revisarlo, pero NO se programa ni se publica
+          const heldForReview = idea.production?.stage === 'intervencion';
+          blobs.push({ blob, filename, index: i, idea, thumbnailDataUrl, format: kind, heldForReview });
           if (autoDownload) {
             download(blob, filename);
-            if (window.parent && window.parent !== window) {
+            if (heldForReview) {
+              status(`✋ ${kind === 'story' ? 'Historia' : 'Reel'} ${i + 1} descargado pero no programado: necesita revisión.`);
+            } else if (window.parent && window.parent !== window) {
               try {
                 window.parent.postMessage({
                   type: 'karen:reels-exported',

@@ -55,3 +55,8 @@ test('al recargar, lo que estaba en curso o listo (sin clips) vuelve a pendiente
   assert.equal(n, 2);
   assert.deepEqual(rows.map(r => r.production.stage), ['pendiente', 'pendiente', 'entregado', 'error']);
 });
+
+test('«Generando voz en off y subtítulos» cuenta como análisis, no edición', () => {
+  assert.equal(PQ.fromProgress(0.12, '🎙 Generando voz en off neural y subtítulos…'), 'analisis');
+  assert.equal(PQ.fromProgress(0.9, '🎵 Aplicando música, gráficos y subtítulos…'), 'edicion');
+});

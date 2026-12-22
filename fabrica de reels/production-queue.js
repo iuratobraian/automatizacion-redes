@@ -55,9 +55,10 @@
   /** Premium informa progreso 0–1 con un texto: se traduce a la etapa visible del tablero. */
   function fromProgress(frac, label = '') {
     const t = String(label).toLowerCase();
+    // La voz va primero: «Generando voz en off y subtítulos…» es análisis, no edición
+    if (/voz|guion|estilo/.test(t)) return 'analisis';
     if (/descarg|busc|pixabay|video hd|escenas|propios|fotos/.test(t)) return 'material';
     if (/m(ú|u)sica|gr(á|a)fic|subt(í|i)tul|motion|arm/.test(t)) return 'edicion';
-    if (/voz|guion|estilo/.test(t)) return 'analisis';
     const f = Number(frac) || 0;
     return f < 0.35 ? 'analisis' : f < 0.86 ? 'material' : 'edicion';
   }

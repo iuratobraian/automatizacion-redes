@@ -379,7 +379,7 @@
       } else cur = test;
     });
     if (cur) lines.push(cur);
-    return lines.slice(0, 2);
+    return lines; // quien llama decide cuántos renglones entran (nunca se tiran palabras en silencio)
   }
 
   function animState(b, t) {
@@ -466,11 +466,19 @@
       if (st.alpha <= 0.01) return;
 
       const isCta = b.kind === 'cta';
-      const size = isCta ? 21 : b.kind === 'opener' ? 24 : 20;
+      const baseSize = isCta ? 21 : b.kind === 'opener' ? 24 : 20;
+      let size = baseSize;
       const maxTextW = Number(b.maxTextW) > 0 ? Number(b.maxTextW) : 330; // el Director lo achica al escalar
       ctx.save();
       ctx.font = `800 ${size}px ${TEXT_FONT}`;
-      const lines = wrap(ctx, b.text, maxTextW);
+      // Hasta 3 renglones; si la frase es más larga se achica la letra en vez de cortar palabras («…respuesta y»)
+      let lines = wrap(ctx, b.text, maxTextW);
+      while (lines.length > 3 && size > baseSize * 0.72) {
+        size = Math.round(size * 0.9);
+        ctx.font = `800 ${size}px ${TEXT_FONT}`;
+        lines = wrap(ctx, b.text, maxTextW);
+      }
+      if (lines.length > 3) lines = [...lines.slice(0, 2), lines.slice(2).join(' ')];
       const lh = size * 1.22;
       const textW = Math.max(...lines.map(l => ctx.measureText(l).width));
       const emojiSize = isCta ? 34 : 38;

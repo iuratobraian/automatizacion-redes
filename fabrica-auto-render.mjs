@@ -208,6 +208,11 @@ try {
     const out = [];
     for (const it of exported || []) {
       if (!it?.blob) continue;
+      // Frenado por calidad (grabación a saltos, etc.): no se sube al perfil del cliente
+      if (it.heldForReview) {
+        out.push({ ok: false, index: it.index, format: it.format || 'reel', filename: it.filename, qcStatus: 'intervencion', error: it.idea?.production?.error || 'Necesita revisión' });
+        continue;
+      }
       const rowIdx = Number.isFinite(Number(it.index)) ? Number(it.index) : 0;
       const members = Array.isArray(it.idea?._members) && it.idea._members.length ? it.idea._members : [Number(it.idea?.cfg?.video) || 0];
       const src = c.videos[members[0]] || c.videos[0];
