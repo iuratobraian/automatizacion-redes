@@ -2391,7 +2391,9 @@
   }
 
   function updateVideoLibraryUI() {
-    const vCount = state.videos.length;
+    // Las copias internas del director (cloneVideo) no se muestran: son el mismo archivo.
+    const isShown = v => !v?.isClone;
+    const vCount = state.videos.filter(isShown).length;
     const iCount = state.images.length;
 
     $('quickVideoStatus').textContent = vCount
@@ -2481,7 +2483,7 @@
     const chipsWrap = $('quickVideoChips');
     chipsWrap.replaceChildren();
     chipsWrap.hidden = vCount === 0;
-    state.videos.forEach((v, idx) => chipsWrap.append(makeMediaTile('video', v, idx)));
+    state.videos.forEach((v, idx) => { if (isShown(v)) chipsWrap.append(makeMediaTile('video', v, idx)); });
 
     // Tarjetas visuales grandes de imágenes (sin nombre de archivo, arrastrables)
     const imgChipsWrap = $('quickImageChips');
@@ -2507,7 +2509,7 @@
         lbl.textContent = `🎞 Tus medios (${vCount + iCount}) — abrir para arrastrar a la línea de tiempo`;
         const row = document.createElement('div');
         row.className = 'timeline-media-tray-row';
-        state.videos.forEach((v, idx) => row.append(makeMediaTile('video', v, idx)));
+        state.videos.forEach((v, idx) => { if (isShown(v)) row.append(makeMediaTile('video', v, idx)); });
         state.images.forEach((im, idx) => row.append(makeMediaTile('image', im, idx)));
         box.append(lbl, row);
         tray.append(box);
@@ -2521,6 +2523,7 @@
       'auto'
     ));
     state.videos.forEach((v, idx) => {
+      if (!isShown(v)) return;
       select.append(new Option(`${idx + 1} · ${v.name}`, String(idx)));
     });
     if ([...select.options].some(o => o.value === cur)) select.value = cur;
@@ -2528,6 +2531,7 @@
     const list = $('videoLibraryList');
     list.replaceChildren();
     state.videos.forEach((v, idx) => {
+      if (!isShown(v)) return;
       const item = document.createElement('div');
       item.className = 'media-item';
       const info = document.createElement('div');
@@ -2553,8 +2557,22 @@
   }
 
   function removeVideo(idx) {
+    // Quitar un video también quita sus copias internas (misma URL), de mayor a menor índice.
+    const target = state.videos[idx];
+    const same = target && !target.isClone
+      ? state.videos.map((v, i) => (i === idx || (v.isClone && v.url === target.url)) ? i : -1).filter(i => i >= 0).sort((x, y) => y - x)
+      : [idx];
+    same.forEach(removeVideoAt);
+    updateVideoLibraryUI();
+    renderList();
+    syncControls();
+    loadVideo(state.current).then(() => drawCurrent(state.scrubT));
+  }
+
+  function removeVideoAt(idx) {
     const removed = state.videos.splice(idx, 1)[0];
-    if (removed) URL.revokeObjectURL(removed.url);
+    // Las copias del director comparten la URL: no revocarla mientras otra entrada la use.
+    if (removed && !state.videos.some(v => v.url === removed.url)) URL.revokeObjectURL(removed.url);
     state.rows.forEach(r => {
       if (r.cfg && r.cfg.video !== undefined && r.cfg.video !== 'auto') {
         const n = Number(r.cfg.video);
@@ -2567,10 +2585,6 @@
           .map(c => c.type === 'video' && c.mediaIndex > idx ? { ...c, mediaIndex: c.mediaIndex - 1 } : c);
       }
     });
-    updateVideoLibraryUI();
-    renderList();
-    syncControls();
-    loadVideo(state.current).then(() => drawCurrent(state.scrubT));
   }
 
   function removeImage(idx) {
@@ -10499,7 +10513,7 @@
       const src = state.videos[ix];
       if (!src) return -1;
       const { el, audioSource, ...rest } = src;
-      state.videos.push({ ...rest, name: `${src.name} (copia)` });
+      state.videos.push({ ...rest, name: `${src.name} (copia)`, isClone: true });
       return state.videos.length - 1;
     },
     refresh(i) {
