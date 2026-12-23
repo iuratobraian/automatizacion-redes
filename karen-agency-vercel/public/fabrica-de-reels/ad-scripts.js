@@ -122,6 +122,16 @@
     note.textContent = `🎬 ${rows.length} guion(es) publicitario(s) sumados como reels nuevos.`;
     toast(note.textContent);
   }
+  /* Imagen de feed: suma el guion como fila con plantilla Feed 4:5 y la muestra en la vista previa para editarla */
+  function addFeed(row, s) {
+    const add = window.ReelsFactory?.appendRows;
+    if (typeof add !== 'function') return toast('No encontré la lista de reels.');
+    const tpl = s.f === 'Oferta relámpago' ? 'feed-dato-sol' : s.f === '3 razones' ? 'feed-lista-menta' : 'feed-portada-crema';
+    add([{ ...row, cfg: { ...(row.cfg || {}), feedTemplate: tpl } }]);
+    window.KSLayer?.setFormat?.('feed', { silent: true });
+    dlg?.close();
+    toast('🖼 Lámina de feed creada: editala en la vista previa (doble clic en un texto).');
+  }
 
   function open() {
     const data = D();
@@ -187,7 +197,7 @@
           el('span', { class: 'c' }, `👉 ${row.cta}`),
           el('div', { class: 'acts' },
             el('button', { type: 'button', class: 'ad-btn pri', onclick: () => addReels([{ ...row, id: `${row.id}-${Date.now().toString(36)}` }], note) }, '+ Reel'),
-            el('button', { type: 'button', class: 'ad-btn', title: 'Diseñar una imagen 1080×1350 con este texto', onclick: () => window.FeedEditor?.open?.({ base: row, tplId: s.f === 'Oferta relámpago' ? 'feed-dato-sol' : s.f === '3 razones' ? 'feed-lista-menta' : 'feed-portada-crema' }) }, '🖼 Imagen feed'),
+            el('button', { type: 'button', class: 'ad-btn', title: 'Diseñar una imagen 1080×1350 con este texto', onclick: () => addFeed(row, s) }, '🖼 Imagen feed'),
             el('button', { type: 'button', class: 'ad-btn', onclick: () => copyText(`${text}\n\n${row.hashtags}`, note) }, '📋 Copiar'))));
       });
       if (!items.length) body.append(el('div', { class: 'ad-note' }, 'Ningún guion con ese filtro.'));

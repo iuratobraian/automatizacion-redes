@@ -185,6 +185,15 @@
     ctx.restore();
   }
 
+  /* Caja del último título dibujado (para seleccionar el bloque en la vista previa) */
+  let lastBox = null;
+  function linesBox(ctx, list, cx, y0, lh, align, size) {
+    let mw = 0;
+    list.forEach(l => { mw = Math.max(mw, ctx.measureText(String(l)).width); });
+    const x = align === 'center' ? cx - mw / 2 : align === 'right' ? cx - mw : cx;
+    return { x: x - 10, y: y0 - size * 0.95, w: mw + 20, h: (list.length - 1) * lh + size * 1.25 };
+  }
+
   /* Título con una palabra acentuada (cursiva y color de marca) */
   function titleBlock(ctx, b, text, accent, cx, top, maxW, size, align = 'center') {
     ctx.save();
@@ -193,7 +202,9 @@
     let sz = size, lines = fit(sz);
     while (lines.length > 4 && sz > 54) { sz -= 6; lines = fit(sz); }
     const lh = sz * 1.08;
+    let mw = 0;
     lines.forEach((line, i) => {
+      ctx.font = `800 ${sz}px ${b.head}`; mw = Math.max(mw, ctx.measureText(line).width * 1.03);
       const y = top + sz + i * lh;
       const idx = accent ? line.toLowerCase().indexOf(accent.toLowerCase()) : -1;
       if (idx < 0) {
@@ -212,7 +223,10 @@
       ctx.font = `800 ${sz}px ${b.head}`; ctx.fillStyle = b.ink; ctx.fillText(post, x, y);
     });
     ctx.restore();
-    return top + sz + (lines.length - 1) * lh + sz * 0.25;
+    const endY = top + sz + (lines.length - 1) * lh + sz * 0.25;
+    const bx = align === 'center' ? cx - mw / 2 : cx;
+    lastBox = { x: bx - 10, y: top + sz * 0.05, w: mw + 20, h: endY - top - sz * 0.05 };
+    return endY;
   }
 
   function card(ctx, b, x, y, w, h) {
@@ -255,10 +269,11 @@
   }
 
   function emojiAt(ctx, e, x, y, size, rot = 0) {
-    if (!e) return;
+    if (!e) return null;
     ctx.save(); ctx.translate(x, y); ctx.rotate(rot); ctx.font = `${size}px ${EMOJI}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.shadowColor = 'rgba(0,0,0,0.25)'; ctx.shadowBlur = 20; ctx.shadowOffsetY = 10;
     ctx.fillText(e, 0, 0); ctx.restore();
+    return { x: x - size * 0.6, y: y - size * 0.6, w: size * 1.2, h: size * 1.2 };
   }
 
   function pill(ctx, b, text, x, y, size = 40, fill) {
@@ -266,7 +281,7 @@
     const w = ctx.measureText(text).width + size * 1.6, h = size * 1.9;
     ctx.fillStyle = fill || b.accent; rr(ctx, x - w / 2, y, w, h, h / 2); ctx.fill();
     ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(text, x, y + h / 2 + 2);
-    ctx.restore(); return h;
+    ctx.restore(); return { x: x - w / 2, y, w, h };
   }
 
   function footer(ctx, b, H, opts, isStory) {
@@ -296,126 +311,187 @@
     const pad = 80, inner = W - pad * 2;
     const midY = (top + bottom) / 2;
 
+    /* Bloques editables desde la vista previa: cada texto se dibuja con su propio desplazamiento/escala/color
+     * (opts.blockTx[ruta] = { dx, dy, scale, color, hidden }) y su caja queda en opts.boxes[ruta].
+     * La ruta es la del dato en el item ('title', 'items.0', 'left.title'…), así doble clic edita ese texto. */
+    const tx = opts.blockTx || {};
+    const boxes = opts.boxes || null;
+    const oy = isStory ? 140 : 0;
+    const blk = (key, ax, ay, fn) => {
+      const t = tx[key] || {};
+      if (t.hidden) return null;
+      const s = Number(t.scale) > 0 ? Number(t.scale) : 1, dx = Number(t.dx) || 0, dy = Number(t.dy) || 0;
+      const bb = t.color ? { ...b, ink: t.color, soft: t.color, accent: t.color, bad: t.color, good: t.color } : b;
+      ctx.save();
+      ctx.translate(ax + dx, ay + dy); if (s !== 1) ctx.scale(s, s); ctx.translate(-ax, -ay);
+      const r = fn(bb);
+      ctx.restore();
+      if (boxes && r) boxes[key] = { x: ax + dx + (r.x - ax) * s, y: oy + ay + dy + (r.y - ay) * s, w: r.w * s, h: r.h * s };
+      return r;
+    };
+    const title = (key, text, accent, cx, tTop, maxW, sz) => {
+      let endY = tTop + sz * 1.25;
+      blk(key, cx, tTop + sz, bb => { endY = titleBlock(ctx, bb, text, accent, cx, tTop, maxW, sz); return lastBox; });
+      return endY;
+    };
+    // Renglones centrados (o a la izquierda) con su caja
+    const lines = (key, list, cx, y0, lh, font, color, align = 'center') => {
+      if (!list.length || !list.some(l => String(l).trim())) return null;
+      return blk(key, cx, y0 + ((list.length - 1) * lh) / 2, bb => {
+        ctx.font = font; ctx.fillStyle = bb[color] || color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+        list.forEach((l, i) => ctx.fillText(l, cx, y0 + i * lh));
+        return linesBox(ctx, list, cx, y0, lh, align, parseInt(font.match(/(\d+)px/)?.[1] || 40, 10));
+      });
+    };
+    const emo = (x, y, size, rot, fallback) => {
+      const e = item.emoji ?? fallback;
+      if (e) blk('emoji', x, y, () => emojiAt(ctx, e, x, y, size, rot));
+    };
+
     ctx.save();
     if (isStory) ctx.translate(0, 140);
     switch (item.kind) {
       case 'cover': {
         const sz = isStory ? 160 : 140;
-        const endY = titleBlock(ctx, b, item.title, item.accent, W / 2, top + (isStory ? 200 : 90), inner, sz);
-        emojiAt(ctx, item.emoji || '✨', W / 2, endY + 150, 170, -0.08);
-        if (item.sub) pill(ctx, b, item.sub, W / 2, bottom - 70, 38, b.ink === '#14110c' ? '#14110c' : b.accent);
+        const endY = title('title', item.title, item.accent, W / 2, top + (isStory ? 200 : 90), inner, sz);
+        emo(W / 2, endY + 150, 170, -0.08, '✨');
+        if (item.sub) blk('sub', W / 2, bottom - 34, bb => pill(ctx, bb, item.sub, W / 2, bottom - 70, 38, bb.ink === '#14110c' ? '#14110c' : bb.accent));
         break;
       }
       case 'list': {
-        const endY = titleBlock(ctx, b, item.title, null, W / 2, top + 30, inner, 92);
+        const endY = title('title', item.title, null, W / 2, top + 30, inner, 92);
         const items = (item.items || []).slice(0, 4);
-        let y = endY + 50;
-        const total = items.reduce((a, t) => a + 126, 0) + 90;
+        const y = endY + 50;
+        const total = items.length * 126 + 90;
         card(ctx, b, pad, y, inner, total);
         let yy = y + 44;
-        items.forEach(t => { yy += rowItem(ctx, b, pad + 40, yy, inner - 80, t, item.tone === 'good' ? 'good' : 'bad', 46) + 18; });
-        if (item.note) { ctx.fillStyle = b.soft; ctx.font = `700 46px ${BODY}`; ctx.textAlign = 'center'; ctx.fillText(item.note, W / 2, y + total + 90); }
-        emojiAt(ctx, item.emoji, W - 140, y - 10, 130, 0.12);
+        items.forEach((t, i) => {
+          let h = 104;
+          blk(`items.${i}`, W / 2, yy + 52, bb => { h = rowItem(ctx, bb, pad + 40, yy, inner - 80, t, item.tone === 'good' ? 'good' : 'bad', 46); return { x: pad + 40, y: yy, w: inner - 80, h }; });
+          yy += h + 18;
+        });
+        if (item.note) lines('note', [item.note], W / 2, y + total + 90, 0, `700 46px ${BODY}`, 'soft');
+        emo(W - 140, y - 10, 130, 0.12);
         break;
       }
       case 'stat': {
-        ctx.fillStyle = b.soft; ctx.font = `800 40px ${BODY}`; ctx.textAlign = 'center'; ctx.fillText(String(item.title || '').toUpperCase(), W / 2, midY - 190);
-        card(ctx, b, pad, midY - 150, inner, 330);
-        ctx.fillStyle = b.bad; ctx.font = `800 ${String(item.value).length > 5 ? 190 : 250}px ${b.head}`; ctx.textBaseline = 'middle'; ctx.fillText(item.value, W / 2, midY + 15);
-        ctx.textBaseline = 'alphabetic';
-        if (item.note) { ctx.fillStyle = b.ink; ctx.font = `700 50px ${BODY}`; wrap(ctx, item.note, inner - 40).forEach((l, i) => ctx.fillText(l, W / 2, midY + 270 + i * 64)); }
-        emojiAt(ctx, item.emoji, W - 150, midY - 160, 140, 0.15);
+        lines('title', [String(item.title || '').toUpperCase()], W / 2, midY - 190, 0, `800 40px ${BODY}`, 'soft');
+        blk('value', W / 2, midY + 15, bb => {
+          card(ctx, bb, pad, midY - 150, inner, 330);
+          ctx.fillStyle = bb.bad; ctx.font = `800 ${String(item.value).length > 5 ? 190 : 250}px ${bb.head}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText(item.value, W / 2, midY + 15);
+          return { x: pad, y: midY - 150, w: inner, h: 330 };
+        });
+        if (item.note) { ctx.font = `700 50px ${BODY}`; lines('note', wrap(ctx, item.note, inner - 40), W / 2, midY + 270, 64, `700 50px ${BODY}`, 'ink'); }
+        emo(W - 150, midY - 160, 140, 0.15);
         break;
       }
       case 'step': {
-        pill(ctx, b, `Paso ${item.n}`, W / 2, top + 20, 44);
-        const endY = titleBlock(ctx, b, item.title, null, W / 2, top + 150, inner, 104);
-        const bodyTxt = item.body || '';
+        blk('n', W / 2, top + 62, bb => pill(ctx, bb, `Paso ${item.n}`, W / 2, top + 20, 44));
+        const endY = title('title', item.title, null, W / 2, top + 150, inner, 104);
         ctx.font = `700 56px ${BODY}`;
-        const lines = wrap(ctx, bodyTxt, inner - 90);
-        const h = lines.length * 78 + 100;
-        card(ctx, b, pad, endY + 40, inner, h);
-        ctx.fillStyle = b.ink; ctx.textAlign = 'left';
-        lines.forEach((l, i) => ctx.fillText(l, pad + 45, endY + 40 + 94 + i * 78));
-        ctx.save(); ctx.globalAlpha = 0.1; ctx.fillStyle = b.accent; ctx.font = `800 520px ${b.head}`; ctx.textAlign = 'right'; ctx.fillText(String(item.n), W - 40, bottom + 40); ctx.restore();
-        emojiAt(ctx, item.emoji, W - 140, endY + 20, 130, 0.12);
+        const bl = wrap(ctx, item.body || '', inner - 90);
+        const h = bl.length * 78 + 100;
+        blk('body', W / 2, endY + 40 + h / 2, bb => {
+          card(ctx, bb, pad, endY + 40, inner, h);
+          ctx.fillStyle = bb.ink; ctx.font = `700 56px ${BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+          bl.forEach((l, i) => ctx.fillText(l, pad + 45, endY + 40 + 94 + i * 78));
+          return { x: pad, y: endY + 40, w: inner, h };
+        });
+        ctx.save(); ctx.globalAlpha = 0.1; ctx.fillStyle = b.accent; ctx.font = `800 520px ${b.head}`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic'; ctx.fillText(String(item.n), W - 40, bottom + 40); ctx.restore();
+        emo(W - 140, endY + 20, 130, 0.12);
         break;
       }
       case 'versus': {
-        const endY = titleBlock(ctx, b, item.title, null, W / 2, top + 20, inner, 88);
+        const endY = title('title', item.title, null, W / 2, top + 20, inner, 88);
         const cw = (inner - 30) / 2;
-        [[item.left, 'bad', pad], [item.right, 'good', pad + cw + 30]].forEach(([side, tone, x]) => {
-          const its = (side.items || []).slice(0, 3);
+        [['left', 'bad', pad], ['right', 'good', pad + cw + 30]].forEach(([side, tone, x]) => {
+          const data = item[side] || {};
+          const its = (data.items || []).slice(0, 3);
           const h = 120 + its.length * 150;
           card(ctx, b, x, endY + 40, cw, h);
-          ctx.fillStyle = tone === 'bad' ? b.bad : b.good; ctx.font = `800 48px ${BODY}`; ctx.textAlign = 'left'; ctx.fillText(side.title, x + 36, endY + 40 + 78);
-          its.forEach((t, i) => { rowItem(ctx, b, x + 22, endY + 40 + 110 + i * 150, cw - 44, t, tone, 34); });
+          lines(`${side}.title`, [data.title || ''], x + 36, endY + 40 + 78, 0, `800 48px ${BODY}`, tone, 'left');
+          its.forEach((t, i) => {
+            const ry = endY + 40 + 110 + i * 150;
+            blk(`${side}.items.${i}`, x + cw / 2, ry + 52, bb => ({ x: x + 22, y: ry, w: cw - 44, h: rowItem(ctx, bb, x + 22, ry, cw - 44, t, tone, 34) }));
+          });
         });
         break;
       }
       case 'cta': {
         const sy = midY - 330;
-        ctx.fillStyle = b.ink; ctx.font = `800 ${isStory ? 150 : 130}px ${b.head}`; ctx.textAlign = 'center'; ctx.fillText(item.title || 'Comentá', W / 2, sy + 130);
-        ctx.save(); ctx.font = `800 ${String(item.keyword).length > 6 ? 150 : 190}px ${b.head}`;
-        const kw = String(item.keyword || 'GUIA').toUpperCase(); const kwW = ctx.measureText(kw).width + 150;
-        ctx.fillStyle = b.accent; ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 22; rr(ctx, (W - kwW) / 2, sy + 190, kwW, 260, 56); ctx.fill();
-        ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.fillText(kw, W / 2, sy + 322); ctx.restore();
-        ctx.fillStyle = b.soft; ctx.font = `700 54px ${BODY}`; ctx.textAlign = 'center';
-        wrap(ctx, item.note || '', inner).forEach((l, i) => ctx.fillText(l, W / 2, sy + 540 + i * 70));
-        // burbuja de comentario
+        lines('title', [item.title || 'Comentá'], W / 2, sy + 130, 0, `800 ${isStory ? 150 : 130}px ${b.head}`, 'ink');
+        const kw = String(item.keyword || 'GUIA').toUpperCase();
+        blk('keyword', W / 2, sy + 320, bb => {
+          ctx.font = `800 ${kw.length > 6 ? 150 : 190}px ${bb.head}`;
+          const kwW = ctx.measureText(kw).width + 150;
+          ctx.fillStyle = bb.accent; ctx.shadowColor = 'rgba(0,0,0,0.28)'; ctx.shadowBlur = 50; ctx.shadowOffsetY = 22; rr(ctx, (W - kwW) / 2, sy + 190, kwW, 260, 56); ctx.fill();
+          ctx.shadowColor = 'transparent'; ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(kw, W / 2, sy + 322);
+          return { x: (W - kwW) / 2, y: sy + 190, w: kwW, h: 260 };
+        });
+        ctx.font = `700 54px ${BODY}`;
+        lines('note', wrap(ctx, item.note || '', inner), W / 2, sy + 540, 70, `700 54px ${BODY}`, 'soft');
+        // burbuja de comentario (decorativa)
+        ctx.save();
         ctx.font = `700 46px ${BODY}`; const bw = ctx.measureText(kw).width + 190;
         ctx.fillStyle = b.card; ctx.shadowColor = 'rgba(0,0,0,0.18)'; ctx.shadowBlur = 36; ctx.shadowOffsetY = 14; rr(ctx, W / 2 - bw / 2, sy + 650, bw, 110, 55); ctx.fill(); ctx.shadowColor = 'transparent';
         ctx.fillStyle = b.accent; ctx.beginPath(); ctx.arc(W / 2 - bw / 2 + 60, sy + 705, 34, 0, 7); ctx.fill();
         ctx.fillStyle = b.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(kw, W / 2 - bw / 2 + 118, sy + 708);
-        ctx.textBaseline = 'alphabetic';
-        if (item.foot) { ctx.fillStyle = b.soft; ctx.font = `700 40px ${BODY}`; ctx.textAlign = 'center'; wrap(ctx, item.foot, inner).forEach((l, i) => ctx.fillText(l, W / 2, sy + 860 + i * 54)); }
-        emojiAt(ctx, item.emoji, W / 2, sy - 10, 120, 0.1);
+        ctx.restore();
+        if (item.foot) { ctx.font = `700 40px ${BODY}`; lines('foot', wrap(ctx, item.foot, inner), W / 2, sy + 860, 54, `700 40px ${BODY}`, 'soft'); }
+        emo(W / 2, sy - 10, 120, 0.1);
         break;
       }
       case 'quote': {
-        if (item.tag) pill(ctx, b, String(item.tag).toUpperCase(), W / 2, top + 20, 34);
+        if (item.tag) blk('tag', W / 2, top + 52, bb => pill(ctx, bb, String(item.tag).toUpperCase(), W / 2, top + 20, 34));
         card(ctx, b, pad, top + 120, inner, bottom - top - 240);
         ctx.fillStyle = b.accent; ctx.font = `800 180px ${b.head}`; ctx.textAlign = 'center'; ctx.fillText('“', W / 2, top + 280);
-        titleBlock(ctx, b, item.text || item.title || '', item.accent, W / 2, top + 310, inner - 100, 74);
-        if (item.note) { ctx.fillStyle = b.soft; ctx.font = `700 42px ${BODY}`; ctx.textAlign = 'center'; ctx.fillText(item.note, W / 2, bottom - 170); }
-        emojiAt(ctx, item.emoji, W - 140, top + 110, 130, 0.12);
+        title(item.text != null ? 'text' : 'title', item.text || item.title || '', item.accent, W / 2, top + 310, inner - 100, 74);
+        if (item.note) lines('note', [item.note], W / 2, bottom - 170, 0, `700 42px ${BODY}`, 'soft');
+        emo(W - 140, top + 110, 130, 0.12);
         break;
       }
       case 'poll': {
-        const endY = titleBlock(ctx, b, item.title || '¿Vos qué elegís?', null, W / 2, top + 40, inner, 98);
+        const endY = title('title', item.title || '¿Vos qué elegís?', null, W / 2, top + 40, inner, 98);
         const optsList = (item.options || ['Opción A', 'Opción B']).slice(0, 3);
         const pcts = optsList.map((_, i) => i === 0 ? 68 : i === 1 ? 32 : 24);
         optsList.forEach((opt, i) => {
           const y = endY + 60 + i * 165;
-          card(ctx, b, pad, y, inner, 134);
-          ctx.save();
-          ctx.fillStyle = b.accent; ctx.globalAlpha = 0.22;
-          rr(ctx, pad, y, inner * (pcts[i] / 100), 134, b.cardStyle === 'sharp' ? 18 : 46); ctx.fill();
-          ctx.restore();
-          ctx.fillStyle = b.ink; ctx.font = `800 44px ${BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-          ctx.fillText(String(opt), pad + 44, y + 68);
-          ctx.fillStyle = b.accent; ctx.textAlign = 'right';
-          ctx.fillText(`${pcts[i]}%`, W - pad - 44, y + 68);
+          blk(`options.${i}`, W / 2, y + 67, bb => {
+            card(ctx, bb, pad, y, inner, 134);
+            ctx.save(); ctx.fillStyle = bb.accent; ctx.globalAlpha = 0.22;
+            rr(ctx, pad, y, inner * (pcts[i] / 100), 134, bb.cardStyle === 'sharp' ? 18 : 46); ctx.fill(); ctx.restore();
+            ctx.fillStyle = bb.ink; ctx.font = `800 44px ${BODY}`; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+            ctx.fillText(String(opt), pad + 44, y + 68);
+            ctx.fillStyle = bb.accent; ctx.textAlign = 'right'; ctx.fillText(`${pcts[i]}%`, W - pad - 44, y + 68);
+            return { x: pad, y, w: inner, h: 134 };
+          });
         });
-        ctx.textBaseline = 'alphabetic';
-        emojiAt(ctx, item.emoji, W / 2, bottom - 90, 150, -0.08);
+        emo(W / 2, bottom - 90, 150, -0.08);
         break;
       }
       case 'question': {
-        const endY = titleBlock(ctx, b, item.title, null, W / 2, top + 60, inner, 112);
-        card(ctx, b, pad, endY + 50, inner, 320);
-        ctx.fillStyle = b.ink; ctx.font = `700 54px ${BODY}`; ctx.textAlign = 'center';
-        wrap(ctx, `“${(item.items || [''])[0]}”`, inner - 100).forEach((l, i) => ctx.fillText(l, W / 2, endY + 170 + i * 72));
-        const bw = (inner - 30) / 2; (item.options || ['Sí', 'No']).forEach((o, i) => {
-          const x = pad + i * (bw + 30), y = endY + 430;
-          ctx.fillStyle = i === 0 ? b.accent : b.card; ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12; rr(ctx, x, y, bw, 130, 65); ctx.fill(); ctx.shadowColor = 'transparent';
-          ctx.fillStyle = i === 0 ? '#fff' : b.ink; ctx.font = `800 46px ${BODY}`; ctx.textBaseline = 'middle'; ctx.fillText(o, x + bw / 2, y + 66); ctx.textBaseline = 'alphabetic';
+        const endY = title('title', item.title, null, W / 2, top + 60, inner, 112);
+        blk('items.0', W / 2, endY + 210, bb => {
+          card(ctx, bb, pad, endY + 50, inner, 320);
+          ctx.fillStyle = bb.ink; ctx.font = `700 54px ${BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+          wrap(ctx, `“${(item.items || [''])[0]}”`, inner - 100).forEach((l, i) => ctx.fillText(l, W / 2, endY + 170 + i * 72));
+          return { x: pad, y: endY + 50, w: inner, h: 320 };
         });
-        emojiAt(ctx, item.emoji, W / 2, endY + 720, 200, -0.1);
+        const bw = (inner - 30) / 2;
+        (item.options || ['Sí', 'No']).slice(0, 2).forEach((o, i) => {
+          const x = pad + i * (bw + 30), y = endY + 430;
+          blk(`options.${i}`, x + bw / 2, y + 65, bb => {
+            ctx.fillStyle = i === 0 ? bb.accent : bb.card; ctx.shadowColor = 'rgba(0,0,0,0.16)'; ctx.shadowBlur = 30; ctx.shadowOffsetY = 12; rr(ctx, x, y, bw, 130, 65); ctx.fill(); ctx.shadowColor = 'transparent';
+            ctx.fillStyle = i === 0 ? '#fff' : bb.ink; ctx.font = `800 46px ${BODY}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(o, x + bw / 2, y + 66);
+            return { x, y, w: bw, h: 130 };
+          });
+        });
+        emo(W / 2, endY + 720, 200, -0.1);
         break;
       }
       default: {
-        titleBlock(ctx, b, item.title || '', item.accent, W / 2, midY - 200, inner, 110);
+        title('title', item.title || '', item.accent, W / 2, midY - 200, inner, 110);
       }
     }
     ctx.restore();
@@ -492,7 +568,7 @@
     const items = splitItems(reveal);
     const kpi = (hook.match(/[+\-]?\d+(?:[.,]\d+)?\s?(?:%|x|k|K|M)?/) || reveal.match(/[+\-]?\d+(?:[.,]\d+)?\s?(?:%|x|k|K|M)?/) || [])[0];
     switch (tpl.kind) {
-      case 'cover': return { kind: 'cover', title: hook, sub: cta || row.badge || items[0] || '', emoji: row.emoji || '' };
+      case 'cover': return { kind: 'cover', title: hook, sub: cta || row.badge || items[0] || '', emoji: row.emoji || '✨' };
       case 'quote': return { kind: 'quote', text: hook, note: reveal.slice(0, 60), tag: row.badge || 'Idea' };
       case 'stat': return { kind: 'stat', value: (kpi || String(index + 1)).trim(), title: (kpi ? hook.replace(kpi, '').trim() : row.badge) || 'Resultado', note: reveal };
       case 'list': return { kind: 'list', title: hook, items: items.length ? items : [reveal || hook], tone: tpl.tone };

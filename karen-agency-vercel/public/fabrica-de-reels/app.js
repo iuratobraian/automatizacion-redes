@@ -1001,7 +1001,7 @@
   const feedThumbCache = new Map();
   const feedPreloaded = new Set();
   function feedThumb(row, tplId, index, maxW = 300) {
-    const key = `${tplId}|${index}|${row.hook || ''}|${row.reveal || ''}|${row.cta || ''}|${row.badge || ''}|${row.cfg?.feedEdit?.stamp || ''}|${maxW}`;
+    const key = `${tplId}|${index}|${row.hook || ''}|${row.reveal || ''}|${row.cta || ''}|${row.badge || ''}|${row.emoji || ''}|${tplId === row.cfg?.feedTemplate ? JSON.stringify([row.cfg?.feedEdit || {}, Object.entries(row.cfg?.layoutOverrides || {}).filter(([k]) => k.startsWith('feed:'))]) : ''}|${maxW}`;
     if (feedThumbCache.has(key)) return feedThumbCache.get(key);
     let url = '';
     try {
@@ -1016,13 +1016,79 @@
     return url;
   }
 
-  /* Editor estático de la lámina (feed-editor.js): textos, paleta, foto, logo y exportar PNG/JPG */
-  function openFeedEditor(row, tplId) {
-    if (!window.FeedEditor?.open) return toast('El editor de láminas no cargó (feed-editor.js).');
-    window.FeedEditor.open({
-      row, tplId, index: state.current,
-      onSave: () => { changed(); renderTemplateGrid(); toast('💾 Lámina guardada: «Descargar imágenes» la exporta así en 1080×1350.'); }
+  /* La lámina se edita en la VISTA PREVIA (feed-editor.js): elegir plantilla la muestra ahí en formato Feed 4:5 */
+  const FEED_SAMPLE = { hook: 'Tu idea en una frase', reveal: 'Primero esto / después aquello / y el cierre', cta: 'Comentá GUIA' };
+  function showFeedInPreview() {
+    if (window.KSLayer?.format?.() !== 'feed') window.KSLayer?.setFormat?.('feed', { silent: true });
+    state.selectedElement = null;
+    drawCurrent(state.scrubT || 0);
+  }
+  function pickFeedTemplate(row, tplId) {
+    const PD = window.PostDesigner;
+    if (!row) {
+      // Sin reel cargado: se crea una lámina nueva con texto de ejemplo para editar en la vista previa
+      window.ReelsFactory?.appendRows?.([{ ...FEED_SAMPLE, badge: '', cfg: { feedTemplate: tplId } }]);
+      showFeedInPreview();
+      renderTemplateGrid();
+      return toast('🖼 Lámina creada: editala en la vista previa (doble clic en un texto).');
+    }
+    row.cfg ??= {};
+    if (row.cfg.feedTemplate === tplId) {
+      window.FeedEditor?.reset?.(row);
+      delete row.cfg.feedTemplate; delete row.cfg.feedEdit;
+      changed(); renderTemplateGrid(); drawCurrent(state.scrubT || 0);
+      return toast('Lámina de feed quitada');
+    }
+    // Otra plantilla: los textos editados y las posiciones eran de la anterior; paleta y fondo se conservan
+    window.FeedEditor?.reset?.(row);
+    if (row.cfg.feedEdit) { delete row.cfg.feedEdit.brandId; delete row.cfg.feedEdit.colors; }
+    row.cfg.feedTemplate = tplId;
+    changed();
+    showFeedInPreview();
+    renderTemplateGrid();
+    toast(`🖼 ${PD.FEED_BY_ID[tplId]?.label || 'Lámina'}: editala en la vista previa (doble clic = texto · arrastrar = mover · rueda = tamaño).`);
+  }
+
+  /* Nombre legible de un bloque de la lámina para la barra de selección ('feed:left.items.1' → 'Lámina · Izquierda · ítem 2') */
+  function feedBlockLabel(key) {
+    const N = { title: 'Título', text: 'Frase', sub: 'Etiqueta', note: 'Nota', foot: 'Pie', tag: 'Etiqueta', value: 'Número', body: 'Texto', n: 'Paso', keyword: 'Palabra clave', emoji: 'Emoji', items: 'ítem', options: 'opción', left: 'Izquierda', right: 'Derecha', '@fondo': 'Foto de fondo' };
+    return 'Lámina · ' + key.slice(5).split('.').map(p => /^\d+$/.test(p) ? String(Number(p) + 1) : (N[p] || p)).join(' ').replace(/ (ítem|opción) (\d+)/g, ' · $1 $2');
+  }
+
+  function feedControls(row, sel) {
+    const PD = window.PostDesigner;
+    const tpl = PD.FEED_BY_ID[sel];
+    row.cfg.feedEdit ??= {};
+    const ed = row.cfg.feedEdit;
+    const brand = { ...(PD.BRANDS[ed.brandId || tpl.brandId] || {}), ...(ed.colors || {}) };
+    const box = document.createElement('div');
+    box.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;align-items:center';
+    const redraw = () => { feedThumbCache.clear(); drawCurrent(state.scrubT || 0); changed(); };
+    const lbl = (txt, el) => { const l = document.createElement('label'); l.style.cssText = 'display:inline-flex;gap:4px;align-items:center;color:var(--muted)'; l.append(txt, el); return l; };
+
+    const pal = document.createElement('select');
+    pal.title = 'Paleta de la lámina';
+    PD.BRAND_LIST.forEach(b => { const o = document.createElement('option'); o.value = b.id; o.textContent = b.label; pal.append(o); });
+    pal.value = ed.brandId || tpl.brandId;
+    pal.onchange = () => { ed.brandId = pal.value; delete ed.colors; redraw(); renderTemplateGrid(); };
+    box.append(lbl('Paleta', pal));
+    [['bg', 'Fondo'], ['ink', 'Texto'], ['accent', 'Acento'], ['card', 'Tarjeta']].forEach(([k, name]) => {
+      const inp = document.createElement('input');
+      inp.type = 'color';
+      inp.value = /^#[0-9a-f]{6}$/i.test(brand[k] || '') ? brand[k] : '#ffffff';
+      inp.style.cssText = 'width:28px;height:22px;padding:0;border:0;background:none';
+      inp.oninput = () => { ed.colors = { ...(ed.colors || {}), [k]: inp.value, ...(k === 'bg' ? { bg2: inp.value } : {}) }; redraw(); };
+      box.append(lbl(name, inp));
     });
+    const bg = document.createElement('input');
+    bg.type = 'checkbox'; bg.checked = ed.bgMedia ?? Boolean(ed.photo);
+    const dim = document.createElement('input');
+    dim.type = 'range'; dim.min = '0'; dim.max = '0.9'; dim.step = '0.05'; dim.value = String(ed.dim ?? 0.45);
+    dim.style.width = '70px'; dim.title = 'Velo sobre la foto'; dim.disabled = !bg.checked;
+    bg.onchange = () => { ed.bgMedia = bg.checked; dim.disabled = !bg.checked; redraw(); };
+    dim.oninput = () => { ed.dim = Number(dim.value); redraw(); };
+    box.append(lbl('Foto del reel de fondo', bg), lbl('Velo', dim));
+    return box;
   }
 
   function renderFeedGrid(grid, row) {
@@ -1035,55 +1101,38 @@
     };
     if (!PD?.FEED_TEMPLATES) return note('El diseñador de feed no cargó (post-designer.js).');
     const hasText = row && String(row.hook || '').trim();
-    // Foto/logo del Editor de lámina: se cargan una vez y se redibuja la grilla con ellos
+    // Foto/logo guardados por la versión anterior del editor: se cargan una vez y se redibuja
     const fe = row?.cfg?.feedEdit;
-    if (fe && (fe.photo || fe.logo) && !feedPreloaded.has(fe.stamp)) {
-      feedPreloaded.add(fe.stamp);
-      window.FeedEditor?.preloadRow?.(row).then(() => { feedThumbCache.clear(); renderTemplateGrid(); });
+    if (fe && (fe.photo || fe.logo) && !feedPreloaded.has(row.id)) {
+      feedPreloaded.add(row.id);
+      window.FeedEditor?.preloadRow?.(row).then(() => { feedThumbCache.clear(); renderTemplateGrid(); drawCurrent(state.scrubT || 0); });
     }
-    const sample = hasText || fe ? row : { hook: 'Tu idea en una frase', reveal: 'Primero esto / después aquello / y el cierre', cta: 'Comentá GUIA' };
-    const sel = row?.cfg?.feedTemplate || '';
+    const sample = hasText ? row : FEED_SAMPLE;
+    const sel = PD.FEED_BY_ID[row?.cfg?.feedTemplate] ? row.cfg.feedTemplate : '';
     const head = document.createElement('div');
     head.className = 'feed-sector-head';
-    head.style.cssText = 'grid-column:1/-1;display:flex;gap:12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--md-surface-container-low, transparent)';
-    if (sel && PD.FEED_BY_ID[sel]) {
-      const img = document.createElement('img');
-      img.src = feedThumb(sample, sel, state.current, 360);
-      img.alt = `Vista 4:5 de ${PD.FEED_BY_ID[sel].label}`;
-      img.style.cssText = 'width:120px;aspect-ratio:4/5;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);flex-shrink:0';
-      head.append(img);
-    }
-    const info = document.createElement('div');
-    info.style.cssText = 'display:flex;flex-direction:column;gap:6px;font-size:12px;line-height:1.4';
+    head.style.cssText = 'grid-column:1/-1;display:flex;flex-direction:column;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--md-surface-container-low, transparent);font-size:12px;line-height:1.4';
     const title = document.createElement('strong');
-    title.textContent = sel ? `Feed 4:5 · ${PD.FEED_BY_ID[sel]?.label || sel}` : 'Feed 4:5 · láminas estáticas';
+    title.textContent = sel ? `Feed 4:5 · ${PD.FEED_BY_ID[sel].label}` : 'Feed 4:5 · láminas estáticas';
     const desc = document.createElement('span');
     desc.style.color = 'var(--muted)';
     desc.textContent = !row
-      ? 'Cargá una idea o un reel para diseñar su lámina de feed.'
-      : `Tamaño real 1080×1350 (no es un recorte del 9:16). Usa el gancho, la revelación y el CTA de este reel${hasText ? '' : ' (todavía sin texto: se ve un ejemplo)'}.`;
-    info.append(title, desc);
+      ? 'Elegí una plantilla: se crea una lámina 1080×1350 que editás en la vista previa.'
+      : sel
+        ? 'Se edita en la vista previa: doble clic en un texto para cambiarlo, arrastrá para moverlo, rueda o esquinas para el tamaño y la barra de selección para el color. Logo y textos extra: Diseños KS.'
+        : `Elegí una plantilla: la lámina 1080×1350 aparece en la vista previa con el texto de este reel${hasText ? '' : ' (todavía sin texto: se ve un ejemplo)'}.`;
+    head.append(title, desc);
     if (row && sel) {
+      head.append(feedControls(row, sel));
       const actions = document.createElement('div');
       actions.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap';
-      const dl = document.createElement('button');
-      dl.type = 'button'; dl.className = 'seg-btn'; dl.textContent = '⬇ Descargar lámina 4:5';
-      dl.onclick = () => window.KSLayer?.downloadStills?.({ rowsIdx: [state.current], format: 'feed' });
-      const edit = document.createElement('button');
-      edit.type = 'button'; edit.className = 'seg-btn accent-seg'; edit.textContent = '✏️ Editar lámina';
-      edit.onclick = () => openFeedEditor(row, sel);
-      const off = document.createElement('button');
-      off.type = 'button'; off.className = 'seg-btn'; off.textContent = 'Quitar';
-      off.onclick = () => { delete row.cfg.feedTemplate; delete row.cfg.feedEdit; changed(); renderTemplateGrid(); };
-      actions.append(edit, dl, off);
-      info.append(actions);
-    } else if (!row) {
-      const blank = document.createElement('button');
-      blank.type = 'button'; blank.className = 'seg-btn accent-seg'; blank.textContent = '✏️ Crear imagen suelta';
-      blank.onclick = () => window.FeedEditor?.open?.({ tplId: PD.FEED_TEMPLATES[0].id });
-      info.append(blank);
+      const btn = (txt, fn, accent) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'seg-btn' + (accent ? ' accent-seg' : ''); b.textContent = txt; b.onclick = fn; actions.append(b); };
+      if (window.KSLayer?.format?.() !== 'feed') btn('👁 Ver en la vista previa', () => { showFeedInPreview(); renderTemplateGrid(); }, true);
+      btn('⬇ Descargar lámina 4:5', () => window.KSLayer?.downloadStills?.({ rowsIdx: [state.current], format: 'feed' }), window.KSLayer?.format?.() === 'feed');
+      btn('↺ Texto y posiciones originales', () => { window.FeedEditor?.reset?.(row); feedThumbCache.clear(); changed(); drawCurrent(state.scrubT || 0); });
+      btn('Quitar', () => pickFeedTemplate(row, sel));
+      head.append(actions);
     }
-    head.append(info);
     grid.append(head);
     PD.FEED_TEMPLATES.forEach(tpl => {
       const wrap = document.createElement('div');
@@ -1104,17 +1153,7 @@
       cat.className = 'tpl-cat';
       cat.textContent = `Feed 4:5 · ${PD.BRANDS[tpl.brandId]?.label || tpl.brandId}`;
       btn.append(img, name, cat);
-      btn.onclick = () => {
-        // Sin reel cargado: igual se puede diseñar y exportar una imagen suelta
-        if (!row) return window.FeedEditor?.open?.({ tplId: tpl.id });
-        row.cfg ??= {};
-        if (row.cfg.feedTemplate === tpl.id) { delete row.cfg.feedTemplate; delete row.cfg.feedEdit; }
-        else row.cfg.feedTemplate = tpl.id;
-        changed();
-        renderTemplateGrid();
-        if (row.cfg.feedTemplate) openFeedEditor(row, tpl.id);
-        else toast('Lámina de feed quitada');
-      };
+      btn.onclick = () => pickFeedTemplate(row, tpl.id);
       wrap.append(btn);
       grid.append(wrap);
     });
@@ -1215,9 +1254,11 @@
         ? `✦ ${ksObj.kind === 'brandBlock' ? 'Marca' : ksObj.kind === 'button' ? 'Botón' : ksObj.kind === 'badge' ? 'Etiqueta' : ksObj.kind === 'photo' ? 'Foto' : 'Diseño KS+'}`
         : freeItem
           ? window.StudioItems.NAMES[freeItem.kind]
+          : state.selectedElement.startsWith('feed:') ? feedBlockLabel(state.selectedElement)
           : names[state.selectedElement] || state.selectedElement;
       $('selDelete').hidden = !freeItem;
-      selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle';
+      // Fuente / efecto / transición son del reel: en un bloque de la lámina de feed no aplican
+      selBar.querySelector('.sel-quick-row').hidden = Boolean(freeItem) || state.selectedElement === 'subtitle' || state.selectedElement.startsWith('feed:');
       const ov = state.rows[state.current]?.cfg?.layoutOverrides?.[state.selectedElement] || {};
       const tpl = P.templateById[value(i, 'style')] || P.templates[0];
       const fallbackColor = state.selectedElement === 'reveal' ? (tpl?.secondary || '#dcdcdc')
@@ -5090,6 +5131,21 @@
       });
     }
 
+    // 🖼 Lámina de feed (plantilla del sector «Feed 4:5» con el formato en Feed): se dibuja en la franja 4:5 y sus
+    // textos se mueven, agrandan y editan acá mismo como las capas de un reel (feed-editor.js)
+    if (row && window.FeedEditor?.active?.(row, renderOpts)) {
+      ctx.setTransform(canvas.width / R.W, 0, 0, canvas.height / R.H, 0, 0);
+      let media = null;
+      try { media = window.KSLayer?.mediaFor?.(row, t) || null; } catch (_) {}
+      try { window.FeedEditor.draw(ctx, row, t, hitBoxes, renderOpts, media); } catch (err) { console.warn('[FeedEditor]', err); }
+      // Logo, textos extra y formas de Diseños KS encima de la lámina
+      try { window.KSLayer?.draw(ctx, row, t, hitBoxes, renderOpts); } catch (err) { console.warn('[KSLayer]', err); }
+      window.KSLayer?.mask(ctx, renderOpts);
+      if (!renderOpts.exporting && !state.playing) R.drawOverlay(ctx, hitBoxes, state.selectedElement, state.hoveredElement, state.snapX, state.snapY);
+      if (!renderOpts.exporting && !renderOpts.measuring) { state.lastHitBoxes = hitBoxes; updateTimeUI(t); }
+      return hitBoxes;
+    }
+
     // 🎬 Director (reel-director.js): video a pantalla completa y UN texto a la vez; sin capas de plantilla,
     // stickers ni modelos 3D encima (eran los que encimaban los mensajes).
     // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
@@ -5147,7 +5203,7 @@
       return hitBoxes;
     }
 
-    const ksActive = Boolean(row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly);
+    const ksActive = Boolean(row?.cfg?.motionIntegration === 'motion-primary' || (row?.cfg?.ksElements?.length && !row?.cfg?.ksOverlayOnly));
     R.draw(ctx, row, state.current, t, o, mediaState, {
       pixelWidth: renderOpts.pixelWidth || 1080,
       pixelHeight: renderOpts.pixelHeight || 1920,
@@ -6079,6 +6135,7 @@
       return Boolean(obj && ['text', 'button', 'badge', 'brandBlock'].includes(obj.kind));
     }
     if (elKey.startsWith('dynamicfx:')) return Boolean(state.rows[state.current]?.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey));
+    if (elKey.startsWith('feed:')) return Boolean(window.FeedEditor?.isEditable?.(elKey));
     return false;
   }
 
@@ -6103,6 +6160,7 @@
       const obj = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
       return obj?.title || obj?.value || '';
     }
+    if (elKey.startsWith('feed:')) return window.FeedEditor?.getText?.(row, elKey) || '';
     return '';
   }
 
@@ -6131,6 +6189,11 @@
       const obj = row.cfg?.dynamicFx?.find(x => `dynamicfx:${x.id}` === elKey);
       if (!obj) return false;
       obj.title = val;
+      return true;
+    }
+    if (elKey.startsWith('feed:')) {
+      if (!window.FeedEditor?.setText?.(row, elKey, val)) return false;
+      feedThumbCache.clear();
       return true;
     }
     return false;
@@ -7765,10 +7828,10 @@
         // Motion Studio usa una única representación por escena: ksElements.
         // Antes también se creaban extraTexts con los mismos textos y ambas
         // capas se dibujaban juntas, provocando duplicados y superposición.
-        row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => !x.motionScene && !x.autoRevealStage);
-        row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => !x.auto);
-        row.cfg.stickers = (row.cfg.stickers || []).filter(x => !x.auto);
-        row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => !x.autoFx);
+        row.cfg.extraTexts = (row.cfg.extraTexts || []).filter(x => x && (x.locked === true || (!x.motionScene && !x.autoRevealStage)));
+        row.cfg.dynamicFx = (row.cfg.dynamicFx || []).filter(x => x && (x.locked === true || (!x.auto && !x.motionScene && !x.motionAuto)));
+        row.cfg.stickers = (row.cfg.stickers || []).filter(x => x && (x.locked === true || (!x.auto && !x.motionAuto)));
+        row.cfg.customSfx = (row.cfg.customSfx || []).filter(x => x && (x.locked === true || (!x.autoFx && !x.auto && !x.motionAuto)));
         row.cfg.beats = [];
         row.cfg.beatsOn = false;
         row.cfg.revealStagesOn = false;

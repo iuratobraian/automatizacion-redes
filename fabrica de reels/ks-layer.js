@@ -337,23 +337,19 @@
     const s = st(), cv = $('canvas'), w0 = cv.width, h0 = cv.height, cur = s.current, t0 = s.scrubT || 0;
     const fmt = fmtOverride || K.format || 'reel';
     const out = [];
+    const fmt0 = K.format;
     try {
+      K.format = fmt; // las capas KS se ubican en la franja del formato que se exporta, aunque la vista previa esté en otro
       cv.width = 1080; cv.height = 1920;
       if (fmt === 'feed') await document.fonts?.ready; // que la lámina salga con las mismas fuentes que la vista previa
       for (const i of rowsIdx) {
         s.current = i;
-        // Fila con plantilla de Feed 4:5: lámina nativa 1080×1350 (no recorte del 9:16)
-        const feedId = s.rows[i]?.cfg?.feedTemplate;
-        if (fmt === 'feed' && feedId && window.PostDesigner?.renderFeedRow) {
-          await window.FeedEditor?.preloadRow?.(s.rows[i]); // foto/logo del Editor de lámina
-          const fc = window.PostDesigner.renderFeedRow(s.rows[i], feedId, { index: i, handle: s.rows[i]?.cfg?.handle ?? s.base?.handle ?? '' });
-          const fb = await new Promise((res, rej) => { try { fc.toBlob(b => b ? res(b) : rej(new Error('vacía')), 'image/jpeg', 0.93); } catch (e) { rej(e); } });
-          out.push(new File([fb], `feed-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
-          continue;
-        }
+        // Fila con plantilla de Feed 4:5: la lámina nativa (la misma de la vista previa, con lo editado ahí y las capas KS)
+        const feedStill = fmt === 'feed' && Boolean(s.rows[i]?.cfg?.feedTemplate);
+        if (feedStill) await window.FeedEditor?.preloadRow?.(s.rows[i]);
         const els = s.rows[i]?.cfg?.ksElements || [];
         const t = Math.max(1.4, ...els.map(e => (Number(e.start) || 0) + 0.6));
-        RS().drawCurrent(t, { exporting: true, still: true, pixelWidth: 1080, pixelHeight: 1920 });
+        RS().drawCurrent(t, { exporting: true, still: true, feedStill, pixelWidth: 1080, pixelHeight: 1920 });
         const c = document.createElement('canvas');
         if (fmt === 'feed') { c.width = 1080; c.height = 1350; c.getContext('2d').drawImage(cv, 0, 285, 1080, 1350, 0, 0, 1080, 1350); }
         else { c.width = 1080; c.height = 1920; c.getContext('2d').drawImage(cv, 0, 0); }
@@ -361,6 +357,7 @@
         out.push(new File([blob], `${fmt}-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
       }
     } finally {
+      K.format = fmt0;
       cv.width = w0; cv.height = h0; s.current = cur;
       RS().drawCurrent(t0);
     }
@@ -728,7 +725,7 @@
   }
 
   window.KSLayer = Object.freeze({
-    draw, drawBackdrop, mask, open, format: () => K.format, brand: () => K.brand,
+    draw, drawBackdrop, mask, open, format: () => K.format, brand: () => K.brand, mediaFor,
     setFormat, cycleFormat, applyPreset, applyPresetToCurrent, clearFromRow, syncFromRowTexts,
     addElement, renderQuickBar, syncFormatBtn, downloadStills, sendToClient, autoAccents
   });
