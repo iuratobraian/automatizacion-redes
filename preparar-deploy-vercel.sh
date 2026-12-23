@@ -11,14 +11,14 @@
 #   - Guías: GUIAS/ → karen-agency-vercel/public/fabrica-de-reels/guias/
 #
 # Uso:  ./preparar-deploy-vercel.sh
-# Después:  cd karen-agency-vercel && vercel --prod
+# Después:  commit + push a main (Vercel despliega solo)
 # ─────────────────────────────────────────────────────────────
 set -euo pipefail
 cd "$(dirname "$0")"
 
 ORIGEN="fabrica de reels"
 DESTINO="karen-agency-vercel/public/fabrica-de-reels"
-FRONT=(index.html app.js styles.css studio.css studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js feed-editor.js ad-scripts-data.js ad-scripts.js)
+FRONT=(index.html app.js styles.css studio.css studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js feed-editor.js ad-scripts-data.js ad-scripts.js avatar-autopilot.js)
 
 mkdir -p "$DESTINO/guias"
 for f in "${FRONT[@]}"; do
@@ -34,9 +34,9 @@ cp GUIAS/*.md "$DESTINO/guias/"
 
 echo "Comprobando sintaxis..."
 node --check karen-agency-vercel/api/index.js
-for f in app.js studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js feed-editor.js ad-scripts-data.js ad-scripts.js; do
+for f in app.js studio-theme.js reel-layouts-extra.js voice-edit.js reel-renderer.js render-presets.js script-clarity.js reel-brain.js ideas-library.js sfx-engine.js reel-dynamics.js motion-stickers.js dynamic-fx.js motion-scenes-fx.js lottie-widgets.js strategy-panel.js premium-production.js director-design.js motion-autopilot.js reel-director.js reel-recipe.js music-library.js motion-planner.js post-designer.js motion-studio.js pixabay-panel.js vox-panel.js client-media-panel.js hyperframes-scenes.mjs subtitles.js audio-timeline.js studio-items.js studio-audio.js studio-library.js ks-layer.js layout-organizer.js panel-collapse.js viral-panel.js render-audio-mix.js ai-locks.js video-qc.js narrative-director.js production-queue.js factory-board.js feed-editor.js ad-scripts-data.js ad-scripts.js avatar-autopilot.js; do
   node --check "$DESTINO/$f"
 done
 node --check agency-routes.mjs
-echo "✅ Listo. Para publicar:  cd karen-agency-vercel && vercel --prod"
+echo "✅ Listo. Se publica solo al hacer push a main (Vercel despliega desde GitHub)."
 echo "   Y acordate de subir los cambios a GitHub:  git add -A && git commit && git push"
