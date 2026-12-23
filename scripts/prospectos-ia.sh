@@ -43,9 +43,30 @@ porcion_hoy() {
   node tools/prospectos.mjs resumen --asignacion="$1" 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{try{console.log(JSON.parse(s).total||0)}catch{console.log(0)}})'
 }
 
+# Deja prendido el programa de fondo de Playwriter ANTES de lanzar a la IA: dentro del sandbox de un agente
+# (Antigravity) no se puede levantar y todas las cargas fallaban con "No pude prender Playwriter".
+# Va en un "scope" propio de systemd: si no, al terminar el servicio (Type=oneshot) systemd mata todo su grupo,
+# setsid incluido, y Playwriter no queda prendido para la próxima IA. Si no arranca, no se reintenta en la misma corrida.
+PLAYWRITER_FALLO=""
+playwriter_arriba() { curl -sf -m 3 http://127.0.0.1:19988/extensions/status >/dev/null; }
+preparar_playwriter() {
+  playwriter_arriba && return 0
+  [ -n "$PLAYWRITER_FALLO" ] && { echo "⚠️ Playwriter sigue apagado (ya falló en esta corrida)"; return 1; }
+  echo "🔌 Prendo Playwriter antes de arrancar"
+  # systemd-run --scope se pasa a sí mismo al scope y ejecuta npx; si no puede crear el scope, va el setsid de siempre
+  ( systemd-run --user --scope --quiet --collect --unit="playwriter-prospectos-$$-$RANDOM" \
+      npx -y playwriter@latest session new >/dev/null 2>&1 </dev/null \
+    || setsid nohup npx -y playwriter@latest session new >/dev/null 2>&1 </dev/null ) &
+  for _ in $(seq 1 30); do sleep 2; playwriter_arriba && { echo "✅ Playwriter listo"; return 0; }; done
+  PLAYWRITER_FALLO=1
+  echo "⚠️ Playwriter no prendió: las cargas pueden fallar"
+  return 1
+}
+
 # Corre una IA. Devuelve 0 si arrancó y terminó sin error de cupo.
 correr() { # $1 = IA, $2 = porción a cubrir (opcional)
   local ia="$1" cubre="${2:-}" prompt out code m
+  preparar_playwriter
   prompt="$(prompt_for "$ia" "$cubre")"
   case "$ia" in
     chatgpt)

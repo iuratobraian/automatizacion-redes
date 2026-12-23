@@ -21,6 +21,8 @@ import fs from 'fs';
 import path from 'path';
 import { readAgencyDB, saveAgencyDB, DATA_DIR } from '../agency-manager.mjs';
 import { launchClientBrowserContext } from '../browser-profile-resolver.mjs';
+import { canOpenProfile } from '../chrome-bot-memory.mjs';
+import { daemonStatus } from '../playwriter-helper.mjs';
 import { readProfile, collectAuthorsFromHashtag } from '../agency-prospect-hunter.mjs';
 import { discoverProfile, discoveryConfig } from '../meta-business-discovery.mjs';
 import { captureProspectShots } from '../prospect-screenshots.mjs';
@@ -42,6 +44,7 @@ function parseArgs(argv) {
 const out = (obj) => console.log(JSON.stringify(obj, null, 2));
 const cleanUser = (u) => String(u || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//i, '').replace(/[/?#].*$/, '').toLowerCase();
 const today = () => new Date().toISOString().slice(0, 10);
+const MAX_CHROME_WAIT_MS = 6 * 60_000;
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
 function usernamesFrom(list) {
@@ -86,9 +89,33 @@ function takeCliLock(label) {
   return release;
 }
 
+/**
+ * Pausa de Chrome de la cuenta (recién se abrió, o falló hace poco): esperarla acá, porque las IAs no saben
+ * esperar solas y antes cada candidato salía "rechazado" sin leerse. Se vuelve a mirar después de cada espera
+ * (otro bot pudo alargarla). Si pasa de MAX_CHROME_WAIT_MS, corta con un error claro en vez de abrir igual.
+ * "Abierto hace poco" no frena si Chrome ya está conectado: en ese caso no se abre ningún perfil.
+ */
+async function waitChromeGate(handle) {
+  const deadline = Date.now() + MAX_CHROME_WAIT_MS;
+  for (;;) {
+    const gate = canOpenProfile(handle);
+    if (gate.allowed) return;
+    if (gate.reason === 'opened_recently' && (await daemonStatus()).extensions.length) return;
+    const mins = Math.max(1, Math.ceil(gate.waitRemainingMs / 60_000));
+    if (Date.now() + gate.waitRemainingMs > deadline) {
+      throw new Error(`Chrome de la agencia en pausa (${gate.reason}, faltan ${mins} min). No se abre hasta entonces: no reintentes ahora, seguí más tarde o terminá con el resumen.`);
+    }
+    const secs = Math.ceil(gate.waitRemainingMs / 1000) + 3;
+    console.error(`⏳ Chrome en pausa corta (${gate.reason}): espero ${secs} s y sigo.`);
+    await sleep(secs * 1000);
+  }
+}
+
 /** Abre una pestaña en tu Chrome (Playwriter) con la cuenta de la agencia. */
 async function withInstagram(fn) {
   const acc = agencyAccount(readAgencyDB());
+  await waitChromeGate(acc.igHandle);
+  // El candado se toma después de esperar: mientras tanto otro comando puede usar Chrome
   takeCliLock(process.argv.slice(2).join(' ').slice(0, 80));
   // Si en 10 minutos no terminó (Chrome sin conectar, Instagram colgado), corta con un error claro
   setTimeout(() => { out({ error: 'Se cortó a los 10 minutos: tu Chrome no respondió. Revisá que esté abierto con la cuenta de la agencia en instagram.com y Playwriter en verde, y reintentá UNA vez.' }); process.exit(1); }, 10 * 60_000).unref();
