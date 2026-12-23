@@ -1,0 +1,565 @@
+/**
+ * clone-video.mjs — Utilidades para el sector «MI clon».
+ * Separado del sistema de «Avatar» (ganchos cortos predeterminados de 3 s).
+ * Usa la misma foto del Avatar del cliente, genera de a 3 frases rioplatenses sin repetir
+ * (marcando cada frase como creada), las corta en clips modulares y permite unirlos en videos completos.
+ */
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  AVATAR_VOICE_STYLES,
+  AVATAR_LANGUAGES,
+  normalizeAvatarVoice,
+  normalizeAvatarLanguage
+} from './avatar-hooks.mjs';
+import {
+  splitAvatarVideo,
+  parseSilences,
+  phraseSegmentsFromSilences
+} from './avatar-split.mjs';
+
+const execFileAsync = promisify(execFile);
+
+/** Listado rioplatense agrupado listo para combinar y crear sin repetir. */
+export const CLONE_PHRASE_GROUPS = [
+  {
+    key: 'arranques',
+    label: 'Arranques',
+    phrases: [
+      'Mirá, te digo la verdad.',
+      'Escuchá esto.',
+      'Bueno, a ver...',
+      'La verdad que...',
+      '¿Sabés qué pasa?',
+      '¿Viste cuando pasa esto?'
+    ]
+  },
+  {
+    key: 'transiciones',
+    label: 'Transiciones',
+    phrases: [
+      'Y aparte...',
+      'Encima...',
+      'Igual, ojo con esto.',
+      'El tema es que...',
+      'Pasa que...',
+      'O sea, para que te des una idea...',
+      'Básicamente funciona así.',
+      'Por eso mismo...',
+      'Entonces ahí...',
+      'Así que fijate.'
+    ]
+  },
+  {
+    key: 'enfasis',
+    label: 'Énfasis',
+    phrases: [
+      'Posta que sí.',
+      'En serio te digo.',
+      'Esto es clave.',
+      'Es un golazo.',
+      'Literal, tal cual.',
+      'Olvidate.',
+      'Sirve un montón.',
+      'Es re fácil de aplicar.'
+    ]
+  },
+  {
+    key: 'suavizadores',
+    label: 'Suavizadores',
+    phrases: [
+      'Por ahí te conviene esto.',
+      'Al principio abruma un poco, ¿viste?',
+      'Medio que cuesta arrancar.',
+      '¿Me explico?',
+      '¿Se entiende?'
+    ]
+  },
+  {
+    key: 'cierres',
+    label: 'Cierres',
+    phrases: [
+      'Así que nada...',
+      'Probalo hoy y después me contás.',
+      'Fijate qué te parece y lo vemos.',
+      'Cualquier cosa me escribís.'
+    ]
+  }
+];
+
+export const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
+
+/** Conectores rápidos (alias compatible). */
+export const CLONE_CONNECTOR_CHIPS = [
+  'Mirá, te digo la verdad.',
+  'El tema es que...',
+  'O sea, para que te des una idea...',
+  'Posta que sí.',
+  'Por ahí te conviene esto.',
+  'Probalo hoy y después me contás.'
+];
+
+export const CLONE_JOIN_MODES = {
+  dinamico: 'Dinámico (micro-zoom + crossfade)',
+  directo: 'Directo (corte limpio + crossfade)'
+};
+
+export const normalizeCloneJoinMode = (v) => (v === 'directo' ? 'directo' : 'dinamico');
+
+/** Clave estable para comparar frases (sin ×, tildes, mayúsculas ni signos). */
+export function clonePhraseKey(p = '') {
+  return String(p || '')
+    .replace(/×/g, '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9%]+/g, ' ')
+    .trim();
+}
+
+/**
+ * Elige hasta `count` frases del listado que todavía no fueron creadas.
+ * Nunca recicla frases ya creadas: si no quedan disponibles, devuelve [].
+ */
+export function pickUnusedClonePhrases(candidates = [], used = [], count = 3) {
+  const limit = Math.max(1, Math.min(5, Number(count) || 3));
+  const usedKeys = new Set((Array.isArray(used) ? used : []).map(clonePhraseKey).filter(Boolean));
+  const seen = new Set();
+  const picked = [];
+  for (const raw of (Array.isArray(candidates) ? candidates : [])) {
+    const clean = String(raw || '').replace(/×/g, '').trim();
+    const k = clonePhraseKey(clean);
+    if (!k || seen.has(k) || usedKeys.has(k)) continue;
+    seen.add(k);
+    picked.push(clean);
+    if (picked.length >= limit) break;
+  }
+  return picked;
+}
+
+/** Agrega frases a `used` sin duplicar por `clonePhraseKey`, respetando `max`. */
+export function markClonePhrasesUsed(used = [], phrases = [], max = 500) {
+  const seen = new Set();
+  const next = [];
+  for (const item of [...(Array.isArray(used) ? used : []), ...(Array.isArray(phrases) ? phrases : [])]) {
+    const clean = String(item || '').replace(/×/g, '').trim();
+    const k = clonePhraseKey(clean);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    next.push(clean);
+  }
+  return next.slice(-max);
+}
+
+/**
+ * Divide un guion propio en frases cortas hablables (hasta `maxPhrases`).
+ * Respeta saltos de línea y solo subdivide por puntuación si una línea supera 95 caracteres.
+ */
+export function parseCloneScriptPhrases(script = '', maxPhrases = 12) {
+  const limit = Math.max(1, Math.min(24, Number(maxPhrases) || 12));
+  const rawLines = String(script || '')
+    .split(/\r?\n+/)
+    .map(l => l.replace(/^\s*(?:\d+[.)\-:]|[-•*])\s*/, '').trim())
+    .filter(Boolean);
+
+  const phrases = [];
+  for (const line of rawLines) {
+    if (phrases.length >= limit) break;
+    if (line.length <= 95) {
+      phrases.push(line);
+      continue;
+    }
+    const parts = line
+      .split(/(?<=[.!?;])\s+/)
+      .map(p => p.trim())
+      .filter(Boolean);
+    for (const part of parts) {
+      if (phrases.length >= limit) break;
+      phrases.push(part);
+    }
+  }
+  return phrases.slice(0, limit);
+}
+
+/**
+ * Agrupa frases en bloques secuenciales de hasta `perVideo` (default 3) sin duplicar.
+ */
+export function groupClonePhrases(phrases = [], perVideo = 3) {
+  const size = Math.max(1, Math.min(5, Number(perVideo) || 3));
+  const clean = (Array.isArray(phrases) ? phrases : []).map(p => String(p || '').trim()).filter(Boolean);
+  const groups = [];
+  for (let i = 0; i < clean.length; i += size) {
+    groups.push(clean.slice(i, i + size));
+  }
+  return groups;
+}
+
+/**
+ * Construye el prompt para generar una toma de «MI clon» en Gemini.
+ * Prioriza continuidad visual (misma postura neutra en pausas, mismo fondo/encuadre)
+ * para poder cortar cada frase y unirlas después sin saltos bruscos.
+ */
+export function buildCloneVideoPrompt({
+  phrases = [],
+  voiceStyle = 'natural',
+  language = 'es-AR',
+  keepBackground = true,
+  toneNotes = ''
+} = {}) {
+  const list = (Array.isArray(phrases) ? phrases : [phrases])
+    .map(p => String(p || '').trim())
+    .filter(Boolean);
+  if (!list.length) return '';
+
+  const n = list.length;
+  const voice = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
+  const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
+  const approxSec = n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
+
+  const bgInstruction = keepBackground
+    ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
+    : 'con un fondo de estudio profesional moderno y suavemente difuminado, iluminación cálida y limpia, manteniendo el mismo fondo, ropa y encuadre fijo durante todo el video para poder unir clips con continuidad.';
+
+  const scriptInstruction = n > 1
+    ? [
+      `La persona dice exactamente estas ${n} frases cortas en orden, en ${lang}, sin sobreactuar:`,
+      list.map((p, i) => `${i + 1}) "${p}"`).join(' '),
+      'Regla clave de continuidad: al empezar y al terminar cada frase, la persona vuelve a la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada) y hace una pausa silenciosa clara de alrededor de 0.7 segundos entre frase y frase para poder cortar justo en esas pausas.'
+    ].join(' ')
+    : [
+      `La persona dice exactamente esta frase en ${lang}, sin sobreactuar: "${list[0]}".`,
+      'Al empezar y al terminar la frase, la persona mantiene la misma postura neutra de la foto (mirando fijo a cámara, hombros relajados, boca suavemente cerrada).'
+    ].join(' ');
+
+  const extraTone = String(toneNotes || '').trim()
+    ? ` Indicaciones extra de tono y estilo: ${String(toneNotes).trim().slice(0, 240)}.`
+    : '';
+
+  return [
+    'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa y señas particulares).',
+    `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
+    scriptInstruction,
+    'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
+    `Voz ${voice}, labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
+  ].join(' ');
+}
+
+async function ffprobeJson(file) {
+  const { stdout } = await execFileAsync('ffprobe', [
+    '-v', 'error',
+    '-print_format', 'json',
+    '-show_format',
+    '-show_streams',
+    file
+  ], { timeout: 20_000 });
+  return JSON.parse(stdout);
+}
+
+async function getDuration(file) {
+  const info = await ffprobeJson(file);
+  return Number(info?.format?.duration) || 0;
+}
+
+async function getDimensions(file) {
+  const info = await ffprobeJson(file);
+  const v = (info.streams || []).find(s => s.codec_type === 'video');
+  return {
+    width: Number(v?.width) || 720,
+    height: Number(v?.height) || 1280,
+    hasAudio: (info.streams || []).some(s => s.codec_type === 'audio')
+  };
+}
+
+async function detectSilences(file, noise, minDur) {
+  const { stderr } = await execFileAsync('ffmpeg', [
+    '-hide_banner', '-nostats', '-i', file, '-vn',
+    '-af', `silencedetect=noise=${noise}:d=${minDur}`,
+    '-f', 'null', '-'
+  ], { timeout: 60_000, maxBuffer: 8 * 1024 * 1024 });
+  return parseSilences(stderr);
+}
+
+async function findEnergyValleys(file, duration, numPhrases) {
+  const sr = 16000;
+  const { stdout } = await execFileAsync('ffmpeg', [
+    '-hide_banner', '-v', 'error', '-i', file,
+    '-vn', '-ac', '1', '-ar', String(sr), '-f', 's16le', '-'
+  ], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 60_000 });
+
+  const sampleCount = Math.floor(stdout.length / 2);
+  const winSec = 0.12;
+  const hopSec = 0.02;
+  const winSamples = Math.floor(winSec * sr);
+  const hopSamples = Math.floor(hopSec * sr);
+
+  const rms = [];
+  for (let pos = 0; pos + winSamples <= sampleCount; pos += hopSamples) {
+    let sum = 0;
+    for (let i = 0; i < winSamples; i++) {
+      const val = stdout.readInt16LE((pos + i) * 2) / 32768;
+      sum += val * val;
+    }
+    rms.push({ t: (pos + winSamples / 2) / sr, e: Math.sqrt(sum / winSamples) });
+  }
+  if (!rms.length) return null;
+
+  const cuts = [];
+  for (let k = 1; k < numPhrases; k++) {
+    const center = (duration * k) / numPhrases;
+    const minT = Math.max(0.6, center - duration * 0.18);
+    const maxT = Math.min(duration - 0.6, center + duration * 0.18);
+    let best = null;
+    for (const r of rms) {
+      if (r.t < minT || r.t > maxT) continue;
+      if (cuts.some(c => Math.abs(c - r.t) < 0.9)) continue;
+      if (!best || r.e < best.e) best = r;
+    }
+    if (best) cuts.push(best.t);
+  }
+  cuts.sort((a, b) => a - b);
+  if (cuts.length !== numPhrases - 1) return null;
+
+  const sortedE = rms.map(r => r.e).sort((a, b) => a - b);
+  const thresh = Math.max(0.005, sortedE[Math.floor(sortedE.length * 0.5)] * 0.15);
+  const firstLoud = rms.find(r => r.e > thresh)?.t ?? 0;
+  const lastLoud = [...rms].reverse().find(r => r.e > thresh)?.t ?? duration;
+  const start0 = Math.max(0, firstLoud - 0.08);
+  const endN = Math.min(duration, lastLoud + 0.08);
+
+  const bounds = [start0, ...cuts];
+  const ends = [...cuts, endN];
+  const segs = bounds.map((s, i) => ({ start: Number(s.toFixed(2)), end: Number(ends[i].toFixed(2)) }));
+  return segs.every(s => s.end - s.start >= 0.5) ? segs : null;
+}
+
+async function trimDeadAir(src, dst, pad = 0.08) {
+  const dur = await getDuration(src).catch(() => 0);
+  const sils = await detectSilences(src, '-30dB', 0.12).catch(() => []);
+  const lead = sils.find(s => s.start <= 0.05);
+  const tail = sils.find(s => s.end >= dur - 0.05 && s.start > 0);
+  const start = lead ? Math.max(0, lead.end - pad) : 0;
+  const end = tail ? Math.min(dur, tail.start + pad) : dur;
+  const segDur = end - start;
+  if (dur <= 0 || segDur < 0.6) {
+    fs.copyFileSync(src, dst);
+    return;
+  }
+  await execFileAsync('ffmpeg', [
+    '-y', '-v', 'error',
+    '-ss', start.toFixed(3), '-i', src, '-t', segDur.toFixed(3),
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
+    '-movflags', '+faststart', dst
+  ], { timeout: 120_000 });
+}
+
+async function cutSegments(src, segs, outDir, prefix = 'seg') {
+  const made = [];
+  for (let i = 0; i < segs.length; i++) {
+    const rawClip = path.join(outDir, `raw-${prefix}-${i}.mp4`);
+    const finalClip = path.join(outDir, `${prefix}-${String(i + 1).padStart(2, '0')}.mp4`);
+    const dur = Math.max(0.5, segs[i].end - segs[i].start);
+    await execFileAsync('ffmpeg', [
+      '-y', '-v', 'error',
+      '-ss', segs[i].start.toFixed(3), '-i', src, '-t', dur.toFixed(3),
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '17', '-pix_fmt', 'yuv420p',
+      '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
+      '-movflags', '+faststart', rawClip
+    ], { timeout: 120_000 });
+    await trimDeadAir(rawClip, finalClip, 0.08);
+    try { fs.unlinkSync(rawClip); } catch {}
+    made.push(finalClip);
+  }
+  return made;
+}
+
+/**
+ * Corta una toma cruda en sus clips individuales (1 por frase), recortando aire muerto.
+ * Si hay 1 sola frase o no se detectan pausas, devuelve la toma entera recortada.
+ */
+export async function splitCloneVideoToClips({ file, phrases = [], outDir } = {}) {
+  if (!file || !fs.existsSync(file)) return [];
+  const targetDir = outDir || path.dirname(file);
+  fs.mkdirSync(targetDir, { recursive: true });
+  const cleanPhrases = (Array.isArray(phrases) ? phrases : []).map(p => String(p || '').trim()).filter(Boolean);
+  const dur = await getDuration(file).catch(() => 0);
+  const meta = await getDimensions(file).catch(() => ({ hasAudio: false }));
+  const prefix = `clon-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+
+  const fallbackSingle = async () => {
+    const out = path.join(targetDir, `${prefix}-full.mp4`);
+    if (meta.hasAudio) await trimDeadAir(file, out, 0.08);
+    else fs.copyFileSync(file, out);
+    const d = Number((await getDuration(out).catch(() => dur)).toFixed(2));
+    return [{ file: out, phrase: cleanPhrases.join(' | '), index: 0, durationSec: d }];
+  };
+
+  if (cleanPhrases.length <= 1 || !meta.hasAudio || dur < 1.2) {
+    return fallbackSingle();
+  }
+
+  // 1. Reutilizar splitter existente
+  const parts = await splitAvatarVideo(file, cleanPhrases, { outDir: targetDir }).catch(() => []);
+  if (parts.length) {
+    const out = [];
+    for (let i = 0; i < parts.length; i++) {
+      const target = path.join(targetDir, `${prefix}-f${i + 1}.mp4`);
+      await trimDeadAir(parts[i].file, target, 0.08);
+      try { fs.unlinkSync(parts[i].file); } catch {}
+      const d = Number((await getDuration(target).catch(() => 0)).toFixed(2));
+      out.push({ file: target, phrase: parts[i].phrase || cleanPhrases[i] || '', index: i, durationSec: d });
+    }
+    return out;
+  }
+
+  // 2. Fallback con silencedetect más fino
+  let segs = null;
+  for (const [noise, d] of [['-24dB', 0.10], ['-22dB', 0.08], ['-20dB', 0.06]]) {
+    const sils = await detectSilences(file, noise, d).catch(() => []);
+    segs = phraseSegmentsFromSilences(sils, dur, { phrases: cleanPhrases.length, pad: 0.08, edge: 0.25 });
+    if (segs) break;
+  }
+
+  // 3. Fallback por valles de energía RMS
+  if (!segs) {
+    segs = await findEnergyValleys(file, dur, cleanPhrases.length).catch(() => null);
+  }
+
+  if (!segs) {
+    return fallbackSingle();
+  }
+
+  const cutFiles = await cutSegments(file, segs, targetDir, prefix);
+  const out = [];
+  for (let i = 0; i < cutFiles.length; i++) {
+    const d = Number((await getDuration(cutFiles[i]).catch(() => 0)).toFixed(2));
+    out.push({ file: cutFiles[i], phrase: cleanPhrases[i] || '', index: i, durationSec: d });
+  }
+  return out;
+}
+
+async function normalizeClip(src, dst, width, height, zoom = 1.0, hasAudio = true) {
+  const vf = zoom > 1.001
+    ? `scale=${Math.round(width * zoom)}:${Math.round(height * zoom)}:force_original_aspect_ratio=increase,crop=${width}:${height}:(iw-${width})/2:(ih-${height})*0.28,fps=30,format=yuv420p`
+    : `scale=${width}:${height}:force_original_aspect_ratio=decrease,pad=${width}:${height}:(ow-iw)/2:(oh-ih)/2,fps=30,format=yuv420p`;
+
+  const args = hasAudio
+    ? ['-y', '-v', 'error', '-i', src, '-vf', vf, '-af', 'aresample=48000:async=1']
+    : [
+      '-y', '-v', 'error', '-i', src,
+      '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000',
+      '-vf', vf, '-map', '0:v:0', '-map', '1:a:0', '-shortest'
+    ];
+
+  await execFileAsync('ffmpeg', [
+    ...args,
+    '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
+    '-movflags', '+faststart', dst
+  ], { timeout: 120_000 });
+}
+
+async function joinWithCrossfade(normFiles, outFile, xfadeSec = 0.06) {
+  if (!normFiles.length) throw new Error('No hay clips para unir.');
+  if (normFiles.length === 1) {
+    fs.copyFileSync(normFiles[0], outFile);
+    return;
+  }
+  const durs = [];
+  for (const f of normFiles) durs.push(await getDuration(f));
+
+  const inputs = [];
+  for (const f of normFiles) inputs.push('-i', f);
+
+  const filterParts = [];
+  let prevV = '[0:v]';
+  let prevA = '[0:a]';
+  let cumDur = durs[0];
+
+  for (let i = 1; i < normFiles.length; i++) {
+    const overlap = Math.min(xfadeSec, Math.max(0.02, Math.min(cumDur, durs[i]) * 0.25));
+    const offset = Math.max(0.05, cumDur - overlap);
+    const outV = i === normFiles.length - 1 ? '[vout]' : `[v${i}]`;
+    const outA = i === normFiles.length - 1 ? '[aout]' : `[a${i}]`;
+    filterParts.push(`${prevV}[${i}:v]xfade=transition=fade:duration=${overlap.toFixed(3)}:offset=${offset.toFixed(3)}${outV}`);
+    filterParts.push(`${prevA}[${i}:a]acrossfade=d=${overlap.toFixed(3)}:c1=tri:c2=tri${outA}`);
+    prevV = outV;
+    prevA = outA;
+    cumDur = offset + durs[i];
+  }
+
+  await execFileAsync('ffmpeg', [
+    '-y', '-v', 'error',
+    ...inputs,
+    '-filter_complex', filterParts.join(';'),
+    '-map', '[vout]', '-map', '[aout]',
+    '-c:v', 'libx264', '-preset', 'medium', '-crf', '18', '-pix_fmt', 'yuv420p',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2',
+    '-movflags', '+faststart', outFile
+  ], { timeout: 180_000 });
+}
+
+/**
+ * Normaliza y une una lista ordenada de archivos de clip en un único video continuo.
+ */
+export async function joinCloneClipFiles({ clipFiles = [], outFile, joinMode = 'dinamico', workDir = '' } = {}) {
+  const validFiles = (Array.isArray(clipFiles) ? clipFiles : []).filter(f => f && fs.existsSync(f));
+  if (!validFiles.length) throw new Error('No hay clips válidos para unir.');
+  if (!outFile) throw new Error('Falta outFile.');
+
+  const mode = normalizeCloneJoinMode(joinMode);
+  const tmpDir = workDir || path.join(path.dirname(outFile), `clon-join-${Date.now().toString(36)}`);
+  const ownTmp = !workDir;
+  fs.mkdirSync(tmpDir, { recursive: true });
+  fs.mkdirSync(path.dirname(outFile), { recursive: true });
+
+  try {
+    const firstMeta = await getDimensions(validFiles[0]);
+    const targetW = firstMeta.width % 2 === 0 ? firstMeta.width : firstMeta.width - 1;
+    const targetH = firstMeta.height % 2 === 0 ? firstMeta.height : firstMeta.height - 1;
+
+    const normFiles = [];
+    for (let i = 0; i < validFiles.length; i++) {
+      const dst = path.join(tmpDir, `norm-${i}.mp4`);
+      const zoom = mode === 'dinamico' && i % 2 === 1 ? 1.06 : 1.0;
+      const clipMeta = await getDimensions(validFiles[i]).catch(() => ({ hasAudio: false }));
+      await normalizeClip(validFiles[i], dst, targetW, targetH, zoom, clipMeta.hasAudio);
+      normFiles.push(dst);
+    }
+
+    await joinWithCrossfade(normFiles, outFile, 0.06);
+    const durationSec = Number((await getDuration(outFile)).toFixed(2));
+    const sizeBytes = fs.statSync(outFile).size;
+    return { outFile, clipCount: validFiles.length, durationSec, sizeBytes, joinMode: mode };
+  } finally {
+    if (ownTmp) {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
+  }
+}
+
+/**
+ * Corta cada toma cruda en sus frases y une todo en un único video continuo.
+ */
+export async function splitAndJoinCloneVideos({ rawVideos = [], outFile, joinMode = 'dinamico', workDir = '' } = {}) {
+  if (!Array.isArray(rawVideos) || !rawVideos.length) {
+    throw new Error('No hay videos crudos para procesar.');
+  }
+  const tmpDir = workDir || path.join(path.dirname(outFile), `clon-work-${Date.now().toString(36)}`);
+  const ownTmp = !workDir;
+  fs.mkdirSync(tmpDir, { recursive: true });
+  try {
+    const clipFiles = [];
+    for (const item of rawVideos) {
+      const clips = await splitCloneVideoToClips({ file: item?.file, phrases: item?.phrases || [], outDir: tmpDir });
+      for (const c of clips) clipFiles.push(c.file);
+    }
+    return await joinCloneClipFiles({ clipFiles, outFile, joinMode, workDir: path.join(tmpDir, 'join') });
+  } finally {
+    if (ownTmp) {
+      try { fs.rmSync(tmpDir, { recursive: true, force: true }); } catch {}
+    }
+  }
+}

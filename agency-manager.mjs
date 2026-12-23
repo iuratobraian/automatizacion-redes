@@ -5,6 +5,7 @@ import { fileURLToPath } from 'url';
 import { normalizeNicheDossier } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { notifyAdmin } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { isServiceVisible, PLAN_ACCOUNTS } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
+import { prepayQuote } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -122,7 +123,7 @@ export const ONE_TIME_SERVICES_CATALOG = [
     billingType: 'one_time',
     title: 'Tienda Online Personalizada (TiendaCloud)',
     badge: 'PAGO ÚNICO · TIENDACLOUD',
-    description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago, diseño premium y dominio conectado.',
+    description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago, diseño premium y dominio propio de regalo incluido.',
     priceUSD: 240,
     deliveryDays: '7 a 10 días'
   },
@@ -132,7 +133,7 @@ export const ONE_TIME_SERVICES_CATALOG = [
     billingType: 'one_time',
     title: 'Landing Page Personalizada de Alta Conversión',
     badge: 'PAGO ÚNICO · CONVERSIÓN',
-    description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel de medición para captar leads y turnos todos los días.',
+    description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel de medición para captar leads y turnos todos los días. Dominio propio de regalo incluido.',
     priceUSD: 150,
     deliveryDays: '4 a 6 días'
   },
@@ -317,7 +318,9 @@ export function computeClientEnabledPanels(client = {}) {
     tienda: Boolean(explicit.tienda),
     landing: Boolean(explicit.landing),
     ads: Boolean(explicit.ads),
-    automation: Boolean(explicit.automation)
+    automation: Boolean(explicit.automation),
+    // Bot de seguir: EN PRUEBA, no se vende. Solo se prende a mano (ni el plan ni los extras lo habilitan).
+    follow: explicit.follow === true
   };
 
   if (isPaid) {
@@ -372,11 +375,17 @@ export function unlockPanelsForService(client, serviceId) {
   }
 }
 
+// Cantidad del plan: respeta el 0 (0 reels o 0 historias es una elección válida); solo usa el valor por defecto si no vino.
+export function planCount(value, fallback) {
+  const n = Number(value);
+  return value === undefined || value === null || value === '' || !Number.isFinite(n) ? fallback : n;
+}
+
 export function calculateQuotePrice(params = {}, pricingOverride = null) {
   const cfg = pricingOverride || PRICING_CONFIG;
-  const postsPerMonth = Math.max(4, Math.min(60, Number(params.postsPerMonth) || 12));
-  const reelsPerMonth = Math.max(0, Math.min(30, Number(params.reelsPerMonth) || 4));
-  const storiesPerDay = Math.max(0, Math.min(5, Number(params.storiesPerDay) || 2));
+  const postsPerMonth = Math.max(4, Math.min(60, planCount(params.postsPerMonth, 12)));
+  const reelsPerMonth = Math.max(0, Math.min(30, planCount(params.reelsPerMonth, 4)));
+  const storiesPerDay = Math.max(0, Math.min(5, planCount(params.storiesPerDay, 2)));
   const contentCreation = cfg.contentCreationMultiplier[params.contentCreation] !== undefined
     ? params.contentCreation
     : 'hybrid';
@@ -412,7 +421,9 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
     totalUSD,
     totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
     totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),
-    breakdown
+    breakdown,
+    // Pago adelantado elegido en la web (1, 3, 6 o 12 meses) con su descuento
+    prepay: prepayQuote(totalUSD, params.billingMonths)
   };
 }
 
@@ -808,7 +819,7 @@ function normalizeClientRecord(c) {
       currency: c.plan?.currency || 'USD',
       paymentStatus: c.billing?.paymentStatus || 'paid',
       paymentMethod: c.billing?.paymentMethod || 'transfer',
-      contractedSummary: c.billing?.contractedSummary || `${c.plan?.postsPerMonth || 12} Feed · ${c.plan?.reelsPerMonth || 4} Reels · ${c.plan?.storiesPerDay || 2} Historias/día`,
+      contractedSummary: c.billing?.contractedSummary || `${c.plan?.postsPerMonth ?? 12} Feed · ${c.plan?.reelsPerMonth ?? 4} Reels · ${c.plan?.storiesPerDay ?? 2} Historias/día`,
       lastPaymentAt: c.billing?.lastPaymentAt || now,
       payments: Array.isArray(c.billing?.payments) ? c.billing.payments : []
     },
@@ -1120,7 +1131,7 @@ export function createClientFromQuote(payload) {
   const now = new Date().toISOString();
 
   const objectives = [];
-  const postsTarget = (Number(payload.plan?.postsPerMonth) || 12) + (Number(payload.plan?.reelsPerMonth) || 4);
+  const postsTarget = (planCount(payload.plan?.postsPerMonth, 12)) + (planCount(payload.plan?.reelsPerMonth, 4));
   objectives.push({
     id: generateId('obj'),
     title: payload.language === 'pt' ? 'Publicações mensais contratadas' : 'Publicaciones mensuales contratadas',
@@ -1174,9 +1185,9 @@ export function createClientFromQuote(payload) {
     status: 'pending_setup',
     createdAt: now,
     plan: {
-      postsPerMonth: Number(payload.plan?.postsPerMonth) || 12,
-      reelsPerMonth: Number(payload.plan?.reelsPerMonth) || 4,
-      storiesPerDay: Number(payload.plan?.storiesPerDay) || 2,
+      postsPerMonth: planCount(payload.plan?.postsPerMonth, 12),
+      reelsPerMonth: planCount(payload.plan?.reelsPerMonth, 4),
+      storiesPerDay: planCount(payload.plan?.storiesPerDay, 2),
       contentCreation: payload.plan?.contentCreation || 'hybrid',
       communityManagement: Boolean(payload.plan?.communityManagement),
       dmAutomation: Boolean(payload.plan?.dmAutomation),
@@ -1186,6 +1197,7 @@ export function createClientFromQuote(payload) {
         ? payload.plan.platforms
         : ['instagram'],
       monthlyPriceUSD: pricing.totalUSD,
+      billingMonths: pricing.prepay?.months || 1,
       currency: payload.currency || (payload.country === 'BR' ? 'BRL' : 'ARS'),
       acceptedAt: now
     },
@@ -1194,10 +1206,14 @@ export function createClientFromQuote(payload) {
       dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       amountDueUSD: pricing.totalUSD,
+      // Primer pago: cubre `prepaidMonths` meses con el descuento de pago adelantado
+      prepaidMonths: pricing.prepay?.months || 1,
+      firstPaymentUSD: pricing.prepay?.totalUSD ?? pricing.totalUSD,
+      firstPaymentPending: true,
       currency: payload.currency || 'USD',
       paymentStatus: 'pending',
       paymentMethod: 'transfer',
-      contractedSummary: `${Number(payload.plan?.postsPerMonth) || 12} Feed · ${Number(payload.plan?.reelsPerMonth) || 4} Reels · ${Number(payload.plan?.storiesPerDay) || 2} Historias/día`,
+      contractedSummary: `${planCount(payload.plan?.postsPerMonth, 12)} Feed · ${planCount(payload.plan?.reelsPerMonth, 4)} Reels · ${planCount(payload.plan?.storiesPerDay, 2)} Historias/día`,
       lastPaymentAt: null,
       payments: []
     },

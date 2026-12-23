@@ -3185,6 +3185,9 @@
 
     let posFrac = o.position === 'top' ? 0.21 : o.position === 'bottom' ? 0.62 : 0.44;
     if (preset.layout === 'viral') posFrac = 0.58;
+    // Reel con avatar hablando: la cara ocupa la mitad de arriba, así que ningún texto va arriba ni al centro.
+    const avatarSafe = Boolean(row?.avatarMode || (Array.isArray(row?.clips) && row.clips.some(c => c && c.avatar)));
+    if (avatarSafe) posFrac = Math.max(posFrac, 0.62);
 
     /* --- Etapas y colocación dinámica ---
      * El guion se cuenta en etapas (gancho → etapa 1 → etapa 2…). La caja de la plantilla abraza
@@ -3235,7 +3238,7 @@
     const dynamicPlacement = preset.dynamicLayout === true && row.cfg?.dynamicLayout !== false && !mediaBounds && soloStages.length > 0;
     const segPos = [];
     if (dynamicPlacement) {
-      const slots = [0.31, 0.46, 0.61];
+      const slots = avatarSafe ? [0.58, 0.64, 0.7] : [0.31, 0.46, 0.61];
       const zones = Array.isArray(o.fxZones) ? o.fxZones : [];
       const seed = String(row.id || index).split('').reduce((n, c) => n + c.charCodeAt(0), 0);
       for (let n = 0; n < segStarts.length; n++) {

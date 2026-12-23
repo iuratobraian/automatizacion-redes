@@ -1711,6 +1711,14 @@
   }
 
   // Velocidad propia de cada video (se multiplica por la velocidad general del reel + speedRamp opcional)
+  /** Clip de avatar (marcado por Auto-avatar/Director o porque el video es de la carpeta Avatar). */
+  function isAvatarClip(clip) {
+    if (!clip || clip.type !== 'video') return false;
+    if (clip.avatar) return true;
+    const v = state.videos[clip.mediaIndex];
+    return Boolean(v && (v.isAvatar || window.AvatarAutopilot?.isAvatarVideo?.(v)));
+  }
+
   function clipSpeedOf(clip, localT = 0, clipDur = 0) {
     const v = Number(clip?.speed);
     let base = clip?.type === 'video' && Number.isFinite(v) && v > 0 ? clamp(v, 0.25, 3) : 1;
@@ -2301,7 +2309,10 @@
     }
 
     const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
-    const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionId, transitionProgress } = info;
+    const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionProgress } = info;
+    // El avatar se ve entero y quieto: sin transiciones que lo mezclen ni efectos de cámara
+    const avatarNow = isAvatarClip(clip);
+    const transitionId = (avatarNow || isAvatarClip(prevClip)) ? 'none' : info.transitionId;
     const clipChanged = clipIndex !== state.activeTimelineClipIdx;
 
     if (clipChanged) {
@@ -2409,11 +2420,12 @@
       clipDuration: clipDur,
       clipIndex,
       isImage: clip.type === 'image',
-      clipCameraMotion: clip.cameraMotion || '',
-      clipColorGrade: clip.colorGrade || '',
-      clipZoomBias: Number(clip.zoomBias) || 1,
-      clipPanBiasX: Number(clip.panBiasX) || 0,
-      clipPanBiasY: Number(clip.panBiasY) || 0
+      clipCameraMotion: avatarNow ? 'still' : (clip.cameraMotion || ''),
+      clipColorGrade: avatarNow ? 'none' : (clip.colorGrade || ''),
+      clipZoomBias: avatarNow ? 1 : (Number(clip.zoomBias) || 1),
+      clipPanBiasX: avatarNow ? 0 : (Number(clip.panBiasX) || 0),
+      clipPanBiasY: avatarNow ? 0 : (Number(clip.panBiasY) || 0),
+      isAvatar: avatarNow
     };
   }
 
@@ -3564,9 +3576,9 @@
       const durEl = document.createElement('span');
       durEl.className = 'clip-dur';
       const effDur = clipEffectiveDuration(clip, speed);
-      durEl.textContent = clip.type === 'video'
+      durEl.textContent = (clip.type === 'video'
         ? `${effDur.toFixed(1)}s · ✂`
-        : `${effDur.toFixed(1)}s · 🖼`;
+        : `${effDur.toFixed(1)}s · 🖼`) + (clip.muted ? ' · 🔇' : '');
       meta.append(nameEl, durEl);
       top.append(thumbEl, meta);
 
@@ -3587,6 +3599,13 @@
         mkBtn('←', 'Mover a la izquierda', '', () => moveClip(idx, -1)),
         mkBtn('→', 'Mover a la derecha', '', () => moveClip(idx, 1)),
         mkBtn('⇄', 'Cambiar por otro video o foto subidos', '', () => window.StudioLibrary.openReplace(idx)),
+        ...(clip.type === 'video' ? [mkBtn(clip.muted ? '🔇' : '🔊', clip.muted ? 'Activar sonido de este clip' : 'Silenciar este clip', 'clip-mute-btn' + (clip.muted ? ' is-muted' : ''), () => {
+          if (clip.muted) delete clip.muted; else clip.muted = true;
+          renderClipTimeline();
+          drawCurrent(state.scrubT);
+          changed();
+          toast(clip.muted ? `🔇 Clip #${idx + 1} silenciado` : `🔊 Clip #${idx + 1} con sonido`);
+        })] : []),
         mkBtn('⧉', 'Duplicar clip', '', () => duplicateClip(idx)),
         mkBtn('×', 'Eliminar clip', 'danger', () => removeClip(idx))
       );
@@ -4967,6 +4986,10 @@
     const vol = Number(clip.volume ?? 1);
     $('clipVolume').value = String(vol);
     $('clipVolumeVal').textContent = `${Math.round(vol * 100)}%`;
+    if ($('clipMuteBtn')) {
+      $('clipMuteBtn').textContent = clip.muted ? '🔊 Activar sonido' : '🔇 Silenciar este clip';
+      $('clipMuteBtn').classList.toggle('is-on', Boolean(clip.muted));
+    }
     const csp = clipSpeedOf(clip);
     if ($('clipSpeed')) {
       $('clipSpeed').value = String(csp);
@@ -7225,7 +7248,17 @@
       if (!clip) return;
       clip.volume = Number($('clipVolume').value);
       $('clipVolumeVal').textContent = `${Math.round(clip.volume * 100)}%`;
+      if (clip.muted && clip.volume > 0) { delete clip.muted; renderClipTrimmer(); renderClipTimeline(); changed(); }
       drawCurrent(state.scrubT);
+    };
+    if ($('clipMuteBtn')) $('clipMuteBtn').onclick = () => {
+      const clip = ensureRowClips(state.current)[state.selectedClipIdx];
+      if (!clip || clip.type !== 'video') return;
+      if (clip.muted) delete clip.muted; else clip.muted = true;
+      renderClipTrimmer();
+      renderClipTimeline();
+      drawCurrent(state.scrubT);
+      changed();
     };
     if ($('tlSplitAtPlayheadBtn')) {
       $('tlSplitAtPlayheadBtn').onclick = () => {
@@ -10538,6 +10571,7 @@
     showStep: activateWorkspaceStep,
     speed: () => Number(state.rows.length ? value(state.current, 'speed') : state.base.speed) || 1,
     activeClip: t => (state.rows.length ? resolveTimelineAt(state.current, t)?.clip : null),
+    isAvatarClip,
     getAudioGraph: () => audioGraph,
     refreshSelection() {
       syncQuickPreviewControls();

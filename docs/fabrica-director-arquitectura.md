@@ -77,6 +77,14 @@ Responsabilidades → módulo real:
 - Al recargar, lo que estaba a medias o listo vuelve a *pendiente* (los clips no se guardan); lo grabado y lo fallido
   se conservan.
 
+**Modo Auto-avatar**: cada video de avatar de ~10 s trae 3 frases distintas de ~3 s separadas por pausas; hay que
+  cortarlas en las pausas e intercalarlas (avatar → apoyo → avatar → apoyo…, con video de Pexels/Pixabay o imagen de
+  apoyo, silenciado) hasta desarrollar la idea, y mientras se ve el avatar nada va en la parte superior —la cara—:
+  los textos van desde la mitad para abajo. `avatar-autopilot.js` busca los cortes por energía del audio
+  (`findPhraseSegments`) y arma la secuencia intercalada (`buildInterleavedClips`, apoyo con `muted: true` y avance
+  sin volver a 0); el Director lo consume con `prepareAvatar`/`drawAvatar` en `reel-director.js` (estilo
+  «🧑 Avatar + apoyo», o automático si el reel trae un `avatar-*.mp4`; en el editor, botón «🧑 Auto-avatar»).
+
 ### 3.1 Candados (edición no destructiva)
 
 - Por reel: `row.cfg.aiLocks = { clips, voice, subtitles, style, music }`, desde «🔒 Proteger de la IA» en la barra.

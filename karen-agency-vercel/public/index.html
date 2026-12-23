@@ -41,7 +41,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223b" />
   <style>
     .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(var(--ks-ink-rgb),.06); }
     .story-chapter:last-of-type { border-bottom: 0; }
@@ -138,6 +138,7 @@
         <a href="#enfoque" class="btn btn-outline btn-sm">Enfoque</a>
         <a href="#comparativa" class="btn btn-outline btn-sm">Antes y Después</a>
         <a href="#soluciones" class="btn btn-outline btn-sm">Web &amp; Tiendas</a>
+        <a href="/servicios" class="btn btn-outline btn-sm">Servicios</a>
         <a href="#contratar" class="btn btn-outline btn-sm">Armar Plan</a>
         <a href="/soporte" class="btn btn-outline btn-sm">🛟 Soporte</a>
         <a href="/client" class="btn btn-gold btn-sm">Panel Clientes</a>
@@ -167,6 +168,7 @@
         <a href="#comparativa" class="ks-drawer-link"><span>03 · Antes y Después</span><span>→</span></a>
         <a href="#espacio" class="ks-drawer-link"><span>04 · Panel Privado</span><span>→</span></a>
         <a href="#soluciones" class="ks-drawer-link"><span>05 · Tiendas &amp; Web</span><span>→</span></a>
+        <a href="/servicios" class="ks-drawer-link"><span>✦ Todos los servicios</span><span>→</span></a>
         <a href="#contratar" class="ks-drawer-link is-primary"><span>✨ Armar Plan a Medida</span><span>→</span></a>
         <a href="#testimonios" class="ks-drawer-link"><span>★ Testimonios</span><span>→</span></a>
         <span class="ks-drawer-group-label">Accesos Directos</span>
@@ -239,6 +241,10 @@
         </p>
       </div>
 
+      <div style="display:flex; gap:12px; flex-wrap:wrap; margin:-10px 0 24px;">
+        <a href="#contratar" class="btn btn-gold btn-sm">Armar mi plan de redes →</a>
+        <a href="/servicios/community-manager" class="btn btn-outline btn-sm">Ver todo sobre gestión de redes</a>
+      </div>
       <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:24px;">
         <div class="photo-frame" style="min-height:340px;">
           <img loading="lazy" decoding="async" src="/agency-assets/team-office.webp" alt="Equipo creativo trabajando en oficina" />
@@ -362,7 +368,7 @@
                 <span style="color:#a8a8a8;">Salud y Belleza</span><br/>
                 ✨ Tratamientos faciales de autor · Atención personalizada<br/>
                 📍 Palermo Soho · Respuesta inmediata<br/>
-                <span style="color:var(--ks-blue-text); font-weight:600;">🔗 estudiopalermo.com/reservas</span>
+                <span style="color:#93c5fd; font-weight:600;">🔗 estudiopalermo.com/reservas</span>
               </div>
               <div class="ig-action-btns">
                 <div class="ig-btn-follow">Seguir</div>
@@ -451,6 +457,8 @@
           <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_tiendacloud')">Crear mi Tienda Online →</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('srv_store_management')">Delegar administración mensual</button>
+            <a href="/servicios/tienda-online" class="btn btn-outline btn-sm">¿Ya tenés tienda? Pasate con nosotros →</a>
+            <span class="ks-novedad">🌐 NOVEDAD · Dominio propio de regalo con tu tienda</span>
           </div>
         </div>
 
@@ -499,7 +507,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.3 17.5L9.8 6.2C10.5 5 12 4.6 13.2 5.3C14.4 6 14.8 7.5 14.1 8.7L7.6 20C6.9 21.2 5.4 21.6 4.2 20.9C3 20.2 2.6 18.7 3.3 17.5Z" fill="#FBBC04"/><path d="M20.7 17.5L14.2 6.2C13.5 5 12 4.6 10.8 5.3C9.6 6 9.2 7.5 9.9 8.7L16.4 20C17.1 21.2 18.6 21.6 19.8 20.9C21 20.2 21.4 18.7 20.7 17.5Z" fill="#4285F4"/><circle cx="5.4" cy="18.7" r="2.7" fill="#34A853"/></svg>
               GOOGLE ADS · INTENCIÓN DE COMPRA
             </div>
-            <strong style="font-size:14px; color:#fff; display:block; margin-top:4px;">Tu marca primera cuando alguien busca tu servicio en Google</strong>
+            <strong style="font-size:14px; color:var(--text-main); display:block; margin-top:4px;">Tu marca primera cuando alguien busca tu servicio en Google</strong>
             <span style="font-size:12px; color:var(--text-muted);">Landing page rápida con reseñas reales, diagnóstico claro y botón directo a WhatsApp.</span>
           </div>
           <div style="padding:14px; border-radius:12px; background:rgba(0,100,224,.09); border:1px solid rgba(56,189,248,.32);">
@@ -546,6 +554,10 @@
           <div style="display:flex; gap:12px; flex-wrap:wrap;">
             <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_landingpage')">Encargar mi Página Web →</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('srv_meta_google_ads')">Lanzar campañas Meta &amp; Google</button>
+            <a href="/servicios/landing-page" class="btn btn-outline btn-sm">Todo sobre landing pages</a>
+            <span class="ks-novedad">🌐 NOVEDAD · Dominio propio de regalo con tu landing</span>
+            <a href="/servicios/publicidad" class="btn btn-outline btn-sm">Todo sobre publicidad</a>
+            <a href="/servicios/google-maps" class="btn btn-outline btn-sm">Aparecer en Google Maps</a>
           </div>
         </div>
       </div>
@@ -565,17 +577,18 @@
           <p data-site-copy="systemsDetail" style="color:var(--text-muted); font-size:14px; line-height:1.65; margin:0 0 22px;">
             ¿Tenés un proceso distinto o una idea específica para tu empresa? <strong>Contanos qué necesitás: estamos dispuestos a trabajar en cualquier proyecto a medida</strong> para que tu operación sea más rápida, precisa y rentable que la de tu competencia.
           </p>
-          <button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('srv_custom_automation')">Contarnos tu proyecto →</button>
+          <div style="display:flex; gap:12px; flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('srv_custom_automation')">Contarnos tu proyecto →</button>
+          <a href="/servicios/sistemas-a-medida" class="btn btn-outline btn-sm">Ver ejemplos y cómo trabajamos</a></div>
         </div>
 
         <div class="browser-mock" style="padding:20px; display:flex; flex-direction:column; gap:11px;">
           <div style="font-size:11.5px; color:var(--gold-light); font-weight:700; letter-spacing:.05em;">⚡ CASOS REALES QUE RESOLVIMOS</div>
           <div style="padding:11px 14px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); font-size:12.5px; line-height:1.5;">
-            <strong style="color:#fff;">📸 Tus fotos, publicadas con criterio</strong><br/>
+            <strong style="color:var(--text-main);">📸 Tus fotos, publicadas con criterio</strong><br/>
             <span style="color:var(--text-muted);">Nos mandás tus fotos desde el celular o Drive y nuestro equipo elige las mejores, escribe el texto y las programa.</span>
           </div>
           <div style="padding:11px 14px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); font-size:12.5px; line-height:1.5;">
-            <strong style="color:#fff;">💬 Atención DM, Comentarios &amp; Calificación de Leads</strong><br/>
+            <strong style="color:var(--text-main);">💬 Atención DM, Comentarios &amp; Calificación de Leads</strong><br/>
             <span style="color:var(--text-muted);">Leemos cada consulta, separamos los contactos personales y respondemos para convertirlas en ventas.</span>
           </div>
           <div style="padding:11px 14px; border-radius:12px; background:rgba(236,72,153,.09); border:1px solid rgba(236,72,153,.28); font-size:12.5px; line-height:1.5;">
@@ -588,147 +601,11 @@
 
     <!-- CAPÍTULO 8 (planes de suscripción por cuentas): quitado de la web el 2026-12-17 hasta definir precios coherentes. -->
 
-    <!-- CAPÍTULO 6: CONFIGURADOR INTERACTIVO CON BARRITAS Y PROGRESO REAL (SIN ALIAS NI CRIPTO EXPUESTO) -->
+    <!-- CAPÍTULO 6: ARMADOR DE PEDIDO (varios servicios juntos, compra en el mismo lugar) — agency-assets/ks-plan-builder.js -->
     <section id="contratar" class="story-chapter reveal-section">
-      <div class="wizard-card">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:16px; margin-bottom:20px;">
-          <div>
-            <span class="badge badge-gold">PLANIFICACIÓN A MEDIDA · DEDICACIÓN PLENA</span>
-            <h2 data-site-copy="quoteTitle" class="font-serif" style="margin:10px 0 4px; font-size:clamp(1.7rem,3vw,2.35rem);">Diseñemos juntos el plan para tu marca</h2>
-            <p data-site-copy="quoteDescription" style="margin:0; font-size:13.5px; color:var(--text-muted);">Deslizá las barras según la intensidad que buscás y armemos una propuesta pensada exactamente para tu etapa actual.</p>
-          </div>
-          <div class="wizard-price-box" style="text-align:right; padding:12px 18px; border-radius:16px; background:rgba(245,185,66,.07); border:1px solid var(--border-gold);">
-            <div>
-              <span style="font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.08em;">Inversión mensual estimada</span>
-              <div id="qDiscountTag" style="font-size:11.5px; color:var(--ks-green-text); margin-top:2px;"></div>
-            </div>
-            <div id="qPriceUSD" class="font-serif tabular" style="font-size:2rem; color:var(--gold-light); font-weight:700; line-height:1.1;">US$ —</div>
-          </div>
-        </div>
+      <div id="ksPlanBuilder" class="wizard-card"><noscript>Activá JavaScript para armar tu plan.</noscript></div>
+    </section>
 
-        <!-- BARRA DE PROGRESO DEL ASISTENTE -->
-        <div class="wizard-progress-head">
-          <span id="wizStepLabel">Paso 1 de 3 · Definí el ritmo de contenido</span>
-          <strong id="wizPctLabel" class="tabular" style="color:var(--gold-light);">33% completado</strong>
-        </div>
-        <div class="growth-bar-track"><div id="wizProgressBar" class="growth-bar-fill" style="width:33%;"></div></div>
-
-        <div class="wizard-tabs">
-          <button type="button" class="wtab active" id="wtab1" onclick="goWizardStep(1)">01 · Ritmo</button>
-          <button type="button" class="wtab" id="wtab2" onclick="goWizardStep(2)">02 · Tu Marca</button>
-          <button type="button" class="wtab" id="wtab3" onclick="goWizardStep(3)">03 · Resumen</button>
-        </div>
-
-        <form id="quoteForm" novalidate>
-          <!-- PASO 1: SLIDERS (BARRITAS) -->
-          <div id="wPane1" class="step-pane">
-            <div class="admin-mobile-stack" style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:18px;">
-              <div class="slider-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <label for="qPosts" style="font-size:13px; font-weight:700;">Publicaciones Feed</label>
-                  <span id="valPosts" class="badge badge-gold tabular">16 / mes</span>
-                </div>
-                <input type="range" id="qPosts" class="luxury-range" min="4" max="30" step="2" value="16" />
-                <small style="color:var(--text-muted); font-size:11.5px;">Diseño editorial, carruseles y fotografía cuidada.</small>
-              </div>
-
-              <div class="slider-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <label for="qReels" style="font-size:13px; font-weight:700;">Reels Producidos</label>
-                  <span id="valReels" class="badge badge-magenta tabular">8 / mes</span>
-                </div>
-                <input type="range" id="qReels" class="luxury-range" min="0" max="20" step="1" value="8" />
-                <small style="color:var(--text-muted); font-size:11.5px;">Edición dinámica, ritmo visual y alcance nuevo.</small>
-              </div>
-
-              <div class="slider-card">
-                <div style="display:flex; justify-content:space-between; align-items:center;">
-                  <label for="qStories" style="font-size:13px; font-weight:700;">Historias Diarias</label>
-                  <span id="valStories" class="badge badge-feed tabular">2 / día</span>
-                </div>
-                <input type="range" id="qStories" class="luxury-range" min="0" max="5" step="1" value="2" />
-                <small style="color:var(--text-muted); font-size:11.5px;">Cercanía diaria, interacción y recordación de marca.</small>
-              </div>
-            </div>
-
-            <div class="admin-mobile-stack" style="display:grid; grid-template-columns:repeat(3,1fr); gap:12px; margin-bottom:22px;">
-              <button type="button" class="pillar-toggle selected" id="pilComm" onclick="togglePillar('pilComm')">
-                <div>
-                  <strong style="display:block; font-size:13px;">💬 Gestión de Comunidad</strong>
-                  <span style="font-size:11.5px; color:var(--text-muted);">Atención cálida de comentarios y perfil</span>
-                </div>
-                <span>✓</span>
-              </button>
-              <button type="button" class="pillar-toggle selected" id="pilDm" onclick="togglePillar('pilDm')">
-                <div>
-                  <strong style="display:block; font-size:13px;">📩 Seguimiento de Consultas</strong>
-                  <span style="font-size:11.5px; color:var(--text-muted);">Orden y respuesta en bandeja privada</span>
-                </div>
-                <span>✓</span>
-              </button>
-              <button type="button" class="pillar-toggle" id="pilBundle" onclick="togglePillar('pilBundle')">
-                <div>
-                  <strong style="display:block; font-size:13px;">🌐 Combinar con Web / Ads</strong>
-                  <span style="font-size:11.5px; color:var(--ks-green-text);">Activa 10% de bonificación mensual</span>
-                </div>
-                <span>+</span>
-              </button>
-            </div>
-
-            <div style="display:flex; justify-content:flex-end;">
-              <button type="button" class="btn btn-primary" onclick="goWizardStep(2)">Siguiente: Contanos sobre tu marca →</button>
-            </div>
-          </div>
-
-          <!-- PASO 2: OBJETIVOS E IDENTIDAD -->
-          <div id="wPane2" class="step-pane hidden">
-            <div style="margin-bottom:14px;">
-              <label style="display:block; font-size:13px; font-weight:700; margin-bottom:8px; color:var(--gold-light);">¿Cuál es la prioridad número uno para tu marca hoy?</label>
-              <div class="goal-chips">
-                <button type="button" class="goal-chip selected" data-goal="Generar ventas y consultas diarias">Generar ventas y consultas diarias</button>
-                <button type="button" class="goal-chip" data-goal="Llenar agenda de turnos y reservas">Llenar agenda de turnos y reservas</button>
-                <button type="button" class="goal-chip" data-goal="Elevar la imagen y autoridad de marca">Elevar la imagen y autoridad de marca</button>
-                <button type="button" class="goal-chip" data-goal="Delegar todo para recuperar mi tiempo">Delegar todo para recuperar mi tiempo</button>
-              </div>
-            </div>
-
-            <div class="admin-mobile-stack" style="display:grid; grid-template-columns:repeat(3,1fr); gap:14px; margin-bottom:20px;">
-              <div class="form-group" style="margin:0;"><label for="qName">Tu Nombre</label><input type="text" id="qName" required placeholder="Ej: Lucía Fernández" /></div>
-              <div class="form-group" style="margin:0;"><label for="qBiz">Nombre de tu Marca</label><input type="text" id="qBiz" required placeholder="Ej: Estudio Palermo" /></div>
-              <div class="form-group" style="margin:0;"><label for="qIg">Usuario de Instagram</label><input type="text" id="qIg" required placeholder="@tumarca" /></div>
-              <div class="form-group" style="margin:0;"><label for="qNiche">Rubro / Actividad</label><input type="text" id="qNiche" placeholder="Estética, Moda, Servicios, Gastronomía..." /></div>
-              <div class="form-group" style="margin:0;"><label for="qEmail">Email para tu Panel Privado</label><input type="email" id="qEmail" required placeholder="vos@tumarca.com" /></div>
-              <div class="form-group" style="margin:0;"><label for="qPass">Creá tu contraseña de acceso (mínimo 12 caracteres)</label><input type="password" id="qPass" minlength="12" required /></div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; gap:12px; flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline" onclick="goWizardStep(1)">← Ajustar ritmo</button>
-              <button type="button" class="btn btn-primary" onclick="goWizardStep(3)">Ver Resumen de mi Plan →</button>
-            </div>
-          </div>
-
-          <!-- PASO 3: RESUMEN EJECUTIVO & ACTIVACIÓN DEDICADA (SIN ALIAS NI CRIPTO) -->
-          <div id="wPane3" class="step-pane hidden">
-            <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1.1fr 0.9fr; gap:20px; align-items:center; margin-bottom:18px;">
-              <div style="padding:20px; border-radius:18px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
-                <span class="badge badge-gold">TU PROPUESTA PERSONALIZADA</span>
-                <h3 id="sumHeadline" class="font-serif" style="margin:10px 0 8px; font-size:1.35rem;">Plan de Acompañamiento</h3>
-                <div id="sumDeliverables" style="font-size:13.5px; color:var(--text-soft); display:flex; flex-direction:column; gap:6px;"></div>
-              </div>
-              <div style="padding:20px; border-radius:18px; background:rgba(245,185,66,.06); border:1px solid var(--border-gold); display:flex; flex-direction:column; gap:12px;">
-                <strong style="font-size:14px; color:var(--gold-light);">🤝 Cómo iniciamos juntos</strong>
-                <p style="margin:0; font-size:13px; color:var(--text-soft);">
-                  Al confirmar, habilitamos de inmediato tu <b>Panel Cliente</b> para que puedas conocer tu espacio, cargar tus primeras referencias y coordinar con nuestra directora de cuentas la reunión de bienvenida.
-                </p>
-                <button type="submit" id="quoteSubmitBtn" class="btn btn-primary" style="width:100%; padding:14px;">Crear mi Espacio &amp; Solicitar Bienvenida →</button>
-                <div id="quoteError" class="hidden" style="padding:10px 12px; border-radius:10px; background:rgba(239,68,68,.14); border:1px solid rgba(239,68,68,.45); color:var(--ks-rose-text); font-size:12.5px;"></div>
-              </div>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="goWizardStep(2)">← Editar datos de marca</button>
-            <div id="quoteResult" class="hidden" style="margin-top:16px; padding:18px; border-radius:16px; background:rgba(16,185,129,.12); border:1px solid rgba(16,185,129,.38); font-size:13.5px;"></div>
-          </div>
-        </form>
-      </div>
     <!-- CAPÍTULO 7: TESTIMONIOS DE CLIENTES -->
     <section id="testimonios" class="story-chapter reveal-section">
       <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:24px;">
@@ -798,6 +675,10 @@
             <a href="#comparativa">Antes y Después</a>
             <a href="#soluciones">Tiendas, Landing &amp; Ads</a>
             <a href="#contratar">Diseñar Plan a Medida</a>
+            <a href="/servicios/tienda-online">Tienda Online</a>
+            <a href="/servicios/community-manager">Gestión de Redes</a>
+            <a href="/servicios/landing-page">Landing Pages</a>
+            <a href="/servicios/publicidad">Publicidad Meta &amp; Google</a>
             <a href="#testimonios">Testimonios</a>
           </div>
         </div>
@@ -893,6 +774,15 @@
         <input type="email" id="otEmail" required placeholder="Email de contacto" />
         <input type="text" id="otIg" placeholder="Instagram (@tumarca)" />
       </div>
+      <div id="otMonthsWrap" class="hidden">
+        <label for="otMonths" style="font-size:11.5px; color:var(--gold-light); display:block; margin-bottom:4px;">📅 ¿Cuántos meses querés pagar?</label>
+        <select id="otMonths" onchange="window._otPriceText?.()">
+          <option value="1">1 mes · precio de lista</option>
+          <option value="3">3 meses · 5% de descuento</option>
+          <option value="6">6 meses · 10% de descuento + bonus</option>
+          <option value="12">Anual (12 meses) · 15% de descuento + bonus máximo</option>
+        </select>
+      </div>
       <div id="otAutomationScopeWrap" class="hidden">
         <label for="otAutomationScope" style="font-size:11.5px; color:var(--gold-light); display:block; margin-bottom:4px;">⚡ ¿Qué necesitás resolver en tu negocio?</label>
         <input type="text" id="otAutomationScope" placeholder="Ej: Stock de la tienda, WhatsApp, planillas, CRM..." />
@@ -926,9 +816,6 @@
 
   <script>
     const $ = id => document.getElementById(id);
-    let selectedGoal = 'Generar ventas y consultas diarias';
-    const pillars = { pilComm: true, pilDm: true, pilBundle: false };
-    let currentStep = 1;
 
     function showToast(msg) {
       const t = $('toast');
@@ -942,189 +829,12 @@
     }, { threshold: 0.12 });
     document.querySelectorAll('.reveal-section').forEach(el => observer.observe(el));
 
-    function syncRangeVisual(el) {
-      const min = Number(el.min) || 0;
-      const max = Number(el.max) || 100;
-      const pct = ((Number(el.value) - min) / Math.max(1, max - min)) * 100;
-      el.style.setProperty('--pct', `${pct}%`);
-    }
-
-    window.togglePillar = (id) => {
-      pillars[id] = !pillars[id];
-      const btn = $(id);
-      btn.classList.toggle('selected', pillars[id]);
-      btn.querySelector('span:last-child').textContent = pillars[id] ? '✓' : '+';
-      recalculate();
-    };
-
-    document.querySelectorAll('.goal-chip').forEach(chip => {
-      chip.onclick = () => {
-        document.querySelectorAll('.goal-chip').forEach(c => c.classList.remove('selected'));
-        chip.classList.add('selected');
-        selectedGoal = chip.dataset.goal;
-      };
-    });
-
-    window.goWizardStep = (step) => {
-      currentStep = step;
-      [1, 2, 3].forEach(n => {
-        $(`wPane${n}`).classList.toggle('hidden', n !== step);
-        const tab = $(`wtab${n}`);
-        tab.classList.toggle('active', n === step);
-        tab.classList.toggle('done', n < step);
-      });
-      const labels = {
-        1: ['Paso 1 de 3 · Definí el ritmo de contenido', '33%'],
-        2: ['Paso 2 de 3 · Contanos sobre tu marca y prioridad', '66%'],
-        3: ['Paso 3 de 3 · Confirmá tu espacio dedicado', '100%']
-      };
-      $('wizStepLabel').textContent = labels[step][0];
-      $('wizPctLabel').textContent = `${labels[step][1]} completado`;
-      $('wizProgressBar').style.width = labels[step][1];
-      if (step === 3) renderExecutiveSummary();
-    };
-
-    function renderExecutiveSummary() {
-      const biz = $('qBiz').value.trim() || 'Tu Marca';
-      $('sumHeadline').textContent = `Equipo Dedicado para ${biz}`;
-      $('sumDeliverables').innerHTML = `
-        <div>✦ <b>${$('qPosts').value} publicaciones de Feed</b> mensuales diseñadas a medida</div>
-        <div>✦ <b>${$('qReels').value} Reels editados</b> por mes con dirección creativa</div>
-        <div>✦ <b>${$('qStories').value} Historias diarias</b> para mantener presencia constante</div>
-        <div>✦ <b>Prioridad central:</b> ${selectedGoal}</div>
-        ${pillars.pilComm ? '<div>✦ Atención cercana de comunidad y perfil</div>' : ''}
-        ${pillars.pilDm ? '<div>✦ Seguimiento diario de consultas recibidas</div>' : ''}
-        ${pillars.pilBundle ? '<div style="color:var(--ks-green-text);">✦ Beneficio 10% aplicado por combinación con desarrollo Web / Campañas</div>' : ''}
-      `;
-    }
-
-    async function recalculate() {
-      const posts = Number($('qPosts').value) || 12;
-      const reels = Number($('qReels').value) || 4;
-      const stories = Number($('qStories').value) || 2;
-      $('valPosts').textContent = `${posts} / mes`;
-      $('valReels').textContent = `${reels} / mes`;
-      $('valStories').textContent = `${stories} / día`;
-      ['qPosts','qReels','qStories'].forEach(id => syncRangeVisual($(id)));
-
-      try {
-        const res = await fetch('/api/agency/quotes/calculate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            postsPerMonth: posts,
-            reelsPerMonth: reels,
-            storiesPerDay: stories,
-            contentCreation: 'hybrid',
-            communityManagement: pillars.pilComm,
-            dmAutomation: pillars.pilDm,
-            includeWebBundle: pillars.pilBundle,
-            platforms: ['instagram', 'threads']
-          })
-        }).then(r => r.json());
-        if (res.success) {
-          $('qPriceUSD').textContent = `US$ ${res.pricing.totalUSD}/mes`;
-          $('qDiscountTag').textContent = res.pricing.bundleDiscountUSD > 0
-            ? `Bonificación multi-servicio activa (-US$ ${res.pricing.bundleDiscountUSD})`
-            : 'Plan flexible sin contratos forzosos';
-        }
-      } catch {}
-    }
-
-    ['qPosts','qReels','qStories'].forEach(id => {
-      $(id).addEventListener('input', recalculate);
-      syncRangeVisual($(id));
-    });
-
-    $('quoteForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const errBox = $('quoteError');
-      if (errBox) { errBox.classList.add('hidden'); errBox.textContent = ''; }
-
-      const name = $('qName').value.trim();
-      const businessName = $('qBiz').value.trim();
-      const igHandle = $('qIg').value.trim();
-      const email = $('qEmail').value.trim();
-      const password = $('qPass').value;
-
-      const failStep2 = (inputId, msg) => {
-        goWizardStep(2);
-        $(inputId)?.focus();
-        showToast(msg);
-        return false;
-      };
-
-      if (!name) return failStep2('qName', 'Ingresá tu nombre en el Paso 2');
-      if (!businessName) return failStep2('qBiz', 'Ingresá el nombre de tu marca en el Paso 2');
-      if (!igHandle) return failStep2('qIg', 'Ingresá tu usuario de Instagram en el Paso 2');
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return failStep2('qEmail', 'Ingresá un email válido en el Paso 2');
-      if (password.length < 12) return failStep2('qPass', 'Creá una contraseña de al menos 12 caracteres en el Paso 2');
-
-      const submitBtn = $('quoteSubmitBtn');
-      if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Creando tu espacio...';
-      }
-
-      try {
-        const resp = await fetch('/api/agency/quotes', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            name,
-            businessName,
-            email,
-            igHandle,
-            niche: $('qNiche').value.trim(),
-            primaryGoal: selectedGoal,
-            password,
-            acceptImmediately: true,
-            plan: {
-              postsPerMonth: Number($('qPosts').value),
-              reelsPerMonth: Number($('qReels').value),
-              storiesPerDay: Number($('qStories').value),
-              contentCreation: 'hybrid',
-              communityManagement: pillars.pilComm,
-              dmAutomation: pillars.pilDm,
-              includeWebBundle: pillars.pilBundle
-            }
-          })
-        });
-        const raw = await resp.text();
-        let res = {};
-        try { res = raw ? JSON.parse(raw) : {}; } catch {}
-        if (!resp.ok || !res.success) {
-          throw new Error(res.error || 'No pudimos crear tu espacio. Intentá nuevamente.');
-        }
-        localStorage.setItem('karen_client_token', res.token);
-        const monthlyUSD = res.pricing?.totalUSD;
-        const priceNote = monthlyUSD ? ` (plan de US$ ${monthlyUSD}/mes)` : '';
-        const box = $('quoteResult');
-        box.classList.remove('hidden');
-        box.innerHTML = `✨ <b>¡Qué alegría comenzar juntos, ${res.client.name}!</b><br/>Ya preparamos el espacio exclusivo de <b>${res.client.businessName}</b>${priceNote}. Entrá a tu Panel Privado para completar el pago y coordinar la bienvenida.<br/><a href="/client" class="btn btn-gold btn-sm" style="margin-top:10px;">Entrar a mi Panel &amp; Completar el Pago →</a>`;
-        showToast('¡Tu espacio dedicado ya está activo!');
-        showCelebration(
-          `¡Felicitaciones, ${res.client.name}!`,
-          `Ya habilitamos el espacio de ${res.client.businessName}${priceNote}. Ingresá a tu Panel Privado para completar el pago y comenzar con nuestro equipo.`,
-          { href: '/client', label: 'Ir a mi Panel y completar el pago →' }
-        );
-      } catch (err) {
-        const msg = err?.message || 'No pudimos crear tu espacio. Intentá nuevamente.';
-        if (errBox) { errBox.textContent = msg; errBox.classList.remove('hidden'); }
-        showToast(msg);
-      } finally {
-        if (submitBtn) {
-          submitBtn.disabled = false;
-          submitBtn.textContent = 'Crear mi Espacio & Solicitar Bienvenida →';
-        }
-      }
-    };
-
     const CATALOG_META = {
       srv_tiendacloud: { title: 'Tienda Online Personalizada (TiendaCloud)', priceUSD: 240, billingType: 'one_time', badge: 'E-COMMERCE · PAGO ÚNICO' },
       srv_landingpage: { title: 'Landing Page Personalizada de Alta Conversión', priceUSD: 150, billingType: 'one_time', badge: 'WEB A MEDIDA · PAGO ÚNICO' },
       srv_meta_google_ads: { title: 'Campañas en Meta Ads & Google Ads', priceUSD: 130, billingType: 'one_time', badge: 'PAUTA PAGA · SETUP' },
       srv_store_management: { title: 'Administración Integral de Tienda Online & Web', priceUSD: 140, billingType: 'monthly', badge: 'GESTIÓN MENSUAL · WEB & TIENDA' },
+      srv_google_maps: { title: 'Posicionamiento en Google Maps (negocios con local)', priceUSD: 70, billingType: 'monthly', badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO' },
       srv_custom_automation: { title: 'Sistema o Herramienta a Medida', priceUSD: 120, billingType: 'one_time', badge: 'DESARROLLO A MEDIDA', isAutomation: true },
       saas_solo: { title: 'Panel de Publicación — Plan Personal (1 cuenta)', priceUSD: 49, billingType: 'monthly', badge: 'PANEL MENSUAL · 1 CUENTA' },
       saas_creator: { title: 'Panel de Publicación — Plan Creador (hasta 3 cuentas)', priceUSD: 129, billingType: 'monthly', badge: 'PANEL MENSUAL · 3 CUENTAS' },
@@ -1205,9 +915,17 @@
       if (!s) return;
       if ($('otBadge')) $('otBadge').textContent = s.badge || 'CONTRATACIÓN & PAGO';
       $('otTitle').textContent = s.title;
-      $('otPrice').textContent = s.billingType === 'monthly'
-        ? `Suscripción mensual: US$ ${s.priceUSD}/mes`
-        : (s.isAutomation ? `Inversión base desde US$ ${s.priceUSD} (según alcance)` : `Inversión única: US$ ${s.priceUSD}`);
+      if ($('otMonths')) $('otMonths').value = '1';
+      if ($('otMonthsWrap')) $('otMonthsWrap').classList.toggle('hidden', s.billingType !== 'monthly');
+      window._otPriceText = () => {
+        const m = Number($('otMonths')?.value) || 1;
+        const pre = window.KSOffers ? window.KSOffers.prepayTotal(s.priceUSD, m) : null;
+        const gift = { srv_tiendacloud: ' · 🌐 Dominio de regalo incluido', srv_landingpage: ' · 🌐 Dominio de regalo incluido' }[id] || '';
+        $('otPrice').textContent = s.billingType === 'monthly'
+          ? (pre && m > 1 ? `US$ ${s.priceUSD}/mes · ${m} meses: US$ ${pre.totalUSD} (ahorrás US$ ${pre.discountUSD})` : `Suscripción mensual: US$ ${s.priceUSD}/mes`)
+          : (s.isAutomation ? `Inversión base desde US$ ${s.priceUSD} (según alcance)` : `Inversión única: US$ ${s.priceUSD}${gift}`);
+      };
+      window._otPriceText();
       if ($('otAutomationScopeWrap')) $('otAutomationScopeWrap').classList.toggle('hidden', !s.isAutomation);
       if ($('otRef')) $('otRef').value = '';
       window._resetOtReceipt?.();
@@ -1217,6 +935,9 @@
 
     window.submitOneTimeOrder = async (e) => {
       e.preventDefault();
+      const submitBtn = e.target.querySelector('[type="submit"]');
+      if (submitBtn?.disabled) return; // evita pedidos duplicados por doble clic
+      if (submitBtn) submitBtn.disabled = true;
       try {
         const res = await fetch('/api/agency/one-time-orders', {
           method: 'POST',
@@ -1232,16 +953,17 @@
             receiptImage: otReceiptState.image,
             receiptFilename: otReceiptState.filename,
             automationScope: $('otAutomationScope')?.value.trim() || '',
+            billingMonths: Number($('otMonths')?.value) || 1,
             notes: $('otNotes').value.trim()
           })
         }).then(r => r.json());
         if (!res.success) throw new Error(res.error);
         const box = $('otOrderResult');
         box.classList.remove('hidden');
-        box.innerHTML = `✨ ¡Pedido registrado! ${otReceiptState.image || $('otRef')?.value.trim() ? 'Recibimos tu comprobante y lo estamos confirmando para habilitar tu acceso.' : `Te enviamos los próximos pasos a <b>${res.order.email}</b>.`}`;
+        box.textContent = `✨ ¡Pedido registrado! ${otReceiptState.image || $('otRef')?.value.trim() ? 'Recibimos tu comprobante y lo estamos confirmando para habilitar tu acceso.' : `Te enviamos los próximos pasos a ${res.order.email}.`}`;
         $('oneTimeDialog').close();
         showCelebration('¡Felicitaciones por tu nuevo proyecto!', 'Recibimos tu solicitud y comprobante. Nuestro equipo confirma tu pago y habilita tus paneles hoy mismo.');
-      } catch (err) { showToast(err.message); }
+      } catch (err) { showToast(err.message); } finally { if (submitBtn) submitBtn.disabled = false; }
     };
 
     const landingContentDefaults = {
@@ -1536,9 +1258,12 @@
       setTimeout(() => { window.location.href = link.getAttribute('href'); }, 950);
     });
 
-    recalculate();
   </script>
   <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
+  <script src="/agency-assets/ks-offers.js?v=20261223b"></script>
+  <script src="/agency-assets/ks-checkout.js?v=20261223b"></script>
+  <script src="/agency-assets/ks-plan-builder.js?v=20261223b"></script>
+  <script>window.KSPlanBuilder && KSPlanBuilder.mount(document.getElementById('ksPlanBuilder'), { sector: 'portada' });</script>
   <script>
     if (window.KarenDrawer) {
       window.KarenDrawer.bind('portalMobileDrawer', 'portalDrawerOpenBtn', 'portalDrawerCloseBtn');

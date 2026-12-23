@@ -251,18 +251,57 @@ export function registerManualPayment(client, input = {}, { now = Date.now(), by
   return payment;
 }
 
+/** Descuento (%) por pagar varios meses juntos desde la web. Coincide con public/agency-assets/ks-offers.js. */
+export const PREPAY_DISCOUNTS = Object.freeze({ 1: 0, 3: 5, 6: 10, 12: 15 });
+
+/**
+ * Pago adelantado de `months` meses de un monto mensual. Meses no ofrecidos → 1 mes.
+ * Devuelve { months, discountPct, grossUSD, discountUSD, totalUSD } (enteros, como los precios de la web).
+ */
+export function prepayQuote(monthlyUSD, months) {
+  const m = Object.hasOwn(PREPAY_DISCOUNTS, Number(months)) ? Number(months) : 1;
+  const discountPct = PREPAY_DISCOUNTS[m];
+  const grossUSD = Math.round(Math.max(0, num(monthlyUSD)) * m);
+  const discountUSD = Math.round(grossUSD * discountPct / 100);
+  return { months: m, discountPct, grossUSD, discountUSD, totalUSD: grossUSD - discountUSD };
+}
+
+/**
+ * Primer pago de un plan contratado desde la web (billing.firstPaymentPending): el monto y los meses
+ * los pone el servidor, no el navegador. null si ya no hay primer pago pendiente.
+ */
+export function firstPaymentTerms(client) {
+  const b = client?.billing || {};
+  if (!b.firstPaymentPending) return null;
+  const months = Math.max(1, Math.min(12, Math.trunc(num(b.prepaidMonths)) || 1));
+  return { months, amountUSD: num(b.firstPaymentUSD), advanceMonths: months - 1 };
+}
+
+/**
+ * Aprueba una mensualidad. Si es el primer pago de un plan prepago, corre el vencimiento desde hoy
+ * (no se pierden meses si la aprobación tarda) y aplica los meses adelantados una sola vez.
+ */
+export function approveMonthlyPayment(client, payment = {}, { now = Date.now(), at } = {}) {
+  const first = Boolean(client?.billing?.firstPaymentPending);
+  const advanceMonths = first ? Math.max(0, Math.min(11, Math.trunc(num(payment.advanceMonths)))) : 0;
+  const b = markMonthlyPaid(client, { now, at, advanceMonths, restart: advanceMonths > 0 });
+  if (first) b.firstPaymentPending = false;
+  return b;
+}
+
 /**
  * Deja la mensualidad como pagada. Si el vencimiento ya pasó lo lleva al próximo mes;
  * `advanceMonths` (0-12) lo corre además esa cantidad de meses (pago por adelantado).
  */
-export function markMonthlyPaid(client, { now = Date.now(), advanceMonths = 0, at } = {}) {
+export function markMonthlyPaid(client, { now = Date.now(), advanceMonths = 0, at, restart = false } = {}) {
   const today = localDay(now);
   client.billing = client.billing || {};
   const b = client.billing;
   b.paymentStatus = 'paid';
   b.lastPaymentAt = at || new Date(now).toISOString();
   const base = b.dueDate || addMonths(today, 1);
-  let due = rollDueDate(base, today);
+  // restart: el período pago arranca hoy (primer pago de un plan prepago)
+  let due = restart ? addMonths(today, 1) : rollDueDate(base, today);
   const extra = Math.max(0, Math.min(12, Math.trunc(num(advanceMonths))));
   if (extra) due = addMonths(due, extra);
   b.dueDate = due;

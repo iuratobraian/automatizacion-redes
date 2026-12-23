@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <script src="/agency-assets/theme.js?v=20261220g"></script>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Servicios — Karen Studio</title>
+  <meta name="description" content="Tiendas online, gestión de redes, landing pages, publicidad en Meta y Google, Google Maps y sistemas a medida. Precio visible y contratación online." />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#070b18" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="Karen Studio" />
+  <meta property="og:image" content="/agency-assets/karen-portrait.jpg" />
+  <link rel="icon" href="/agency-assets/karen-ks-logo.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223b" />
+  <style>
+    .sv-wrap { max-width: 1180px; margin: 0 auto; padding: 0 20px; }
+    .sv-sec { padding: 64px 0; border-bottom: 1px solid rgba(var(--ks-ink-rgb), .06); }
+    .sv-sec:last-of-type { border-bottom: 0; }
+    .sv-eyebrow { display: inline-flex; font-size: 11px; font-weight: 700; letter-spacing: .15em; text-transform: uppercase; color: var(--gold-light); margin-bottom: 10px; }
+    .sv-h1 { font-size: clamp(2rem, 4.2vw, 3.3rem); line-height: 1.08; margin: 0 0 16px; color: var(--text-main); }
+    .sv-h2 { font-size: clamp(1.6rem, 3vw, 2.3rem); margin: 0 0 18px; color: var(--text-main); }
+    .sv-lead { color: var(--text-soft); font-size: 16px; line-height: 1.7; margin: 0 0 22px; max-width: 62ch; }
+    .sv-hero { display: grid; grid-template-columns: 1.1fr .9fr; gap: 36px; align-items: center; padding-top: 40px; }
+    .sv-hero img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 24px; border: 1px solid var(--border-gold); box-shadow: var(--shadow-premium); }
+    .sv-price { display: inline-flex; flex-direction: column; gap: 2px; padding: 10px 16px; border-radius: 14px; border: 1px solid var(--border-gold); background: rgba(245, 185, 66, .07); margin-bottom: 18px; }
+    .sv-price small { font-size: 11px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .08em; }
+    .sv-price strong { font-size: 1.6rem; color: var(--gold-light); }
+    .sv-row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .sv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; }
+    .sv-card { padding: 18px; border-radius: 18px; background: rgba(var(--ks-ink-rgb), .03); border: 1px solid var(--border-subtle); color: var(--text-main); }
+    .sv-card h3 { margin: 6px 0 6px; font-size: 15px; color: var(--text-main); }
+    .sv-card p { margin: 0; font-size: 13.5px; line-height: 1.55; color: var(--text-soft); }
+    .sv-ico { font-size: 24px; }
+    .sv-pain { border-left: 3px solid var(--ks-rose-text); }
+    .sv-steps { counter-reset: st; }
+    .sv-steps .sv-card::before { counter-increment: st; content: '0' counter(st); display: block; font: 700 1.4rem 'Playfair Display', serif; color: var(--gold-light); }
+    .sv-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+    .sv-chip { padding: 8px 14px; border-radius: 999px; border: 1px solid var(--border-gold); color: var(--text-soft); font-size: 13px; background: rgba(245, 185, 66, .06); }
+    .sv-vs { width: 100%; border-collapse: separate; border-spacing: 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--border-subtle); }
+    .sv-vs th, .sv-vs td { padding: 13px 16px; text-align: left; font-size: 13.5px; border-bottom: 1px solid var(--border-subtle); vertical-align: top; }
+    .sv-vs th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--text-muted); background: rgba(var(--ks-ink-rgb), .04); }
+    .sv-vs td:first-child { color: var(--text-muted); }
+    .sv-vs td:last-child { color: var(--text-main); font-weight: 600; background: rgba(245, 185, 66, .06); }
+    .sv-vs tr:last-child td { border-bottom: 0; }
+    .sv-faq details { padding: 14px 16px; border-radius: 14px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ink-rgb), .03); margin-bottom: 10px; }
+    .sv-faq summary { cursor: pointer; font-weight: 700; color: var(--text-main); }
+    .sv-faq p { margin: 10px 0 0; color: var(--text-soft); font-size: 14px; line-height: 1.6; }
+    .sv-other { display: flex; flex-direction: column; gap: 6px; text-decoration: none; transition: transform .2s, border-color .2s; }
+    .sv-other:hover { transform: translateY(-2px); border-color: var(--border-gold); }
+    .sv-other span { color: var(--gold-light); font-size: 13px; font-weight: 700; }
+    .wizard-card { border-radius: 28px; padding: 34px; border: 1px solid var(--border-gold); background: linear-gradient(155deg, rgba(var(--ks-ground-rgb), .92), rgba(var(--ks-ground-rgb), .97)); box-shadow: var(--shadow-premium); }
+    .wtab { padding: 11px 12px; border-radius: 12px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ink-rgb), .025); color: var(--text-muted); font-size: 12.5px; font-weight: 700; cursor: pointer; }
+    .wtab.active { border-color: var(--gold); background: rgba(245, 185, 66, .1); color: var(--gold-light); }
+    .wtab.done { border-color: rgba(16, 185, 129, .4); color: var(--ks-green-text); }
+    .sv-top { position: sticky; top: 0; z-index: 30; }
+    .sv-top .topbar-inner { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .sv-nav { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; }
+    .sv-nav a.is-on { border-color: var(--gold); color: var(--gold-light); }
+    @media (max-width: 860px) { .sv-hero { grid-template-columns: 1fr; } .wizard-card { padding: 18px 14px; } .sv-nav .sv-sector { display: none; } }
+  </style>
+</head>
+<body>
+  <header class="topbar sv-top">
+    <div class="topbar-inner sv-wrap">
+      <a href="/" class="brand" aria-label="Karen Studio · inicio"><img decoding="async" src="/agency-assets/karen-ks-logo.webp" class="brand-ks-img" alt="KS" /></a>
+      <nav class="sv-nav" id="svNav" aria-label="Servicios"></nav>
+    </div>
+  </header>
+
+  <main id="svMain" class="sv-wrap"></main>
+
+  <footer class="site-footer">
+    <div class="sv-wrap" style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:10px; font-size:12px; color:var(--text-muted); padding:24px 20px;">
+      <span>© 2026 Karen Studio · Dirección Creativa &amp; Gestión de Marcas</span>
+      <span class="footer-links" style="display:flex; gap:14px; flex-wrap:wrap;"><a href="/">Inicio</a><a href="/client">Panel de Clientes</a><a href="/soporte">Soporte</a><a href="/terminos-y-condiciones">Términos</a></span>
+    </div>
+  </footer>
+
+  <dialog id="celebrationDialog" class="premium-dialog" style="text-align:center; border-color:var(--gold);">
+    <div style="font-size:44px; margin-bottom:8px;">✨🥂✨</div>
+    <h2 id="celTitle" class="font-serif" style="margin:10px 0 8px;"></h2>
+    <p id="celBody" style="color:var(--text-soft); font-size:14px; line-height:1.55; margin:0 0 18px;"></p>
+    <div id="celAction" style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;"></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/agency-assets/ks-sectors.js?v=20261223b"></script>
+  <script src="/agency-assets/ks-offers.js?v=20261223b"></script>
+  <script src="/agency-assets/ks-checkout.js?v=20261223b"></script>
+  <script src="/agency-assets/ks-plan-builder.js?v=20261223b"></script>
+  <script>
+  (function () {
+    'use strict';
+    const S = window.KS_SECTORS || {};
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    let slug = location.pathname.replace(/^\/servicios\/?/, '').replace(/\/.*$/, '').toLowerCase() || new URLSearchParams(location.search).get('s') || '';
+    if (!/^[a-z0-9-]{1,40}$/.test(slug)) slug = ''; // URL rara → índice de servicios
+    const sec = Object.prototype.hasOwnProperty.call(S, slug) ? S[slug] : null;
+    const main = document.getElementById('svMain');
+
+    window.showToast = msg => { const t = document.getElementById('toast'); t.textContent = msg; t.classList.add('show'); setTimeout(() => t.classList.remove('show'), 3600); };
+    window.showCelebration = (title, body, cta) => {
+      const d = document.getElementById('celebrationDialog');
+      document.getElementById('celTitle').textContent = title;
+      document.getElementById('celBody').textContent = body;
+      document.getElementById('celAction').innerHTML = (cta ? `<a href="${esc(cta.href)}" class="btn btn-gold">${esc(cta.label)}</a>` : '') + '<button type="button" class="btn btn-primary" onclick="this.closest(\'dialog\').close()">¡Vamos por todo! →</button>';
+      d.showModal();
+    };
+
+    document.getElementById('svNav').innerHTML = Object.values(S).map(x =>
+      `<a href="/servicios/${esc(x.slug)}" class="btn btn-outline btn-sm sv-sector${sec && x.slug === sec.slug ? ' is-on' : ''}">${esc(x.emoji)} ${esc(x.navLabel)}</a>`).join('') +
+      '<a href="#comprar" class="btn btn-primary btn-sm">Armar y comprar</a>';
+
+    const others = Object.values(S).filter(x => !sec || x.slug !== sec.slug).map(x => `
+      <a class="sv-card sv-other" href="/servicios/${esc(x.slug)}"><span class="sv-ico">${esc(x.emoji)}</span><h3>${esc(x.navLabel)}</h3><p>${esc(x.title)}</p><span>Ver detalle →</span></a>`).join('');
+    const buyBlock = (title, text) => `
+      <section class="sv-sec" id="comprar">
+        <span class="sv-eyebrow">CONTRATALO ACÁ MISMO</span>
+        <h2 class="font-serif sv-h2">${esc(title)}</h2>
+        <p class="sv-lead">${esc(text)}</p>
+        <div id="ksPlanBuilder" class="wizard-card"></div>
+      </section>`;
+
+    if (!sec) {
+      document.title = 'Servicios — Karen Studio';
+      main.innerHTML = `
+        <section class="sv-sec"><span class="sv-eyebrow">TODO LO QUE HACEMOS POR TU MARCA</span>
+          <h1 class="font-serif sv-h1">Un solo equipo para tus redes, tu tienda, tu web y tu publicidad</h1>
+          <p class="sv-lead">Entrá al servicio que más te interesa para ver el detalle, o armá tu pedido combinando varios. Precio visible y contratación online, sin contratos forzosos en los planes mensuales.</p>
+          <div class="sv-grid">${others}</div></section>
+        ${buyBlock('Armá tu pedido y contratá todo junto', 'Elegí uno o varios servicios, respondé un par de preguntas y vas a ver el precio al instante.')}`;
+      mountBuilder([]);
+      return;
+    }
+
+    document.title = `${sec.navLabel} — Karen Studio`;
+    document.querySelector('meta[name="description"]')?.setAttribute('content', sec.lead);
+    const isStore = sec.needs.includes('migrar');
+    main.innerHTML = `
+      <section class="sv-sec sv-hero">
+        <div>
+          <span class="sv-eyebrow">${esc(sec.eyebrow)}</span>
+          <h1 class="font-serif sv-h1">${esc(sec.title)}</h1>
+          <p class="sv-lead">${esc(sec.lead)}</p>
+          <div class="sv-price" id="svPrice" hidden><small>Precio</small><strong class="tabular" id="svPriceValue"></strong></div>
+          <div class="sv-row">
+            ${isStore
+              ? '<button type="button" class="btn btn-gold" data-pick="migrar">Ya tengo tienda: quiero pasarme →</button><button type="button" class="btn btn-outline" data-pick="tienda">Es mi primera tienda</button>'
+              : '<a href="#comprar" class="btn btn-gold">Contratar ahora →</a><a href="#incluye" class="btn btn-outline">Ver qué incluye</a>'}
+          </div>
+        </div>
+        <img decoding="async" src="${esc(sec.image)}" alt="${esc(sec.imageAlt || sec.navLabel)}" />
+      </section>
+      <section class="sv-sec"><span class="sv-eyebrow">¿TE PASA ESTO?</span><h2 class="font-serif sv-h2">Lo que resolvemos</h2>
+        <div class="sv-grid">${sec.pains.map(p => `<div class="sv-card sv-pain"><p>${esc(p)}</p></div>`).join('')}</div></section>
+      <section class="sv-sec" id="incluye"><span class="sv-eyebrow">QUÉ INCLUYE</span><h2 class="font-serif sv-h2">Todo lo que hacemos por vos</h2>
+        <div class="sv-grid">${sec.includes.map(i => `<div class="sv-card"><span class="sv-ico">${esc(i.icon)}</span><h3>${esc(i.title)}</h3><p>${esc(i.text)}</p></div>`).join('')}</div></section>
+      <section class="sv-sec"><span class="sv-eyebrow">CÓMO TRABAJAMOS</span><h2 class="font-serif sv-h2">Del pedido a la entrega</h2>
+        <div class="sv-grid sv-steps">${sec.process.map(p => `<div class="sv-card"><h3>${esc(p.title)}</h3><p>${esc(p.text)}</p></div>`).join('')}</div>
+        <h3 style="margin:28px 0 12px; color:var(--text-main);">Ideal para</h3>
+        <div class="sv-chips">${sec.forWho.map(f => `<span class="sv-chip">${esc(f)}</span>`).join('')}</div></section>
+      <section class="sv-sec"><span class="sv-eyebrow">POR QUÉ NOSOTROS</span><h2 class="font-serif sv-h2">La diferencia con una agencia típica</h2>
+        <table class="sv-vs"><thead><tr><th>Agencia típica</th><th>Karen Studio</th></tr></thead>
+        <tbody>${sec.vsAgencies.map(r => `<tr><td>✕ ${esc(r.them)}</td><td>✓ ${esc(r.us)}</td></tr>`).join('')}</tbody></table></section>
+      ${buyBlock(sec.ctaTitle, sec.ctaText)}
+      <section class="sv-sec sv-faq"><span class="sv-eyebrow">PREGUNTAS FRECUENTES</span><h2 class="font-serif sv-h2">Antes de contratar</h2>
+        ${sec.faq.map(f => `<details><summary>${esc(f.q)}</summary><p>${esc(f.a)}</p></details>`).join('')}</section>
+      <section class="sv-sec"><span class="sv-eyebrow">SUMALO A TU PEDIDO</span><h2 class="font-serif sv-h2">Otros servicios que combinan bien</h2><div class="sv-grid">${others}</div></section>`;
+
+    // Con un único servicio arranca elegido y en Detalles; la tienda pregunta primero si migra o es nueva.
+    mountBuilder(sec.needs.length === 1 ? sec.needs : [], sec.needs.length === 1);
+
+    document.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', () => {
+      const card = document.querySelector(`#ksPlanBuilder [data-need="${b.dataset.pick}"]`);
+      if (card && !card.classList.contains('is-on')) card.click();
+      document.getElementById('comprar').scrollIntoView({ behavior: 'smooth' });
+    }));
+
+    // Precio del servicio principal en el encabezado
+    window.KSCheckout.loadCatalog().then(async cat => {
+      const map = { tienda: 'srv_tiendacloud', migrar: 'srv_tiendacloud', landing: 'srv_landingpage', ads: 'srv_meta_google_ads', maps: 'srv_google_maps', sistema: 'srv_custom_automation' };
+      let text = '';
+      if (sec.needs[0] === 'cm') {
+        try { const p = await window.KSCheckout.quotePlan({ postsPerMonth: 4, reelsPerMonth: 0, storiesPerDay: 0, contentCreation: 'hybrid', platforms: ['instagram'] }); text = `Desde ${window.KSCheckout.money(p.totalUSD)}/mes`; } catch { /* sin precio */ }
+      } else {
+        const s = cat.services.find(x => x.id === map[sec.needs[0]]);
+        if (s) text = `${sec.needs[0] === 'sistema' ? 'Desde ' : ''}${window.KSCheckout.money(s.priceUSD)}${s.billingType === 'monthly' ? '/mes' : ' · pago único'}`;
+      }
+      if (text) { document.getElementById('svPriceValue').textContent = text; document.getElementById('svPrice').hidden = false; }
+    });
+
+    function mountBuilder(preselect, startAtDetails) {
+      window.KSPlanBuilder?.mount(document.getElementById('ksPlanBuilder'), { preselect, startAtDetails, sector: sec ? sec.slug : 'servicios' });
+    }
+  })();
+  </script>
+</body>
+</html>

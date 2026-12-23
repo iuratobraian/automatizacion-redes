@@ -138,7 +138,7 @@
     if (!clientMediaCache) {
       try {
         const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
-        clientMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook);
+        clientMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook && x.status !== 'trashed');
       } catch { clientMediaCache = []; }
     }
     return clientMediaCache.filter(x => !used.client.has(x.url));
@@ -190,11 +190,11 @@
   }
 
   /** Índices de video en la biblioteca para este reel (como mucho `need`). */
-  async function gatherVideos(i, need, log) {
+  async function gatherVideos(i, need, log, { ignoreOwn = false } = {}) {
     const b = bridge();
     const row = b.row(i);
     const own = ownVideoIndexes(row);
-    if (own.length) return own;
+    if (own.length && !ignoreOwn) return own;
     row.__fromStock = true;
 
     const files = [];
@@ -346,6 +346,189 @@
     ctx.restore();
   }
 
+  /* ---------- Estilo Avatar (regla de la AI Video Factory) ----------
+   * Un video de avatar de ~10 s trae 3 frases distintas de ~3 s separadas por pausas. Se corta en esas pausas y
+   * cada frase va en su lugar: avatar → apoyo (Pexels/Pixabay/cliente) → avatar → apoyo … hasta cerrar la idea.
+   * Con el avatar en pantalla nada va arriba (la cara): subtítulos y textos van de la mitad para abajo. */
+  let avatarMediaCache = null;
+  const isAvatarItem = it => Boolean(it && (it.category === 'avatar' || it.groupId === 'folder_avatar' || it.isAvatarHook));
+
+  /** Clips de la carpeta Avatar del cliente (se piden una vez por cliente). */
+  async function loadAvatarMedia(id) {
+    if (!id) return [];
+    if (!avatarMediaCache || avatarMediaCache.clientId !== id) {
+      avatarMediaCache = null;
+      try {
+        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
+        avatarMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && isAvatarItem(x) && x.status !== 'trashed');
+      } catch { avatarMediaCache = []; }
+      avatarMediaCache.clientId = id; // es por cliente: al cambiar de cliente se vuelve a pedir
+    }
+    return avatarMediaCache;
+  }
+
+  /** ¿El cliente tiene clon digital listo (3+ frases sueltas)? */
+  async function hasAvatarClone() {
+    const items = await loadAvatarMedia(bridge()?.clientId?.()).catch(() => []);
+    return new Set(items.filter(x => x.avatarPhrase).map(x => String(x.avatarPhrase).trim().toLowerCase())).size >= 3;
+  }
+
+  async function avatarVideoIndexes(row, log) {
+    const b = bridge();
+    const AA = window.AvatarAutopilot;
+    const own = ownVideoIndexes(row).filter(ix => AA.isAvatarVideo(b.videos()[ix]));
+    if (own.length) return own.slice(0, 3);
+    const id = b.clientId?.();
+    if (!id) return [];
+    await loadAvatarMedia(id);
+    // Clon digital: 3 frases sueltas de videos distintos, las menos usadas (cada reel sale con otra combinación)
+    const usesKey = `ks-avatar-uses:${id}`;
+    let uses = {};
+    try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
+    let group = AA.pickAvatarPhraseClips(avatarMediaCache, { uses, sessionUsed: used.client });
+    if (!group?.length) {
+      // Sin clips cortados: un video entero distinto por reel mientras haya
+      const it = avatarMediaCache.find(x => !used.client.has(x.url)) || avatarMediaCache[0];
+      group = it ? [it] : [];
+    }
+    if (!group.length) return [];
+    log?.(`🧑 Clon del cliente dice: ${group.map(x => `"${x.avatarPhrase || x.avatarHook || x.filename || 'video'}"`).join(' → ')}`);
+    const files = [];
+    for (const x of group) {
+      const blob = await blobFrom(x.url, '/api/agency/admin/media-proxy');
+      used.client.add(x.url);
+      files.push(new File([blob], `avatar-${String(x.filename || 'cliente.mp4').replace(/^avatar-/i, '')}`, { type: 'video/mp4' }));
+    }
+    const ixs = await b.addVideos(files);
+    // Los usos se cuentan recién cuando los clips entraron al reel
+    group.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
+    try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
+    ixs.forEach((ix, k) => {
+      const v = b.videos()[ix];
+      if (!v) return;
+      v.isAvatar = true;
+      if (group[k]?.avatarPhrase) { v.singlePhrase = true; v.avatarPhrase = group[k].avatarPhrase; }
+    });
+    return ixs;
+  }
+
+  async function prepareAvatar(i, row, plan, log) {
+    const b = bridge();
+    const AA = window.AvatarAutopilot;
+    if (!AA) return { ok: false, reason: 'Falta el módulo Auto-avatar' };
+    const avIdx = await avatarVideoIndexes(row, log);
+    if (!avIdx.length) return { ok: false, reason: 'No hay videos de avatar (carpeta Avatar del cliente)' };
+    log?.('✂️ Cortando las 3 frases de cada avatar en sus pausas…');
+    const avatarSegs = [];
+    for (const ix of avIdx) {
+      (await AA.phraseSegmentsFor(b.videos()[ix])).forEach((sg, k) => avatarSegs.push({ mediaIndex: ix, start: sg.start, end: sg.end, phrase: k }));
+    }
+    // Apoyo: máx. 4 reproductores de video en total al grabar (del 5.º en adelante salen en negro)
+    const maxFill = Math.max(1, 4 - avIdx.length);
+    let fillIdx = ownVideoIndexes(row).filter(ix => !avIdx.includes(ix) && !AA.isAvatarVideo(b.videos()[ix]));
+    if (!fillIdx.length) fillIdx = await gatherVideos(i, Math.min(maxFill, avatarSegs.length), log, { ignoreOwn: true }).catch(() => []);
+    delete row.__fromStock;
+    const fillers = fillIdx.filter(ix => !avIdx.includes(ix)).slice(0, maxFill)
+      .map(ix => ({ type: 'video', mediaIndex: ix, duration: (d => Math.max(Math.min(d, 0.8), d - 0.4))(Number(b.videos()[ix]?.duration) || 3) }));
+    const clips = AA.buildInterleavedClips({ avatarSegs, fillers });
+
+    // Subtítulos de lo que dice el avatar (opcional: si la transcripción falla, el reel sale igual)
+    const subs = {};
+    for (const ix of avIdx) {
+      const v = b.videos()[ix];
+      try {
+        const blob = await fetch(v.url).then(r => r.blob());
+        const { res } = await b.fetch(`/api/agency/admin/fabrica/transcribe?duration=${(Number(v.duration) || 10).toFixed(2)}`, { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: blob });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success && data.chunks?.length) subs[ix] = data.chunks;
+      } catch (_) {}
+      if (!subs[ix] && v?.avatarPhrase) {
+        // Sin transcripción: la frase guardada del clip, repartida en tramos de 3 palabras
+        const words = String(v.avatarPhrase).split(/\s+/).filter(Boolean);
+        const d = Number(v.duration) || 3;
+        const groups = [];
+        for (let k = 0; k < words.length; k += 3) groups.push(words.slice(k, k + 3).join(' '));
+        subs[ix] = groups.map((text, k) => ({ start: +(k * d / groups.length).toFixed(2), end: +((k + 1) * d / groups.length).toFixed(2), text }));
+      }
+    }
+
+    // Textos del apoyo: las frases del guion en orden y el cierre (regalo / descripción / pregunta) en el último
+    const screens = plan.beats.filter(x => x.kind === 'screen');
+    const closing = [...plan.beats].reverse().find(x => !['hook', 'screen'].includes(x.kind)) || null;
+    const nBroll = clips.filter(c => !c.avatar).length;
+    let t = 0, j = 0;
+    const beats = clips.map(c => {
+      const dur = c.type === 'image' ? Number(c.duration) || 2.5 : c.trimEnd - c.trimStart;
+      const beat = { kind: c.avatar ? 'avatar' : 'broll', start: Number(t.toFixed(2)), dur: Number(dur.toFixed(2)), src: Number(c.trimStart) || 0, mediaIndex: c.mediaIndex, text: '', sub: '' };
+      if (!c.avatar) {
+        const src = j === nBroll - 1 && closing ? closing : screens[j];
+        beat.text = src?.text || '';
+        beat.sub = src?.sub || '';
+        j++;
+      }
+      t += dur;
+      return beat;
+    });
+    row.clips = clips;
+    row.avatarMode = true;
+    row.directorPlan = { style: 'avatar', editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats, subs, total: Number(t.toFixed(2)) };
+    row.cfg = {
+      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
+      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
+      stickers: (row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector),
+      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
+      customSfx: (row.cfg?.customSfx || []).filter(x => !x.auto && !x.autoFx && !x.autoDirector)
+    };
+    delete row.cfg.durationMode;
+    delete row.cfg.layoutSig;
+    b.refresh(i);
+    return { ok: true, total: row.directorPlan.total, style: 'avatar' };
+  }
+
+  /** Textos del estilo Avatar: siempre debajo de la cara (desde el 64 % del alto). */
+  function drawAvatar(ctx, plan, t, W, H, opts) {
+    const beat = plan.beats.find(x => t >= x.start && t < x.start + x.dur) || plan.beats[plan.beats.length - 1];
+    if (!beat) return;
+    let text = beat.text, sub = beat.sub;
+    if (beat.kind === 'avatar') {
+      const subsOn = window.StudioAudio?.subtitlesOn?.() !== false;
+      const srcT = beat.src + (t - beat.start);
+      const c = subsOn && (plan.subs?.[beat.mediaIndex] || []).find(x => srcT >= x.start && srcT < x.end + 0.12);
+      text = c ? c.text : '';
+      sub = '';
+    }
+    if (!text) return;
+    const row = opts.row || {};
+    const ov = overrideOf(row, 'subtitle');
+    const y0 = H * 0.64;
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    ctx.lineJoin = 'round';
+    ctx.globalAlpha = Math.min(1, (t - beat.start) / 0.2, (beat.start + beat.dur - t) / 0.2 + 0.2);
+    ctx.translate(W / 2 + ov.dx, y0 + ov.dy);
+    ctx.scale(ov.scale, ov.scale);
+    ctx.translate(-W / 2, -y0);
+    ctx.font = `800 ${W * 0.06}px ${FONT}`;
+    const lines = wrap(ctx, text, W * 0.8).slice(0, 4);
+    const lh = W * 0.074;
+    const lw = Math.max(...lines.map(l => ctx.measureText(l).width));
+    lines.forEach((ln, k) => {
+      ctx.lineWidth = W * 0.014; ctx.strokeStyle = 'rgba(0,0,0,0.7)'; ctx.strokeText(ln, W / 2, y0 + k * lh);
+      ctx.fillStyle = '#fff'; ctx.fillText(ln, W / 2, y0 + k * lh);
+    });
+    let h = lines.length * lh;
+    if (sub) {
+      ctx.font = `700 ${W * 0.042}px ${FONT}`;
+      ctx.lineWidth = W * 0.01; ctx.strokeText(sub, W / 2, y0 + h + 6);
+      ctx.fillStyle = opts.accent || '#ffd84d'; ctx.fillText(sub, W / 2, y0 + h + 6);
+      h += W * 0.06;
+    }
+    registerBox(opts, 'subtitle', { x: W / 2 - lw / 2, y: y0, w: lw, h }, { x: W / 2, y: y0 }, ov);
+    ctx.restore();
+  }
+
   async function prepare(i, { log } = {}) {
     const b = bridge();
     const row = b?.row(i);
@@ -355,6 +538,15 @@
     // si no se escucha a nadie, sigue con el estilo de tarjetas sobre B-roll.
     const style = row.cfg?.directorStyle || 'auto';
     const own = ownVideoIndexes(row);
+    // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus 3 frases se intercalan con apoyo.
+    const ownAvatar = own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
+    // Clon digital: sin video propio, uno de cada dos reels sale con el avatar (frases distintas cada vez)
+    const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && i % 2 === 0 && await hasAvatarClone();
+    if (style === 'avatar' || (style === 'auto' && (ownAvatar || row.avatarMode || cloneTurn))) {
+      const r = await prepareAvatar(i, row, plan, log).catch(err => ({ ok: false, reason: err.message }));
+      if (r.ok || style === 'avatar') return r;
+      log?.(`${r.reason} → sigo con el estilo normal`);
+    }
     if (style === 'charla' || (style === 'auto' && own.length === 1 && Number(b.videos()[own[0]]?.duration) >= 8)) {
       if (own.length) {
         const r = await prepareCharla(i, row, own[0], plan, log).catch(err => ({ ok: false, reason: err.message }));
@@ -537,6 +729,10 @@
   function draw(ctx, row, t, W, H, opts = {}) {
     const plan = row?.directorPlan;
     if (!plan?.beats?.length) return;
+    if (plan.style === 'avatar') {
+      drawAvatar(ctx, plan, t, W, H, { ...opts, row });
+      return;
+    }
     if (plan.style === 'charla') {
       drawCharla(ctx, plan, t, W, H, { ...opts, row });
       if (!plan.editable && window.DirectorDesign) window.DirectorDesign.draw(ctx, row, t, W, H, opts);

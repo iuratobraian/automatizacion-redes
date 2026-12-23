@@ -42,6 +42,14 @@
       "destination": "/soporte.html"
     },
     {
+      "source": "/servicios",
+      "destination": "/servicios.html"
+    },
+    {
+      "source": "/servicios/(.*)",
+      "destination": "/servicios.html"
+    },
+    {
       "source": "/politica-de-privacidad",
       "destination": "/privacy.html"
     },

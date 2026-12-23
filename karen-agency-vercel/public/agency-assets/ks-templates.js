@@ -821,11 +821,15 @@
       if (pass === 'foreground' && isBackdrop) return;
       if (el.hidden) return;
       const start = Number(el.start) || 0, dur = Number(el.dur) || 0;
+      const outOfWindow = t < start || (dur > 0 && t > start + dur);
+      // Las escenas secuenciales (Motion Studio) comparten coordenadas en distintos tiempos:
+      // en pausa no deben apilarse como fantasmas encima de la escena activa.
+      if (settle && el.motionScene && outOfWindow) return;
       const box = elBox(ctx, el, HH);
       boxes.push({ id: el.id, box });
       // settle: edición en pausa → todo se ve quieto y completo (lo que todavía no entró, más tenue)
-      if (settle) { ctx.save(); ctx.globalAlpha = t < start || (dur > 0 && t > start + dur) ? 0.35 : 1; drawElement(ctx, b, el, HH); ctx.restore(); return; }
-      if (t < start || (dur > 0 && t > start + dur)) return;
+      if (settle) { ctx.save(); ctx.globalAlpha = outOfWindow ? 0.35 : 1; drawElement(ctx, b, el, HH); ctx.restore(); return; }
+      if (outOfWindow) return;
       const p = Math.min(1, (t - start) / 0.45), e = 1 - Math.pow(1 - p, 3);
       const out = dur > 0 ? Math.min(1, (start + dur - t) / 0.3) : 1;
       const anim = el.anim || 'pop';
@@ -978,44 +982,222 @@
 
   // ── Aro para la foto de perfil (1080 × 1080; Instagram la muestra en círculo) ──
   const RINGS = {
-    neon_azul: { name: 'Neón azul', colors: ['#1e90ff', '#38bdf8'], glow: '#1e90ff', inner: '#ffffff' },
-    neon_violeta: { name: 'Neón violeta', colors: ['#8b3dff', '#c084fc'], glow: '#8b3dff', inner: '#ffffff' },
-    instagram: { name: 'Degradé Instagram', colors: ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5'], glow: '#d62976', inner: '#ffffff' },
-    dorado: { name: 'Dorado elegante', colors: ['#fde68a', '#f5b942', '#b7791f', '#fde68a'], glow: '#f5b942', inner: '#1a1206' },
-    rosa_coral: { name: 'Rosa y coral', colors: ['#ff8fcb', '#e11d89', '#ff7a59'], glow: '#e11d89', inner: '#ffffff' },
-    arcoiris: { name: 'Arcoíris', colors: ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6', '#ef4444'], glow: '#8b5cf6', inner: '#ffffff' },
-    doble: { name: 'Doble aro', colors: ['#8b3dff', '#22d3ee'], glow: '#22d3ee', inner: '#ffffff', double: true },
-    verde: { name: 'Verde menta', colors: ['#6ee7b7', '#10b981'], glow: '#10b981', inner: '#ffffff' }
+    instagram: {
+      name: 'Sunset IG',
+      colors: ['#feda75', '#fa7e1e', '#d62976', '#962fbf', '#4f5bd5', '#feda75'],
+      glow: '#d62976',
+      inner: 'rgba(255,255,255,0.9)',
+      bg: '#090611'
+    },
+    neon_violeta: {
+      name: 'Violeta pro',
+      colors: ['#7c3aed', '#c084fc', '#e879f9', '#6366f1', '#7c3aed'],
+      glow: '#a855f7',
+      inner: 'rgba(243,232,255,0.88)',
+      bg: '#070511'
+    },
+    neon_azul: {
+      name: 'Cian neón',
+      colors: ['#0ea5e9', '#38bdf8', '#22d3ee', '#3b82f6', '#0ea5e9'],
+      glow: '#22d3ee',
+      inner: 'rgba(224,242,254,0.9)',
+      bg: '#040914'
+    },
+    dorado: {
+      name: 'Oro lujo',
+      colors: ['#fef08a', '#f5b942', '#b7791f', '#fde68a', '#d97706', '#fef08a'],
+      glow: '#f5b942',
+      inner: 'rgba(254,243,199,0.72)',
+      bg: '#0b0804'
+    },
+    oro_rosa: {
+      name: 'Oro rosa',
+      colors: ['#fde2e4', '#f9a8d4', '#e879a8', '#f5c6aa', '#fde2e4'],
+      glow: '#f472b6',
+      inner: 'rgba(255,241,242,0.88)',
+      bg: '#0c0609'
+    },
+    rosa_coral: {
+      name: 'Fucsia coral',
+      colors: ['#ff8fcb', '#e11d89', '#ff6b4a', '#f59e0b', '#ff8fcb'],
+      glow: '#e11d89',
+      inner: 'rgba(255,241,242,0.9)',
+      bg: '#0c050a'
+    },
+    doble: {
+      name: 'Doble aro',
+      colors: ['#8b3dff', '#22d3ee', '#c084fc', '#38bdf8', '#8b3dff'],
+      glow: '#22d3ee',
+      inner: 'rgba(255,255,255,0.88)',
+      bg: '#050814',
+      double: true
+    },
+    verde: {
+      name: 'Esmeralda',
+      colors: ['#a7f3d0', '#10b981', '#0d9488', '#34d399', '#a7f3d0'],
+      glow: '#10b981',
+      inner: 'rgba(236,253,245,0.88)',
+      bg: '#040c0a'
+    },
+    arcoiris: {
+      name: 'Prisma',
+      colors: ['#f43f5e', '#f59e0b', '#eab308', '#10b981', '#06b6d4', '#6366f1', '#d946ef', '#f43f5e'],
+      glow: '#a855f7',
+      inner: 'rgba(255,255,255,0.9)',
+      bg: '#07060e'
+    },
+    minimal_blanco: {
+      name: 'Blanco puro',
+      colors: ['#ffffff', '#cbd5e1', '#f8fafc', '#94a3b8', '#ffffff'],
+      glow: '#e2e8f0',
+      inner: 'rgba(255,255,255,0.45)',
+      bg: '#07090f'
+    }
   };
-  async function ring(img, styleId = 'neon_azul', brand, opts = {}) {
+  const ringPreview = (r) => `conic-gradient(from 215deg, ${r.colors.join(', ')})`;
+  function makeRingGrad(ctx, r, cx, cy, S) {
+    const grad = ctx.createConicGradient ? ctx.createConicGradient(-Math.PI * 0.65, cx, cy) : ctx.createLinearGradient(0, 0, S, S);
+    const n = Math.max(1, r.colors.length - 1);
+    r.colors.forEach((col, i) => grad.addColorStop(i / n, col));
+    return grad;
+  }
+  function drawRingPlaceholder(ctx, cx, cy, rad) {
+    const g = ctx.createRadialGradient(cx, cy - rad * 0.25, rad * 0.1, cx, cy, rad);
+    g.addColorStop(0, '#2a2440');
+    g.addColorStop(1, '#100d1a');
+    ctx.fillStyle = g;
+    ctx.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+    // Silueta minimalista de persona
+    ctx.fillStyle = 'rgba(255,255,255,0.34)';
+    ctx.beginPath();
+    ctx.arc(cx, cy - rad * 0.14, rad * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(cx, cy + rad * 0.56, rad * 0.44, Math.PI, 0, false);
+    ctx.fill();
+  }
+  async function ring(img, styleId = 'instagram', brand, opts = {}) {
     await loadFonts();
-    const S = 1080, r = RINGS[styleId] || RINGS.neon_azul, b = brandOf(brand || agencyBrand);
+    const S = 1080, r = RINGS[styleId] || RINGS.instagram, b = brandOf(brand || agencyBrand);
     const c = opts.canvas || document.createElement('canvas'); c.width = S; c.height = S;
     const ctx = c.getContext('2d');
     ctx.clearRect(0, 0, S, S);
-    ctx.fillStyle = '#05060d'; ctx.fillRect(0, 0, S, S);
-    const cx = S / 2, cy = S / 2, R = 455;
-    ctx.save(); ctx.beginPath(); ctx.arc(cx, cy, R - 40, 0, Math.PI * 2); ctx.clip();
-    drawPhoto(ctx, img, cx - R + 40, cy - R + 40, (R - 40) * 2, (R - 40) * 2, opts.adjust || {});
-    ctx.restore();
-    const grad = ctx.createConicGradient ? ctx.createConicGradient(-Math.PI / 2, cx, cy) : ctx.createLinearGradient(0, 0, S, S);
-    r.colors.forEach((col, i) => grad.addColorStop(i / Math.max(1, r.colors.length - 1), col));
+    const cx = S / 2, cy = S / 2;
+    const isDouble = Boolean(r.double);
+    const photoR = isDouble ? 416 : 434;
+    const ringR = isDouble ? 454 : 482;
+    const ringW = isDouble ? 36 : 52;
+    const moatColor = r.bg || '#06070f';
+
+    // Fondo circular oscuro compatible con el recorte de Instagram (evita bordes blancos al subir PNG)
+    if (opts.transparent !== true) {
+      const bgGrad = ctx.createRadialGradient(cx, cy, photoR * 0.7, cx, cy, S * 0.72);
+      bgGrad.addColorStop(0, moatColor);
+      bgGrad.addColorStop(1, '#04050a');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, S, S);
+    }
+
+    // Foto circular + viñeta sutil interna para que el aro tenga profundidad
     ctx.save();
-    ctx.shadowColor = r.glow; ctx.shadowBlur = 60;
-    ctx.strokeStyle = grad; ctx.lineWidth = 46;
-    ctx.beginPath(); ctx.arc(cx, cy, R - 4, 0, Math.PI * 2); ctx.stroke();
-    ctx.shadowBlur = 0;
-    ctx.strokeStyle = r.inner; ctx.lineWidth = 9;
-    ctx.beginPath(); ctx.arc(cx, cy, R - 34, 0, Math.PI * 2); ctx.stroke();
-    if (r.double) { ctx.strokeStyle = grad; ctx.lineWidth = 12; ctx.shadowColor = r.glow; ctx.shadowBlur = 30; ctx.beginPath(); ctx.arc(cx, cy, R + 40, 0, Math.PI * 2); ctx.stroke(); }
+    ctx.beginPath();
+    ctx.arc(cx, cy, photoR, 0, Math.PI * 2);
+    ctx.clip();
+    if (img) {
+      drawPhoto(ctx, img, cx - photoR, cy - photoR, photoR * 2, photoR * 2, opts.adjust || {});
+    } else {
+      drawRingPlaceholder(ctx, cx, cy, photoR);
+    }
+    const vig = ctx.createRadialGradient(cx, cy, photoR * 0.78, cx, cy, photoR);
+    vig.addColorStop(0, 'rgba(0,0,0,0)');
+    vig.addColorStop(1, 'rgba(0,0,0,0.22)');
+    ctx.fillStyle = vig;
+    ctx.fillRect(cx - photoR, cy - photoR, photoR * 2, photoR * 2);
     ctx.restore();
-    // Firma chiquita de la agencia sobre el aro (se puede apagar)
+
+    const grad = makeRingGrad(ctx, r, cx, cy, S);
+
+    // Separación oscura limpia entre la foto y el aro (estilo IG pro)
+    ctx.save();
+    ctx.strokeStyle = moatColor;
+    ctx.lineWidth = isDouble ? 24 : 26;
+    ctx.beginPath();
+    ctx.arc(cx, cy, photoR + 10, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Halo exterior enfocado (sin desbordar el recorte circular de IG)
+    ctx.shadowColor = rgba(r.glow, 0.72);
+    ctx.shadowBlur = isDouble ? 22 : 30;
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = ringW;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Aro principal nítido encima del halo
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = ringW;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Brillo especular sutil (acabado satinado) en la parte superior izquierda
+    const sheen = ctx.createLinearGradient(cx - ringR, cy - ringR, cx + ringR * 0.4, cy + ringR * 0.2);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.48)');
+    sheen.addColorStop(0.45, 'rgba(255,255,255,0.1)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = sheen;
+    ctx.lineWidth = Math.max(8, ringW * 0.22);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringR + ringW * 0.16, Math.PI * 1.08, Math.PI * 1.78);
+    ctx.stroke();
+
+    // Filete fino interior
+    ctx.strokeStyle = r.inner || 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, photoR + 1, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Segundo aro exterior dentro de la zona segura de Instagram (r_max ~520)
+    if (isDouble) {
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 14;
+      ctx.shadowColor = rgba(r.glow, 0.55);
+      ctx.shadowBlur = 16;
+      ctx.beginPath();
+      ctx.arc(cx, cy, 498, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    ctx.restore();
+
+    // Firma elegante de la agencia sobre la parte inferior del aro (opcional)
     if (opts.signature !== false && b.mono) {
-      const a = Math.PI * 0.75, bx = cx + Math.cos(a) * (R - 4), by = cy + Math.sin(a) * (R - 4);
-      ctx.save(); ctx.beginPath(); ctx.arc(bx, by, 42, 0, Math.PI * 2); ctx.fillStyle = '#0b0712'; ctx.fill();
-      ctx.strokeStyle = r.colors[0]; ctx.lineWidth = 5; ctx.stroke();
-      ctx.fillStyle = '#fff'; ctx.font = `700 30px ${F.title}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      ctx.fillText(String(b.mono).slice(0, 3), bx, by + 1); ctx.restore();
+      const a = Math.PI * 0.72;
+      const anchorR = isDouble ? 476 : ringR;
+      const bx = cx + Math.cos(a) * anchorR, by = cy + Math.sin(a) * anchorR;
+      ctx.save();
+      ctx.shadowColor = 'rgba(0,0,0,0.55)';
+      ctx.shadowBlur = 14;
+      ctx.shadowOffsetY = 4;
+      ctx.beginPath();
+      ctx.arc(bx, by, 40, 0, Math.PI * 2);
+      ctx.fillStyle = '#090710';
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 5;
+      ctx.stroke();
+      ctx.fillStyle = '#fff';
+      ctx.font = `800 28px ${F.title}`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(b.mono).slice(0, 3), bx, by + 1);
+      ctx.restore();
     }
     return c;
   }
@@ -1024,7 +1206,7 @@
     list: Object.entries(T).map(([id, t]) => ({ id, name: t.name, photo: t.photo, fields: t.fields, free: !!t.free })),
     fonts: Object.keys(FONTS), freePreset, hit, boxOf, agencyBrand, drawLayer, isBackdropKind: kind => BACKDROP_KINDS.has(kind),
     presets: Object.entries(FREE_PRESETS).map(([id, p]) => ({ id, name: p.name.replace(/^Libre · /, '') })),
-    rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name })),
+    rings: Object.entries(RINGS).map(([id, r]) => ({ id, name: r.name, colors: r.colors.slice(), preview: ringPreview(r), double: Boolean(r.double) })),
     icons: ICON_LIST,
     anims: ANIMS.map(([id, label]) => ({ id, label })),
     boxStyles: BOX_STYLE_LIST.map(([id, label]) => ({ id, label })),

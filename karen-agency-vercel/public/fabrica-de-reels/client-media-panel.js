@@ -243,7 +243,7 @@
     $('cmGrid').innerHTML = '<div class="cm-empty">Cargando…</div>';
     try {
       const data = await api(`/api/agency/admin/clients/${encodeURIComponent(CLIENT_ID)}/media`);
-      state.items = data.items || [];
+      state.items = (data.items || []).filter(x => x.status !== 'trashed');
       state.selected.clear();
       const c = state.items.reduce((a, it) => { a[it.kind] = (a[it.kind] || 0) + 1; return a; }, {});
       $('cmStatus').textContent = `${c.video || 0} videos · ${c.image || 0} fotos · ${c.audio || 0} audios`;

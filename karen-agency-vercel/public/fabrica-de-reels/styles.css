@@ -1962,6 +1962,8 @@ dialog.modal code {
   border-color: var(--line-strong);
 }
 
+.clip-mute-btn.is-muted{color:#ff6b6b}
+
 .clip-card-actions button.danger:hover {
   color: #ff7f73;
 }

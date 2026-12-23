@@ -241,7 +241,7 @@ export async function runGeminiAvatarBot(opts) {
     return GEMINI_EXIT.ERROR;
   }
   const { chromium } = await import('@xmorse/playwright-core');
-  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs } = await import('./playwriter-helper.mjs');
+  const { ensurePlaywriterReady, acquireChromeTurn, getPlaywriterCdpUrl, trackOpenedTabs, closeChromeAfterTask } = await import('./playwriter-helper.mjs');
   await ensurePlaywriterReady({ log, account });
   const releaseTurn = await acquireChromeTurn(`gemini-avatar @${account}`, { log });
   let browser = null;
@@ -297,9 +297,10 @@ export async function runGeminiAvatarBot(opts) {
         return GEMINI_EXIT.LIMIT;
       }
       if (!got) {
-        log(`⚠️ El video para "${item.hook}" no llegó a tiempo; sigo con el siguiente.`);
-        if (i + 1 < hooks.length) await openNewChat(page);
-        continue;
+        // No reintento con otro gancho: si Gemini no entregó este, el siguiente casi siempre falla igual
+        // y el bot quedaba pidiendo videos una y otra vez con la ventana abierta.
+        log(`⚠️ El video para "${item.hook}" no llegó a tiempo; corto acá (${done} video(s) listos).`);
+        return done ? GEMINI_EXIT.OK : GEMINI_EXIT.ERROR;
       }
       const outFile = path.join(job.outDir, `avatar-${slug(item.hook)}-${Date.now().toString(36)}.mp4`);
       try {
@@ -320,12 +321,16 @@ export async function runGeminiAvatarBot(opts) {
     log(`✅ Generación de Avatares terminada: ${done} video(s).`);
     return GEMINI_EXIT.OK;
   } finally {
+    // La pestaña de trabajo se cierra siempre (salvo la de inicio de sesión), aunque Playwriter no la haya
+    // anotado en el tracker; y si el bot abrió el Chrome del cliente, también se cierra.
+    if (page && page !== keepLoginTab) await page.close().catch(() => {});
     if (tracker) {
       if (keepLoginTab) tracker.opened.delete(keepLoginTab);
       await tracker.closeAll().catch(() => {});
     }
     if (browser) await browser.close().catch(() => {});
     releaseTurn();
+    if (!keepLoginTab) await closeChromeAfterTask(log);
   }
 }
 

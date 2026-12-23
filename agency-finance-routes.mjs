@@ -7,8 +7,12 @@ import {
 import { applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN } from './karen-agency-vercel/api/_shared/agency-catalog.mjs';
 import { computeAgencyControl, registerManualPayment } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { sendTelegramAlert } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
+import { mountAdsRoutes } from './karen-agency-vercel/api/_shared/agency-ads-routes.mjs';
 
 export function mountAgencyFinanceRoutes(app) {
+  // Publicidad: mismas rutas que la nube (el análisis escrito con IA lo hace la nube)
+  mountAdsRoutes(app, { readDB: readAgencyDB, saveDB: saveAgencyDB });
+
   app.get('/api/agency/admin/finance', (req, res) => {
     res.json({ success: true, control: computeAgencyControl(readAgencyDB(), { month: String(req.query.month || '') }) });
   });

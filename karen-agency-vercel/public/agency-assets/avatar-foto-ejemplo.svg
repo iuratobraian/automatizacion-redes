@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 250" role="img" aria-labelledby="t">
+  <title id="t">Ejemplo de foto para el Avatar: de frente, luz pareja, de hombros para arriba, boca cerrada. Al lado, errores comunes.</title>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#eef1f5"/><stop offset="1" stop-color="#d9dee6"/></linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f3c9a4"/><stop offset="1" stop-color="#e2b08a"/></linearGradient>
+    <clipPath id="frameOk"><rect x="20" y="22" width="130" height="200" rx="14"/></clipPath>
+  </defs>
+
+  <!-- Foto bien -->
+  <g clip-path="url(#frameOk)">
+    <rect x="20" y="22" width="130" height="200" fill="url(#bg)"/>
+    <path d="M30 222 C34 170 62 160 85 160 C108 160 136 170 140 222 Z" fill="#2f4b7c"/>
+    <rect x="76" y="138" width="18" height="26" rx="7" fill="url(#skin)"/>
+    <ellipse cx="85" cy="108" rx="30" ry="37" fill="url(#skin)"/>
+    <path d="M55 104 C54 76 70 66 86 66 C104 66 117 78 115 104 C110 90 100 84 85 84 C70 84 60 90 55 104 Z" fill="#4a3426"/>
+    <ellipse cx="74" cy="106" rx="3.2" ry="3.6" fill="#2b2b2b"/>
+    <ellipse cx="96" cy="106" rx="3.2" ry="3.6" fill="#2b2b2b"/>
+    <path d="M77 127 Q85 131 93 127" stroke="#a5604a" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+    <!-- guías de encuadre -->
+    <line x1="20" y1="88" x2="150" y2="88" stroke="#16a34a" stroke-width="1" stroke-dasharray="4 4" opacity=".55"/>
+    <line x1="85" y1="22" x2="85" y2="222" stroke="#16a34a" stroke-width="1" stroke-dasharray="4 4" opacity=".55"/>
+  </g>
+  <rect x="20" y="22" width="130" height="200" rx="14" fill="none" stroke="#16a34a" stroke-width="4"/>
+  <circle cx="140" cy="30" r="15" fill="#16a34a"/>
+  <path d="M132 30 l6 6 l10 -12" stroke="#fff" stroke-width="3.4" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="85" y="244" text-anchor="middle" font-family="system-ui, sans-serif" font-size="13" font-weight="700" fill="#16a34a">Así sí</text>
+
+  <!-- Errores comunes -->
+  <g font-family="system-ui, sans-serif" font-size="11" fill="#b91c1c" font-weight="600">
+    <!-- de perfil -->
+    <rect x="180" y="22" width="76" height="62" rx="10" fill="#f3f4f6" stroke="#dc2626" stroke-width="2.5"/>
+    <ellipse cx="222" cy="54" rx="15" ry="18" fill="url(#skin)"/>
+    <path d="M207 54 C206 40 214 35 224 36 C230 37 236 42 236 50 C230 44 220 44 207 54 Z" fill="#4a3426"/>
+    <circle cx="213" cy="54" r="2" fill="#2b2b2b"/>
+    <text x="264" y="50">De perfil</text>
+    <!-- contraluz -->
+    <rect x="180" y="96" width="76" height="62" rx="10" fill="#fff7d6" stroke="#dc2626" stroke-width="2.5"/>
+    <circle cx="242" cy="110" r="9" fill="#fbbf24"/>
+    <ellipse cx="216" cy="130" rx="15" ry="18" fill="#3b3b44"/>
+    <text x="264" y="124">Contraluz</text>
+    <!-- anteojos / tapado -->
+    <rect x="180" y="170" width="76" height="62" rx="10" fill="#f3f4f6" stroke="#dc2626" stroke-width="2.5"/>
+    <ellipse cx="218" cy="202" rx="15" ry="18" fill="url(#skin)"/>
+    <rect x="203" y="194" width="13" height="8" rx="3" fill="#111"/>
+    <rect x="220" y="194" width="13" height="8" rx="3" fill="#111"/>
+    <line x1="216" y1="197" x2="220" y2="197" stroke="#111" stroke-width="2"/>
+    <path d="M203 184 C206 176 230 176 233 184 Z" fill="#7c2d12"/>
+    <text x="264" y="198">Anteojos</text>
+    <text x="264" y="212">o gorra</text>
+    <!-- cruces -->
+    <g stroke="#fff" stroke-width="2.6" stroke-linecap="round">
+      <circle cx="252" cy="26" r="9" fill="#dc2626" stroke="none"/><path d="M248 22 l8 8 M256 22 l-8 8"/>
+      <circle cx="252" cy="100" r="9" fill="#dc2626" stroke="none"/><path d="M248 96 l8 8 M256 96 l-8 8"/>
+      <circle cx="252" cy="174" r="9" fill="#dc2626" stroke="none"/><path d="M248 170 l8 8 M256 170 l-8 8"/>
+    </g>
+  </g>
+</svg>

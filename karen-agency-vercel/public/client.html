@@ -12,7 +12,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223a" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; align-items:start; }
@@ -754,7 +754,7 @@
             <div id="uploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
             <input id="uploadNotes" placeholder="Indicaciones opcionales para el equipo (ej: destacar promo del viernes)..." style="margin-top:14px; font-size:12.5px;" />
-            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+            <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--ks-text);cursor:pointer;">
               <input id="clientAutoCreateReelCheck" type="checkbox" checked /> 🎬 Quiero un reel con cada video que suba
               <span style="color:var(--text-muted)">(desactivá para dejarlo solo en Material)</span>
             </label>
@@ -845,7 +845,7 @@
             </div>
             <div style="padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.07);">
               <div style="font-size:10.5px; color:var(--text-muted);">Pedidos</div>
-              <strong id="clTcOrders" style="font-size:1.1rem; color:#60a5fa;">0</strong>
+              <strong id="clTcOrders" style="font-size:1.1rem; color:var(--ks-blue-text);">0</strong>
             </div>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
@@ -1143,7 +1143,7 @@
     <div style="font-size:30px; margin-bottom:8px;">☁️</div>
     <h2 style="margin:0 0 8px; font-size:21px;">Conectá tu Google Drive</h2>
     <p style="margin:8px 0; color:var(--ks-text-soft); line-height:1.5; font-size:13px;">Guardá tus videos originales de forma segura y subilos directamente desde cualquier PC, incluso si pesan hasta 500 MB.</p>
-    <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:#bbf7d0; background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido. Después de conectarlo una vez, no tendrás que repetirlo en otros dispositivos.</p>
+    <p style="margin:8px 0; padding:10px 12px; border-radius:10px; color:var(--ks-green-text); background:rgba(34,197,94,.09); border:1px solid rgba(34,197,94,.2); line-height:1.45; font-size:12.5px;">🔒 Es seguro: la aplicación solo trabajará con la carpeta de tu contenido. Después de conectarlo una vez, no tendrás que repetirlo en otros dispositivos.</p>
     <div id="clientDriveConnectError" class="hidden" role="alert" style="margin-top:10px; padding:9px 11px; border-radius:10px; color:var(--ks-rose-text); background:rgba(225,29,72,.12); border:1px solid rgba(251,113,133,.3); font-size:12px; line-height:1.4;"></div>
     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-top:18px;">
       <button id="clientDriveConnectBtn" type="button" class="btn btn-primary btn-sm">☁️ Conectar Google Drive</button>
@@ -2048,7 +2048,7 @@
         el.classList.remove('hidden');
         el.innerHTML = `
           <div style="font-size:13px;">
-            <strong style="color:${bStatus === 'rejected' ? '#fda4af' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
+            <strong style="color:${bStatus === 'rejected' ? 'var(--ks-rose-text)' : 'var(--gold-light)'}; display:block; margin-bottom:2px;">
               ${bStatus === 'rejected' ? '❌ Comprobante rechazado · Subí uno nuevo' : '💳 Activá tus paneles enviando tu comprobante de pago'}
             </strong>
             <span>Plan contratado: <b>US$ ${amt}</b>. Subí o pegá la captura del pago para que habilitemos tus módulos.</span>
@@ -4161,7 +4161,7 @@
                     </div>
                     ${c.postUrl ? `<a href="${escapeHtml(c.postUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;">↗ Ver post</a>` : ''}
                   </div>
-                  <div style="font-size:13px; color:#f1f5f9; line-height:1.45;">${escapeHtml(c.text || '')}</div>
+                  <div style="font-size:13px; color:var(--ks-text); line-height:1.45;">${escapeHtml(c.text || '')}</div>
                   ${repsHtml}
                   <div style="display:flex; flex-direction:column; gap:6px;">
                     <textarea id="clCmtReply_${escapeHtml(c.id)}" rows="2" placeholder="Escribí la respuesta y nosotros la enviamos..." style="width:100%; font-size:12.5px;">${escapeHtml(draft)}</textarea>
@@ -4392,7 +4392,7 @@
                   <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px; color:var(--ks-rose-text);" onclick="deleteClientDm('${escapeHtml(d.id)}')" title="Eliminar mensaje">🗑️</button>
                 </div>
               </div>
-              <div style="font-size:13.5px; color:#f1f5f9; line-height:1.55; word-break:break-word; background:rgba(0,0,0,.26); padding:10px 12px; border-radius:10px;">${escapeHtml(d.message || '')}</div>
+              <div style="font-size:13.5px; color:var(--ks-text); line-height:1.55; word-break:break-word; background:rgba(0,0,0,.26); padding:10px 12px; border-radius:10px;">${escapeHtml(d.message || '')}</div>
               <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
                 <input id="clReply_${escapeHtml(d.id)}" value="${escapeHtml(d.aiSuggestedReply || '')}" placeholder="Escribí tu respuesta..." style="flex:1; min-width:200px; font-size:13px;" />
                 <button type="button" class="btn btn-gold btn-sm" onclick="queueClientDmReply('${escapeHtml(d.id)}')">Enviar</button>
@@ -4810,7 +4810,7 @@
     setTimeout(load, 1500);
   })();
   </script>
-  <script src="/agency-assets/ks-templates.js"></script>
-  <script src="/agency-assets/client-design.js?v=20261220g"></script>
+  <script src="/agency-assets/ks-templates.js?v=20261223a"></script>
+  <script src="/agency-assets/client-design.js?v=20261223a"></script>
 </body>
 </html>

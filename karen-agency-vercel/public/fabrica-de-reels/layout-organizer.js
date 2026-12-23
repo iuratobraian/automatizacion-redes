@@ -26,12 +26,15 @@
     instagram: Object.freeze({ top: 0.08, bottom: 0.20, right: 0.12 }),
     tiktok: Object.freeze({ top: 0.09, bottom: 0.22, right: 0.14 })
   });
+  // Con avatar hablando a cámara la mitad de arriba es la cara: lo automático va de la mitad para abajo.
+  const AVATAR_TOP = 0.5;
+  const hasAvatar = row => Boolean(row?.avatarMode || (Array.isArray(row?.clips) && row.clips.some(c => c && c.avatar)));
   function resolveZone(row, opts) {
     const z = opts?.safeZone ?? row?.cfg?.safeZone;
-    if (z && typeof z === 'object') {
-      return { top: num(z.top, SAFE_ZONES.generic.top), bottom: num(z.bottom, SAFE_ZONES.generic.bottom), right: num(z.right, 0) };
-    }
-    return SAFE_ZONES[String(z || '').toLowerCase()] || SAFE_ZONES.generic;
+    const base = z && typeof z === 'object'
+      ? { top: num(z.top, SAFE_ZONES.generic.top), bottom: num(z.bottom, SAFE_ZONES.generic.bottom), right: num(z.right, 0) }
+      : SAFE_ZONES[String(z || '').toLowerCase()] || SAFE_ZONES.generic;
+    return hasAvatar(row) ? { ...base, top: Math.max(base.top, AVATAR_TOP) } : base;
   }
   const IGNORE = new Set(['media']);
 
@@ -187,7 +190,7 @@
     const ids = [...(cfg.dynamicFx || []), ...(cfg.ksElements || []), ...(cfg.stickers || []), ...(cfg.beats || []), ...(cfg.extraTexts || [])]
       .map(x => `${x?.id || ''}@${num(x?.start)}`);
     const z = cfg.safeZone && typeof cfg.safeZone === 'object' ? JSON.stringify(cfg.safeZone) : (cfg.safeZone || '');
-    return `${ids.length}|${ids.join(',')}|${row?.hook || ''}|${z}`;
+    return `${ids.length}|${ids.join(',')}|${row?.hook || ''}|${z}${hasAvatar(row) ? '|avatar' : ''}`;
   }
 
   const api = Object.freeze({ organize, signature, boxesOverlap, overlapRatio, movableItems, SAFE_ZONES });

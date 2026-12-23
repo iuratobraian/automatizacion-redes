@@ -30,6 +30,7 @@ export const BOT_LABELS = {
   ig_comments: 'Comentarios',
   threads_quotes: 'Threads',
   ig_scrape: 'Lectura de perfil',
+  ig_follow: 'Bot de seguir (prueba)',
   connect_ig: 'Conexión de Instagram',
   browser_profile: 'Perfil de navegador'
 };

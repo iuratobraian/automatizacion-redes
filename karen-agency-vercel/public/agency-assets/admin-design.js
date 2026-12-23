@@ -34,7 +34,7 @@
   const toast = (m) => g('showToast')?.(m);
 
   // ── Estado de la pantalla ─────────────────────────────────────────────────
-  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['agencia', 'Agencia']];
+  const SECTIONS = [['inicio', 'Inicio'], ['clientes', 'Clientes'], ['contenido', 'Contenido'], ['prospectos', 'Prospectos'], ['bots', 'Bots'], ['publicidad', 'Publicidad'], ['agencia', 'Agencia']];
   const S = {
     section: 'inicio', clientId: '', tab: 'todo',
     search: '', matFilter: 'available', matFolder: '', matLimit: 40, phoneTab: 'feed', selectMode: false,
@@ -622,7 +622,7 @@
     const media = src ? `<img src="${esc(src)}" alt="" loading="eager" referrerpolicy="no-referrer" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px" onerror="window.karenShowVideoPlaceholder ? window.karenShowVideoPlaceholder(this, '🖼️', 'Imagen no disponible') : this.remove()">`
       : u.type === 'video' && u.url ? `<video src="${esc(u.url)}#t=0.5" preload="metadata" muted playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:12px"></video>` : '';
     const rmBtn = inFolder && !isTrashed ? `<button type="button" data-a="carRemove" data-gid="${esc(u.groupId)}" data-id="${esc(u.id)}" title="Quitar del carrusel" style="position:absolute;top:6px;right:6px;width:24px;height:24px;border-radius:50%;border:0;background:rgba(var(--ks-ground-rgb),0.82);color:var(--ks-rose-text);font-size:13px;font-weight:700;cursor:pointer;z-index:3">×</button>` : '';
-    const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:4px 6px;background:rgba(var(--ks-ground-rgb),.84);color:#fff;cursor:pointer">✏️</button>` : '';
+    const editBtn = !isTrashed && u.type !== 'video' ? `<button type="button" data-a="editPhoto" data-id="${esc(u.id)}" title="Editar foto" style="position:absolute;right:7px;bottom:7px;z-index:4;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:4px 6px;background:rgba(var(--ks-ground-rgb),.84);color:var(--ks-text);cursor:pointer">✏️</button>` : '';
     const restoreBtn = isTrashed ? `<button type="button" data-a="restorePhoto" data-id="${esc(u.id)}" title="Restaurar desde papelera" style="position:absolute;top:7px;left:38px;z-index:4;border:1px solid rgba(110,231,183,.45);border-radius:7px;padding:4px 6px;background:rgba(6,78,59,.9);color:var(--ks-green-text);cursor:pointer">↩</button>` : '';
     const deleteBtn = `<button type="button" data-a="${isTrashed ? 'deletePhoto' : 'trashPhoto'}" data-id="${esc(u.id)}" title="${isTrashed ? 'Eliminar definitivamente' : 'Mover a papelera'}" style="position:absolute;top:7px;left:7px;z-index:4;border:1px solid rgba(251,113,133,.42);border-radius:7px;padding:4px 6px;background:${isTrashed ? 'rgba(127,29,29,.9)' : 'rgba(3,6,14,.84)'};color:var(--ks-rose-text);cursor:pointer">🗑️</button>`;
     let statusBadge = '';
@@ -692,7 +692,7 @@
     const av = picOf(c) ? `<img src="${esc(picOf(c))}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #000;box-sizing:border-box">` : `<div style="width:100%;height:100%;border-radius:50%;background:var(--ks-raised);border:2px solid #000;box-sizing:border-box"></div>`;
     return `<aside aria-label="Vista previa en el celular" class="ksd-phone" style="flex:1 1 330px;max-width:360px;min-width:0;display:flex;flex-direction:column;gap:10px">
       <div style="border-radius:38px;padding:10px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.45);box-shadow:0 24px 60px rgba(0,0,0,0.65)">
-        <div style="border-radius:30px;background:#000;overflow:hidden">
+        <div class="ks-phone-screen" style="border-radius:30px;background:#000;overflow:hidden">
           <div style="display:flex;justify-content:space-between;padding:10px 18px 4px;font-size:12px;font-weight:700"><span>9:41</span><span>5G</span></div>
           <div style="text-align:center;font-weight:700;font-size:14px;padding:4px 0 8px">${esc(handleOf(c))}</div>
           <div style="display:flex;align-items:center;gap:12px;padding:0 14px 10px">
@@ -704,8 +704,35 @@
         </div></div>
       <p style="margin:0;color:var(--ks-text-muted);font-size:13px;text-align:center">El celular muestra cómo queda el perfil con lo que vas eligiendo.</p></aside>`;
   }
-  const isAvatarUpload = (u) => Boolean(u && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook));
+  // Los de la papelera no cuentan como material de la carpeta (se ven solo en «🗑️ Papelera»)
+  const isAvatarUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'avatar' || u.groupId === 'folder_avatar' || u.isAvatarHook));
+  // Sector «MI clon»: separado de «Avatar», usa la misma foto del Avatar y genera frases rioplatenses sin repetir.
+  const isCloneUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo));
+  const CLONE_JOIN_MODES = { dinamico: 'Dinámico (micro-zoom + crossfade)', directo: 'Directo (corte limpio + crossfade)' };
+  const CLONE_PHRASE_GROUPS = [
+    { key: 'arranques', label: 'Arranques', phrases: ['Mirá, te digo la verdad.', 'Escuchá esto.', 'Bueno, a ver...', 'La verdad que...', '¿Sabés qué pasa?', '¿Viste cuando pasa esto?'] },
+    { key: 'transiciones', label: 'Transiciones', phrases: ['Y aparte...', 'Encima...', 'Igual, ojo con esto.', 'El tema es que...', 'Pasa que...', 'O sea, para que te des una idea...', 'Básicamente funciona así.', 'Por eso mismo...', 'Entonces ahí...', 'Así que fijate.'] },
+    { key: 'enfasis', label: 'Énfasis', phrases: ['Posta que sí.', 'En serio te digo.', 'Esto es clave.', 'Es un golazo.', 'Literal, tal cual.', 'Olvidate.', 'Sirve un montón.', 'Es re fácil de aplicar.'] },
+    { key: 'suavizadores', label: 'Suavizadores', phrases: ['Por ahí te conviene esto.', 'Al principio abruma un poco, ¿viste?', 'Medio que cuesta arrancar.', '¿Me explico?', '¿Se entiende?'] },
+    { key: 'cierres', label: 'Cierres', phrases: ['Así que nada...', 'Probalo hoy y después me contás.', 'Fijate qué te parece y lo vemos.', 'Cualquier cosa me escribís.'] }
+  ];
+  const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
+  const clonePhraseKey = h => String(h || '').replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
+  function sortCloneItems(items) {
+    const firstSeen = new Map();
+    items.forEach((u, i) => { const k = u.cloneSourceId || u.id; if (!firstSeen.has(k)) firstSeen.set(k, i); });
+    return [...items].sort((a, b) => {
+      const aFull = a.cloneType === 'complete' ? 0 : 1;
+      const bFull = b.cloneType === 'complete' ? 0 : 1;
+      if (aFull !== bFull) return aFull - bFull;
+      const ka = firstSeen.get(a.cloneSourceId || a.id), kb = firstSeen.get(b.cloneSourceId || b.id);
+      return ka !== kb ? ka - kb : (a.clonePhraseIndex ?? 0) - (b.clonePhraseIndex ?? 0);
+    });
+  }
   const avatarHooksCache = new Map();
+  // Mismas claves que avatar-hooks.mjs (puente) y la validación de Vercel.
+  const AVATAR_VOICES = { natural: 'Natural y cercana', energica: 'Enérgica y entusiasta', seria: 'Seria y profesional', calida: 'Cálida y suave', divertida: 'Divertida y canchera', autoridad: 'Firme, con autoridad' };
+  const AVATAR_LANGS = { 'es-AR': 'Español rioplatense', 'es-neutro': 'Español neutro', 'es-ES': 'Español de España', en: 'Inglés', 'pt-BR': 'Portugués de Brasil', it: 'Italiano' };
   async function ensureAvatarHooks(c) {
     const niche = c?.avatarConfig?.niche || c?.niche || 'general';
     if (avatarHooksCache.has(niche)) return avatarHooksCache.get(niche);
@@ -715,12 +742,40 @@
     } catch {}
     return ['¿Sabías que...?', 'Prestá mucha atención a esto', 'Nadie te está contando esto', 'El error que casi todos cometen'];
   }
+  // Misma clave que avatarHookKey de avatar-hooks.mjs (puente)
+  const avatarHookKey = h => String(h || '').replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
+
+  /** Las 3 frases de un mismo video quedan juntas y en orden (frase 1, 2, 3); los videos más nuevos primero. */
+  function sortAvatarClips(items) {
+    const firstSeen = new Map();
+    items.forEach((u, i) => { const k = u.avatarSourceId || u.id; if (!firstSeen.has(k)) firstSeen.set(k, i); });
+    return [...items].sort((a, b) => {
+      const ka = firstSeen.get(a.avatarSourceId || a.id), kb = firstSeen.get(b.avatarSourceId || b.id);
+      return ka !== kb ? ka - kb : (a.avatarPhraseIndex ?? 0) - (b.avatarPhraseIndex ?? 0);
+    });
+  }
+
+  /** Cajita de cada clip de avatar con el texto que dice. */
+  function avatarClipBox(u, i, sel) {
+    const phrase = u.avatarPhrase || String(u.avatarHook || u.notes || '').replace(/^Avatar (Hook|frase \d+\/\d+):\s*/i, '');
+    const label = Number.isInteger(u.avatarPhraseIndex)
+      ? `Frase ${u.avatarPhraseIndex + 1}/${u.avatarPhraseCount || 3}`
+      : (phrase.includes(' | ') ? 'Video entero (3 frases)' : 'Clip');
+    const text = phrase.split(' | ').map(p => `“${esc(p)}”`).join('<br>');
+    return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.32)">
+      ${matCell(u, i, sel, false)}
+      <div style="font-size:11px;font-weight:700;color:var(--ks-gold-text)">🗣️ ${label}</div>
+      <div style="font-size:12px;line-height:1.35;color:var(--ks-text)">${text || '<span style="color:var(--ks-text-muted)">Sin texto</span>'}</div>
+    </div>`;
+  }
+
   function renderAvatarFolderPanel(c, all, sel) {
     const avatarItems = all.filter(isAvatarUpload);
     const cfg = c.avatarConfig || {};
     const photo = cfg.photoUrl || picOf(c);
     const nicheKey = cfg.niche || c.niche || 'general';
     const hooks = (cfg.customHooks && cfg.customHooks.length) ? cfg.customHooks : (avatarHooksCache.get(nicheKey) || []);
+    const usedKeys = new Set((cfg.usedHooks || []).map(avatarHookKey));
     if (!hooks.length && !avatarHooksCache.has(nicheKey)) {
       ensureAvatarHooks(c).then(() => { if (S.matFolder === 'folder_avatar') renderScreen(); });
     }
@@ -739,37 +794,173 @@
           ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid #f5b942">` : `<div style="width:62px;height:62px;border-radius:50%;background:var(--ks-raised);border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:22px">🧑</div>`}
           <div style="flex:1;min-width:220px">
             <div style="font-size:13px;font-weight:700;color:var(--ks-text)">Ganchos fuertes de 3s (nicho: ${esc(nicheKey)})</div>
-            <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Estilo cuadro con vida · poco movimiento · estudio difuminado · listos para unir en Fábrica de Reels.</div>
+            <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Cada video dura ~10 s y dice 3 frases sin usar (las tachadas ya salieron y no se repiten) con una pausa entre cada una, para cortarlo en 3 clips · explicando con gestos de manos · estudio difuminado.</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
+              <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
+                <select id="ksdAvatarVoice" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
+                <select id="ksdAvatarLang" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              </label>
+            </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-              ${hooks.map((h, idx) => `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.14);font-size:12px;color:var(--ks-gold-text)">${esc(h)}<button type="button" data-a="avatarRemoveHook" data-idx="${idx}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`).join('')}
+              ${hooks.map((h, idx) => { const used = usedKeys.has(avatarHookKey(h)); return `<span title="${used ? 'Ya usado en un video: no se vuelve a pedir' : 'Sin usar'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.14);font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-gold-text)'};${used ? 'text-decoration:line-through;opacity:.65' : ''}">${used ? '✓ ' : ''}${esc(h)}<button type="button" data-a="avatarRemoveHook" data-idx="${idx}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`; }).join('')}
             </div>
             <div style="display:flex;gap:6px;margin-top:8px;max-width:460px">
-              <input id="ksdAvatarNewHook" type="text" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:#fff;font-size:13px">
+              <input id="ksdAvatarNewHook" type="text" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
               <button type="button" data-a="avatarAddHook" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Gancho</button>
             </div>
           </div>
         </div>
       </div>
       ${avatarItems.length
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarItems.map((u, i) => matCell(u, i, sel, false)).join('')}</div>`
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${sortAvatarClips(avatarItems).map((u, i) => avatarClipBox(u, i, sel)).join('')}</div>`
         : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(245,185,66,0.35);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay videos Avatar generados. Subí una foto de frente del cliente y tocá «🤖 Generar videos con Gemini».</div>`}`;
+  }
+
+  function cloneVideoBox(u, i, sel) {
+    const isComplete = u.cloneType === 'complete';
+    const dur = Number(u.durationSec || u.duration || 0);
+    const durText = dur > 0 ? ` · ${dur.toFixed(1)}s` : '';
+    const order = [...sel].indexOf(u.id);
+    const picked = order >= 0;
+    if (isComplete) {
+      const modeLabel = u.cloneJoinMode === 'directo' ? 'Corte limpio' : 'Dinámico';
+      const clipsLabel = u.cloneClipCount ? `${u.cloneClipCount} clips` : 'Video completo';
+      const scriptPreview = String(u.cloneScript || u.notes || '').replace(/^MI clon[^:]*:\s*/i, '').trim();
+      return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.5)">
+        ${matCell(u, i, sel, false)}
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd">
+          <span>🎬 Video completo</span>
+          <span style="color:var(--ks-text-muted);font-weight:600">${esc(clipsLabel)}${esc(durText)}</span>
+        </div>
+        <div style="font-size:11px;color:var(--ks-text-muted)">Unión: ${esc(modeLabel)}</div>
+        <div style="font-size:12px;line-height:1.35;color:var(--ks-text);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden">${scriptPreview ? esc(scriptPreview) : '<span style="color:var(--ks-text-muted)">Sin guion</span>'}</div>
+      </div>`;
+    }
+    const phrase = u.clonePhrase || String(u.notes || '').replace(/^MI clon[^:]*:\s*/i, '').trim();
+    const label = Number.isInteger(u.clonePhraseIndex) ? `Frase ${u.clonePhraseIndex + 1}/${u.clonePhraseCount || 3}` : 'Clip';
+    return `<div style="display:flex;flex-direction:column;gap:6px;padding:8px;border-radius:14px;background:var(--ks-card);border:1px solid ${picked ? '#a78bfa' : 'rgba(139,92,246,0.32)'}">
+      ${matCell(u, i, sel, false)}
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:11px;font-weight:700;color:#c4b5fd">
+        <span>🗣️ ${esc(label)}${esc(durText)}</span>
+      </div>
+      <div style="font-size:12px;line-height:1.35;color:var(--ks-text)">${phrase ? `“${esc(phrase)}”` : '<span style="color:var(--ks-text-muted)">Sin texto</span>'}</div>
+      <button type="button" data-a="pick" data-id="${esc(u.id)}" style="height:28px;border-radius:8px;border:1px solid rgba(139,92,246,0.45);background:${picked ? 'rgba(139,92,246,0.28)' : 'transparent'};color:${picked ? '#fff' : '#c4b5fd'};font-size:11px;font-weight:700;cursor:pointer">${picked ? `#${order + 1} elegido para unir` : '+ Elegir para unir'}</button>
+    </div>`;
+  }
+
+  function renderMiClonFolderPanel(c, all, sel) {
+    const cloneItems = sortCloneItems(all.filter(isCloneUpload));
+    const cloneIdsSet = new Set(cloneItems.map(u => u.id));
+    const selectedCloneIds = [...sel].filter(id => cloneIdsSet.has(id));
+    const cfg = c.cloneConfig || {};
+    // Usa siempre la foto del Avatar subida por el cliente
+    const photo = c.avatarConfig?.photoUrl || picOf(c);
+    const activePhrases = (cfg.customPhrases && cfg.customPhrases.length) ? cfg.customPhrases : CLONE_DEFAULT_PHRASES;
+    const usedKeys = new Set((cfg.usedPhrases || []).map(clonePhraseKey).filter(Boolean));
+    const activeKeys = new Set(activePhrases.map(clonePhraseKey).filter(Boolean));
+    const createdCount = activePhrases.filter(p => usedKeys.has(clonePhraseKey(p))).length;
+    const remainingCount = activePhrases.length - createdCount;
+    const keepBg = cfg.keepBackground !== false;
+
+    const categoryByKey = new Map();
+    CLONE_PHRASE_GROUPS.forEach(g => g.phrases.forEach(p => categoryByKey.set(clonePhraseKey(p), g.key)));
+    const groupedBuckets = [
+      ...CLONE_PHRASE_GROUPS.map(g => ({
+        label: g.label,
+        items: activePhrases.filter(p => categoryByKey.get(clonePhraseKey(p)) === g.key)
+      })),
+      {
+        label: 'Personalizadas',
+        items: activePhrases.filter(p => !categoryByKey.has(clonePhraseKey(p)))
+      }
+    ].filter(b => b.items.length > 0);
+    // Asegurar que no queden frases huérfanas
+    const missingLabel = activePhrases.filter(p => !activeKeys.has(clonePhraseKey(p)));
+    if (missingLabel.length) groupedBuckets.push({ label: 'Otras', items: missingLabel });
+
+    const renderPill = (p) => {
+      const used = usedKeys.has(clonePhraseKey(p));
+      return `<span title="${used ? 'Ya creada: no se vuelve a generar' : 'Pendiente de crear'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.1)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : '#ddd6fe'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-a="cloneRemovePhrase" data-phrase="${esc(p)}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`;
+    };
+
+    return `
+      <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px">
+          <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
+          <strong style="color:#c4b5fd;font-size:16px">🧬 MI clon (${cloneItems.length})</strong>
+          <span style="padding:3px 9px;border-radius:999px;background:rgba(139,92,246,0.18);color:#c4b5fd;font-size:11px;font-weight:700">${createdCount}/${activePhrases.length} frases creadas</span>
+          <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+            ${!photo ? `<button type="button" data-a="openFolder" data-gid="folder_avatar" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">📷 Ir a Avatar a subir foto</button>` : ''}
+            <button type="button" data-a="cloneCompose" ${selectedCloneIds.length >= 2 ? '' : 'disabled'} style="${T.btnGhost};height:36px;padding:0 14px;font-size:13px;border-color:rgba(139,92,246,0.55);color:#ddd6fe;${selectedCloneIds.length >= 2 ? '' : 'opacity:.45;cursor:not-allowed'}">🎬 Unir elegidos (${selectedCloneIds.length})</button>
+            <button type="button" data-a="cloneGenerate" ${remainingCount > 0 ? '' : 'disabled'} style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px;${remainingCount > 0 ? '' : 'opacity:.5;cursor:not-allowed'}">🤖 Crear próximas 3 frases</button>
+          </div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:14px;align-items:flex-start">
+          <div style="display:flex;flex-direction:column;align-items:center;gap:6px;flex:0 0 auto">
+            ${photo ? `<img src="${esc(photo)}" alt="Foto del Avatar" style="width:74px;height:74px;border-radius:14px;object-fit:cover;border:2px solid #8b5cf6">` : `<div style="width:74px;height:74px;border-radius:14px;background:var(--ks-raised);border:2px dashed rgba(139,92,246,0.55);display:flex;align-items:center;justify-content:center;font-size:26px">🧬</div>`}
+            <span style="font-size:10px;color:var(--ks-text-muted);text-align:center;max-width:86px">Usa la misma foto del Avatar</span>
+          </div>
+          <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px">
+            <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Igual que en <strong>Avatar</strong>: cada generación crea <strong>3 frases sin usar</strong> (las tachadas ya están creadas y no se repiten), las corta en clips y luego podés elegir 2 o más clips en orden para unirlos en un video completo.</div>
+            <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
+              <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
+                <select id="ksdCloneVoice" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
+                <select id="ksdCloneLang" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px">🎞️ Unión
+                <select id="ksdCloneJoinMode" style="height:32px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+              </label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer">
+                <input id="ksdCloneKeepBg" type="checkbox"${keepBg ? ' checked' : ''}>
+                Mantener fondo exacto de la foto
+              </label>
+            </div>
+            <div style="display:flex;flex-direction:column;gap:8px">
+              <div style="font-size:12px;color:#c4b5fd;font-weight:700">${createdCount} / ${activePhrases.length} frases creadas · quedan ${remainingCount} sin crear</div>
+              ${groupedBuckets.map(b => `<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.04em">${esc(b.label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${b.items.map(renderPill).join('')}</div></div>`).join('')}
+              <div style="display:flex;gap:6px;margin-top:4px;max-width:480px">
+                <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
+                <button type="button" data-a="cloneAddPhrase" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Frase</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      ${cloneItems.length
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${cloneItems.map((u, i) => cloneVideoBox(u, i, sel)).join('')}</div>`
+        : `<div style="padding:28px 12px;text-align:center;border:1px dashed rgba(139,92,246,0.4);border-radius:14px;color:var(--ks-text-soft)">Todavía no hay clips en MI clon. Tocá «🤖 Crear próximas 3 frases» para empezar con la foto del Avatar.</div>`}`;
   }
 
   function renderContenido(c) {
     const { all, list, counts, stateOf, sel } = matList(c);
     const avatarCount = all.filter(isAvatarUpload).length;
+    const cloneCount = all.filter(isCloneUpload).length;
     const chip = (k, l, n) => { const on = S.matFilter === k; return `<button type="button" data-a="matFilter" data-k="${k}" style="height:38px;padding:0 14px;border-radius:999px;${on ? 'border:0;background:rgba(245,185,66,0.14);color:var(--ks-gold-text);font-weight:700' : 'border:1px solid rgba(var(--ks-ink-rgb),0.12);background:transparent;color:var(--ks-text-soft)'}">${l}${n != null ? ' · ' + n : ''}</button>`; };
     const n = sel.size;
     let bodyHtml = '';
     let hasMore = false;
     let moreCount = 0;
 
-    const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder) : [];
+    const folderItems = S.matFolder ? all.filter(u => u.groupId === S.matFolder && u.status !== 'trashed') : [];
+    let visibleGalleryItems = [];
+    let visibleGalleryTitle = 'Material del cliente';
     if (S.matFolder === 'folder_avatar') {
+      visibleGalleryItems = all.filter(isAvatarUpload);
+      visibleGalleryTitle = 'Carpeta Avatar';
       bodyHtml = renderAvatarFolderPanel(c, all, sel);
+    } else if (S.matFolder === 'folder_mi_clon') {
+      visibleGalleryItems = all.filter(isCloneUpload);
+      visibleGalleryTitle = 'MI clon';
+      bodyHtml = renderMiClonFolderPanel(c, all, sel);
     } else if (S.matFolder && folderItems.length) {
       const fName = folderItems[0].groupName || `Carrusel ${folderItems.length} fotos`;
       const fInfo = stateOf(folderItems[0]);
+      visibleGalleryItems = folderItems;
+      visibleGalleryTitle = fName;
       bodyHtml = `
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:12px 14px;border-radius:14px;background:rgba(245,185,66,0.08);border:1px solid rgba(245,185,66,0.3)">
           <button type="button" data-a="closeFolder" style="${T.btnGhost};height:36px;padding:0 12px">← Volver</button>
@@ -787,6 +978,7 @@
       const folders = new Map();
       const loose = [];
       list.forEach(u => {
+        if ((u.groupId === 'folder_avatar' || u.groupId === 'folder_mi_clon') && (S.matFilter === 'available' || S.matFilter === 'video')) return;
         if (u.groupId) {
           if (!folders.has(u.groupId)) folders.set(u.groupId, []);
           folders.get(u.groupId).push(u);
@@ -794,6 +986,7 @@
           loose.push(u);
         }
       });
+      visibleGalleryItems = [...Array.from(folders.values()).flat(), ...loose];
       const shownLoose = loose.slice(0, S.matLimit);
       hasMore = loose.length > shownLoose.length;
       moreCount = loose.length - shownLoose.length;
@@ -817,18 +1010,32 @@
             <span style="font-size:11px;color:var(--ks-text-soft)">🤖 Gemini</span>
           </div>
         </div>` : '';
-      bodyHtml = (avatarFolderCard || folderCards || looseCards)
-        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarFolderCard}${folderCards}${looseCards}</div>`
+      const cloneFolderCard = (S.matFilter === 'available' || S.matFilter === 'video') ? `
+        <div data-a="openFolder" data-gid="folder_mi_clon" style="border-radius:14px;background:linear-gradient(135deg,rgba(139,92,246,0.2),var(--ks-card));border:1px solid rgba(139,92,246,0.55);overflow:hidden;display:flex;flex-direction:column;cursor:pointer">
+          <div style="aspect-ratio:1/1;background:#1b1533;position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden">
+            ${(c.avatarConfig?.photoUrl || picOf(c)) ? `<img src="${esc(c.avatarConfig?.photoUrl || picOf(c))}" alt="MI clon" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0.78">` : `<span style="font-size:44px">🧬</span>`}
+            <span style="position:absolute;top:8px;left:8px;padding:3px 8px;border-radius:8px;background:rgba(var(--ks-ground-rgb),0.88);color:#c4b5fd;font-size:11px;font-weight:700;z-index:2">🧬 MI clon · ${cloneCount}</span>
+          </div>
+          <div style="padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:6px">
+            <div style="font-size:12px;font-weight:700;color:#c4b5fd">Videos propios completos</div>
+            <span style="font-size:11px;color:var(--ks-text-soft)">🎬 Guion</span>
+          </div>
+        </div>` : '';
+      bodyHtml = (avatarFolderCard || cloneFolderCard || folderCards || looseCards)
+        ? `<div class="ksd-mat" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px">${avatarFolderCard}${cloneFolderCard}${folderCards}${looseCards}</div>`
         : `<div style="padding:34px 12px;text-align:center;border:1px dashed rgba(var(--ks-ink-rgb),0.12);border-radius:14px;color:var(--ks-text-muted)">${emptyMsg}</div>`;
     }
+    S.visibleGalleryItems = visibleGalleryItems;
+    S.visibleGalleryTitle = visibleGalleryTitle;
 
     return `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
       <div style="display:flex;flex-wrap:wrap;gap:24px;align-items:flex-start">
         <section aria-label="Material" style="flex:999 1 600px;min-width:0;display:flex;flex-direction:column;gap:14px">
           <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
             <h2 style="margin:0 10px 0 0;font-family:'Playfair Display',serif;font-size:20px">Material del cliente</h2>
-            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:var(--ks-gold-text);font-weight:700">🧑 Avatar · ${avatarCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
-            <div style="margin-left:auto;display:flex;gap:8px">
+            ${chip('available', 'Material', counts.available)}${chip('photo', 'Fotos')}${chip('video', 'Videos')}<button type="button" data-a="openFolder" data-gid="folder_avatar" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(245,185,66,0.45);background:${S.matFolder === 'folder_avatar' ? 'rgba(245,185,66,0.2)' : 'transparent'};color:var(--ks-gold-text);font-weight:700">🧑 Avatar · ${avatarCount}</button><button type="button" data-a="openFolder" data-gid="folder_mi_clon" style="height:38px;padding:0 14px;border-radius:999px;border:1px solid rgba(139,92,246,0.5);background:${S.matFolder === 'folder_mi_clon' ? 'rgba(139,92,246,0.22)' : 'transparent'};color:#c4b5fd;font-weight:700">🧬 MI clon · ${cloneCount}</button>${chip('scheduled', 'Programados', counts.scheduled)}${chip('published', 'Publicados', counts.published)}${chip('trashed', '🗑️ Papelera', counts.trashed)}
+            <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+              <button type="button" data-a="openGallery" ${visibleGalleryItems.length ? '' : 'disabled'} title="Abrir galería en pantalla completa" aria-label="Abrir galería en pantalla completa" style="${T.btnBox};${visibleGalleryItems.length ? '' : 'opacity:.45;cursor:not-allowed'}">⛶ Galería</button>
               <button type="button" data-a="photos" style="${T.btnBox};border-color:rgba(139,61,255,0.55)">🖼 Carrusel de fotos</button><button type="button" data-a="click" data-id="adminUploadMediaBtn" style="${T.btnBox}">Subir</button>
               <button type="button" data-a="click" data-id="adminGPhotosMediaBtn" style="${T.btnBox};font-weight:400;padding:0 14px">Google Photos</button>
             </div>
@@ -899,7 +1106,7 @@
       // Día cargado: más de 2 fotos/reels el mismo día (las historias no cuentan) le quita alcance a la cuenta
       const heavy = ps.filter(p => p.type !== 'story' && COUNTED.includes(p.status)).length > 2;
       cells += `<div data-a="calDay" data-d="${ds}" class="ksd-cal-cell" ${heavy ? 'title="Día cargado: más de 2 publicaciones de feed/reel"' : ''} style="min-height:84px;padding:8px;border-radius:10px;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;background:var(--ks-navy);cursor:pointer;border:1px solid ${heavy ? '#fb7185' : isToday || isSel ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.05)'}">
-        <div style="font-size:12px;color:${isToday ? '#f5b942' : 'var(--ks-text-soft)'};font-weight:700">${n}</div>
+        <div style="font-size:12px;color:${isToday ? 'var(--ks-gold-text)' : 'var(--ks-text-soft)'};font-weight:700">${n}</div>
         ${ps.slice(0, 2).map(p => { const [bg, fg] = COLORS[kindOf(p)]; return `<div style="padding:3px 6px;border-radius:6px;font-size:11px;font-weight:700;background:${bg};color:${fg};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${typeLabel(p)}</div>`; }).join('')}
         ${ps.length > 2 ? `<div style="font-size:11px;color:var(--ks-text-muted)">+${ps.length - 2} más</div>` : ''}</div>`;
     }
@@ -1013,6 +1220,7 @@
   function renderPage(k) {
     const p = PAGES[k];
     if (k === 'prospectos') return `<main class="ksd-main ksx-main" style="padding-bottom:8px"><div id="ksProspectsMount"></div></main>`;
+    if (k === 'publicidad') return `<main class="ksd-main ksx-main"><div id="ksAdsMount"></div></main>`;
     if (k === 'agencia') {
       const icons = { newClientDialog: 'person_add', openGlobalConfigBtn: 'language', portalMusicDialog: 'music_note', quickNotesDialog: 'edit_note', '': 'visibility' };
       return `<main class="ksd-main ksx-main">
@@ -1115,6 +1323,7 @@
     const hadFocus = document.activeElement?.id === 'ksdSearch';
     el.innerHTML = html;
     if (!S.clientId && S.section === 'prospectos') window.KSProspects?.mount($id('ksProspectsMount'));
+    if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
     if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
   }
@@ -1257,10 +1466,81 @@
         toast('🤖 Iniciando bot de Gemini para generar Avatares...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
-          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 4), maxVideos: 4 })
+          // Un video de ~10 s con las 3 primeras frases (pausas entre frases para cortarlas en 3 clips).
+          // Van todos: el puente salta los ya usados y toma los 3 siguientes sin usar.
+          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 15), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR' })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         toast(res.message || '🤖 Bot de Gemini Avatar iniciado');
+      } catch (err) { toast(err.message); }
+    },
+    cloneAddPhrase: async () => {
+      const c = clientById(S.clientId), inp = $id('ksdCloneNewPhrase');
+      const val = inp?.value.trim();
+      if (!c || !val) return;
+      const base = (c.cloneConfig?.customPhrases?.length ? [...c.cloneConfig.customPhrases] : [...CLONE_DEFAULT_PHRASES]);
+      if (base.some(p => clonePhraseKey(p) === clonePhraseKey(val))) {
+        return toast('Esa frase ya está en el listado.');
+      }
+      const next = [...base, val].slice(0, 80);
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases: next }) });
+        if (res?.success) { c.cloneConfig = res.cloneConfig; inp.value = ''; renderScreen(); toast('✅ Frase agregada a MI clon'); }
+        else throw new Error(res?.error || 'No se pudo agregar la frase');
+      } catch (err) { toast(err.message); }
+    },
+    cloneRemovePhrase: async (el) => {
+      const c = clientById(S.clientId), phrase = el.dataset.phrase || '';
+      if (!c || !phrase) return;
+      const base = (c.cloneConfig?.customPhrases?.length ? [...c.cloneConfig.customPhrases] : [...CLONE_DEFAULT_PHRASES]);
+      const key = clonePhraseKey(phrase);
+      const next = base.filter(p => clonePhraseKey(p) !== key);
+      try {
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases: next }) });
+        if (res?.success) { c.cloneConfig = res.cloneConfig; renderScreen(); }
+        else throw new Error(res?.error || 'No se pudo quitar la frase');
+      } catch (err) { toast(err.message); }
+    },
+    cloneGenerate: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto en la carpeta Avatar para usarla en MI clon.');
+      const phrases = (c.cloneConfig?.customPhrases?.length ? c.cloneConfig.customPhrases : CLONE_DEFAULT_PHRASES);
+      try {
+        toast('🧬 Iniciando MI clon con las próximas 3 frases sin crear...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/generate`, {
+          method: 'POST',
+          body: JSON.stringify({
+            phrases,
+            voiceStyle: $id('ksdCloneVoice')?.value || c.cloneConfig?.voiceStyle || 'natural',
+            language: $id('ksdCloneLang')?.value || c.cloneConfig?.language || 'es-AR',
+            joinMode: $id('ksdCloneJoinMode')?.value || c.cloneConfig?.joinMode || 'dinamico',
+            keepBackground: $id('ksdCloneKeepBg') ? $id('ksdCloneKeepBg').checked : (c.cloneConfig?.keepBackground !== false)
+          })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar MI clon');
+        toast(res.message || '🧬 MI clon iniciado');
+      } catch (err) { toast(err.message); }
+    },
+    cloneCompose: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const sel = g('selectedUploadIds');
+      const cloneIdsSet = new Set((c.uploads || []).filter(isCloneUpload).map(u => u.id));
+      const uploadIds = [...(sel || [])].filter(id => cloneIdsSet.has(id));
+      if (uploadIds.length < 2) return toast('Elegí al menos 2 clips de MI clon para unir en un video completo.');
+      try {
+        toast(`🎬 Uniendo ${uploadIds.length} clips de MI clon...`);
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/compose`, {
+          method: 'POST',
+          body: JSON.stringify({
+            uploadIds,
+            joinMode: $id('ksdCloneJoinMode')?.value || c.cloneConfig?.joinMode || 'dinamico'
+          })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudieron unir los clips');
+        uploadIds.forEach(id => sel?.delete?.(id));
+        toast(`✅ Video completo unido (${res.clipCount} clips · ${res.durationSec}s)`);
+        await g('loadOverview')?.(true);
       } catch (err) { toast(err.message); }
     },
     openFabrica: () => {
@@ -1342,8 +1622,30 @@
         await g('loadOverview')?.(true);
       } catch (err) { toast(String(err.message || err)); }
     },
+    openGallery: () => {
+      const list = Array.isArray(S.visibleGalleryItems) ? S.visibleGalleryItems : [];
+      if (!list.length) return;
+      if (window.openAdminGalleryLightbox) {
+        window.openAdminGalleryLightbox(list, 0, {
+          initialView: list.length > 1 ? 'grid' : 'stage',
+          title: S.visibleGalleryTitle || 'Material del cliente'
+        });
+      }
+    },
     viewMedia: (el) => {
-      const c = clientById(S.clientId), item = (c?.uploads || []).find(u => u.id === el.dataset.id);
+      const c = clientById(S.clientId);
+      const list = Array.isArray(S.visibleGalleryItems) && S.visibleGalleryItems.length
+        ? S.visibleGalleryItems
+        : (c?.uploads || []);
+      const idx = list.findIndex(u => String(u.id) === String(el.dataset.id));
+      if (idx >= 0 && window.openAdminGalleryLightbox) {
+        window.openAdminGalleryLightbox(list, idx, {
+          initialView: 'stage',
+          title: S.visibleGalleryTitle || 'Material del cliente'
+        });
+        return;
+      }
+      const item = (c?.uploads || []).find(u => String(u.id) === String(el.dataset.id));
       if (!item) return;
       window.openAdminLightbox?.(item.url, item.filename || 'Material', item.notes || '', item.type || 'image');
     },
@@ -1530,9 +1832,9 @@
         const stepsHtml = (r.narrativeSteps || []).map(s => `<li>${esc(s)}</li>`).join('');
         const checkHtml = (r.checklist10 || []).map((q, i) => `<li>${i + 1}. ${esc(q.label)}${q.critical ? ' <span style="color:var(--ks-gold-text)">(Crítico)</span>' : ''}</li>`).join('');
         body.innerHTML = `<p style="padding:12px;border-radius:12px;background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.25);color:var(--ks-gold-text)"><strong>Principio Fundamental:</strong> Creá contenido para personas, no simplemente videos para redes sociales. Nunca mezcles estrategias ni publiques contenido vacío.</p>
-          <h3 style="color:#fff;margin:14px 0 6px">Los 7 Tipos de Contenido (A–G)</h3><ul style="margin:0;padding-left:18px">${typesHtml}</ul>
-          <h3 style="color:#fff;margin:14px 0 6px">Estructura Narrativa Obligatoria (7 pasos)</h3><ul style="margin:0;padding-left:18px">${stepsHtml}</ul>
-          <h3 style="color:#fff;margin:14px 0 6px">Autocontrol de Calidad (10 puntos antes de entregar)</h3><ul style="margin:0;padding-left:18px">${checkHtml}</ul>`;
+          <h3 style="color:var(--ks-text);margin:14px 0 6px">Los 7 Tipos de Contenido (A–G)</h3><ul style="margin:0;padding-left:18px">${typesHtml}</ul>
+          <h3 style="color:var(--ks-text);margin:14px 0 6px">Estructura Narrativa Obligatoria (7 pasos)</h3><ul style="margin:0;padding-left:18px">${stepsHtml}</ul>
+          <h3 style="color:var(--ks-text);margin:14px 0 6px">Autocontrol de Calidad (10 puntos antes de entregar)</h3><ul style="margin:0;padding-left:18px">${checkHtml}</ul>`;
       } catch (e) { const body = $id('ksdBibleBody'); if (body) body.textContent = 'No se pudo cargar la Biblia: ' + e.message; }
     },
     researchDossier: async (el) => {
@@ -1607,6 +1909,11 @@
       fn(el);
     });
     root.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && e.target.id === 'ksdCloneNewPhrase') {
+        e.preventDefault();
+        ACTIONS.cloneAddPhrase?.();
+        return;
+      }
       if (e.key !== 'Enter' || e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
       const el = e.target.closest('[role="link"][data-a]');
       if (el) ACTIONS[el.dataset.a]?.(el);
@@ -1625,6 +1932,17 @@
         if (typeof window.moveAdminUploadsTo === 'function') {
           await window.moveAdminUploadsTo(ids, dest);
         }
+        return;
+      }
+      if (e.target.id === 'ksdAvatarVoice' || e.target.id === 'ksdAvatarLang') {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        const patch = e.target.id === 'ksdAvatarVoice' ? { voiceStyle: e.target.value } : { language: e.target.value };
+        try {
+          const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify(patch) });
+          if (saved?.success) { c.avatarConfig = saved.avatarConfig; toast(e.target.id === 'ksdAvatarVoice' ? '🎙️ Estilo de voz guardado' : '🌐 Idioma guardado'); }
+          else throw new Error(saved?.error || 'No se pudo guardar');
+        } catch (err) { toast(err.message); }
         return;
       }
       if (e.target.id === 'ksdAvatarPhotoInput' && e.target.files?.[0]) {
@@ -1647,6 +1965,23 @@
         } catch (err) { toast(err.message); }
         return;
       }
+      if (e.target.id === 'ksdCloneVoice' || e.target.id === 'ksdCloneLang' || e.target.id === 'ksdCloneJoinMode' || e.target.id === 'ksdCloneKeepBg') {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        const patch = e.target.id === 'ksdCloneVoice'
+          ? { voiceStyle: e.target.value }
+          : e.target.id === 'ksdCloneLang'
+            ? { language: e.target.value }
+            : e.target.id === 'ksdCloneJoinMode'
+              ? { joinMode: e.target.value }
+              : { keepBackground: e.target.checked };
+        try {
+          const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify(patch) });
+          if (saved?.success) { c.cloneConfig = saved.cloneConfig; toast('✅ Configuración de MI clon guardada'); }
+          else throw new Error(saved?.error || 'No se pudo guardar');
+        } catch (err) { toast(err.message); }
+        return;
+      }
       const d = S.draft; if (!d) return;
       if (e.target.name === 'ksdMode') { d.mode = e.target.value; d.dirty = true; renderScreen(); }
       else if (e.target.id === 'ksdFb') { d.fb = e.target.checked; d.dirty = true; renderScreen(); }
@@ -1661,7 +1996,7 @@
     });
     root.addEventListener('dragover', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
       if (!chip && !folder) return;
       e.preventDefault();
       if (chip) chip.style.outline = '2px solid #fb7185';
@@ -1669,13 +2004,13 @@
     });
     root.addEventListener('dragleave', (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
       if (chip) chip.style.outline = '';
       if (folder) folder.style.outline = '';
     });
     root.addEventListener('drop', async (e) => {
       const chip = e.target.closest('[data-a="matFilter"][data-k="trashed"]');
-      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"])');
+      const folder = e.target.closest('[data-a="openFolder"][data-gid]:not([data-gid="folder_avatar"]):not([data-gid="folder_mi_clon"])');
       if (!chip && !folder) return;
       e.preventDefault();
       if (chip) chip.style.outline = '';
@@ -1782,7 +2117,7 @@
     }
     tagOverview(); tagWorkspace(); bind(); hook();
     window.ksAdminClients = () => clients();
-    window.addEventListener('ks-overview', () => { if (!document.activeElement || document.activeElement.tagName !== 'INPUT') renderAll(); });
+    window.addEventListener('ks-overview', () => { if (!document.activeElement || (document.activeElement.tagName !== 'INPUT' && document.activeElement.tagName !== 'TEXTAREA')) renderAll(); });
     const inClient = !$id('workspaceView')?.classList.contains('hidden') && g('currentClient')?.();
     if (inClient) { S.section = 'clientes'; S.clientId = g('currentClient')().id; S.tab = 'todo'; }
     renderAll();

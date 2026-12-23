@@ -49,7 +49,10 @@
     const total = s.effectiveReelDuration(s.state.current);
     const live = s.state.playing || exporting;
     const clip = s.activeClip(t);
-    const videoGain = s.state.mix.video * (clip?.volume ?? 1);
+    // La voz del avatar siempre se oye: no baja con el volumen general de videos (el apoyo sí)
+    const avatarTalking = Boolean(clip && !clip.muted && s.isAvatarClip?.(clip));
+    const videoBase = avatarTalking ? Math.max(1, s.state.mix.video) : s.state.mix.video;
+    const videoGain = videoBase * (clip?.muted ? 0 : (clip?.volume ?? 1));
     graph.videoExportGain.gain.value = videoGain;
     graph.videoMonitorGain.gain.value = s.state.playing && !exporting ? videoGain : 0;
 
@@ -57,7 +60,7 @@
     const voiceTr = track('voice');
     const voiceDur = voiceTr.media?.duration || voiceTr.el.duration || 0;
     const voiceHit = live && voiceTr.media ? TL.playingAt(voiceTr.clips, t, total, voiceDur, false) : null;
-    const isSpeechActive = Boolean(voiceHit) || r?.directorPlan?.style === 'charla';
+    const isSpeechActive = Boolean(voiceHit) || avatarTalking || r?.directorPlan?.style === 'charla';
     const sil = r?.directorPlan?.strategicSilence;
     const inStrategicSilence = Boolean(sil && t >= sil.start && t <= sil.start + (sil.dur || 0.3));
 

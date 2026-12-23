@@ -126,15 +126,110 @@ export function getHooksForNiche(niche = '') {
   return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general)];
 }
 
-export function buildAvatarVideoPrompt({ hook = '¿Sabías que...?', businessName = '', niche = '', style = '' } = {}) {
-  const cleanHook = String(hook || '¿Sabías que...?').trim();
+/** Estilos de voz y idiomas que se eligen en la carpeta Avatar (la clave se guarda en avatarConfig). */
+export const AVATAR_VOICE_STYLES = {
+  natural: { label: 'Natural y cercana', prompt: 'natural, cercana y conversacional' },
+  energica: { label: 'Enérgica y entusiasta', prompt: 'enérgica, entusiasta y con ritmo' },
+  seria: { label: 'Seria y profesional', prompt: 'seria, segura y profesional' },
+  calida: { label: 'Cálida y suave', prompt: 'cálida, suave y tranquila' },
+  divertida: { label: 'Divertida y canchera', prompt: 'divertida, canchera y con buena onda' },
+  autoridad: { label: 'Firme, con autoridad', prompt: 'firme, grave y con autoridad' }
+};
+export const AVATAR_LANGUAGES = {
+  'es-AR': { label: 'Español rioplatense', prompt: 'español rioplatense (Argentina), con voseo y tonada argentina' },
+  'es-neutro': { label: 'Español neutro', prompt: 'español neutro latinoamericano' },
+  'es-ES': { label: 'Español de España', prompt: 'español de España' },
+  en: { label: 'Inglés', prompt: 'inglés (English)' },
+  'pt-BR': { label: 'Portugués de Brasil', prompt: 'portugués de Brasil' },
+  it: { label: 'Italiano', prompt: 'italiano' }
+};
+export const normalizeAvatarVoice = (v) => (AVATAR_VOICE_STYLES[v] ? v : 'natural');
+export const normalizeAvatarLanguage = (v) => (AVATAR_LANGUAGES[v] ? v : 'es-AR');
+
+/** Frases por video: un video de ~10 s trae 3 ganchos de ~3 s con pausas para cortarlos. */
+export const AVATAR_PHRASES_PER_VIDEO = 3;
+
+/** Agrupa los ganchos de a 3 (uno por video). El último grupo se completa con los primeros si faltan. */
+export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO) {
+  const list = hooks.map(h => String(h || '').trim()).filter(Boolean);
+  const groups = [];
+  for (let i = 0; i < list.length; i += perVideo) {
+    const g = list.slice(i, i + perVideo);
+    for (let j = 0; g.length < perVideo && j < list.length; j++) if (!g.includes(list[j])) g.push(list[j]);
+    groups.push(g);
+  }
+  return groups;
+}
+
+export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '' } = {}) {
+  const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
+    .map(h => String(h || '').trim()).filter(Boolean);
+  const n = phrases.length;
   const nicheLabel = normalizeAvatarNiche(niche);
   const extraStyle = style ? ` Estilo visual adicional: ${String(style).trim()}.` : '';
+  const voice = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
+  const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
+  const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';
+  const brand = `${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}`;
+  const script = n > 1
+    ? [
+      `El video tiene que servir para sacar ${n} clips separados de unos 3 segundos cada uno: la persona dice ${n} frases gancho distintas${brand}, una por vez, en este orden:`,
+      phrases.map((p, i) => `${i + 1}) "${p}"`).join(' '),
+      `Al terminar cada frase, la persona se queda callada, quieta y mirando a cámara con la boca cerrada durante una pausa breve (alrededor de medio segundo a un segundo) y recién después empieza la siguiente, para poder cortar los clips justo en esas pausas. Cada frase dura unos 3 segundos y se entiende sola. No agregues otras palabras, saludos ni frases entre medio.`
+    ].join(' ')
+    : `Es un gancho de entrada para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
   return [
     'Usá la foto de perfil adjunta como referencia exacta de la persona real (mismo rostro, rasgos y expresión natural).',
-    'Creá un video vertical 9:16 de aproximadamente 3 segundos, estilo "cuadro con vida": dale poco movimiento, muy leve y realista (parpadeo suave, respiración natural y un gesto sutil de cabeza o mirada a cámara para darle vida sin exagerar ni deformar el rostro).',
-    'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga.',
-    `Este clip corto de 3 segundos va a funcionar como gancho de entrada para armar reels largos con texto después. La intención del momento es el gancho: "${cleanHook}"${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}.`,
-    `Sin marcas de agua, sin texto superpuesto invasivo, calidad fotorrealista.${extraStyle}`
+    `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
+    'La persona habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos y realistas, sin exagerar y sin deformar la cara ni las manos. En cada pausa entre frases baja las manos y se queda quieta.',
+    'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
+    script,
+    `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con una voz ${voice}, labios bien sincronizados y audio limpio, sin música de fondo.`,
+    `Sin marcas de agua, sin texto superpuesto, calidad fotorrealista.${extraStyle}`
   ].join(' ');
+}
+
+/** Clave para comparar ganchos (sin tildes, mayúsculas, signos ni la "×" de las etiquetas). */
+export function avatarHookKey(h = '') {
+  return String(h || '').replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9%]+/g, ' ').trim();
+}
+
+/**
+ * Elige `count` ganchos que todavía no se usaron: primero los pedidos, después los de reserva (propios del
+ * cliente y del nicho). Solo si no alcanzan se reusan los usados hace más tiempo (recycled = true).
+ */
+export function pickUnusedAvatarHooks(candidates = [], used = [], fallback = [], count = 3) {
+  const usedKeys = new Set(used.map(avatarHookKey));
+  const seen = new Set();
+  const picked = [];
+  for (const h of [...candidates, ...fallback]) {
+    const clean = String(h || '').replace(/×/g, '').trim();
+    const k = avatarHookKey(clean);
+    if (!k || seen.has(k) || usedKeys.has(k)) continue;
+    seen.add(k);
+    picked.push(clean);
+    if (picked.length >= count) return { picked, recycled: false };
+  }
+  let recycled = false;
+  for (const h of used) { // del más viejo al más nuevo
+    if (picked.length >= count) break;
+    const k = avatarHookKey(h);
+    if (!k || seen.has(k)) continue;
+    seen.add(k);
+    picked.push(String(h).trim());
+    recycled = true;
+  }
+  return { picked, recycled };
+}
+
+/** Agrega ganchos a la lista de usados (sin duplicar; el que se reusa pasa al final). */
+export function markAvatarHooksUsed(used = [], hooks = [], max = 300) {
+  const keys = new Set(hooks.map(avatarHookKey).filter(Boolean));
+  const next = used.filter(h => !keys.has(avatarHookKey(h)));
+  for (const h of hooks) {
+    const clean = String(h || '').replace(/×/g, '').trim();
+    if (clean && !next.some(x => avatarHookKey(x) === avatarHookKey(clean))) next.push(clean);
+  }
+  return next.slice(-max);
 }

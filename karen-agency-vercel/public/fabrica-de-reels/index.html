@@ -288,6 +288,7 @@
                       <option value="auto">Estilo automático</option>
                       <option value="tarjetas">Tarjetas + B-roll</option>
                       <option value="charla">Charla a cámara</option>
+                      <option value="avatar">🧑 Avatar + apoyo</option>
                     </select>
                     <button id="directorPrepareAll" type="button" class="mini-btn" title="Busca material y arma el guion de pantalla de todos los reels para verlos antes de grabar">🎬 Armar todos</button>
                   </div>
@@ -864,6 +865,7 @@
                 🔊 Volumen de este clip <b id="clipVolumeVal" class="range-val">100%</b>
                 <input id="clipVolume" type="range" min="0" max="2" step="0.05" value="1">
               </label>
+              <button id="clipMuteBtn" type="button" class="seg-btn">🔇 Silenciar este clip</button>
               <div class="clip-speed">
                 <label class="inline-range-lbl">
                   ⏩ Velocidad de este video <b id="clipSpeedVal" class="range-val">1×</b>
@@ -923,6 +925,7 @@
                   <button id="tlSplitAudioBtn" type="button" class="mini-btn" title="Cortar la música o la voz en el cabezal">✂ Audio</button>
                   <button id="tlSplitAtPlayheadBtn" type="button" class="mini-btn" title="Dividir el clip de video en la posición del cabezal">✂ Dividir</button>
                   <button id="tlResetTimingsBtn" type="button" class="mini-btn" title="Restablecer tiempos automáticos de textos">↺ Auto</button>
+                  <button id="autoAvatarBtn" type="button" class="mini-btn" title="Auto-avatar: corta cada video de avatar (~10 s) en sus 3 frases y las intercala con videos de Pexels/Pixabay o imágenes: avatar → apoyo → avatar… Los textos van debajo de la cara.">🧑 Auto-avatar</button>
                 </div>
               </div>
               <details class="tl-insert-drawer tl-add-panel">
@@ -1465,6 +1468,7 @@
   <script defer src="./premium-production.js"></script>
   <script defer src="./director-design.js"></script>
   <script defer src="./motion-autopilot.js"></script>
+  <script defer src="./avatar-autopilot.js"></script>
   <script defer src="./reel-director.js"></script>
   <script defer src="./reel-recipe.js"></script>
   <script defer src="./ks-layer.js"></script>

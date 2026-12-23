@@ -13,7 +13,22 @@
   const hhmm = (iso) => new Date(iso).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false });
   const typeLabel = (p) => p.type === 'reel' ? 'Reel' : p.type === 'story' ? 'Historia' : (Array.isArray(p.mediaUrls) && p.mediaUrls.length > 1) ? 'Carrusel' : 'Publicación';
   const TAB_FOR = { gallery: 'contenido', calendar: 'contenido', stats: 'numeros', objectives: 'numeros', extras: 'cuenta', ig: 'inicio', all: 'inicio' };
-  const S = { tab: 'inicio', feed: 'feed', menu: false, ring: 'neon_azul', ringImg: null, ringTried: false, ringMsg: '' };
+  const S = {
+    tab: 'inicio', feed: 'feed', menu: false,
+    ring: 'instagram', ringOpen: false, ringSig: true,
+    ringZoom: 100, ringY: 0,
+    ringImg: null, ringBlobUrl: '', ringTried: false,
+    ringClientId: '', ringSourceUrl: '', ringCustom: false,
+    ringBusy: false, ringMsg: ''
+  };
+  let ringDrawSeq = 0;
+  let ringFileSeq = 0;
+  const DEFAULT_RING_CSS = 'conic-gradient(from 215deg,#feda75,#fa7e1e,#d62976,#962fbf,#4f5bd5,#feda75)';
+  const ringObj = (id) => {
+    const list = window.KSTemplates?.rings || [];
+    return list.find(r => r.id === (id || S.ring)) || list[0] || { id: 'instagram', name: 'Sunset IG', preview: DEFAULT_RING_CSS };
+  };
+  const ringCss = () => `border-radius:50%;padding:2.5px;background:${ringObj().preview || DEFAULT_RING_CSS};flex:0 0 auto;box-sizing:border-box`;
   const ring = 'border-radius:50%;padding:2px;background:linear-gradient(135deg,#e11d89,#f5b942);flex:0 0 auto';
 
   function thumb(p) {
@@ -56,9 +71,9 @@
       ${first ? `<div style="padding:12px;border-radius:14px;background:rgba(245,185,66,0.1);border:1px solid rgba(245,185,66,0.35);display:flex;align-items:center;gap:10px">
         <div style="flex:1;font-size:13px"><strong>${approvals.length} publicación${approvals.length === 1 ? '' : 'es'} para aprobar</strong><br><span style="color:var(--ks-text-soft)">${esc(typeLabel(first))}${first.scheduledAt ? (dayOf(first.scheduledAt) === today ? ' de hoy ' : ' del ' + new Date(first.scheduledAt).toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' }) + ' ') + hhmm(first.scheduledAt) : ''}</span></div>
         <button type="button" data-k="approve:${esc(first.id)}" style="height:44px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700">Ver</button></div>` : ''}
-      <div style="border-radius:22px;border:1px solid rgba(245,185,66,0.35);background:#000;overflow:hidden">
+      <div class="ks-phone-screen" style="border-radius:22px;border:1px solid rgba(245,185,66,0.35);background:#000;overflow:hidden">
         <div style="padding:12px 14px;display:flex;align-items:center;gap:12px">
-          <div style="width:58px;height:58px;${ring}">${av}</div>
+          <div data-ksc-avring="1" style="width:58px;height:58px;${ringCss()}">${av}</div>
           <div style="flex:1;display:flex;justify-content:space-around;text-align:center;font-size:12px">
             <div><strong style="font-size:15px">${published.length.toLocaleString('es-AR')}</strong><br>posts</div>
             <div><strong style="font-size:15px">${followers.toLocaleString('es-AR')}</strong><br>seguidores</div>
@@ -69,49 +84,312 @@
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
         <button type="button" data-k="upload" style="height:48px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700">Subir material</button>
         <button type="button" data-k="calendar" style="height:48px;border-radius:12px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-card);color:var(--ks-text);font-weight:600">Calendario</button></div>
-      ${extras ? ringCard() + avatarCard(c) + brandingCard() : ''}</div>`;
+      ${extras ? ringCard(c) + brandingCard() : ''}</div>`;
   }
 
-  // ── Foto de perfil con aro de color (oferta automática) ──
-  function ringCard() {
+  // ── Foto de perfil con aro de color (plegable por defecto, oferta automática) ──
+  function revokeRingBlob() {
+    if (S.ringBlobUrl) { try { URL.revokeObjectURL(S.ringBlobUrl); } catch {} S.ringBlobUrl = ''; }
+  }
+  function syncRingClient(c) {
+    if (!c) return;
+    const cid = String(c.id || c.igHandle || c.businessName || '');
+    const sourceUrl = String(c.profilePicOriginalUrl || c.instagramSnapshot?.profilePicUrl || c.profilePicUrl || '');
+    if (cid !== S.ringClientId) {
+      revokeRingBlob();
+      S.ringClientId = cid;
+      S.ringSourceUrl = sourceUrl;
+      S.ringImg = null;
+      S.ringTried = false;
+      S.ringCustom = false;
+      S.ringZoom = 100;
+      S.ringY = 0;
+      S.ringMsg = '';
+      const valid = window.KSTemplates?.rings?.some(r => r.id === c.profileRingStyle);
+      if (valid) S.ring = c.profileRingStyle;
+    } else if (!S.ringCustom && sourceUrl !== S.ringSourceUrl) {
+      revokeRingBlob();
+      S.ringSourceUrl = sourceUrl;
+      S.ringImg = null;
+      S.ringTried = false;
+    }
+  }
+  function setRingMsg(msg) {
+    S.ringMsg = msg || '';
+    const el = $id('kscRingMsg');
+    if (el) {
+      el.textContent = S.ringMsg;
+      el.hidden = !S.ringMsg;
+    }
+  }
+  function setRingBusy(busy) {
+    S.ringBusy = Boolean(busy);
+    document.querySelectorAll('.ksc-ring-actions button, .ksc-ring-meta button, .ksc-ring-chips button, #kscRingZoom, #kscRingY, #kscRingSig, #kscRingFile').forEach(el => {
+      el.disabled = S.ringBusy;
+    });
+  }
+  function ringCard(c) {
     const T = window.KSTemplates;
     if (!T) return '';
-    return `<section class="ksc-card" style="padding:14px;border-radius:16px;background:rgba(var(--ks-ground-rgb),0.6);border:1px solid rgba(var(--ks-ink-rgb),0.1);display:flex;flex-direction:column;gap:10px">
-      <div><strong style="font-size:15px">✨ Mejorá tu foto de perfil</strong><div style="color:var(--ks-text-muted);font-size:12px">Le sumamos un aro de color para que tu perfil resalte. Gratis.</div></div>
-      <div style="display:flex;gap:12px;align-items:center">
-        <canvas id="kscRing" width="1080" height="1080" style="width:120px;height:120px;border-radius:50%;flex:0 0 auto;background:#05060d"></canvas>
-        <div style="display:flex;flex-wrap:wrap;gap:6px">${T.rings.map(r => `<button type="button" data-k="ring:${r.id}" style="padding:6px 10px;border-radius:999px;font-size:12px;border:1px solid ${S.ring === r.id ? '#f5b942' : 'rgba(var(--ks-ink-rgb),0.14)'};background:${S.ring === r.id ? 'rgba(245,185,66,0.15)' : 'transparent'};color:var(--ks-text)">${r.name}</button>`).join('')}</div></div>
-      ${S.ringMsg ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(S.ringMsg)}</div>` : ''}
-      <div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px">
-        <label style="height:40px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);display:flex;align-items:center;justify-content:center;font-size:12px;cursor:pointer">📷 Otra foto<input id="kscRingFile" type="file" accept="image/*" hidden></label>
-        <button type="button" data-k="ringDownload" style="height:40px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;font-size:12px">Descargar</button>
-        <button type="button" data-k="ringAsk" style="height:40px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:transparent;color:var(--ks-text);font-size:12px">Que me la pongan</button></div></section>`;
+    syncRingClient(c);
+    const cur = ringObj();
+    const pic = c?.profilePicUrl || c?.instagramSnapshot?.profilePicUrl || '';
+    const canReset = Boolean(S.ringCustom || (c?.profilePicOriginalUrl && c.profilePicOriginalUrl !== c.profilePicUrl));
+    const miniInner = pic
+      ? `<img src="${esc(pic)}" alt="" onerror="this.style.visibility='hidden'">`
+      : `<div aria-hidden="true"></div>`;
+    return `<details id="kscRingDetails" class="ksc-card ksc-ring-card"${S.ringOpen ? ' open' : ''}>
+      <summary class="ksc-ring-summary">
+        <span class="ksc-ring-mini" data-ksc-avring="1" style="background:${cur.preview || DEFAULT_RING_CSS}">${miniInner}</span>
+        <span style="min-width:0;flex:1">
+          <strong style="display:block;font-size:14px;line-height:1.2">✨ Mejorá tu foto de perfil</strong>
+          <span id="kscRingSub" style="display:block;color:var(--ks-text-muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(cur.name)} · Gratis · tocá para personalizar</span>
+        </span>
+      </summary>
+      <div class="ksc-ring-body">
+        <div class="ksc-ring-top">
+          <div class="ksc-ring-canvas-wrap"><canvas id="kscRing" width="1080" height="1080"></canvas></div>
+          <div class="ksc-ring-chips">
+            ${T.rings.map(r => `<button type="button" class="ksc-ring-chip${S.ring === r.id ? ' is-active' : ''}" data-k="ring:${esc(r.id)}" aria-pressed="${S.ring === r.id ? 'true' : 'false'}"><span class="ksc-ring-swatch" style="background:${r.preview || DEFAULT_RING_CSS}"></span><span>${esc(r.name)}</span></button>`).join('')}
+          </div>
+        </div>
+        <div class="ksc-ring-controls">
+          <label><span>Zoom <strong id="kscRingZoomVal">${S.ringZoom}%</strong></span><input id="kscRingZoom" type="range" min="100" max="220" step="2" value="${S.ringZoom}"></label>
+          <label><span>Encuadre vertical</span><input id="kscRingY" type="range" min="-100" max="100" step="2" value="${S.ringY}"></label>
+        </div>
+        <div class="ksc-ring-meta">
+          <label><input id="kscRingSig" type="checkbox"${S.ringSig ? ' checked' : ''}> Firma KS en el aro</label>
+          ${canReset ? `<button type="button" data-k="ringReset" style="border:0;background:transparent;color:var(--ks-gold-text);font-size:11px;font-weight:600;padding:2px 4px;cursor:pointer">Usar original</button>` : ''}
+        </div>
+        <div id="kscRingMsg" style="font-size:12px;color:var(--ks-gold-text);line-height:1.35"${S.ringMsg ? '' : ' hidden'}>${esc(S.ringMsg)}</div>
+        <div class="ksc-ring-actions">
+          <label class="ksc-ring-btn">📷 Otra foto<input id="kscRingFile" type="file" accept="image/*" hidden></label>
+          <button type="button" class="ksc-ring-btn ksc-ring-btn--gold" data-k="ringDownload">⬇️ Descargar</button>
+          <button type="button" class="ksc-ring-btn ksc-ring-btn--accent" data-k="ringSave">✅ Usar en mi perfil</button>
+          <button type="button" class="ksc-ring-btn" data-k="ringAsk">📩 Que la cambien en IG</button>
+        </div>
+      </div>
+    </details>`;
   }
-  async function drawRing() {
+  async function loadProfileImageSafe(url, seq) {
+    const T = window.KSTemplates;
+    if (!url || !T) return null;
+    const tk = clientAuthToken();
+    const isIgCdn = /(cdninstagram\.com|fbcdn\.net)/i.test(url);
+    const viaProxy = async () => {
+      if (!/^https:\/\//i.test(url)) return null;
+      const headers = tk ? { Authorization: `Bearer ${tk}` } : {};
+      const r = await fetch(`/api/agency/client/media-proxy?url=${encodeURIComponent(url)}`, { headers });
+      if (!r.ok) return null;
+      const blob = await r.blob();
+      if (seq !== ringDrawSeq) return null;
+      const objUrl = URL.createObjectURL(blob);
+      try {
+        const img = await T.loadImage(objUrl);
+        if (seq !== ringDrawSeq) {
+          try { URL.revokeObjectURL(objUrl); } catch {}
+          return null;
+        }
+        revokeRingBlob();
+        S.ringBlobUrl = objUrl;
+        return img;
+      } catch {
+        try { URL.revokeObjectURL(objUrl); } catch {}
+        return null;
+      }
+    };
+    if (isIgCdn) {
+      const p = await viaProxy().catch(() => null);
+      if (p) return p;
+      return await T.loadImage(url).catch(() => null);
+    }
+    const direct = await T.loadImage(url).catch(() => null);
+    if (direct) return direct;
+    return await viaProxy().catch(() => null);
+  }
+  async function drawRing(opts = {}) {
     const T = window.KSTemplates, cv = $id('kscRing'), c = data();
     if (!T || !cv || !c) return;
-    if (!S.ringImg && !S.ringTried) {
-      S.ringTried = true;
-      const pic = c.profilePicUrl || c.instagramSnapshot?.profilePicUrl || '';
-      try { S.ringImg = pic ? await T.loadImage(pic) : null; } catch { S.ringImg = null; }
-      if (!S.ringImg) { S.ringMsg = 'Elegí tu foto con «Otra foto» para verla con el aro.'; render(); return; }
-    }
-    await T.ring(S.ringImg, S.ring, null, { canvas: cv });
-  }
-  function ringDownload() {
-    const cv = $id('kscRing');
-    if (!S.ringImg) { S.ringMsg = 'Primero elegí tu foto con «Otra foto».'; render(); return; }
+    if (!opts.force && !S.ringOpen) return;
+    const seq = ++ringDrawSeq;
+    syncRingClient(c);
     try {
-      const a = document.createElement('a'); a.href = cv.toDataURL('image/png'); a.download = 'foto-de-perfil.png'; a.click();
-      S.ringMsg = 'Listo. En Instagram: Editar perfil → Cambiar foto → elegí la que bajaste.'; render();
-    } catch { S.ringMsg = 'Tu foto actual no se puede descargar desde acá: tocá «Otra foto» y elegila de tu celular.'; render(); }
+      if (!opts.skipLoad && !S.ringImg && !S.ringTried) {
+        S.ringTried = true;
+        const pic = S.ringSourceUrl;
+        if (pic) {
+          setRingMsg('Cargando tu foto actual…');
+          const img = await loadProfileImageSafe(pic, seq);
+          if (seq !== ringDrawSeq || !cv.isConnected) return;
+          S.ringImg = img;
+          const hasSavedRing = Boolean(c.profilePicOriginalUrl && c.profilePicOriginalUrl !== c.profilePicUrl && !S.ringCustom);
+          setRingMsg(img
+            ? (hasSavedRing ? 'Mostrando tu foto original para probar otro aro (tu foto guardada sigue activa).' : '')
+            : 'Elegí tu foto con «Otra foto» para verla con el aro.');
+        } else {
+          setRingMsg('Elegí tu foto con «Otra foto» para verla con el aro.');
+        }
+      }
+      if (seq !== ringDrawSeq || !cv.isConnected) return;
+      await T.ring(S.ringImg, S.ring, null, {
+        canvas: cv,
+        signature: S.ringSig,
+        adjust: { zoom: S.ringZoom, y: S.ringY }
+      });
+    } catch (e) {
+      if (seq === ringDrawSeq) setRingMsg('No se pudo dibujar la vista previa. Probá elegir tu foto con «Otra foto».');
+    }
   }
-  async function sendRequest(topic, description) {
-    const tk = (() => { try { return typeof getToken === 'function' ? getToken() : localStorage.getItem('karen_client_token'); } catch { return ''; } })();
-    const res = await fetch('/api/agency/client/content-requests', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ topic, format: 'cambio', description }) }).then(r => r.json()).catch(() => ({}));
+  function updateRingPreviewChrome() {
+    const cur = ringObj();
+    document.querySelectorAll('.ksc-ring-chip').forEach(btn => {
+      const active = btn.dataset.k === `ring:${S.ring}`;
+      btn.classList.toggle('is-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    const sub = $id('kscRingSub');
+    if (sub) sub.textContent = `${cur.name} · Gratis · tocá para personalizar`;
+    document.querySelectorAll('[data-ksc-avring="1"]').forEach(el => {
+      el.style.background = cur.preview || DEFAULT_RING_CSS;
+    });
+  }
+  function updateAvatarImgs(url) {
+    if (!url) return;
+    document.querySelectorAll('[data-ksc-avring="1"]').forEach(wrap => {
+      let img = wrap.querySelector('img');
+      if (!img) {
+        wrap.innerHTML = `<img src="${esc(url)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid #06070f;box-sizing:border-box">`;
+        return;
+      }
+      img.style.visibility = '';
+      img.src = url;
+    });
+  }
+  async function renderOffscreenRing() {
+    const T = window.KSTemplates;
+    if (!T || !S.ringImg) throw new Error('Primero elegí tu foto con «Otra foto».');
+    return await T.ring(S.ringImg, S.ring, null, {
+      signature: S.ringSig,
+      adjust: { zoom: S.ringZoom, y: S.ringY }
+    });
+  }
+  async function exportRingDataUrl(mime = 'image/jpeg', quality = 0.92) {
+    const off = await renderOffscreenRing();
+    try {
+      return off.toDataURL(mime, quality);
+    } catch {
+      throw new Error('Tu foto actual no permite exportar por permisos externos: tocá «Otra foto» y elegila de tu dispositivo.');
+    }
+  }
+  async function ringDownload() {
+    if (S.ringBusy) return;
+    if (!S.ringImg) { setRingMsg('Primero elegí tu foto con «Otra foto».'); return; }
+    try {
+      const off = await renderOffscreenRing();
+      const blob = await new Promise((res, rej) => {
+        try {
+          if (off.toBlob) off.toBlob(b => b ? res(b) : rej(new Error('blob')), 'image/png');
+          else res(null);
+        } catch (e) { rej(e); }
+      });
+      const a = document.createElement('a');
+      if (blob) {
+        const u = URL.createObjectURL(blob);
+        a.href = u; a.download = `foto-perfil-${S.ring}.png`; a.click();
+        setTimeout(() => { try { URL.revokeObjectURL(u); } catch {} }, 15000);
+      } else {
+        a.href = off.toDataURL('image/png'); a.download = `foto-perfil-${S.ring}.png`; a.click();
+      }
+      setRingMsg('Listo, descargada. En Instagram: Editar perfil → Cambiar foto → elegí la imagen.');
+    } catch {
+      setRingMsg('Tu foto actual no se puede descargar desde acá: tocá «Otra foto» y elegila de tu celular.');
+    }
+  }
+  async function uploadProfileRing(photoDataUrl) {
+    const tk = clientAuthToken();
+    const r = await fetch('/api/agency/client/profile-photo', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` },
+      body: JSON.stringify({ photoDataUrl, ringStyle: S.ring })
+    });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.success) throw new Error(j.error || 'No se pudo guardar la foto de perfil.');
+    const c = data();
+    if (c) {
+      c.profilePicUrl = j.profilePicUrl;
+      if (j.profilePicOriginalUrl) c.profilePicOriginalUrl = j.profilePicOriginalUrl;
+      c.profileRingStyle = j.profileRingStyle || S.ring;
+    }
+    updateAvatarImgs(j.profilePicUrl);
+    return j;
+  }
+  async function ringSave() {
+    if (S.ringBusy) return;
+    if (!S.ringImg) { setRingMsg('Primero elegí tu foto con «Otra foto».'); return; }
+    setRingBusy(true);
+    setRingMsg('⏳ Guardando tu nueva foto de perfil…');
+    try {
+      const dataUrl = await exportRingDataUrl('image/jpeg', 0.92);
+      await uploadProfileRing(dataUrl);
+      S.ringMsg = '✅ ¡Foto actualizada en tu panel! Para Instagram podés descargarla o tocar «Que la cambien en IG».';
+      render();
+    } catch (e) {
+      setRingMsg(`⚠️ ${e.message}`);
+    } finally {
+      setRingBusy(false);
+    }
+  }
+  async function ringReset() {
+    if (S.ringBusy) return;
+    const c = data();
+    if (S.ringCustom && (!c?.profilePicOriginalUrl || c.profilePicOriginalUrl === c.profilePicUrl)) {
+      revokeRingBlob();
+      S.ringCustom = false;
+      S.ringImg = null;
+      S.ringTried = false;
+      S.ringZoom = 100;
+      S.ringY = 0;
+      S.ringMsg = '';
+      render();
+      return;
+    }
+    setRingBusy(true);
+    setRingMsg('⏳ Restaurando tu foto original…');
+    try {
+      const tk = clientAuthToken();
+      const r = await fetch('/api/agency/client/profile-photo', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` },
+        body: JSON.stringify({ resetToOriginal: true })
+      });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.success) throw new Error(j.error || 'No se pudo restaurar la foto original.');
+      if (c) {
+        c.profilePicUrl = j.profilePicUrl;
+        c.profileRingStyle = '';
+      }
+      revokeRingBlob();
+      S.ringCustom = false;
+      S.ringSourceUrl = j.profilePicUrl || '';
+      S.ringImg = null;
+      S.ringTried = false;
+      S.ringZoom = 100;
+      S.ringY = 0;
+      S.ringMsg = '✅ Foto original restaurada.';
+      updateAvatarImgs(j.profilePicUrl);
+      render();
+    } catch (e) {
+      setRingMsg(`⚠️ ${e.message}`);
+    } finally {
+      setRingBusy(false);
+    }
+  }
+  async function sendRequest(topic, description, extra = {}) {
+    const tk = clientAuthToken();
+    const res = await fetch('/api/agency/client/content-requests', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` }, body: JSON.stringify({ topic, format: 'cambio', description, ...extra }) }).then(r => r.json()).catch(() => ({}));
     if (!res.success) throw new Error(res.error || 'No se pudo enviar. Probá de nuevo.');
   }
-  // ── Avatar Real (videos gancho de 3s con Gemini) ──
+  // ── Avatar Real (videos gancho con Gemini) ──
   function avatarCard(c) {
     const cfg = c?.avatarConfig || {};
     const photo = cfg.photoUrl || c?.profilePicUrl || c?.instagramSnapshot?.profilePicUrl || '';
@@ -120,10 +398,11 @@
       <div style="display:flex;align-items:center;gap:10px">
         ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid #f5b942;flex:0 0 auto">` : `<div style="width:48px;height:48px;border-radius:50%;background:var(--ks-raised);border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:20px;flex:0 0 auto">🧑</div>`}
         <div style="min-width:0;flex:1">
-          <strong style="font-size:15px">🎬 Tu Avatar Real (videos de 3s)</strong>
-          <div style="color:var(--ks-text-soft);font-size:12px">Subí una foto tuya de frente y creamos clips de 3s con ganchos virales y fondo de estudio difuminado para tus Reels.</div>
+          <strong style="font-size:15px">🎬 Tu Avatar Real</strong>
+          <div style="color:var(--ks-text-soft);font-size:12px">Subí una foto tuya de frente y creamos clips cortos con ganchos virales y fondo de estudio difuminado para tus Reels.</div>
         </div>
       </div>
+      ${(cfg.requested || avatarCount) ? avatarPhotoGuide(!photo) : ''}
       ${avatarCount ? `<div style="font-size:12px;color:var(--ks-green-text)">✅ Tenés ${avatarCount} video(s) Avatar listos en tu carpeta Avatar.</div>` : ''}
       ${S.avatarMsg ? `<div style="font-size:12px;color:var(--ks-gold-text)">${esc(S.avatarMsg)}</div>` : ''}
       <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">
@@ -131,6 +410,27 @@
         <button type="button" data-k="avatarAsk" style="height:40px;border-radius:10px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;font-size:12px">✨ Pedir mis Avatares</button>
       </div>
     </section>`;
+  }
+  // Guía para sacar la foto: solo se muestra si el cliente pidió contenido con su Avatar.
+  // Abierta mientras falte la foto; después queda plegada para consultarla al cambiarla.
+  const AVATAR_PHOTO_TIPS = [
+    ['🙂', 'De frente y mirando a la cámara', 'Cara centrada, de los hombros para arriba. Sin perfil ni cabeza inclinada.'],
+    ['💡', 'Buena luz de frente', 'Parate mirando a una ventana o con luz pareja en la cara. Nada de contraluz ni sombras fuertes.'],
+    ['😐', 'Boca cerrada y gesto tranquilo', 'Expresión natural y amable, ojos bien abiertos. La IA después te hace hablar.'],
+    ['🚫', 'Nada tapando la cara', 'Sin anteojos de sol, gorra, manos, micrófono ni pelo sobre los ojos.'],
+    ['📱', 'Foto nítida y sin filtros', 'Celular a la altura de los ojos, a un brazo de distancia, sin zoom, sin modo retrato ni filtros de belleza.'],
+    ['🧍', 'Solo vos, foto vertical', 'Que no aparezca otra persona. El fondo no importa: lo cambiamos por un estudio.'],
+    ['👕', 'Vestite como querés salir', 'La ropa y el peinado de la foto son los que van a aparecer en todos los videos.']
+  ];
+  function avatarPhotoGuide(open) {
+    return `<details ${open ? 'open' : ''} style="border-radius:12px;background:var(--ks-card);border:1px solid rgba(245,185,66,0.3);padding:10px 12px">
+      <summary style="cursor:pointer;font-size:13px;font-weight:700;color:var(--ks-gold-text)">📸 Cómo sacar la foto para que tu Avatar salga bien</summary>
+      <img src="/agency-assets/avatar-foto-ejemplo.svg" alt="Ejemplo: foto de frente, con luz pareja y de hombros para arriba; al lado, errores comunes (de perfil, contraluz, anteojos o gorra)" loading="lazy" style="display:block;width:100%;max-width:360px;margin:10px auto 0;border-radius:10px;background:#fff">
+      <ul style="list-style:none;margin:10px 0 0;padding:0;display:flex;flex-direction:column;gap:8px">
+        ${AVATAR_PHOTO_TIPS.map(([icon, title, text]) => `<li style="display:flex;gap:8px;font-size:12px;line-height:1.4"><span style="flex:0 0 auto">${icon}</span><span><strong>${title}.</strong> <span style="color:var(--ks-text-soft)">${text}</span></span></li>`).join('')}
+      </ul>
+      <div style="margin-top:8px;font-size:11px;color:var(--ks-text-muted)">Una foto así hace que el video respete tu cara y que los labios coincidan con lo que decís.</div>
+    </details>`;
   }
   async function saveAvatarPhoto(file) {
     const tk = (() => { try { return typeof getToken === 'function' ? getToken() : localStorage.getItem('karen_client_token'); } catch { return ''; } })();
@@ -153,7 +453,7 @@
       }).then(x => x.json());
       if (!r.success) throw new Error(r.error || 'No se pudo guardar la foto.');
       if (data()) data().avatarConfig = r.avatarConfig;
-      S.avatarMsg = '✅ Foto guardada. Tocá «Pedir mis Avatares» para que generemos tus clips de 3s.';
+      S.avatarMsg = '✅ Foto guardada. Tocá «Pedir mis Avatares» para que generemos tus clips.';
     } catch (e) {
       S.avatarMsg = `⚠️ ${e.message}`;
     }
@@ -162,14 +462,26 @@
   async function askAvatar() {
     const c = data();
     const photo = c?.avatarConfig?.photoUrl || c?.profilePicUrl || '';
+    // Queda anotado que el cliente pidió contenido con su Avatar: desde ahí ve la guía de la foto.
+    if (!c?.avatarConfig?.requested) {
+      try {
+        const tk = (() => { try { return typeof getToken === 'function' ? getToken() : localStorage.getItem('karen_client_token'); } catch { return ''; } })();
+        const r = await fetch('/api/agency/client/avatar-config', {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${tk}` },
+          body: JSON.stringify({ requested: true })
+        }).then(x => x.json());
+        if (r?.success && c) c.avatarConfig = r.avatarConfig;
+      } catch {}
+    }
     if (!photo) {
-      S.avatarMsg = 'Primero subí una foto tuya de frente con «Subir foto de frente».';
+      S.avatarMsg = 'Primero subí una foto tuya siguiendo la guía 📸 con «Subir foto de frente».';
       render();
       return;
     }
     try {
-      await sendRequest('Pedido: videos Avatar Real (3s)', `El cliente quiere generar sus videos cortos de 3s con Avatar Real usando su foto configurada (${photo}).`);
-      S.avatarMsg = '🚀 ¡Pedido enviado! Vamos a generar tus videos Avatar de 3s.';
+      await sendRequest('Pedido: videos Avatar Real', `El cliente quiere generar sus videos cortos con Avatar Real usando su foto configurada (${photo}).`);
+      S.avatarMsg = '🚀 ¡Pedido enviado! Vamos a generar tus videos Avatar.';
     } catch (e) {
       S.avatarMsg = e.message;
     }
@@ -191,8 +503,26 @@
     catch (e) { alert(e.message); }
   }
   async function askRing() {
-    try { await sendRequest('Pedido: foto de perfil con aro', `El cliente quiere su foto de perfil con el aro «${(window.KSTemplates?.rings.find(r => r.id === S.ring) || {}).name || S.ring}».`); S.ringMsg = '¡Pedido enviado! La cambiamos por vos.'; render(); }
-    catch (e) { S.ringMsg = e.message; render(); }
+    if (S.ringBusy) return;
+    if (!S.ringImg) { setRingMsg('Primero elegí tu foto con «Otra foto».'); return; }
+    setRingBusy(true);
+    setRingMsg('⏳ Guardando tu foto y enviando el pedido al equipo…');
+    try {
+      const dataUrl = await exportRingDataUrl('image/jpeg', 0.92);
+      const saved = await uploadProfileRing(dataUrl);
+      const name = ringObj().name || S.ring;
+      await sendRequest(
+        'Pedido: foto de perfil con aro',
+        `El cliente quiere su foto de perfil en Instagram con el aro «${name}». Imagen lista: ${saved.profilePicUrl}`,
+        { imageUrl: saved.profilePicUrl }
+      );
+      S.ringMsg = '✅ ¡Listo! Guardamos tu foto en el panel y se la enviamos al equipo para actualizarla en Instagram.';
+      render();
+    } catch (e) {
+      setRingMsg(`⚠️ ${e.message}`);
+    } finally {
+      setRingBusy(false);
+    }
   }
 
   function clientAuthToken() {
@@ -223,15 +553,11 @@
 
   function strategySummaryCard(c) {
     const d = c?.nicheDossier || {};
-    const series = Array.isArray(d.recurringSeries) ? d.recurringSeries : [];
-    const needsSetup = !d.clientCompletedAt;
-    if (!needsSetup && !series.length) return '';
-    const setupBanner = needsSetup ? `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.3);margin-bottom:${series.length ? '12px' : '0'}">
+    if (d.clientCompletedAt) return '';
+    return `<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-radius:14px;background:rgba(245,185,66,0.12);border:1px solid rgba(245,185,66,0.3)">
         <div><strong style="color:var(--ks-gold-text)">🧠 Mejorá tus próximos videos</strong><div style="font-size:13px;color:var(--ks-text-soft)">Contanos qué te preguntan tus clientes todos los días para hacer guiones a medida.</div></div>
         <button type="button" data-k="openFicha" style="height:38px;padding:0 14px;border-radius:10px;border:0;background:#f5b942;color:#040712;font-weight:700;cursor:pointer">Completar ficha</button>
-      </div>` : '';
-    if (!series.length) return setupBanner;
-    return card(`${setupBanner}<div><strong style="font-size:15px">🎬 Series activas de tu marca</strong><div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">${series.slice(0, 3).map(s => `<div style="padding:8px 10px;border-radius:10px;background:var(--ks-navy);font-size:13px"><strong>${esc(s.title)}</strong>${s.premise ? ` — <span style="color:var(--ks-text-muted)">${esc(s.premise)}</span>` : ''}</div>`).join('')}</div></div>`);
+      </div>`;
   }
 
   async function saveClientDossier() {
@@ -328,7 +654,7 @@
           <button type="button" data-k="upload" style="height:44px;padding:0 18px;border-radius:12px;border:0;background:linear-gradient(135deg,#e11d89,#f5b942);color:#fff;font-weight:700;box-shadow:0 6px 20px rgba(225,29,137,0.28)">↑ Subir material</button>
         </div></header>
       <div style="max-width:1360px;margin:0 auto;padding:18px 32px 0;display:flex;align-items:center;gap:16px;flex-wrap:wrap">
-        <div style="width:64px;height:64px;${ring}">${pic ? `<img src="${esc(pic)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--ks-ground);box-sizing:border-box">` : '<div style="width:100%;height:100%;border-radius:50%;background:var(--ks-raised);border:2px solid var(--ks-ground);box-sizing:border-box"></div>'}</div>
+        <div data-ksc-avring="1" style="width:64px;height:64px;${ringCss()}">${pic ? `<img src="${esc(pic)}" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover;border:2px solid var(--ks-ground);box-sizing:border-box">` : '<div style="width:100%;height:100%;border-radius:50%;background:var(--ks-raised);border:2px solid var(--ks-ground);box-sizing:border-box"></div>'}</div>
         <div style="flex:1;min-width:0"><h1 style="margin:0;font-family:'Playfair Display',serif;font-size:30px">${first ? `Hola, ${esc(first)}` : 'Hola'}</h1><div style="color:var(--ks-text-muted);font-size:14px">@${esc(String(c.igHandle || '').replace(/^@/, ''))}${c.plan?.name ? ` · Plan ${esc(c.plan.name)}` : ''}</div></div>
       </div>`;
   }
@@ -340,6 +666,17 @@
       <div>${inner}</div></div>`;
   }
 
+  // La tarjeta del Avatar va arriba de «Tu Galería & Material» (dentro de esa sección, así se ve y
+  // se esconde junto con la galería en cada pestaña, en celular y en compu).
+  function placeAvatarCard(on) {
+    let host = $id('kscAvatarHost');
+    const gallery = $id('clientGallerySection');
+    if (!on || !gallery) { host?.remove(); return; }
+    if (!host) { host = document.createElement('div'); host.id = 'kscAvatarHost'; host.style.cssText = 'margin-bottom:16px'; }
+    if (gallery.firstElementChild !== host) gallery.prepend(host);
+    host.innerHTML = avatarCard(data());
+  }
+
   function placeDeskExtras(on) {
     const dash = $id('dashSection');
     let ringHost = $id('kscRingHost'), brandHost = $id('kscBrandHost');
@@ -348,12 +685,12 @@
     if (phone) {
       if (!ringHost) { ringHost = document.createElement('div'); ringHost.id = 'kscRingHost'; ringHost.style.cssText = 'margin-top:16px;width:min(340px,100%)'; }
       if (ringHost.parentElement !== phone) phone.appendChild(ringHost);
-      ringHost.innerHTML = ringCard();
+      ringHost.innerHTML = ringCard(data());
     }
     if (dash) {
       if (!brandHost) { brandHost = document.createElement('div'); brandHost.id = 'kscBrandHost'; brandHost.style.cssText = 'margin-top:20px;display:flex;flex-direction:column;gap:14px'; }
       if (brandHost.parentElement !== dash || dash.lastElementChild !== brandHost) dash.appendChild(brandHost);
-      brandHost.innerHTML = avatarCard(data()) + brandingCard();
+      brandHost.innerHTML = brandingCard();
     }
   }
 
@@ -364,6 +701,7 @@
     const on = mq.matches && c && dash && !dash.classList.contains('hidden');
     document.body.classList.toggle('ksc-on', Boolean(on));
     if (!app) return;
+    placeAvatarCard(on);
     if (!on) { app.innerHTML = ''; return; }
     const desk = isDesk();
     document.body.classList.toggle('ksc-desk', desk);
@@ -394,8 +732,10 @@
     igaccess: () => $id('igAccessChip')?.click(),
     support: () => { location.href = '/soporte'; },
     logout: () => $id('logoutBtn')?.click(),
-    ring: (v) => { S.ring = v; render(); },
+    ring: (v) => { if (S.ringBusy) return; S.ring = v; updateRingPreviewChrome(); drawRing({ force: true }); },
     ringDownload: () => ringDownload(),
+    ringSave: () => ringSave(),
+    ringReset: () => ringReset(),
     ringAsk: () => askRing(),
     avatarAsk: () => askAvatar(),
     branding: () => askBranding(),
@@ -411,19 +751,66 @@
       app.id = 'kscApp';
       document.body.prepend(app);
       document.addEventListener('click', (e) => {
-        if (!e.target.closest('#kscApp, #kscRingHost, #kscBrandHost')) return;
+        if (!e.target.closest('#kscApp, #kscRingHost, #kscBrandHost, #kscAvatarHost')) return;
         const el = e.target.closest('[data-k]');
         if (!el) return;
         e.preventDefault();
         const [a, ...rest] = el.dataset.k.split(':');
         ACTIONS[a]?.(rest.join(':'));
       });
+      document.addEventListener('toggle', (e) => {
+        if (e.target?.id !== 'kscRingDetails') return;
+        S.ringOpen = Boolean(e.target.open);
+        if (S.ringOpen) drawRing({ force: true });
+      }, true);
+      document.addEventListener('input', (e) => {
+        if (e.target.id === 'kscRingZoom') {
+          S.ringZoom = Number(e.target.value) || 100;
+          const lbl = $id('kscRingZoomVal'); if (lbl) lbl.textContent = `${S.ringZoom}%`;
+          drawRing({ force: true, skipLoad: true });
+        } else if (e.target.id === 'kscRingY') {
+          S.ringY = Number(e.target.value) || 0;
+          drawRing({ force: true, skipLoad: true });
+        }
+      });
       document.addEventListener('change', async (e) => {
         if (e.target.id === 'kscAvatarFile' && e.target.files?.[0]) {
           return saveAvatarPhoto(e.target.files[0]);
         }
+        if (e.target.id === 'kscRingSig') {
+          S.ringSig = Boolean(e.target.checked);
+          drawRing({ force: true, skipLoad: true });
+          return;
+        }
         if (e.target.id !== 'kscRingFile' || !e.target.files?.[0]) return;
-        try { S.ringImg = await window.KSTemplates.loadImage(e.target.files[0]); S.ringMsg = ''; render(); } catch { S.ringMsg = 'No se pudo abrir esa foto.'; render(); }
+        const file = e.target.files[0];
+        e.target.value = '';
+        if (!/^image\//i.test(file.type || '')) {
+          setRingMsg('Elegí un archivo de imagen (JPG, PNG o WebP).');
+          return;
+        }
+        const fseq = ++ringFileSeq;
+        ringDrawSeq++;
+        const objUrl = URL.createObjectURL(file);
+        try {
+          const img = await window.KSTemplates.loadImage(objUrl);
+          if (fseq !== ringFileSeq) {
+            try { URL.revokeObjectURL(objUrl); } catch {}
+            return;
+          }
+          revokeRingBlob();
+          S.ringBlobUrl = objUrl;
+          S.ringImg = img;
+          S.ringCustom = true;
+          S.ringTried = true;
+          S.ringZoom = 100;
+          S.ringY = 0;
+          S.ringMsg = 'Foto lista. Elegí el aro y tocá «Descargar» o «Usar en mi perfil».';
+          render();
+        } catch {
+          try { URL.revokeObjectURL(objUrl); } catch {}
+          if (fseq === ringFileSeq) setRingMsg('No se pudo abrir esa foto.');
+        }
       });
     }
     // Los atajos viejos del portal llevan a la pestaña nueva que corresponde

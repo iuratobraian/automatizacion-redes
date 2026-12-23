@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261222c" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223e" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ground-rgb), 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
@@ -112,7 +112,7 @@
       background: rgba(var(--ks-ink-rgb), 0.08);
       color: var(--text-soft);
     }
-    .ov-pill.active .ov-pill-count { background: rgba(245, 185, 66, 0.22); color: #fff; }
+    .ov-pill.active .ov-pill-count { background: rgba(245, 185, 66, 0.22); color: var(--ks-gold-text); }
 
     .ov-search-wrap { flex: 1 1 220px; max-width: 300px; min-width: 190px; }
     @media (max-width: 640px) { .ov-search-wrap { max-width: 100%; width: 100%; } }
@@ -269,7 +269,7 @@
 
     .ig-stat-card { padding:11px 13px; border-radius:14px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; flex-direction:column; gap:4px; }
     .ig-stat-card span { font-size:11px; color:var(--text-muted); text-transform:uppercase; letter-spacing:.05em; }
-    .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:#fff; font-variant-numeric:tabular-nums; }
+    .ig-stat-card strong { font-size:1.18rem; font-weight:800; color:var(--ks-text); font-variant-numeric:tabular-nums; }
     .ig-stat-card small { font-size:11px; color:var(--ks-green-text); }
     .ig-trend-bars { display:flex; align-items:flex-end; gap:6px; height:64px; padding:8px 10px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.02); border:1px solid rgba(var(--ks-ink-rgb),.06); margin-bottom:14px; }
     .ig-trend-bar-col { flex:1; min-width:10px; display:flex; flex-direction:column; align-items:center; gap:3px; height:100%; justify-content:flex-end; }
@@ -1041,6 +1041,7 @@
               <label id="botPillCommentsRound" class="bot-toggle-pill" title="Ejecuta rondas y respuestas automáticas de comentarios">
                 <input type="checkbox" id="botToggleCommentsRound" /> 💭 Ronda de Comentarios
               </label>
+              <button type="button" id="openFollowBotBtn" class="btn btn-outline btn-sm hidden" title="En prueba: sigue gente de tu tema y deja de seguir a quien no te sigue, desde tu Chrome">🧪 Bot de seguir</button>
             </div>
           </div>
 
@@ -1061,7 +1062,7 @@
             <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
               <strong style="font-size:13px;">🎯 Objetivos<span class="mobile-hide-compact"> &amp; Seguidores</span></strong>
               <div style="display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--text-muted);">
-                <span>👥 <strong id="kFollowers" class="tabular" style="color:#fff;">0</strong></span>
+                <span>👥 <strong id="kFollowers" class="tabular" style="color:var(--ks-text);">0</strong></span>
                 <button type="button" id="kFollowersGainPill" class="growth-pill hidden" onclick="event.stopPropagation()">+0</button>
                 <span class="mobile-hide-compact">Ver detalle ▾</span>
               </div>
@@ -1080,6 +1081,7 @@
                 <input type="file" id="adminUploadFileInput" accept="image/*,video/*" multiple class="hidden" />
                 <button type="button" id="adminUploadMediaBtn" class="btn btn-primary btn-sm" title="Subir material" aria-label="Subir material">📤</button>
                 <button type="button" id="adminGPhotosMediaBtn" class="btn btn-outline btn-sm" title="Importar álbum compartido de Google Photos" aria-label="Google Photos" style="display:inline-flex; align-items:center; justify-content:center;"><svg width="16" height="16" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.6 5.4 2.6 13.3l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.7 6c4.5-4.2 6.9-10.3 6.9-17.7z"/><path fill="#FBBC05" d="M10.5 28.6c-.5-1.4-.8-3-.8-4.6s.3-3.2.8-4.6l-7.9-6.1C.9 16.6 0 20.2 0 24s.9 7.4 2.6 10.7l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.7-6c-2.1 1.4-4.9 2.3-8.2 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.6 42.6 14.6 48 24 48z"/></svg></button>
+                <button type="button" id="adminOpenGalleryFullscreenBtn" class="btn btn-outline btn-sm" title="Ver galería en pantalla completa" aria-label="Ver galería en pantalla completa" onclick="openAdminGalleryFullscreen()">⛶ Galería</button>
                 <button type="button" id="clientQuickReelsBtn" class="btn btn-gold btn-sm" title="Producir Reels" aria-label="Producir Reels">🎬</button>
                 <button type="button" id="createFromSelectedBtn" class="btn btn-primary btn-sm hidden" disabled title="Abre la publicación con la descripción escrita por la IA">✍️ Crear</button>
                 <button type="button" id="createCarouselFromSelectedBtn" class="btn btn-outline btn-sm hidden" disabled>🧩 Crear Carrusel</button>
@@ -1366,7 +1368,7 @@
       <article id="adminTiendaCloudSection" class="glass-card" data-admin-sec="tiendacloud" style="padding:18px 20px; border-color:rgba(59,130,246,.32);">
         <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:#60a5fa; font-weight:700;">E-Commerce Conectado · TiendaCloud</span>
+            <span class="mobile-hide-compact" style="font-size:10.5px; text-transform:uppercase; letter-spacing:.09em; color:var(--ks-blue-text); font-weight:700;">E-Commerce Conectado · TiendaCloud</span>
             <h2 class="font-serif" style="margin:2px 0 0; font-size:1.15rem;">🛒 Tienda<span class="mobile-hide-compact"> Online, Productos &amp; Stock</span></h2>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
@@ -1426,7 +1428,7 @@
           <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:14px;">
             <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Productos</div>
-              <strong id="tcKpiProducts" style="font-size:1.25rem; color:#fff;">0</strong>
+              <strong id="tcKpiProducts" style="font-size:1.25rem; color:var(--ks-text);">0</strong>
             </div>
             <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Stock Total (u.)</div>
@@ -1438,7 +1440,7 @@
             </div>
             <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Pedidos (Pend.)</div>
-              <strong id="tcKpiOrders" style="font-size:1.25rem; color:#60a5fa;">0 (0)</strong>
+              <strong id="tcKpiOrders" style="font-size:1.25rem; color:var(--ks-blue-text);">0 (0)</strong>
             </div>
             <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08);">
               <div style="font-size:11px; color:var(--text-muted);">Facturación</div>
@@ -1847,6 +1849,7 @@
         <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlLanding" /> 🚀 Landing Page</label>
         <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlAds" /> 📣 Meta / Google Ads</label>
         <label style="display:flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="pnlAutomation" /> 🤖 Bots &amp; Fábrica Reels</label>
+        <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" title="En prueba: no se vende ni se ofrece. Usa tu Chrome."><input type="checkbox" id="pnlFollow" /> 🧪 Bot de seguir (prueba)</label>
       </div>
       <button type="submit" class="btn btn-primary btn-sm">💾 Guardar Módulos Habilitados</button>
     </form>
@@ -1901,13 +1904,28 @@
     <div id="notifsList" style="display:flex; flex-direction:column; gap:10px; max-height:400px; overflow-y:auto; padding-right:4px;"></div>
   </dialog>
 
-  <dialog id="adminLightboxDialog" closedby="any" class="premium-dialog" style="max-width:860px; width:95vw; padding:16px;">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <strong id="adminLightboxTitle" style="font-size:13px;">Vista completa</strong>
-      <button type="button" onclick="document.getElementById('adminLightboxDialog').close()" class="btn btn-outline btn-sm">✕ Cerrar</button>
+  <dialog id="adminLightboxDialog" closedby="any" aria-labelledby="adminLightboxTitle" class="admin-gallery-dialog" data-mode="stage">
+    <div class="ag-head">
+      <div class="ag-title-wrap">
+        <span id="adminLightboxFormat" class="ag-badge" hidden></span>
+        <h1 id="adminLightboxTitle" class="ag-title">Galería de material</h1>
+        <span id="adminLightboxCounter" class="ag-counter" hidden></span>
+      </div>
+      <div class="ag-actions">
+        <button type="button" id="adminLightboxViewToggle" class="ag-btn" aria-label="Cambiar entre vista única y grilla" hidden>⊞ Grilla</button>
+        <a id="adminLightboxOpenLink" class="ag-btn ag-btn-icon" href="#" target="_blank" rel="noopener noreferrer" title="Abrir archivo original" aria-label="Abrir archivo original" hidden>↗</a>
+        <button type="button" id="adminLightboxFullscreenBtn" class="ag-btn ag-btn-icon" title="Pantalla completa del navegador" aria-label="Pantalla completa del navegador" hidden>⛶</button>
+        <button type="button" id="adminLightboxCloseBtn" class="ag-btn ag-btn-close" aria-label="Cerrar galería">✕ Cerrar</button>
+      </div>
     </div>
-    <div id="adminLightboxMedia" style="display:grid; place-items:center; background:#030408; border-radius:14px; overflow:hidden; max-height:74dvh;"></div>
-    <div id="adminLightboxCaption" style="margin-top:8px; font-size:12px; color:var(--text-muted);"></div>
+    <div id="adminLightboxStage" class="ag-stage">
+      <button type="button" id="adminLightboxPrev" class="ag-nav ag-nav-prev" aria-label="Anterior" hidden>‹</button>
+      <div id="adminLightboxMedia" class="ag-media"></div>
+      <button type="button" id="adminLightboxNext" class="ag-nav ag-nav-next" aria-label="Siguiente" hidden>›</button>
+    </div>
+    <div id="adminLightboxCaption" class="ag-caption"></div>
+    <div id="adminLightboxThumbs" class="ag-thumbs" aria-label="Miniaturas de la galería" hidden></div>
+    <div id="adminLightboxGrid" class="ag-grid" aria-label="Vista en grilla del material"></div>
   </dialog>
 
   <dialog id="newClientDialog" class="premium-dialog" style="max-width:460px;">
@@ -2251,7 +2269,7 @@
 
       <div id="adminDropzone" class="dropzone-xl" tabindex="0" role="button">
         <div style="font-size:36px; line-height:1;">☁️📸</div>
-        <strong style="font-size:15px; color:#fff;">Arrastrá fotos o videos aquí, o hacé clic para elegir</strong>
+        <strong style="font-size:15px; color:var(--ks-text);">Arrastrá fotos o videos aquí, o hacé clic para elegir</strong>
         <span style="font-size:12px; color:var(--text-muted); max-width:44ch;">Se suben en calidad original. Podés decidir si el video se convierte ahora en Reel o queda solo en Material.</span>
         <span class="btn btn-gold btn-sm" style="margin-top:6px;">Seleccionar Archivos</span>
       </div>
@@ -2263,11 +2281,11 @@
 
       <div id="adminUploadLivePreviewGrid" class="up-preview-grid hidden"></div>
 
-      <label class="admin-photo-filter-opt" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+      <label class="admin-photo-filter-opt" style="display:flex;align-items:center;gap:8px;margin-top:12px;font-size:12.5px;color:var(--ks-text);cursor:pointer;">
         <input id="adminPhotoFilterToggle" type="checkbox" checked />
         ✨ Mejorar calidad y elegir filtro de cada foto antes de subirla <span style="color:var(--text-muted)">(ves la original al lado de la mejorada)</span>
       </label>
-      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:#e5e7eb;cursor:pointer;">
+      <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12.5px;color:var(--ks-text);cursor:pointer;">
         <input id="adminAutoCreateReelCheck" type="checkbox" checked /> 🎬 Crear Reel automáticamente al subir videos
         <span style="color:var(--text-muted)">(si lo apagás, queda disponible en Material)</span>
       </label>
@@ -2578,6 +2596,7 @@
         // Preferencia de fotos: gana la guardada más recientemente (el cliente suele cambiarla en la nube)
         photoSettings: String(cloudC.photoSettings?.updatedAt || '') >= String(localC.photoSettings?.updatedAt || '') ? (cloudC.photoSettings || localC.photoSettings) : localC.photoSettings,
         avatarConfig: String(cloudC.avatarConfig?.updatedAt || '') >= String(localC.avatarConfig?.updatedAt || '') ? (cloudC.avatarConfig || localC.avatarConfig) : localC.avatarConfig,
+        cloneConfig: String(cloudC.cloneConfig?.updatedAt || '') >= String(localC.cloneConfig?.updatedAt || '') ? (cloudC.cloneConfig || localC.cloneConfig) : localC.cloneConfig,
         deletedPostIds: [...new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])])],
         posts: (() => {
           const delSet = new Set([...(cloudC.deletedPostIds || []), ...(localC.deletedPostIds || [])].map(x => String(x || '').replace(/\/+$/, '')));
@@ -3310,8 +3329,8 @@
             </div>
             <div class="client-stat-row">
               <span class="client-stat-item" title="Seguidores">👥 <strong class="tabular">${(c.metrics?.followers || 0).toLocaleString('es-AR')}</strong></span>
-              <span class="client-stat-item" title="Mensajes directos sin responder">💬 <strong class="tabular" style="color:${unreadDms > 0 ? '#fde68a' : 'var(--text-soft)'};">${unreadDms}</strong> DMs</span>
-              <span class="client-stat-item" title="Piezas o posts pendientes">📦 <strong class="tabular" style="color:${pendingTotal > 0 ? '#f9a8d4' : 'var(--text-soft)'};">${pendingTotal}</strong> pend.</span>
+              <span class="client-stat-item" title="Mensajes directos sin responder">💬 <strong class="tabular" style="color:${unreadDms > 0 ? 'var(--ks-gold-text)' : 'var(--text-soft)'};">${unreadDms}</strong> DMs</span>
+              <span class="client-stat-item" title="Piezas o posts pendientes">📦 <strong class="tabular" style="color:${pendingTotal > 0 ? 'var(--ks-pink-text)' : 'var(--text-soft)'};">${pendingTotal}</strong> pend.</span>
             </div>
             <div style="display:flex; justify-content:space-between; align-items:center; font-size:11px; color:var(--text-muted);">
               <span>${b.dueDate ? `Vence ${escapeHtml(b.dueDate)}` : (c.igConnected ? 'IG Activa' : 'Sin sesión IG')}</span>
@@ -3412,6 +3431,7 @@
 
     window.enterClientSpace = (id, opts = {}) => {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
+      if (typeof resetAdminGalleryLightbox === 'function') resetAdminGalleryLightbox();
       activeClientId = id;
       adminPublishedShowAll = false;
       $('overviewView').classList.add('hidden');
@@ -3434,6 +3454,7 @@
 
     function showOverviewView(opts = {}) {
       if (typeof closeFabricaReelsView === 'function') closeFabricaReelsView({ skipHistory: true });
+      if (typeof resetAdminGalleryLightbox === 'function') resetAdminGalleryLightbox();
       activeClientId = '';
       const fallbackClientId = overviewData.clients?.[0]?.id || '';
       const portalUrl = fallbackClientId ? `/client?admin=1&client=${encodeURIComponent(fallbackClientId)}` : '/client?admin=1';
@@ -3493,7 +3514,7 @@
                   : `<div style="width:54px; height:54px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.05); border:1px dashed rgba(var(--ks-ink-rgb),.18); display:grid; place-items:center; font-size:18px; flex-shrink:0;">🧾</div>`}
                 <div style="min-width:0;">
                   <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-                    <strong style="font-size:13.5px; color:#fff;">${escapeHtml(p.businessName || 'Cliente')}</strong>
+                    <strong style="font-size:13.5px; color:var(--ks-text);">${escapeHtml(p.businessName || 'Cliente')}</strong>
                     <span class="badge badge-gold" style="font-size:10px;">US$ ${Number(p.amountUSD || 0)}</span>
                     <span class="badge badge-pending" style="font-size:10px;">${escapeHtml((p.method || 'PAGO').toUpperCase())}</span>
                   </div>
@@ -3522,7 +3543,7 @@
               <div style="display:flex; align-items:center; gap:10px; min-width:200px;">
                 <span style="font-size:16px;">💚</span>
                 <div>
-                  <strong style="font-size:13px; color:#fff;">${escapeHtml(p.businessName || 'Cliente')}</strong>
+                  <strong style="font-size:13px; color:var(--ks-text);">${escapeHtml(p.businessName || 'Cliente')}</strong>
                   <span style="font-size:11.5px; color:var(--text-muted); margin-left:6px;">${escapeHtml(p.serviceTitle || p.notes || 'Plan / Servicio')}</span>
                   <div style="font-size:11px; color:var(--text-muted);">Ref: ${escapeHtml(p.reference || '—')} · ${(p.method || 'PAGO').toUpperCase()} · ${dateStr}</div>
                 </div>
@@ -3600,7 +3621,7 @@
         if (followersNow > 0 || (c.statsHistory || []).length > 0) {
           gainPill.classList.remove('hidden');
           gainPill.textContent = followersGain >= 0 ? `+${followersGain.toLocaleString('es-AR')}` : followersGain.toLocaleString('es-AR');
-          gainPill.style.color = followersGain >= 0 ? '#6ee7b7' : '#fda4af';
+          gainPill.style.color = followersGain >= 0 ? 'var(--ks-green-text)' : 'var(--ks-rose-text)';
         } else {
           gainPill.classList.add('hidden');
         }
@@ -3662,13 +3683,13 @@
           <div style="position:relative; cursor:pointer;" onclick="openPendingPreviewModal('${p.id}')" title="Clic para previsualizar en móvil y editar">
             ${thumbHtml}
             <span class="badge badge-${p.type || 'feed'}" style="position:absolute; top:6px; left:6px; font-size:9.5px;">${(p.type || 'feed').toUpperCase()}${slideCount > 1 ? ` · 🖼️${slideCount}` : ''}</span>
-            <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:var(--ks-rose-text); font-size:12px; cursor:pointer; line-height:1;">×</button>
+            <button type="button" onclick="event.stopPropagation(); deleteClientPost('${p.id}')" title="Eliminar publicación" style="position:absolute; top:5px; right:5px; width:20px; height:20px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:12px; cursor:pointer; line-height:1;">×</button>
           </div>
           ${p.isUrgent || isApproval || p.rescheduledByClient || p.publishState === 'error' ? `<div style="display:flex; gap:4px; flex-wrap:wrap; font-size:9.5px;">
             ${p.publishState === 'error' ? `<span class="badge badge-danger" title="${escapeHtml(p.lastPublishError || 'Error al publicar')}">⚠️ Error · En cola</span>` : ''}
             ${isApproval ? '<span class="badge badge-pending">⏳ Por Aprobar</span>' : ''}
             ${p.isUrgent ? '<span class="badge badge-danger">⚡ URGENTE</span>' : ''}
-            ${p.rescheduledByClient ? '<span class="badge" style="background:rgba(251,146,60,.2); color:#fdba74; border:1px solid rgba(251,146,60,.45);">⚠️ Fecha modificada</span>' : ''}
+            ${p.rescheduledByClient ? '<span class="badge" style="background:rgba(251,146,60,.2); color:var(--ks-gold-text); border:1px solid rgba(251,146,60,.45);">⚠️ Fecha modificada</span>' : ''}
           </div>` : ''}
           ${schedLabel ? `<div style="font-size:10px; color:var(--text-muted); display:flex; justify-content:space-between;"><span>⏰ ${schedLabel}</span>${p.autoPublish ? '<span style="color:var(--ks-green-text);">AUTO</span>' : ''}</div>` : ''}
           <div style="display:flex; gap:4px;">
@@ -3888,15 +3909,24 @@
 
       const reqs = (c.contentRequests || []).filter(r => r.status !== 'completed');
       if ($('adminChangeRequestsList')) {
-        $('adminChangeRequestsList').innerHTML = reqs.length ? reqs.map(r => `
+        const escReq = (v) => String(v ?? '').replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+        $('adminChangeRequestsList').innerHTML = reqs.length ? reqs.map(r => {
+          const safeImg = /^https:\/\//i.test(String(r.imageUrl || '')) ? escReq(r.imageUrl) : '';
+          const descText = r.notes || (r.description && r.description !== r.topic ? r.description : '');
+          return `
           <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(var(--ks-ink-rgb),.03); border:1px solid var(--border-subtle);">
-            <div style="min-width:0;">
-              <span class="badge badge-gold" style="font-size:10px;">${(r.format || 'cambio').toUpperCase()}</span>
-              <strong style="font-size:12px; margin-left:6px;">${r.topic || r.notes || 'Solicitud'}</strong>
-              ${r.notes && r.topic ? `<div style="font-size:11px; color:var(--text-muted);">${r.notes}</div>` : ''}
+            <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+              ${safeImg ? `<a href="${safeImg}" target="_blank" rel="noopener noreferrer" title="Abrir imagen"><img src="${safeImg}" alt="" style="width:42px; height:42px; border-radius:50%; object-fit:cover; border:1px solid var(--border-subtle); flex:0 0 auto;"></a>` : ''}
+              <div style="min-width:0;">
+                <span class="badge badge-gold" style="font-size:10px;">${escReq((r.format || 'cambio').toUpperCase())}</span>
+                <strong style="font-size:12px; margin-left:6px;">${escReq(r.topic || r.notes || 'Solicitud')}</strong>
+                ${descText ? `<div style="font-size:11px; color:var(--text-muted);">${escReq(descText)}</div>` : ''}
+                ${safeImg ? `<a href="${safeImg}" target="_blank" rel="noopener noreferrer" style="font-size:11px; color:var(--ks-gold-text); font-weight:600;">Ver / descargar imagen ↗</a>` : ''}
+              </div>
             </div>
-            <button type="button" class="btn btn-outline btn-sm" onclick="completeChangeRequest('${r.id}')">✅ Completar</button>
-          </div>`).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin solicitudes pendientes del cliente.</div>';
+            <button type="button" class="btn btn-outline btn-sm" data-complete-req="${escReq(r.id)}" onclick="completeChangeRequest(this.dataset.completeReq)">✅ Completar</button>
+          </div>`;
+        }).join('') : '<div style="color:var(--text-muted); font-size:12px;">Sin solicitudes pendientes del cliente.</div>';
       }
     }
 
@@ -4029,16 +4059,385 @@
       } catch (err) { showToast(err.message); }
     };
 
+    const adminGalleryState = { items: [], idx: 0, mode: 'stage', listTitle: 'Galería de material', thumbsBuilt: false, gridBuilt: false };
+    let adminGalleryBound = false;
+
+    function safeAdminMediaUrl(raw) {
+      const s = String(raw || '').trim();
+      if (!s) return '';
+      if (/^(https?:\/\/|\/|blob:|data:image\/)/i.test(s)) return s;
+      return '';
+    }
+
+    function isAdminGalleryVideo(item) {
+      if (!item) return false;
+      if (item.type === 'video' || item.type === 'reel') return true;
+      const u = String(item.url || '');
+      return Boolean(window.karenIsVideoUrl?.(u) || /\.(mp4|mov|webm|m4v|avi|mkv)(\?|$)/i.test(u) || /\/video\/upload\//i.test(u));
+    }
+
+    function normalizeAdminGalleryItem(u, c = currentClient()) {
+      if (!u) return null;
+      const url = safeAdminMediaUrl(u.url || u.mediaUrl);
+      if (!url) return null;
+      const isVideo = isAdminGalleryVideo({ type: u.type, url });
+      const fmtRaw = String(u.targetFormat || u.format || '').trim();
+      const fmtMap = { feed: 'Feed', story: 'Historia', reel: 'Reel', logo_business: 'Logo', photo_bank: 'Banco' };
+      const fmtLabel = fmtMap[fmtRaw] || (fmtRaw ? fmtRaw.toUpperCase() : '');
+      let caption = typeof u.caption === 'string' ? u.caption : '';
+      if (!caption) {
+        const parts = [];
+        if (u.notes) parts.push(String(u.notes));
+        if (u.groupName) parts.push(`📁 ${u.groupName}`);
+        if (typeof u.usageCount === 'number' && c) {
+          const postInfo = u.status !== 'trashed' ? getAdminUploadPostInfo(c, u) : null;
+          const meta = `${u.usageCount || 0} usos${fmtLabel ? ' · ' + fmtLabel.toUpperCase() : ''}${postInfo?.post?.publishedAt ? ' · Pub. ' + fmtAdminShortDate(postInfo.post.publishedAt) : (postInfo?.post?.scheduledAt ? ' · Prog. ' + fmtAdminShortDate(postInfo.post.scheduledAt) : '')}`;
+          parts.push(meta);
+        }
+        caption = parts.join(' · ');
+      }
+      const thumb = safeAdminMediaUrl(u.thumbnailUrl) || (isVideo ? '' : url);
+      return {
+        id: u.id != null ? String(u.id) : url,
+        url,
+        thumbnailUrl: thumb,
+        title: String(u.title || u.filename || u.notes || u.groupName || (isVideo ? 'Video' : 'Material')),
+        caption,
+        type: isVideo ? 'video' : 'image',
+        isVideo,
+        formatLabel: fmtLabel
+      };
+    }
+
+    function stopVideosInContainer(el) {
+      if (!el) return;
+      el.querySelectorAll('video').forEach(v => {
+        try { v.pause(); v.removeAttribute('src'); v.load(); } catch {}
+      });
+    }
+
+    function stopAdminGalleryMedia() {
+      const mediaWrap = $('adminLightboxMedia');
+      if (!mediaWrap) return;
+      stopVideosInContainer(mediaWrap);
+      mediaWrap.innerHTML = '';
+    }
+
+    function clearAdminGalleryAllMedia() {
+      stopAdminGalleryMedia();
+      const strip = $('adminLightboxThumbs');
+      if (strip) { stopVideosInContainer(strip); strip.innerHTML = ''; }
+      const grid = $('adminLightboxGrid');
+      if (grid) { stopVideosInContainer(grid); grid.innerHTML = ''; }
+    }
+
+    function resetAdminGalleryLightbox() {
+      const dlg = $('adminLightboxDialog');
+      if (dlg?.open) dlg.close();
+      clearAdminGalleryAllMedia();
+      adminGalleryState.items = [];
+      adminGalleryState.idx = 0;
+      adminGalleryState.thumbsBuilt = false;
+      adminGalleryState.gridBuilt = false;
+      window._adminClassicGalleryItems = [];
+    }
+
+    function updateAdminGalleryFullscreenBtn() {
+      const btn = $('adminLightboxFullscreenBtn');
+      const dlg = $('adminLightboxDialog');
+      if (!btn || !dlg) return;
+      if (!document.fullscreenEnabled) {
+        btn.hidden = true;
+        return;
+      }
+      btn.hidden = false;
+      const isFs = document.fullscreenElement === dlg;
+      btn.textContent = isFs ? '🗗' : '⛶';
+      btn.title = isFs ? 'Salir de pantalla completa' : 'Pantalla completa del navegador';
+      btn.setAttribute('aria-label', btn.title);
+    }
+
+    function renderAdminGalleryThumbStrip() {
+      const strip = $('adminLightboxThumbs');
+      if (!strip) return;
+      const items = adminGalleryState.items;
+      if (items.length <= 1) {
+        strip.hidden = true;
+        strip.innerHTML = '';
+        return;
+      }
+      stopVideosInContainer(strip);
+      strip.hidden = false;
+      strip.innerHTML = items.map((item, i) => {
+        const inner = item.thumbnailUrl
+          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🖼️', '')" />`
+          : `<video src="${escapeHtml(item.url)}#t=0.5" preload="none" muted playsinline onerror="window.karenShowVideoPlaceholder && window.karenShowVideoPlaceholder(this, '🎬', '')"></video>`;
+        return `<button type="button" class="ag-thumb" data-ag-idx="${i}" aria-label="Ver ${escapeHtml(item.title)} (${i + 1} de ${items.length})" aria-current="${i === adminGalleryState.idx ? 'true' : 'false'}">${inner}${item.isVideo ? '<span class="ag-thumb-vid">▶</span>' : ''}</button>`;
+      }).join('');
+    }
+
+    function renderAdminGalleryGrid() {
+      const grid = $('adminLightboxGrid');
+      if (!grid) return;
+      stopVideosInContainer(grid);
+      const items = adminGalleryState.items;
+      grid.innerHTML = items.map((item, i) => {
+        const inner = item.thumbnailUrl
+          ? `<img src="${escapeHtml(item.thumbnailUrl)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🖼️</span><span>Sin vista previa</span></div>'" />`
+          : `<video src="${escapeHtml(item.url)}#t=0.5" preload="metadata" muted playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot;><span style=&quot;font-size:22px;line-height:1;&quot;>🎬</span><span>Video</span></div>'"></video>`;
+        return `<button type="button" class="ag-tile" data-ag-idx="${i}" aria-label="Abrir ${escapeHtml(item.title)} (${i + 1} de ${items.length})">
+          <div class="ag-tile-media">
+            ${inner}
+            ${item.formatLabel ? `<span class="ag-tile-fmt">${escapeHtml(item.formatLabel)}</span>` : ''}
+            ${item.isVideo ? '<span class="ag-tile-vid">▶ Video</span>' : ''}
+            <div class="ag-tile-foot">${escapeHtml(item.title)}</div>
+          </div>
+        </button>`;
+      }).join('');
+    }
+
+    function syncActiveAdminGalleryThumb() {
+      const strip = $('adminLightboxThumbs');
+      if (!strip || strip.hidden) return;
+      strip.querySelectorAll('.ag-thumb').forEach((btn, i) => {
+        const active = i === adminGalleryState.idx;
+        btn.setAttribute('aria-current', active ? 'true' : 'false');
+        if (active) btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+      });
+    }
+
+    function renderAdminGalleryDialog(opts = {}) {
+      const dlg = $('adminLightboxDialog');
+      if (!dlg) return;
+      const items = adminGalleryState.items;
+      if (!items.length) return;
+      const total = items.length;
+      adminGalleryState.idx = ((adminGalleryState.idx % total) + total) % total;
+      const isGrid = adminGalleryState.mode === 'grid' && total > 1;
+      dlg.dataset.mode = isGrid ? 'grid' : 'stage';
+
+      const cur = items[adminGalleryState.idx];
+      const titleEl = $('adminLightboxTitle');
+      const fmtEl = $('adminLightboxFormat');
+      const counterEl = $('adminLightboxCounter');
+      const toggleBtn = $('adminLightboxViewToggle');
+      const openLink = $('adminLightboxOpenLink');
+      const prevBtn = $('adminLightboxPrev');
+      const nextBtn = $('adminLightboxNext');
+      const captionEl = $('adminLightboxCaption');
+      const mediaWrap = $('adminLightboxMedia');
+
+      if (titleEl) titleEl.textContent = isGrid ? (adminGalleryState.listTitle || 'Galería de material') : cur.title;
+      if (fmtEl) {
+        fmtEl.hidden = isGrid || !cur.formatLabel;
+        fmtEl.textContent = cur.formatLabel || '';
+      }
+      if (counterEl) {
+        counterEl.hidden = total <= 1;
+        counterEl.textContent = isGrid ? `${total} ${total === 1 ? 'archivo' : 'archivos'}` : `${adminGalleryState.idx + 1} / ${total}`;
+      }
+      if (toggleBtn) {
+        toggleBtn.hidden = total <= 1;
+        toggleBtn.textContent = isGrid ? '⊡ Vista' : '⊞ Grilla';
+        toggleBtn.setAttribute('aria-label', isGrid ? 'Ver elemento ampliado' : 'Ver todos en grilla');
+      }
+      if (openLink) {
+        const showOpen = !isGrid && /^https?:\/\//i.test(cur.url);
+        openLink.hidden = !showOpen;
+        if (showOpen) openLink.href = cur.url;
+      }
+      if (prevBtn) prevBtn.hidden = isGrid || total <= 1;
+      if (nextBtn) nextBtn.hidden = isGrid || total <= 1;
+
+      if (opts.rebuildCollection) {
+        if (isGrid) {
+          const strip = $('adminLightboxThumbs');
+          if (strip) { stopVideosInContainer(strip); strip.innerHTML = ''; strip.hidden = true; }
+          renderAdminGalleryGrid();
+          adminGalleryState.thumbsBuilt = false;
+          adminGalleryState.gridBuilt = true;
+        } else {
+          const grid = $('adminLightboxGrid');
+          if (grid) { stopVideosInContainer(grid); grid.innerHTML = ''; }
+          renderAdminGalleryThumbStrip();
+          adminGalleryState.thumbsBuilt = true;
+          adminGalleryState.gridBuilt = false;
+        }
+      } else if (isGrid && !adminGalleryState.gridBuilt) {
+        renderAdminGalleryGrid();
+        adminGalleryState.gridBuilt = true;
+      } else if (!isGrid && !adminGalleryState.thumbsBuilt) {
+        renderAdminGalleryThumbStrip();
+        adminGalleryState.thumbsBuilt = true;
+      }
+
+      if (isGrid) {
+        stopAdminGalleryMedia();
+        if (captionEl) captionEl.textContent = '';
+      } else {
+        if (captionEl) captionEl.textContent = cur.caption || (total > 1 ? 'Usá las flechas ‹ › del teclado o tocá los botones para navegar · Esc para cerrar' : 'Presioná Esc para cerrar');
+        if (mediaWrap) {
+          stopAdminGalleryMedia();
+          if (cur.isVideo) {
+            mediaWrap.innerHTML = `<video src="${escapeHtml(cur.url)}" controls autoplay playsinline onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot; style=&quot;position:static;border-radius:14px;padding:32px;&quot;><span style=&quot;font-size:32px;line-height:1;&quot;>🎬</span><span>No se pudo reproducir el video</span></div>'"></video>`;
+          } else {
+            mediaWrap.innerHTML = `<img decoding="async" referrerpolicy="no-referrer" src="${escapeHtml(cur.url)}" alt="${escapeHtml(cur.title)}" onerror="this.outerHTML='<div class=&quot;ag-tile-ph&quot; style=&quot;position:static;border-radius:14px;padding:32px;&quot;><span style=&quot;font-size:32px;line-height:1;&quot;>🖼️</span><span>No se pudo cargar la imagen</span></div>'" />`;
+          }
+        }
+        syncActiveAdminGalleryThumb();
+      }
+      updateAdminGalleryFullscreenBtn();
+    }
+
+    function stepAdminGallery(delta) {
+      if (adminGalleryState.items.length <= 1) return;
+      adminGalleryState.idx = (adminGalleryState.idx + delta + adminGalleryState.items.length) % adminGalleryState.items.length;
+      adminGalleryState.mode = 'stage';
+      renderAdminGalleryDialog();
+    }
+
+    function toggleAdminGalleryMode() {
+      if (adminGalleryState.items.length <= 1) return;
+      adminGalleryState.mode = adminGalleryState.mode === 'grid' ? 'stage' : 'grid';
+      renderAdminGalleryDialog();
+    }
+
+    function bindAdminGalleryDialog() {
+      if (adminGalleryBound) return;
+      const dlg = $('adminLightboxDialog');
+      if (!dlg) return;
+      adminGalleryBound = true;
+
+      $('adminLightboxCloseBtn')?.addEventListener('click', () => dlg.close());
+      $('adminLightboxPrev')?.addEventListener('click', () => stepAdminGallery(-1));
+      $('adminLightboxNext')?.addEventListener('click', () => stepAdminGallery(1));
+      $('adminLightboxViewToggle')?.addEventListener('click', () => toggleAdminGalleryMode());
+
+      $('adminLightboxThumbs')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ag-idx]');
+        if (!btn) return;
+        adminGalleryState.idx = Number(btn.dataset.agIdx) || 0;
+        adminGalleryState.mode = 'stage';
+        renderAdminGalleryDialog();
+      });
+
+      $('adminLightboxGrid')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-ag-idx]');
+        if (!btn) return;
+        adminGalleryState.idx = Number(btn.dataset.agIdx) || 0;
+        adminGalleryState.mode = 'stage';
+        renderAdminGalleryDialog();
+      });
+
+      $('adminLightboxFullscreenBtn')?.addEventListener('click', async () => {
+        try {
+          if (document.fullscreenElement === dlg) await document.exitFullscreen();
+          else if (dlg.requestFullscreen) await dlg.requestFullscreen();
+        } catch {}
+        updateAdminGalleryFullscreenBtn();
+      });
+      document.addEventListener('fullscreenchange', updateAdminGalleryFullscreenBtn);
+
+      dlg.addEventListener('keydown', (e) => {
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
+        if (adminGalleryState.items.length <= 1) return;
+        if (e.key === 'g' || e.key === 'G') {
+          e.preventDefault();
+          toggleAdminGalleryMode();
+          return;
+        }
+        if (adminGalleryState.mode !== 'stage') return;
+        if (tag === 'VIDEO' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+        if (e.key === 'ArrowLeft') { e.preventDefault(); stepAdminGallery(-1); }
+        else if (e.key === 'ArrowRight') { e.preventDefault(); stepAdminGallery(1); }
+        else if (e.key === 'Home') { e.preventDefault(); adminGalleryState.idx = 0; renderAdminGalleryDialog(); }
+        else if (e.key === 'End') { e.preventDefault(); adminGalleryState.idx = adminGalleryState.items.length - 1; renderAdminGalleryDialog(); }
+      });
+
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchActive = false;
+      const stage = $('adminLightboxStage');
+      stage?.addEventListener('touchstart', (e) => {
+        if (adminGalleryState.items.length <= 1 || adminGalleryState.mode !== 'stage') return;
+        if (e.target.closest('button, video')) return;
+        const t = e.touches?.[0];
+        if (!t) return;
+        touchStartX = t.clientX;
+        touchStartY = t.clientY;
+        touchActive = true;
+      }, { passive: true });
+      stage?.addEventListener('touchend', (e) => {
+        if (!touchActive) return;
+        touchActive = false;
+        const t = e.changedTouches?.[0];
+        if (!t) return;
+        const dx = t.clientX - touchStartX;
+        const dy = t.clientY - touchStartY;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          stepAdminGallery(dx < 0 ? 1 : -1);
+        }
+      }, { passive: true });
+
+      dlg.addEventListener('close', () => {
+        clearAdminGalleryAllMedia();
+        if (document.fullscreenElement === dlg) {
+          try { document.exitFullscreen?.(); } catch {}
+        }
+      });
+
+      if (!('closedBy' in HTMLDialogElement.prototype)) {
+        const outside = (e) => {
+          const r = dlg.getBoundingClientRect();
+          return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+        };
+        let pressedOutside = false;
+        dlg.addEventListener('pointerdown', (e) => { pressedOutside = outside(e); });
+        dlg.addEventListener('pointerup', (e) => { if (pressedOutside && outside(e)) dlg.close(); });
+      }
+    }
+
+    window.openAdminGalleryLightbox = (rawItems, startIndex = 0, opts = {}) => {
+      const dlg = $('adminLightboxDialog');
+      if (!dlg) return;
+      const c = currentClient();
+      const items = (Array.isArray(rawItems) ? rawItems : []).map(u => normalizeAdminGalleryItem(u, c)).filter(Boolean);
+      if (!items.length) {
+        showToast('No hay material para mostrar en esta vista.');
+        return;
+      }
+      bindAdminGalleryDialog();
+      adminGalleryState.items = items;
+      adminGalleryState.idx = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+      adminGalleryState.listTitle = opts.title || 'Galería de material';
+      const reqMode = opts.initialView === 'grid' && items.length > 1 ? 'grid' : 'stage';
+      adminGalleryState.mode = reqMode;
+      renderAdminGalleryDialog({ rebuildCollection: true });
+      if (!dlg.open) dlg.showModal();
+      $('adminLightboxCloseBtn')?.focus?.();
+    };
+
+    window.openAdminGalleryItem = (uploadId) => {
+      const list = window._adminClassicGalleryItems || [];
+      const idx = list.findIndex(u => String(u.id) === String(uploadId));
+      if (idx >= 0) {
+        const title = activeAdminGalleryFolderId
+          ? (list[0]?.groupName || 'Carpeta Carrusel')
+          : 'Material del cliente';
+        window.openAdminGalleryLightbox(list, idx, { initialView: 'stage', title });
+      }
+    };
+
+    window.openAdminGalleryFullscreen = (items, opts = {}) => {
+      const list = Array.isArray(items) ? items : (window._adminClassicGalleryItems || []);
+      const title = opts.title || (activeAdminGalleryFolderId ? (list[0]?.groupName || 'Carpeta Carrusel') : 'Material del cliente');
+      window.openAdminGalleryLightbox(list, 0, { initialView: list.length > 1 ? 'grid' : 'stage', title });
+    };
+
     window.openAdminLightbox = (url, title, caption, type = 'image') => {
       if (!url) return;
-      if ($('adminLightboxTitle')) $('adminLightboxTitle').textContent = title || 'Vista completa';
-      if ($('adminLightboxCaption')) $('adminLightboxCaption').textContent = caption || '';
-      if ($('adminLightboxMedia')) {
-        $('adminLightboxMedia').innerHTML = type === 'video'
-          ? `<video src="${url}" controls autoplay style="max-width:100%; max-height:72dvh; display:block;"></video>`
-          : `<img loading="lazy" decoding="async" src="${url}" alt="${title || 'Material'}" style="max-width:100%; max-height:72dvh; object-fit:contain; display:block;" />`;
-      }
-      $('adminLightboxDialog')?.showModal();
+      window.openAdminGalleryLightbox([{ url, title, caption, type }], 0, { initialView: 'stage', title: title || 'Vista completa' });
     };
 
     window.openAdminGalleryFolder = (groupId) => {
@@ -4089,8 +4488,9 @@
       const readyOutBtn = adminGalleryReadyView && !postInfo
         ? `<button type="button" onclick="event.stopPropagation(); markAdminUploadsReady(['${u.id}'], false)" title="Sacar de «Listos para publicar»" style="position:absolute;top:8px;right:36px;z-index:5;border:1px solid rgba(var(--ks-ink-rgb),.24);border-radius:7px;padding:3px 6px;background:rgba(var(--ks-ground-rgb),.82);color:var(--ks-text);font-size:11px;cursor:pointer;">↩</button>`
         : '';
+      const safeIdAttr = escapeHtml(String(u.id || ''));
       return `
-        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" draggable="${!isTrashed}" ondragstart="event.dataTransfer.setData('text/plain', '${u.id}'); window._adminDraggingUploadId='${u.id}';" onclick="openAdminLightbox('${safeUrl}', '${safeNotes}', '${safeCap}', '${u.type || 'image'}')" title="Click para ver · Arrastrá a una pestaña para mover">
+        <div class="gallery-card-pro ${isSelected ? 'is-selected' : ''}" data-upload-id="${safeIdAttr}" draggable="${!isTrashed}" ondragstart="const uid=this.dataset.uploadId||''; event.dataTransfer.setData('text/plain', uid); window._adminDraggingUploadId=uid;" onclick="openAdminGalleryItem(this.dataset.uploadId)" title="Click para abrir galería · Arrastrá a una pestaña para mover">
           ${media}
           <div class="gallery-card-scrim"></div>
           ${!isTrashed ? `<input type="checkbox" class="gallery-check" ${isSelected ? 'checked' : ''} onclick="event.stopPropagation()" onchange="toggleUploadSelection('${u.id}')" title="Seleccionar archivo" />` : ''}
@@ -4147,6 +4547,8 @@
           if ($('adminGalleryFolderTitle')) $('adminGalleryFolderTitle').textContent = `📁 ${folderItems[0].groupName || 'Carpeta Carrusel'}`;
           if ($('adminGalleryFolderCount')) $('adminGalleryFolderCount').textContent = `${folderItems.length} archivo(s)`;
           $('reusableCarouselBox').innerHTML = folderItems.map(u => renderAdminThumbCard(u)).join('');
+          window._adminClassicGalleryItems = folderItems;
+          if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = folderItems.length === 0;
           syncUploadSelectionUI();
           return;
         }
@@ -4186,6 +4588,9 @@
       }).join('');
 
       const looseHtml = loose.map(u => renderAdminThumbCard(u)).join('');
+      const orderedVisible = [...Array.from(folders.values()).flat(), ...loose];
+      window._adminClassicGalleryItems = orderedVisible;
+      if ($('adminOpenGalleryFullscreenBtn')) $('adminOpenGalleryFullscreenBtn').disabled = orderedVisible.length === 0;
       $('reusableCarouselBox').innerHTML = (folderHtml + looseHtml) || '<div style="color:var(--text-muted); font-size:12.5px; grid-column:1/-1; padding:24px 12px; text-align:center; border:1px dashed rgba(var(--ks-ink-rgb),.1); border-radius:14px;">Sin material en esta vista.</div>';
       syncUploadSelectionUI();
     }
@@ -4815,8 +5220,8 @@
             ? pendingAudits.slice(0, 6).map(a => `
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-top:1px solid rgba(251,146,60,.18);">
                 <div>
-                  <strong style="color:#fed7aa;">${escapeHtml(a.postTitle || 'Publicación')}</strong>
-                  <span style="opacity:.85;"> · Original: <b>${escapeHtml(formatAuditShortDate(a.originalDate || a.fromDate))}</b> → Cliente eligió: <b style="color:#fff;">${escapeHtml(formatAuditShortDate(a.toDate))}</b></span>
+                  <strong style="color:var(--ks-gold-text);">${escapeHtml(a.postTitle || 'Publicación')}</strong>
+                  <span style="opacity:.85;"> · Original: <b>${escapeHtml(formatAuditShortDate(a.originalDate || a.fromDate))}</b> → Cliente eligió: <b style="color:var(--ks-text);">${escapeHtml(formatAuditShortDate(a.toDate))}</b></span>
                 </div>
                 <div style="display:flex; gap:6px;">
                   <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px; font-size:11px;" onclick="resolveCalendarAudit('${escapeHtml(a.postId)}','${escapeHtml(a.id)}','restore')">↩️ Restaurar original</button>
@@ -4826,7 +5231,7 @@
             : flaggedPosts.slice(0, 6).map(p => `
               <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; padding:6px 0; border-top:1px solid rgba(251,146,60,.18);">
                 <div>
-                  <strong style="color:#fed7aa;">${escapeHtml(p.title || p.type || 'Publicación')}</strong>
+                  <strong style="color:var(--ks-gold-text);">${escapeHtml(p.title || p.type || 'Publicación')}</strong>
                   <span> · Original: <b>${escapeHtml(formatAuditShortDate(p.originalScheduledAt))}</b> → Actual: <b>${escapeHtml(formatAuditShortDate(p.scheduledAt))}</b></span>
                 </div>
                 <div style="display:flex; gap:6px;">
@@ -5015,7 +5420,7 @@
       box.innerHTML = editingExcludedList.length ? editingExcludedList.map((u, idx) => `
         <span class="badge badge-danger" style="display:inline-flex; align-items:center; gap:5px; font-size:11.5px; padding:4px 8px;">
           @${u}
-          <button type="button" onclick="removeDmExcludedChip(${idx})" style="background:none; border:none; color:#fff; cursor:pointer; font-size:12px; line-height:1;">×</button>
+          <button type="button" onclick="removeDmExcludedChip(${idx})" style="background:none; border:none; color:var(--ks-rose-text); cursor:pointer; font-size:12px; line-height:1;">×</button>
         </span>
       `).join('') : '<span style="font-size:12px; color:var(--text-muted);">No hay usuarios excluidos todavía.</span>';
     }
@@ -6193,7 +6598,7 @@
         <div style="display:grid; grid-template-columns:repeat(3,1fr); gap:8px;">
           <div class="kpi-mini"><span>Inicio (${curMonthEntry?.month || curYm})</span><strong>${start.toLocaleString('es-AR')}</strong></div>
           <div class="kpi-mini"><span>Actuales</span><strong>${now.toLocaleString('es-AR')}</strong></div>
-          <div class="kpi-mini"><span>Crecimiento</span><strong style="color:${gain >= 0 ? '#6ee7b7' : '#fda4af'};">${gain >= 0 ? '+' : ''}${gain.toLocaleString('es-AR')}</strong></div>
+          <div class="kpi-mini"><span>Crecimiento</span><strong style="color:${gain >= 0 ? 'var(--ks-green-text)' : 'var(--ks-rose-text)'};">${gain >= 0 ? '+' : ''}${gain.toLocaleString('es-AR')}</strong></div>
         </div>
         <div>
           <div style="display:flex; justify-content:space-between; font-size:12px;"><span>Meta mensual (${goal.toLocaleString('es-AR')} seg.)</span><b>${pct}%</b></div>
@@ -6215,7 +6620,7 @@
           <strong style="font-size:12px; color:var(--gold-light);">Historial Mensual Guardado</strong>
           ${months.length ? months.map(m => {
             const g = Number(m.followersGain ?? (Number(m.followersEnd || 0) - Number(m.followersStart || 0)));
-            return `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.04); gap:8px;"><span><b>${escapeHtml(m.label || m.month)}</b> (${Number(m.followersStart || 0).toLocaleString('es-AR')} → ${Number(m.followersEnd || 0).toLocaleString('es-AR')})</span><b style="color:${g >= 0 ? '#6ee7b7' : '#fda4af'};">${g >= 0 ? '+' : ''}${g.toLocaleString('es-AR')}</b></div>`;
+            return `<div style="display:flex; justify-content:space-between; font-size:12px; padding:6px 10px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.04); gap:8px;"><span><b>${escapeHtml(m.label || m.month)}</b> (${Number(m.followersStart || 0).toLocaleString('es-AR')} → ${Number(m.followersEnd || 0).toLocaleString('es-AR')})</span><b style="color:${g >= 0 ? 'var(--ks-green-text)' : 'var(--ks-rose-text)'};">${g >= 0 ? '+' : ''}${g.toLocaleString('es-AR')}</b></div>`;
           }).join('') : '<div style="font-size:12px; color:var(--text-muted);">Guardá el mes actual arriba para iniciar el historial mensual.</div>'}
           <strong style="font-size:11.5px; color:var(--text-muted); margin-top:4px;">Registro Diario Reciente</strong>
           ${hist.length ? hist.map(h => `<div style="display:flex; justify-content:space-between; font-size:11.5px; padding:5px 10px; border-radius:8px; background:rgba(var(--ks-ink-rgb),.02);"><span>${h.date}</span><b>${Number(h.followers || 0).toLocaleString('es-AR')} seg.</b></div>`).join('') : '<div style="font-size:11.5px; color:var(--text-muted);">Ejecutá "Recolectar IG" o "Stats Hoy" para registrar el historial diario.</div>'}
@@ -6292,7 +6697,7 @@
         const href = p.igPostUrl || p.instagramUrl || profileHref;
         const title = p.title ? `${p.title} — Ver en Instagram` : 'Ver publicación en Instagram';
         const adBadge = p.isAdActive ? '<span class="ig-ad-badge">📣 ADS</span>' : '';
-        const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:var(--ks-rose-text); font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
+        const delBtn = `<button type="button" onclick="event.preventDefault(); event.stopPropagation(); deleteClientPost('${p.id}')" title="Quitar del perfil" style="position:absolute; top:3px; right:3px; width:17px; height:17px; border-radius:50%; border:none; background:rgba(0,0,0,0.72); color:#fda4af; font-size:11px; line-height:1; cursor:pointer; z-index:3;">×</button>`;
         const cellMedia = window.karenPostMediaHtml
           ? window.karenPostMediaHtml(p, { style: 'width:100%; height:100%; object-fit:cover; display:block;' })
           : `<img loading="lazy" decoding="async" src="${p.mediaUrl || ''}" alt="${p.title || ''}" />`;
@@ -7114,10 +7519,10 @@
         <div style="font-size:10.5px; color:var(--text-muted);">${lbl}</div>
         <div style="font-size:16px; font-weight:700; color:${color};">${val}</div>
       </div>`;
-      statsEl.innerHTML = card('Ejecuciones (7d)', total, '#f8fafc')
-        + card('Exitosas', `${okCount} (${rate}%)`, '#6ee7b7')
-        + card('Con error', errCount, errCount ? '#fca5a5' : 'var(--text-muted)')
-        + card('Duración prom.', avgTxt, '#fde68a');
+      statsEl.innerHTML = card('Ejecuciones (7d)', total, 'var(--ks-text)')
+        + card('Exitosas', `${okCount} (${rate}%)`, 'var(--ks-green-text)')
+        + card('Con error', errCount, errCount ? 'var(--ks-rose-text)' : 'var(--text-muted)')
+        + card('Duración prom.', avgTxt, 'var(--ks-gold-text)');
 
       const filtered = botRegistryFilter === 'ok' ? allRuns.filter(r => r.result === 'ok')
         : botRegistryFilter === 'err' ? allRuns.filter(r => r.result === 'error')
@@ -7578,7 +7983,7 @@
             <strong style="font-size:12.5px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escapeHtml(c.name)}</strong>
             <button type="button" class="btn btn-outline btn-sm" style="padding:2px 8px; font-size:11px;" onclick="enterClientSpace('${escapeHtml(c.clientId)}')">Abrir →</button>
           </div>
-          ${c.items.slice(0, 4).map(it => `<div style="font-size:11.5px; color:${it.priority === 1 ? '#fca5a5' : 'var(--text-soft)'}; line-height:1.35; margin-top:2px;">${TODAY_ICONS[it.kind] || '•'} ${escapeHtml(it.label)}</div>`).join('')}
+          ${c.items.slice(0, 4).map(it => `<div style="font-size:11.5px; color:${it.priority === 1 ? 'var(--ks-rose-text)' : 'var(--text-soft)'}; line-height:1.35; margin-top:2px;">${TODAY_ICONS[it.kind] || '•'} ${escapeHtml(it.label)}</div>`).join('')}
           ${c.items.length > 4 ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">y ${c.items.length - 4} más…</div>` : ''}
         </div>`).join('');
       const leads = Array.isArray(data.leads) ? data.leads : [];
@@ -8481,7 +8886,7 @@
       const stopped = runs.filter(r => r.result === 'stopped').length;
       const lastErr = runs.find(r => r.result === 'error');
       const tile = (label, value, color) => `<span class="ov-chip" style="--chip:${color}"><b>${value}</b> ${label}</span>`;
-      sum.innerHTML = tile('OK', ok, '#6ee7b7') + tile('con error', err, err ? '#fca5a5' : 'var(--text-muted)') + tile('detenidas', stopped, 'var(--text-muted)')
+      sum.innerHTML = tile('OK', ok, 'var(--ks-green-text)') + tile('con error', err, err ? 'var(--ks-rose-text)' : 'var(--text-muted)') + tile('detenidas', stopped, 'var(--text-muted)')
         + (lastErr ? `<span class="ov-chip ov-chip-err" title="${escapeHtml(lastErr.summary || '')}">⚠️ ${escapeHtml(lastErr.label)}</span>` : '');
       // Con errores se abre sola para que se vean
       if (err && $('adminBotActivityDetails') && !$('adminBotActivityDetails').dataset.touched) $('adminBotActivityDetails').open = true;
@@ -9374,7 +9779,7 @@
           $('bpVerifyStatus').textContent = res.loggedIn
             ? `🟢 ${res.message} (${res.profileName || res.profileDir})`
             : `🟡 ${res.message}`;
-          $('bpVerifyStatus').style.color = res.loggedIn ? '#6ee7b7' : '#fcd34d';
+          $('bpVerifyStatus').style.color = res.loggedIn ? 'var(--ks-green-text)' : 'var(--ks-gold-text)';
         }
         showToast(res.loggedIn ? `🟢 ${res.message}` : `🟡 ${res.message}`);
         loadOverview(true);
@@ -9412,7 +9817,7 @@
       $('bpVerifyStatus').textContent = c.loggedInAs
         ? `Última sesión detectada: @${c.loggedInAs}`
         : (c.igConnected ? '🟢 Sesión marcada como activa' : '🟡 Sin verificar aún');
-      $('bpVerifyStatus').style.color = c.igConnected ? '#6ee7b7' : 'var(--text-muted)';
+      $('bpVerifyStatus').style.color = c.igConnected ? 'var(--ks-green-text)' : 'var(--text-muted)';
 
       if (!bridgeOnline) {
         $('bpSelect').innerHTML = '<option value="">Puente PC apagado — conectá el puente para listar Chrome/Brave/Aislados</option>';
@@ -9503,6 +9908,7 @@
       if ($('pnlLanding')) $('pnlLanding').checked = Boolean(ep.landing);
       if ($('pnlAds')) $('pnlAds').checked = Boolean(ep.ads);
       if ($('pnlAutomation')) $('pnlAutomation').checked = Boolean(ep.automation);
+      if ($('pnlFollow')) $('pnlFollow').checked = ep.follow === true;
       loadBrowserProfilesIntoSettings(c);
       $('settingsDialog').showModal();
     };
@@ -9543,7 +9949,8 @@
                 tienda: Boolean($('pnlTienda')?.checked),
                 landing: Boolean($('pnlLanding')?.checked),
                 ads: Boolean($('pnlAds')?.checked),
-                automation: Boolean($('pnlAutomation')?.checked)
+                automation: Boolean($('pnlAutomation')?.checked),
+                follow: Boolean($('pnlFollow')?.checked)
               }
             })
           });
@@ -9578,6 +9985,10 @@
       syncPill('botToggleCommentsRound', 'botPillCommentsRound', bots.commentsRound);
 
       if ($('dmLockedBanner')) $('dmLockedBanner').classList.toggle('hidden', bots.dmRound);
+      if ($('openFollowBotBtn')) {
+        $('openFollowBotBtn').classList.toggle('hidden', c.enabledPanels?.follow !== true);
+        $('openFollowBotBtn').onclick = () => window.KSFollow?.open(currentClient());
+      }
       if ($('runDmRoundBtn')) {
         $('runDmRoundBtn').disabled = !bots.dmRound;
         $('runDmRoundBtn').title = bots.dmRound ? 'Ejecutar Ronda de DM' : 'Ronda de DM deshabilitada para esta cuenta';
@@ -10030,7 +10441,7 @@
             : '';
           const overlayHtml = type === 'story' && (storyText || storyQuestion || storyMusic)
             ? `<div style="position:absolute; inset:0; display:flex; flex-direction:column; justify-content:space-between; align-items:center; gap:8px; padding:12px; pointer-events:none; background:linear-gradient(to top, rgba(0,0,0,.48), transparent);">
-                ${storyMusic ? `<div style="background:rgba(var(--ks-ground-rgb),.82); color:#fff; padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
+                ${storyMusic ? `<div style="background:rgba(var(--ks-ground-rgb),.82); color:var(--ks-text); padding:4px 10px; border-radius:999px; font-size:10px; font-weight:700;">🎵 ${escapeHtml(storyMusic)}</div>` : '<span></span>'}
                 ${storyText ? `<div style="background:rgba(var(--ks-ink-rgb),.94); color:#0f172a; padding:6px 10px; border-radius:10px; font-size:11px; font-weight:800; text-align:center;">${escapeHtml(storyText)}</div>` : ''}
                 ${storyQuestion ? `<div style="background:#fff; color:#111; padding:7px 10px; border-radius:10px; font-size:10.5px; font-weight:700; text-align:center; width:85%;">❓ ${escapeHtml(storyQuestion)}</div>` : '<span></span>'}
               </div>`
@@ -10205,13 +10616,13 @@
       listEl.innerHTML = recs.map(r => {
         const ico = r.severity === 'critical' ? '🚨' : (r.severity === 'info' ? '💡' : '⚠️');
         const statusTxt = r.readAt ? '✓ Visto por el cliente' : '⏳ Pendiente de lectura';
-        const statusCol = r.readAt ? '#6ee7b7' : '#fcd34d';
+        const statusCol = r.readAt ? 'var(--ks-green-text)' : 'var(--ks-gold-text)';
         const dt = r.createdAt ? new Date(r.createdAt).toLocaleDateString('es-AR', { day: '2-digit', month: 'short' }) : '';
         return `
           <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.035); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
             <div style="min-width:0; flex:1;">
               <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:2px;">
-                <strong style="font-size:12.5px; color:#fff;">${ico} ${escapeHtml(r.title || 'Recomendación')}</strong>
+                <strong style="font-size:12.5px; color:var(--ks-text);">${ico} ${escapeHtml(r.title || 'Recomendación')}</strong>
                 <span style="font-size:10.5px; color:${statusCol}; font-weight:700;">${statusTxt}</span>
                 ${dt ? `<span style="font-size:10.5px; color:var(--text-muted);">· ${escapeHtml(dt)}</span>` : ''}
               </div>
@@ -10443,7 +10854,7 @@
       container.innerHTML = products.map(p => {
         const img = (Array.isArray(p.images) && p.images[0]) ? p.images[0] : '/agency-assets/srv-tiendacloud.webp';
         const stockNum = Number(p.stock || 0);
-        const stockColor = stockNum === 0 ? '#fda4af' : stockNum <= 5 ? '#fbbf24' : '#34d399';
+        const stockColor = stockNum === 0 ? 'var(--ks-rose-text)' : stockNum <= 5 ? 'var(--ks-gold-text)' : 'var(--ks-green-text)';
         const badges = [
           p.isFlashDeal ? '⚡ Flash' : '',
           p.isTwoForOne ? '🎁 2x1' : '',
@@ -10457,7 +10868,7 @@
             <div style="display:flex; gap:10px; align-items:center;">
               <img loading="lazy" decoding="async" src="${escapeHtml(img)}" alt="${escapeHtml(p.name)}" style="width:56px; height:56px; object-fit:cover; border-radius:10px; background:var(--ks-card); flex-shrink:0;" onerror="this.src='/agency-assets/srv-tiendacloud.webp'" />
               <div style="min-width:0; flex:1;">
-                <div style="font-weight:700; font-size:13.5px; color:#fff; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
+                <div style="font-weight:700; font-size:13.5px; color:var(--ks-text); white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(p.name)}</div>
                 <div style="font-size:11px; color:var(--text-muted);">${escapeHtml(p.category || 'General')} · SKU ${escapeHtml(p.sku || '—')}</div>
                 <div style="font-size:12.5px; margin-top:2px;">
                   <strong style="color:var(--gold-light);">$${Number(p.priceOffer || p.price || 0).toLocaleString('es-AR')}</strong>
@@ -10510,12 +10921,12 @@
               const hasVariants = Array.isArray(p.variants) && p.variants.length > 0;
               return `
                 <tr style="border-bottom:1px solid rgba(var(--ks-ink-rgb),.06);">
-                  <td style="padding:8px 6px; font-weight:600; color:#fff;">
+                  <td style="padding:8px 6px; font-weight:600; color:var(--ks-text);">
                     ${escapeHtml(p.name)}
                     ${hasVariants ? `<div style="font-size:11px; color:var(--text-muted); margin-top:2px;">Variantes: ${p.variants.map(v => `${escapeHtml(v.size || v.color || 'Var')}: ${v.stock}`).join(' · ')}</div>` : ''}
                   </td>
                   <td style="padding:8px 6px; color:var(--text-muted);">${escapeHtml(p.sku || '—')}</td>
-                  <td style="padding:8px 6px; font-weight:700; color:${qty === 0 ? '#fda4af' : qty <= 5 ? '#fbbf24' : '#34d399'};">${qty} u.</td>
+                  <td style="padding:8px 6px; font-weight:700; color:${qty === 0 ? 'var(--ks-rose-text)' : qty <= 5 ? 'var(--ks-gold-text)' : 'var(--ks-green-text)'};">${qty} u.</td>
                   <td style="padding:8px 6px;">
                     <div style="display:flex; gap:4px; align-items:center;">
                       <button type="button" class="btn btn-outline btn-sm" style="padding:3px 8px;" onclick="adjustTcStock('${sid}', -1)">-1</button>
@@ -10542,7 +10953,7 @@
       wrap.innerHTML = orders.map(o => `
         <div style="padding:10px 12px; border-radius:12px; background:rgba(var(--ks-ink-rgb),.04); border:1px solid rgba(var(--ks-ink-rgb),.08); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
           <div>
-            <strong style="color:#fff; font-size:13px;">Pedido #${escapeHtml(String(o.id || '').slice(-6))} · ${escapeHtml(o.customerName || 'Cliente')}</strong>
+            <strong style="color:var(--ks-text); font-size:13px;">Pedido #${escapeHtml(String(o.id || '').slice(-6))} · ${escapeHtml(o.customerName || 'Cliente')}</strong>
             <div style="font-size:11.5px; color:var(--text-muted);">${escapeHtml(o.customerEmail || '')} · ${escapeHtml(o.customerPhone || '')} · Total: <strong style="color:var(--gold-light);">$${Number(o.total || 0).toLocaleString('es-AR')}</strong></div>
           </div>
           <select onchange="updateTcOrderStatus('${escapeHtml(o.id)}', this.value)" style="padding:6px 10px; border-radius:8px; background:rgba(var(--ks-ground-rgb),.9); border:1px solid rgba(var(--ks-ink-rgb),.15); color:var(--ks-text); font-size:12px;">
@@ -10757,10 +11168,12 @@
 <script src="/agency-assets/pwa.js"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261220g"></script>
+<script src="/agency-assets/admin-design.js?v=20261223b"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
+<script src="/agency-assets/admin-ads.js?v=20261223c"></script>
+<script src="/agency-assets/admin-follow.js?v=20261223a"></script>
 <script src="/agency-assets/admin-catalog.js?v=20261220g"></script>
 </body>
 </html>

@@ -44,7 +44,9 @@ import {
   fallbackResearchDossier
 } from './_shared/studio-ks-bible.mjs';
 import { notifyAdmin, mergeNotificationLists, sendTelegramAlert } from './_shared/agency-alerts.mjs';
-import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes } from './_shared/agency-finance.mjs';
+import { computeAgencyControl, registerManualPayment, markMonthlyPaid, mergeBilling, mergeQuotes, prepayQuote, firstPaymentTerms, approveMonthlyPayment } from './_shared/agency-finance.mjs';
+import { mergeAds } from './_shared/agency-ads.mjs';
+import { mountAdsRoutes } from './_shared/agency-ads-routes.mjs';
 import { isServiceVisible, applyCatalogUpdate, pricingCoherence, TYPICAL_PLAN, PLAN_ACCOUNTS } from './_shared/agency-catalog.mjs';
 import { nextSlots as regimeNextSlots } from './_shared/publishing-regimes.mjs';
 import { applyPostTombstones, recordPostTombstone } from './_shared/post-tombstones.mjs';
@@ -306,7 +308,9 @@ export function computeClientEnabledPanels(client = {}) {
     tienda: Boolean(explicit.tienda),
     landing: Boolean(explicit.landing),
     ads: Boolean(explicit.ads),
-    automation: Boolean(explicit.automation)
+    automation: Boolean(explicit.automation),
+    // Bot de seguir: EN PRUEBA, no se vende. Solo se prende a mano.
+    follow: explicit.follow === true
   };
 
   if (isPaid) {
@@ -361,11 +365,17 @@ export function unlockPanelsForService(client, serviceId) {
   }
 }
 
+// Cantidad del plan: respeta el 0 (0 reels o 0 historias es una elección válida); solo usa el valor por defecto si no vino.
+export function planCount(value, fallback) {
+  const n = Number(value);
+  return value === undefined || value === null || value === '' || !Number.isFinite(n) ? fallback : n;
+}
+
 export function calculateQuotePrice(params = {}, pricingOverride = null) {
   const cfg = pricingOverride || PRICING_CONFIG;
-  const postsPerMonth = Math.max(4, Math.min(60, Number(params.postsPerMonth) || 12));
-  const reelsPerMonth = Math.max(0, Math.min(30, Number(params.reelsPerMonth) || 4));
-  const storiesPerDay = Math.max(0, Math.min(5, Number(params.storiesPerDay) || 2));
+  const postsPerMonth = Math.max(4, Math.min(60, planCount(params.postsPerMonth, 12)));
+  const reelsPerMonth = Math.max(0, Math.min(30, planCount(params.reelsPerMonth, 4)));
+  const storiesPerDay = Math.max(0, Math.min(5, planCount(params.storiesPerDay, 2)));
   const contentCreation = cfg.contentCreationMultiplier[params.contentCreation] !== undefined
     ? params.contentCreation
     : 'hybrid';
@@ -395,7 +405,9 @@ export function calculateQuotePrice(params = {}, pricingOverride = null) {
     totalUSD,
     totalARS: Math.round(totalUSD * Number(cfg.currencies?.ARS?.rate || 1180)),
     totalBRL: Math.round(totalUSD * Number(cfg.currencies?.BRL?.rate || 5.75)),
-    breakdown
+    breakdown,
+    // Pago adelantado elegido en la web (1, 3, 6 o 12 meses) con su descuento
+    prepay: prepayQuote(totalUSD, params.billingMonths)
   };
 }
 
@@ -1242,7 +1254,7 @@ app.post('/api/agency/quotes', async (req, res) => {
     {
       id: generateId('obj'),
       title: payload.language === 'pt' ? 'Publicações mensais contratadas' : 'Publicaciones mensuales contratadas',
-      target: (Number(payload.plan?.postsPerMonth) || 12) + (Number(payload.plan?.reelsPerMonth) || 4),
+      target: planCount(payload.plan?.postsPerMonth, 12) + planCount(payload.plan?.reelsPerMonth, 4),
       current: 0,
       unit: 'posts',
       status: 'on_track'
@@ -1284,9 +1296,9 @@ app.post('/api/agency/quotes', async (req, res) => {
     status: 'pending_setup',
     createdAt: now,
     plan: {
-      postsPerMonth: Number(payload.plan?.postsPerMonth) || 12,
-      reelsPerMonth: Number(payload.plan?.reelsPerMonth) || 4,
-      storiesPerDay: Number(payload.plan?.storiesPerDay) || 2,
+      postsPerMonth: planCount(payload.plan?.postsPerMonth, 12),
+      reelsPerMonth: planCount(payload.plan?.reelsPerMonth, 4),
+      storiesPerDay: planCount(payload.plan?.storiesPerDay, 2),
       contentCreation: payload.plan?.contentCreation || 'hybrid',
       communityManagement: Boolean(payload.plan?.communityManagement),
       dmAutomation: Boolean(payload.plan?.dmAutomation),
@@ -1294,6 +1306,7 @@ app.post('/api/agency/quotes', async (req, res) => {
       includeWebBundle: Boolean(payload.plan?.includeWebBundle),
       platforms: Array.isArray(payload.plan?.platforms) ? payload.plan.platforms : ['instagram'],
       monthlyPriceUSD: pricing.totalUSD,
+      billingMonths: pricing.prepay?.months || 1,
       currency: payload.currency || (payload.country === 'BR' ? 'BRL' : 'ARS'),
       acceptedAt: now
     },
@@ -1302,10 +1315,14 @@ app.post('/api/agency/quotes', async (req, res) => {
       dueDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       nextBillingDate: new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10),
       amountDueUSD: pricing.totalUSD,
+      // Primer pago: cubre `prepaidMonths` meses con el descuento de pago adelantado
+      prepaidMonths: pricing.prepay?.months || 1,
+      firstPaymentUSD: pricing.prepay?.totalUSD ?? pricing.totalUSD,
+      firstPaymentPending: true,
       currency: payload.currency || 'USD',
       paymentStatus: 'pending',
       paymentMethod: 'transfer',
-      contractedSummary: `${Number(payload.plan?.postsPerMonth) || 12} Feed · ${Number(payload.plan?.reelsPerMonth) || 4} Reels · ${Number(payload.plan?.storiesPerDay) || 2} Historias/día`,
+      contractedSummary: `${planCount(payload.plan?.postsPerMonth, 12)} Feed · ${planCount(payload.plan?.reelsPerMonth, 4)} Reels · ${planCount(payload.plan?.storiesPerDay, 2)} Historias/día`,
       lastPaymentAt: null,
       payments: []
     },
@@ -2394,11 +2411,28 @@ app.put('/api/agency/client/avatar-config', async (req, res) => {
     niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
     customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
     style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
+    ...avatarVoicePatch(b, cur),
     updatedAt: new Date().toISOString()
   };
   await saveDB(db);
   res.json({ success: true, avatarConfig: client.avatarConfig, client: sanitizeClient(client) });
 });
+
+// Estilo de voz e idioma del Avatar (mismas claves que avatar-hooks.mjs del puente).
+const AVATAR_VOICE_KEYS = new Set(['natural', 'energica', 'seria', 'calida', 'divertida', 'autoridad']);
+const AVATAR_LANGUAGE_KEYS = new Set(['es-AR', 'es-neutro', 'es-ES', 'en', 'pt-BR', 'it']);
+function avatarVoicePatch(b = {}, cur = {}) {
+  const v = b.voiceStyle !== undefined ? b.voiceStyle : cur.voiceStyle;
+  const l = b.language !== undefined ? b.language : cur.language;
+  return {
+    voiceStyle: AVATAR_VOICE_KEYS.has(v) ? v : 'natural',
+    language: AVATAR_LANGUAGE_KEYS.has(l) ? l : 'es-AR',
+    // El cliente pidió contenido con su Avatar (desde ahí ve la guía para sacar la foto).
+    requested: b.requested !== undefined ? Boolean(b.requested) : Boolean(cur.requested),
+    // Ganchos ya usados en videos de Gemini (los anota el puente): no se pierden al guardar acá
+    usedHooks: Array.isArray(cur.usedHooks) ? cur.usedHooks : []
+  };
+}
 
 app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
   const db = await readDB();
@@ -2416,10 +2450,234 @@ app.put('/api/agency/admin/clients/:id/avatar-config', async (req, res) => {
     niche: b.niche !== undefined ? normalizeVercelAvatarNiche(b.niche) : (cur.niche || normalizeVercelAvatarNiche(client.niche || '')),
     customHooks: Array.isArray(b.customHooks) ? b.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15) : (cur.customHooks || []),
     style: b.style !== undefined ? String(b.style || '').trim().slice(0, 240) : (cur.style || ''),
+    ...avatarVoicePatch(b, cur),
+    ...(Array.isArray(b.usedHooks) ? { usedHooks: b.usedHooks.map(h => String(h || '').replace(/×/g, '').trim()).filter(Boolean).slice(-300) } : {}),
     updatedAt: new Date().toISOString()
   };
   await saveDB(db);
   res.json({ success: true, avatarConfig: client.avatarConfig, client: sanitizeClient(client) });
+});
+
+const VERCEL_CLONE_PHRASE_GROUPS = [
+  {
+    key: 'arranques',
+    label: 'Arranques',
+    phrases: [
+      'Mirá, te digo la verdad.',
+      'Escuchá esto.',
+      'Bueno, a ver...',
+      'La verdad que...',
+      '¿Sabés qué pasa?',
+      '¿Viste cuando pasa esto?'
+    ]
+  },
+  {
+    key: 'transiciones',
+    label: 'Transiciones',
+    phrases: [
+      'Y aparte...',
+      'Encima...',
+      'Igual, ojo con esto.',
+      'El tema es que...',
+      'Pasa que...',
+      'O sea, para que te des una idea...',
+      'Básicamente funciona así.',
+      'Por eso mismo...',
+      'Entonces ahí...',
+      'Así que fijate.'
+    ]
+  },
+  {
+    key: 'enfasis',
+    label: 'Énfasis',
+    phrases: [
+      'Posta que sí.',
+      'En serio te digo.',
+      'Esto es clave.',
+      'Es un golazo.',
+      'Literal, tal cual.',
+      'Olvidate.',
+      'Sirve un montón.',
+      'Es re fácil de aplicar.'
+    ]
+  },
+  {
+    key: 'suavizadores',
+    label: 'Suavizadores',
+    phrases: [
+      'Por ahí te conviene esto.',
+      'Al principio abruma un poco, ¿viste?',
+      'Medio que cuesta arrancar.',
+      '¿Me explico?',
+      '¿Se entiende?'
+    ]
+  },
+  {
+    key: 'cierres',
+    label: 'Cierres',
+    phrases: [
+      'Así que nada...',
+      'Probalo hoy y después me contás.',
+      'Fijate qué te parece y lo vemos.',
+      'Cualquier cosa me escribís.'
+    ]
+  }
+];
+
+app.get('/api/agency/clone-phrases', (req, res) => {
+  res.json({
+    success: true,
+    groups: VERCEL_CLONE_PHRASE_GROUPS,
+    phrases: VERCEL_CLONE_PHRASE_GROUPS.flatMap(g => g.phrases)
+  });
+});
+
+app.put('/api/agency/admin/clients/:id/clone-config', async (req, res) => {
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const b = req.body || {};
+  const cur = client.cloneConfig || {};
+  const v = b.voiceStyle !== undefined ? b.voiceStyle : cur.voiceStyle;
+  const l = b.language !== undefined ? b.language : cur.language;
+  const jm = b.joinMode !== undefined ? b.joinMode : cur.joinMode;
+  client.cloneConfig = {
+    voiceStyle: AVATAR_VOICE_KEYS.has(v) ? v : 'natural',
+    language: AVATAR_LANGUAGE_KEYS.has(l) ? l : 'es-AR',
+    joinMode: jm === 'directo' ? 'directo' : 'dinamico',
+    keepBackground: b.keepBackground !== undefined ? Boolean(b.keepBackground) : (cur.keepBackground !== false),
+    toneNotes: b.toneNotes !== undefined ? String(b.toneNotes || '').trim().slice(0, 240) : (cur.toneNotes || ''),
+    customPhrases: Array.isArray(b.customPhrases)
+      ? b.customPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(0, 80)
+      : (Array.isArray(cur.customPhrases) ? cur.customPhrases : []),
+    usedPhrases: Array.isArray(b.usedPhrases)
+      ? b.usedPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(-500)
+      : (Array.isArray(cur.usedPhrases) ? cur.usedPhrases : []),
+    updatedAt: new Date().toISOString()
+  };
+  await saveDB(db);
+  res.json({ success: true, cloneConfig: client.cloneConfig, client: sanitizeClient(client) });
+});
+
+app.put('/api/agency/client/profile-photo', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db0 = await readDB();
+  const initialClient = (db0.clients || []).find(c => c.token === token);
+  if (!initialClient) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const b = req.body || {};
+  if (b.resetToOriginal) {
+    const orig = initialClient.profilePicOriginalUrl || initialClient.instagramSnapshot?.profilePicUrl || '';
+    if (!orig) return res.status(400).json({ success: false, error: 'No hay foto original guardada.' });
+    initialClient.profilePicUrl = orig;
+    initialClient.profileRingStyle = '';
+    await saveDB(db0);
+    return res.json({ success: true, profilePicUrl: initialClient.profilePicUrl, profilePicOriginalUrl: orig, client: sanitizeClient(initialClient) });
+  }
+  let finalUrl = '';
+  if (b.photoDataUrl !== undefined) {
+    const dataUrl = String(b.photoDataUrl || '');
+    const m = dataUrl.match(/^data:image\/(png|jpe?g|webp);base64,/i);
+    if (!m) return res.status(400).json({ success: false, error: 'Formato de imagen no válido (usá PNG, JPG o WebP).' });
+    if (dataUrl.length > 12 * 1024 * 1024) return res.status(413).json({ success: false, error: 'La imagen supera el máximo permitido.' });
+    const ext = m[1].toLowerCase() === 'jpeg' ? 'jpg' : m[1].toLowerCase();
+    const up = await uploadBase64ToCloudinary(dataUrl, `profile-${initialClient.id}-${Date.now()}.${ext}`, 'image');
+    if (!up?.url) return res.status(502).json({ success: false, error: up?.error || 'No se pudo subir la imagen.' });
+    finalUrl = up.url;
+  } else if (b.photoUrl) {
+    let parsed;
+    try { parsed = new URL(String(b.photoUrl).trim()); } catch { parsed = null; }
+    if (!parsed || parsed.protocol !== 'https:' || !MEDIA_PROXY_HOSTS.test(parsed.hostname)) {
+      return res.status(400).json({ success: false, error: 'URL de imagen inválida o dominio no permitido.' });
+    }
+    finalUrl = parsed.toString();
+  } else {
+    return res.status(400).json({ success: false, error: 'Falta la imagen de perfil.' });
+  }
+  // Re-leer la base tras el upload asíncrono para no pisar cambios concurrentes
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.token === token);
+  if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  if (!client.profilePicOriginalUrl && client.profilePicUrl && client.profilePicUrl !== finalUrl) {
+    client.profilePicOriginalUrl = client.profilePicUrl;
+  }
+  client.profilePicUrl = finalUrl;
+  if (b.ringStyle !== undefined) {
+    const rs = String(b.ringStyle || '').trim();
+    client.profileRingStyle = /^[a-z0-9_-]{1,32}$/i.test(rs) ? rs : '';
+  }
+  await saveDB(db);
+  return res.json({
+    success: true,
+    profilePicUrl: client.profilePicUrl,
+    profilePicOriginalUrl: client.profilePicOriginalUrl || '',
+    profileRingStyle: client.profileRingStyle || '',
+    client: sanitizeClient(client)
+  });
+});
+
+app.get('/api/agency/client/media-proxy', async (req, res) => {
+  const token = getClientTokenFromReq(req);
+  const db = await readDB();
+  const isClient = (db.clients || []).some(c => c.token === token);
+  if (!isClient && !isValidAdminToken(token)) return res.status(401).json({ success: false, error: 'Unauthorized' });
+  const MAX_BYTES = 10 * 1024 * 1024;
+  let targetUrl = String(req.query.url || '').trim();
+  try {
+    let upstream = null;
+    for (let hop = 0; hop <= 3; hop++) {
+      let parsed;
+      try { parsed = new URL(targetUrl); } catch { return res.status(400).json({ success: false, error: 'URL inválida' }); }
+      if (parsed.protocol !== 'https:' || !MEDIA_PROXY_HOSTS.test(parsed.hostname)) {
+        return res.status(403).json({ success: false, error: 'Dominio no permitido' });
+      }
+      upstream = await fetch(parsed.toString(), {
+        headers: { 'User-Agent': 'Mozilla/5.0 (compatible; KarenStudioProxy/1.0)' },
+        redirect: 'manual',
+        signal: AbortSignal.timeout(15000)
+      });
+      if (upstream.status >= 300 && upstream.status < 400) {
+        const loc = upstream.headers.get('location');
+        if (!loc || hop === 3) return res.status(502).json({ success: false, error: 'Demasiadas redirecciones' });
+        targetUrl = new URL(loc, parsed).toString();
+        continue;
+      }
+      break;
+    }
+    if (!upstream || !upstream.ok) return res.status(upstream?.status || 502).json({ success: false, error: `Error trayendo imagen (${upstream?.status || 0})` });
+    const contentType = String(upstream.headers.get('content-type') || '');
+    if (!/^image\/(png|jpe?g|webp|gif|avif|bmp)/i.test(contentType)) {
+      return res.status(415).json({ success: false, error: 'Tipo de contenido no permitido' });
+    }
+    const contentLen = Number(upstream.headers.get('content-length') || 0);
+    if (contentLen > MAX_BYTES) return res.status(413).json({ success: false, error: 'La imagen supera el máximo de 10 MB' });
+    const chunks = [];
+    let total = 0;
+    const reader = upstream.body?.getReader?.();
+    if (reader) {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > MAX_BYTES) {
+          try { await reader.cancel(); } catch {}
+          return res.status(413).json({ success: false, error: 'La imagen supera el máximo de 10 MB' });
+        }
+        chunks.push(Buffer.from(value));
+      }
+    } else {
+      const b = Buffer.from(await upstream.arrayBuffer());
+      if (b.length > MAX_BYTES) return res.status(413).json({ success: false, error: 'La imagen supera el máximo de 10 MB' });
+      chunks.push(b);
+    }
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Cache-Control', 'private, max-age=300');
+    return res.send(Buffer.concat(chunks));
+  } catch (err) {
+    return res.status(502).json({ success: false, error: err?.message || 'Error en proxy de imagen' });
+  }
 });
 
 app.post('/api/agency/client/content-requests', async (req, res) => {
@@ -2427,16 +2685,26 @@ app.post('/api/agency/client/content-requests', async (req, res) => {
   const db = await readDB();
   const client = db.clients.find(c => c.token === token);
   if (!client) return res.status(401).json({ success: false, error: 'Unauthorized' });
-  const { topic, format, description, styleReference } = req.body || {};
+  const { topic, format, description, styleReference, imageUrl } = req.body || {};
   if (!topic) return res.status(400).json({ success: false, error: 'Indicá el tema o cambio que buscás.' });
+  const rawImg = String(imageUrl || '').trim();
+  let safeImageUrl = '';
+  if (rawImg) {
+    try {
+      const u = new URL(rawImg);
+      if (u.protocol === 'https:' && MEDIA_PROXY_HOSTS.test(u.hostname)) safeImageUrl = u.toString().slice(0, 600);
+    } catch {}
+  }
 
   if (!Array.isArray(client.contentRequests)) client.contentRequests = [];
+  const safeFormat = String(format || 'reel').trim().slice(0, 32) || 'reel';
   const item = {
     id: generateId('creq'),
     topic: String(topic).slice(0, 140),
-    format: format || 'reel',
+    format: safeFormat,
     description: String(description || topic).slice(0, 800),
     styleReference: String(styleReference || '').slice(0, 200),
+    ...(safeImageUrl ? { imageUrl: safeImageUrl } : {}),
     status: 'pending',
     createdAt: new Date().toISOString()
   };
@@ -2797,7 +3065,7 @@ app.use('/api/agency/admin', (req, res, next) => {
 app.post('/api/agency/admin/automation-requests', async (req, res) => {
   if (!REMOTE_QUEUE_SECRET()) return res.status(503).json({ success: false, error: 'La cola remota no está configurada en Vercel. Definí AGENCY_REMOTE_QUEUE_SECRET (o ADMIN_SESSION_SECRET) y redeployá.' });
   const { kind, clientId, path: requestPath, body = {} } = req.body || {};
-  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish', 'voiceover_generate', 'avatar_generate']);
+  const allowed = new Set(['stats_collect', 'instagram_scrape', 'publish_post', 'dm_round', 'send_dm', 'tiktok_publish', 'voiceover_generate', 'avatar_generate', 'clone_generate']);
   if (!allowed.has(String(kind)) || !clientId || !requestPath) {
     return res.status(400).json({ success: false, error: 'Solicitud de automatización inválida.' });
   }
@@ -3507,7 +3775,9 @@ function clientMediaPayload(client) {
     id: u.id, kind: (u.type === 'video' || /^https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[^=]+=dv$/i.test(u.url || '') || /\/video\/upload\/|\.(mp4|mov|webm|m4v|mkv|avi)(\?|$)/i.test(u.url || '')) ? 'video' : 'image', url: u.url, filename: u.filename || '', uploadedAt: u.uploadedAt || '',
     status: u.status || '', notes: u.notes || '', provider: u.provider || '', aiGenerated: Boolean(u.aiGenerated), photoEnhancement: u.photoEnhancement || null,
     category: u.category || '', groupId: u.groupId || '', groupName: u.groupName || '',
-    isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || ''
+    isAvatarHook: Boolean(u.isAvatarHook), avatarHook: u.avatarHook || '',
+    avatarPhrase: u.avatarPhrase || '', avatarPhraseIndex: Number.isInteger(u.avatarPhraseIndex) ? u.avatarPhraseIndex : null,
+    avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || ''
   }));
   const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
   return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -4092,6 +4362,8 @@ app.post('/api/agency/admin/payments/authorize', async (req, res) => {
           title: order.serviceTitle,
           priceUSD: order.priceUSD,
           billingType: order.billingType || 'one_time',
+          // Servicio mensual pagado por varios meses desde la web
+          ...(order.billingMonths > 1 ? { billingMonths: order.billingMonths, prepayDiscountPct: order.prepayDiscountPct, amountPaidUSD: order.amountDueUSD } : {}),
           paymentMethod: order.paymentMethod || 'transfer',
           reference: order.reference || 'Aprobado por Admin',
           status: 'approved',
@@ -4126,7 +4398,7 @@ app.post('/api/agency/admin/payments/authorize', async (req, res) => {
       }
       unlockPanelsForService(client, payment.serviceId || extra?.serviceId);
     } else {
-      markMonthlyPaid(client, { at: now });
+      approveMonthlyPayment(client, payment, { at: now });
       unlockPanelsForService(client, 'monthly_plan');
     }
     client.status = 'active';
@@ -4163,7 +4435,8 @@ app.put('/api/agency/admin/clients/:id/panels', async (req, res) => {
       ...(enabledPanels.tienda !== undefined ? { tienda: Boolean(enabledPanels.tienda) } : {}),
       ...(enabledPanels.landing !== undefined ? { landing: Boolean(enabledPanels.landing) } : {}),
       ...(enabledPanels.ads !== undefined ? { ads: Boolean(enabledPanels.ads) } : {}),
-      ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {})
+      ...(enabledPanels.automation !== undefined ? { automation: Boolean(enabledPanels.automation) } : {}),
+      ...(enabledPanels.follow !== undefined ? { follow: Boolean(enabledPanels.follow) } : {})
     };
   }
   if (botConfig && typeof botConfig === 'object') {
@@ -4749,8 +5022,8 @@ app.post('/api/agency/client/comments/:commentId/ignore', async (req, res) => {
 });
 
 const VERCEL_ONE_TIME_SERVICES = [
-  { id: 'srv_tiendacloud', category: 'ecommerce', billingType: 'one_time', title: 'Tienda Online Personalizada (TiendaCloud)', badge: 'PAGO ÚNICO · TIENDACLOUD', description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago y dominio.', priceUSD: 240, deliveryDays: '7 a 10 días' },
-  { id: 'srv_landingpage', category: 'web', billingType: 'one_time', title: 'Landing Page Personalizada de Alta Conversión', badge: 'PAGO ÚNICO · CONVERSIÓN', description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel para captar leads y turnos.', priceUSD: 150, deliveryDays: '4 a 6 días' },
+  { id: 'srv_tiendacloud', category: 'ecommerce', billingType: 'one_time', title: 'Tienda Online Personalizada (TiendaCloud)', badge: 'PAGO ÚNICO · TIENDACLOUD', description: 'Creación completa de tu tienda online en TiendaCloud con catálogo, carrito, pasarela Transferencia/USDT/MercadoPago y dominio propio de regalo incluido.', priceUSD: 240, deliveryDays: '7 a 10 días' },
+  { id: 'srv_landingpage', category: 'web', billingType: 'one_time', title: 'Landing Page Personalizada de Alta Conversión', badge: 'PAGO ÚNICO · CONVERSIÓN', description: 'Página de aterrizaje a medida conectada a tu Instagram, WhatsApp y pixel para captar leads y turnos. Dominio propio de regalo incluido.', priceUSD: 150, deliveryDays: '4 a 6 días' },
   { id: 'srv_meta_google_ads', category: 'ads', billingType: 'one_time', title: 'Configuración & Lanzamiento Meta Ads + Google Ads', badge: 'PAUTA PAGA · TRÁFICO', description: 'Estructura profesional de campañas en Instagram/Facebook Ads y Google Search con seguimiento de conversiones.', priceUSD: 130, deliveryDays: '3 a 5 días' },
   { id: 'srv_store_management', category: 'management', billingType: 'monthly', title: 'Administración Integral de Tienda Online & Web', badge: 'GESTIÓN MENSUAL · E-COMMERCE & WEB', description: 'Mantenemos tu tienda online o página web al día: productos, precios, stock, banners, SEO técnico y soporte continuo.', priceUSD: 140, deliveryDays: 'Inicio inmediato (24-48 hs)' },
   { id: 'srv_google_maps', category: 'local', billingType: 'monthly', title: 'Posicionamiento en Google Maps (negocios con local)', badge: 'GESTIÓN MENSUAL · LOCAL FÍSICO', description: 'Optimizamos y mantenemos tu perfil de Google Business: datos, categorías, fotos, horarios, publicaciones semanales y respuesta a reseñas, para que te encuentren cuando buscan cerca. Requisito: local con dirección abierta al público.', priceUSD: 70, deliveryDays: 'Inicio en 48 hs' },
@@ -4771,16 +5044,19 @@ app.get('/api/agency/one-time-services', async (req, res) => {
 app.post('/api/agency/one-time-orders', async (req, res) => {
   const db = await readDB();
   const catalog = getEffectiveServicesCatalog(db);
-  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename } = req.body || {};
+  const { serviceId, name, businessName, email, igHandle, paymentMethod, notes, automationScope, reference, receiptImage, receiptFilename, billingMonths } = req.body || {};
   const srv = catalog.find(s => s.id === serviceId && s.visible);
   if (!srv) return res.status(400).json({ success: false, error: 'Servicio no encontrado.' });
   if (!email || !businessName) return res.status(400).json({ success: false, error: 'Marca y email requeridos.' });
+  // Servicios mensuales: se pueden pagar 1, 3, 6 o 12 meses juntos con descuento
+  const prepay = srv.billingType === 'monthly' ? prepayQuote(srv.priceUSD, billingMonths) : null;
   const allowedMethods = new Set(['mercadopago', 'transfer', 'card', 'usdt']);
   const method = allowedMethods.has(String(paymentMethod || '').toLowerCase()) ? String(paymentMethod).toLowerCase() : 'mercadopago';
   const cleanRef = String(reference || '').trim();
   const cleanImg = typeof receiptImage === 'string' && receiptImage.startsWith('data:') ? receiptImage.slice(0, 2_500_000) : '';
   const order = {
     id: generateId('ord'), serviceId: srv.id, serviceTitle: srv.title, priceUSD: srv.priceUSD, billingType: srv.billingType || 'one_time',
+    ...(prepay ? { billingMonths: prepay.months, prepayDiscountPct: prepay.discountPct, amountDueUSD: prepay.totalUSD } : {}),
     name: String(name || businessName).trim(), businessName: String(businessName).trim(), email: String(email).trim().toLowerCase(),
     igHandle: String(igHandle || '').replace(/^@/, '').trim(), paymentMethod: method,
     reference: cleanRef,
@@ -4793,7 +5069,7 @@ app.post('/api/agency/one-time-orders', async (req, res) => {
   db.quotes.unshift(order);
   const notice = notifyAdminCloud(db, {
     clientId: null, clientName: order.businessName, type: 'one_time_order',
-    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`
+    message: `🛒 Nuevo pedido (${method.toUpperCase()}): ${srv.title} (US$ ${srv.priceUSD}${order.billingType === 'monthly' ? '/mes' : ''}${prepay && prepay.months > 1 ? ` · ${prepay.months} meses por adelantado: US$ ${prepay.totalUSD}` : ''}) — ${order.businessName} (${order.email})${cleanImg || cleanRef ? ' · Comprobante adjunto' : ''}`
   });
   await saveDB(db);
   await notice;
@@ -4878,13 +5154,16 @@ app.post('/api/agency/client/payment-proof', async (req, res) => {
   if (!method || (!cleanRef && !cleanImg)) {
     return res.status(400).json({ success: false, error: 'Subí o pegá la captura del comprobante, o ingresá el N° de referencia/TxHash.' });
   }
+  // Primer pago de un plan contratado desde la web: monto y meses los pone el servidor
+  const first = firstPaymentTerms(client);
   const payment = {
     id: generateId('pay'),
     type: 'monthly',
-    serviceTitle: 'Mensualidad / Plan Activo',
+    serviceTitle: first && first.months > 1 ? `Plan de redes · ${first.months} meses por adelantado` : 'Mensualidad / Plan Activo',
     method: String(method).toLowerCase(),
     network: network || 'ERC20',
-    amountUSD: Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0,
+    amountUSD: first ? first.amountUSD : (Number(amountUSD) || client.billing?.amountDueUSD || client.plan?.monthlyPriceUSD || 0),
+    ...(first && first.advanceMonths ? { advanceMonths: first.advanceMonths } : {}),
     reference: cleanRef || 'Comprobante adjunto',
     receiptImage: cleanImg,
     receiptFilename: String(receiptFilename || '').slice(0, 120),
@@ -4965,6 +5244,9 @@ app.post('/api/agency/admin/clients/:id/payments', async (req, res) => {
   await saveDB(db);
   res.json({ success: true, payment, billing: client.billing });
 });
+
+// ── Publicidad: campañas por cliente, métricas y asesor (lógica en _shared/agency-ads*.mjs) ──
+mountAdsRoutes(app, { readDB, saveDB, askAI: (promptText) => callGeminiAI({ promptText }) });
 
 // ── Servicios y precios (panel de Agencia) ──
 async function catalogPayload(db) {
@@ -5676,6 +5958,7 @@ app.post('/api/agency/sync/import', async (req, res) => {
       ...(keptDossier ? { nicheDossier: keptDossier } : {}),
       ...(discAt ? { metaInstagramDisconnectedAt: discAt } : {}),
       billing: mergeBilling(prev?.billing, c.billing),
+      ...(prev?.ads || c.ads ? { ads: mergeAds(prev?.ads, c.ads) } : {}),
       token: c.token || prev?.token,
       passwordHash: c.passwordHash || prev?.passwordHash
     };
