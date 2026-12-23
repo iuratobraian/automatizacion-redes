@@ -32,10 +32,15 @@ prompt_for() { # $1 = IA que trabaja, $2 = porción que cubre (vacío = la suya)
     flags="--ia=$1 --cubre=$2"
     extra=" Hoy hacés el RELEVO de '$2', que se quedó sin cupo: usá '$flags' en plan y agregar."
   fi
+  # Antigravity (y Gemini, que corre en Antigravity) usa sandbox de terminal y desde ahí no llega a Playwriter.
+  local chrome=""
+  case "$1" in antigravity|gemini) chrome="
+Los comandos hashtag, perfil y agregar usan Chrome vía Playwriter (127.0.0.1:19988) y desde el sandbox de terminal
+fallan con 'No pude prender Playwriter': corré esos tres fuera del sandbox desde el primer intento." ;; esac
   printf '%s' "Sos el buscador de prospectos de la agencia. Tu nombre de IA es '$1'.$extra
 Leé docs/prospectos-ia-playbook.md y seguilo al pie de la letra, usando $flags en todos los comandos.
 Solo podés ejecutar 'node tools/prospectos.mjs ...' y buscar en la web. No edites archivos, no hagas commits,
-no mandes mensajes ni interactúes con cuentas. Terminá con el resumen de 3-5 líneas."
+no mandes mensajes ni interactúes con cuentas.$chrome Terminá con el resumen de 3-5 líneas."
 }
 
 # Cuántos prospectos tiene hoy una porción
