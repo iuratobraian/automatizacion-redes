@@ -9,6 +9,7 @@ import {
   computeContentTypeBalance,
   formatDossierForPrompt
 } from './studio-ks-bible.mjs';
+import { buildContentPerformance } from './content-performance.mjs';
 
 const list = (arr, n) => (Array.isArray(arr) ? arr.slice(0, n) : []);
 
@@ -22,6 +23,7 @@ export function buildClientStrategySnapshot(client) {
   const raw = client.nicheDossier && typeof client.nicheDossier === 'object' ? client.nicheDossier : {};
   const d = normalizeNicheDossier(raw, { niche });
   const balance = computeContentTypeBalance(client.posts || [], d.contentMixTargets, { niche });
+  const perf = buildContentPerformance(client, { days: 90, limit: 3 });
   return {
     clientId: String(client.id || ''),
     businessName: String(client.businessName || client.name || ''),
@@ -54,6 +56,15 @@ export function buildClientStrategySnapshot(client) {
     },
     contentTypes: CONTENT_TYPES_KS.map(t => ({ code: t.code, label: t.label, guide: t.guide })),
     growthRules: list(client.growthInsights?.rules, 4),
+    // Resultados reales (Meta, últimos 90 días): qué tipos A–G le rinden a esta cuenta
+    performance: {
+      coverage: perf.coverage,
+      baseline: perf.baseline,
+      winners: perf.winners,
+      byContentType: perf.byContentType.map(g => ({ code: g.code, n: g.n, index: g.index, verdict: g.verdict })),
+      top: perf.top.map(t => ({ title: t.title, hook: t.hook, contentType: t.contentType, type: t.type, index: t.index, url: t.url })),
+      insights: list(perf.insights, 4)
+    },
     promptBlock: formatDossierForPrompt({ nicheDossier: d })
   };
 }

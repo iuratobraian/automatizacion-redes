@@ -68,7 +68,10 @@
 
   function set(snap) {
     state.snap = snap && typeof snap === 'object' ? snap : null;
-    state.selected = (state.snap?.balance?.recommendedNext || []).slice(0, 3);
+    // Marcados de entrada: los 2 tipos que más faltan + el que mejor le rinde a la cuenta (números de Meta)
+    const next = (state.snap?.balance?.recommendedNext || []).slice(0, 2);
+    const best = (state.snap?.performance?.winners || []).find(c => !next.includes(c));
+    state.selected = [...new Set([...next, ...(best ? [best] : []), ...(state.snap?.balance?.recommendedNext || [])])].slice(0, 3);
     state.error = '';
     render();
     window.dispatchEvent(new CustomEvent('ks:strategy', { detail: state.snap }));
@@ -159,6 +162,14 @@
     const types = s.contentTypes || [];
     const deficits = new Map((s.balance?.deficits || []).map(x => [x.code, x]));
     const facts = d.verifiedFacts?.length || 0;
+    const perf = s.performance || {};
+    const winners = new Set(perf.winners || []);
+    const perfByCode = new Map((perf.byContentType || []).map(g => [g.code, g]));
+    const perfBlock = perf.coverage
+      ? `<div class="ks-st-block"><strong>📊 Qué funcionó (Meta, 90 días · ${esc(Number(perf.coverage.measured) || 0)} medidas)</strong><ul>${
+        (perf.insights || []).map(x => `<li>${esc(x)}</li>`).join('')
+        }${(perf.top || []).slice(0, 2).map(t => `<li>⭐ ${esc(t.hook || t.title || 'Publicación')} <small>(${esc(String(t.index).replace('.', ','))}×${t.contentType ? ` · ${esc(t.contentType)}` : ''})</small></li>`).join('')}</ul></div>`
+      : '';
     // Comprimido por defecto: solo la cabecera; se despliega con un clic (se recuerda en esta pestaña).
     box.innerHTML = `<details class="ks-st-details"${state.open ? ' open' : ''}>
       <summary class="ks-st-head">
@@ -172,7 +183,9 @@
       <div class="ks-st-types">${types.map(t => {
         const df = deficits.get(t.code) || {};
         const on = state.selected.includes(t.code);
-        return `<button type="button" class="mini-btn ks-st-type${on ? ' is-on' : ''}" data-st="type" data-code="${t.code}" title="${esc(t.guide)}">${esc(t.code)} · ${esc(df.shortLabel || t.label)} <small>${df.done ?? 0}/${df.target ?? '?'}</small></button>`;
+        const pg = perfByCode.get(t.code);
+        const perfTip = pg ? ` · Resultados: ${String(pg.index).replace('.', ',')}× lo normal en ${pg.n} publicación(es)` : '';
+        return `<button type="button" class="mini-btn ks-st-type${on ? ' is-on' : ''}" data-st="type" data-code="${esc(t.code)}" title="${esc(t.guide + perfTip)}">${winners.has(t.code) ? '⭐ ' : ''}${esc(t.code)} · ${esc(df.shortLabel || t.label)} <small>${esc(df.done ?? 0)}/${esc(df.target ?? '?')}</small></button>`;
       }).join('')}</div>
       <div class="ks-st-grid">
         ${listBlock('😣 Dolores del público', d.painPoints)}
@@ -180,6 +193,7 @@
         ${listBlock('🔥 Mitos para desmentir', d.industryMyths, 3)}
         ${listBlock('🏷 Ofertas prioritarias', d.priorityOffers, 3)}
         ${d.neverSay?.length ? `<div class="ks-st-block"><strong>🚫 Nunca decir</strong><div>${d.neverSay.map(x => chip(x)).join(' ')}</div></div>` : ''}
+        ${perfBlock}
         ${s.growthRules?.length ? listBlock('📈 Aprendido de sus métricas', s.growthRules, 3) : ''}
       </div>
       <div class="ks-st-row">

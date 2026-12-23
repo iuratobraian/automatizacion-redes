@@ -11,6 +11,8 @@
  *  - buildMonthlyReport: resumen mensual por cliente con datos reales.
  */
 
+import { buildContentPerformance } from './content-performance.mjs';
+
 const DAY = 86_400_000;
 const TZ = 'America/Argentina/Buenos_Aires';
 const dayKey = d => new Date(d).toLocaleDateString('en-CA', { timeZone: TZ });
@@ -176,6 +178,11 @@ export function buildMonthlyReport(client, { month = '', now = Date.now() } = {}
       changes: posts.filter(p => p.clientApproval === 'changes' && inMonth(p.clientChangesAt)).length
     },
     followers,
-    note: 'Las cifras salen de los registros de la agencia y de lecturas del perfil; no son métricas oficiales de Meta.'
+    // Qué funcionó este mes: solo publicaciones con números de la API de Meta (alcance, guardados, compartidos, retención)
+    performance: buildContentPerformance(client, { now, filter: p => inMonth(p.publishedAt || p.scheduledAt) }),
+    account: client.igAnalytics?.source === 'meta_api' && client.igAnalytics.account
+      ? { ...client.igAnalytics.account, updatedAt: client.igAnalytics.updatedAt || null, period: 'últimos 28 días al sincronizar', source: 'Meta (API oficial)' }
+      : null,
+    note: 'Publicaciones, aprobaciones y material salen de los registros de la agencia. «performance» y «account» son números oficiales de Meta (API de Instagram); los seguidores por mes, de lecturas propias del perfil.'
   };
 }

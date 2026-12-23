@@ -294,3 +294,301 @@ test('applyMetaAnalyticsToClient sincroniza foto, bio, métricas y posts reales 
   assert.equal(client.posts[0].saved, 15);
   assert.equal(client.instagramSnapshot.source, 'meta_api');
 });
+
+// Tests agregados: shortcode, ligadura propio/importado, eliminados y extras de reels.
+
+const LINK_CAPTION = 'Este es un reel sobre mitos de skincare para piel grasa';
+const LINK_MEDIA_TS = '2026-12-10T12:00:00.000Z';
+const hoursBeforeLinkMedia = (hours) => new Date(Date.parse(LINK_MEDIA_TS) - hours * 3_600_000).toISOString();
+
+function linkReelMedia(overrides = {}) {
+  return {
+    id: 'm1',
+    caption: LINK_CAPTION,
+    media_type: 'VIDEO',
+    media_product_type: 'REELS',
+    permalink: 'https://www.instagram.com/reel/ABC123/',
+    thumbnail_url: 'https://cdn.example.com/thumb.jpg',
+    timestamp: LINK_MEDIA_TS,
+    like_count: 80,
+    comments_count: 10,
+    insights: { reach: 5000, views: 7000, saved: 200, shares: 50, totalInteractions: 540 },
+    ...overrides
+  };
+}
+
+function ownUnlinkedPost(publishedAt, caption = LINK_CAPTION) {
+  return {
+    id: 'own_link',
+    status: 'published',
+    type: 'reel',
+    caption,
+    publishedAt
+  };
+}
+
+test('igShortcode extrae el código de /p/, /reel/, /reels/ y usuario/p/; vacío en historias', async () => {
+  const { igShortcode } = await import('../meta-instagram-api.mjs');
+  assert.equal(igShortcode('https://www.instagram.com/p/ABC/'), 'ABC');
+  assert.equal(igShortcode('https://www.instagram.com/reel/ABC/'), 'ABC');
+  assert.equal(igShortcode('https://www.instagram.com/usuario.x/p/ABC/'), 'ABC');
+  assert.equal(igShortcode('https://www.instagram.com/reels/ABC'), 'ABC');
+  assert.equal(igShortcode('https://www.instagram.com/stories/u/123'), '');
+});
+
+test('applyMetaAnalyticsToClient: shortcode liga el propio, archiva la copia importada y no crea post nuevo', () => {
+  const own = {
+    id: 'own1',
+    status: 'published',
+    type: 'reel',
+    contentType: 'C',
+    caption: LINK_CAPTION,
+    igPostUrl: 'https://www.instagram.com/usuario/p/ABC123/',
+    publishedAt: '2026-12-09T12:00:00.000Z'
+  };
+  const importedCopy = {
+    id: 'ig_m1',
+    status: 'published',
+    type: 'reel',
+    importedFromIg: true,
+    igMediaId: 'm1',
+    igPostUrl: 'https://www.instagram.com/reel/ABC123/',
+    caption: LINK_CAPTION,
+    publishedAt: LINK_MEDIA_TS
+  };
+  const client = { id: 'cli_link', deletedPostIds: [], posts: [own, importedCopy] };
+
+  applyMetaAnalyticsToClient(client, {
+    profile: {},
+    accountInsights: {},
+    recentMedia: [linkReelMedia({ id: 'm1' })]
+  });
+
+  assert.equal(client.posts.length, 2);
+  assert.equal(own.igMediaId, 'm1');
+  assert.equal(own.reach, 5000);
+  assert.equal(own.saved, 200);
+  assert.equal(own.metricsSource, 'meta_api');
+  assert.equal(importedCopy.status, 'archived');
+  assert.equal(importedCopy.duplicateOf, 'own1');
+});
+
+test('applyMetaAnalyticsToClient liga un propio sin enlace a 2 h del medio (mismo tipo y caption)', () => {
+  const own = ownUnlinkedPost(hoursBeforeLinkMedia(2));
+  const client = { id: 'cli_2h', deletedPostIds: [], posts: [own] };
+
+  applyMetaAnalyticsToClient(client, {
+    profile: {},
+    accountInsights: {},
+    recentMedia: [linkReelMedia({ id: 'm_link_2h' })]
+  });
+
+  assert.equal(client.posts.length, 1);
+  assert.equal(own.igMediaId, 'm_link_2h');
+  assert.equal(own.reach, 5000);
+  assert.equal(own.metricsSource, 'meta_api');
+});
+
+test('applyMetaAnalyticsToClient no liga un propio a 8 h del medio: crea un importado nuevo', () => {
+  const own = ownUnlinkedPost(hoursBeforeLinkMedia(8));
+  const client = { id: 'cli_8h', deletedPostIds: [], posts: [own] };
+
+  applyMetaAnalyticsToClient(client, {
+    profile: {},
+    accountInsights: {},
+    recentMedia: [linkReelMedia({ id: 'm_link_8h' })]
+  });
+
+  assert.equal(client.posts.length, 2);
+  assert.equal(own.igMediaId, undefined);
+  const imported = client.posts.find(p => p.igMediaId === 'm_link_8h');
+  assert.ok(imported);
+  assert.equal(imported.importedFromIg, true);
+});
+
+test('applyMetaAnalyticsToClient no liga si la caption es distinta, aunque la hora cierre', () => {
+  const own = ownUnlinkedPost(hoursBeforeLinkMedia(2), 'Un tutorial distinto sobre manicura y uñas acrílicas en casa');
+  const client = { id: 'cli_caption', deletedPostIds: [], posts: [own] };
+
+  applyMetaAnalyticsToClient(client, {
+    profile: {},
+    accountInsights: {},
+    recentMedia: [linkReelMedia({ id: 'm_caption_distinta' })]
+  });
+
+  assert.equal(client.posts.length, 2);
+  assert.equal(own.igMediaId, undefined);
+  assert.ok(client.posts.some(p => p.igMediaId === 'm_caption_distinta' && p.importedFromIg));
+});
+
+test('applyMetaAnalyticsToClient respeta deletedPostIds por shortcode (/p/ bloquea /reel/)', () => {
+  const client = {
+    id: 'cli_deleted',
+    deletedPostIds: ['https://www.instagram.com/p/DEL1'],
+    posts: []
+  };
+
+  applyMetaAnalyticsToClient(client, {
+    profile: {},
+    accountInsights: {},
+    recentMedia: [linkReelMedia({
+      id: 'm_del',
+      permalink: 'https://www.instagram.com/reel/DEL1/'
+    })]
+  });
+
+  assert.equal(client.posts.length, 0);
+});
+
+test('getInstagramAnalytics suma avgWatchSec de reels desde ig_reels_avg_watch_time (ms a s)', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const metric = new URL(u).searchParams.get('metric') || '';
+    if (u.includes('/me?')) {
+      return jsonResponse({ id: '99', user_id: '99', username: 'karen', followers_count: 1500 });
+    }
+    if (u.includes('/99/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 12000 } },
+          { name: 'views', total_value: { value: 18500 } }
+        ]
+      });
+    }
+    if (u.includes('/99/media')) {
+      return jsonResponse({
+        data: [{
+          id: 'mr1',
+          caption: LINK_CAPTION,
+          media_type: 'VIDEO',
+          media_product_type: 'REELS',
+          permalink: 'https://www.instagram.com/reel/REEL1/',
+          thumbnail_url: 'https://cdn.example.com/thumb.jpg',
+          timestamp: LINK_MEDIA_TS,
+          like_count: 100,
+          comments_count: 12
+        }]
+      });
+    }
+    if (u.includes('/mr1/insights') && metric.includes('ig_reels_avg_watch_time')) {
+      return jsonResponse({
+        data: [
+          { name: 'ig_reels_avg_watch_time', total_value: { value: 7450 } },
+          { name: 'ig_reels_video_view_total_time', total_value: { value: 372500 } }
+        ]
+      });
+    }
+    if (u.includes('/mr1/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 900 } },
+          { name: 'views', total_value: { value: 1250 } },
+          { name: 'saved', total_value: { value: 18 } },
+          { name: 'shares', total_value: { value: 9 } },
+          { name: 'total_interactions', total_value: { value: 139 } }
+        ]
+      });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  try {
+    const analytics = await getInstagramAnalytics({ accessToken: 'tok' });
+    assert.equal(analytics.recentMedia.length, 1);
+    assert.equal(analytics.recentMedia[0].insights.avgWatchSec, 7.5);
+    assert.equal(analytics.recentMedia[0].insights.reach, 900);
+    assert.equal(analytics.recentMedia[0].insights.saved, 18);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('getInstagramAnalytics conserva las métricas básicas de un reel si la llamada extra falla (400)', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const u = String(url);
+    const metric = new URL(u).searchParams.get('metric') || '';
+    if (u.includes('/me?')) {
+      return jsonResponse({ id: '99', user_id: '99', username: 'karen', followers_count: 1500 });
+    }
+    if (u.includes('/99/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 12000 } },
+          { name: 'views', total_value: { value: 18500 } }
+        ]
+      });
+    }
+    if (u.includes('/99/media')) {
+      return jsonResponse({
+        data: [{
+          id: 'mr1',
+          caption: LINK_CAPTION,
+          media_type: 'VIDEO',
+          media_product_type: 'REELS',
+          permalink: 'https://www.instagram.com/reel/REEL1/',
+          thumbnail_url: 'https://cdn.example.com/thumb.jpg',
+          timestamp: LINK_MEDIA_TS,
+          like_count: 100,
+          comments_count: 12
+        }]
+      });
+    }
+    if (u.includes('/mr1/insights') && metric.includes('ig_reels_avg_watch_time')) {
+      return jsonResponse({ error: { message: 'La métrica extra no está disponible para este medio' } }, 400);
+    }
+    if (u.includes('/mr1/insights')) {
+      return jsonResponse({
+        data: [
+          { name: 'reach', total_value: { value: 900 } },
+          { name: 'views', total_value: { value: 1250 } },
+          { name: 'saved', total_value: { value: 18 } },
+          { name: 'shares', total_value: { value: 9 } },
+          { name: 'total_interactions', total_value: { value: 139 } }
+        ]
+      });
+    }
+    throw new Error(`Unexpected fetch: ${u}`);
+  };
+
+  try {
+    const analytics = await getInstagramAnalytics({ accessToken: 'tok' });
+    assert.equal(analytics.recentMedia.length, 1);
+    assert.equal(analytics.recentMedia[0].insights.reach, 900);
+    assert.equal(analytics.recentMedia[0].insights.views, 1250);
+    assert.equal(analytics.recentMedia[0].insights.saved, 18);
+    assert.equal(analytics.recentMedia[0].insights.avgWatchSec, undefined);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('applyMetaAnalyticsToClient respeta un post propio archivado: no revive y las métricas van al publicado', () => {
+  const own = { id: 'own', status: 'archived', type: 'reel', igPostUrl: 'https://www.instagram.com/reel/ARC123/', caption: 'x' };
+  const imp = { id: 'ig_m9', status: 'published', type: 'reel', importedFromIg: true, igMediaId: 'm9', igPostUrl: 'https://www.instagram.com/reel/ARC123/' };
+  const client = { posts: [own, imp] };
+  applyMetaAnalyticsToClient(client, { profile: {}, accountInsights: {}, recentMedia: [{
+    id: 'm9', media_type: 'VIDEO', media_product_type: 'REELS', permalink: 'https://www.instagram.com/reel/ARC123/', thumbnail_url: 't',
+    timestamp: '2026-12-10T12:00:00Z', like_count: 1, comments_count: 0, insights: { reach: 100, saved: 5, shares: 1, totalInteractions: 9 }
+  }] });
+  assert.equal(own.status, 'archived');
+  assert.equal(own.reach, undefined);
+  assert.equal(imp.status, 'published');
+  assert.equal(imp.reach, 100);
+});
+
+test('applyMetaAnalyticsToClient no liga por descripción si hay dos posts propios parecidos en la ventana', () => {
+  const caption = 'Tres errores que te hacen perder clientes en Instagram y cómo evitarlos hoy';
+  const a = { id: 'a', status: 'published', type: 'reel', caption, publishedAt: '2026-12-10T10:00:00Z' };
+  const b = { id: 'b', status: 'published', type: 'reel', caption, publishedAt: '2026-12-10T13:00:00Z' };
+  const client = { posts: [a, b] };
+  applyMetaAnalyticsToClient(client, { profile: {}, accountInsights: {}, recentMedia: [{
+    id: 'm7', caption, media_type: 'VIDEO', media_product_type: 'REELS', permalink: 'https://www.instagram.com/reel/TWO777/', thumbnail_url: 't',
+    timestamp: '2026-12-10T12:00:00Z', like_count: 3, comments_count: 1, insights: { reach: 50, saved: 1, shares: 0, totalInteractions: 5 }
+  }] });
+  assert.equal(a.igMediaId, undefined);
+  assert.equal(b.igMediaId, undefined);
+  assert.equal(client.posts.length, 3);
+  assert.equal(client.posts[2].importedFromIg, true);
+});

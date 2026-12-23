@@ -331,7 +331,7 @@ function parseInsightValue(insightsPayload, metricName) {
 export async function getInstagramAnalytics({
   accessToken,
   igUserId = 'me',
-  mediaLimit = 12,
+  mediaLimit = 25,
   apiVersion = DEFAULT_API_VERSION
 }) {
   const profile = await getInstagramProfile({ accessToken, igUserId, apiVersion });
@@ -378,9 +378,11 @@ export async function getInstagramAnalytics({
   }
 
   // Enriquecer cada post con sus insights reales (reach, views, saved, shares, total_interactions)
-  if (recentMedia.length) {
-    await Promise.all(recentMedia.slice(0, 25).map(async (m) => {
-      if (!m?.id) return;
+  // De a 5 a la vez para no pegarle a Meta con decenas de llamadas juntas; si Meta corta por límite, se deja de pedir.
+  let rateLimited = false;
+  const isRateLimit = (err) => /rate|limit|too many|429|\(#(4|17|32|613)\)/i.test(String(err?.message || ''));
+  const enrich = async (m) => {
+      if (!m?.id || rateLimited) return;
       try {
         const ins = await graphRequest(`${apiVersion}/${m.id}/insights`, {
           accessToken,
@@ -393,7 +395,8 @@ export async function getInstagramAnalytics({
           shares: parseInsightValue(ins, 'shares'),
           totalInteractions: parseInsightValue(ins, 'total_interactions')
         };
-      } catch {
+      } catch (err) {
+        if (isRateLimit(err)) { rateLimited = true; m.insights = null; return; }
         // Algunos tipos de media o cuentas nuevas no exponen todas las métricas; intentar subset básico
         try {
           const insFallback = await graphRequest(`${apiVersion}/${m.id}/insights`, {
@@ -411,8 +414,33 @@ export async function getInstagramAnalytics({
           m.insights = null;
         }
       }
-    }));
-  }
+      // Extras opcionales según el tipo: retención en reels; visitas al perfil y seguidores ganados en el feed.
+      // Si Meta no los da para esta publicación, se sigue con lo básico.
+      const product = String(m.media_product_type || '').toUpperCase();
+      const extra = product === 'REELS' ? 'ig_reels_avg_watch_time,ig_reels_video_view_total_time'
+        : product === 'FEED' ? 'profile_visits,follows' : '';
+      if (m.insights && extra) {
+        try {
+          const ex = await graphRequest(`${apiVersion}/${m.id}/insights`, { accessToken, params: { metric: extra } });
+          if (product === 'REELS') {
+            const avgMs = parseInsightValue(ex, 'ig_reels_avg_watch_time');
+            const totalMs = parseInsightValue(ex, 'ig_reels_video_view_total_time');
+            m.insights.avgWatchSec = avgMs === null ? null : Math.round(avgMs / 100) / 10;
+            m.insights.watchTimeTotalSec = totalMs === null ? null : Math.round(totalMs / 1000);
+          } else {
+            m.insights.profileVisits = parseInsightValue(ex, 'profile_visits');
+            m.insights.follows = parseInsightValue(ex, 'follows');
+          }
+        } catch (err) {
+          if (isRateLimit(err)) rateLimited = true; // los extras son opcionales
+        }
+      }
+  };
+  const queue = recentMedia.slice();
+  await Promise.all(Array.from({ length: Math.min(5, queue.length) }, async () => {
+    while (queue.length) await enrich(queue.shift());
+  }));
+  if (rateLimited) warnings.push('Meta limitó las consultas: algunas publicaciones quedaron sin métricas en esta sincronización.');
 
   return {
     profile,
@@ -689,6 +717,40 @@ function normalizeIgUrl(url) {
   return String(url || '').trim().replace(/\/+$/, '');
 }
 
+/** Código de la publicación: es el mismo en /p/X/, /reel/X/ y /usuario/p/X/. */
+export function igShortcode(url) {
+  const m = String(url || '').match(/instagram\.com\/(?:[A-Za-z0-9._]+\/)?(?:p|reels?|tv)\/([A-Za-z0-9_-]+)/i);
+  return m ? m[1] : '';
+}
+
+const captionKey = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+  .replace(/[^a-z0-9ñ]+/g, ' ').trim().slice(0, 90);
+const sameKind = (postType, mediaType) => {
+  const t = String(postType || 'feed');
+  if (mediaType === 'reel') return t === 'reel';
+  if (mediaType === 'carousel') return t === 'carousel' || t === 'feed';
+  return mediaType === 'feed' && ['feed', 'post', 'image'].includes(t);
+};
+const LINK_WINDOW_MS = 6 * 3600_000;
+
+/**
+ * Publicación propia (la armó la agencia) que salió por Chrome sin guardar el enlace: se reconoce
+ * por tipo, fecha real de publicación (±6 h) y el comienzo de la descripción. Pide las tres cosas y
+ * un único candidato: si hay dos posts parecidos en esa ventana, no liga ninguno (mejor sin dato que mal ligado).
+ */
+function findUnlinkedOwnPost(posts, media, mediaType) {
+  const key = captionKey(media.caption);
+  const at = Date.parse(media.timestamp || '');
+  if (key.length < 30 || !Number.isFinite(at)) return null;
+  const found = posts.filter(p => {
+    if (p.importedFromIg || p.igMediaId || p.status !== 'published' || !sameKind(p.type, mediaType)) return false;
+    if (p.igPostUrl && igShortcode(p.igPostUrl)) return false; // ya apunta a otra publicación
+    const gap = Math.abs(Date.parse(p.publishedAt || '') - at);
+    return gap <= LINK_WINDOW_MS && captionKey(p.caption) === key;
+  });
+  return found.length === 1 ? found[0] : null;
+}
+
 function mapMetaMediaType(mediaType, productType) {
   const mt = String(mediaType || '').toUpperCase();
   const pt = String(productType || '').toUpperCase();
@@ -762,6 +824,7 @@ export function applyMetaAnalyticsToClient(client, analytics) {
   if (engRate > 0) client.metrics.engagementRate = engRate;
 
   const deletedSet = new Set((client.deletedPostIds || []).map(x => normalizeIgUrl(x)));
+  const deletedCodes = new Set((client.deletedPostIds || []).map(x => igShortcode(x)).filter(Boolean));
   client.posts = Array.isArray(client.posts) ? client.posts : [];
 
   const postSummaries = [];
@@ -780,6 +843,10 @@ export function applyMetaAnalyticsToClient(client, analytics) {
     const saved = m.insights?.saved ?? null;
     const shares = m.insights?.shares ?? null;
     const totalInteractions = m.insights?.totalInteractions ?? (likes + comments + (Number(saved) || 0) + (Number(shares) || 0));
+    const avgWatchSec = m.insights?.avgWatchSec ?? null;
+    const profileVisits = m.insights?.profileVisits ?? null;
+    const follows = m.insights?.follows ?? null;
+    const code = igShortcode(m.permalink);
 
     postSummaries.push({
       id: String(m.id),
@@ -793,7 +860,10 @@ export function applyMetaAnalyticsToClient(client, analytics) {
       views,
       saved,
       shares,
-      totalInteractions
+      totalInteractions,
+      avgWatchSec,
+      profileVisits,
+      follows
     });
 
     if (displayUrl && permalinkWithSlash) {
@@ -805,14 +875,36 @@ export function applyMetaAnalyticsToClient(client, analytics) {
       });
     }
 
-    if (deletedSet.has(String(m.id)) || (cleanPermalink && (deletedSet.has(cleanPermalink) || deletedSet.has(permalinkWithSlash)))) {
+    if (deletedSet.has(String(m.id)) || (code && deletedCodes.has(code))
+      || (cleanPermalink && (deletedSet.has(cleanPermalink) || deletedSet.has(permalinkWithSlash)))) {
       continue;
     }
 
-    const existing = client.posts.find(p => (
+    // La misma publicación puede estar guardada con otra forma de URL (/p/ o /reel/, con o sin usuario).
+    // Gana la propia de la agencia (tiene tipo A–G, pilar y plantilla) sobre la copia importada.
+    const matches = client.posts.filter(p => (
       (p.igMediaId && String(p.igMediaId) === String(m.id))
+      || (code && igShortcode(p.igPostUrl) === code)
       || (cleanPermalink && normalizeIgUrl(p.igPostUrl) === cleanPermalink)
     ));
+    // Una propia archivada a mano se respeta: no revive ni se lleva las métricas.
+    const existing = matches.find(p => !p.importedFromIg && p.status !== 'archived')
+      || findUnlinkedOwnPost(client.posts, m, mediaType)
+      || matches.find(p => p.status !== 'archived' && String(p.igMediaId || '') === String(m.id))
+      || matches.find(p => p.status !== 'archived')
+      || matches[0]
+      || null;
+    // Las demás copias importadas de la misma publicación (otra forma de URL) quedan archivadas como duplicadas
+    if (existing && existing.status !== 'archived') {
+      for (const dup of matches) {
+        if (dup !== existing && dup.importedFromIg && dup.status !== 'archived') {
+          dup.status = 'archived';
+          dup.duplicateOf = existing.id;
+          dup.duplicateOfMediaId = String(m.id);
+          delete dup.igMediaId; // un solo post por publicación de Instagram
+        }
+      }
+    }
 
     if (existing) {
       existing.igMediaId = String(m.id);
@@ -828,7 +920,14 @@ export function applyMetaAnalyticsToClient(client, analytics) {
       if (views !== null) existing.views = views;
       if (saved !== null) existing.saved = saved;
       if (shares !== null) existing.shares = shares;
-      existing.totalInteractions = totalInteractions;
+      if (avgWatchSec !== null) existing.avgWatchSec = avgWatchSec;
+      if (profileVisits !== null) existing.profileVisits = profileVisits;
+      if (follows !== null) existing.follows = follows;
+      if (m.insights) {
+        existing.totalInteractions = totalInteractions;
+        existing.metricsSource = 'meta_api';
+        existing.metricsUpdatedAt = nowIso;
+      }
       if (existing.status !== 'archived') existing.status = 'published';
     } else if (displayUrl || permalinkWithSlash) {
       client.posts.push({
@@ -848,7 +947,11 @@ export function applyMetaAnalyticsToClient(client, analytics) {
         ...(views !== null ? { views } : {}),
         ...(saved !== null ? { saved } : {}),
         ...(shares !== null ? { shares } : {}),
+        ...(avgWatchSec !== null ? { avgWatchSec } : {}),
+        ...(profileVisits !== null ? { profileVisits } : {}),
+        ...(follows !== null ? { follows } : {}),
         totalInteractions,
+        ...(m.insights ? { metricsSource: 'meta_api', metricsUpdatedAt: nowIso } : {}),
         importedFromIg: true
       });
     }
