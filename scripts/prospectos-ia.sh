@@ -5,7 +5,8 @@
 #   ./scripts/prospectos-ia.sh gemini
 #   ./scripts/prospectos-ia.sh relevo
 # Modelos (se prueban en orden; si uno no tiene cupo, sigue el próximo):
-#   PROSPECTOS_GEMINI_MODELS   (por defecto modelos livianos/anteriores: gemini-3.5-flash-lite gemini-3-flash)
+#   PROSPECTOS_GEMINI_AGY_MODEL (por defecto gemini-helium-medium, vía Antigravity; es el primero que se prueba)
+#   PROSPECTOS_GEMINI_MODELS   (relevo con la CLI de Gemini: gemini-3.5-flash-lite gemini-3-flash)
 #   PROSPECTOS_OPENCODE_MODELS (por defecto opencode/big-pickle opencode/hy4-flash-free opencode/muse-ember-1.1-free)
 [ -z "${BASH_VERSION:-}" ] && exec bash "$0" "$@"
 set -uo pipefail
@@ -17,6 +18,7 @@ LOG_DIR=".agent/logs/prospectos-ia"
 mkdir -p "$LOG_DIR"
 HOY="$(date +%F)"
 TIMEOUT="${PROSPECTOS_TIMEOUT:-45m}"
+GEMINI_AGY_MODEL="${PROSPECTOS_GEMINI_AGY_MODEL:-gemini-helium-medium}"
 GEMINI_MODELS="${PROSPECTOS_GEMINI_MODELS:-gemini-3.5-flash-lite gemini-3-flash}"
 OPENCODE_MODELS="${PROSPECTOS_OPENCODE_MODELS:-${PROSPECTOS_OPENCODE_MODEL:-opencode/big-pickle} opencode/hy4-flash-free opencode/muse-ember-1.1-free}"
 # Orden del relevo (Claude corre aparte con su tarea programada y no hace relevos)
@@ -51,6 +53,14 @@ correr() { # $1 = IA, $2 = porción a cubrir (opcional)
       printf '%s\n' "$out"
       [ $code -eq 0 ] && ! printf '%s' "$out" | tail -40 | grep -qiE "$QUOTA_RE" ;;
     gemini)
+      # Gemini Helium (Medium) solo existe en Antigravity (la CLI de Gemini da 404)
+      if [ -n "$GEMINI_AGY_MODEL" ]; then
+        echo "--- Gemini con $GEMINI_AGY_MODEL (Antigravity)"
+        out="$(timeout "$TIMEOUT" agy -p "$prompt" --model "$GEMINI_AGY_MODEL" --dangerously-skip-permissions --print-timeout 45m 2>&1)"; code=$?
+        printf '%s\n' "$out"
+        if [ $code -eq 0 ] && ! printf '%s' "$out" | tail -40 | grep -qiE "$QUOTA_RE"; then return 0; fi
+        echo "[relevo] $GEMINI_AGY_MODEL no pudo, pruebo con la CLI de Gemini"
+      fi
       for m in $GEMINI_MODELS; do
         echo "--- Gemini con $m"
         out="$(GEMINI_CLI_TRUST_WORKSPACE=true timeout "$TIMEOUT" gemini -m "$m" --approval-mode yolo -p "$prompt" 2>&1)"; code=$?

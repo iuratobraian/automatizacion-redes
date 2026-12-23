@@ -387,14 +387,14 @@ export { buildOutreachMessage, MESSAGE_VERSION } from './prospect-messages.mjs';
  * IAs que buscan prospectos una vez por día. Cada una tiene su porción para no repetir trabajo:
  * Claude → Argentina (rubro del día), Antigravity → Brasil (rubro del día),
  * OpenCode (modelo gratuito) → rubro de mañana en los dos países,
- * ChatGPT (Codex) → Argentina, rubro de pasado mañana; Gemini (modelo liviano) → Brasil, rubro de pasado mañana.
+ * ChatGPT (Codex) → Argentina, rubro de pasado mañana; Gemini (Helium Medium) → Brasil, rubro de pasado mañana.
  * Si una IA se queda sin cupo, a la noche otra hace su porción (relevo: scripts/prospectos-ia.sh relevo).
  */
 export const AI_HUNTERS = {
   claude: { label: 'Claude', icon: '🟠', countries: ['AR'], dayOffset: 0, hour: 11 },
   chatgpt: { label: 'ChatGPT (Codex)', icon: '⚫', countries: ['AR'], dayOffset: 2, hour: 12 },
   antigravity: { label: 'Antigravity', icon: '🔵', countries: ['BR'], dayOffset: 0, hour: 14 },
-  gemini: { label: 'Gemini (modelo liviano)', icon: '🟣', countries: ['BR'], dayOffset: 2, hour: 15 },
+  gemini: { label: 'Gemini (Helium Medium)', icon: '🟣', countries: ['BR'], dayOffset: 2, hour: 15 },
   opencode: { label: 'OpenCode (IA gratuita)', icon: '🟢', countries: ['AR', 'BR'], dayOffset: 1, hour: 17 }
 };
 /** Orden en que las IAs hacen el relevo de las porciones que quedaron vacías. */
