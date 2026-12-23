@@ -107,7 +107,8 @@
   function brandFor(opts) {
     const b = { ...(BRANDS[opts.brandId] || BRANDS.crema) };
     const hex = v => (/^#[0-9a-f]{6}$/i.test(String(v || '')) ? v : null);
-    if (opts.brand && hex(opts.brand.accent)) b.accent = opts.brand.accent;
+    // Colores editados a mano (Editor de lámina): pisan los de la paleta
+    ['accent', 'bg', 'bg2', 'ink', 'soft', 'card'].forEach(k => { if (opts.brand && hex(opts.brand[k])) b[k] = opts.brand[k]; });
     return b;
   }
 
@@ -286,6 +287,7 @@
     const ctx = c.getContext('2d');
     const b = brandFor(opts);
     background(ctx, b, H, (opts.index || 0) + 1);
+    if (typeof opts.underlay === 'function') opts.underlay(ctx, W, H, b); // foto de fondo (Editor de lámina)
     handlePill(ctx, b, opts.handle);
     footer(ctx, b, H, opts, isStory);
 
@@ -417,6 +419,7 @@
       }
     }
     ctx.restore();
+    if (typeof opts.overlay === 'function') opts.overlay(ctx, W, H, b); // logo / sello (Editor de lámina)
     return c;
   }
 
@@ -514,6 +517,9 @@
   /* Lámina de feed nativa 1080×1350 a partir de una fila de la Fábrica */
   function renderFeedRow(row, tplId, opts = {}) {
     const tpl = FEED_BY_ID[tplId] || FEED_TEMPLATES[0];
+    // Si la lámina se editó en el Editor de lámina (feed-editor.js), se usa esa versión
+    const ed = window.FeedEditor?.resolve?.(row, tpl.id);
+    if (ed) return render(ed.item, { ...opts, ...ed.opts, format: 'feed' });
     return render(itemFromRow(row, tpl.id, opts.index || 0), { ...opts, format: 'feed', brandId: opts.brandId || tpl.brandId });
   }
 

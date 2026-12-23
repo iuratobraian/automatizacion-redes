@@ -339,11 +339,13 @@
     const out = [];
     try {
       cv.width = 1080; cv.height = 1920;
+      if (fmt === 'feed') await document.fonts?.ready; // que la lámina salga con las mismas fuentes que la vista previa
       for (const i of rowsIdx) {
         s.current = i;
         // Fila con plantilla de Feed 4:5: lámina nativa 1080×1350 (no recorte del 9:16)
         const feedId = s.rows[i]?.cfg?.feedTemplate;
         if (fmt === 'feed' && feedId && window.PostDesigner?.renderFeedRow) {
+          await window.FeedEditor?.preloadRow?.(s.rows[i]); // foto/logo del Editor de lámina
           const fc = window.PostDesigner.renderFeedRow(s.rows[i], feedId, { index: i, handle: s.rows[i]?.cfg?.handle ?? s.base?.handle ?? '' });
           const fb = await new Promise((res, rej) => { try { fc.toBlob(b => b ? res(b) : rej(new Error('vacía')), 'image/jpeg', 0.93); } catch (e) { rej(e); } });
           out.push(new File([fb], `feed-${String(out.length + 1).padStart(2, '0')}.jpg`, { type: 'image/jpeg' }));
