@@ -673,7 +673,14 @@
   function fillSelect(id, items, current) {
     const el = $(id);
     if (!el) return;
-    el.replaceChildren(...items.map(x => new Option(x.label, x.id)));
+    const groups = new Map(), nodes = [];
+    items.forEach(x => {
+      const opt = new Option(x.label, x.id);
+      if (!x.group) { nodes.push(opt); return; }
+      if (!groups.has(x.group)) { const og = document.createElement('optgroup'); og.label = x.group; groups.set(x.group, og); nodes.push(og); }
+      groups.get(x.group).appendChild(opt);
+    });
+    el.replaceChildren(...nodes);
     if ([...el.options].some(o => o.value === current)) el.value = current;
   }
 
@@ -6029,6 +6036,8 @@
 
     await loadVideo(i);
     await window.StudioAudio?.prepare();
+    // Sonidos de Sound Lab: generarlos antes de grabar para que suenen justo a tiempo
+    try { await window.RBSounds?.preloadFrom([state.base, state.rows?.[i], state.current]); } catch (_) {}
     // Dibujar fotograma inicial antes de iniciar captura para un keyframe nítido al 100%
     drawCurrent(0, { pixelWidth: pxW, pixelHeight: pxH, exporting: true, still: true });
 

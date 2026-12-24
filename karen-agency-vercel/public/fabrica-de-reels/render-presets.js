@@ -234,7 +234,8 @@
     { id: 'glitch-stutter', label: 'Glitch entrecortado' },
     { id: 'magic-wand', label: 'Varita mágica' },
     { id: 'shake-rumble', label: 'Temblor con golpe' },
-    { id: 'pixel-bits', label: 'Bits de píxel (8 bits)' }
+    { id: 'pixel-bits', label: 'Bits de píxel (8 bits)' },
+    ...((window.RBSounds && window.RBSounds.catalog) || []).map(x => ({ id: x.id, label: x.label, group: x.group }))
   ];
 
   const LEGACY_SFX_ALIASES = {

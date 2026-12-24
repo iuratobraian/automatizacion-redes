@@ -94,7 +94,8 @@
     { id: 'stack-thump', label: 'Golpe de tarjeta' },
     { id: 'whoosh-fast', label: 'Whoosh ultra rápido' },
     { id: 'bass-drop', label: 'Bass Drop titular' },
-    { id: 'dramatic-hit', label: 'Golpe dramático (Braam)' }
+    { id: 'dramatic-hit', label: 'Golpe dramático (Braam)' },
+    ...((window.RBSounds && window.RBSounds.catalog) || []).map(x => ({ id: x.id, label: x.label, group: x.group }))
   ];
 
   const transitionToSfx = {
@@ -226,6 +227,8 @@
 
     const vol = Math.max(0, Math.min(1, Number(volume) || 0.75));
     if (vol <= 0.005) return;
+    // Sonidos de Sound Lab (React Bits): se generan con su receta y se tocan en este mismo AudioContext
+    if (window.RBSounds && window.RBSounds.has(resolved)) { window.RBSounds.play(ac, destination, resolved, vol); return; }
 
     const now = ac.currentTime + 0.005;
     const master = ac.createGain();
