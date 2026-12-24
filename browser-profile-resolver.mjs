@@ -195,7 +195,7 @@ async function openInMyChrome(handle, opts = {}) {
       closeBotChromeWindow,
       closeChromeAfterTask
     } = await import('./playwriter-helper.mjs');
-    const { recordConnectFailure, recordTaskFinished } = await import('./chrome-bot-memory.mjs');
+    const { recordConnectFailure, recordConnectSuccess, recordTaskFinished, getAccountMemory } = await import('./chrome-bot-memory.mjs');
     const { ensureInstagramAccount } = await import('./ig-account-switcher.mjs');
     const releaseTurn = await acquireChromeTurn(`@${handle || 'cuenta'}`);
     const startedAt = Date.now();
@@ -226,6 +226,11 @@ async function openInMyChrome(handle, opts = {}) {
       }
       let account = null;
       if (handle) account = await ensureInstagramAccount(page, handle, { extensionId: extId, credential, log, manualLoginMs });
+      // Conectó y entró a la cuenta: si la memoria tenía una pausa por fallas viejas, se limpia (si no, seguía frenando a los demás bots horas).
+      if (handle) {
+        const mem = getAccountMemory(handle);
+        if (mem && (mem.consecutiveFailures > 0 || mem.cooldownUntil > Date.now())) recordConnectSuccess(handle, { extensionId: extId });
+      }
       // Cerrar = cerrar nuestras pestañas y, si el bot abrió esta ventana de Chrome, cerrarla también al terminar.
       context.close = async () => {
         let closedWindow = false;
@@ -263,9 +268,11 @@ async function openInMyChrome(handle, opts = {}) {
       }
       if (handle) {
         const msg = String(err?.message || '');
-        if (!/Memoria:.*en pausa/i.test(msg)) {
-          const reason = /challenge|two_factor|checkpoint/i.test(msg) ? 'challenge'
-            : /clave|password|login|iniciar sesi[oó]n/i.test(msg) ? 'login_required'
+        // No se anota de nuevo lo que playwriter-helper ya anotó (err.recorded: contaba doble y la pausa saltaba a 45 y 120 min)
+        // ni los "Salteado"/"en pausa", donde no se abrió nada (alargaban la pausa sin haber intentado).
+        if (!err?.recorded && !/Memoria:.*en pausa|Salteado/i.test(msg)) {
+          const reason = /challenge|two_factor|checkpoint|verificaci[oó]n|pidi[oó] un c[oó]digo/i.test(msg) ? 'challenge'
+            : /clave|password|login|iniciar sesi[oó]n|sin sesi[oó]n/i.test(msg) ? 'login_required'
             : /Playwriter/i.test(msg) ? 'playwriter_not_connected'
             : 'error';
           recordConnectFailure(handle, { reason, detail: msg });

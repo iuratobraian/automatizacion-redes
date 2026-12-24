@@ -27,8 +27,21 @@ Vos solo **buscás y cargás**. No contactás a nadie.
 - Si la sesión de Instagram de la agencia está cerrada y hay clave guardada, la herramienta **inicia sesión sola**
   (puede tardar 1-2 minutos más). Si responde que falta la clave, frená y avisá: el usuario la carga en
   **PROSPECTOS → 🔑 Conectar cuenta**.
-- Si un comando da **error de Chrome/Playwriter/sesión** o se corta a los 10 minutos: reintentá **una** vez;
-  si vuelve a fallar, frená y reportalo. No sigas intentando en loop.
+- Si un comando da **error de Chrome/Playwriter/sesión**, dice **"Chrome de la agencia en pausa"** o se corta a los
+  10 minutos, **no reintentes a ciegas**. Corré una vez:
+  ```bash
+  node tools/prospectos.mjs chrome
+  ```
+  (instantáneo, no abre nada) y hacé lo que diga `queHacer`:
+  - `estado: "listo"` → Chrome ya está conectado: reintentá **una** vez el comando que falló (la pausa no frena con Chrome conectado).
+  - `estado: "playwriter_apagado"` → reintentá **una** vez (la herramienta lo prende sola).
+  - `estado: "chrome_sin_conectar"` → **frená** y reportá: el usuario tiene que abrir Chrome con la cuenta de la agencia
+    en instagram.com y tocar el ícono de Playwriter hasta que quede **verde**.
+  - `estado: "instagram_pide_verificacion"` → **frená** y reportá: Instagram pide verificación o login.
+  - "En pausa, faltan N min" **no** significa que haya que esperar esos minutos: significa que Chrome no está conectado.
+    Apenas el usuario lo pone en verde, los comandos siguen solos aunque la pausa no haya terminado.
+  - Si el usuario te dice que ya lo conectó: corré `chrome` de nuevo antes de reintentar. Si sigue `chromeConectados: 0`,
+    decile que falta tocar el ícono de Playwriter en la pestaña de instagram.com (abrir Chrome solo no alcanza).
 - Si la **API de Meta** está conectada, `perfil` y `agregar` leen las cuentas profesionales por la API (rápido, sin Chrome;
   en la respuesta `fuenteDatos: "api-meta"`) y solo abren Chrome para las cuentas personales. Si Chrome no está
   disponible, podés agregar `--sin-chrome` para cargar solo lo que la API pueda leer.

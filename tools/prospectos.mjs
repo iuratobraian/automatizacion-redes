@@ -10,6 +10,7 @@
  *     (perfil y agregar usan primero la API oficial de Meta si está conectada; --sin-chrome = no abrir Chrome)
  *   node tools/prospectos.mjs agregar usuario1 usuario2 --ia=claude --fuente="Google Maps: uñas Rosario"
  *                                                            → lee, puntúa y guarda los que califican (con mensaje listo)
+ *   node tools/prospectos.mjs chrome                        → ¿Chrome conectado? ¿hay pausa? y qué hacer (instantáneo, no abre nada)
  *   node tools/prospectos.mjs resumen [--ia=claude] [--asignacion=gemini] → qué se agregó hoy
  *   --cubre=<ia>: hacer la porción de otra IA que hoy no tuvo cupo (relevo). Ej. --ia=chatgpt --cubre=claude
  *   Cada prospecto agregado guarda captura de su Instagram y de su web (--sin-capturas para saltearlas).
@@ -105,17 +106,27 @@ function takeCliLock(label) {
  * Pausa de Chrome de la cuenta (recién se abrió, o falló hace poco): esperarla acá, porque las IAs no saben
  * esperar solas y antes cada candidato salía "rechazado" sin leerse. Se vuelve a mirar después de cada espera
  * (otro bot pudo alargarla). Si pasa de MAX_CHROME_WAIT_MS, corta con un error claro en vez de abrir igual.
- * "Abierto hace poco" no frena si Chrome ya está conectado: en ese caso no se abre ningún perfil.
+ * La pausa solo sirve para no abrir ventanas de Chrome una y otra vez: si Chrome YA está conectado a Playwriter
+ * no frena (salvo que Instagram haya pedido verificación o login), así apenas el usuario lo pone en verde se sigue.
  */
+const IG_PROBLEM_RE = /challenge|login|two_factor|checkpoint/i;
 async function waitChromeGate(handle) {
   const deadline = Date.now() + MAX_CHROME_WAIT_MS;
   for (;;) {
     const gate = canOpenProfile(handle);
     if (gate.allowed) return;
-    if (gate.reason === 'opened_recently' && (await daemonStatus()).extensions.length) return;
+    if (!IG_PROBLEM_RE.test(gate.reason)) {
+      // Chrome conectado → seguir. Playwriter apagado → seguir también: lo prende ensurePlaywriterReady, que igual
+      // respeta la pausa antes de abrir una ventana (y la extensión suele volver a conectarse sola al prenderlo).
+      const st = await daemonStatus();
+      if (st.extensions.length || !st.up) return;
+    }
     const mins = Math.max(1, Math.ceil(gate.waitRemainingMs / 60_000));
     if (Date.now() + gate.waitRemainingMs > deadline) {
-      throw new Error(`Chrome de la agencia en pausa (${gate.reason}, faltan ${mins} min). No se abre hasta entonces: no reintentes ahora, seguí más tarde o terminá con el resumen.`);
+      if (IG_PROBLEM_RE.test(gate.reason)) {
+        throw new Error(`Chrome de la agencia en pausa (${gate.reason}, faltan ${mins} min): Instagram pidió verificación o login. Frená y reportalo: el usuario tiene que entrar a instagram.com con la cuenta de la agencia y resolverlo.`);
+      }
+      throw new Error(`Chrome de la agencia en pausa (${gate.reason}, faltan ${mins} min): no hay ningún Chrome conectado a Playwriter. No esperes los minutos: corré "node tools/prospectos.mjs chrome" una vez; si sigue sin conectar, frená y reportalo (el usuario abre Chrome con la cuenta de la agencia en instagram.com y toca el ícono de Playwriter hasta que quede verde). Apenas se conecte, los comandos siguen solos.`);
     }
     const secs = Math.ceil(gate.waitRemainingMs / 1000) + 3;
     console.error(`⏳ Chrome en pausa corta (${gate.reason}): espero ${secs} s y sigo.`);
@@ -312,6 +323,30 @@ const commands = {
     out({ ia, cubre: assignment !== ia ? assignment : undefined, capturas, nota: apiNote || undefined, agregados: added, rechazados: rejected, yaExistian: skippedKnown, quedanHoy: Math.max(0, budget - added.length) });
   },
 
+  /** Estado de Chrome/Playwriter para la cuenta de la agencia y qué hacer (instantáneo, no abre nada). */
+  async chrome() {
+    const handle = agencyAccount(readAgencyDB()).igHandle;
+    const st = await daemonStatus();
+    const gate = canOpenProfile(handle);
+    const conectados = st.extensions.length;
+    const pausa = gate.allowed ? null : { motivo: gate.reason, faltanMin: Math.max(1, Math.ceil(gate.waitRemainingMs / 60_000)) };
+    let estado, queHacer;
+    if (pausa && IG_PROBLEM_RE.test(gate.reason)) {
+      estado = 'instagram_pide_verificacion';
+      queHacer = 'Frená y reportalo: el usuario tiene que entrar a instagram.com con la cuenta de la agencia y resolver la verificación o el login.';
+    } else if (conectados) {
+      estado = 'listo';
+      queHacer = 'Chrome conectado: reintentá UNA vez el comando que falló (la pausa no frena mientras Chrome esté conectado). Si vuelve a fallar, frená y reportalo: puede ser que el Chrome conectado no tenga abierta la cuenta de la agencia.';
+    } else if (!st.up) {
+      estado = 'playwriter_apagado';
+      queHacer = 'Reintentá UNA vez el comando que falló: la herramienta prende Playwriter sola. Si vuelve a fallar, frená y reportalo.';
+    } else {
+      estado = 'chrome_sin_conectar';
+      queHacer = 'Frená y reportalo: el usuario tiene que abrir Chrome con la cuenta de la agencia en instagram.com y tocar el ícono de Playwriter hasta que quede verde. No reintentes en loop ni esperes la pausa.';
+    }
+    out({ cuenta: handle, playwriter: st.up ? 'prendido' : 'apagado', chromeConectados: conectados, pausa, estado, queHacer });
+  },
+
   resumen({ flags }) {
     const db = readAgencyDB();
     const list = (db.agencyProspects || []).filter(p => String(p.foundAt || '').startsWith(today()) && (!flags.ia || p.addedBy === flags.ia) && (!flags.asignacion || (p.assignment || p.addedBy) === flags.asignacion));
@@ -322,7 +357,7 @@ const commands = {
 const [cmd, ...argv] = process.argv.slice(2);
 const { flags, rest } = parseArgs(argv);
 if (!commands[cmd]) {
-  console.error('Uso: node tools/prospectos.mjs <plan|existe|hashtag|perfil|agregar|resumen> [...] (ver encabezado del archivo)');
+  console.error('Uso: node tools/prospectos.mjs <plan|existe|hashtag|perfil|agregar|chrome|resumen> [...] (ver encabezado del archivo)');
   process.exit(1);
 }
 Promise.resolve().then(() => commands[cmd]({ flags, rest }))

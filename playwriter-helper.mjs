@@ -168,15 +168,17 @@ export async function ensurePlaywriterReady({ host = '127.0.0.1', port = 19988, 
     }
     await new Promise(r => setTimeout(r, 1500));
   }
-  if (chromeLaunched && launchedClientAccount) {
+  // recorded = esta falla ya quedó en la memoria: quien atrapa el error no la tiene que anotar de nuevo (contaba doble).
+  const recorded = Boolean(chromeLaunched && launchedClientAccount);
+  if (recorded) {
     recordConnectFailure(launchedClientAccount, {
       profileName: launchedProfileName,
       reason: st.up ? 'playwriter_not_connected' : 'playwriter_down',
       detail: 'No se conectó Playwriter tras abrir el perfil'
     });
   }
-  if (!st.up) throw new Error('No pude prender Playwriter. En una terminal corré: npx -y playwriter@latest session new');
-  throw new Error('Playwriter está prendido pero tu Chrome no está conectado: abrí Chrome, entrá a instagram.com y tocá el ícono de Playwriter en esa pestaña (tiene que quedar verde). Después probá de nuevo.');
+  if (!st.up) throw Object.assign(new Error('No pude prender Playwriter. En una terminal corré: npx -y playwriter@latest session new'), { recorded });
+  throw Object.assign(new Error('Playwriter está prendido pero tu Chrome no está conectado: abrí Chrome, entrá a instagram.com y tocá el ícono de Playwriter en esa pestaña (tiene que quedar verde). Después probá de nuevo.'), { recorded });
 }
 
 const TURN_FILE = () => path.join(DATA_DIR, 'playwriter-turn.json');
