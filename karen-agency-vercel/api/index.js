@@ -714,17 +714,27 @@ function getSplitStore(sb) {
   return splitStore;
 }
 
-/** fetch con reintento: la base viaja entera (~800 KB comprimida) y a veces Supabase/KV tarda más de lo normal. */
+/** fetch con reintento: reintenta ante timeouts, errores de red y 5xx transitorios de Supabase/KV. */
 async function fetchDbWithRetry(url, init, timeouts = [12_000, 20_000]) {
   let lastErr = null;
-  for (const ms of timeouts) {
+  let lastResp = null;
+  for (let i = 0; i < timeouts.length; i++) {
+    const ms = timeouts[i];
     try {
-      return await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+      const resp = await fetch(url, { ...init, signal: AbortSignal.timeout(ms) });
+      if (resp.status >= 500 && resp.status < 600 && i < timeouts.length - 1) {
+        console.warn(`[readDB] HTTP ${resp.status} transitorio; reintentando…`);
+        lastResp = resp;
+        await new Promise(r => setTimeout(r, 500));
+        continue;
+      }
+      return resp;
     } catch (err) {
       lastErr = err;
       console.warn(`[readDB] sin respuesta en ${ms} ms: ${err?.message}`);
     }
   }
+  if (lastResp) return lastResp;
   throw lastErr;
 }
 
@@ -755,6 +765,26 @@ function compactAgencyDb(db) {
   if (!db || typeof db !== 'object') return db;
   if (Array.isArray(db.notifications) && db.notifications.length > 80) {
     db.notifications = db.notifications.slice(0, 80);
+  }
+  // Evitar que remoteAutomationQueue infle karen_agency_db (p. ej. audios/clientes en job.result).
+  if (Array.isArray(db.remoteAutomationQueue)) {
+    const twoHoursAgo = Date.now() - 2 * 60 * 60 * 1000;
+    if (db.remoteAutomationQueue.length > 80) {
+      db.remoteAutomationQueue = db.remoteAutomationQueue.slice(-80);
+    }
+    for (const job of db.remoteAutomationQueue) {
+      if (!job || typeof job !== 'object') continue;
+      if (job.result && typeof job.result === 'object' && job.result.client) {
+        delete job.result.client;
+      }
+      if (job.status === 'completed' || job.status === 'failed') {
+        const ts = Date.parse(job.updatedAt || job.createdAt || '') || 0;
+        const keepVoiceResult = job.kind === 'voiceover_generate' && ts >= twoHoursAgo;
+        if (!keepVoiceResult && job.result !== undefined && job.result !== null) {
+          job.result = null;
+        }
+      }
+    }
   }
   for (const c of db.clients || []) {
     if (!c || typeof c !== 'object') continue;
@@ -3206,7 +3236,14 @@ app.post('/api/agency/bridge/automation/complete', async (req, res) => {
       }
     }
   }
-  job.status = req.body?.ok === false ? 'failed' : 'completed'; job.result = result; job.error = String(req.body?.error || '').slice(0, 500); job.updatedAt = new Date().toISOString();
+  const storedResult = result && typeof result === 'object'
+    ? (job.kind === 'voiceover_generate' ? result : { ...result, client: undefined })
+    : result;
+  if (storedResult && typeof storedResult === 'object' && storedResult.client === undefined) delete storedResult.client;
+  job.status = req.body?.ok === false ? 'failed' : 'completed';
+  job.result = job.kind === 'voiceover_generate' ? storedResult : null;
+  job.error = String(req.body?.error || '').slice(0, 500);
+  job.updatedAt = new Date().toISOString();
   await saveDB(db);
   res.json({ success: true, job });
 });
@@ -4285,6 +4322,74 @@ app.get('/api/agency/admin/clients/:id/next-slots', async (req, res) => {
   const kind = ['feed', 'reel', 'story'].includes(String(req.query.kind)) ? String(req.query.kind) : 'feed';
   const count = Math.min(Math.max(parseInt(req.query.count, 10) || 1, 1), 60);
   res.json({ success: true, kind, slots: regimeNextSlots(client, kind, count) });
+});
+
+// Operación en lote para evitar N lecturas/escrituras a Supabase al mover, mandar a papelera o borrar varias fotos.
+app.post('/api/agency/admin/clients/:id/uploads/bulk', async (req, res) => {
+  const ids = [...new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(v => String(v || '').trim()).filter(Boolean))];
+  if (!ids.length) return res.status(400).json({ success: false, error: 'Faltan IDs de archivos.' });
+  const db = await readDB();
+  const client = (db.clients || []).find(c => c.id === req.params.id);
+  if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+  const idSet = new Set(ids);
+  const action = String(req.body?.action || '').trim();
+  const nowIso = new Date().toISOString();
+  let updated = 0;
+
+  if (action === 'delete') {
+    const before = (client.uploads || []).length;
+    client.uploads = (client.uploads || []).filter(u => !idSet.has(String(u?.id || '')));
+    updated = before - client.uploads.length;
+    if (!updated) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+  } else {
+    const nextStatus = req.body?.status ? String(req.body.status) : '';
+    const nextFormat = req.body?.targetFormat && ['feed', 'story', 'reel', 'logo_business', 'photo_bank'].includes(String(req.body.targetFormat))
+      ? String(req.body.targetFormat)
+      : '';
+    const hasReady = req.body?.readyToPublish !== undefined;
+    if (!nextStatus && !nextFormat && !hasReady) {
+      return res.status(400).json({ success: false, error: 'Falta indicar qué cambio aplicar en lote.' });
+    }
+    for (const up of client.uploads || []) {
+      if (!up || !idSet.has(String(up.id || ''))) continue;
+      if (nextStatus) {
+        if (nextStatus === 'trashed') {
+          if (up.status !== 'trashed') up.previousStatus = up.status || 'pending';
+          up.status = 'trashed';
+          up.trashedAt = nowIso;
+        } else {
+          const wasTrashed = up.status === 'trashed';
+          up.status = nextStatus;
+          if (wasTrashed) {
+            delete up.trashedAt;
+            delete up.previousStatus;
+          }
+          if (!wasTrashed && (nextStatus === 'used' || nextStatus === 'published')) {
+            up.usedAt = nowIso;
+            up.usageCount = (Number(up.usageCount) || 0) + 1;
+          }
+        }
+      }
+      if (hasReady) {
+        up.readyToPublish = Boolean(req.body.readyToPublish);
+        if (up.readyToPublish) up.readyAt = nowIso;
+        else delete up.readyAt;
+      }
+      if (nextFormat) {
+        up.targetFormat = nextFormat;
+        if (up.status === 'trashed' && nextStatus !== 'trashed') {
+          up.status = up.previousStatus || 'pending';
+          delete up.trashedAt;
+          delete up.previousStatus;
+        }
+      }
+      updated++;
+    }
+    if (!updated) return res.status(404).json({ success: false, error: 'Material no encontrado' });
+  }
+
+  await saveDB(db);
+  res.json({ success: true, count: updated, failed: Math.max(0, ids.length - updated) });
 });
 
 app.delete('/api/agency/admin/clients/:id/uploads/:uploadId', async (req, res) => {

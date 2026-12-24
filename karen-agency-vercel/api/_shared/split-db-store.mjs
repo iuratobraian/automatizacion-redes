@@ -97,8 +97,13 @@ export function createSplitStore({ url, key, request, encode, decode }) {
 
   async function fetchValues(keys) {
     const out = [];
-    for (let i = 0; i < keys.length; i += 40) {
-      const chunk = keys.slice(i, i + 40).map(k => `"${k.replace(/"/g, '')}"`).join(',');
+    // Pedir la fila base aparte de los clientes para que un bloque grande en base no haga expirar las filas de clientes.
+    const groups = [];
+    if (keys.includes(BASE_KEY)) groups.push([BASE_KEY]);
+    const rest = keys.filter(k => k !== BASE_KEY);
+    for (let i = 0; i < rest.length; i += 40) groups.push(rest.slice(i, i + 40));
+    for (const group of groups) {
+      const chunk = group.map(k => `"${k.replace(/"/g, '')}"`).join(',');
       out.push(...await getJson(`select=key,value,updated_at&key=in.(${encodeURIComponent(chunk)})`));
     }
     return out;

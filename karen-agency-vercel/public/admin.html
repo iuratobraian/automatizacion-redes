@@ -5982,23 +5982,59 @@
       const isTrash = dest === 'trashed';
       const payload = isTrash ? { status: 'trashed' } : { targetFormat: dest };
       let okCount = 0;
-      for (const id of ids) {
-        try {
-          const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(id)}`, {
-            method: 'PUT',
-            body: JSON.stringify(payload)
+      let lastError = '';
+      let usedBulk = false;
+      try {
+        const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/bulk`, {
+          method: 'POST',
+          body: JSON.stringify({ ids, ...payload })
+        });
+        if (res?.success) {
+          usedBulk = true;
+          okCount = Number(res.count) || ids.length;
+          ids.forEach(id => {
+            selectedUploadIds.delete(id);
+            selectedUploadIds.delete(String(id));
           });
-          if (res?.success) { okCount++; selectedUploadIds.delete(id); }
-        } catch (_) {}
+        } else if (res?.error) {
+          usedBulk = true;
+          lastError = String(res.error);
+        }
+      } catch (err) {
+        const msg = String(err?.message || '');
+        if (/404|405|cannot post/i.test(msg) && !/cliente no encontrado|material no encontrado/i.test(msg)) {
+          // Puente/servidor antiguo sin endpoint en lote: fallback individual.
+          usedBulk = false;
+        } else {
+          usedBulk = true;
+          lastError = msg;
+        }
+      }
+      if (!usedBulk) {
+        for (const id of ids) {
+          try {
+            const res = await apiAdmin(`/api/agency/admin/clients/${c.id}/uploads/${encodeURIComponent(id)}`, {
+              method: 'PUT',
+              body: JSON.stringify(payload)
+            });
+            if (res?.success) {
+              okCount++;
+              selectedUploadIds.delete(id);
+              selectedUploadIds.delete(String(id));
+            }
+          } catch (err) {
+            lastError = String(err?.message || lastError);
+          }
+        }
       }
       if (okCount > 0) {
         const labels = { feed: 'Feed', story: 'Historias', reel: 'Reels', logo_business: 'Logo', photo_bank: 'Banco Fotos', trashed: 'Papelera' };
         showToast(`${isTrash ? '🗑️' : '📂'} ${okCount} archivo(s) movido(s) a ${labels[dest] || dest}`);
         await loadOverview(true);
       } else {
-        showToast('No se pudo mover el material seleccionado');
+        showToast(lastError || 'No se pudo mover el material seleccionado');
       }
-      return { ok: okCount, failed: ids.length - okCount };
+      return { ok: okCount, failed: Math.max(0, ids.length - okCount), error: lastError };
     };
 
     const getDraggedAdminIds = (dragId) => {
