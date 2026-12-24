@@ -1,0 +1,63 @@
+{
+  "provider": "gemini-tts",
+  "model": "gemini-2.5-flash-preview-tts",
+  "voice": "Puck",
+  "totalDuration": 50.151,
+  "leadIn": 0.25,
+  "scenes": [
+    {
+      "id": "hook",
+      "text": "¿Seguís perdiendo ventas porque no llegás a responder mensajes, publicar todos los días o mantener tu tienda al día?",
+      "start": 0.25,
+      "speechEnd": 5.979,
+      "end": 6.199,
+      "speechDuration": 5.729,
+      "totalDuration": 5.949
+    },
+    {
+      "id": "portal",
+      "text": "Mirá cómo funciona Karen Studio por dentro. Un equipo real y automatización inteligente trabajando para que tus redes vendan por vos.",
+      "start": 6.199,
+      "speechEnd": 13.834,
+      "end": 14.054,
+      "speechDuration": 7.635,
+      "totalDuration": 7.855
+    },
+    {
+      "id": "panel",
+      "text": "Paso uno: entrás a tu propio panel de cliente. Ves seguidores, alcance, vistas e interacciones en tiempo real, y subís tus fotos desde el celular o Drive.",
+      "start": 14.054,
+      "speechEnd": 22.489,
+      "end": 22.709,
+      "speechDuration": 8.435,
+      "totalDuration": 8.655
+    },
+    {
+      "id": "automation",
+      "text": "Paso dos: en tu calendario aprobás publicaciones en un toque, mientras los mensajes directos y comentarios se atienden las veinticuatro horas.",
+      "start": 22.709,
+      "speechEnd": 31.737,
+      "end": 31.957,
+      "speechDuration": 9.028,
+      "totalDuration": 9.248
+    },
+    {
+      "id": "ecosystem",
+      "text": "Paso tres: conectás tu tienda online, tu landing, tu publicidad y los módulos de tu plan en un solo lugar, sin estrés.",
+      "start": 31.957,
+      "speechEnd": 38.996,
+      "end": 39.236,
+      "speechDuration": 7.039,
+      "totalDuration": 7.279
+    },
+    {
+      "id": "cta",
+      "text": "Automatizar tu negocio no es un gasto: es la mejor inversión que podés hacer hoy. Contactanos ahora y llevá tu marca al próximo nivel.",
+      "start": 39.236,
+      "speechEnd": 47.751,
+      "end": 50.151,
+      "speechDuration": 8.515,
+      "totalDuration": 10.915
+    }
+  ]
+}

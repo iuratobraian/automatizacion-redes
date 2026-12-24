@@ -1,0 +1,656 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Agencia KS Marketing — 2026 Fresh Spots</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --obsidian: #070914;
+    --pearl: #faf6f2;
+    --pearl-card: #ffffff;
+    --ink: #14121d;
+    --ink-soft: #4a4759;
+    --mag: #d91b7a;
+    --mag-b: #ff4ca6;
+    --gold: #d99b26;
+    --gold-b: #f5c85c;
+    --emerald: #059669;
+    --rose: #e11d48;
+    --sans: 'Plus Jakarta Sans', system-ui, sans-serif;
+    --serif: 'Playfair Display', Georgia, serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%;
+    overflow: hidden;
+    background: var(--obsidian);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage { position: relative; width: 100vw; height: 100vh; overflow: hidden; }
+
+  .scene {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    opacity: 0; pointer-events: none; will-change: transform, opacity;
+  }
+
+  /* Top Brand Bar */
+  .top-pill {
+    position: absolute; top: 26px; left: 32px; z-index: 60;
+    display: flex; align-items: center; gap: 10px;
+    padding: 8px 18px 8px 10px; border-radius: 999px;
+    background: rgba(20, 18, 29, 0.85);
+    border: 1px solid rgba(245, 200, 92, 0.35);
+    color: #fde68a; font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .top-pill img { width: 26px; height: 26px; border-radius: 50%; object-fit: contain; }
+
+  .prog-bar { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: rgba(255,255,255,0.12); z-index: 90; }
+  .prog-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--rose), var(--mag), var(--gold-b)); }
+
+  /* PHASE 1: CHAOS DARK HOOK */
+  #scChaos {
+    background: radial-gradient(circle at 20% 20%, #2a0a18 0%, #090b16 55%, #04050b 100%);
+    color: #fff;
+  }
+  .chaos-grid {
+    width: 100%; max-width: 1480px; padding: 0 72px;
+    display: grid; grid-template-columns: 1.05fr 0.95fr; gap: 56px; align-items: center;
+  }
+  .chaos-left { display: flex; flex-direction: column; gap: 22px; align-items: flex-start; }
+  .chaos-badge {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 10px 22px; border-radius: 999px;
+    background: rgba(225, 29, 72, 0.18); border: 1.5px solid rgba(251, 113, 133, 0.6);
+    color: #fecdd3; font-size: 16px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .chaos-title {
+    font-family: var(--serif); font-size: 78px; line-height: 1.05; font-weight: 700; color: #fff;
+  }
+  .chaos-title span {
+    background: linear-gradient(120deg, #fda4af, #f5c85c);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .chaos-clock {
+    display: inline-flex; align-items: center; gap: 14px;
+    padding: 14px 26px; border-radius: 18px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14);
+    font-size: 26px; font-weight: 800; color: #fda4af; font-variant-numeric: tabular-nums;
+  }
+
+  .notif-stack { display: flex; flex-direction: column; gap: 16px; width: 100%; }
+  .notif-item {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 20px 24px; border-radius: 20px;
+    background: rgba(18, 22, 42, 0.94); border: 1.5px solid rgba(251, 113, 133, 0.35);
+    box-shadow: 0 20px 50px rgba(0,0,0,0.55);
+  }
+  .notif-l { display: flex; align-items: center; gap: 16px; }
+  .notif-ico {
+    width: 48px; height: 48px; border-radius: 14px;
+    background: rgba(251, 113, 133, 0.16); display: grid; place-items: center; font-size: 24px; flex-shrink: 0;
+  }
+  .notif-txt strong { display: block; font-size: 21px; color: #fff; }
+  .notif-txt span { display: block; font-size: 15px; color: #cbd5e1; margin-top: 2px; }
+  .notif-time { font-size: 14px; font-weight: 700; color: #fda4af; white-space: nowrap; }
+
+  /* PHASE 2: PEARL EDITORIAL SOLUTION STAGE */
+  #scPearl {
+    background:
+      radial-gradient(circle at 12% 14%, rgba(217, 27, 122, 0.11), transparent 46%),
+      radial-gradient(circle at 88% 82%, rgba(217, 155, 38, 0.14), transparent 48%),
+      var(--pearl);
+    color: var(--ink);
+  }
+  .pearl-layout {
+    width: 100%; max-width: 1580px; padding: 0 72px;
+    display: grid; grid-template-columns: 0.95fr 1.05fr; gap: 56px; align-items: center;
+  }
+  .pearl-copy { display: flex; flex-direction: column; gap: 20px; align-items: flex-start; }
+  .sol-pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 20px; border-radius: 999px;
+    background: rgba(217, 27, 122, 0.10); border: 1.5px solid rgba(217, 27, 122, 0.30);
+    color: var(--mag); font-size: 15px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .sol-problem-strike {
+    font-size: 20px; font-weight: 700; color: var(--rose);
+    text-decoration: line-through; opacity: 0.88;
+  }
+  .pearl-title {
+    font-family: var(--serif); font-size: 62px; line-height: 1.06; font-weight: 700; color: var(--ink);
+  }
+  .pearl-desc { font-size: 23px; line-height: 1.48; color: var(--ink-soft); font-weight: 500; }
+  .pearl-chips { display: flex; flex-wrap: wrap; gap: 10px; }
+  .pearl-chip {
+    padding: 11px 18px; border-radius: 14px;
+    background: #fff; border: 1.5px solid rgba(20, 18, 29, 0.10);
+    box-shadow: 0 10px 26px rgba(20, 18, 29, 0.06);
+    font-size: 17px; font-weight: 700; color: var(--ink);
+  }
+
+  /* Interactive Visual Cards on Right Side */
+  .pearl-visual {
+    position: relative; width: 100%; height: 640px;
+    border-radius: 30px; overflow: hidden;
+    background: #fff; border: 1.5px solid rgba(20, 18, 29, 0.10);
+    box-shadow: 0 36px 90px rgba(20, 18, 29, 0.16);
+    display: flex; flex-direction: column;
+  }
+  .pv-chrome {
+    height: 44px; background: #f4efe9; border-bottom: 1px solid rgba(20,18,29,0.08);
+    display: flex; align-items: center; padding: 0 18px; gap: 8px; flex-shrink: 0;
+  }
+  .pv-dot { width: 11px; height: 11px; border-radius: 50%; }
+  .pv-url { margin-left: 12px; font-size: 13px; font-weight: 700; color: #6b667a; }
+  .pv-body { position: relative; flex: 1; overflow: hidden; background: #faf7f4; }
+  .pv-img { width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block; }
+
+  /* Floating Solution Toast on Visual */
+  .pv-toast {
+    position: absolute; bottom: 24px; left: 24px; right: 24px;
+    padding: 18px 22px; border-radius: 20px;
+    background: rgba(20, 18, 29, 0.94); color: #fff;
+    border: 1px solid rgba(245, 200, 92, 0.45);
+    box-shadow: 0 22px 55px rgba(0,0,0,0.35);
+    display: flex; align-items: center; justify-content: space-between; gap: 14px;
+  }
+  .pv-toast-l { display: flex; align-items: center; gap: 14px; }
+  .pv-toast-ico {
+    width: 46px; height: 46px; border-radius: 14px;
+    background: linear-gradient(135deg, var(--mag), var(--gold));
+    display: grid; place-items: center; font-size: 22px; flex-shrink: 0;
+  }
+  .pv-toast-txt strong { display: block; font-size: 19px; color: #fff; }
+  .pv-toast-txt span { display: block; font-size: 14px; color: #fde68a; margin-top: 2px; }
+  .pv-toast-badge {
+    padding: 8px 14px; border-radius: 999px;
+    background: rgba(16, 185, 129, 0.22); border: 1px solid rgba(110, 231, 183, 0.45);
+    color: #6ee7b7; font-size: 13px; font-weight: 800; white-space: nowrap;
+  }
+
+  .step-dots {
+    position: absolute; bottom: 38px; left: 50%; transform: translateX(-50%);
+    display: flex; gap: 10px; width: 520px;
+  }
+  .step-dot { flex: 1; height: 5px; border-radius: 99px; background: rgba(20,18,29,0.14); overflow: hidden; }
+  .step-dot-fill { height: 100%; width: 0%; background: linear-gradient(90deg, var(--mag), var(--gold)); }
+
+  /* PHASE 3: FREEDOM + CTA */
+  #scFreedom { background: #040712; color: #fff; }
+  .fr-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .fr-scrim { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(4,7,18,0.42), rgba(4,7,18,0.88)); }
+  .fr-content {
+    position: relative; z-index: 10; max-width: 1180px; padding: 0 56px;
+    text-align: center; display: flex; flex-direction: column; align-items: center; gap: 24px;
+  }
+  .fr-pill {
+    padding: 11px 24px; border-radius: 999px;
+    background: rgba(16,185,129,0.20); border: 1.5px solid rgba(110,231,183,0.55);
+    color: #a7f3d0; font-size: 17px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase;
+  }
+  .fr-title { font-family: var(--serif); font-size: 80px; line-height: 1.06; font-weight: 700; }
+  .fr-title span { color: var(--gold-b); }
+  .fr-sub { font-size: 27px; font-weight: 600; color: #f1f5f9; }
+  .cta-btn {
+    margin-top: 10px;
+    display: inline-flex; align-items: center; gap: 14px;
+    padding: 22px 54px; border-radius: 999px;
+    background: linear-gradient(125deg, #f5c85c 0%, #e11d89 100%);
+    color: #040712; font-size: 30px; font-weight: 800;
+    box-shadow: 0 22px 60px rgba(225,29,137,0.36);
+  }
+
+  /* PHASE 4: DELICATE LOGO LOADING OUTRO */
+  #scOutro { background: #040712; color: #fff; }
+  .outro-wrap { display: flex; flex-direction: column; align-items: center; gap: 26px; }
+  .logo-loader-box { position: relative; width: 300px; height: 300px; display: grid; place-items: center; }
+  .logo-comp-ring { position: absolute; inset: 8px; border-radius: 50%; border: 2px solid rgba(253,230,138,0.85); opacity: 0; }
+  .logo-svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+  .logo-core {
+    position: relative; width: 192px; height: 192px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: radial-gradient(circle at 35% 30%, #18203e, #040712);
+    border: 1.5px solid rgba(245,185,66,0.26);
+    box-shadow: 0 22px 60px rgba(0,0,0,0.8);
+  }
+  .logo-core img { width: 134px; height: 134px; object-fit: contain; }
+  .outro-brand { font-family: var(--serif); font-size: 38px; letter-spacing: 0.2em; color: #fde68a; font-weight: 600; text-align: center; }
+  .outro-sub { font-size: 15px; letter-spacing: 0.28em; text-transform: uppercase; color: #94a3b8; font-weight: 700; margin-top: -12px; }
+
+  #flashOverlay {
+    position: absolute; inset: 0;
+    background: radial-gradient(circle, rgba(255,255,255,0.45), rgba(245,200,92,0.18) 55%, transparent 85%);
+    opacity: 0; pointer-events: none; z-index: 80;
+  }
+  #blackCurtain { position: absolute; inset: 0; background: #000; opacity: 0; pointer-events: none; z-index: 85; }
+
+  /* ================= VERTICAL 9:16 OVERRIDES ================= */
+  body.format-9x16 .top-pill { top: 28px; left: 28px; }
+  body.format-9x16 .chaos-grid { grid-template-columns: 1fr; max-width: 960px; padding: 0 48px; gap: 38px; text-align: center; }
+  body.format-9x16 .chaos-left { align-items: center; }
+  body.format-9x16 .chaos-title { font-size: 78px; }
+  body.format-9x16 .notif-item { text-align: left; padding: 22px 24px; }
+
+  body.format-9x16 .pearl-layout { grid-template-columns: 1fr; max-width: 960px; padding: 0 44px; gap: 34px; text-align: center; }
+  body.format-9x16 .pearl-copy { align-items: center; gap: 16px; }
+  body.format-9x16 .pearl-title { font-size: 64px; }
+  body.format-9x16 .pearl-desc { font-size: 26px; }
+  body.format-9x16 .pearl-chips { justify-content: center; }
+  body.format-9x16 .pearl-chip { font-size: 19px; }
+  body.format-9x16 .pearl-visual { height: 780px; border-radius: 34px; }
+  body.format-9x16 .step-dots { width: 720px; bottom: 56px; }
+
+  body.format-9x16 .fr-title { font-size: 80px; }
+  body.format-9x16 .fr-sub { font-size: 30px; }
+  body.format-9x16 .cta-btn { font-size: 34px; padding: 26px 64px; }
+
+  body.format-9x16 .logo-loader-box { width: 350px; height: 350px; }
+  body.format-9x16 .logo-core { width: 222px; height: 222px; }
+  body.format-9x16 .logo-core img { width: 156px; height: 156px; }
+  body.format-9x16 .outro-brand { font-size: 38px; letter-spacing: 0.16em; padding: 0 28px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="prog-bar"><div id="progFill" class="prog-fill"></div></div>
+  <div id="topPill" class="top-pill">
+    <img id="topLogo" src="/assets/karen-ks-logo.png" alt="KS" />
+    <span>Agencia KS Marketing</span>
+  </div>
+
+  <!-- 1. CHAOS DARK HOOK -->
+  <section id="scChaos" class="scene">
+    <div class="chaos-grid">
+      <div class="chaos-left">
+        <div id="chBadge" class="chaos-badge"></div>
+        <h1 id="chTitle" class="chaos-title"></h1>
+        <div id="chClock" class="chaos-clock"></div>
+      </div>
+      <div id="notifStack" class="notif-stack"></div>
+    </div>
+  </section>
+
+  <!-- 2. PEARL EDITORIAL SOLUTIONS -->
+  <section id="scPearl" class="scene">
+    <div id="pearlLayout" class="pearl-layout">
+      <div class="pearl-copy">
+        <span id="solPill" class="sol-pill"></span>
+        <div id="solStrike" class="sol-problem-strike"></div>
+        <h2 id="solTitle" class="pearl-title"></h2>
+        <p id="solDesc" class="pearl-desc"></p>
+        <div id="solChips" class="pearl-chips"></div>
+      </div>
+      <div class="pearl-visual">
+        <div class="pv-chrome">
+          <span class="pv-dot" style="background:#fb7185;"></span>
+          <span class="pv-dot" style="background:#f5b942;"></span>
+          <span class="pv-dot" style="background:#10b981;"></span>
+          <span id="pvUrl" class="pv-url"></span>
+        </div>
+        <div class="pv-body">
+          <img id="pvImg" class="pv-img" src="" alt="" />
+          <div class="pv-toast">
+            <div class="pv-toast-l">
+              <div id="pvIco" class="pv-toast-ico"></div>
+              <div class="pv-toast-txt">
+                <strong id="pvHead"></strong>
+                <span id="pvSub"></span>
+              </div>
+            </div>
+            <div id="pvBadge" class="pv-toast-badge"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="stepDots" class="step-dots"></div>
+  </section>
+
+  <!-- 3. FREEDOM + CONTACTANOS -->
+  <section id="scFreedom" class="scene">
+    <img class="fr-bg" src="/assets/freedom-lifestyle.jpg" alt="" />
+    <div class="fr-scrim"></div>
+    <div class="fr-content">
+      <div class="fr-pill">✦ TU TIEMPO ES TUYO</div>
+      <h2 id="frTitle" class="fr-title"></h2>
+      <p id="frSub" class="fr-sub"></p>
+      <div class="cta-btn">
+        <span>Contactanos</span>
+        <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. DELICATE LOGO LOADING OUTRO -->
+  <section id="scOutro" class="scene">
+    <div class="outro-wrap">
+      <div class="logo-loader-box">
+        <div id="logoCompRing" class="logo-comp-ring"></div>
+        <svg class="logo-svg" viewBox="0 0 300 300">
+          <defs>
+            <linearGradient id="ringGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#fde68a"/>
+              <stop offset="50%" stop-color="#f5b942"/>
+              <stop offset="100%" stop-color="#ff4db2"/>
+            </linearGradient>
+          </defs>
+          <circle cx="150" cy="150" r="134" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+          <circle id="loadArc" cx="150" cy="150" r="134" fill="none" stroke="url(#ringGrad)" stroke-width="3.6" stroke-linecap="round" stroke-dasharray="842" stroke-dashoffset="842"/>
+          <circle id="loadSpark" cx="284" cy="150" r="5" fill="#fde68a" opacity="0"/>
+        </svg>
+        <div id="logoCore" class="logo-core">
+          <img src="/assets/karen-ks-logo.png" alt="Agencia KS Marketing" />
+        </div>
+      </div>
+      <div class="outro-brand">AGENCIA KS MARKETING</div>
+      <div id="outroSub" class="outro-sub">CONTACTANOS · CARGANDO...</div>
+    </div>
+  </section>
+
+  <div id="flashOverlay"></div>
+  <div id="blackCurtain"></div>
+</div>
+
+<script>
+  const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeOutCubic = t => 1 - Math.pow(1 - clamp(t), 3);
+  const easeOutQuart = t => 1 - Math.pow(1 - clamp(t), 4);
+  const easeInOutCubic = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+  const norm = (t, t0, t1) => clamp((t - t0) / (t1 - t0));
+
+  const CONFIGS = {
+    'ks-marketing-todo-en-uno': {
+      duration: 24.0,
+      grooveStart: 4.0,
+      grooveEnd: 17.0,
+      outroStart: 20.0,
+      outroEnd: 23.2,
+      chaosBadge: '⚠️ EL DÍA A DÍA SIN SISTEMA',
+      chaosTitle: '¿Todo suelto y <span>cero tiempo libre</span>?',
+      clockFn: (p) => `⏳ ${lerp(0.5, 3.5, p).toFixed(1)} hs/día perdidas en tareas manuales`,
+      notifs: [
+        ['💬', '47 mensajes sin leer en IG y WhatsApp', 'Pidiendo precios, talles y alias a mano', 'hace 2 min'],
+        ['📍', 'Tu local no aparece en Google Maps', 'Tu competencia se lleva las búsquedas del barrio', 'sin ficha'],
+        ['🛒', 'Pedidos y stock cargados en planillas', 'Errores, demoras y ventas caídas de noche', '23:14 hs'],
+        ['📉', 'Anuncios promocionados sin medición', 'Gasto sin saber qué campaña trae clientes', '0 pixel']
+      ],
+      slides: [
+        {
+          pill: '01 / 06 · COMMUNITY MANAGER + AVATAR',
+          strike: 'Redes abandonadas y sin tiempo para grabarte',
+          title: 'Instagram & Threads manejados por un equipo real',
+          desc: 'Feed, Reels editados, historias diarias, comunidad y clips cortos con tu Avatar Real.',
+          chips: ['✓ Feed + Reels + Stories', '✓ Avatar Real con IA', '✓ Sin contratos forzosos'],
+          url: '🔒 agencia-ks.com/panel-cliente · Resumen',
+          img: (m) => `/captures/client_${m}_top.png`,
+          toast: ['📱', 'Panel Privado KS Marketing', '13.580 seg · 184.500 vistas · 93% meta', 'EN VIVO']
+        },
+        {
+          pill: '02 / 06 · TIENDA ONLINE TIENDACLOUD',
+          strike: 'Pasar precios y alias a mano hasta medianoche',
+          title: 'Tu tienda cobrando 24/7 con dominio gratis',
+          desc: 'La armamos de cero o migramos tu tienda actual en 7 a 10 días con MercadoPago, transferencias y USDT.',
+          chips: ['✓ Creación o migración', '✓ Dominio propio gratis', '✓ Admin mensual opcional'],
+          url: '🔒 tiendacloud.com/tu-marca',
+          img: () => '/assets/srv-tiendacloud.jpg',
+          toast: ['🛍️', 'Nuevo pedido acreditado #1084', 'MercadoPago · Stock descontado solo', '24/7 ACTIVA']
+        },
+        {
+          pill: '03 / 06 · LANDING PAGE + GOOGLE MAPS',
+          strike: 'Visitas que se pierden y local invisible en el mapa',
+          title: 'Te encuentran cerca y te escriben en 1 toque',
+          desc: 'Landing con botón a WhatsApp y Pixel en 4–6 días, más perfil de Google Maps optimizado en 48 hs.',
+          chips: ['✓ Landing + Dominio gratis', '✓ Google Maps en 48 hs', '✓ Reseñas y posts semanales'],
+          url: '🔒 maps.google.com · Tu Negocio Local',
+          img: () => '/assets/srv-landingpage.jpg',
+          toast: ['📍', 'Google Maps + Landing WhatsApp', '4.9 ★ · Consulta directa en 1 clic', 'DESDE 48 HS']
+        },
+        {
+          pill: '04 / 06 · META ADS & GOOGLE ADS',
+          strike: 'Quemar plata apretando "Promocionar"',
+          title: 'Campañas armadas por intención de compra',
+          desc: 'Anuncios en Instagram, Facebook y búsqueda de Google con seguimiento real de conversiones.',
+          chips: ['✓ Meta + Google Búsqueda', '✓ Lanzamiento 3–5 días', '✓ Tu plata va directo a pauta'],
+          url: '🔒 agencia-ks.com/campanas-medidas',
+          img: () => '/assets/srv-meta-google-ads.jpg',
+          toast: ['📣', 'Campañas con conversión medida', 'Públicos por intención de compra real', '3 A 5 DÍAS']
+        },
+        {
+          pill: '05 / 06 · SISTEMAS A MEDIDA & BOTS 24/7',
+          strike: 'Planillas sueltas, olvidos y trabajo repetitivo',
+          title: 'Herramientas pensadas para cómo trabajás vos',
+          desc: 'Conectamos tienda con WhatsApp, stock al día, CRM, alertas de vencimientos y reportes automáticos.',
+          chips: ['✓ Tienda + WhatsApp', '✓ CRM + Alertas + Stock', '✓ Bots en la nube 24/7'],
+          url: '🔒 agencia-ks.com/sistemas-a-medida',
+          img: () => '/assets/srv-custom-automation.jpg',
+          toast: ['⚙️', 'Flujo automático ejecutado', 'Stock + WhatsApp + CRM sincronizados', 'PILOTO AUTO']
+        },
+        {
+          pill: '06 / 06 · TU PANEL PRIVADO DE CLIENTE',
+          strike: 'Agencias que desaparecen y todo por chat suelto',
+          title: 'Aprobás tu calendario y ves todo en vivo',
+          desc: 'Módulos ordenados, calendario editorial interactivo, bandeja de DMs y 10% OFF al combinar servicios.',
+          chips: ['✓ Calendario interactivo', '✓ Aprobación en 1 clic', '✓ 10% bonificación combinada'],
+          url: '🔒 agencia-ks.com/panel-cliente · Calendario',
+          img: (m) => `/captures/client_${m}_cal.png`,
+          toast: ['📅', 'Calendario mensual aprobado', 'Todo el equipo KS trabajando para vos', '100% TUYO']
+        }
+      ],
+      frTitle: 'Todo resuelto. <span>Tu vida de vuelta.</span>',
+      frSub: 'Un solo equipo en Agencia KS Marketing para crecer sin vivir pegado al celular.'
+    },
+
+    'ks-marketing-piloto-automatico': {
+      duration: 16.0,
+      grooveStart: 4.0,
+      grooveEnd: 11.5,
+      outroStart: 13.2,
+      outroEnd: 15.3,
+      chaosBadge: '🕚 23:18 HS · SIGUIENDO DE LARGO',
+      chaosTitle: '¿Seguís contestando precios <span>a esta hora</span>?',
+      clockFn: (p) => `🕚 23:${String(Math.round(lerp(0, 18, p))).padStart(2, '0')} hs · Sin descanso`,
+      notifs: [
+        ['💸', '"Hola, ¿precio y talle? ¿Tienen cuotas?"', 'Otro cliente esperando respuesta manual', 'ahora'],
+        ['📍', '"No encontré la dirección en Google Maps"', 'Perfil desactualizado y sin fotos', 'hace 4 min'],
+        ['📦', 'Stock desactualizado entre tienda y chat', 'Horas perdidas revisando planillas', 'pendiente']
+      ],
+      slides: [
+        {
+          pill: '01 / 03 · VENDÉ SIN ESTAR PRESENTE',
+          strike: 'Responder precios uno por uno y perder ventas de noche',
+          title: 'TiendaCloud 24/7 + Landing + Google Maps',
+          desc: 'Tu tienda cobra sola con dominio gratis, tu landing convierte por WhatsApp y te encuentran en Maps en 48 hs.',
+          chips: ['✓ Tienda + Dominio gratis', '✓ Landing WhatsApp', '✓ Google Maps activo'],
+          url: '🔒 tiendacloud.com/tu-marca',
+          img: () => '/assets/srv-tiendacloud.jpg',
+          toast: ['🛍️', 'Venta automática acreditada', 'Cobrado mientras descansás · Sin comisiones', '24/7']
+        },
+        {
+          pill: '02 / 03 · REDES, AVATAR & PUBLICIDAD',
+          strike: 'Improvisar Reels y promocionar sin resultados',
+          title: 'Community Manager + Meta & Google Ads',
+          desc: 'Equipo real creando tu feed, Reels, historias y Avatar, junto a campañas medidas por intención de compra.',
+          chips: ['✓ IG & Threads completo', '✓ Avatar Real con IA', '✓ Meta & Google Ads'],
+          url: '🔒 agencia-ks.com/panel-cliente · Resumen',
+          img: (m) => `/captures/client_${m}_top.png`,
+          toast: ['📈', '+1.130 seguidores este mes', '184.500 vistas · Campañas midiendo leads', 'EN VIVO']
+        },
+        {
+          pill: '03 / 03 · SISTEMAS A MEDIDA & PANEL',
+          strike: 'Planillas manuales que te quitan el fin de semana',
+          title: 'Bots 24/7 y Panel Privado en un solo lugar',
+          desc: 'Conectamos tu tienda con WhatsApp, stock, CRM y alertas automáticas. Vos solo aprobás en 1 clic.',
+          chips: ['✓ Sistemas a medida', '✓ Panel Privado KS', '✓ 10% OFF combinado'],
+          url: '🔒 agencia-ks.com/panel-cliente · Módulos',
+          img: (m) => `/captures/client_${m}_eco.png`,
+          toast: ['⚙️', 'Operación en piloto automático', 'DMs, comentarios, stock y reportes al día', 'LISTO']
+        }
+      ],
+      frTitle: 'Dejá de operar todo. <span>Viví tu tiempo.</span>',
+      frSub: 'Agencia KS Marketing automatiza y gestiona tu marca de punta a punta.'
+    }
+  };
+
+  let FORMAT = '9x16';
+  let CFG = CONFIGS['ks-marketing-todo-en-uno'];
+  let lastSlide = -1;
+
+  window.initFreshStage = function(spotKey, format) {
+    FORMAT = format;
+    CFG = CONFIGS[spotKey] || CONFIGS['ks-marketing-todo-en-uno'];
+    lastSlide = -1;
+    document.body.classList.toggle('format-9x16', format === '9x16');
+
+    document.getElementById('chBadge').textContent = CFG.chaosBadge;
+    document.getElementById('chTitle').innerHTML = CFG.chaosTitle;
+    document.getElementById('notifStack').innerHTML = CFG.notifs.map((n, i) => `
+      <div id="nf${i}" class="notif-item" style="opacity:0;">
+        <div class="notif-l">
+          <div class="notif-ico">${n[0]}</div>
+          <div class="notif-txt"><strong>${n[1]}</strong><span>${n[2]}</span></div>
+        </div>
+        <span class="notif-time">${n[3]}</span>
+      </div>`).join('');
+
+    document.getElementById('stepDots').innerHTML = CFG.slides.map((_, i) =>
+      `<div class="step-dot"><div id="sd${i}" class="step-dot-fill"></div></div>`).join('');
+
+    document.getElementById('frTitle').innerHTML = CFG.frTitle;
+    document.getElementById('frSub').textContent = CFG.frSub;
+  };
+
+  function applySlide(idx, mode) {
+    if (idx === lastSlide) return;
+    lastSlide = idx;
+    const s = CFG.slides[idx];
+    document.getElementById('solPill').textContent = s.pill;
+    document.getElementById('solStrike').textContent = s.strike;
+    document.getElementById('solTitle').textContent = s.title;
+    document.getElementById('solDesc').textContent = s.desc;
+    document.getElementById('solChips').innerHTML = s.chips.map(c => `<span class="pearl-chip">${c}</span>`).join('');
+    document.getElementById('pvUrl').textContent = s.url;
+    document.getElementById('pvImg').src = s.img(mode);
+    document.getElementById('pvIco').textContent = s.toast[0];
+    document.getElementById('pvHead').textContent = s.toast[1];
+    document.getElementById('pvSub').textContent = s.toast[2];
+    document.getElementById('pvBadge').textContent = s.toast[3];
+  }
+
+  window.renderAt = function(t) {
+    const mode = FORMAT === '9x16' ? 'mobile' : 'desktop';
+    const D = CFG.duration;
+    const { grooveStart, grooveEnd, outroStart, outroEnd } = CFG;
+    document.getElementById('progFill').style.width = `${clamp(t / D) * 100}%`;
+    document.getElementById('topPill').style.opacity = t >= outroStart - 0.15 ? String(1 - norm(t, outroStart - 0.15, outroStart + 0.1)) : '1';
+
+    let flash = 0;
+    [grooveStart, grooveEnd, outroStart].forEach(c => {
+      const dt = Math.abs(t - c);
+      if (dt < 0.16) flash = Math.max(flash, (1 - dt / 0.16) * 0.65);
+    });
+    document.getElementById('flashOverlay').style.opacity = String(flash);
+
+    ['scChaos', 'scPearl', 'scFreedom', 'scOutro'].forEach(id => document.getElementById(id).style.opacity = '0');
+
+    // 1. CHAOS DARK HOOK (0.0 -> grooveStart)
+    if (t < grooveStart + 0.1) {
+      const sc = document.getElementById('scChaos');
+      const exit = easeInOutCubic(norm(t, grooveStart - 0.28, grooveStart + 0.05));
+      sc.style.opacity = String(1 - exit);
+      sc.style.transform = `scale(${1 + exit * 0.08})`;
+      document.getElementById('chClock').textContent = CFG.clockFn(easeOutCubic(norm(t, 0.1, grooveStart - 0.5)));
+
+      CFG.notifs.forEach((_, i) => {
+        const ts = 0.35 + i * (CFG.notifs.length === 4 ? 0.65 : 0.85);
+        const p = easeOutQuart(norm(t, ts, ts + 0.35));
+        const el = document.getElementById(`nf${i}`);
+        el.style.opacity = String(p);
+        el.style.transform = `translateY(${(1 - p) * 28}px) scale(${0.96 + p * 0.04})`;
+      });
+    }
+
+    // 2. PEARL EDITORIAL SOLUTIONS (grooveStart -> grooveEnd)
+    if (t >= grooveStart - 0.08 && t < grooveEnd + 0.1) {
+      const sc = document.getElementById('scPearl');
+      const enter = easeOutCubic(norm(t, grooveStart - 0.05, grooveStart + 0.28));
+      const exit = easeInOutCubic(norm(t, grooveEnd - 0.28, grooveEnd + 0.05));
+      sc.style.opacity = String(enter * (1 - exit));
+
+      const span = grooveEnd - grooveStart;
+      const per = span / CFG.slides.length;
+      const rel = clamp(t - grooveStart, 0, span - 0.001);
+      const idx = Math.min(CFG.slides.length - 1, Math.floor(rel / per));
+      const localT = rel - idx * per;
+      applySlide(idx, mode);
+
+      const sIn = easeOutQuart(norm(localT, 0.0, 0.32));
+      const sOut = easeInOutCubic(norm(localT, per - 0.22, per));
+      const lay = document.getElementById('pearlLayout');
+      lay.style.opacity = String(sIn * (1 - sOut));
+      lay.style.transform = `translateY(${(1 - sIn) * 28 - sOut * 20}px)`;
+      document.getElementById('pvImg').style.transform = `scale(${1.0 + (localT / per) * 0.08})`;
+
+      for (let i = 0; i < CFG.slides.length; i++) {
+        const w = i < idx ? 100 : (i === idx ? (localT / per) * 100 : 0);
+        document.getElementById(`sd${i}`).style.width = `${w}%`;
+      }
+    }
+
+    // 3. FREEDOM + CONTACTANOS (grooveEnd -> outroStart)
+    if (t >= grooveEnd - 0.08 && t < outroStart + 0.1) {
+      const sc = document.getElementById('scFreedom');
+      const enter = easeOutCubic(norm(t, grooveEnd - 0.05, grooveEnd + 0.35));
+      const exit = easeInOutCubic(norm(t, outroStart - 0.25, outroStart + 0.05));
+      sc.style.opacity = String(enter * (1 - exit));
+    }
+
+    // 4. DELICATE LOGO LOADING OUTRO (outroStart -> D)
+    if (t >= outroStart - 0.08) {
+      const sc = document.getElementById('scOutro');
+      sc.style.opacity = String(easeOutCubic(norm(t, outroStart - 0.05, outroStart + 0.28)));
+
+      const loadP = easeInOutCubic(norm(t, outroStart + 0.1, outroEnd));
+      const circ = 2 * Math.PI * 134;
+      const arc = document.getElementById('loadArc');
+      arc.setAttribute('stroke-dasharray', String(circ.toFixed(1)));
+      arc.setAttribute('stroke-dashoffset', String((circ * (1 - loadP)).toFixed(1)));
+
+      const spark = document.getElementById('loadSpark');
+      const angle = loadP * Math.PI * 2;
+      spark.setAttribute('cx', (150 + 134 * Math.cos(angle)).toFixed(2));
+      spark.setAttribute('cy', (150 + 134 * Math.sin(angle)).toFixed(2));
+      spark.setAttribute('opacity', loadP > 0.02 && loadP < 0.99 ? '1' : String(Math.max(0, 1 - norm(t, outroEnd, outroEnd + 0.25))));
+
+      const compRing = document.getElementById('logoCompRing');
+      if (t >= outroEnd) {
+        const cp = easeOutCubic(norm(t, outroEnd, outroEnd + 0.50));
+        compRing.style.opacity = String((1 - cp) * 0.9);
+        compRing.style.transform = `scale(${0.95 + cp * 0.35})`;
+      } else {
+        compRing.style.opacity = '0';
+      }
+
+      const sub = document.getElementById('outroSub');
+      const dots = Math.max(0, Math.floor((Math.max(0, t - outroStart) * 3.0) % 4));
+      if (t < outroEnd) {
+        sub.textContent = 'CONTACTANOS · CARGANDO' + '.'.repeat(dots);
+        sub.style.color = '#94a3b8';
+      } else {
+        sub.textContent = 'CONTACTANOS · LISTO PARA CRECER';
+        sub.style.color = '#fde68a';
+      }
+    }
+
+    document.getElementById('blackCurtain').style.opacity = String(easeInOutCubic(norm(t, D - 0.30, D)));
+  };
+</script>
+</body>
+</html>

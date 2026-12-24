@@ -1,0 +1,17 @@
+{
+  "fps": 15,
+  "clips": {
+    "before_after": {
+      "frames": 95,
+      "fps": 15
+    },
+    "mobile_panel": {
+      "frames": 100,
+      "fps": 15
+    },
+    "avatar_solutions": {
+      "frames": 110,
+      "fps": 15
+    }
+  }
+}

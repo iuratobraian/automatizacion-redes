@@ -617,6 +617,76 @@
       $('musicLibrary').value = '';
       setMusic({ name: f.name, url: URL.createObjectURL(f) }).then(() => s.toast('🎵 Música cargada'));
     });
+    const ytInput = $('ytMusicUrl');
+    const ytBtn = $('ytMusicLoadBtn');
+    if (ytInput && ytBtn) {
+      let ytBusy = false;
+      const loadYoutubeMusic = async () => {
+        if (ytBusy) return;
+        const rawUrl = ytInput.value.trim();
+        if (!rawUrl) {
+          s.toast('Pegá un link de YouTube');
+          ytInput.focus();
+          return;
+        }
+        const prevText = ytBtn.textContent;
+        ytBusy = true;
+        ytBtn.disabled = true;
+        ytInput.disabled = true;
+        ytBtn.textContent = '⏳…';
+        $('audioName').textContent = 'Descargando de YouTube…';
+        try {
+          const init = {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ url: rawUrl }),
+            signal: AbortSignal.timeout(4 * 60_000)
+          };
+          const res = window.__reelsLocalApiFetch
+            ? (await window.__reelsLocalApiFetch('/api/agency/admin/fabrica/youtube-audio', init)).res
+            : await fetch('/api/agency/admin/fabrica/youtube-audio', init);
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `Error ${res.status}`);
+          }
+          const blob = await res.blob();
+          if (!blob.size) throw new Error('El audio descargado está vacío.');
+          const rawTitle = res.headers.get('X-Audio-Title') || '';
+          let title = 'Música de YouTube';
+          if (rawTitle) {
+            try { title = decodeURIComponent(rawTitle) || title; } catch { title = rawTitle; }
+          }
+          const headerDur = Number(res.headers.get('X-Audio-Duration')) || 0;
+          const objectUrl = URL.createObjectURL(blob);
+          $('musicLibrary').value = '';
+          await setMusic({ name: `YT · ${title}`, url: objectUrl, source: 'youtube', sourceUrl: rawUrl });
+          if (s.state.audio && !s.state.audio.duration && headerDur) {
+            s.state.audio.duration = headerDur;
+            refreshPanel();
+          }
+          s.changed();
+          ytInput.value = '';
+          s.toast(`🎵 Música de YouTube cargada: ${title}`);
+        } catch (err) {
+          refreshPanel();
+          s.toast(err.name === 'TimeoutError'
+            ? 'YouTube tardó demasiado en responder.'
+            : (err.message || 'No se pudo cargar el audio de YouTube'));
+        } finally {
+          ytBusy = false;
+          ytBtn.disabled = false;
+          ytInput.disabled = false;
+          ytBtn.textContent = prevText;
+        }
+      };
+      ytBtn.addEventListener('click', loadYoutubeMusic);
+      ytInput.addEventListener('keydown', e => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          loadYoutubeMusic();
+        }
+      });
+    }
     onFile('voiceFile', setVoice);
     onFile('srtFile', loadSrt);
     $('clearAudio').onclick = () => { $('musicLibrary').value = ''; setMusic(null); };

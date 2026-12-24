@@ -1,0 +1,680 @@
+{
+  "voice": "es-AR-TomasNeural",
+  "pitch": "+3Hz",
+  "rate": "+13%",
+  "totalDuration": 45.324,
+  "leadIn": 0.25,
+  "scenes": [
+    {
+      "id": "hook",
+      "text": "¿Seguís perdiendo ventas por no llegar a responder mensajes, publicar todos los días o actualizar tu tienda?",
+      "start": 0.25,
+      "speechEnd": 5.986,
+      "end": 6.226,
+      "speechDuration": 5.736,
+      "totalDuration": 5.976,
+      "words": [
+        {
+          "text": "Seguís",
+          "start": 0.344,
+          "end": 0.676
+        },
+        {
+          "text": "perdiendo",
+          "start": 0.731,
+          "end": 1.063
+        },
+        {
+          "text": "ventas",
+          "start": 1.085,
+          "end": 1.373
+        },
+        {
+          "text": "por",
+          "start": 1.428,
+          "end": 1.517
+        },
+        {
+          "text": "no",
+          "start": 1.55,
+          "end": 1.65
+        },
+        {
+          "text": "llegar",
+          "start": 1.672,
+          "end": 1.904
+        },
+        {
+          "text": "a",
+          "start": 1.915,
+          "end": 1.959
+        },
+        {
+          "text": "responder",
+          "start": 1.981,
+          "end": 2.358
+        },
+        {
+          "text": "mensajes",
+          "start": 2.391,
+          "end": 2.955
+        },
+        {
+          "text": "publicar",
+          "start": 3.176,
+          "end": 3.53
+        },
+        {
+          "text": "todos",
+          "start": 3.619,
+          "end": 3.773
+        },
+        {
+          "text": "los",
+          "start": 3.807,
+          "end": 3.895
+        },
+        {
+          "text": "días",
+          "start": 3.928,
+          "end": 4.194
+        },
+        {
+          "text": "o",
+          "start": 4.227,
+          "end": 4.271
+        },
+        {
+          "text": "actualizar",
+          "start": 4.282,
+          "end": 4.714
+        },
+        {
+          "text": "tu",
+          "start": 4.769,
+          "end": 4.824
+        },
+        {
+          "text": "tienda",
+          "start": 4.88,
+          "end": 5.178
+        }
+      ]
+    },
+    {
+      "id": "portal",
+      "text": "¡Dejá de trabajar para tus redes y hacé que trabajen para vos! Conocé el portal de Karen Studio.",
+      "start": 6.226,
+      "speechEnd": 12.586,
+      "end": 12.826,
+      "speechDuration": 6.36,
+      "totalDuration": 6.6,
+      "words": [
+        {
+          "text": "Dejá",
+          "start": 6.32,
+          "end": 6.619
+        },
+        {
+          "text": "de",
+          "start": 6.652,
+          "end": 6.707
+        },
+        {
+          "text": "trabajar",
+          "start": 6.752,
+          "end": 7.106
+        },
+        {
+          "text": "para",
+          "start": 7.172,
+          "end": 7.294
+        },
+        {
+          "text": "tus",
+          "start": 7.349,
+          "end": 7.438
+        },
+        {
+          "text": "redes",
+          "start": 7.471,
+          "end": 7.814
+        },
+        {
+          "text": "y",
+          "start": 7.858,
+          "end": 7.924
+        },
+        {
+          "text": "hacé",
+          "start": 7.946,
+          "end": 8.156
+        },
+        {
+          "text": "que",
+          "start": 8.212,
+          "end": 8.278
+        },
+        {
+          "text": "trabajen",
+          "start": 8.322,
+          "end": 8.732
+        },
+        {
+          "text": "para",
+          "start": 8.743,
+          "end": 8.898
+        },
+        {
+          "text": "vos",
+          "start": 8.931,
+          "end": 9.23
+        },
+        {
+          "text": "Conocé",
+          "start": 10.065,
+          "end": 10.452
+        },
+        {
+          "text": "el",
+          "start": 10.463,
+          "end": 10.562
+        },
+        {
+          "text": "portal",
+          "start": 10.64,
+          "end": 10.927
+        },
+        {
+          "text": "de",
+          "start": 10.972,
+          "end": 11.027
+        },
+        {
+          "text": "Karen",
+          "start": 11.082,
+          "end": 11.27
+        },
+        {
+          "text": "Studio",
+          "start": 11.292,
+          "end": 11.757
+        }
+      ]
+    },
+    {
+      "id": "panel",
+      "text": "Desde tu propio panel de cliente ves tus objetivos en tiempo real, subís material desde el celu o Drive, y mirás crecer tu marca.",
+      "start": 12.826,
+      "speechEnd": 19.714,
+      "end": 19.934,
+      "speechDuration": 6.888,
+      "totalDuration": 7.108,
+      "words": [
+        {
+          "text": "Desde",
+          "start": 12.92,
+          "end": 13.186
+        },
+        {
+          "text": "tu",
+          "start": 13.241,
+          "end": 13.307
+        },
+        {
+          "text": "propio",
+          "start": 13.363,
+          "end": 13.606
+        },
+        {
+          "text": "panel",
+          "start": 13.661,
+          "end": 13.872
+        },
+        {
+          "text": "de",
+          "start": 13.927,
+          "end": 13.982
+        },
+        {
+          "text": "cliente",
+          "start": 14.038,
+          "end": 14.392
+        },
+        {
+          "text": "ves",
+          "start": 14.414,
+          "end": 14.535
+        },
+        {
+          "text": "tus",
+          "start": 14.591,
+          "end": 14.723
+        },
+        {
+          "text": "objetivos",
+          "start": 14.723,
+          "end": 15.243
+        },
+        {
+          "text": "en",
+          "start": 15.243,
+          "end": 15.332
+        },
+        {
+          "text": "tiempo",
+          "start": 15.376,
+          "end": 15.619
+        },
+        {
+          "text": "real",
+          "start": 15.642,
+          "end": 15.94
+        },
+        {
+          "text": "subís",
+          "start": 16.139,
+          "end": 16.394
+        },
+        {
+          "text": "material",
+          "start": 16.427,
+          "end": 16.825
+        },
+        {
+          "text": "desde",
+          "start": 16.869,
+          "end": 17.024
+        },
+        {
+          "text": "el",
+          "start": 17.024,
+          "end": 17.102
+        },
+        {
+          "text": "celu",
+          "start": 17.113,
+          "end": 17.334
+        },
+        {
+          "text": "o",
+          "start": 17.345,
+          "end": 17.367
+        },
+        {
+          "text": "Drive",
+          "start": 17.411,
+          "end": 17.721
+        },
+        {
+          "text": "y",
+          "start": 17.843,
+          "end": 17.909
+        },
+        {
+          "text": "mirás",
+          "start": 17.931,
+          "end": 18.153
+        },
+        {
+          "text": "crecer",
+          "start": 18.186,
+          "end": 18.44
+        },
+        {
+          "text": "tu",
+          "start": 18.495,
+          "end": 18.551
+        },
+        {
+          "text": "marca",
+          "start": 18.573,
+          "end": 18.883
+        }
+      ]
+    },
+    {
+      "id": "automation",
+      "text": "Calendario listo para aprobar en un toque, y mensajes directos atendidos para convertir consultas en clientes las veinticuatro horas.",
+      "start": 19.934,
+      "speechEnd": 26.558,
+      "end": 26.778,
+      "speechDuration": 6.624,
+      "totalDuration": 6.844,
+      "words": [
+        {
+          "text": "Calendario",
+          "start": 20.028,
+          "end": 20.537
+        },
+        {
+          "text": "listo",
+          "start": 20.559,
+          "end": 20.791
+        },
+        {
+          "text": "para",
+          "start": 20.847,
+          "end": 20.935
+        },
+        {
+          "text": "aprobar",
+          "start": 20.935,
+          "end": 21.245
+        },
+        {
+          "text": "en",
+          "start": 21.267,
+          "end": 21.311
+        },
+        {
+          "text": "un",
+          "start": 21.334,
+          "end": 21.466
+        },
+        {
+          "text": "toque",
+          "start": 21.488,
+          "end": 21.776
+        },
+        {
+          "text": "y",
+          "start": 21.942,
+          "end": 22.008
+        },
+        {
+          "text": "mensajes",
+          "start": 22.03,
+          "end": 22.407
+        },
+        {
+          "text": "directos",
+          "start": 22.429,
+          "end": 22.783
+        },
+        {
+          "text": "atendidos",
+          "start": 22.783,
+          "end": 23.181
+        },
+        {
+          "text": "para",
+          "start": 23.247,
+          "end": 23.369
+        },
+        {
+          "text": "convertir",
+          "start": 23.424,
+          "end": 23.767
+        },
+        {
+          "text": "consultas",
+          "start": 23.811,
+          "end": 24.309
+        },
+        {
+          "text": "en",
+          "start": 24.32,
+          "end": 24.387
+        },
+        {
+          "text": "clientes",
+          "start": 24.442,
+          "end": 24.741
+        },
+        {
+          "text": "las",
+          "start": 24.752,
+          "end": 24.851
+        },
+        {
+          "text": "veinticuatro",
+          "start": 24.862,
+          "end": 25.382
+        },
+        {
+          "text": "horas",
+          "start": 25.426,
+          "end": 25.747
+        }
+      ]
+    },
+    {
+      "id": "ecosystem",
+      "text": "Tu tienda online, landing page, publicidad y automatizaciones conectadas en un solo lugar. ¡Todo bajo control, sin estrés!",
+      "start": 26.778,
+      "speechEnd": 34.746,
+      "end": 35.006,
+      "speechDuration": 7.968,
+      "totalDuration": 8.228,
+      "words": [
+        {
+          "text": "Tu",
+          "start": 26.872,
+          "end": 26.994
+        },
+        {
+          "text": "tienda",
+          "start": 27.06,
+          "end": 27.293
+        },
+        {
+          "text": "online",
+          "start": 27.304,
+          "end": 27.669
+        },
+        {
+          "text": "landing",
+          "start": 27.857,
+          "end": 28.222
+        },
+        {
+          "text": "page",
+          "start": 28.288,
+          "end": 28.565
+        },
+        {
+          "text": "publicidad",
+          "start": 28.742,
+          "end": 29.217
+        },
+        {
+          "text": "y",
+          "start": 29.251,
+          "end": 29.306
+        },
+        {
+          "text": "automatizaciones",
+          "start": 29.317,
+          "end": 30.069
+        },
+        {
+          "text": "conectadas",
+          "start": 30.113,
+          "end": 30.644
+        },
+        {
+          "text": "en",
+          "start": 30.7,
+          "end": 30.777
+        },
+        {
+          "text": "un",
+          "start": 30.799,
+          "end": 30.91
+        },
+        {
+          "text": "solo",
+          "start": 30.921,
+          "end": 31.12
+        },
+        {
+          "text": "lugar",
+          "start": 31.142,
+          "end": 31.408
+        },
+        {
+          "text": "Todo",
+          "start": 32.22,
+          "end": 32.397
+        },
+        {
+          "text": "bajo",
+          "start": 32.431,
+          "end": 32.619
+        },
+        {
+          "text": "control",
+          "start": 32.674,
+          "end": 33.094
+        },
+        {
+          "text": "sin",
+          "start": 33.249,
+          "end": 33.426
+        },
+        {
+          "text": "estrés",
+          "start": 33.448,
+          "end": 33.913
+        }
+      ]
+    },
+    {
+      "id": "cta",
+      "text": "Automatizar tu negocio no es un gasto: es la mejor inversión que podés hacer hoy. Entrá a karenstudio punto com y armá tu plan ahora.",
+      "start": 35.006,
+      "speechEnd": 42.974,
+      "end": 45.324,
+      "speechDuration": 7.968,
+      "totalDuration": 10.318,
+      "words": [
+        {
+          "text": "Automatizar",
+          "start": 35.1,
+          "end": 35.72
+        },
+        {
+          "text": "tu",
+          "start": 35.786,
+          "end": 35.841
+        },
+        {
+          "text": "negocio",
+          "start": 35.864,
+          "end": 36.218
+        },
+        {
+          "text": "no",
+          "start": 36.251,
+          "end": 36.328
+        },
+        {
+          "text": "es",
+          "start": 36.361,
+          "end": 36.461
+        },
+        {
+          "text": "un",
+          "start": 36.483,
+          "end": 36.549
+        },
+        {
+          "text": "gasto",
+          "start": 36.594,
+          "end": 36.937
+        },
+        {
+          "text": "es",
+          "start": 37.246,
+          "end": 37.324
+        },
+        {
+          "text": "la",
+          "start": 37.346,
+          "end": 37.423
+        },
+        {
+          "text": "mejor",
+          "start": 37.456,
+          "end": 37.689
+        },
+        {
+          "text": "inversión",
+          "start": 37.7,
+          "end": 38.087
+        },
+        {
+          "text": "que",
+          "start": 38.131,
+          "end": 38.198
+        },
+        {
+          "text": "podés",
+          "start": 38.264,
+          "end": 38.518
+        },
+        {
+          "text": "hacer",
+          "start": 38.518,
+          "end": 38.729
+        },
+        {
+          "text": "hoy",
+          "start": 38.762,
+          "end": 38.917
+        },
+        {
+          "text": "Entrá",
+          "start": 39.718,
+          "end": 40.061
+        },
+        {
+          "text": "a",
+          "start": 40.095,
+          "end": 40.128
+        },
+        {
+          "text": "karenstudio",
+          "start": 40.183,
+          "end": 40.67
+        },
+        {
+          "text": "punto",
+          "start": 40.747,
+          "end": 40.979
+        },
+        {
+          "text": "com",
+          "start": 41.046,
+          "end": 41.167
+        },
+        {
+          "text": "y",
+          "start": 41.201,
+          "end": 41.223
+        },
+        {
+          "text": "armá",
+          "start": 41.245,
+          "end": 41.466
+        },
+        {
+          "text": "tu",
+          "start": 41.533,
+          "end": 41.588
+        },
+        {
+          "text": "plan",
+          "start": 41.654,
+          "end": 41.798
+        },
+        {
+          "text": "ahora",
+          "start": 41.809,
+          "end": 42.119
+        }
+      ]
+    }
+  ]
+}

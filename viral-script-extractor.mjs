@@ -56,7 +56,7 @@ function jsRuntimeArgs() {
   return cachedJsRuntimeArgs;
 }
 
-async function runYtDlp(args, { timeout = 120_000 } = {}) {
+export async function runYtDlp(args, { timeout = 120_000 } = {}) {
   try {
     const { stdout } = await execFileAsync(ytDlpBin(), ['--no-warnings', '--encoding', 'utf-8', ...jsRuntimeArgs(), ...args], {
       timeout, maxBuffer: 64 * 1024 * 1024

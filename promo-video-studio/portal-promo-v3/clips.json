@@ -1,0 +1,25 @@
+{
+  "fps": 15,
+  "viewport": {
+    "width": 1280,
+    "height": 760
+  },
+  "clips": {
+    "portal": {
+      "frames": 105,
+      "fps": 15
+    },
+    "panel": {
+      "frames": 105,
+      "fps": 15
+    },
+    "automation": {
+      "frames": 120,
+      "fps": 15
+    },
+    "ecosystem": {
+      "frames": 105,
+      "fps": 15
+    }
+  }
+}

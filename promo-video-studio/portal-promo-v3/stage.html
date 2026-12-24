@@ -1,0 +1,590 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Karen Studio — Promo Web Interactiva v3</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,800;1,600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07040c;
+    --gold: #f5c86b;
+    --gold-bright: #ffe4a3;
+    --pink: #f43f8e;
+    --violet: #7c3aed;
+    --emerald: #34d399;
+    --ink: #faf7f2;
+    --muted: rgba(250, 247, 242, 0.78);
+    --sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --serif: 'Playfair Display', Georgia, serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--ink);
+    font-family: var(--sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  #stage {
+    position: relative; width: 100%; height: 100%; overflow: hidden;
+    background: radial-gradient(circle at 22% 18%, #221036 0%, #0d0716 55%, #050308 100%);
+  }
+
+  /* Ambient beat-synced orbs */
+  .orb { position: absolute; border-radius: 50%; filter: blur(95px); pointer-events: none; will-change: transform, opacity; }
+  #orb1 { width: 640px; height: 640px; background: radial-gradient(circle, rgba(244,63,142,0.34), transparent 70%); top: -140px; right: -100px; }
+  #orb2 { width: 700px; height: 700px; background: radial-gradient(circle, rgba(245,200,107,0.24), transparent 70%); bottom: -180px; left: -120px; }
+  #orb3 { width: 520px; height: 520px; background: radial-gradient(circle, rgba(124,58,237,0.26), transparent 70%); top: 38%; left: 40%; }
+  .grid-bg {
+    position: absolute; inset: 0; pointer-events: none; opacity: 0.14;
+    background-image:
+      linear-gradient(rgba(255,255,255,0.06) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255,255,255,0.06) 1px, transparent 1px);
+    background-size: 62px 62px;
+    mask-image: radial-gradient(circle at 50% 48%, black 35%, transparent 90%);
+  }
+
+  /* Top Chrome */
+  #progressWrap { position: absolute; top: 0; left: 0; right: 0; height: 6px; z-index: 70; background: rgba(255,255,255,0.08); }
+  #progressBar { height: 100%; width: 0%; background: linear-gradient(90deg, var(--gold), var(--pink), var(--gold-bright)); box-shadow: 0 0 18px rgba(244,63,142,0.65); }
+
+  #topBrand {
+    position: absolute; z-index: 60; display: flex; align-items: center; gap: 11px;
+    padding: 9px 18px; border-radius: 999px;
+    background: rgba(14, 9, 22, 0.78); border: 1px solid rgba(255,255,255,0.14);
+    font-size: 14px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase;
+  }
+  #topBrand img { width: 26px; height: 26px; border-radius: 7px; object-fit: contain; }
+  .live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
+
+  /* Didactic Stepper (PASO 01 → 04) */
+  #stepper {
+    position: absolute; z-index: 60; display: flex; align-items: center; gap: 10px;
+    padding: 9px 18px; border-radius: 999px;
+    background: rgba(14, 9, 22, 0.78); border: 1px solid rgba(245,200,107,0.32);
+    opacity: 0;
+  }
+  .step-dot {
+    width: 10px; height: 10px; border-radius: 50%;
+    background: rgba(255,255,255,0.22); transition: none;
+  }
+  .step-dot.active { width: 32px; border-radius: 999px; background: linear-gradient(90deg, var(--gold), var(--pink)); box-shadow: 0 0 12px rgba(245,200,107,0.65); }
+  .step-dot.done { background: var(--emerald); }
+  #stepLabel { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; color: var(--gold-bright); text-transform: uppercase; margin-left: 6px; }
+
+  /* Scenes */
+  .scene {
+    position: absolute; inset: 0; opacity: 0; pointer-events: none;
+    display: flex; align-items: center; justify-content: center;
+    will-change: transform, opacity;
+  }
+  .kicker {
+    display: inline-flex; align-items: center; gap: 10px;
+    padding: 9px 20px; border-radius: 999px;
+    background: rgba(245,200,107,0.12); border: 1px solid rgba(245,200,107,0.44);
+    color: var(--gold-bright); font-weight: 800; letter-spacing: 0.13em; text-transform: uppercase; font-size: 16px;
+  }
+  .kicker.pink { background: rgba(244,63,142,0.14); border-color: rgba(244,63,142,0.52); color: #ff94c4; }
+  .kicker.green { background: rgba(52,211,153,0.14); border-color: rgba(52,211,153,0.5); color: #6ee7b7; }
+
+  .headline {
+    font-family: var(--serif); font-weight: 800; line-height: 1.05; letter-spacing: -0.02em;
+    text-shadow: 0 10px 40px rgba(0,0,0,0.62);
+  }
+  .grad-text {
+    background: linear-gradient(120deg, #ffe8ae 0%, #f5c86b 42%, #ff5fa2 100%);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+
+  /* Hook */
+  .hook-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 28px; padding: 0 56px; }
+  .pain-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; margin-top: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 15px 26px; border-radius: 18px;
+    background: rgba(18, 12, 28, 0.88);
+    border: 1px solid rgba(255,255,255,0.16);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.58);
+    font-weight: 700; color: var(--ink);
+  }
+
+  /* Live Interactive Web Showcase Layout */
+  .web-layout {
+    width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
+  }
+  .copy-col { display: flex; flex-direction: column; gap: 18px; z-index: 12; }
+  .sub-desc { color: var(--muted); line-height: 1.45; font-weight: 500; }
+  .bullet-list { display: flex; flex-direction: column; gap: 10px; margin-top: 4px; }
+  .bullet-item {
+    display: inline-flex; align-items: center; gap: 12px;
+    padding: 11px 18px; border-radius: 14px;
+    background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.12);
+    font-weight: 700; color: var(--ink); font-size: 18px;
+  }
+  .bullet-item span.bi-dot { color: var(--gold-bright); font-size: 20px; }
+
+  .browser-col { position: relative; display: flex; align-items: center; justify-content: center; }
+  .browser-frame {
+    position: relative; width: 100%; border-radius: 22px; overflow: hidden;
+    background: #120c1c;
+    border: 1.5px solid rgba(245,200,107,0.42);
+    box-shadow:
+      0 34px 90px rgba(0,0,0,0.78),
+      0 0 0 1px rgba(255,255,255,0.07) inset,
+      0 0 70px rgba(244,63,142,0.20);
+  }
+  .browser-bar {
+    height: 38px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
+    background: linear-gradient(180deg, #1d142c, #140e1f);
+    border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  .b-dot { width: 11px; height: 11px; border-radius: 50%; }
+  .b-url {
+    margin-left: 14px; padding: 4px 16px; border-radius: 999px;
+    background: rgba(255,255,255,0.08); color: rgba(255,255,255,0.82);
+    font-size: 13px; font-weight: 700; letter-spacing: 0.02em;
+  }
+  .b-live-tag {
+    margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+    padding: 3px 11px; border-radius: 999px;
+    background: rgba(52,211,153,0.16); border: 1px solid rgba(52,211,153,0.45);
+    color: #6ee7b7; font-size: 11px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase;
+  }
+  .browser-screen { position: relative; aspect-ratio: 1280 / 760; overflow: hidden; background: #0a0710; }
+  .browser-screen img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  /* Didactic Takeaway Caption Bar */
+  #captionPill {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    z-index: 55; text-align: center;
+    padding: 15px 32px; border-radius: 20px;
+    background: rgba(11, 7, 18, 0.86);
+    border: 1.5px solid rgba(245,200,107,0.34);
+    box-shadow: 0 18px 46px rgba(0,0,0,0.68);
+    color: #fff; font-weight: 700; line-height: 1.28;
+    max-width: 88%; opacity: 0;
+  }
+  #captionPill strong { color: var(--gold-bright); }
+
+  /* Scene 6: CTA Contactanos + Animated Cursor + Glowing KS Outro */
+  .cta-inner { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 26px; padding: 0 64px; }
+  .cta-btn-wrap { position: relative; display: inline-block; margin-top: 8px; }
+  .cta-aura {
+    position: absolute; inset: -18px; border-radius: 999px;
+    background: radial-gradient(circle, rgba(245,200,107,0.65), rgba(244,63,142,0.45), transparent 72%);
+    opacity: 0; pointer-events: none;
+  }
+  .cta-btn {
+    position: relative; overflow: hidden;
+    display: inline-flex; align-items: center; gap: 14px;
+    padding: 24px 58px; border-radius: 999px;
+    background: linear-gradient(120deg, var(--gold-bright), var(--gold) 48%, #ff5fa2 100%);
+    color: #140a1d; font-weight: 900; letter-spacing: -0.01em;
+    box-shadow: 0 22px 58px rgba(244,63,142,0.48), 0 0 0 1px rgba(255,255,255,0.45) inset;
+  }
+  .cta-sweep {
+    position: absolute; top: 0; bottom: 0; width: 42%;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.68), transparent);
+    transform: skewX(-22deg) translateX(-220%);
+  }
+  #ctaCursor {
+    position: absolute; width: 42px; height: 42px; z-index: 20; pointer-events: none;
+    filter: drop-shadow(0 6px 14px rgba(0,0,0,0.65));
+    opacity: 0;
+  }
+  .cta-ripple {
+    position: absolute; left: 50%; top: 50%; width: 90px; height: 90px;
+    margin-left: -45px; margin-top: -45px; border-radius: 50%;
+    border: 4px solid #fff3c4; opacity: 0; pointer-events: none;
+  }
+
+  .logo-halo-wrap { position: relative; width: 210px; height: 210px; display: flex; align-items: center; justify-content: center; }
+  .logo-halo {
+    position: absolute; inset: -16px; border-radius: 50%;
+    background: conic-gradient(from 0deg, var(--gold), var(--pink), var(--violet), var(--gold));
+    filter: blur(24px); opacity: 0.78;
+  }
+  .logo-ring {
+    position: relative; width: 184px; height: 184px; border-radius: 40px; overflow: hidden;
+    background: #120b1c; border: 2px solid rgba(245,200,107,0.7);
+    display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 24px 62px rgba(0,0,0,0.78);
+  }
+  .logo-ring img { width: 82%; height: 82%; object-fit: contain; }
+  .outro-brand { font-family: var(--serif); font-weight: 800; letter-spacing: 0.08em; color: #fff; }
+  .outro-sub { font-weight: 800; letter-spacing: 0.22em; color: var(--gold-bright); text-transform: uppercase; }
+
+  /* ── 16:9 (1920x1080) ── */
+  body.fmt-16x9 #topBrand { top: 26px; left: 36px; }
+  body.fmt-16x9 #stepper { top: 26px; right: 36px; }
+  body.fmt-16x9 .hook-inner .headline { font-size: 94px; max-width: 1500px; }
+  body.fmt-16x9 .hook-inner .chip { font-size: 25px; }
+  body.fmt-16x9 .web-layout { padding: 92px 66px 136px; gap: 46px; }
+  body.fmt-16x9 .copy-col { width: 34%; max-width: 560px; }
+  body.fmt-16x9 .browser-col { width: 66%; }
+  body.fmt-16x9 .headline { font-size: 62px; }
+  body.fmt-16x9 .sub-desc { font-size: 22px; }
+  body.fmt-16x9 #captionPill { bottom: 32px; font-size: 27px; }
+  body.fmt-16x9 .cta-inner .headline { font-size: 92px; max-width: 1460px; }
+  body.fmt-16x9 .cta-btn { font-size: 36px; }
+  body.fmt-16x9 .outro-brand { font-size: 68px; }
+  body.fmt-16x9 .outro-sub { font-size: 21px; }
+
+  /* ── 9:16 (1080x1920) ── */
+  body.fmt-9x16 #topBrand { top: 64px; left: 50%; transform: translateX(-50%); }
+  body.fmt-9x16 #stepper { top: 130px; left: 50%; transform: translateX(-50%); }
+  body.fmt-9x16 .hook-inner .headline { font-size: 82px; }
+  body.fmt-9x16 .pain-row { flex-direction: column; width: 100%; max-width: 780px; }
+  body.fmt-9x16 .hook-inner .chip { font-size: 29px; justify-content: center; padding: 20px 28px; }
+  body.fmt-9x16 .web-layout {
+    flex-direction: column; justify-content: flex-start;
+    padding: 204px 44px 290px; gap: 34px; text-align: center;
+  }
+  body.fmt-9x16 .copy-col { width: 100%; align-items: center; }
+  body.fmt-9x16 .browser-col { width: 100%; }
+  body.fmt-9x16 .headline { font-size: 64px; }
+  body.fmt-9x16 .sub-desc { font-size: 26px; max-width: 900px; }
+  body.fmt-9x16 .bullet-list { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 10px; }
+  body.fmt-9x16 .bullet-item { font-size: 20px; padding: 10px 18px; }
+  body.fmt-9x16 #captionPill { bottom: 118px; font-size: 31px; max-width: 92%; }
+  body.fmt-9x16 .cta-inner .headline { font-size: 78px; }
+  body.fmt-9x16 .cta-btn { font-size: 40px; padding: 28px 66px; }
+  body.fmt-9x16 .outro-brand { font-size: 66px; }
+  body.fmt-9x16 .outro-sub { font-size: 22px; }
+</style>
+</head>
+<body class="fmt-16x9">
+<div id="stage">
+  <div id="orb1" class="orb"></div>
+  <div id="orb2" class="orb"></div>
+  <div id="orb3" class="orb"></div>
+  <div class="grid-bg"></div>
+
+  <div id="progressWrap"><div id="progressBar"></div></div>
+  <div id="topBrand">
+    <img src="/assets/karen-ks-logo.png" alt="KS" />
+    <span>Karen Studio</span>
+    <span class="live-dot"></span>
+  </div>
+  <div id="stepper">
+    <span class="step-dot" id="sd1"></span>
+    <span class="step-dot" id="sd2"></span>
+    <span class="step-dot" id="sd3"></span>
+    <span class="step-dot" id="sd4"></span>
+    <span id="stepLabel">PASO 01</span>
+  </div>
+
+  <!-- SCENE 1: HOOK -->
+  <section id="sc-hook" class="scene">
+    <div class="hook-inner">
+      <div class="kicker pink">⚡ Atención dueños de negocio</div>
+      <h1 class="headline">¿Tu negocio depende<br><span class="grad-text">100% de vos?</span></h1>
+      <div class="pain-row">
+        <div class="chip" id="pain1">❌ Mensajes sin responder</div>
+        <div class="chip" id="pain2">❌ Días sin publicar</div>
+        <div class="chip" id="pain3">❌ Tienda desactualizada</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENES 2-5: SHARED LIVE INTERACTIVE WEB WALKTHROUGH -->
+  <section id="sc-web" class="scene">
+    <div class="web-layout">
+      <div class="copy-col">
+        <div class="kicker" id="webKicker">Así funciona por dentro</div>
+        <h2 class="headline" id="webHeadline">Karen Studio<br><span class="grad-text">en acción</span></h2>
+        <div class="sub-desc" id="webDesc"></div>
+        <div class="bullet-list" id="webBullets"></div>
+      </div>
+      <div class="browser-col">
+        <div class="browser-frame" id="webBrowser">
+          <div class="browser-bar">
+            <span class="b-dot" style="background:#ff5f57"></span>
+            <span class="b-dot" style="background:#febc2e"></span>
+            <span class="b-dot" style="background:#28c840"></span>
+            <span class="b-url" id="webUrl">🔒 Portal Karen Studio</span>
+            <span class="b-live-tag"><span class="live-dot" style="width:7px;height:7px;"></span> Recorrido en vivo</span>
+          </div>
+          <div class="browser-screen">
+            <img id="webScreen" src="/clips/portal/f_0000.jpg" alt="Recorrido web en vivo" />
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCENE 6: CTA CONTACTANOS + GLOWING KS OUTRO -->
+  <section id="sc-cta" class="scene">
+    <div class="cta-inner" id="ctaMain">
+      <div class="kicker">🔥 La decisión inteligente</div>
+      <h2 class="headline">NO ES UN GASTO.<br><span class="grad-text">ES TU MEJOR INVERSIÓN.</span></h2>
+      <div class="cta-btn-wrap">
+        <div class="cta-aura" id="ctaAura"></div>
+        <div class="cta-ripple" id="ctaRipple"></div>
+        <div class="cta-btn" id="ctaBtn">
+          <div class="cta-sweep" id="ctaSweep"></div>
+          <span>Contactanos</span>
+        </div>
+        <svg id="ctaCursor" viewBox="0 0 28 28" fill="none">
+          <path d="M5 3L23 13.5L14.2 15.8L10.5 24.5L5 3Z" fill="#fff7e6" stroke="#180b24" stroke-width="2" stroke-linejoin="round"/>
+        </svg>
+      </div>
+    </div>
+    <div class="cta-inner" id="ctaOutro" style="position:absolute; opacity:0;">
+      <div class="logo-halo-wrap">
+        <div class="logo-halo" id="logoHalo"></div>
+        <div class="logo-ring"><img src="/assets/karen-ks-logo.png" alt="Karen Studio" /></div>
+      </div>
+      <div class="outro-brand">KAREN STUDIO</div>
+      <div class="outro-sub" id="outroSub">CARGANDO TU PRÓXIMO NIVEL</div>
+    </div>
+  </section>
+
+  <div id="captionPill"></div>
+</div>
+
+<script>
+const clamp = (v, min = 0, max = 1) => Math.max(min, Math.min(max, v));
+const easeOutCubic = x => 1 - Math.pow(1 - clamp(x), 3);
+const easeOutBack = x => {
+  const t = clamp(x);
+  const c1 = 1.70158, c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+};
+const easeInOut = x => {
+  const t = clamp(x);
+  return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+};
+
+let TIMELINE = null;
+let CLIPS = null;
+let SCENE_MAP = {};
+let LAST_SRC = '';
+
+const WEB_META = {
+  portal: {
+    step: 1, label: 'INTRO · PORTAL', kicker: 'Mirá cómo funciona', kickerClass: '',
+    headline: 'Karen Studio<br><span class="grad-text">por dentro</span>',
+    desc: 'Un equipo real + automatización inteligente trabajando para que tus redes vendan por vos.',
+    url: '🔒 Portal Karen Studio',
+    bullets: ['Equipo real dedicado', 'Automatización inteligente', 'Foco en ventas y crecimiento'],
+    captions: [
+      'Mirá cómo funciona <strong>Karen Studio por dentro</strong>.',
+      'Un equipo real y <strong>automatización inteligente</strong> trabajando para vos.'
+    ]
+  },
+  panel: {
+    step: 2, label: 'PASO 01 · PANEL', kicker: 'Paso 01 · Tu panel de cliente', kickerClass: 'green',
+    headline: 'Tus métricas.<br><span class="grad-text">En tiempo real.</span>',
+    desc: 'Seguidores, alcance, vistas e interacciones claras, más carga rápida desde celular o Drive.',
+    url: '🔒 Tu Panel de Cliente · Resumen',
+    bullets: ['KPIs reales al instante', 'Objetivos del mes claros', 'Subida desde celu o Drive'],
+    captions: [
+      '<strong>Paso 1:</strong> entrás a tu propio panel de cliente.',
+      'Métricas en tiempo real y <strong>fotos desde tu celu o Drive</strong>.'
+    ]
+  },
+  automation: {
+    step: 3, label: 'PASO 02 · AUTO', kicker: 'Paso 02 · Automatización 24/7', kickerClass: 'pink',
+    headline: 'Aprobá en 1 toque.<br><span class="grad-text">Respondé 24/7.</span>',
+    desc: 'Revisá tu calendario mensual y dejá tus mensajes directos y comentarios listos para vender.',
+    url: '🔒 Calendario & DMs · Automatización 24/7',
+    bullets: ['Calendario interactivo', 'DMs con respuestas listas', 'Seguimiento sin perder leads'],
+    captions: [
+      '<strong>Paso 2:</strong> aprobás publicaciones en tu calendario en un toque.',
+      'Mensajes directos y comentarios <strong>atendidos las 24 horas</strong>.'
+    ]
+  },
+  ecosystem: {
+    step: 4, label: 'PASO 03 · ECOSISTEMA', kicker: 'Paso 03 · Todo conectado', kickerClass: '',
+    headline: 'Todo tu negocio<br><span class="grad-text">en un solo lugar</span>',
+    desc: 'Tienda online, landing page, publicidad y módulos de tu plan integrados sin estrés.',
+    url: '🔒 Módulos del Plan & Servicios',
+    bullets: ['Tienda Online & Landing', 'Publicidad Meta & Google', 'Módulos escalables'],
+    captions: [
+      '<strong>Paso 3:</strong> tienda online, landing y publicidad conectadas.',
+      'Todos los módulos de tu plan <strong>en un solo lugar, sin estrés</strong>.'
+    ]
+  }
+};
+
+window.initStage = function(format, timelineData, clipsMeta) {
+  TIMELINE = timelineData;
+  CLIPS = clipsMeta;
+  document.body.className = `fmt-${format}`;
+  SCENE_MAP = {};
+  for (const sc of TIMELINE.scenes) SCENE_MAP[sc.id] = sc;
+};
+
+function setCaption(text, opacity = 1) {
+  const pill = document.getElementById('captionPill');
+  if (!text || opacity <= 0.02) { pill.style.opacity = '0'; return; }
+  if (pill.innerHTML !== text) pill.innerHTML = text;
+  pill.style.opacity = String(opacity);
+}
+
+window.renderAt = async function(t) {
+  if (!TIMELINE || !CLIPS) return;
+  const total = TIMELINE.totalDuration;
+  document.getElementById('progressBar').style.width = `${(clamp(t / total) * 100).toFixed(2)}%`;
+
+  // Subtle 128 BPM ambient pulse
+  const beat = (t * 128 / 60) % 1;
+  const pulse = Math.exp(-beat * 5.2);
+  document.getElementById('orb1').style.transform = `translate(${Math.sin(t * 0.45) * 45}px, ${Math.cos(t * 0.35) * 30}px) scale(${1 + pulse * 0.06})`;
+  document.getElementById('orb2').style.transform = `translate(${Math.cos(t * 0.4) * 50}px, ${Math.sin(t * 0.4) * 30}px) scale(${1 + pulse * 0.05})`;
+  document.getElementById('orb3').style.transform = `translate(${Math.sin(t * 0.3 + 1) * 40}px, ${Math.cos(t * 0.5) * 38}px)`;
+
+  // Find active scene
+  const hook = SCENE_MAP.hook;
+  const cta = SCENE_MAP.cta;
+  const webIds = ['portal', 'panel', 'automation', 'ecosystem'];
+  let activeWeb = null;
+  for (const id of webIds) {
+    const sc = SCENE_MAP[id];
+    if (sc && t >= sc.start && t < sc.end) { activeWeb = id; break; }
+  }
+
+  // 1. HOOK
+  const hookEl = document.getElementById('sc-hook');
+  if (t < hook.end + 0.05) {
+    const fadeIn = easeOutCubic(t / 0.25);
+    const fadeOut = easeOutCubic((hook.end - t) / 0.25);
+    const op = Math.min(fadeIn, fadeOut);
+    hookEl.style.opacity = String(op);
+    hookEl.style.transform = `scale(${0.95 + easeOutCubic(t / 0.6) * 0.05})`;
+    ['pain1', 'pain2', 'pain3'].forEach((pid, idx) => {
+      const p = clamp((t - (0.55 + idx * 0.65)) / 0.38);
+      const chip = document.getElementById(pid);
+      chip.style.opacity = String(easeOutCubic(p));
+      chip.style.transform = `translateY(${(1 - easeOutBack(p)) * 28}px) scale(${0.9 + easeOutBack(p) * 0.1})`;
+    });
+    const capIdx = t < hook.speechDuration * 0.48 ? 0 : 1;
+    const capText = capIdx === 0
+      ? '¿Seguís perdiendo ventas por <strong>no llegar a responder mensajes</strong>...'
+      : '...publicar todos los días o <strong>mantener tu tienda al día</strong>?';
+    setCaption(capText, op);
+  } else {
+    hookEl.style.opacity = '0';
+  }
+
+  // 2-5. LIVE WEB WALKTHROUGH
+  const webEl = document.getElementById('sc-web');
+  const stepper = document.getElementById('stepper');
+  if (activeWeb) {
+    const sc = SCENE_MAP[activeWeb];
+    const meta = WEB_META[activeWeb];
+    const local = Math.max(0, t - sc.start);
+    const dur = Math.max(0.1, sc.end - sc.start);
+    const prog = clamp(local / dur);
+    const fadeIn = easeOutCubic(local / 0.28);
+    const fadeOut = easeOutCubic((sc.end - t) / 0.25);
+    const op = Math.min(fadeIn, fadeOut);
+
+    webEl.style.opacity = String(op);
+    stepper.style.opacity = String(op);
+    document.getElementById('stepLabel').textContent = meta.label;
+    for (let s = 1; s <= 4; s++) {
+      const d = document.getElementById(`sd${s}`);
+      d.className = 'step-dot' + (s === meta.step ? ' active' : (s < meta.step ? ' done' : ''));
+    }
+
+    const kicker = document.getElementById('webKicker');
+    kicker.textContent = meta.kicker;
+    kicker.className = `kicker ${meta.kickerClass}`;
+    document.getElementById('webHeadline').innerHTML = meta.headline;
+    document.getElementById('webDesc').textContent = meta.desc;
+    document.getElementById('webUrl').textContent = meta.url;
+    document.getElementById('webBullets').innerHTML = meta.bullets.map((b, bi) => {
+      const bp = easeOutCubic(clamp((local - (0.35 + bi * 0.25)) / 0.35));
+      return `<div class="bullet-item" style="opacity:${bp};transform:translateX(${(1 - bp) * -18}px)"><span class="bi-dot">✓</span>${b}</div>`;
+    }).join('');
+
+    const enter = easeOutCubic(local / 0.45);
+    document.getElementById('webBrowser').style.transform =
+      `translateY(${(1 - enter) * 28}px) scale(${0.95 + enter * 0.05})`;
+
+    // Swap live recorded web clip frame cleanly and await decode!
+    const clipInfo = CLIPS.clips[activeWeb];
+    const fIdx = Math.min(clipInfo.frames - 1, Math.floor(prog * clipInfo.frames));
+    const src = `/clips/${activeWeb}/f_${String(fIdx).padStart(4, '0')}.jpg`;
+    if (src !== LAST_SRC) {
+      const img = document.getElementById('webScreen');
+      img.src = src;
+      await img.decode().catch(() => {});
+      LAST_SRC = src;
+    }
+
+    // Update browser chrome URL mid-way through automation & ecosystem for extra clarity
+    if (activeWeb === 'automation' && prog > 0.52) {
+      document.getElementById('webUrl').textContent = '🔒 Mensajes Directos (DM) & Seguimiento';
+    } else if (activeWeb === 'ecosystem' && prog > 0.48) {
+      document.getElementById('webUrl').textContent = '🔒 Servicios · Todo para tu marca';
+    }
+
+    const capText = prog < 0.5 ? meta.captions[0] : meta.captions[1];
+    setCaption(capText, op);
+  } else {
+    webEl.style.opacity = '0';
+    stepper.style.opacity = '0';
+  }
+
+  // 6. CTA CONTACTANOS + CURSOR CLICK + GLOWING KS OUTRO
+  const ctaEl = document.getElementById('sc-cta');
+  if (t >= cta.start - 0.04) {
+    ctaEl.style.opacity = '1';
+    const local = Math.max(0, t - cta.start);
+    const clickLocal = Math.max(1.0, (cta.speechEnd - cta.start) - 0.15);
+    const outroStart = (cta.speechEnd - cta.start) + 0.18;
+    const swap = easeInOut((local - outroStart) / 0.45);
+
+    const mainEl = document.getElementById('ctaMain');
+    mainEl.style.opacity = String(Math.min(easeOutCubic(local / 0.35), 1 - swap));
+    mainEl.style.transform = `scale(${0.94 + easeOutCubic(local / 0.45) * 0.06}) translateY(${-swap * 30}px)`;
+
+    // Shimmer sweep across Contactanos button
+    const sweepP = clamp((local - 0.6) / 1.1);
+    document.getElementById('ctaSweep').style.transform = `skewX(-22deg) translateX(${-220 + sweepP * 540}%)`;
+
+    // Cursor glides onto Contactanos button & clicks!
+    const cur = document.getElementById('ctaCursor');
+    const glideP = easeInOut((local - (clickLocal - 0.95)) / 0.78);
+    const isClicking = local >= clickLocal && local < clickLocal + 0.25;
+    const curOp = local > clickLocal - 1.0 && swap < 0.4 ? Math.min(1, glideP * 2) : 0;
+    cur.style.opacity = String(curOp);
+    cur.style.right = `${140 - glideP * 92}px`;
+    cur.style.bottom = `${-80 + glideP * 76}px`;
+    cur.style.transform = `scale(${isClicking ? 0.82 : 1})`;
+
+    const btnScale = isClicking ? 0.94 : (1 + Math.sin(t * 7) * 0.02);
+    document.getElementById('ctaBtn').style.transform = `scale(${btnScale})`;
+
+    // Click ripple & golden aura burst
+    const ripP = clamp((local - clickLocal) / 0.55);
+    const ripEl = document.getElementById('ctaRipple');
+    ripEl.style.opacity = ripP > 0 && ripP < 1 ? String(1 - ripP) : '0';
+    ripEl.style.transform = `scale(${0.4 + ripP * 2.4})`;
+    document.getElementById('ctaAura').style.opacity = String(ripP > 0 ? (1 - ripP * 0.45) * 0.85 : 0.25);
+
+    // Outro KS Logo reveal (ZERO invented URL!)
+    const outEl = document.getElementById('ctaOutro');
+    outEl.style.opacity = String(swap);
+    outEl.style.transform = `scale(${0.86 + easeOutBack(swap) * 0.14})`;
+    document.getElementById('logoHalo').style.transform = `rotate(${t * 62}deg)`;
+    const dots = '.'.repeat((Math.floor(t * 2.4) % 3) + 1);
+    document.getElementById('outroSub').textContent = `CARGANDO TU PRÓXIMO NIVEL${dots}`;
+
+    if (swap < 0.3) {
+      setCaption('No es un gasto: <strong>es tu mejor inversión</strong>. ¡Contactanos hoy!', Math.min(easeOutCubic(local / 0.35), 1 - swap * 2));
+    } else {
+      setCaption('', 0);
+    }
+  } else {
+    ctaEl.style.opacity = '0';
+  }
+};
+</script>
+</body>
+</html>

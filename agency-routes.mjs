@@ -100,6 +100,7 @@ import { ensureInstagramMp4 } from './video-compat.mjs';
 import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './viral-script-extractor.mjs';
+import { downloadYoutubeAudio } from './youtube-audio-downloader.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
@@ -4111,7 +4112,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       avatarPhraseCount: u.avatarPhraseCount || null, avatarSourceId: u.avatarSourceId || '',
       isCloneVideo: Boolean(u.isCloneVideo), cloneType: u.cloneType || '', clonePhrase: u.clonePhrase || '',
       clonePhraseIndex: Number.isInteger(u.clonePhraseIndex) ? u.clonePhraseIndex : null, cloneTalkId: u.cloneTalkId || '',
-      cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null
+      cloneTalkTitle: u.cloneTalkTitle || '', durationSec: Number(u.durationSec) || null,
+      // Para que el director de la Fábrica no repita material ya usado
+      usageCount: Number(u.usageCount) || 0, reusable: Boolean(u.reusable), maxUses: Number(u.maxUses) || null
     }));
     const audio = (client.audioLibrary || []).map(a => ({ ...a, kind: 'audio' }));
     return [...audio, ...uploads].sort((a, b) => String(b.uploadedAt || b.createdAt || '').localeCompare(String(a.uploadedAt || a.createdAt || '')));
@@ -7968,6 +7971,21 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
+  // 🎵 Música/audio desde un enlace de YouTube (yt-dlp + ffmpeg)
+  app.post('/api/agency/admin/fabrica/youtube-audio', async (req, res) => {
+    try {
+      const out = await downloadYoutubeAudio(req.body?.url);
+      res.setHeader('Content-Type', out.mimeType);
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('X-Audio-Title', encodeURIComponent(out.title));
+      res.setHeader('X-Audio-Channel', encodeURIComponent(out.channel));
+      res.setHeader('X-Audio-Duration', String(out.duration || 0));
+      res.setHeader('Access-Control-Expose-Headers', 'X-Audio-Title, X-Audio-Channel, X-Audio-Duration');
+      res.send(out.buffer);
+    } catch (err) {
+      res.status([400, 413].includes(err.status) ? err.status : 502).json({ success: false, error: err.message });
+    }
+  });
   // 🔥 Sector Virales: bot diario que trae reels/posts virales del nicho de cada cliente (viral-hunter-routes.mjs)
   const viralHunter = mountViralHunterRoutes(app, {
     readAgencyDB, DATA_DIR, contentQueue, searchViralVideos, geminiJson, geminiKey: viralGeminiKey,
@@ -9331,6 +9349,8 @@ export function mountAgencyRoutes(app, orchestrator) {
               up.avatarPrompt = String(info.prompt || '').slice(0, 600);
               const jobHook = hooks.find(h => h.hook === info.hook);
               if (jobHook?.angle) up.avatarAngle = jobHook.angle;
+              if (jobHook?.location) up.avatarLocation = jobHook.location;
+              if (jobHook?.mood) up.avatarMood = jobHook.mood;
               const closer = findCloserByPhrase(piece.phrase);
               if (closer) { up.avatarRole = 'closer'; up.avatarCloser = closer.id; up.avatarCloserGesture = closer.gesture; }
               if (piece.phrase) {
@@ -9349,8 +9369,6 @@ export function mountAgencyRoutes(app, orchestrator) {
           try {
             const db3 = readAgencyDB();
             const c3 = (db3.clients || []).find(c => c.id === client.id);
-              if (jobHook?.location) up.avatarLocation = jobHook.location;
-              if (jobHook?.mood) up.avatarMood = jobHook.mood;
             if (c3) {
               c3.avatarConfig = c3.avatarConfig || {};
               c3.avatarConfig.usedHooks = markAvatarHooksUsed(c3.avatarConfig.usedHooks || [], phrases.length ? phrases : [info.hook]);

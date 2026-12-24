@@ -1,0 +1,54 @@
+{
+  "provider": "gemini-tts",
+  "model": "gemini-3.8-flash-tts",
+  "voice": "Zephyr",
+  "totalDuration": 41.238,
+  "leadIn": 0.25,
+  "scenes": [
+    {
+      "id": "contrast",
+      "text": "¿Cuántas horas por semana perdés tratando de hacer todo solo en tus redes y tu tienda? Ese tiempo vale oro.",
+      "start": 0.25,
+      "speechEnd": 6.207,
+      "end": 6.407,
+      "speechDuration": 5.957,
+      "totalDuration": 6.157
+    },
+    {
+      "id": "before_after",
+      "text": "Mirá el antes y después cuando pasás a Karen Studio: imagen profesional, estrategia real y tu negocio vendiendo incluso mientras dormís.",
+      "start": 6.407,
+      "speechEnd": 14.589,
+      "end": 14.789,
+      "speechDuration": 8.182,
+      "totalDuration": 8.382
+    },
+    {
+      "id": "mobile_control",
+      "text": "Desde tu celular controlás todo en tu panel de cliente: métricas reales, objetivos del mes y cada avance en la palma de tu mano.",
+      "start": 14.789,
+      "speechEnd": 22.503,
+      "end": 22.703,
+      "speechDuration": 7.714,
+      "totalDuration": 7.914
+    },
+    {
+      "id": "avatar_solutions",
+      "text": "Subís tu material, generás contenido con tu avatar real, y conectás tu tienda online, publicidad y automatizaciones en un solo ecosistema.",
+      "start": 22.703,
+      "speechEnd": 31.009,
+      "end": 31.209,
+      "speechDuration": 8.306,
+      "totalDuration": 8.506
+    },
+    {
+      "id": "roi_cta",
+      "text": "Dejá de gastar energía y empezá a invertir en escalar. Karen Studio es la mejor inversión para tu negocio. ¡Contactanos hoy!",
+      "start": 31.209,
+      "speechEnd": 38.888,
+      "end": 41.238,
+      "speechDuration": 7.679,
+      "totalDuration": 10.029
+    }
+  ]
+}

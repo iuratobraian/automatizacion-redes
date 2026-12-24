@@ -28,6 +28,12 @@ media/generated/
 media/profiles/
 promo-video-studio/output/
 promo-video-studio/previews/
+# Material generado de las promos (cuadros de render, capturas, vistas previas y audios): se regenera con los scripts
+promo-video-studio/**/clips/
+promo-video-studio/**/previews/
+promo-video-studio/**/captures/
+promo-video-studio/**/*.wav
+promo-video-studio/**/*.mp3
 .hyperframes/
 fabrica de reels/hyperframes-projects/
 

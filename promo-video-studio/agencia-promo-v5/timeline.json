@@ -1,0 +1,63 @@
+{
+  "provider": "msedge-tts",
+  "model": "edge",
+  "voice": "es-AR-ElenaNeural",
+  "totalDuration": 39.225,
+  "leadIn": 0.25,
+  "scenes": [
+    {
+      "id": "hook",
+      "text": "Tenés un negocio increíble. Pero en Instagram, casi nadie lo ve.",
+      "start": 0.25,
+      "speechEnd": 4.689,
+      "end": 4.939,
+      "speechDuration": 4.439,
+      "totalDuration": 4.689
+    },
+    {
+      "id": "karen",
+      "text": "Para eso existe Karen Studio. Karen y su equipo cuidan tu marca como si fuera propia.",
+      "start": 4.939,
+      "speechEnd": 10.132,
+      "end": 10.332,
+      "speechDuration": 5.193,
+      "totalDuration": 5.393
+    },
+    {
+      "id": "content",
+      "text": "Reels que enganchan, un feed que da confianza, y cada mensaje respondido al instante, las veinticuatro horas.",
+      "start": 10.332,
+      "speechEnd": 16.38,
+      "end": 16.58,
+      "speechDuration": 6.048,
+      "totalDuration": 6.248
+    },
+    {
+      "id": "growth",
+      "text": "Y si querés más: tu tienda online, tu página web y anuncios en Meta y Google. Todo en un solo equipo.",
+      "start": 16.58,
+      "speechEnd": 23.091,
+      "end": 23.291,
+      "speechDuration": 6.511,
+      "totalDuration": 6.711
+    },
+    {
+      "id": "freedom",
+      "text": "Vos te dedicás a tu negocio. Nosotros hacemos que te encuentren, te elijan y te compren.",
+      "start": 23.291,
+      "speechEnd": 28.785,
+      "end": 29.035,
+      "speechDuration": 5.494,
+      "totalDuration": 5.744
+    },
+    {
+      "id": "cta",
+      "text": "Armá tu plan a medida en karenstudio punto com y recibí un regalo de bienvenida. Karen Studio: tu marca, en buenas manos.",
+      "start": 29.035,
+      "speechEnd": 36.825,
+      "end": 39.225,
+      "speechDuration": 7.79,
+      "totalDuration": 10.19
+    }
+  ]
+}

@@ -12,6 +12,7 @@ import { clientFromStrategySnapshot } from '../karen-agency-vercel/api/_shared/c
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from '../karen-agency-vercel/api/_shared/pixabay.mjs';
 import { transcribeVideo } from '../video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from '../viral-script-extractor.mjs';
+import { downloadYoutubeAudio } from '../youtube-audio-downloader.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from '../karen-agency-vercel/api/_shared/factory-library-store.mjs';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
@@ -615,6 +616,27 @@ const server = createServer(async (req, res) => {
       return send(res, 404, { success: false, error: 'Acción desconocida.' });
     } catch (err) {
       return send(res, err.status === 400 ? 400 : 502, { success: false, error: err.message });
+    }
+  }
+  // 🎵 Música/audio desde un enlace de YouTube (yt-dlp + ffmpeg)
+  if (req.method === 'POST' && url.pathname === '/api/agency/admin/fabrica/youtube-audio') {
+    const ct = String(req.headers['content-type'] || '').toLowerCase();
+    if (!ct.includes('application/json')) return send(res, 415, { success: false, error: 'Se esperaba application/json.' });
+    let input;
+    try { input = await readJson(req); } catch (err) { return send(res, err.status || 400, { success: false, error: err.message }); }
+    try {
+      const out = await downloadYoutubeAudio(input?.url);
+      res.writeHead(200, {
+        'content-type': out.mimeType,
+        'cache-control': 'no-store',
+        'x-audio-title': encodeURIComponent(out.title),
+        'x-audio-channel': encodeURIComponent(out.channel),
+        'x-audio-duration': String(out.duration || 0),
+        'access-control-expose-headers': 'X-Audio-Title, X-Audio-Channel, X-Audio-Duration'
+      });
+      return res.end(out.buffer);
+    } catch (err) {
+      return send(res, [400, 413].includes(err.status) ? err.status : 502, { success: false, error: err.message });
     }
   }
   // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
