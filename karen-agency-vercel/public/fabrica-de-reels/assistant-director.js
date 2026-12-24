@@ -13,10 +13,14 @@
 (() => {
   'use strict';
 
+  // cues: cuántas veces como máximo aparece el avatar/clon (apertura + pies entre explicaciones + cierre).
+  // Antes el corto lo mostraba una sola vez (y sin frase de cierre, ni siquiera cerraba).
   const LENGTHS = {
-    corto: { blocks: 3, mid: false, label: 'Corto (20–30 s)' },
-    largo: { blocks: 6, mid: true, label: 'Largo (45–70 s)' }
+    corto: { blocks: 4, mid: true, cues: 4, label: 'Corto (30–45 s)' },
+    largo: { blocks: 6, mid: true, cues: 5, label: 'Largo (50–75 s)' }
   };
+  const BLOCK_MIN_WORDS = 12;   // una explicación de menos de esto no llega a desarrollar nada
+  const BLOCK_MAX_WORDS = 42;
   const lengthOf = row => (row?.cfg?.reelLength === 'largo' ? 'largo' : 'corto');
   const ASSISTANT_VOICE = 'Kore'; // voz gratis de la asistente (es-AR Elena): distinta a la del avatar
   const CUT_EVERY = 3.4;          // un corte de apoyo cada ~3 s mantiene el ritmo
@@ -26,10 +30,24 @@
 
   const clean = s => String(s || '').replace(/\s+/g, ' ').replace(/[📩👇✅❌💾📤🚀🎁]/gu, '').trim();
   const sentences = s => clean(s).split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(x => x.split(' ').length >= 4);
+  // Palabras con las que un título no puede terminar (quedaba «…solo acelera la»)
+  const DANGLING = new Set(['a', 'al', 'el', 'la', 'los', 'las', 'lo', 'un', 'una', 'unos', 'unas', 'de', 'del', 'en', 'con', 'por', 'para', 'y', 'o', 'u', 'e', 'que', 'se', 'su', 'sus', 'tu', 'tus', 'mi', 'mis', 'como', 'más', 'mas', 'muy', 'sin', 'sobre', 'entre', 'hasta', 'desde', 'cuando', 'si', 'no', 'es', 'son', 'ya', 'te', 'me', 'le', 'les', 'nos', 'pero', 'porque', 'cada', 'tan', 'solo', 'sólo']);
   const titleOf = (text, max = 9) => {
-    const w = clean(text).replace(/[.!?¿¡]+$/g, '').split(' ');
-    const t = w.length > max ? w.slice(0, max).join(' ').replace(/[,;:]$/, '') : w.join(' ');
-    if (typeof window !== 'undefined' && window.ScriptClarity) return window.ScriptClarity.phrase(t, max);
+    const full = clean(text).replace(/[.!?¿¡]+$/g, '');
+    // Primero la frase hasta la primera coma/punto si ya es un título completo
+    const first = full.split(/[.;:!?]\s|,\s/)[0];
+    let w = (first.split(' ').length >= 3 && first.split(' ').length <= max ? first : full).split(' ');
+    if (w.length > max) {
+      w = w.slice(0, max);
+      while (w.length > 3 && DANGLING.has(w[w.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ''))) w.pop();
+    }
+    const t = w.join(' ').replace(/[,;:]$/, '');
+    if (typeof window !== 'undefined' && window.ScriptClarity) {
+      const p = window.ScriptClarity.phrase(t, max);
+      const pw = String(p || '').split(' ');
+      // Si ScriptClarity lo vuelve a dejar colgando, se queda la versión limpia
+      if (p && !DANGLING.has(pw[pw.length - 1].toLowerCase().replace(/[^\p{L}]/gu, ''))) return p;
+    }
     return t;
   };
   const keyOf = s => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
@@ -47,16 +65,34 @@
       const k = keyOf(v).slice(0, 60);
       if (!v || v.split(' ').length < 5 || seen.has(k) || out.length >= count) return;
       seen.add(k);
+      // El título en pantalla sale de lo MISMO que dice la asistente (antes se tomaba la pantalla N del guion,
+      // que no tenía nada que ver con la frase y el texto no coincidía con la voz)
       out.push({ title: titleOf(title || v), voice: v });
     };
     (Array.isArray(row.assistantBlocks) ? row.assistantBlocks : []).forEach(b => push(b?.title, b?.voice));
-    if (out.length < count) {
-      const screens = Array.isArray(row.screens) ? row.screens : [];
-      const pool = [row.problem, row.development || row.bridge, row.value, row.delivery || row.solution, row.application, row.reveal]
-        .flatMap(s => sentences(s));
-      pool.forEach((s, k) => push(screens[k] || s, s));
-    }
-    if (out.length < count) sentences(row.voiceover).forEach(s => push(s, s));
+    if (out.length >= count) return out;
+    // Lo que falta sale del guion completo, repartido en explicaciones de 1–3 oraciones para que cada una
+    // desarrolle la idea (antes era una oración suelta por bloque y el reel terminaba sin explicar nada)
+    const used = new Set(out.map(b => keyOf(b.voice).slice(0, 60)));
+    let pool = [row.problem, row.development || row.bridge, row.value, row.delivery || row.solution, row.application, row.reveal]
+      .flatMap(s => sentences(s));
+    if (pool.length < 3) pool = pool.concat(sentences(row.voiceover));
+    pool = pool.filter((s, k, a) => !used.has(keyOf(s).slice(0, 60)) && a.findIndex(x => keyOf(x) === keyOf(s)) === k);
+    // Reparto parejo: cada explicación toma oraciones hasta su parte del guion, sin quedarse corta de bloques
+    const wc = s => s.split(' ').filter(Boolean).length;
+    let blocksLeft = count - out.length;
+    let wordsLeft = pool.reduce((a, s) => a + wc(s), 0);
+    let cur = [];
+    const flush = () => { if (cur.length) { push('', cur.join(' ')); blocksLeft--; } cur = []; };
+    pool.forEach((s, k) => {
+      const have = wc(cur.join(' '));
+      const share = Math.max(BLOCK_MIN_WORDS, (have + wordsLeft) / Math.max(1, blocksLeft));
+      const mustFlush = pool.length - k <= blocksLeft - 1; // las oraciones que quedan alcanzan justo para los otros bloques
+      if (cur.length && (mustFlush || have >= share || have + wc(s) > BLOCK_MAX_WORDS || cur.length >= 3)) flush();
+      cur.push(s);
+      wordsLeft -= wc(s);
+      if (k === pool.length - 1) flush();
+    });
     return out;
   }
 
@@ -79,18 +115,32 @@
    * Elige los clips del avatar / clon: apertura (gancho del avatar o arranque del clon), pie del medio
    * (solo largo) y cierre (gesto del avatar o cierre del clon). Prioriza los menos usados.
    */
-  function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random } = {}) {
+  function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random, blocks = LENGTHS[length]?.blocks || 3 } = {}) {
+    const spec = LENGTHS[length] || LENGTHS.corto;
     const usable = items.filter(x => x && x.url && x.status !== 'trashed' && x.cloneType !== 'complete');
     const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9;
-    const best = (roles, taken) => usable.filter(x => roles.includes(classifyCue(x)) && !taken.has(x.url))
+    // Tampoco se repite la misma frase dicha en dos clips distintos
+    const phraseKey = x => keyOf(x.avatarPhrase || x.clonePhrase || x.url);
+    // Solo clips con UNA frase (o el gesto de cierre marcado): un video de avatar entero sin frase dura demasiado
+    const spoken = x => Boolean(String(x.avatarPhrase || x.clonePhrase || '').trim()) || x.avatarRole === 'closer' || x.avatarCloser;
+    const best = (roles, taken) => usable.filter(x => spoken(x) && roles.includes(classifyCue(x)) && !taken.has(x.url) && !taken.has(phraseKey(x)))
       .sort((a, b) => score(a) - score(b))[0] || null;
     const taken = new Set();
-    const take = x => { if (x) taken.add(x.url); return x; };
+    const take = x => { if (x) { taken.add(x.url); taken.add(phraseKey(x)); } return x; };
     const opener = take(best(['gancho'], taken) || best(['arranque'], taken));
     if (!opener) return null;
-    const mid = LENGTHS[length]?.mid ? take(best(['pie'], taken) || best(['gancho', 'arranque'], taken)) : null;
-    const closer = take(best(['cierre'], taken));
-    return { opener, mid, closer };
+    // Cierre: el gesto/frase de cierre; si no hay, otra frase suelta para que el avatar igual cierre el video
+    // Si el cliente solo grabó ganchos (pasa seguido), cierra con otro gancho: mejor que terminar sin el avatar
+    const closer = take(best(['cierre'], taken) || best(['pie', 'otro'], taken) || best(['gancho', 'arranque'], taken));
+    // Pies entre explicaciones: el avatar vuelve a aparecer entre bloque y bloque (no una sola vez)
+    const mids = [];
+    const room = Math.max(0, Math.min(spec.cues - 1 - (closer ? 1 : 0), blocks - 1));
+    while (spec.mid && mids.length < room) {
+      const x = take(best(['pie'], taken) || best(['otro'], taken) || best(['gancho', 'arranque'], taken));
+      if (!x) break;
+      mids.push(x);
+    }
+    return { opener, mids, mid: mids[0] || null, closer };
   }
 
   /**
@@ -150,10 +200,17 @@
     };
     addCue(cues?.opener, 'opener');
     const n = blocks.length;
-    const half = LENGTHS[length]?.mid && cues?.mid ? Math.ceil(n / 2) : -1;
+    // Pies del avatar repartidos parejo entre las explicaciones: avatar → explica → avatar → explica …
+    const mids = (Array.isArray(cues?.mids) ? cues.mids : [cues?.mid]).filter(Boolean).slice(0, Math.max(0, n - 1));
+    const midAt = new Map();
+    mids.forEach((c, j) => {
+      let at = Math.round(((j + 1) * n) / (mids.length + 1));
+      while (midAt.has(at) && at < n - 1) at++;
+      if (at >= 1 && at <= n - 1 && !midAt.has(at)) midAt.set(at, c);
+    });
     blocks.forEach((b, k) => {
-      if (k === half) addCue(cues.mid, 'mid');
-      addBlock(b, k, n, k === 0 || k === half);
+      if (midAt.has(k)) addCue(midAt.get(k), 'mid');
+      addBlock(b, k, n, k === 0 || midAt.has(k));
     });
     addCue(cues?.closer, 'closer');
     return { clips, beats, voiceAt, total: r2(t) };
@@ -227,9 +284,9 @@
     const usesKey = `ks-avatar-uses:${clientId}`;
     let uses = {};
     try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
-    const picked = pickCues(items, { length, uses });
+    const picked = pickCues(items, { length, uses, blocks: blocks.length });
     if (!picked) return { ok: false, reason: 'No hay clips sueltos del avatar ni de MI clon para abrir el video' };
-    const cueItems = ['opener', 'mid', 'closer'].map(k => picked[k]).filter(Boolean);
+    const cueItems = [picked.opener, ...picked.mids, picked.closer].filter(Boolean);
     log?.(`🧑 Pie del avatar/clon: ${cueItems.map(x => `"${x.avatarPhrase || x.clonePhrase || 'gesto de cierre'}"`).join(' → ')}`);
 
     // Voz de la asistente: una por explicación (voz gratis), para saber cuánto dura cada una
@@ -237,13 +294,24 @@
     const voiced = [];
     for (let k = 0; k < blocks.length; k++) {
       log?.(`🎙️ Asistente grabando la explicación ${k + 1}/${blocks.length}…`);
-      const file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, '', { provider: 'free' });
+      // La voz gratis a veces corta la conexión a mitad de frase: se reintenta antes de dar el reel por perdido
+      let file = null, lastErr = null;
+      for (let a = 0; a < 3 && !file; a++) {
+        try { file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, '', { provider: 'free' }); }
+        catch (err) {
+          lastErr = err;
+          log?.(`🎙️ La voz se cortó (intento ${a + 1}/3), reintento la explicación ${k + 1}…`);
+          await new Promise(r => setTimeout(r, 1200 * (a + 1)));
+        }
+      }
+      if (!file) throw lastErr || new Error('La voz gratis no respondió');
       const buffer = await decode(file);
       voiced.push({ buffer, wordTimings: file.wordTimings || [], dur: buffer.duration });
     }
 
-    // Apoyo: lo que quede de los 4 reproductores (se busca ANTES de cargar los clips del avatar)
-    const maxFill = Math.max(1, MAX_PLAYERS - cueItems.length);
+    // Apoyo: lo que quede de los reproductores (se busca ANTES de cargar los clips del avatar); al menos 2
+    // videos distintos para que las explicaciones no sean siempre la misma toma
+    const maxFill = Math.max(2, MAX_PLAYERS - cueItems.length);
     let fillIdx = ctx.ownVideoIndexes(row).filter(ix => !window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
     if (!fillIdx.length) fillIdx = await ctx.gatherVideos(i, maxFill, log, { ignoreOwn: true }).catch(() => []);
     const fillers = fillIdx.slice(0, maxFill).map(ix => ({ mediaIndex: ix, duration: Number(b.videos()[ix]?.duration) || 6 }));
@@ -260,13 +328,14 @@
       const v = b.videos()[ixs[k]];
       if (v) { v.isAvatar = true; v.singlePhrase = true; v.avatarPhrase = x.avatarPhrase || x.clonePhrase || ''; }
     });
-    const cueOf = k => {
-      const x = picked[k];
+    const cueOf = x => {
       if (!x) return null;
       const ix = ixs[cueItems.indexOf(x)];
-      return { mediaIndex: ix, dur: Math.max(0.6, (Number(b.videos()[ix]?.duration) || 2.5) - 0.1), text: x.avatarPhrase || x.clonePhrase || '' };
+      // La frase entera: se recorta apenas el final (antes con −0,1 s a veces se comía la última sílaba)
+      return { mediaIndex: ix, dur: Math.max(0.6, (Number(b.videos()[ix]?.duration) || 2.5) - 0.04), text: x.avatarPhrase || x.clonePhrase || '' };
     };
-    const cues = { opener: cueOf('opener'), mid: cueOf('mid'), closer: cueOf('closer') };
+    const cues = { opener: cueOf(picked.opener), mids: picked.mids.map(cueOf).filter(Boolean), closer: cueOf(picked.closer) };
+    log?.(`🧑 El avatar aparece ${cueItems.length} ${cueItems.length === 1 ? 'vez' : 'veces'} entre ${blocks.length} explicaciones`);
 
     const transitions = ['zoom-in', 'slide-up', 'light-leak', 'whip-pan', 'circle-reveal', 'crossfade'];
     let copies = 0;
@@ -283,14 +352,15 @@
     const wordTimings = shiftWordTimings(parts);
 
     const subs = {};
-    Object.values(cues).filter(Boolean).forEach(c => { if (c.text) subs[c.mediaIndex] = subsFromText(c.text, c.dur); });
+    [cues.opener, ...cues.mids, cues.closer].filter(Boolean).forEach(c => { if (c.text) subs[c.mediaIndex] = subsFromText(c.text, c.dur); });
     // Si algo falla al cargar la voz, la fila vuelve a como estaba
     const before = { clips: row.clips, directorPlan: row.directorPlan, cfg: row.cfg, avatarMode: row.avatarMode };
     row.clips = tl.clips;
     row.avatarMode = true;
     row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks };
     row.cfg = {
-      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
+      // beatsOn: false → sin los carteles automáticos de reel largo («⚡ Paso clave»…), que pisaban «Paso N de M»
+      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1, beatsOn: false, beats: [],
       dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
       ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
       stickers: (row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector),
@@ -310,7 +380,10 @@
     cueItems.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
     try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
     b.autoMusic?.(row.topicId || row.topic || '');
-    try { window.KSLayer?.autoAccents?.(row, tl.total); } catch (_) {}
+    // Arriba van el título y «Paso N de M» (y con el avatar, su cara): la etiqueta automática de arriba se saca
+    // y el botón de acción va abajo, durante el cierre del avatar, debajo de sus subtítulos.
+    const closerBeat = tl.beats.filter(x => x.kind === 'avatar' && x.role === 'closer').pop();
+    try { window.KSLayer?.autoAccents?.(row, tl.total, { badge: false, buttonY: 0.88, buttonStart: closerBeat ? closerBeat.start : null }); } catch (_) {}
     b.refresh(i);
     return { ok: true, total: tl.total, style: 'asistente' };
   }

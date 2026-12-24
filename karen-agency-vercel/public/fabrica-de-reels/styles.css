@@ -4076,3 +4076,20 @@ body.ui-v2 .layer-track-label {
   0% { background-position: 0% 0%; }
   100% { background-position: 200% 0%; }
 }
+
+/* Cartel de carga sobre la vista previa mientras la AI Video Factory arma el reel que se está mirando */
+.preview-build-loader { position: absolute; inset: 0; z-index: 30; display: flex; align-items: center; justify-content: center;
+  background: rgba(8, 10, 18, 0.62); backdrop-filter: blur(3px); border-radius: inherit; pointer-events: none; }
+.preview-build-loader[hidden] { display: none; }
+.preview-build-loader .pbl-card { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(78%, 280px);
+  padding: 18px 16px; border-radius: 14px; background: rgba(20, 22, 34, 0.92); color: #fff; text-align: center;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); font-size: 13px; }
+.preview-build-loader .pbl-title { font-size: 15px; }
+.preview-build-loader .pbl-step { opacity: 0.85; min-height: 2.4em; line-height: 1.2; }
+.preview-build-loader .pbl-spin { width: 34px; height: 34px; border-radius: 50%; border: 3px solid rgba(255, 255, 255, 0.18);
+  border-top-color: #ffd84d; animation: pbl-spin 0.9s linear infinite; }
+.preview-build-loader .pbl-bar { width: 100%; height: 6px; border-radius: 6px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.preview-build-loader .pbl-bar i { display: block; height: 100%; width: 0; background: #ffd84d; transition: width 0.4s ease; }
+.preview-build-loader .pbl-pct { font-weight: 700; color: #ffd84d; }
+@keyframes pbl-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .preview-build-loader .pbl-spin { animation: none; } }

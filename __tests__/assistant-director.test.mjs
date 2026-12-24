@@ -43,9 +43,22 @@ test('classifyCue y pickCues: gancho del avatar abre, gesto cierra, clon da el p
   ];
   const corto = AD.pickCues(items, { length: 'corto', rnd: () => 0 });
   assert.equal(corto.opener.url, 'a');
-  assert.equal(corto.mid, null);
   assert.equal(corto.closer.url, 'c');
+  // El avatar vuelve entre explicaciones también en el corto
+  assert.equal(corto.mids.map(x => x.url).join(','), 'b');
   assert.equal(AD.pickCues(items, { length: 'largo', rnd: () => 0 }).mid.url, 'b');
+  // Sin frase de cierre: igual cierra con otra frase suelta (antes el avatar salía una sola vez)
+  const sinCierre = AD.pickCues([
+    { url: 'a', avatarPhrase: 'Tu cuenta no crece por esto' },
+    { url: 'e', avatarPhrase: 'La clave está en los primeros segundos' },
+    { url: 'f', clonePhrase: 'Y aparte...' },
+    { url: 'g', clonePhrase: 'Pasa que nadie lo mide' }
+  ], { length: 'corto', rnd: () => 0 });
+  assert.ok(sinCierre.closer, 'sin cierre');
+  assert.equal([sinCierre.opener, ...sinCierre.mids, sinCierre.closer].length, 4);
+  // No repite la misma frase en dos clips
+  const dup = AD.pickCues([{ url: 'a', avatarPhrase: 'Hola esto es así' }, { url: 'a2', avatarPhrase: 'Hola esto es así' }], { rnd: () => 0 });
+  assert.equal(dup.mids.length + (dup.closer ? 1 : 0), 0);
   assert.equal(AD.pickCues([{ url: 'x', clonePhrase: 'Y aparte...' }]), null);
 });
 
@@ -71,9 +84,10 @@ test('planTimeline: avatar → explicaciones con apoyo → pie → cierre, voz e
   assert.equal(broll[0].allowAvatarTransition, true);
   assert.equal(broll[0].transition, 'zoom-in');
   assert.ok(Math.abs(tl.total - tl.clips.reduce((a, c) => a + c.trimEnd - c.trimStart, 0)) < 0.05);
-  // Corto: sin pie en la mitad
-  const corto = AD.planTimeline({ cues, blocks: blocks.slice(0, 3), fillers, length: 'corto' });
-  assert.ok(!corto.beats.some(b => b.role === 'mid'));
+  // Varios pies: avatar → explica → avatar → explica …, nunca dos avatares seguidos
+  const many = AD.planTimeline({ cues: { ...cues, mids: [{ mediaIndex: 4, dur: 2 }, { mediaIndex: 5, dur: 2 }] }, blocks: blocks.slice(0, 3), fillers, length: 'corto' });
+  const seq = many.beats.map(b => (b.kind === 'avatar' ? 'A' : 'b')).join('').replace(/b+/g, 'b');
+  assert.equal(seq, 'AbAbAbA');
 });
 
 test('shiftWordTimings y encodeWav', () => {

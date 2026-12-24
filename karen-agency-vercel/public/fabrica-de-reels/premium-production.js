@@ -1274,7 +1274,16 @@
       try {
         const { res } = await bridge.fetch(`/api/agency/admin/clients/${encodeURIComponent(clientId)}/media`);
         const data = await res.json().catch(() => ({}));
-        for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook)) {
+        // Fuera: papelera, lo ya usado/publicado (o que llegó a su máximo de usos) y los reels ya exportados
+        // por la Fábrica (reel-009.mp4…), que traen textos quemados. «Reutilizable» viene prendido por defecto.
+        const usable = x => {
+          if (x.status === 'trashed' || x.trashedAt || x.trashed === true) return false;
+          if (/^reel-\d{2,}/i.test(String(x.filename || x.name || ''))) return false;
+          const max = Number(x.maxUses) || 0;
+          if (max) return (Number(x.usageCount) || 0) < max;
+          return x.status !== 'used' && x.status !== 'published';
+        };
+        for (const item of (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook && usable(x))) {
           // Cada video del cliente se compara con lo que se dice en cada etapa, no solo con el gancho
           const stageScores = {};
           let best = null;
@@ -1819,6 +1828,11 @@
     const bridge = root.__reelsDirectorBridge;
     const row = bridge?.row(i);
     if (!row) return { ok: false };
+    // Un reel que ya armó el Director (avatar, asistente, charla, tarjetas…) se graba TAL CUAL se ve en la vista
+    // previa. Antes, al exportar, se rehacía entero con Producción Premium y salía otro video, distorsionado.
+    if (row.directorPlan?.beats?.length && !row.directorPlan.premium) {
+      return { ok: true, kept: true };
+    }
     if (!row.directorPlan?.premium || !row.premiumEvaluation) {
       return prepareReel(i, { log, usePixabay });
     }

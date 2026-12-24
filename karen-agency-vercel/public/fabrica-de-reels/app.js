@@ -5185,12 +5185,11 @@
     // 🎬 Director (reel-director.js): video a pantalla completa y UN texto a la vez; sin capas de plantilla,
     // stickers ni modelos 3D encima (eran los que encimaban los mensajes).
     // Se arma solo en cuanto se ve el reel (antes solo al exportar: la vista previa mostraba la plantilla encimada)
-    if (row && state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting) {
+    // Ya no arma el reel por su cuenta: le pasa los reels con guion sin armar a la AI Video Factory
+    // (cola + control de calidad), así hay un solo constructor y no dos pisándose.
+    if (row && state.directorMode === true && window.ReelDirector && !window.ReelDirector.isOn(row) && !row.__dirTried && !state.exporting && !state._batchRunning) {
       row.__dirTried = true;
-      const idx = state.current;
-      window.ReelDirector.prepare(idx, { log: m => status(`🎬 ${m}`) })
-        .then(() => { if (state.current === idx) loadVideo(idx).then(() => drawCurrent(state.scrubT || 0)); })
-        .catch(() => {});
+      window.__reelsFactory?.produceRows?.().catch(() => {});
     }
     const director = Boolean(window.ReelDirector?.isOn(row));
     if (director) {
@@ -5626,6 +5625,9 @@
 
   function applyAutoMotionKitToRow(row, idx = 0) {
     if (!row) return;
+    // Un reel ya armado por el Director tiene su propia composición (títulos, avatar, botón abajo):
+    // el kit automático le borraba el botón de cierre y sumaba textos encima.
+    if (row.directorPlan?.beats?.length) return;
     row.cfg ??= {};
     row.cfg.interleaveTemplate ??= false;
     row.cfg.templateGap ??= 2.1;
@@ -8801,6 +8803,39 @@
       return secs ? `${mins} min ${secs} s` : `${mins} min`;
     };
 
+    /** Cartel de carga encima de la vista previa mientras se arma el reel que estás mirando. */
+    const previewLoader = (() => {
+      let el = null;
+      const ensure = () => {
+        if (el) return el;
+        const host = canvas?.parentElement;
+        if (!host) return null;
+        if (getComputedStyle(host).position === 'static') host.style.position = 'relative';
+        el = document.createElement('div');
+        el.className = 'preview-build-loader';
+        el.setAttribute('role', 'status');
+        el.setAttribute('aria-live', 'polite');
+        el.innerHTML = '<div class="pbl-card"><div class="pbl-spin" aria-hidden="true"></div><strong class="pbl-title"></strong><span class="pbl-step"></span><div class="pbl-bar"><i></i></div><span class="pbl-pct"></span></div>';
+        host.appendChild(el);
+        return el;
+      };
+      return {
+        show(rowIdx, frac, label) {
+          if (rowIdx === null || rowIdx === undefined) return;
+          const box = ensure();
+          if (!box) return;
+          // Solo sobre el reel que se está mirando; en los demás alcanza con la barra del lote
+          box.hidden = rowIdx !== state.current;
+          const pct = Math.round(clamp(Number(frac) || 0, 0, 1) * 100);
+          box.querySelector('.pbl-title').textContent = `Armando el reel ${rowIdx + 1}…`;
+          box.querySelector('.pbl-step').textContent = String(label || '').replace(/^Reel \d+:\s*/, '');
+          box.querySelector('.pbl-bar i').style.width = `${pct}%`;
+          box.querySelector('.pbl-pct').textContent = `${pct}%`;
+        },
+        hide() { if (el) el.hidden = true; }
+      };
+    })();
+
     const batchProgress = (() => {
       const panel = $('batchProgressPanel');
       const titleEl = $('batchProgressTitle');
@@ -8882,16 +8917,23 @@
           panel.hidden = false;
           if (cancelBtn) cancelBtn.hidden = false;
           if (closeBtn) closeBtn.hidden = true;
-          if (titleEl) titleEl.textContent = `🎬 Preparando lote: Reel 1 de ${total}`;
+          stateRun.prefix = '🎬 Preparando lote';
+          if (titleEl) titleEl.textContent = `${stateRun.prefix}: Reel 1 de ${total}`;
           if (detailEl) detailEl.textContent = 'Iniciando producción del lote…';
           renderTick();
           stateRun.timerId = setInterval(renderTick, 1000);
         },
-        step(reelIndex, fraction, detailLabel) {
+        /** Cambia el encabezado de la barra (ej. «🏭 AI Video Factory»). */
+        label(prefix) {
+          stateRun.prefix = String(prefix || '🎬 Preparando lote');
+          if (titleEl) titleEl.textContent = `${stateRun.prefix}: Reel ${stateRun.currentIdx + 1} de ${stateRun.total}`;
+        },
+        step(reelIndex, fraction, detailLabel, rowIdx = null) {
           if (!panel || panel.hidden) return;
           stateRun.currentIdx = reelIndex;
           stateRun.currentFrac = clamp(Number(fraction) || 0, 0, 1);
-          if (titleEl) titleEl.textContent = `🎬 Preparando lote: Reel ${reelIndex + 1} de ${stateRun.total}`;
+          if (titleEl) titleEl.textContent = `${stateRun.prefix || '🎬 Preparando lote'}: Reel ${reelIndex + 1} de ${stateRun.total}`;
+          previewLoader.show(rowIdx, stateRun.currentFrac, detailLabel);
           if (detailEl && detailLabel) detailEl.textContent = detailLabel;
           renderTick();
         },
@@ -8902,6 +8944,7 @@
           renderTick();
         },
         finish({ okCount = stateRun.total, failCount = 0 } = {}) {
+          previewLoader.hide();
           if (!panel) return;
           stopTimer();
           const elapsedMs = Math.max(0, Date.now() - stateRun.startedAt);
@@ -8926,6 +8969,7 @@
           if (closeBtn) closeBtn.hidden = false;
         },
         cancel() {
+          previewLoader.hide();
           if (!panel) return;
           stopTimer();
           const elapsedMs = Math.max(0, Date.now() - stateRun.startedAt);
@@ -8939,6 +8983,7 @@
         },
         hide() {
           stopTimer();
+          previewLoader.hide();
           if (panel) panel.hidden = true;
         }
       };
@@ -8959,12 +9004,85 @@
      */
     const PQ = () => window.ProductionQueue;
     const notifyProduction = () => emit('reels:production', { rows: state.rows.length });
+    /**
+     * Guion flaco → la IA escribe las explicaciones. Muchos guiones de la biblioteca repiten las mismas 1–2 oraciones
+     * en todos los campos: el reel quedaba con 2 explicaciones y terminaba sin desarrollar nada. Se le pide a la IA
+     * (el mismo generador de «Ideas e IA») un guion del MISMO gancho y se toman sus explicaciones (assistantBlocks).
+     * Si la IA no responde, sigue con lo que hay. Nunca lanza.
+     */
+    const enrichScriptForDirector = async (i, say) => {
+      const row = state.rows[i];
+      const AD = window.AssistantDirector;
+      if (!row || !AD) return false;
+      const need = AD.LENGTHS[AD.lengthOf(row)]?.blocks || 4;
+      if ((row.assistantBlocks || []).filter(b => b?.voice).length >= need - 1) return false;
+      if (AD.narrationBlocks(row, need).length >= need) return false;
+      say?.('🧠 El guion es corto: la IA está escribiendo las explicaciones…');
+      try {
+        const existing = [row.problem, row.development, row.value, row.delivery, row.application, row.reveal]
+          .map(x => String(x || '').trim()).filter((x, k, a) => x && a.indexOf(x) === k).join(' ');
+        const { res } = await localApiFetch('/api/generate-ideas', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: state.clientContext?.topic || row.topicId || row.topic || 'marketing',
+            count: 1,
+            clientId: state.clientContext?.id || '',
+            saveToDb: false,
+            targetDuration: AD.lengthOf(row) === 'largo' ? 'largo' : 'medio',
+            brief: `Desarrollá a fondo ESTE reel, mismo tema y mismo gancho: «${row.hook || ''}». ${existing}`.slice(0, 900),
+            learnedHints: window.ReelBrain?.promptHints?.() || '',
+            ...(window.KSStrategy?.requestExtras?.() || {})
+          })
+        });
+        const data = await res.json().catch(() => ({}));
+        const idea = res.ok ? (data.ideas || [])[0] : null;
+        if (!idea) return false;
+        const blocks = (idea.assistantBlocks || []).filter(b => b && String(b.voice || '').trim().split(/\s+/).length >= 5);
+        if (blocks.length >= 2) row.assistantBlocks = blocks.slice(0, 8);
+        // Los campos vacíos o repetidos del guion se completan con los de la IA (el gancho del reel no se toca)
+        for (const k of ['problem', 'development', 'value', 'delivery', 'application', 'reveal']) {
+          const mine = String(row[k] || '').trim();
+          const dup = mine && ['problem', 'development', 'value', 'delivery', 'application', 'reveal'].some(o => o !== k && String(row[o] || '').trim() === mine);
+          if ((!mine || dup) && idea[k]) row[k] = idea[k];
+        }
+        say?.(`🧠 Guion ampliado: ${AD.narrationBlocks(row, need).length} explicaciones`);
+        return true;
+      } catch (_) {
+        return false;
+      }
+    };
+
     const produceOneReel = async (i, { usePixabay = false, useVoice = true, runId = activeBatchRunId, onProgress } = {}) => {
       const row = state.rows[i];
       if (!row) return { ok: false };
       PQ()?.mark(row, 'analisis');
       notifyProduction();
-      const res = await window.PremiumProducer.prepareReel(i, {
+      // Con el Director activado, la fábrica arma el video con el Director (avatar / clon + apoyo, asistente,
+      // charla…; si no hay cliente hablando, él mismo pasa a Producción Premium). Un solo constructor por reel.
+      const viaDirector = state.directorMode === true && window.ReelDirector;
+      if (viaDirector) {
+        onProgress?.(0.03, 'Revisando que el guion alcance para desarrollar la idea…');
+        await enrichScriptForDirector(i, m => { status(`🧠 Reel ${i + 1}: ${m}`); onProgress?.(0.06, m); });
+      }
+      let dirFrac = 0.08;
+      const res = viaDirector ? await window.ReelDirector.prepare(i, {
+        log: m => {
+          if (runId !== activeBatchRunId) return;
+          status(`🎬 Reel ${i + 1}: ${m}`);
+          const stage = /pixabay|pexels|material|clon|avatar|buscando/i.test(m) ? 'material' : /voz|graband|asistente|subt/i.test(m) ? 'edicion' : null;
+          if (stage && row.production?.stage !== stage) { PQ()?.mark(row, stage, m); notifyProduction(); }
+          // Avance aproximado según el paso que cuenta el Director (nunca retrocede)
+          const k = String(m).match(/explicaci[oó]n (\d+)\/(\d+)/i);
+          const f = k ? 0.35 + 0.4 * (Number(k[1]) / Number(k[2]))
+            : /pie del avatar|clon del cliente/i.test(m) ? 0.2
+            : /material del cliente|pixabay|pexels/i.test(m) ? 0.8
+            : /aparece|cortando/i.test(m) ? 0.88
+            : /transcrip|subt/i.test(m) ? 0.92 : dirFrac + 0.03;
+          dirFrac = Math.min(0.95, Math.max(dirFrac, f));
+          onProgress?.(dirFrac, m);
+        }
+      }).catch(err => ({ ok: false, error: err?.message || 'Error inesperado' })) : await window.PremiumProducer.prepareReel(i, {
         usePixabay,
         useVoice,
         onProgress: (frac, label) => {
@@ -9007,7 +9125,53 @@
       toast(res?.ok ? `🔁 Reel ${i + 1}: ${PQ()?.STAGES[state.rows[i].production?.stage]?.label || 'listo'}` : `⚠️ Reel ${i + 1} volvió a fallar: ${state.rows[i].production?.error || ''}`);
       return res;
     };
-    window.__reelsFactory = Object.freeze({ retryReel, produceOneReel });
+    /**
+     * Director + AI Video Factory: los reels que tienen guion y todavía no están armados pasan por la cola de la
+     * fábrica (material → edición → control de calidad), uno por vez y con su estado en el tablero.
+     * Los que ya están armados o grabados no se tocan.
+     */
+    const produceRows = async ({ force = false } = {}) => {
+      if (state._batchRunning || state.exporting) { toast('Ya hay un lote o una exportación en marcha'); return { ok: false, busy: true }; }
+      const todo = state.rows.map((r, i) => i).filter(i => {
+        const r = state.rows[i];
+        if (!r || !String(r.hook || r.voiceover || r.problem || '').trim()) return false; // sin guion no hay nada que armar
+        // Lo ya armado no se rehace (solo con «Armar todos»); tampoco lo que está grabado
+        if (r.production?.stage === 'entregado' && !force) return false;
+        return force || !r.directorPlan?.beats?.length;
+      });
+      if (!todo.length) return { ok: true, count: 0 };
+      const runId = ++activeBatchRunId;
+      const prefs = state.lastBatchPrefs || readBatchPrefs();
+      state._batchRunning = true;
+      todo.forEach(i => { state.rows[i].__dirTried = true; PQ()?.mark(state.rows[i], 'pendiente'); });
+      notifyProduction();
+      // Barra de progreso: qué reel se está armando, qué paso hace, % del lote y tiempo que falta
+      batchProgress.start(todo.length, prefs);
+      batchProgress.label?.(`🏭 AI Video Factory · armando ${todo.length} reel(s)`);
+      $('batchProgressPanel')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+      let ok = 0;
+      let fail = 0;
+      try {
+        for (const [n, i] of todo.entries()) {
+          if (runId !== activeBatchRunId) break;
+          status(`🏭 AI Video Factory: armando reel ${i + 1} (${n + 1} de ${todo.length})…`);
+          batchProgress.step(n, 0.02, `Reel ${i + 1}: leyendo el guion…`, i);
+          const res = await produceOneReel(i, { ...prefs, runId, onProgress: (frac, label) => batchProgress.step(n, frac, `Reel ${i + 1}: ${label}`, i) });
+          if (runId !== activeBatchRunId) break;
+          if (res?.ok) ok++; else fail++;
+          batchProgress.reelDone(n + 1);
+          if (i === state.current) await loadVideo(i).then(() => drawCurrent(state.scrubT || 0));
+          renderList();
+        }
+      } finally {
+        if (runId === activeBatchRunId) state._batchRunning = false;
+      }
+      if (runId !== activeBatchRunId) return { ok: false, cancelled: true };
+      batchProgress.finish({ okCount: ok, failCount: fail });
+      status(`🏭 AI Video Factory: ${ok}/${todo.length} reel(s) armados. Revisalos en el tablero y tocá Exportar.`);
+      return { ok: true, count: todo.length, done: ok };
+    };
+    window.__reelsFactory = Object.freeze({ retryReel, produceOneReel, produceRows });
 
     const prepareBatchWithPremium = async ({ usePixabay = false, useVoice = true } = {}) => {
       if (!window.PremiumProducer || !state.rows.length) return;
@@ -9662,7 +9826,13 @@
           state.current = i;
           // Producción Audiovisual Premium / Director automático antes de grabar
           const usePremium = state.premiumMode !== false && state.factoryMode && window.PremiumProducer;
-          if (usePremium) {
+          const armed = Boolean(state.rows[i]?.directorPlan?.beats?.length);
+          if (state.directorMode === true && !armed && window.__reelsFactory?.produceOneReel) {
+            // Director activado y reel sin armar: lo arma la AI Video Factory (mismo camino que la vista previa)
+            status(`🏭 AI Video Factory: armando el reel ${i + 1} antes de grabar…`);
+            const prep = await window.__reelsFactory.produceOneReel(i, { ...(state.lastBatchPrefs || {}) }).catch(err => ({ ok: false, reason: err.message }));
+            if (!prep?.ok) status(`⚠️ Reel ${i + 1}: ${prep?.reason || prep?.error || 'no se pudo armar'}`);
+          } else if (usePremium) {
             status(`✨ Producción Premium: armando y evaluando reel ${i + 1}…`);
             const prep = await window.PremiumProducer.ensureQualityBeforeExport(i, {
               usePixabay: state.directorMode === true,

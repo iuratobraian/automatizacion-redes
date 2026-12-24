@@ -132,16 +132,64 @@
     return res.blob();
   }
 
+  /* Material del cliente: se vuelve a pedir cada pocos segundos (antes quedaba en caché toda la sesión y un video
+   * mandado a la papelera después de abrir la Fábrica se seguía usando; tampoco cambiaba al cambiar de cliente). */
+  const MEDIA_TTL_MS = 15000;
+  async function fetchClientMedia(id) {
+    if (!id) return [];
+    const fresh = clientMediaCache && clientMediaCache.clientId === id && Date.now() - clientMediaCache.at < MEDIA_TTL_MS;
+    if (!fresh) {
+      try {
+        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
+        const all = (data.items || []).filter(x => x && x.url);
+        clientMediaCache = { clientId: id, at: Date.now(), all, items: all.filter(x => !isTrashed(x)) };
+      } catch {
+        if (!clientMediaCache || clientMediaCache.clientId !== id) clientMediaCache = { clientId: id, at: 0, all: [], items: [] };
+      }
+    }
+    return clientMediaCache.items;
+  }
+  const isTrashed = x => x.status === 'trashed' || Boolean(x.trashedAt) || x.trashed === true;
+  /** ¿Ya se usó y no se puede repetir? Con un máximo de usos cargado, manda ese máximo; si no, lo «usado»/«publicado»
+   * no se repite. («Reutilizable» viene prendido por defecto en TODO el material, también en lo importado de
+   * Google Fotos, así que antes un video usado se seguía metiendo en cada reel.) */
+  const isSpent = x => {
+    const max = Number(x.maxUses) || 0;
+    if (max) return (Number(x.usageCount) || 0) >= max;
+    return x.status === 'used' || x.status === 'published';
+  };
+  // Un reel ya exportado por la Fábrica (reel-009.mp4…) trae textos quemados: nunca sirve de video de apoyo
+  const isFactoryExport = x => /^reel-\d{2,}/i.test(String(x.filename || x.name || ''));
+  const baseName = v => String(v?.name || '').replace(/\s*\(copia\)\s*$/i, '').trim();
+  /** Nombres del material del cliente que no se pueden usar (papelera, ya usados, reels exportados) */
+  function blockedClientNames() {
+    const id = bridge()?.clientId?.();
+    if (!id || !clientMediaCache || clientMediaCache.clientId !== id) return new Set();
+    return new Set((clientMediaCache.all || []).filter(x => !x.isAvatarHook && (isTrashed(x) || isSpent(x) || isFactoryExport(x)))
+      .map(x => String(x.filename || '').trim()).filter(Boolean));
+  }
+
+  // Usos de cada video del cliente en reels del director (queda guardado: al recargar no vuelve a arrancar por el primero)
+  const clientUsesKey = id => `ks-director-client-uses:${id}`;
+  const readClientUses = id => { try { return JSON.parse(localStorage.getItem(clientUsesKey(id)) || '{}') || {}; } catch { return {}; } };
+  function countClientUse(id, url) {
+    if (!id || !url) return;
+    const uses = readClientUses(id);
+    uses[url] = (Number(uses[url]) || 0) + 1;
+    try { localStorage.setItem(clientUsesKey(id), JSON.stringify(uses)); } catch {}
+  }
+
   async function clientVideos() {
     const id = bridge()?.clientId?.();
     if (!id) return [];
-    if (!clientMediaCache) {
-      try {
-        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
-        clientMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && !x.isAvatarHook && x.status !== 'trashed');
-      } catch { clientMediaCache = []; }
-    }
-    return clientMediaCache.filter(x => !used.client.has(x.url));
+    const uses = readClientUses(id);
+    const timesUsed = x => (Number(uses[x.url]) || 0) + (Number(x.usageCount) || 0);
+    return (await fetchClientMedia(id))
+      .filter(x => x.kind === 'video' && !x.isAvatarHook && !isSpent(x) && !isFactoryExport(x) && !used.client.has(x.url))
+      // Primero los que nunca se usaron; entre iguales, al azar (antes siempre salía el primero de la lista)
+      .map(x => ({ x, k: timesUsed(x) + Math.random() * 0.5 }))
+      .sort((a, b) => a.k - b.k)
+      .map(o => o.x);
   }
 
   // Varias búsquedas por reel (cada video sale de una distinta): tema, cada palabra clave y el rubro.
@@ -203,6 +251,7 @@
         log?.(`📂 Material del cliente: ${it.filename || 'video'}`);
         files.push(new File([await blobFrom(it.url, '/api/agency/admin/media-proxy')], it.filename || `cliente-${files.length + 1}.mp4`, { type: 'video/mp4' }));
         used.client.add(it.url);
+        countClientUse(b.clientId?.(), it.url);
       } catch {}
     }
     if (!files.length) {
@@ -236,10 +285,14 @@
   function ownVideoIndexes(row) {
     const b = bridge();
     if (row.directorPlan?.fromStock) return [];
+    // Un reel que ya armó el Director no tiene videos «propios»: lo que tiene lo puso el armado anterior.
+    // Antes, al volver a armarlo, reusaba esos mismos videos y uno quedaba pegado para siempre (también tras recargar).
+    if (row.directorPlan || row.cfg?.director) return [];
+    const blocked = blockedClientNames();
     return [...new Set([
       ...(Array.isArray(row.clips) ? row.clips.filter(c => c.type === 'video').map(c => c.mediaIndex) : []),
       ...(row.cfg && /^\d+$/.test(String(row.cfg.video)) ? [Number(row.cfg.video)] : [])
-    ])].filter(ix => b.videos()[ix]);
+    ])].filter(ix => b.videos()[ix] && !b.videos()[ix].isClone && !blocked.has(baseName(b.videos()[ix])));
   }
 
   async function prepareCharla(i, row, ix, plan, log) {
@@ -356,14 +409,9 @@
   /** Clips de la carpeta Avatar del cliente (se piden una vez por cliente). */
   async function loadAvatarMedia(id) {
     if (!id) return [];
-    if (!avatarMediaCache || avatarMediaCache.clientId !== id) {
-      avatarMediaCache = null;
-      try {
-        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
-        avatarMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && isAvatarItem(x) && x.status !== 'trashed');
-      } catch { avatarMediaCache = []; }
-      avatarMediaCache.clientId = id; // es por cliente: al cambiar de cliente se vuelve a pedir
-    }
+    // Sale del material fresco del cliente (sin papelera): antes quedaba fijo toda la sesión
+    avatarMediaCache = (await fetchClientMedia(id)).filter(x => x.kind === 'video' && isAvatarItem(x));
+    avatarMediaCache.clientId = id;
     return avatarMediaCache;
   }
 
@@ -371,13 +419,8 @@
   let cueMediaCache = null;
   const isCloneItem = it => Boolean(it && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete');
   async function listCueMedia(id) {
-    if (!cueMediaCache || cueMediaCache.clientId !== id) {
-      try {
-        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
-        cueMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && x.status !== 'trashed' && (isAvatarItem(x) || isCloneItem(x)));
-      } catch { cueMediaCache = []; }
-      cueMediaCache.clientId = id;
-    }
+    cueMediaCache = (await fetchClientMedia(id)).filter(x => x.kind === 'video' && (isAvatarItem(x) || isCloneItem(x)));
+    cueMediaCache.clientId = id;
     return cueMediaCache;
   }
   const assistantCtx = () => ({ bridge: bridge(), listMedia: listCueMedia, blobFrom, gatherVideos, ownVideoIndexes });
@@ -558,6 +601,8 @@
     // Estilo: «charla» si el reel tiene UN video propio de alguien hablando (como el ejemplo de referencia);
     // si no se escucha a nadie, sigue con el estilo de tarjetas sobre B-roll.
     const style = row.cfg?.directorStyle || 'auto';
+    // Material del cliente al día ANTES de mirar los videos propios (para descartar los usados o en la papelera)
+    await fetchClientMedia(b.clientId?.()).catch(() => []);
     const own = ownVideoIndexes(row);
     // Avatar: si el reel ya trae un video de avatar (o se eligió el estilo), sus 3 frases se intercalan con apoyo.
     const ownAvatar = own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
@@ -931,7 +976,20 @@
   /* ---------- Controles ---------- */
   function bindUi() {
     const tg = document.getElementById('directorModeToggle');
-    if (tg) tg.onchange = () => { window.__reelsSetDirectorMode?.(tg.checked); if (!tg.checked) undirectAll(); };
+    // Activar el Director: los guiones quedan en su lugar y la AI Video Factory arma cada video (cola + control de calidad)
+    if (tg) tg.onchange = () => {
+      try { localStorage.setItem('ks-director-mode', tg.checked ? '1' : '0'); } catch {}
+      window.__reelsSetDirectorMode?.(tg.checked);
+      if (!tg.checked) return undirectAll();
+      window.__reelsFactory?.produceRows?.().catch(() => {});
+    };
+    // Recordar el Director entre recargas: si estaba prendido, los reels ya armados se conservan
+    let savedOn = false;
+    try { savedOn = localStorage.getItem('ks-director-mode') === '1'; } catch {}
+    if (tg && savedOn) {
+      tg.checked = true;
+      setTimeout(() => window.__reelsSetDirectorMode?.(true), 0);
+    }
     // Al abrir con el Director apagado se limpian piezas que hayan quedado de antes en el proyecto guardado
     if (tg && !tg.checked) setTimeout(undirectAll, 800);
     const len = document.getElementById('directorLengthSelect');
@@ -971,6 +1029,15 @@
       const st = document.getElementById('factoryStatus');
       const say = m => { if (st) st.textContent = m; };
       btn.disabled = true;
+      // Con la AI Video Factory disponible, «armar todos» pasa por su cola (estados, control de calidad, reintentos)
+      const F = window.__reelsFactory;
+      if (F?.produceRows) {
+        window.__reelsSetDirectorMode?.(true);
+        const r = await F.produceRows({ force: true }).catch(err => ({ ok: false, reason: err.message }));
+        btn.disabled = false;
+        if (r?.busy) say('⏳ Ya hay un lote en marcha: esperá a que termine.');
+        return;
+      }
       // Que la vista previa no arme el mismo reel en paralelo (pedía la voz dos veces y una pisaba a la otra)
       for (let i = 0; b?.row(i); i++) b.row(i).__dirTried = true;
       let ok = 0, n = 0, voiced = 0, charla = 0;

@@ -678,7 +678,8 @@
   // la franja de arriba está libre (sin widgets Motion ni otras capas en ese momento). Llevan auto/autoKs para
   // rehacerlas sin duplicar y para que el Director las limpie al regenerar.
   const PILLAR_LABEL = { educativo: 'TOMÁ NOTA ✍️', autoridad: 'DATO REAL 📊', emocional: 'LEELO 👀', conversion: 'OPORTUNIDAD 🔥', entretenimiento: 'POV 😅' };
-  function autoAccents(row, total) {
+  // opts (estilo Avatar + asistente): { badge: false, buttonY, buttonStart } para no tapar títulos ni la cara
+  function autoAccents(row, total, opts = {}) {
     if (!row) return 0;
     row.cfg ??= {};
     const keep = (row.cfg.ksElements || []).filter(e => e && !e.autoKs);
@@ -702,7 +703,7 @@
     // 1) Etiqueta en la mitad del reel (arriba a la izquierda)
     const pillar = String(row.pillar || '').toLowerCase();
     const label = PILLAR_LABEL[pillar] || pickS(['LA CLAVE 🔑', 'OJO 👀', 'TIP 💡', 'IMPORTANTE ⚡']);
-    for (const f of [0.42, 0.52, 0.34, 0.6]) {
+    for (const f of opts.badge === false ? [] : [0.42, 0.52, 0.34, 0.6]) {
       const st0 = Math.round(dur * f * 10) / 10, en = st0 + 2.6;
       if (en > dur - 3.4 || topBusy(st0, en)) continue;
       added.push({ id: uid(), kind: 'badge', style: pickS(['sticker', 'marker', 'filled']), text: label, size: 40, x: 0.24, y: 0.15,
@@ -715,9 +716,12 @@
       : /segu|perfil/.test(cta) ? 'Seguime para más ➕'
       : /link|bio|web/.test(cta) ? 'Link en la bio 🔗'
       : 'Guardalo para después 📌';
-    const bs = Math.round((dur - 3.0) * 10) / 10;
-    if (!topBusy(bs, dur)) {
-      added.push({ id: uid(), kind: 'button', style: pickS(['shine', '3d', 'glass']), text: btnText, size: 42, x: 0.5, y: 0.14,
+    const bs = Number.isFinite(Number(opts.buttonStart)) && opts.buttonStart !== null
+      ? Math.round(Math.max(0, Math.min(dur - 1.5, Number(opts.buttonStart) + 0.3)) * 10) / 10
+      : Math.round((dur - 3.0) * 10) / 10;
+    const by = Number(opts.buttonY) > 0 ? Number(opts.buttonY) : 0.14;
+    if (by > 0.5 || !topBusy(bs, dur)) {
+      added.push({ id: uid(), kind: 'button', style: pickS(['shine', '3d', 'glass']), text: btnText, size: 42, x: 0.5, y: by,
         start: bs, dur: Math.round((dur - bs - 0.1) * 10) / 10, anim: pickS(['zoom', 'bounce', 'slide-up']), idle: 'pulse', auto: true, autoKs: true });
     }
     row.cfg.ksElements = keep.concat(added);
