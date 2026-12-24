@@ -25,7 +25,7 @@ import {
 } from './meta-instagram-api.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './_shared/agency-insights.mjs';
 import { searchStock, pixabayKey, pexelsKey, isAllowedPixabayFile } from './_shared/pixabay.mjs';
-import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems } from './_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, readGooglePhotosAlbum } from './_shared/google-photos-media.mjs';
 import { resolveReelTopic, REEL_TOPICS, buildReelScriptPrompt, parseReelScripts, fallbackReelScripts, callChatGPTForIdeas } from './_shared/reel-scripts.mjs';
 import { buildClientStrategySnapshot } from './_shared/client-strategy.mjs';
 import { mergeFactoryLibraries, appendScriptsToLibrary, deleteListFromLibrary, extractExistingHooks, libraryStats } from './_shared/factory-library-store.mjs';
@@ -6052,6 +6052,16 @@ app.get('/api/agency/admin/pixabay/file', async (req, res) => {
     res.send(buf);
   } catch (err) {
     res.status(502).json({ success: false, error: err.message });
+  }
+});
+
+// Álbum de Google Fotos para la Fábrica: solo lista las fotos (no las guarda en el material del cliente)
+app.get('/api/agency/admin/google-photos/album', async (req, res) => {
+  try {
+    const out = await readGooglePhotosAlbum(req.query.url);
+    res.json({ success: true, ...out });
+  } catch (err) {
+    res.status(400).json({ success: false, error: err.message });
   }
 });
 

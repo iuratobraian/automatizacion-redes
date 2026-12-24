@@ -53,6 +53,59 @@ export function parseGooglePhotosAlbum(html) {
   return [...out].map(([base, type]) => ({ base, type }));
 }
 
+const ALBUM_HOST_RE = /^(photos\.app\.goo\.gl|photos\.google\.com|goo\.gl)$/i;
+
+/** Enlace compartido de un álbum (photos.app.goo.gl/... o photos.google.com/share/...), solo https. */
+export function isGooglePhotosAlbumLink(raw) {
+  try {
+    const u = new URL(String(raw || '').trim());
+    return u.protocol === 'https:' && ALBUM_HOST_RE.test(u.hostname) && !u.username && !u.password && !u.port;
+  } catch { return false; }
+}
+
+/**
+ * Lee un álbum compartido SIN guardar nada (para trabajar sus fotos en la Fábrica de Reels).
+ * Devuelve { items: [{ id, type, thumb, url }] }: thumb es una miniatura vertical y url el archivo bueno.
+ * Sigue las redirecciones a mano para no salir nunca de los dominios de Google Fotos.
+ */
+export async function readGooglePhotosAlbum(rawUrl, { fetchImpl = globalThis.fetch, max = 300 } = {}) {
+  if (!isGooglePhotosAlbumLink(rawUrl)) {
+    throw new Error('Link inválido. Pegá un enlace compartido de Google Fotos (photos.app.goo.gl/... o photos.google.com/share/...).');
+  }
+  let url = String(rawUrl).trim();
+  let resp = null;
+  for (let hop = 0; hop < 5; hop++) {
+    resp = await fetchImpl(url, {
+      redirect: 'manual',
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
+        'Accept-Language': 'es-ES,es;q=0.9,en;q=0.8'
+      },
+      signal: AbortSignal.timeout(20_000)
+    });
+    const loc = resp.status >= 300 && resp.status < 400 ? resp.headers.get('location') : null;
+    if (!loc) break;
+    const next = new URL(loc, url).toString();
+    if (!isGooglePhotosAlbumLink(next)) throw new Error('El enlace no lleva a un álbum de Google Fotos.');
+    url = next;
+  }
+  if (!resp?.ok) throw new Error(`No se pudo abrir el álbum de Google Fotos (HTTP ${resp?.status || 'sin respuesta'}). Verificá que esté compartido con enlace.`);
+  const html = await resp.text();
+  let found = parseGooglePhotosAlbum(html);
+  if (!found.length) {
+    const loose = html.replaceAll('\\/', '/').match(/https:\/\/lh[3-6]\.googleusercontent\.com\/pw\/[A-Za-z0-9_-]+/g) || [];
+    found = [...new Set(loose)].map(base => ({ base, type: 'image' }));
+  }
+  if (!found.length) throw new Error('No se encontraron fotos en ese enlace. Asegurate de que el álbum esté compartido con enlace y tenga fotos.');
+  const items = found.slice(0, max).map(({ base, type }) => ({
+    id: base.split('/').pop().slice(-24),
+    type,
+    thumb: `${base}=w300-h480-c`,
+    url: googlePhotosMediaUrl(base, type)
+  }));
+  return { items, total: found.length };
+}
+
 /**
  * Para publicar por la API. Video de Google Fotos ("=dv"): Meta no sigue bien la redirección de Google,
  * así que se copia a Cloudinary (Cloudinary lo baja directo de Google) y queda en /video/upload/.

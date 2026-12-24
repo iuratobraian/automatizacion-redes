@@ -61,3 +61,26 @@ test('al publicar: el video pasa por Cloudinary y la foto va grande', async () =
   assert.equal(await publishableGooglePhotosUrl('https://res.cloudinary.com/x/image/upload/a.jpg', { fetchImpl }), 'https://res.cloudinary.com/x/image/upload/a.jpg');
   assert.equal(calls.length, 1);
 });
+
+test('readGooglePhotosAlbum lista el álbum sin salir de Google Fotos', async () => {
+  const { readGooglePhotosAlbum, isGooglePhotosAlbumLink } = await import('../karen-agency-vercel/api/_shared/google-photos-media.mjs');
+  assert.equal(isGooglePhotosAlbumLink('https://photos.app.goo.gl/abc'), true);
+  assert.equal(isGooglePhotosAlbumLink('http://photos.app.goo.gl/abc'), false);
+  assert.equal(isGooglePhotosAlbumLink('https://evil.com/photos.google.com'), false);
+  const hops = {
+    'https://photos.app.goo.gl/abc': { status: 302, location: 'https://photos.google.com/share/XYZ?key=1' },
+    'https://photos.google.com/share/XYZ?key=1': { status: 200, body: html }
+  };
+  const fetchImpl = async url => {
+    const h = hops[url];
+    return { status: h.status, ok: h.status === 200, headers: { get: () => h.location || null }, text: async () => h.body };
+  };
+  const out = await readGooglePhotosAlbum('https://photos.app.goo.gl/abc', { fetchImpl });
+  assert.equal(out.total, 3);
+  assert.equal(out.items[2].type, 'video');
+  assert.equal(out.items[2].url, `${VIDEO}=dv`);
+  assert.equal(out.items[0].url, `${PHOTO}=s2560-no`);
+  const evil = async () => ({ status: 302, ok: false, headers: { get: () => 'http://169.254.169.254/' } });
+  await assert.rejects(readGooglePhotosAlbum('https://photos.app.goo.gl/abc', { fetchImpl: evil }), /no lleva a un álbum/);
+  await assert.rejects(readGooglePhotosAlbum('https://example.com/x'), /Link inválido/);
+});

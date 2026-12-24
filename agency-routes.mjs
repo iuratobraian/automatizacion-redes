@@ -97,7 +97,7 @@ import {
 } from './karen-agency-vercel/api/_shared/studio-ks-bible.mjs';
 import { buildClientStrategySnapshot } from './karen-agency-vercel/api/_shared/client-strategy.mjs';
 import { ensureInstagramMp4 } from './video-compat.mjs';
-import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
+import { parseGooglePhotosAlbum, googlePhotosMediaUrl, repairGooglePhotosItems, isGooglePhotosUrl, isGooglePhotosVideoUrl, publishableGooglePhotosUrl, readGooglePhotosAlbum } from './karen-agency-vercel/api/_shared/google-photos-media.mjs';
 import { transcribeVideo } from './video-transcribe.mjs';
 import { searchViralVideos, extractVideoScript, analyzeAndRewrite } from './viral-script-extractor.mjs';
 import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs';
@@ -4118,6 +4118,16 @@ export function mountAgencyRoutes(app, orchestrator) {
   }
 
   const MEDIA_PROXY_HOSTS = /(^|\.)(googleusercontent\.com|drive\.google\.com|cloudinary\.com|cdninstagram\.com|fbcdn\.net|unsplash\.com|pixabay\.com)$/i;
+
+  // Álbum de Google Fotos para la Fábrica: solo lista las fotos (no las guarda en el material del cliente)
+  app.get('/api/agency/admin/google-photos/album', async (req, res) => {
+    try {
+      const out = await readGooglePhotosAlbum(req.query.url);
+      res.json({ success: true, ...out });
+    } catch (err) {
+      res.status(400).json({ success: false, error: err.message });
+    }
+  });
 
   app.get('/api/agency/admin/media-proxy', async (req, res) => {
     try {
