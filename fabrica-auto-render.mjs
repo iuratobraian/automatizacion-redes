@@ -215,7 +215,12 @@ try {
     const fitHeaders = headers => {
       const size = () => Object.entries(headers).reduce((n, [k, v]) => n + k.length + String(v).length + 4, 0);
       for (const k of ['X-Premium-Evaluation', 'X-QC-Report']) if (size() > 12_000) headers[k] = '';
-      if (size() > 12_000) headers['X-Caption'] = headers['X-Caption'].slice(0, 6000).replace(/%[0-9A-F]?$/i, '');
+      if (size() > 12_000) {
+        // Cortar sin dejar una letra con tilde a medias (%C3 suelto): el servidor haría decodeURIComponent y fallaría
+        let cap = headers['X-Caption'].slice(0, 6000).replace(/%[0-9A-F]?$/i, '');
+        for (let k = 0; k < 4; k++) { try { decodeURIComponent(cap); break; } catch { cap = cap.replace(/%[0-9A-F]{2}$/i, ''); } }
+        headers['X-Caption'] = cap;
+      }
       return headers;
     };
 
@@ -259,7 +264,8 @@ try {
       if (slotIso) headers['X-Schedule-At'] = encodeURIComponent(slotIso);
       fitHeaders(headers);
       try {
-        const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob });
+        // Con tiempo máximo: una subida colgada no frena el resto del lote
+        const r = await fetch(c.saveUrl, { method: 'POST', headers, body: it.blob, signal: AbortSignal.timeout(5 * 60_000) });
         const j = await r.json().catch(() => ({}));
         return report({
           ok: Boolean(j.success),

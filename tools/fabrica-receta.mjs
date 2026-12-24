@@ -108,6 +108,7 @@ async function localizeMedia(recipe, page) {
 }
 
 let browser;
+const files = []; // fuera del try: si algo corta a mitad, el RESULTADO igual lista lo que ya se escribió
 try {
   await ensureServer();
   browser = await launch();
@@ -139,7 +140,6 @@ try {
       const applied = await page.evaluate(r => window.ReelRecipe.apply(r), v.recipe);
       const outDir = path.resolve(flag('salida', path.join(path.dirname(recipePath), `${path.basename(recipePath, '.json')}-salida`)));
       fs.mkdirSync(outDir, { recursive: true });
-      const files = [];
       let extra = {};
       if (cmd === 'vista') {
         const frames = Math.max(3, Math.min(16, Number(flag('cuadros', '8')) || 8));
@@ -185,7 +185,7 @@ try {
   }
 } catch (err) {
   console.log(`❌ ${err.message}`);
-  finish(1, { ok: false, error: err.message });
+  finish(1, { ok: false, error: err.message, ...(files.length ? { archivos: files } : {}) });
 } finally {
   await browser?.close().catch(() => {});
   if (serverChild) serverChild.kill();

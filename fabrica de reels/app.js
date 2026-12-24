@@ -2026,7 +2026,14 @@
   /** Duración de cada clip tal como la usa la línea de tiempo (para el control de calidad). */
   function qcClipDuration(i) {
     const speed = Number(state.rows.length ? value(i, 'speed') : state.base.speed) || 1;
-    return clip => clipEffectiveDuration(clip, speed);
+    return clip => {
+      let d = clipEffectiveDuration(clip, speed);
+      // Las plantillas intercaladas (y la del final) también tienen imagen: cuentan como cobertura del clip anterior
+      const entries = mediaTimelineEntries(i);
+      const k = entries.findIndex(e => e.kind === 'media' && e.clip === clip);
+      if (k >= 0 && entries[k + 1]?.kind === 'template') d += Number(entries[k + 1].duration) || 0;
+      return d;
+    };
   }
 
   function mediaTimelineEntries(i) {
@@ -2395,6 +2402,7 @@
               const target = clipVid._readyTarget ?? targetTime;
               if (Math.abs((clipVid.currentTime || 0) - target) > 0.12 && !clipVid.seeking) {
                 try { clipVid.currentTime = target; } catch (_) {}
+                clipVid.addEventListener('seeked', redrawWhenReady, { once: true });
               }
               if (state.playing || opts.exporting) clipVid.play().catch(() => {});
               else redrawWhenReady();
@@ -6150,6 +6158,7 @@
     let lastNow = start;
     let maxGap = 0;
     let watchdog = 0;
+    let loopDone = false; // si el watchdog corta, el bucle viejo no sigue dibujando encima del reel siguiente
     try {
       await new Promise((resolve, reject) => {
         // Con la pestaña oculta o minimizada el navegador deja de dibujar (requestAnimationFrame se pausa)
@@ -6158,6 +6167,7 @@
           if (performance.now() - lastNow > 8000) reject(new Error('La grabación se frenó: el navegador dejó de dibujar (¿pestaña oculta o minimizada?). Grabá con la Fábrica visible.'));
         }, 1000);
         const tick = now => {
+          if (loopDone) return;
           try {
             const elapsed = (now - start) / 1000;
             maxGap = Math.max(maxGap, now - lastNow);
@@ -6177,6 +6187,7 @@
         requestAnimationFrame(tick);
       });
     } finally {
+      loopDone = true;
       clearInterval(watchdog);
     }
     const realSecs = Math.max(0.1, (performance.now() - start) / 1000);

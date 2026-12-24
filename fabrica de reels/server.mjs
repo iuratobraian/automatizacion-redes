@@ -323,7 +323,11 @@ function parseQualitySpec(spec) {
 
 // Mata el proceso hijo si pasa el tiempo máximo o si el cliente corta (AbortSignal)
 function guardChild(child, { timeoutMs, signal, onFail, label }) {
-  const kill = () => { try { child.kill('SIGKILL'); } catch {} };
+  // SIGTERM primero: el CLI de HyperFrames cierra su Chrome y su ffmpeg; si no termina en 5 s, SIGKILL
+  const kill = () => {
+    try { child.kill('SIGTERM'); } catch {}
+    setTimeout(() => { if (child.exitCode === null && child.signalCode !== 'SIGKILL') { try { child.kill('SIGKILL'); } catch {} } }, 5000).unref();
+  };
   const timer = setTimeout(() => { kill(); onFail(new Error(`${label} tardó más de ${Math.round(timeoutMs / 1000)} s y se canceló.`)); }, timeoutMs);
   const onAbort = () => { kill(); onFail(new Error('Cancelado: el cliente cerró la conexión.')); };
   if (signal) { if (signal.aborted) onAbort(); else signal.addEventListener('abort', onAbort, { once: true }); }

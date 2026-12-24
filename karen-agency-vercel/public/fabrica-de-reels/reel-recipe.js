@@ -324,8 +324,11 @@
     const pack = async (f, i) => {
       const entry = { filename: f.filename, mime: f.blob.type || 'video/webm', index: f.index ?? i, format: f.format, heldForReview: !!f.heldForReview, size: f.blob.size };
       const base64 = await toB64(f.blob);
-      if (onFile) await onFile({ filename: entry.filename, mime: entry.mime, base64, index: entry.index, format: entry.format, heldForReview: entry.heldForReview });
-      else entry.base64 = base64;
+      if (onFile) {
+        // Si la entrega falla, queda anotado en la lista (no se pierde en silencio)
+        try { await onFile({ filename: entry.filename, mime: entry.mime, base64, index: entry.index, format: entry.format, heldForReview: entry.heldForReview }); }
+        catch (err) { entry.error = String(err?.message || err); }
+      } else entry.base64 = base64;
       meta.push(entry);
     };
     let n = 0;
