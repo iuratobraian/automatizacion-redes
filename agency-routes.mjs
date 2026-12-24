@@ -37,6 +37,7 @@ import {
   calculateQuotePrice,
   readAgencyDB,
   saveAgencyDB,
+  saveAgencyDbChanges,
   sanitizeClientForPublic,
   createClientFromQuote,
   authenticateClient,
@@ -68,6 +69,10 @@ import {
 import { scoreHook, lintCaption, humanizeText, generateBeatSheet } from './instagram-agent-bridge.mjs';
 import { mountFollowRoutes } from './ig-follow-routes.mjs';
 import { PersistentJobQueue } from './persistent-job-queue.mjs';
+import { watchChild } from './child-watchdog.mjs';
+// Tiempo máximo de los bots de Instagram lanzados como proceso aparte (al vencer se cortan y guardan lo hecho).
+const DM_ROUND_TIMEOUT_MS = 20 * 60_000;
+const BOT_PROCESS_TIMEOUT_MS = 45 * 60_000;
 import { searchPixabay, pixabayKey, isAllowedPixabayFile } from './karen-agency-vercel/api/_shared/pixabay.mjs';
 import { watchActiveProcesses, getBotActivity, summarizeBotActivity, setClientNameResolver } from './bot-activity-log.mjs';
 import { getBotMemorySummary, clearAccountCooldown } from './chrome-bot-memory.mjs';
@@ -1952,7 +1957,8 @@ export function mountAgencyRoutes(app, orchestrator) {
   // ── 2C. IMPORTACIÓN AUTOMÁTICA DESDE GOOGLE DRIVE ───────────────────────
   async function downloadGoogleDriveFile(fileId, clientId, fallbackName = '') {
     let downloadUrl = `https://drive.google.com/uc?export=download&id=${encodeURIComponent(fileId)}`;
-    let resp = await fetch(downloadUrl, { redirect: 'follow' });
+    // Tiempo máximo: corre dentro de la cola de publicación (concurrencia 1) y una descarga colgada la trababa entera.
+    let resp = await fetch(downloadUrl, { redirect: 'follow', signal: AbortSignal.timeout(5 * 60_000) });
     let contentType = resp.headers.get('content-type') || '';
 
     // Si Drive devuelve página de confirmación de virus para archivos grandes
@@ -1962,7 +1968,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       const uuidMatch = html.match(/name="uuid"\s+value="([^"]+)"/);
       if (confirmMatch) {
         const confirmUrl = `https://drive.usercontent.google.com/download?id=${encodeURIComponent(fileId)}&export=download&confirm=${encodeURIComponent(confirmMatch[1])}${uuidMatch ? `&uuid=${encodeURIComponent(uuidMatch[1])}` : ''}`;
-        resp = await fetch(confirmUrl, { redirect: 'follow' });
+        resp = await fetch(confirmUrl, { redirect: 'follow', signal: AbortSignal.timeout(5 * 60_000) });
         contentType = resp.headers.get('content-type') || '';
       }
     }
@@ -1989,13 +1995,17 @@ export function mountAgencyRoutes(app, orchestrator) {
   async function handleDriveImportForClient(db, client, driveUrl, notes = '', processingMode = 'edit', options = {}) {
     const cleanUrl = String(driveUrl || '').trim();
     if (!cleanUrl) throw new Error('Pegá un link válido de Google Drive.');
+    // Copia al empezar: las descargas tardan minutos y al guardar se aplican solo los cambios de esta importación
+    // (antes se guardaba la copia vieja entera y una publicación que salió mientras tanto volvía a "programada").
+    const baseDb = structuredClone(db);
+    const saveChanges = () => saveAgencyDbChanges(baseDb, db);
 
     const folderMatch = cleanUrl.match(/\/folders\/([a-zA-Z0-9_-]+)/);
     const fileMatch = cleanUrl.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || cleanUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
 
     const fileIds = [];
     if (folderMatch) {
-      const folderPage = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`).then(r => r.text());
+      const folderPage = await fetch(`https://drive.google.com/drive/folders/${folderMatch[1]}`, { signal: AbortSignal.timeout(30_000) }).then(r => r.text());
       const idMatches = [...folderPage.matchAll(/\["([a-zA-Z0-9_-]{25,45})"/g)].map(m => m[1]);
       for (const id of new Set(idMatches)) {
         if (id !== folderMatch[1] && fileIds.length < 25) fileIds.push(id);
@@ -2068,7 +2078,7 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     if (!imported.length && !options.silentIfEmpty) {
       if (existingDriveIds.size > 0 && fileIds.length > 0) {
-        saveAgencyDB(db);
+        saveChanges();
         return [];
       }
       throw new Error('No se pudo descargar ningún archivo nuevo. Asegurate que el enlace de Google Drive sea público.');
@@ -2082,7 +2092,7 @@ export function mountAgencyRoutes(app, orchestrator) {
         message: `${client.businessName} sincronizó ${imported.length} archivo(s) nuevos desde Google Drive a la galería.`
       });
     }
-    saveAgencyDB(db);
+    saveChanges();
     return imported;
   }
 
@@ -4730,9 +4740,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       ...(postType === 'story' && storyMusic ? [`--story-music=${storyMusic}`] : [])
     ];
 
-    const child = spawn('node', args, { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
+    const child = spawn(process.execPath, args, { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: client.igHandle } });
     const procInfo = { pid: child.pid, status: 'running', startedAt: now, logs: [`🚀 Publicando ${postType.toUpperCase()} "${post.title}" para @${client.igHandle}...`] };
     activeProcesses.set(key, procInfo);
+    // Sin tiempo máximo a propósito: cortar una publicación a medias y reintentarla puede dejarla duplicada.
+    // Solo se atrapa el error al lanzar, que antes tiraba el puente entero.
+    watchChild(child, { onError: error => { procInfo.status = 'error'; appendLog(key, `No se pudo lanzar el publicador: ${error.message}`); } });
 
     let capturedUrl = '';
     child.stdout.on('data', d => {
@@ -4765,7 +4778,26 @@ export function mountAgencyRoutes(app, orchestrator) {
             }
             saveAgencyDB(freshDb);
           }
-        } catch {}
+        } catch (error) {
+          // Antes se tragaba en silencio: el post ya salió pero quedaba "programado" y se volvía a publicar.
+          // Se avisa y se reintenta guardar una vez.
+          console.error(`[AGENCY-PUBLISHER] Se publicó ${post.id} pero no se pudo guardar como publicado:`, error?.message || error);
+          appendLog(key, `⚠️ Publicado, pero no se pudo guardar el estado: ${error?.message || error}. Se reintenta.`);
+          const retry = setTimeout(() => {
+            try {
+              const db2 = readAgencyDB();
+              const post2 = db2.clients.find(c => c.id === client.id)?.posts?.find(p => p.id === post.id);
+              if (post2 && post2.status !== 'published') {
+                Object.assign(post2, { status: 'published', publishState: 'published', lastPublishError: '', nextPublishRetryAt: null, publishedAt: new Date().toISOString() });
+                if (capturedUrl) post2.igPostUrl = capturedUrl;
+                saveAgencyDB(db2);
+              }
+            } catch (error2) {
+              console.error(`[AGENCY-PUBLISHER] Tampoco se pudo guardar ${post.id} en el reintento:`, error2?.message || error2);
+            }
+          }, 3000);
+          retry.unref?.();
+        }
       } else {
         try {
           const freshDb = readAgencyDB();
@@ -4806,7 +4838,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     const roundId = `auto_${Date.now().toString(36)}`;
-    const child = spawn('node', [
+    const child = spawn(process.execPath, [
       dmScript,
       `--account=${client.igHandle}`,
       `--client-id=${client.id}`,
@@ -4826,6 +4858,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     activeProcesses.set(key, procInfo);
     child.stdout.on('data', d => appendLog(key, d.toString().trim()));
     child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    watchChild(child, {
+      timeoutMs: DM_ROUND_TIMEOUT_MS,
+      onTimeout: () => appendLog(key, `⏱️ La ronda DM superó ${Math.round(DM_ROUND_TIMEOUT_MS / 60_000)} min y se cortó.`),
+      onError: error => { procInfo.status = 'error'; appendLog(key, `No se pudo lanzar la ronda DM: ${error.message}`); }
+    });
     child.on('close', code => {
       procInfo.status = code === 0 ? 'completed' : 'error';
       appendLog(key, `Ronda DM finalizada con código ${code}`);
@@ -5398,8 +5435,11 @@ export function mountAgencyRoutes(app, orchestrator) {
   });
 
   // ── RONDAS DE BOT DM + BANDEJA DE ENTRADA + RESPUESTA IA ───────────────
+  // Clientes con una ronda en preparación (la IA escribe los borradores antes de lanzar el bot).
+  const dmRoundsPreparing = new Set();
   app.post('/api/agency/admin/clients/:id/dms/round', async (req, res) => {
     const db = readAgencyDB();
+    const baseDb = structuredClone(db); // al guardar se aplican solo los cambios de esta ronda (la IA tarda)
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
@@ -5407,6 +5447,13 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!bots.dmRound) {
       return res.status(403).json({ success: false, error: 'La Ronda de DM está deshabilitada para esta cuenta.' });
     }
+    // Una ronda por cuenta: dos clics (o un clic durante la ronda automática) lanzaban dos bots sobre la misma
+    // respuesta en cola y el DM salía dos veces.
+    if (dmRoundsPreparing.has(client.id) || activeProcesses.get(`${client.id}:dm_monitor`)?.status === 'running') {
+      return res.status(409).json({ success: false, error: 'Ya hay una ronda de DM corriendo para esta cuenta. Esperá a que termine.' });
+    }
+    dmRoundsPreparing.add(client.id);
+    try {
 
     const now = new Date().toISOString();
     const roundId = `rnd_${Date.now().toString(36)}`;
@@ -5480,6 +5527,9 @@ export function mountAgencyRoutes(app, orchestrator) {
       draftedCount++;
     }
 
+    // Se guarda ANTES de lanzar el bot (que lee la base al arrancar), y solo con los cambios de esta ronda.
+    saveAgencyDbChanges(baseDb, db);
+
     // 3. Lanzar script local dm-monitor.mjs para revisar bandeja real en IG y enviar respuestas en cola
     const key = `${client.id}:dm_monitor`;
     const dmScript = path.join(__dirname, 'dm-monitor.mjs');
@@ -5487,7 +5537,7 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
     if (fs.existsSync(dmScript) && !isApiOnlyClient(client)) {
-      const child = spawn('node', [
+      const child = spawn(process.execPath, [
         dmScript,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
@@ -5511,14 +5561,24 @@ export function mountAgencyRoutes(app, orchestrator) {
       activeProcesses.set(key, procInfo);
       child.stdout.on('data', d => appendLog(key, d.toString().trim()));
       child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      watchChild(child, {
+        timeoutMs: DM_ROUND_TIMEOUT_MS,
+        onTimeout: () => appendLog(key, `⏱️ La ronda DM superó ${Math.round(DM_ROUND_TIMEOUT_MS / 60_000)} min y se cortó.`),
+        onError: error => { procInfo.status = 'error'; appendLog(key, `No se pudo lanzar la ronda DM: ${error.message}`); }
+      });
       child.on('close', code => {
         procInfo.status = code === 0 ? 'completed' : 'error';
         appendLog(key, `Ronda DM finalizada con código ${code}`);
       });
     }
 
-    saveAgencyDB(db);
     res.json({ success: true, roundId, sentCount: queuedCount, draftedCount, botPid, dms: client.dms });
+    } catch (error) {
+      console.error('[DM-ROUND] Error preparando la ronda:', error?.message || error);
+      if (!res.headersSent) res.status(500).json({ success: false, error: `No se pudo preparar la ronda de DM: ${error?.message || error}` });
+    } finally {
+      dmRoundsPreparing.delete(client.id);
+    }
   });
 
   app.put('/api/agency/admin/clients/:id/dm-filters', (req, res) => {
@@ -6488,8 +6548,10 @@ export function mountAgencyRoutes(app, orchestrator) {
     res.json({ success: true, billing: client.billing });
   });
 
+  const commentRoundsPreparing = new Set();
   app.post('/api/agency/admin/clients/:id/comments/round', async (req, res) => {
     const db = readAgencyDB();
+    const baseDb = structuredClone(db); // al guardar se aplican solo los cambios de esta ronda (la IA tarda)
     const client = db.clients.find(c => c.id === req.params.id);
     if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
@@ -6501,6 +6563,12 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!bots.commentsRound) {
       return res.status(403).json({ success: false, error: 'La Ronda de Comentarios está deshabilitada para esta cuenta.' });
     }
+    // Una ronda por cuenta: dos a la vez publicaban dos veces la misma respuesta en cola.
+    if (commentRoundsPreparing.has(client.id) || activeProcesses.get(`${client.id}:ig_comments`)?.status === 'running') {
+      return res.status(409).json({ success: false, error: 'Ya hay una ronda de comentarios corriendo para esta cuenta. Esperá a que termine.' });
+    }
+    commentRoundsPreparing.add(client.id);
+    try {
 
     const now = new Date().toISOString();
     const roundId = `crnd_${Date.now().toString(36)}`;
@@ -6531,13 +6599,16 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
     }
 
+    // Se guarda ANTES de lanzar el bot (que lee la base al arrancar), y solo con los cambios de esta ronda.
+    saveAgencyDbChanges(baseDb, db);
+
     const key = `${client.id}:ig_comments`;
     const commentsScript = path.join(__dirname, 'ig-comments-bot.mjs');
     const cfg = resolveClientBrowserConfig(client);
     if (!fs.existsSync(cfg.profileDir)) fs.mkdirSync(cfg.profileDir, { recursive: true });
     let botPid = null;
     if (fs.existsSync(commentsScript) && client.igHandle && !isApiOnlyClient(client)) {
-      const child = spawn('node', [
+      const child = spawn(process.execPath, [
         commentsScript,
         `--account=${client.igHandle}`,
         `--client-id=${client.id}`,
@@ -6561,13 +6632,17 @@ export function mountAgencyRoutes(app, orchestrator) {
       activeProcesses.set(key, procInfo);
       child.stdout.on('data', d => appendLog(key, d.toString().trim()));
       child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+      watchChild(child, {
+        timeoutMs: DM_ROUND_TIMEOUT_MS,
+        onTimeout: () => appendLog(key, `⏱️ La ronda de comentarios superó ${Math.round(DM_ROUND_TIMEOUT_MS / 60_000)} min y se cortó.`),
+        onError: error => { procInfo.status = 'error'; appendLog(key, `No se pudo lanzar la ronda de comentarios: ${error.message}`); }
+      });
       child.on('close', code => {
         procInfo.status = code === 0 ? 'completed' : 'error';
         appendLog(key, `Ronda Comentarios finalizada con código ${code}`);
       });
     }
 
-    saveAgencyDB(db);
     res.json({
       success: true,
       roundId,
@@ -6576,6 +6651,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       comments: client.comments,
       commentRounds: client.commentRounds || []
     });
+    } catch (error) {
+      console.error('[COMMENTS-ROUND] Error preparando la ronda:', error?.message || error);
+      if (!res.headersSent) res.status(500).json({ success: false, error: `No se pudo preparar la ronda de comentarios: ${error?.message || error}` });
+    } finally {
+      commentRoundsPreparing.delete(client.id);
+    }
   });
 
   app.post('/api/agency/admin/clients/:id/comments/reply', (req, res) => {
@@ -7535,11 +7616,18 @@ export function mountAgencyRoutes(app, orchestrator) {
           // Se envía desde TU Chrome personal con Playwriter (el navegador bot está siendo detectado).
           // ig-dm verifica que en tu Chrome esté abierta la cuenta de la agencia antes de escribir.
           const code = await new Promise(resolve => {
-            const child = spawn('node', [
+            const child = spawn(process.execPath, [
               path.join(__dirname, 'ig-dm.mjs'), `--user=${target.username}`, `--text=${text}`,
               `--account=${acc.igHandle}`, '--my-chrome=1', `--session-file=${cfg.sessionFile}`
             ], { cwd: __dirname, env: { ...process.env, IG_ACCOUNT: acc.igHandle, KS_ROBOT_BROWSER: '0' } });
             procInfo.pid = child.pid;
+            // Un DM colgado dejaba la ronda "en curso" para siempre (no se podía lanzar otra hasta reiniciar el puente),
+            // y un error al lanzar el proceso no resolvía nunca esta espera.
+            watchChild(child, {
+              timeoutMs: 8 * 60_000,
+              onTimeout: () => { lastLine = 'Se cortó por tiempo (8 min): revisá en Instagram si el DM salió antes de volver a mandarlo.'; },
+              onError: error => { lastLine = `No se pudo lanzar el envío: ${error.message}`; resolve(-1); }
+            });
             const onOut = (d, isErr) => {
               const t = d.toString().trim();
               if (!t) return;
@@ -7646,8 +7734,15 @@ export function mountAgencyRoutes(app, orchestrator) {
     if (!fs.existsSync(absScript)) {
       return res.status(404).json({ success: false, error: `Script no encontrado: ${scriptFile}` });
     }
+    // Un bot de cada tipo por cuenta: antes dos clics lanzaban dos procesos sobre las mismas respuestas en cola
+    // (DM o comentario enviado dos veces).
+    const preparing = (botType === 'dm_monitor' && dmRoundsPreparing.has(client.id))
+      || (botType === 'ig_comments' && commentRoundsPreparing.has(client.id));
+    if (preparing || activeProcesses.get(key)?.status === 'running') {
+      return res.status(409).json({ success: false, error: 'Ese bot ya está corriendo en esta cuenta. Esperá a que termine o detenelo.' });
+    }
 
-    const child = spawn('node', [absScript, ...args], {
+    const child = spawn(process.execPath, [absScript, ...args], {
       cwd: __dirname,
       env: { ...process.env, IG_ACCOUNT: client.igHandle }
     });
@@ -7662,6 +7757,15 @@ export function mountAgencyRoutes(app, orchestrator) {
 
     child.stdout.on('data', d => appendLog(key, d.toString().trim()));
     child.stderr.on('data', d => appendLog(key, `ERR: ${d.toString().trim()}`));
+    // Tiempo máximo para las rondas (DMs, comentarios, frases). El de seguir y los publicadores no se cortan:
+    // el de seguir trabaja horas a propósito y cortar una publicación a medias puede duplicarla.
+    const botTimeoutMs = ['dm_monitor', 'ig_comments'].includes(botType) ? DM_ROUND_TIMEOUT_MS
+      : (botType === 'ig_follow' || String(botType).startsWith('ig_publish_')) ? 0 : BOT_PROCESS_TIMEOUT_MS;
+    watchChild(child, {
+      timeoutMs: botTimeoutMs,
+      onTimeout: () => appendLog(key, `⏱️ ${botType} superó ${Math.round(botTimeoutMs / 60_000)} min y se cortó.`),
+      onError: error => { procInfo.status = 'error'; appendLog(key, `No se pudo lanzar ${botType}: ${error.message}`); }
+    });
     child.on('close', code => {
       procInfo.status = code === 0 ? 'completed' : 'error';
       appendLog(key, `Finalizado con código ${code}`);
@@ -10416,8 +10520,8 @@ export function mountAgencyRoutes(app, orchestrator) {
 
   app.post('/api/agency/admin/clients/:id/reels-factory/save-production', express.raw({ type: '*/*', limit: '500mb' }), async (req, res) => {
     try {
-      const db = readAgencyDB();
-      const client = db.clients.find(c => c.id === req.params.id);
+      let db = readAgencyDB();
+      let client = db.clients.find(c => c.id === req.params.id);
       if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
       const buffer = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body || '');
@@ -10484,6 +10588,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       } catch (thumbErr) {
         console.warn('[REELS-FACTORY] No se pudo extraer miniatura con ffmpeg:', thumbErr.message);
       }
+
+      // La conversión puede tardar minutos: se relee la base antes de modificarla. Antes se guardaba la copia leída al
+      // empezar y una publicación que salió mientras tanto volvía a "programada" (y se publicaba otra vez).
+      db = readAgencyDB();
+      client = db.clients.find(c => c.id === req.params.id);
+      if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
 
       const fullCaption = [captionHeader || (hook && reveal ? `${hook}\n\n${reveal}` : hook || `Nuevo Reel de ${client.businessName}`), hashtags]
         .filter(Boolean)
