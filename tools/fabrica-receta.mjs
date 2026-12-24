@@ -140,6 +140,7 @@ try {
       const outDir = path.resolve(flag('salida', path.join(path.dirname(recipePath), `${path.basename(recipePath, '.json')}-salida`)));
       fs.mkdirSync(outDir, { recursive: true });
       const files = [];
+      let extra = {};
       if (cmd === 'vista') {
         const frames = Math.max(3, Math.min(16, Number(flag('cuadros', '8')) || 8));
         for (let i = 0; i < applied.reels; i++) {
@@ -151,18 +152,35 @@ try {
         }
       } else {
         const quality = flag('calidad');
-        if (quality) await page.evaluate(q => { const sel = document.getElementById('exportQuality'); if (sel && [...sel.options].some(o => o.value === q)) sel.value = q; }, quality);
+        if (quality) {
+          const okQ = await page.evaluate(q => { const sel = document.getElementById('exportQuality'); if (sel && [...sel.options].some(o => o.value === q)) { sel.value = q; return true; } return false; }, quality);
+          if (!okQ) console.log(`⚠️ --calidad "${quality}" no coincide con ninguna opción de #exportQuality; se usa la calidad por defecto de la Fábrica.`);
+        }
         const total = applied.durations.reduce((a, b) => a + b, 0);
         console.log(`⏺  Grabando en tiempo real (~${Math.ceil(total + applied.reels * 2)} s)…`);
-        const exported = await page.evaluate(() => window.ReelRecipe.exportAll());
-        for (const f of exported) {
-          const file = path.join(outDir, f.filename);
+        // Cada video viaja solo (sin juntar todo en un string gigante por CDP)
+        await page.exposeFunction('__recetaGuardar', async f => {
+          const file = path.join(outDir, path.basename(String(f.filename || `reel-${Date.now()}.webm`)));
           fs.writeFileSync(file, Buffer.from(f.base64, 'base64'));
-          files.push({ archivo: file, tipo: f.mime });
-          console.log(`✅ ${file}`);
-        }
+          files.push({ archivo: file, tipo: f.mime, formato: f.format, paraRevisar: !!f.heldForReview });
+          console.log(`✅ ${file}${f.heldForReview ? ' (para revisar)' : ''}`);
+          return true;
+        });
+        const limiteS = Math.ceil(total * 3 + 120);
+        let timer;
+        const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`La exportación superó el tiempo máximo (${limiteS} s).`)), limiteS * 1000); });
+        try {
+          await Promise.race([page.evaluate(() => window.ReelRecipe.exportAll({ onFile: f => window.__recetaGuardar(f) })), timeout]);
+        } finally { clearTimeout(timer); }
+        const paraRevisar = files.filter(f => f.paraRevisar).length;
+        const buenas = files.length - paraRevisar;
+        const faltantes = Math.max(0, applied.reels - files.length);
+        if (faltantes) console.log(`⚠️ Se pidieron ${applied.reels} reel(s) pero solo se exportaron ${files.length}: faltan ${faltantes}.`);
+        if (paraRevisar) console.log(`⚠️ ${paraRevisar} pieza(s) quedaron retenidas para revisar (heldForReview).`);
+        if (!buenas) { extra = { fallo: true }; finish(1, { ok: false, error: 'No salió ninguna pieza buena.', comando: cmd, reels: applied.reels, faltantes, paraRevisar, warnings: applied.warnings, archivos: files }); }
+        else extra = { faltantes, paraRevisar };
       }
-      finish(0, { ok: true, comando: cmd, reels: applied.reels, duraciones: applied.durations, warnings: applied.warnings, archivos: files });
+      if (!extra.fallo) finish(0, { ok: true, comando: cmd, reels: applied.reels, duraciones: applied.durations, warnings: applied.warnings, archivos: files, ...extra });
     }
   }
 } catch (err) {

@@ -124,6 +124,9 @@
         else Object.keys(r.dinamismo).forEach(k => { if (!DYN_KEYS.includes(k)) { warnings.push(`${at}.dinamismo.${k}: desconocido (válidos: ${DYN_KEYS.join(', ')}).`); delete r.dinamismo[k]; } });
       }
       if (r.motion !== undefined && !['auto', 'ninguno'].includes(r.motion)) { warnings.push(`${at}.motion: usá "auto" o "ninguno".`); r.motion = 'auto'; }
+      for (const campo of ['medios', 'escenas', 'textos']) {
+        if (r[campo] !== undefined && r[campo] !== null && !Array.isArray(r[campo])) { errors.push(`${at}.${campo}: tiene que ser una lista (por ejemplo [ ... ]).`); r[campo] = []; }
+      }
       (r.medios || []).forEach((m, k) => {
         if (!m?.url) errors.push(`${at}.medios[${k}]: falta "url".`);
         if (m?.tipo && !['video', 'imagen'].includes(m.tipo)) warnings.push(`${at}.medios[${k}].tipo: usá "video" o "imagen".`);
@@ -158,10 +161,10 @@
     if (sc.tipo === 'versus') {
       fields.title = sc.antesTitulo || sc.titulo || 'Antes';
       fields.badge = sc.despuesTitulo || 'Después';
-      fields.subtitle = (sc.antes || []).join(' | ');
-      fields.value = (sc.despues || []).join(' | ');
+      fields.subtitle = (Array.isArray(sc.antes) ? sc.antes : []).join(' | ');
+      fields.value = (Array.isArray(sc.despues) ? sc.despues : []).join(' | ');
     }
-    if (sc.tipo === 'encuesta') fields.subtitle = (sc.opciones || sc.items || []).join(' | ');
+    if (sc.tipo === 'encuesta') fields.subtitle = [].concat(Array.isArray(sc.opciones) ? sc.opciones : Array.isArray(sc.items) ? sc.items : []).join(' | ');
     if (sc.tipo === 'comenta') { fields.title = sc.titulo || 'Comentá'; fields.value = String(sc.palabra || sc.valor || 'GUIA').toUpperCase(); fields.subtitle = sc.despues ?? sc.subtitulo; }
     Object.keys(fields).forEach(k => fields[k] === undefined && delete fields[k]);
     return window.DynamicFX.createEffect(id, {
@@ -194,7 +197,7 @@
     const startV = st.videos.length;
     const startI = st.images.length;
     const toLoad = [];
-    for (const r of recipe.reels) for (const m of r.medios || []) if (!mediaMap.has(m.url)) { mediaMap.set(m.url, null); toLoad.push(m); }
+    for (const r of recipe.reels) for (const m of Array.isArray(r.medios) ? r.medios : []) if (!mediaMap.has(m.url)) { mediaMap.set(m.url, null); toLoad.push(m); }
     const files = [];
     for (const m of toLoad) {
       log(`Descargando ${m.url}`);
@@ -224,7 +227,7 @@
       if (r.paleta && r.paleta !== 'auto') cfg.palette = r.paleta;
       if (r.camara && r.camara !== 'auto') cfg.cameraMotion = r.camara;
       if (r.encuadre) cfg.framing = r.encuadre;
-      const clips = (r.medios || []).map((m, k) => {
+      const clips = (Array.isArray(r.medios) ? r.medios : []).map((m, k) => {
         const ref = mediaMap.get(m.url);
         if (!ref) return null;
         const c = ref.type === 'image'
@@ -249,7 +252,7 @@
       if (Array.isArray(r.transiciones) && row.clips?.length > 1) {
         row.clips.forEach((c, k) => { if (k > 0 && !c.transition) { const tx = r.transiciones[(k - 1) % r.transiciones.length]; if (tx && tx !== 'auto') c.transition = tx; } });
         if (r.transiciones.includes('auto')) factory.varyCuts(i);
-      } else if (row.clips?.length > 1 && !(r.medios || []).some((m, k) => k > 0 && m.transicion && m.transicion !== 'auto')) {
+      } else if (row.clips?.length > 1 && !(Array.isArray(r.medios) ? r.medios : []).some((m, k) => k > 0 && m.transicion && m.transicion !== 'auto')) {
         factory.varyCuts(i);
       }
       if (r.dinamismo && r.dinamismo !== 'auto') row.cfg.dyn = { ...(row.cfg.dyn || {}), ...Object.fromEntries(DYN_KEYS.map(k => [k, Boolean(r.dinamismo[k])])) };
@@ -264,7 +267,7 @@
           ...fx
         ];
       }
-      if (r.textos) {
+      if (Array.isArray(r.textos) && r.textos.length) {
         row.cfg.extraTexts = [...(row.cfg.extraTexts || []), ...r.textos.map((t, k) => ({
           id: `receta-txt-${i}-${k}`, kind: t.tipo === 'titulo' ? 'hook' : 'reveal', text: String(t.texto || ''),
           start: Number(t.inicio) || 0, duration: Number(t.duracion) || 2.5, scale: Number(t.escala) || 1,
@@ -272,13 +275,15 @@
         }))];
       }
     });
+    const warnings = [...v.warnings];
     if (recipe.musica) {
       log(`Música: ${recipe.musica}`);
-      await window.__reelsDirectorBridge?.setMusicTrack?.(recipe.musica);
+      if (typeof window.__reelsDirectorBridge?.setMusicTrack === 'function') await window.__reelsDirectorBridge.setMusicTrack(recipe.musica);
+      else warnings.push(`musica: "${recipe.musica}" no se aplicó porque el Director (setMusicTrack) no está disponible; los reels quedan sin esa música.`);
     }
     await factory.select(0);
     factory.refresh();
-    return { ok: true, reels: st.rows.length, warnings: v.warnings, durations: st.rows.map((_, i) => Number(factory.duration(i).toFixed(2))) };
+    return { ok: true, reels: st.rows.length, warnings, durations: st.rows.map((_, i) => Number(factory.duration(i).toFixed(2))) };
   }
 
   /* Hoja de contacto: N cuadros del reel i para que un agente "vea" el resultado sin exportar */
@@ -308,13 +313,26 @@
     return { dataUrl: out.toDataURL('image/jpeg', 0.86), duration: Number(D.toFixed(2)) };
   }
 
-  /* Exporta todos los reels y devuelve los archivos en base64 (para la línea de comandos) */
-  async function exportAll() {
-    const files = await F().exportBatch({ autoDownload: false });
+  /* Exporta todos los reels. Con onFile cada video se entrega apenas se graba (sin acumular base64) y se
+     devuelve solo la lista de metadatos; sin onFile devuelve los archivos en base64 (comportamiento anterior). */
+  async function exportAll({ onFile } = {}) {
+    // Si la música todavía se está cargando, esperarla para que no se grabe sin audio
+    const pending = window.ReelStudio?.state?._musicPending;
+    if (pending && typeof pending.then === 'function') await pending.catch(() => {});
     const toB64 = blob => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(',')[1]); fr.onerror = rej; fr.readAsDataURL(blob); });
-    const out = [];
-    for (const f of files || []) out.push({ filename: f.filename, mime: f.blob.type, base64: await toB64(f.blob) });
-    return out;
+    const meta = [];
+    const pack = async (f, i) => {
+      const entry = { filename: f.filename, mime: f.blob.type || 'video/webm', index: f.index ?? i, format: f.format, heldForReview: !!f.heldForReview, size: f.blob.size };
+      const base64 = await toB64(f.blob);
+      if (onFile) await onFile({ filename: entry.filename, mime: entry.mime, base64, index: entry.index, format: entry.format, heldForReview: entry.heldForReview });
+      else entry.base64 = base64;
+      meta.push(entry);
+    };
+    let n = 0;
+    const files = await F().exportBatch({ autoDownload: false, ...(onFile ? { onItem: item => pack(item, n++) } : {}) });
+    // exportBatch viejo (sin onItem) o sin entregar: procesar lo que haya devuelto con blob
+    if (!onFile || meta.length === 0) for (const f of files || []) if (f?.blob) await pack(f, n++);
+    return meta;
   }
 
   window.ReelRecipe = Object.freeze({ version: VERSION, catalog, validate, apply, preview, exportAll });
