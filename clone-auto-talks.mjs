@@ -1,0 +1,143 @@
+/**
+ * clone-auto-talks.mjs — Charlas automáticas de MI clon (una por día).
+ * El bot elige un tema del nicho que todavía no se habló, le pide a la IA un guion corto y natural
+ * (frases de ~3 s) y lo deja como charla para que el puente la grabe con Gemini y la una.
+ * Cada charla suma clips al «vocabulario» del clon: cuantas más frases grabadas, más natural suena
+ * y menos tomas nuevas hacen falta. Acá solo hay lógica pura (sin base de datos ni red) para probarla.
+ */
+import { clonePhraseKey } from './clone-video.mjs';
+import { normalizeAvatarNiche } from './avatar-hooks.mjs';
+
+/** Hora local desde la que corre la charla del día (antes no, para no pisar la madrugada). */
+const envHour = Number(process.env.CLONE_AUTO_TALK_HOUR);
+export const AUTO_TALK_HOUR = Number.isInteger(envHour) && envHour >= 0 && envHour <= 23 ? envHour : 10;
+/** Frases grabadas a partir de las cuales consideramos que el clon ya tiene "contexto" suficiente. */
+export const AUTO_TALK_CONTEXT_GOAL = 150;
+export const AUTO_TALK_MIN_PHRASES = 6;
+export const AUTO_TALK_MAX_PHRASES = 12;
+
+/** Temas de reserva por nicho, por si el cliente todavía no tiene dossier del nicho. */
+const NICHE_TOPICS = {
+  trading: ['El error que más cuentas vacía', 'Gestión de riesgo explicada fácil', 'Por qué entrar tarde te hace perder', 'La psicología detrás de cada operación', 'Cómo armar un plan de trading simple'],
+  estetica: ['La rutina de piel que sí funciona', 'Mitos de los tratamientos faciales', 'Qué hacer antes y después de un tratamiento', 'Errores comunes al cuidar tu rostro', 'Cómo elegir un buen centro de estética'],
+  marketing: ['Por qué tus reels no venden', 'Cómo armar ganchos que frenen el scroll', 'Errores al publicar sin estrategia', 'Cómo convertir seguidores en clientes', 'Qué publicar cuando no tenés ideas'],
+  gastronomia: ['El secreto del plato más pedido', 'Cómo elegimos nuestros ingredientes', 'Errores al pedir en un restaurante', 'La historia detrás de la cocina', 'Qué hace distinto a un buen café'],
+  fitness: ['El error que frena tus resultados', 'Cómo entrenar con poco tiempo', 'Mitos sobre bajar grasa', 'Por qué el descanso también es entrenamiento', 'Cómo arrancar si nunca entrenaste'],
+  inmobiliaria: ['Qué revisar antes de comprar una propiedad', 'Alquilar o comprar: qué conviene', 'Errores al invertir en ladrillos', 'Cómo elegir la mejor zona', 'Lo que nadie te dice antes de firmar'],
+  ecommerce: ['Cómo elegimos cada producto', 'Por qué este producto se agota', 'Errores al comprar online', 'Cómo funciona el envío paso a paso', 'Lo que nuestros clientes más preguntan'],
+  salud: ['Un hábito simple para sentirte mejor', 'Mitos de salud que seguís creyendo', 'Señales que tu cuerpo te da', 'Cuándo conviene consultar a un profesional', 'Cómo sostener una rutina saludable'],
+  coaching: ['Qué te está frenando hoy', 'Cómo dejar de postergar', 'El primer paso para un cambio real', 'Cómo ganar claridad en tus metas', 'Hábitos que cambian tu mentalidad'],
+  general: ['El error que casi todos cometen', 'Lo que más nos preguntan', 'Cómo trabajamos por dentro', 'Un consejo rápido que sirve hoy', 'Por qué nos eligen nuestros clientes']
+};
+
+const clean = (s) => String(s || '').replace(/\s+/g, ' ').trim();
+
+/** Fecha local AAAA-MM-DD (la charla es "una por día" en la hora de la PC del puente). */
+export function localDayKey(date = new Date()) {
+  const p = (n) => String(n).padStart(2, '0');
+  return `${date.getFullYear()}-${p(date.getMonth() + 1)}-${p(date.getDate())}`;
+}
+
+/** Config normalizada de la charla automática (vive en client.cloneConfig.autoTalks). */
+export function normalizeAutoTalks(raw = {}) {
+  const r = raw && typeof raw === 'object' ? raw : {};
+  return {
+    // MI clon está en beta: arranca apagado y se prende cliente por cliente
+    enabled: r.enabled === true,
+    lastRunDay: /^\d{4}-\d{2}-\d{2}$/.test(String(r.lastRunDay || '')) ? String(r.lastRunDay) : '',
+    usedTopics: (Array.isArray(r.usedTopics) ? r.usedTopics : []).map(clean).filter(Boolean).slice(-200),
+    lastError: clean(r.lastError).slice(0, 300),
+    lastTalkId: clean(r.lastTalkId).slice(0, 40)
+  };
+}
+
+/** Temas candidatos: primero los del dossier del nicho del cliente, después los de reserva del nicho. */
+export function autoTalkTopics(client = {}) {
+  const d = client.nicheDossier || {};
+  const fromList = (k) => (Array.isArray(d[k]) ? d[k] : []).map(x => clean(typeof x === 'string' ? x : (x?.title || x?.text || x?.question || '')));
+  const series = (Array.isArray(d.recurringSeries) ? d.recurringSeries : []).map(s => clean(s?.nextEpisodeIdea || s?.premise || s?.title));
+  const niche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+  const list = [
+    ...fromList('frequentQuestions'), ...fromList('painPoints'), ...fromList('commonMistakes'),
+    ...fromList('industryMyths'), ...fromList('debateTopics'), ...fromList('currentTrends'),
+    ...series, ...fromList('priorityOffers'),
+    ...(NICHE_TOPICS[niche] || NICHE_TOPICS.general), ...NICHE_TOPICS.general
+  ].filter(t => t && t.length >= 6).map(t => t.slice(0, 140));
+  const seen = new Set();
+  return list.filter(t => { const k = clonePhraseKey(t); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+}
+
+/** Elige el próximo tema sin usar (si se usaron todos, vuelve a empezar por el más viejo). */
+export function pickAutoTalkTopic(client = {}, usedTopics = []) {
+  const topics = autoTalkTopics(client);
+  const used = new Set(usedTopics.map(clonePhraseKey));
+  return topics.find(t => !used.has(clonePhraseKey(t))) || usedTopics[0] || topics[0] || 'Un consejo rápido que sirve hoy';
+}
+
+/**
+ * ¿Le toca la charla del día a este cliente? Solo si está activa, no corrió hoy, ya es la hora,
+ * tiene foto de Avatar (el clon usa esa cara) y @usuario (abre su perfil de Chrome).
+ */
+export function isAutoTalkDue(client = {}, now = new Date()) {
+  const cfg = normalizeAutoTalks(client.cloneConfig?.autoTalks);
+  if (!cfg.enabled) return false;
+  if (cfg.lastRunDay === localDayKey(now)) return false;
+  if (now.getHours() < AUTO_TALK_HOUR) return false;
+  if (!(client.avatarConfig?.photoUrl || client.profilePicUrl)) return false;
+  if (!String(client.igHandle || '').replace(/^@/, '').trim()) return false;
+  return client.status !== 'inactive' && client.status !== 'archived';
+}
+
+/** Charla automática que quedó a medias (se frenó por límite de Gemini o reinicio): se retoma antes de crear otra. */
+export function pendingAutoTalk(client = {}) {
+  // Tras 3 intentos fallidos se abandona (si no, una frase imposible trabaría el bot para siempre).
+  return (client.cloneTalks || []).find(t => t.auto && t.status !== 'done' && (Number(t.autoAttempts) || 0) < 3) || null;
+}
+
+/** Cuántas frases distintas ya tiene grabadas el clon (su "vocabulario"). */
+export function cloneVocabularySize(uploads = []) {
+  const keys = new Set();
+  for (const u of Array.isArray(uploads) ? uploads : []) {
+    if (!u || u.status === 'trashed' || u.cloneType === 'complete') continue;
+    if (!(u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo)) continue;
+    String(u.clonePhrase || '').split(' | ').map(clonePhraseKey).filter(Boolean).forEach(k => keys.add(k));
+  }
+  return keys.size;
+}
+
+/**
+ * Prompt para que la IA escriba la charla. Le pasamos frases que el clon YA grabó para que las reuse
+ * cuando encajen (así cada charla nueva cuesta menos tomas y el clon suena más fluido).
+ */
+export function buildAutoTalkPrompt({ client = {}, topic = '', knownPhrases = [], min = AUTO_TALK_MIN_PHRASES, max = AUTO_TALK_MAX_PHRASES } = {}) {
+  const d = client.nicheDossier || {};
+  const tone = clean(d.voiceAndLimits?.tone);
+  const never = (d.voiceAndLimits?.neverSay || []).map(clean).filter(Boolean).slice(0, 10);
+  const niche = normalizeAvatarNiche(client.avatarConfig?.niche || client.niche || '');
+  const known = knownPhrases.map(clean).filter(Boolean).slice(0, 60);
+  return [
+    `Sos guionista de videos cortos. Escribí una charla a cámara para ${clean(client.businessName) || 'un negocio'} (nicho: ${niche}) sobre: "${clean(topic)}".`,
+    'La dice la misma persona, mirando a cámara, en español rioplatense natural (voseo, como habla un argentino de verdad), sin sonar a publicidad.',
+    `Devolvé SOLO un JSON: {"title": "título corto", "phrases": ["frase 1", "frase 2", ...]} con entre ${min} y ${max} frases.`,
+    'Reglas de cada frase: se dice en unos 3 segundos (entre 4 y 12 palabras, máximo 80 caracteres), se entiende sola, sin emojis ni hashtags ni comillas.',
+    'Estructura: gancho fuerte → 2 o 3 ideas concretas con un ejemplo → cierre con una invitación simple (seguir, comentar o escribir).',
+    tone ? `Tono de la marca: ${tone}.` : '',
+    never.length ? `Nunca digas: ${never.join('; ')}.` : '',
+    'No prometas resultados garantizados ni curas.',
+    known.length ? `El clon ya tiene grabadas estas frases: si alguna encaja natural, usala tal cual (ahorra grabaciones): ${known.map(p => `"${p}"`).join(', ')}.` : ''
+  ].filter(Boolean).join('\n');
+}
+
+/** Lee la respuesta de la IA y deja frases limpias y cortas. Devuelve null si no sirve. */
+export function parseAutoTalkResponse(data, topic = '') {
+  const obj = Array.isArray(data) ? { phrases: data } : (data && typeof data === 'object' ? data : null);
+  if (!obj) return null;
+  const seen = new Set();
+  const phrases = (Array.isArray(obj.phrases) ? obj.phrases : [])
+    .map(p => clean(typeof p === 'string' ? p : p?.text).replace(/^["'«“]+|["'»”]+$/g, '').replace(/[#\u{1F300}-\u{1FAFF}]/gu, '').trim())
+    .filter(p => p.length >= 3 && p.length <= 110)
+    .filter(p => { const k = clonePhraseKey(p); if (!k || seen.has(k)) return false; seen.add(k); return true; })
+    .slice(0, AUTO_TALK_MAX_PHRASES);
+  if (phrases.length < 3) return null;
+  return { title: (clean(obj.title) || clean(topic) || phrases[0]).slice(0, 120), phrases };
+}

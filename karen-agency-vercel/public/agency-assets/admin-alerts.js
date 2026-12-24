@@ -46,6 +46,47 @@
     } catch {}
   }
 
+  function openNotificationTarget(n) {
+    try {
+      const type = String(n?.type || '').toLowerCase();
+      const rawClientId = n?.clientId ? String(n.clientId) : '';
+      const clients = get('overviewData')?.clients;
+      const clientId = rawClientId && (!Array.isArray(clients) || clients.some(c => c && c.id === rawClientId)) ? rawClientId : '';
+      if (type.includes('meta_ai')) {
+        if (clientId && typeof enterClientSpace === 'function') {
+          enterClientSpace(clientId, { skipTodayPopup: true });
+          if (typeof openMetaConfig === 'function') {
+            setTimeout(() => { try { openMetaConfig(clientId); } catch {} }, 160);
+          }
+          return;
+        }
+        if (typeof showOverviewView === 'function') showOverviewView();
+        const details = document.getElementById('metaRoundDetails');
+        if (details) {
+          details.open = true;
+          details.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          return;
+        }
+      }
+      if (clientId && typeof enterClientSpace === 'function') {
+        enterClientSpace(clientId, { skipTodayPopup: true });
+        return;
+      }
+      if (typeof renderNotifsCenter === 'function') renderNotifsCenter();
+      const dlg = document.getElementById('notifsDialog');
+      if (dlg && !dlg.open) dlg.showModal();
+    } catch {}
+  }
+
+  function formatAlertMessage(top, freshCount) {
+    const raw = String(top.message || 'Aviso nuevo');
+    const name = String(top.clientName || '').trim();
+    const hasName = name && (raw.startsWith(name) || raw.includes(name + ':'));
+    const prefix = name && !hasName ? `${name}: ` : '';
+    const extra = freshCount > 1 ? ` (+${freshCount - 1} más)` : '';
+    return `🔔 ${prefix}${raw.slice(0, 140)}${extra}`;
+  }
+
   async function tick() {
     if (busy || document.hidden) return;
     if (!has('getAdminToken') || !get('getAdminToken')?.()) return;
@@ -60,8 +101,13 @@
       all.forEach(n => known.add(n.id));
       if (!fresh.length) return;
       const top = fresh.find(n => IMPORTANT.test(String(n.type || ''))) || fresh[0];
-      const extra = fresh.length > 1 ? ` (+${fresh.length - 1} más)` : '';
-      get('showToast')?.(`🔔 ${top.clientName ? top.clientName + ': ' : ''}${String(top.message || 'Aviso nuevo').slice(0, 140)}${extra}`);
+      const msg = formatAlertMessage(top, fresh.length);
+      const isMeta = String(top.type || '').toLowerCase().includes('meta_ai');
+      get('showToast')?.(msg, {
+        duration: 12000,
+        actionLabel: isMeta ? 'Ir a Meta AI →' : (top.clientId ? 'Abrir →' : 'Ver avisos →'),
+        onClick: () => openNotificationTarget(top)
+      });
       systemNotify(top);
       const badge = document.getElementById('unreadBadge');
       if (badge) badge.textContent = String((Number(badge.textContent) || 0) + fresh.length);

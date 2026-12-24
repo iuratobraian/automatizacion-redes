@@ -2,6 +2,10 @@
  * avatar-hooks.mjs — Ganchos fuertes predeterminados por nicho y constructor de prompts
  * para generar videos cortos (~3 segundos) de Avatar Real con Gemini.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { findAvatarAngle, angleInstruction, closersInstruction } from './avatar-scenes.mjs';
 
 export const AVATAR_HOOKS_BY_NICHE = {
   trading: [
@@ -121,9 +125,25 @@ export function normalizeAvatarNiche(raw = '') {
   return AVATAR_HOOKS_BY_NICHE[s] ? s : 'general';
 }
 
+/** Banco grande de ganchos (avatar-hooks-bank/<nicho>.json, 160 por nicho = 50+ videos de 3 frases). */
+const HOOKS_BANK_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'avatar-hooks-bank');
+const hooksBankCache = new Map();
+function hooksBankFor(key) {
+  if (hooksBankCache.has(key)) return hooksBankCache.get(key);
+  let list = [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(HOOKS_BANK_DIR, `${key}.json`), 'utf8'));
+    if (Array.isArray(raw)) list = raw.map(h => String(h || '').trim()).filter(Boolean);
+  } catch {}
+  hooksBankCache.set(key, list);
+  return list;
+}
+
 export function getHooksForNiche(niche = '') {
   const key = normalizeAvatarNiche(niche);
-  return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general)];
+  const seen = new Set();
+  return [...(AVATAR_HOOKS_BY_NICHE[key] || AVATAR_HOOKS_BY_NICHE.general), ...hooksBankFor(key)]
+    .filter(h => { const k = avatarHookKey(h); if (!k || seen.has(k)) return false; seen.add(k); return true; });
 }
 
 /** Estilos de voz y idiomas que se eligen en la carpeta Avatar (la clave se guarda en avatarConfig). */
@@ -146,6 +166,32 @@ export const AVATAR_LANGUAGES = {
 export const normalizeAvatarVoice = (v) => (AVATAR_VOICE_STYLES[v] ? v : 'natural');
 export const normalizeAvatarLanguage = (v) => (AVATAR_LANGUAGES[v] ? v : 'es-AR');
 
+/** Rasgos fijos de voz: se eligen siempre igual para la misma persona (semilla = id del cliente). */
+const VOICE_PITCH = ['de tono medio', 'de tono medio-grave', 'de tono medio-agudo'];
+const VOICE_TIMBRE = ['timbre claro y limpio', 'timbre cálido y redondo', 'timbre levemente ronco', 'timbre firme y nítido'];
+const VOICE_PACE = ['ritmo medio y parejo', 'ritmo ágil pero claro', 'ritmo pausado y seguro'];
+function voiceSeedHash(seed = '') {
+  let h = 2166136261;
+  for (const ch of String(seed || 'avatar')) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+  return h;
+}
+/** Código corto de la voz fija (se muestra en el panel y va en el prompt para que Gemini la reconozca). */
+export function avatarVoiceCode(seed = '') {
+  return `VOZ-${voiceSeedHash(seed).toString(36).toUpperCase().slice(0, 6)}`;
+}
+
+/**
+ * Frase de voz que va en TODOS los prompts de una misma persona (Avatar y MI clon): mismos rasgos,
+ * mismo código y la orden de no cambiar de voz entre videos, para que suene siempre igual.
+ */
+export function buildLockedVoiceLine({ seed = '', voiceStyle = '', language = '' } = {}) {
+  const h = voiceSeedHash(seed);
+  const style = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
+  const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
+  const traits = [VOICE_PITCH[h % 3], VOICE_TIMBRE[(h >>> 3) % 4], VOICE_PACE[(h >>> 7) % 3]].join(', ');
+  return `Voz fija de esta persona (${avatarVoiceCode(seed)}): la voz real que corresponde a la persona de la foto (mismo género y edad aparente), ${traits}, actitud ${style}, hablando en ${lang}. Usá EXACTAMENTE esta misma voz, timbre, tono, acento y velocidad en todos los videos de esta persona: no la cambies ni la alternes entre videos ni entre frases.`;
+}
+
 /** Frases por video: un video de ~10 s trae 3 ganchos de ~3 s con pausas para cortarlos. */
 export const AVATAR_PHRASES_PER_VIDEO = 3;
 
@@ -161,14 +207,16 @@ export function groupAvatarHooks(hooks = [], perVideo = AVATAR_PHRASES_PER_VIDEO
   return groups;
 }
 
-export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '' } = {}) {
+export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName = '', niche = '', style = '', voiceStyle = '', language = '', voiceSeed = '', angle = '', closers = [] } = {}) {
   const phrases = (Array.isArray(hooks) && hooks.length ? hooks : [hook || '¿Sabías que...?'])
     .map(h => String(h || '').trim()).filter(Boolean);
   const n = phrases.length;
   const nicheLabel = normalizeAvatarNiche(niche);
   const extraStyle = style ? ` Estilo visual adicional: ${String(style).trim()}.` : '';
-  const voice = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
+  const voiceLine = buildLockedVoiceLine({ seed: voiceSeed || businessName, voiceStyle, language });
+  const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
+  const closing = closersInstruction(Array.isArray(closers) ? closers : []);
   const total = n > 1 ? `de aproximadamente ${Math.max(6, n * 3 + 1)} segundos` : 'de aproximadamente 3 segundos';
   const brand = `${businessName ? ` para la marca ${businessName}` : ''}${nicheLabel !== 'general' ? ` (nicho ${nicheLabel})` : ''}`;
   const script = n > 1
@@ -180,13 +228,19 @@ export function buildAvatarVideoPrompt({ hook = '', hooks = null, businessName =
     : `Es un gancho de entrada para armar reels largos con texto después: la persona dice la frase "${phrases[0]}"${brand}.`;
   return [
     'Usá la foto de perfil adjunta como referencia exacta de la persona real (mismo rostro, rasgos y expresión natural).',
-    `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
+    cam
+      ? `Creá un video vertical 9:16 ${total}. ${angleInstruction(cam)} Aunque la foto de referencia muestre solo la cara, las manos entran en cuadro cuando gesticula.`
+      : `Creá un video vertical 9:16 ${total} en plano medio (de la cintura para arriba, con los brazos y las manos a la vista y la cara en el tercio superior del cuadro). Aunque la foto de referencia muestre solo la cara, abrí el encuadre: las dos manos tienen que verse en cuadro durante todo el video.`,
     'La persona habla como si estuviera explicando algo a cámara: acompaña cada frase con gestos naturales de las manos (enumera con los dedos, abre las palmas, señala hacia la cámara, junta las manos al remarcar una idea), mueve un poco la cabeza y los hombros, parpadea y respira con naturalidad. Movimientos fluidos y realistas, sin exagerar y sin deformar la cara ni las manos. En cada pausa entre frases baja las manos y se queda quieta.',
-    'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
+    cam && cam.id.startsWith('selfie')
+      ? 'Fondo real y cotidiano acorde al ángulo (casa, oficina o calle), suavemente desenfocado por la cámara del celular, luz natural. Mismo encuadre, luz y fondo durante todo el video.'
+      : 'Cambiá el fondo por un estudio profesional moderno, muy difuminado (bokeh suave, iluminación cinematográfica cálida y limpia) para que el fondo no distraiga. Mismo encuadre, luz y fondo durante todo el video.',
     script,
-    `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con una voz ${voice}, labios bien sincronizados y audio limpio, sin música de fondo.`,
+    closing,
+    `La persona mira a cámara y habla en ${lang} (si una frase está escrita en otro idioma, decila traducida), con labios bien sincronizados y audio limpio, sin música de fondo.`,
+    voiceLine,
     `Sin marcas de agua, sin texto superpuesto, calidad fotorrealista.${extraStyle}`
-  ].join(' ');
+  ].filter(Boolean).join(' ');
 }
 
 /** Clave para comparar ganchos (sin tildes, mayúsculas, signos ni la "×" de las etiquetas). */

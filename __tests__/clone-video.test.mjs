@@ -16,7 +16,7 @@ import {
 test('CLONE_PHRASE_GROUPS y CLONE_DEFAULT_PHRASES incluyen las categorías rioplatenses', () => {
   assert.deepEqual(
     CLONE_PHRASE_GROUPS.map(g => g.key),
-    ['arranques', 'transiciones', 'enfasis', 'suavizadores', 'cierres']
+    ['arranques', 'transiciones', 'enfasis', 'suavizadores', 'reacciones', 'cierres']
   );
   const flat = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
   assert.deepEqual(CLONE_DEFAULT_PHRASES, flat);

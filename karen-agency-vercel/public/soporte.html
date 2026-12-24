@@ -10,6 +10,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css?v=20261220g" />
+  <link rel="stylesheet" href="/agency-assets/faqs-agent.css?v=20261223b" />
   <style>
     .support-hero {
       border-radius: 26px;
@@ -277,58 +278,15 @@
 
     <!-- TAB: FAQ -->
     <section id="faqWorkspace" class="hidden">
-      <div class="faq-grid">
-        <article class="faq-card">
-          <h3>💳 Pagos, Planes y Facturación</h3>
-          <div class="faq-item">
-            <strong>¿Cómo informo un comprobante de pago?</strong>
-            <p>Desde tu Panel de Clientes podés cargar tu transferencia o hash USDT y el equipo valida tu plan en el día.</p>
-          </div>
-          <div class="faq-item">
-            <strong>¿Puedo sumar o cambiar servicios en cualquier momento?</strong>
-            <p>Sí, podés sumar packs de Reels, TiendaCloud, Meta Ads o cambios de frecuencia desde el panel o abriendo un ticket.</p>
-          </div>
-        </article>
-        <article class="faq-card">
-          <h3>📸 Contenido, Fotos y Calendario</h3>
-          <div class="faq-item">
-            <strong>¿Qué calidad deben tener mis fotos y videos?</strong>
-            <p>Recomendamos usar la cámara trasera con buena luz natural y sin compresión de WhatsApp. Revisá la guía de ángulos debajo del celular en tu panel.</p>
-          </div>
-          <div class="faq-item">
-            <strong>¿Puedo cambiar el día de una publicación?</strong>
-            <p>Sí, desde Tu Calendario de Publicaciones tocás cualquier post programado y elegís el nuevo día y horario al instante.</p>
-          </div>
-        </article>
-        <article class="faq-card">
-          <h3>🛒 TiendaCloud y Sitios Web</h3>
-          <div class="faq-item">
-            <strong>¿Cómo pido carga o actualización de productos?</strong>
-            <p>Desde el bloque de tu Tienda Online en el Panel de Clientes o abriendo un reclamo en categoría Contenido/Tienda.</p>
-          </div>
-          <div class="faq-item">
-            <strong>¿Tienen respuesta rápida ante fallas técnicas?</strong>
-            <p>Sí, los tickets técnicos notifican inmediatamente a Dirección para que revisemos y resolvamos cualquier inconveniente.</p>
-          </div>
-        </article>
-        <article class="faq-card">
-          <h3>🔐 Acceso y Seguridad de Cuenta</h3>
-          <div class="faq-item">
-            <strong>¿Puedo ingresar con Google para no perder mi sesión?</strong>
-            <p>Sí, podés iniciar sesión con tu cuenta de Google en el Panel de Clientes y mantener tu sesión abierta de forma segura.</p>
-          </div>
-          <div class="faq-item">
-            <strong>¿Quién ve mis reclamos de soporte?</strong>
-            <p>Cada ticket es privado entre tu cuenta y el equipo de Dirección de Karen Studio.</p>
-          </div>
-        </article>
-      </div>
+      <div id="ksSoporteFaqs" class="ks-faqs-section"></div>
     </section>
   </main>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/agency-assets/portal-shared.js?v=20261220g"></script>
+  <script src="/agency-assets/faqs-data.js?v=20261223a"></script>
+  <script src="/agency-assets/faqs-agent.js?v=20261223b"></script>
   <script>
     const $ = id => document.getElementById(id);
     const escapeHtml = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
@@ -732,6 +690,13 @@
     }
 
     bootSupport();
+    if (window.KSFaqsAgent) {
+      window.KSFaqsAgent.mount(document.getElementById('ksSoporteFaqs'), {
+        compact: true,
+        title: 'FAQS · Dudas Frecuentes',
+        subtitle: 'Buscá tu consulta o preguntale a Karen Guía IA antes de abrir un ticket.'
+      });
+    }
   </script>
 </body>
 </html>

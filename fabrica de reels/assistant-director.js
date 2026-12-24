@@ -1,0 +1,321 @@
+/* assistant-director.js — 🎬 Estilo «Avatar + asistente» del Director.
+ *
+ * El avatar / MI clon del cliente es el «pie»: abre con un gancho, da paso en la mitad (videos largos)
+ * y cierra con un gesto (mano a la cámara, saludo, señalar abajo…). Entre medio, una ASISTENTE con la voz
+ * gratis explica el contenido punto por punto sobre video de apoyo, con «Paso N de M» en pantalla.
+ *
+ *  corto ≈ 20–30 s: gancho del avatar → 3 explicaciones → cierre del avatar
+ *  largo ≈ 45–70 s: gancho → 3 explicaciones → pie del avatar/clon → 3 más → cierre
+ *
+ * Lo usa reel-director.js (prepare con estilo «asistente», o «auto» cuando hay avatar o clon).
+ * window.AssistantDirector = { LENGTHS, narrationBlocks, classifyCue, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare }
+ */
+(() => {
+  'use strict';
+
+  const LENGTHS = {
+    corto: { blocks: 3, mid: false, label: 'Corto (20–30 s)' },
+    largo: { blocks: 6, mid: true, label: 'Largo (45–70 s)' }
+  };
+  const lengthOf = row => (row?.cfg?.reelLength === 'largo' ? 'largo' : 'corto');
+  const ASSISTANT_VOICE = 'Kore'; // voz gratis de la asistente (es-AR Elena): distinta a la del avatar
+  const CUT_EVERY = 3.4;          // un corte de apoyo cada ~3 s mantiene el ritmo
+  const VOICE_LEAD = 0.15;        // la asistente entra apenas después del corte
+  const BLOCK_PAD = 0.35;         // respiro entre explicaciones
+  const MAX_PLAYERS = 4;          // al grabar, del 5.º reproductor de video en adelante sale negro
+
+  const clean = s => String(s || '').replace(/\s+/g, ' ').replace(/[📩👇✅❌💾📤🚀🎁]/gu, '').trim();
+  const sentences = s => clean(s).split(/(?<=[.!?])\s+/).map(x => x.trim()).filter(x => x.split(' ').length >= 4);
+  const titleOf = (text, max = 9) => {
+    const w = clean(text).replace(/[.!?¿¡]+$/g, '').split(' ');
+    const t = w.length > max ? w.slice(0, max).join(' ').replace(/[,;:]$/, '') : w.join(' ');
+    if (typeof window !== 'undefined' && window.ScriptClarity) return window.ScriptClarity.phrase(t, max);
+    return t;
+  };
+  const keyOf = s => clean(s).toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+
+  /**
+   * Explicaciones de la asistente: [{ title (pantalla), voice (lo que dice) }].
+   * Primero los bloques que escribió la IA para este formato; si no, se arman con el guion completo
+   * (problema → por qué pasa → qué hacer → cómo aplicarlo → resultado), sin repetir ideas.
+   */
+  function narrationBlocks(row = {}, count = 3) {
+    const out = [];
+    const seen = new Set();
+    const push = (title, voice) => {
+      const v = clean(voice);
+      const k = keyOf(v).slice(0, 60);
+      if (!v || v.split(' ').length < 5 || seen.has(k) || out.length >= count) return;
+      seen.add(k);
+      out.push({ title: titleOf(title || v), voice: v });
+    };
+    (Array.isArray(row.assistantBlocks) ? row.assistantBlocks : []).forEach(b => push(b?.title, b?.voice));
+    if (out.length < count) {
+      const screens = Array.isArray(row.screens) ? row.screens : [];
+      const pool = [row.problem, row.development || row.bridge, row.value, row.delivery || row.solution, row.application, row.reveal]
+        .flatMap(s => sentences(s));
+      pool.forEach((s, k) => push(screens[k] || s, s));
+    }
+    if (out.length < count) sentences(row.voiceover).forEach(s => push(s, s));
+    return out;
+  }
+
+  /** Rol de un clip del avatar / clon para el montaje: gancho, arranque, pie (transición) o cierre. */
+  const CLOSE_RE = /(segu[ií]me|guardalo|escrib[ií]me|coment|link|bio|nos vemos|hasta la pr[oó]xima|chau|contame|compart|me cont[aá]s|activ[aá]|ya sab[eé]s|empez[aá] hoy|esto fue todo)/i;
+  const OPEN_RE = /^(mir[aá]|escuch[aá]|bueno|la verdad|¿sab[eé]s|¿viste|te cuento|prest[aá]|dejame|ojo|vamos|a ver|hoy|che|te lo digo|fijate|te voy|una cosa|esto es lo que|arranco|par[aá]|te hago|antes de|hablemos|una pregunta)/i;
+  const MID_RE = /(y aparte|encima|el tema es|pasa que|o sea|por eso|entonces|y ac[aá]|ahora|por otro lado|lo segundo|lo tercero|pero|y fijate|te explico|lo mejor|adem[aá]s|volviendo|la clave|primero|despu[eé]s|no te olvides|mir[aá] lo que pasa|esto es clave|anotalo)/i;
+  function classifyCue(item = {}) {
+    if (item.avatarRole === 'closer' || item.avatarCloser) return 'cierre';
+    const text = String(item.avatarPhrase || item.clonePhrase || '').trim();
+    if (!text || text.includes(' | ')) return 'otro';
+    if (item.avatarPhrase || item.isAvatarHook) return 'gancho';
+    if (CLOSE_RE.test(text)) return 'cierre';
+    if (OPEN_RE.test(text)) return 'arranque';
+    if (MID_RE.test(text)) return 'pie';
+    return 'otro';
+  }
+
+  /**
+   * Elige los clips del avatar / clon: apertura (gancho del avatar o arranque del clon), pie del medio
+   * (solo largo) y cierre (gesto del avatar o cierre del clon). Prioriza los menos usados.
+   */
+  function pickCues(items = [], { length = 'corto', uses = {}, rnd = Math.random } = {}) {
+    const usable = items.filter(x => x && x.url && x.status !== 'trashed' && x.cloneType !== 'complete');
+    const score = x => (Number(uses[x.url]) || 0) + rnd() * 0.9;
+    const best = (roles, taken) => usable.filter(x => roles.includes(classifyCue(x)) && !taken.has(x.url))
+      .sort((a, b) => score(a) - score(b))[0] || null;
+    const taken = new Set();
+    const take = x => { if (x) taken.add(x.url); return x; };
+    const opener = take(best(['gancho'], taken) || best(['arranque'], taken));
+    if (!opener) return null;
+    const mid = LENGTHS[length]?.mid ? take(best(['pie'], taken) || best(['gancho', 'arranque'], taken)) : null;
+    const closer = take(best(['cierre'], taken));
+    return { opener, mid, closer };
+  }
+
+  /**
+   * Arma la línea de tiempo. Entrada en segundos:
+   *  cues: { opener:{mediaIndex,dur,text}, mid?, closer? } · blocks: [{title, dur}] · fillers: [{mediaIndex, duration}]
+   * Devuelve { clips, beats, voiceAt: [inicio de la voz de cada bloque], total }.
+   */
+  function planTimeline({ cues, blocks = [], fillers: fillerList = [], length = 'corto', transitions = [], onExhausted = null } = {}) {
+    const fillers = [...fillerList];
+    const clips = [];
+    const beats = [];
+    const voiceAt = [];
+    const used = new Map();
+    let t = 0;
+    let fi = 0;
+    const r2 = v => Math.round(v * 100) / 100;
+    const addCue = (cue, role) => {
+      if (!cue) return;
+      const dur = Math.max(0.6, Number(cue.dur) || 2.5);
+      clips.push({ type: 'video', mediaIndex: cue.mediaIndex, trimStart: 0, trimEnd: r2(dur), avatar: true, avatarPhrase: 1, transition: 'none', sfx: 'none' });
+      beats.push({ kind: 'avatar', role, start: r2(t), dur: r2(dur), src: 0, mediaIndex: cue.mediaIndex, text: '', sub: '' });
+      t += dur;
+    };
+    const left = f => Math.max(0, (Number(f.duration) || 6) - 0.4 - (used.get(f.mediaIndex) || 0));
+    const nextFiller = need => {
+      if (!fillers.length) return null;
+      for (let n = 0; n < fillers.length; n++) {
+        const f = fillers[(fi + n) % fillers.length];
+        if (left(f) >= Math.min(need, 1.2)) { fi = (fi + n + 1) % fillers.length; return f; }
+      }
+      // Sin material nuevo: otra copia del video (volver atrás en el mismo reproductor sale en negro al grabar)
+      const fresh = onExhausted?.(fillers[fi % fillers.length]);
+      if (fresh) { fillers.push(fresh); fi = 0; return fresh; }
+      const f = [...fillers].sort((a, b) => (Number(b.duration) || 0) - (Number(a.duration) || 0))[0];
+      used.set(f.mediaIndex, 0);
+      return f;
+    };
+    let tx = 0;
+    const addBlock = (b, k, n, afterCue) => {
+      let span = Math.max(1.2, Number(b.dur) || 2.5) + VOICE_LEAD + BLOCK_PAD;
+      voiceAt.push(r2(t + VOICE_LEAD));
+      let first = true;
+      while (span > 0.05) {
+        const want = span <= CUT_EVERY * 1.3 ? span : CUT_EVERY;
+        const f = nextFiller(want);
+        if (!f) break;
+        const from = used.get(f.mediaIndex) || 0;
+        const d = Math.max(0.5, Math.min(want, left(f) || want));
+        used.set(f.mediaIndex, from + d);
+        const transition = first && transitions.length ? transitions[tx++ % transitions.length] : 'none';
+        clips.push({ type: 'video', mediaIndex: f.mediaIndex, trimStart: r2(from), trimEnd: r2(from + d), muted: true, transition, sfx: transition === 'none' ? 'none' : 'auto', allowAvatarTransition: first && afterCue });
+        beats.push({ kind: 'broll', block: k, start: r2(t), dur: r2(d), src: r2(from), mediaIndex: f.mediaIndex, text: b.title, sub: `Paso ${k + 1} de ${n}` });
+        t += d;
+        span -= d;
+        first = false;
+      }
+    };
+    addCue(cues?.opener, 'opener');
+    const n = blocks.length;
+    const half = LENGTHS[length]?.mid && cues?.mid ? Math.ceil(n / 2) : -1;
+    blocks.forEach((b, k) => {
+      if (k === half) addCue(cues.mid, 'mid');
+      addBlock(b, k, n, k === 0 || k === half);
+    });
+    addCue(cues?.closer, 'closer');
+    return { clips, beats, voiceAt, total: r2(t) };
+  }
+
+  /** Corre los tiempos por palabra de cada bloque a su lugar en el reel. */
+  function shiftWordTimings(parts = []) {
+    return parts.flatMap(({ wordTimings = [], at = 0 }) => (wordTimings || [])
+      .filter(w => w && String(w.text || '').trim() && Number.isFinite(Number(w.start)))
+      .map(w => ({ text: String(w.text).trim(), start: Math.round((Number(w.start) + at) * 1000) / 1000, end: Math.round((Number(w.end ?? w.start) + at) * 1000) / 1000 })));
+  }
+
+  /** WAV mono 16 bits a partir de muestras Float32 (-1..1). */
+  function encodeWav(samples, sampleRate) {
+    const n = samples.length;
+    const buf = new ArrayBuffer(44 + n * 2);
+    const v = new DataView(buf);
+    const str = (o, s) => { for (let k = 0; k < s.length; k++) v.setUint8(o + k, s.charCodeAt(k)); };
+    str(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); str(8, 'WAVE'); str(12, 'fmt ');
+    v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, sampleRate, true); v.setUint32(28, sampleRate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+    str(36, 'data'); v.setUint32(40, n * 2, true);
+    for (let k = 0; k < n; k++) {
+      const s = Math.max(-1, Math.min(1, samples[k] || 0));
+      v.setInt16(44 + k * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return buf;
+  }
+
+  /* ---------- Navegador: voz, clips y armado ---------- */
+
+  async function decode(file) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    const ac = new AC();
+    try { return await ac.decodeAudioData(await file.arrayBuffer()); } finally { ac.close?.().catch?.(() => {}); }
+  }
+
+  /** Una pista de voz que arranca en 0 y deja cada explicación en su segundo exacto del reel. */
+  function mixVoice(parts, total) {
+    const rate = parts[0].buffer.sampleRate;
+    const out = new Float32Array(Math.ceil(total * rate)); // mismo largo que el reel
+    for (const { buffer, at } of parts) {
+      const src = buffer.getChannelData(0);
+      const off = Math.round(at * rate);
+      for (let k = 0; k < src.length && off + k < out.length; k++) out[off + k] += src[k];
+    }
+    return new File([encodeWav(out, rate)], `asistente-${Date.now().toString(36)}.wav`, { type: 'audio/wav' });
+  }
+
+  const subsFromText = (text, d) => {
+    const w = clean(text).split(' ').filter(Boolean);
+    const groups = [];
+    for (let k = 0; k < w.length; k += 3) groups.push(w.slice(k, k + 3).join(' '));
+    return groups.map((g, k) => ({ start: +(k * d / groups.length).toFixed(2), end: +((k + 1) * d / groups.length).toFixed(2), text: g }));
+  };
+
+  /**
+   * ctx (lo pasa reel-director.js): { bridge, listMedia(clientId), blobFrom(url, proxy), gatherVideos(i, need, log, opts), ownVideoIndexes(row) }
+   */
+  async function prepare(i, row, plan, log, ctx) {
+    const b = ctx.bridge;
+    const length = lengthOf(row);
+    const spec = LENGTHS[length];
+    if (!window.VoxPanel?.generateVoiceFile) return { ok: false, reason: 'Falta el módulo de voz (VoxStudio)' };
+    const blocks = narrationBlocks(row, spec.blocks);
+    if (blocks.length < 2) return { ok: false, reason: 'El guion no tiene suficiente información para la asistente' };
+    const clientId = b.clientId?.();
+    if (!clientId) return { ok: false, reason: 'Sin cliente: no hay avatar ni clon' };
+
+    const items = await ctx.listMedia(clientId).catch(() => []);
+    const usesKey = `ks-avatar-uses:${clientId}`;
+    let uses = {};
+    try { uses = JSON.parse(localStorage.getItem(usesKey) || '{}') || {}; } catch { uses = {}; }
+    const picked = pickCues(items, { length, uses });
+    if (!picked) return { ok: false, reason: 'No hay clips sueltos del avatar ni de MI clon para abrir el video' };
+    const cueItems = ['opener', 'mid', 'closer'].map(k => picked[k]).filter(Boolean);
+    log?.(`🧑 Pie del avatar/clon: ${cueItems.map(x => `"${x.avatarPhrase || x.clonePhrase || 'gesto de cierre'}"`).join(' → ')}`);
+
+    // Voz de la asistente: una por explicación (voz gratis), para saber cuánto dura cada una
+    const voice = row.cfg?.assistantVoice || ASSISTANT_VOICE;
+    const voiced = [];
+    for (let k = 0; k < blocks.length; k++) {
+      log?.(`🎙️ Asistente grabando la explicación ${k + 1}/${blocks.length}…`);
+      const file = await window.VoxPanel.generateVoiceFile(blocks[k].voice, voice, '', { provider: 'free' });
+      const buffer = await decode(file);
+      voiced.push({ buffer, wordTimings: file.wordTimings || [], dur: buffer.duration });
+    }
+
+    // Apoyo: lo que quede de los 4 reproductores (se busca ANTES de cargar los clips del avatar)
+    const maxFill = Math.max(1, MAX_PLAYERS - cueItems.length);
+    let fillIdx = ctx.ownVideoIndexes(row).filter(ix => !window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
+    if (!fillIdx.length) fillIdx = await ctx.gatherVideos(i, maxFill, log, { ignoreOwn: true }).catch(() => []);
+    const fillers = fillIdx.slice(0, maxFill).map(ix => ({ mediaIndex: ix, duration: Number(b.videos()[ix]?.duration) || 6 }));
+    if (!fillers.length) return { ok: false, reason: 'Sin video de apoyo para las explicaciones' };
+
+    // Clips del avatar / clon al reel
+    const files = [];
+    for (const x of cueItems) {
+      const blob = await ctx.blobFrom(x.url, '/api/agency/admin/media-proxy');
+      files.push(new File([blob], `avatar-${String(x.filename || 'cliente.mp4').replace(/^avatar-/i, '')}`, { type: 'video/mp4' }));
+    }
+    const ixs = await b.addVideos(files);
+    cueItems.forEach((x, k) => {
+      const v = b.videos()[ixs[k]];
+      if (v) { v.isAvatar = true; v.singlePhrase = true; v.avatarPhrase = x.avatarPhrase || x.clonePhrase || ''; }
+    });
+    const cueOf = k => {
+      const x = picked[k];
+      if (!x) return null;
+      const ix = ixs[cueItems.indexOf(x)];
+      return { mediaIndex: ix, dur: Math.max(0.6, (Number(b.videos()[ix]?.duration) || 2.5) - 0.1), text: x.avatarPhrase || x.clonePhrase || '' };
+    };
+    const cues = { opener: cueOf('opener'), mid: cueOf('mid'), closer: cueOf('closer') };
+
+    const transitions = ['zoom-in', 'slide-up', 'light-leak', 'whip-pan', 'circle-reveal', 'crossfade'];
+    let copies = 0;
+    const onExhausted = f => {
+      if (!f || copies >= 6 || typeof b.cloneVideo !== 'function') return null;
+      const ix = b.cloneVideo(f.mediaIndex);
+      if (!Number.isInteger(ix)) return null;
+      copies++;
+      return { mediaIndex: ix, duration: Number(b.videos()[ix]?.duration) || f.duration };
+    };
+    const tl = planTimeline({ cues, blocks: blocks.map((bl, k) => ({ title: bl.title, dur: voiced[k].dur })), fillers, length, transitions, onExhausted });
+    const parts = voiced.map((v, k) => ({ buffer: v.buffer, at: tl.voiceAt[k], wordTimings: v.wordTimings }));
+    const voiceFile = mixVoice(parts, tl.total);
+    const wordTimings = shiftWordTimings(parts);
+
+    const subs = {};
+    Object.values(cues).filter(Boolean).forEach(c => { if (c.text) subs[c.mediaIndex] = subsFromText(c.text, c.dur); });
+    // Si algo falla al cargar la voz, la fila vuelve a como estaba
+    const before = { clips: row.clips, directorPlan: row.directorPlan, cfg: row.cfg, avatarMode: row.avatarMode };
+    row.clips = tl.clips;
+    row.avatarMode = true;
+    row.directorPlan = { style: 'asistente', length, editable: true, hookSource: row.hook || '', keyword: plan.keyword, beats: tl.beats, subs, total: tl.total, blocks };
+    row.cfg = {
+      ...(row.cfg || {}), director: true, interleaveTemplate: false, speed: 1,
+      dynamicFx: (row.cfg?.dynamicFx || []).filter(f => f && !f.auto && !f.autoDirector),
+      ksElements: (row.cfg?.ksElements || []).filter(e => e && !e.auto && !e.autoDirector),
+      stickers: (row.cfg?.stickers || []).filter(st => !st.auto && !st.autoDirector),
+      extraTexts: (row.cfg?.extraTexts || []).filter(x => !x.autoRevealStage),
+      customSfx: (row.cfg?.customSfx || []).filter(x => !x.auto && !x.autoFx && !x.autoDirector),
+      lastDirectorStyle: 'asistente'
+    };
+    delete row.cfg.durationMode;
+    delete row.cfg.layoutSig;
+    // Voz de la asistente + subtítulos palabra por palabra en el mismo reloj del reel
+    let voiceOk = false;
+    try { voiceOk = await window.StudioAudio?.setGeneratedVoiceAndSubtitles?.(i, { file: voiceFile, scriptText: blocks.map(x => x.voice).join(' '), wordTimings }); } catch (_) { voiceOk = false; }
+    if (!voiceOk) {
+      Object.assign(row, before);
+      return { ok: false, reason: 'No pude cargar la voz de la asistente en el reel' };
+    }
+    cueItems.forEach(x => { uses[x.url] = (Number(uses[x.url]) || 0) + 1; });
+    try { localStorage.setItem(usesKey, JSON.stringify(uses)); } catch {}
+    b.autoMusic?.(row.topicId || row.topic || '');
+    try { window.KSLayer?.autoAccents?.(row, tl.total); } catch (_) {}
+    b.refresh(i);
+    return { ok: true, total: tl.total, style: 'asistente' };
+  }
+
+  const api = { LENGTHS, lengthOf, narrationBlocks, classifyCue, pickCues, planTimeline, shiftWordTimings, encodeWav, prepare };
+  if (typeof window !== 'undefined') window.AssistantDirector = Object.freeze(api);
+  if (typeof globalThis !== 'undefined') globalThis.__AssistantDirectorForTests = api;
+})();

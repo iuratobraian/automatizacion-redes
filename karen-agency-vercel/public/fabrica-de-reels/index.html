@@ -295,6 +295,11 @@
                     <option value="tarjetas">Tarjetas + B-roll</option>
                     <option value="charla">Charla a cámara</option>
                     <option value="avatar">🧑 Avatar + apoyo</option>
+                    <option value="asistente">🧑🎙️ Avatar + asistente</option>
+                  </select>
+                  <select id="directorLengthSelect" class="mini-btn" title="Corto: gancho del avatar, 3 explicaciones de la asistente y cierre. Largo: 6 explicaciones con un pie del avatar/clon en la mitad. También elige el largo de los guiones que crea la IA.">
+                    <option value="corto">⏱ Corto (20–30 s)</option>
+                    <option value="largo">⏱ Largo (45–70 s)</option>
                   </select>
                   <button id="directorPrepareAll" type="button" class="mini-btn" title="Busca material y arma el guion de pantalla de todos los reels para verlos antes de grabar">🎬 Armar todos</button>
                 </div>
@@ -1475,6 +1480,7 @@
   <script defer src="./motion-autopilot.js"></script>
   <script defer src="./avatar-autopilot.js"></script>
   <script defer src="./clone-talk-panel.js"></script>
+  <script defer src="./assistant-director.js"></script>
   <script defer src="./reel-director.js"></script>
   <script defer src="./reel-recipe.js"></script>
   <script defer src="./ks-layer.js"></script>

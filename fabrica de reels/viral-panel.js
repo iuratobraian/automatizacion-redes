@@ -3,6 +3,7 @@
  * 2) Saca el guion COMPLETO de cualquier enlace (subtítulos o audio transcrito con IA).
  * 3) Analiza por qué funciona y reescribe "guiones virales" con contenido propio.
  * 4) Los guarda en la lista "🔥 Guiones virales" de la biblioteca y/o los manda a la lista de reels.
+ * 5) Recibe guiones del sector 🔥 Virales del panel (localStorage reels-viral-inbox-v1).
  * Se autoinstala en el menú Herramientas. API: /api/agency/admin/fabrica/viral/{search,extract,rewrite}.
  */
 (() => {
@@ -14,6 +15,8 @@
   const LIST_LABEL = '🔥 Guiones virales';
   const HISTORY_KEY = 'reels-viral-history-v1';
   const PREFS_KEY = 'reels-viral-prefs-v1';
+  const INBOX_KEY = 'reels-viral-inbox-v1';
+  let inboxPending = false;
   const st = { videos: [], current: null, rewrite: null, busy: false };
 
   const fmtNum = n => {
@@ -422,6 +425,29 @@
       </div>`).join('') : '<div class="vx-note">Todavía no extrajiste guiones.</div>';
   }
 
+  function drainInbox() {
+    if (inboxPending) return;
+    const raw = readJSON(INBOX_KEY, []);
+    if (!Array.isArray(raw) || !raw.length) return;
+    inboxPending = true;
+    let tries = 0;
+    const attempt = () => {
+      if (typeof window.ReelsFactory?.loadRows !== 'function') {
+        if (++tries < 40) return setTimeout(attempt, 500);
+        inboxPending = false;
+        return;
+      }
+      const stored = readJSON(INBOX_KEY, []);
+      const items = (Array.isArray(stored) ? stored : []).filter(it => typeof it?.hook === 'string' && it.hook.trim());
+      localStorage.removeItem(INBOX_KEY);
+      inboxPending = false;
+      if (!items.length) return;
+      sendToReels(items);
+      toast('🔥 Guion viral cargado desde el panel');
+    };
+    attempt();
+  }
+
   function install() {
     if ($('openViralBtn')) return;
     const toolsPanel = document.getElementById('toolsMenuPanel');
@@ -444,8 +470,9 @@
     if (toolsPanel) toolsPanel.prepend(btn);
     else anchor.insertAdjacentElement('afterend', btn);
   }
-  window.ReelsViralExtractor = { open: () => { install(); $('openViralBtn')?.click(); } };
+  window.ReelsViralExtractor = { open: () => { install(); $('openViralBtn')?.click(); }, drainInbox };
+  window.addEventListener('storage', e => { if (e.key === INBOX_KEY && e.newValue) drainInbox(); });
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', install);
-  else install();
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', () => { install(); drainInbox(); });
+  else { install(); drainInbox(); }
 })();

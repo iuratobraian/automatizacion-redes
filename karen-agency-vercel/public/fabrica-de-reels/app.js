@@ -2312,7 +2312,7 @@
     const { clipIndex, clip, prevClip, clipLocalT, clipDur, transitionProgress } = info;
     // El avatar se ve entero y quieto: sin transiciones que lo mezclen ni efectos de cámara
     const avatarNow = isAvatarClip(clip);
-    const transitionId = (avatarNow || isAvatarClip(prevClip)) ? 'none' : info.transitionId;
+    const transitionId = (avatarNow || (isAvatarClip(prevClip) && !clip?.allowAvatarTransition)) ? 'none' : info.transitionId;
     const clipChanged = clipIndex !== state.activeTimelineClipIdx;
 
     if (clipChanged) {
@@ -5982,6 +5982,7 @@
       ...(Array.isArray(r.messages) && r.messages.length ? { messages: r.messages.map(String).slice(0, 10) } : {}),
       // Formato retención (Director): pantallas, regalo, palabra para comentar, búsqueda de B-roll
       ...(Array.isArray(r.screens ?? r.pantallas) && (r.screens ?? r.pantallas).length ? { screens: (r.screens ?? r.pantallas).map(String).slice(0, 5) } : {}),
+      ...(Array.isArray(r.assistantBlocks) && r.assistantBlocks.length ? { assistantBlocks: r.assistantBlocks.filter(x => x && x.voice).map(x => ({ title: String(x.title || ''), voice: String(x.voice) })).slice(0, 8) } : {}),
       gift: String(r.gift ?? r.regalo ?? ''),
       commentKeyword: String(r.commentKeyword ?? r.palabraClave ?? ''),
       mediaQuery: String(r.mediaQuery ?? r.busquedaVideo ?? ''),

@@ -14,6 +14,7 @@ import { splitAvatarVideo } from './avatar-split.mjs';
 import {
   CLONE_PHRASE_GROUPS,
   CLONE_DEFAULT_PHRASES,
+  cloneActivePhrases,
   pickUnusedClonePhrases,
   markClonePhrasesUsed,
   buildCloneVideoPrompt,
@@ -22,6 +23,8 @@ import {
   normalizeCloneJoinMode
 } from './clone-video.mjs';
 import { normalizeTalk, talkCoverage, missingTalkPhrases, talkClipOrder, buildTalkPhrases, parseTalkScript, parseTalkIdeas } from './clone-talks.mjs';
+import { AVATAR_SCENE_CLOSERS, pickAvatarAngle, findAvatarAngle, angleForSeed, findCloserByPhrase } from './avatar-scenes.mjs';
+import { normalizeAutoTalks, pickAutoTalkTopic, isAutoTalkDue, pendingAutoTalk, cloneVocabularySize, buildAutoTalkPrompt, parseAutoTalkResponse, localDayKey, AUTO_TALK_CONTEXT_GOAL, AUTO_TALK_HOUR } from './clone-auto-talks.mjs';
 import {
   PRICING_CONFIG,
   EXTRAS_CATALOG,
@@ -71,6 +74,8 @@ import { getBotMemorySummary, clearAccountCooldown } from './chrome-bot-memory.m
 import { mountAgencyFinanceRoutes } from './agency-finance-routes.mjs';
 import { markMonthlyPaid, mergeBilling, mergeQuotes, prepayQuote, firstPaymentTerms, approveMonthlyPayment } from './karen-agency-vercel/api/_shared/agency-finance.mjs';
 import { mergeAds } from './karen-agency-vercel/api/_shared/agency-ads.mjs';
+import { mountViralHunterRoutes } from './viral-hunter-routes.mjs';
+import { geminiJson } from './viral-script-extractor.mjs';
 import { mergeNotificationLists } from './karen-agency-vercel/api/_shared/agency-alerts.mjs';
 import { applyPostTombstones, recordPostTombstone } from './karen-agency-vercel/api/_shared/post-tombstones.mjs';
 import { buildTodayInbox, recordLeadContact, applyClientFeedback, buildMonthlyReport } from './karen-agency-vercel/api/_shared/agency-insights.mjs';
@@ -99,7 +104,7 @@ import { createContentQueue, DEFAULT_QUEUE_SETTINGS } from './content-queue.mjs'
 import { analyzeClientVideo, reviewRenderedReel, qualityDecision, buildGrowthInsights } from './gemini-growth.mjs';
 import { shortcodeFromUrl } from './ig-post-metrics.mjs';
 import { buildMetaCampaigns, templateFor as metaTemplateFor, TEMPLATE_IDS as META_TEMPLATE_IDS, META_TEMPLATES } from './meta-prompts.mjs';
-import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES } from './avatar-hooks.mjs';
+import { AVATAR_HOOKS_BY_NICHE, getHooksForNiche, normalizeAvatarNiche, buildAvatarVideoPrompt, groupAvatarHooks, pickUnusedAvatarHooks, markAvatarHooksUsed, normalizeAvatarVoice, normalizeAvatarLanguage, AVATAR_VOICE_STYLES, AVATAR_LANGUAGES, avatarVoiceCode } from './avatar-hooks.mjs';
 import { REGIMES, REGIME_IDS, regimeFor, dayStatus, nextSlots as regimeNextSlots, canPublishToday, slotKind as regimeSlotKind, dayKey as regimeDayKey, rescheduleMissedPost } from './publishing-regimes.mjs';
 import { pickReelStyles, buildStyledOverlayFilters, resolveOverlayFonts, hookWrapWidth, revealWrapWidth, overlayRevealText, overlayHookText } from './reel-style-presets.mjs';
 import { AURORA_ROOT } from './aurora-social-bridge.mjs';
@@ -7953,6 +7958,12 @@ export function mountAgencyRoutes(app, orchestrator) {
       res.status(err.status === 400 ? 400 : 502).json({ success: false, error: err.message });
     }
   });
+  // 🔥 Sector Virales: bot diario que trae reels/posts virales del nicho de cada cliente (viral-hunter-routes.mjs)
+  const viralHunter = mountViralHunterRoutes(app, {
+    readAgencyDB, DATA_DIR, contentQueue, searchViralVideos, geminiJson, geminiKey: viralGeminiKey,
+    nicheOf: c => String(c?.niche || '').trim() || resolveReelTopic(c),
+    isMaterial: up => isAvatarMaterial(up) || isCloneMaterial(up)
+  });
   // Estilo Charla del Director: transcribe el video (persona hablando) en trozos de 2-4 palabras
   app.post('/api/agency/admin/fabrica/transcribe', express.raw({ type: '*/*', limit: '300mb' }), async (req, res) => {
     try {
@@ -8213,7 +8224,8 @@ export function mountAgencyRoutes(app, orchestrator) {
         continue;
       }
       // En un reintento se reutiliza lo que Gemini ya vio (no se paga dos veces el mismo análisis)
-      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: up.geminiIdea || null, groupId: up.groupId || '', clipIndex: Number(up.clipIndex) || 0 });
+      // it.idea: guion que ya viene escrito (🔥 Virales); si no, lo que Gemini vio antes del video
+      videos.push({ id: up.id, url: up.url, name: up.filename || `${up.id}.mp4`, notes: up.notes || '', idea: it.idea || up.geminiIdea || null, groupId: up.groupId || '', clipIndex: Number(up.clipIndex) || 0 });
       items.push(it);
     }
     if (!videos.length) { contentJobRunning = null; return; }
@@ -8247,7 +8259,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       if (fc) {
         for (const v of videos) {
           const up = (fc.uploads || []).find(u => u.id === v.id);
-          if (up && v.idea) up.geminiIdea = v.idea;
+          if (up && v.idea && !v.idea.viral) up.geminiIdea = v.idea;
         }
         saveAgencyDB(fresh);
       }
@@ -8440,7 +8452,8 @@ export function mountAgencyRoutes(app, orchestrator) {
           for (const qi of [queueItem, ...memberItems].filter(Boolean)) {
             if (decision === 'redo') {
               contentQueue.finish([qi.id], { status: 'redo', error: 'Calidad baja según Gemini: se vuelve a crear con otro guion y plantilla.' });
-              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: qi.kind, force: true, regen: regen + 1 });
+              // Un reel de 🔥 Virales se rehace con el mismo guion viral (cambia la plantilla, no la idea)
+              contentQueue.enqueue({ clientId, uploadId: qi.uploadId, postId: qi.postId, kind: qi.kind, force: true, regen: regen + 1, idea: qi.idea || null });
             } else {
               contentQueue.finish([qi.id], { status: 'done', results: pieces.map(p => ({ postId: p.id, format: p.type, score: p.quality?.score ?? null, decision })) });
             }
@@ -9039,7 +9052,8 @@ export function mountAgencyRoutes(app, orchestrator) {
     const cur = client.avatarConfig || {};
     const nextNiche = body.niche !== undefined ? normalizeAvatarNiche(body.niche) : (cur.niche || normalizeAvatarNiche(client.niche || ''));
     const nextHooks = Array.isArray(body.customHooks)
-      ? body.customHooks.map(h => String(h || '').trim()).filter(Boolean).slice(0, 15)
+      // Ganchos propios del cliente (se suman a los 160+ del nicho, no los reemplazan)
+      ? body.customHooks.map(h => String(h || '').trim().slice(0, 120)).filter(Boolean).slice(0, 100)
       : (Array.isArray(cur.customHooks) ? cur.customHooks : []);
     client.avatarConfig = {
       enabled: body.enabled !== undefined ? Boolean(body.enabled) : (cur.enabled !== false),
@@ -9139,7 +9153,11 @@ export function mountAgencyRoutes(app, orchestrator) {
     }
 
     const niche = normalizeAvatarNiche(b.niche || client.avatarConfig?.niche || client.niche || '');
-    const requestedHooks = Array.isArray(b.hooks) && b.hooks.length
+    // kind = 'closers': clips de cierre (saludo, mano a la cámara, señalar el botón…) para que el director cierre videos.
+    const closersMode = b.kind === 'closers';
+    const requestedHooks = closersMode
+      ? AVATAR_SCENE_CLOSERS.map(c => c.phrase)
+      : Array.isArray(b.hooks) && b.hooks.length
       ? b.hooks.map(h => String(h || '').trim()).filter(Boolean)
       : (client.avatarConfig?.customHooks?.length ? client.avatarConfig.customHooks : getHooksForNiche(niche));
     // Un video por pedido salvo que se pida más: antes generaba 4 seguidos y parecía que reintentaba sin parar.
@@ -9149,28 +9167,39 @@ export function mountAgencyRoutes(app, orchestrator) {
     const usedHooks = Array.isArray(client.avatarConfig?.usedHooks) ? client.avatarConfig.usedHooks : [];
     const { picked: freshHooks, recycled } = pickUnusedAvatarHooks(
       requestedHooks, usedHooks,
-      [...(client.avatarConfig?.customHooks || []), ...getHooksForNiche(niche)],
+      closersMode ? [] : [...(client.avatarConfig?.customHooks || []), ...getHooksForNiche(niche)],
       maxVideos * 3
     );
     if (!freshHooks.length) {
       return res.status(409).json({ success: false, error: 'No quedan ganchos para el avatar: agregá ganchos nuevos en la carpeta Avatar.' });
     }
-    const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map(group => ({
+    // Cada video con otro encuadre (selfi a mano, de cerca, caminando…): rota según cuántos videos ya se hicieron.
+    const videosDone = Math.floor(usedHooks.length / 3);
+    const hooks = groupAvatarHooks(freshHooks).slice(0, maxVideos).map((group, gi) => ({
       hook: group.join(' | '),
       phrases: group,
+      angle: (findAvatarAngle(b.angle) || pickAvatarAngle(videosDone + gi)).id,
       prompt: buildAvatarVideoPrompt({
+        angle: findAvatarAngle(b.angle) || pickAvatarAngle(videosDone + gi),
+        closers: closersMode ? group.map(findCloserByPhrase).filter(Boolean) : [],
         hooks: group,
         businessName: client.businessName || client.name || '',
         niche,
         style: b.style || client.avatarConfig?.style || '',
         voiceStyle: b.voiceStyle || client.avatarConfig?.voiceStyle,
-        language: b.language || client.avatarConfig?.language
+        language: b.language || client.avatarConfig?.language,
+        voiceSeed: client.id
       })
     }));
 
     const outDir = path.join(DATA_DIR, 'avatar-tmp', client.id);
     fs.mkdirSync(outDir, { recursive: true });
     const photoPath = path.join(outDir, `ref-${Date.now().toString(36)}.jpg`);
+    // Reservar el perfil antes de bajar la foto (hasta 15 s): si no, ganchos + cierres lanzaban dos bots al mismo Chrome.
+    if (activeBrowsers.has(account.ownerId)) {
+      return res.status(409).json({ success: false, error: 'El perfil de Chrome de este cliente está ocupado con otro bot. Probá en unos minutos.' });
+    }
+    activeBrowsers.set(account.ownerId, { status: 'gemini_avatar', startedAt: new Date().toISOString() });
     try {
       if (photoUrl.startsWith('data:image/')) {
         const b64 = photoUrl.split(',')[1] || '';
@@ -9190,19 +9219,25 @@ export function mountAgencyRoutes(app, orchestrator) {
         throw new Error('Formato de foto no soportado');
       }
     } catch (err) {
+      activeBrowsers.delete(account.ownerId);
       return res.status(400).json({ success: false, error: `No se pudo descargar la foto del avatar: ${err.message}` });
     }
 
     const jobFile = path.join(DATA_DIR, `avatar-job-${Date.now().toString(36)}.json`);
-    fs.writeFileSync(jobFile, JSON.stringify({
-      outDir,
-      photoPath,
-      clientName: client.businessName || client.igHandle || '',
-      niche,
-      pauseMinSec: 15,
-      pauseMaxSec: 30,
-      hooks
-    }));
+    try {
+      fs.writeFileSync(jobFile, JSON.stringify({
+        outDir,
+        photoPath,
+        clientName: client.businessName || client.igHandle || '',
+        niche,
+        pauseMinSec: 15,
+        pauseMaxSec: 30,
+        hooks
+      }));
+    } catch (err) {
+      activeBrowsers.delete(account.ownerId);
+      return res.status(500).json({ success: false, error: `No se pudo preparar el trabajo del avatar: ${err.message}` });
+    }
 
     activeBrowsers.set(account.ownerId, { status: 'gemini_avatar', startedAt: new Date().toISOString() });
     const key = `${client.id}:gemini_avatar`;
@@ -9276,6 +9311,10 @@ export function mountAgencyRoutes(app, orchestrator) {
               up.avatarHook = String(piece.phrase || info.hook || '').slice(0, 200);
               up.aiGenerated = true;
               up.avatarPrompt = String(info.prompt || '').slice(0, 600);
+              const jobHook = hooks.find(h => h.hook === info.hook);
+              if (jobHook?.angle) up.avatarAngle = jobHook.angle;
+              const closer = findCloserByPhrase(piece.phrase);
+              if (closer) { up.avatarRole = 'closer'; up.avatarCloser = closer.id; up.avatarCloserGesture = closer.gesture; }
               if (piece.phrase) {
                 // Clip de una sola frase: la Fábrica no lo vuelve a cortar y sabe qué dice
                 up.avatarPhrase = piece.phrase.slice(0, 200);
@@ -9349,8 +9388,12 @@ export function mountAgencyRoutes(app, orchestrator) {
   function applyCloneConfigPatch(client, body = {}) {
     const cur = client.cloneConfig || {};
     const customPhrases = Array.isArray(body.customPhrases)
-      ? body.customPhrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean).slice(0, 80)
+      ? body.customPhrases.map(p => String(p || '').replace(/×/g, '').trim().slice(0, 140)).filter(Boolean).slice(0, 200)
       : (Array.isArray(cur.customPhrases) ? cur.customPhrases : []);
+    // Frases del banco que el cliente sacó (no vuelven aunque el banco crezca)
+    const removedPhrases = Array.isArray(body.removedPhrases)
+      ? body.removedPhrases.map(p => String(p || '').trim().slice(0, 140)).filter(Boolean).slice(0, 300)
+      : (Array.isArray(cur.removedPhrases) ? cur.removedPhrases : []);
     const usedPhrases = Array.isArray(body.usedPhrases)
       ? markClonePhrasesUsed([], body.usedPhrases)
       : (Array.isArray(cur.usedPhrases) ? cur.usedPhrases : []);
@@ -9361,6 +9404,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       keepBackground: body.keepBackground !== undefined ? Boolean(body.keepBackground) : (cur.keepBackground !== false),
       toneNotes: body.toneNotes !== undefined ? String(body.toneNotes || '').trim().slice(0, 240) : (cur.toneNotes || ''),
       customPhrases,
+      removedPhrases,
       usedPhrases,
       updatedAt: new Date().toISOString()
     };
@@ -9427,7 +9471,7 @@ export function mountAgencyRoutes(app, orchestrator) {
       }
       const candidates = Array.isArray(b.phrases) && b.phrases.length
         ? b.phrases.map(p => String(p || '').replace(/×/g, '').trim()).filter(Boolean)
-        : (client.cloneConfig?.customPhrases?.length ? client.cloneConfig.customPhrases : CLONE_DEFAULT_PHRASES);
+        : cloneActivePhrases(client.cloneConfig);
       const usedPhrases = opts.force ? [] : (Array.isArray(client.cloneConfig?.usedPhrases) ? client.cloneConfig.usedPhrases : []);
       freshPhrases = pickUnusedClonePhrases(candidates, usedPhrases, 3);
       if (!freshPhrases.length) {
@@ -9458,7 +9502,10 @@ export function mountAgencyRoutes(app, orchestrator) {
         voiceStyle: cloneConfig.voiceStyle,
         language: cloneConfig.language,
         keepBackground: cloneConfig.keepBackground,
-        toneNotes: cloneConfig.toneNotes
+        toneNotes: cloneConfig.toneNotes,
+        voiceSeed: clientId,
+        // Las charlas mandan un ángulo fijo (todas sus tomas iguales); si no, cada toma rota de encuadre.
+        angle: findAvatarAngle(b.angle) || pickAvatarAngle(Math.floor((client.cloneConfig?.usedPhrases?.length || 0) / 3))
       })
     }];
 
@@ -9900,18 +9947,22 @@ export function mountAgencyRoutes(app, orchestrator) {
    * y, cuando están todas, une los clips en orden en un video largo. Responde enseguida.
    */
   app.post('/api/agency/admin/clients/:id/clone/talks/:talkId/run', (req, res) => {
-    const clientId = req.params.id;
+    const r = runCloneTalk(req.params.id, req.params.talkId, req.body || {});
+    res.status(r.status).json(r.body);
+  });
+
+  /** Corre una charla (la usa el botón «Crear charla» y el bot diario). `onFinish(error|null)` al terminar. */
+  function runCloneTalk(clientId, talkId, b = {}, { onFinish = null } = {}) {
     const db = readAgencyDB();
     const client = (db.clients || []).find(c => c.id === clientId);
-    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
-    const talk = (client.cloneTalks || []).find(t => t.id === req.params.talkId);
-    if (!talk) return res.status(404).json({ success: false, error: 'Charla no encontrada' });
-    if (cloneTalkRuns.has(clientId)) return res.status(409).json({ success: false, error: 'Ya hay una charla de este cliente generándose.' });
+    if (!client) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
+    const talk = (client.cloneTalks || []).find(t => t.id === talkId);
+    if (!talk) return { status: 404, body: { success: false, error: 'Charla no encontrada' } };
+    if (cloneTalkRuns.has(clientId)) return { status: 409, body: { success: false, error: 'Ya hay una charla de este cliente generándose.' } };
     if (!client.avatarConfig?.photoUrl && !client.profilePicUrl) {
-      return res.status(400).json({ success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar.' });
+      return { status: 400, body: { success: false, error: 'Falta la foto del Avatar del cliente. Subila en la carpeta Avatar.' } };
     }
-    const b = req.body || {};
-    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground };
+    const voice = { voiceStyle: b.voiceStyle, language: b.language, keepBackground: b.keepBackground, angle: b.angle || angleForSeed(talk.id).id };
     const view = talkView(client, talk);
     cloneTalkRuns.set(clientId, talk.id);
     saveTalkPatch(clientId, talk.id, { status: view.missingCount ? 'generating' : 'composing', error: '', progress: view.missingCount ? `Faltan ${view.missingCount} frases (${view.takesNeeded} tomas)` : 'Uniendo clips…' });
@@ -9935,6 +9986,7 @@ export function mountAgencyRoutes(app, orchestrator) {
             const d = readAgencyDB();
             const c = (d.clients || []).find(x => x.id === clientId);
             if (c) { addAdminNotification(d, { clientId, clientName: c.businessName, type: 'mi_clon', message: `🎙️ ${c.businessName}: la charla «${ft.title}» de MI clon está lista (${r.body.durationSec || '?'} s).` }); saveAgencyDB(d); }
+            onFinish?.(null);
             return;
           }
           if (++takes > MAX_TAKES) throw new Error('Se llegó al tope de tomas por charla. Revisá las frases que faltan.');
@@ -9953,15 +10005,121 @@ export function mountAgencyRoutes(app, orchestrator) {
         }
       } catch (err) {
         saveTalkPatch(clientId, talk.id, { status: 'error', error: err.message, progress: '' });
+        onFinish?.(err);
       } finally {
         cloneTalkRuns.delete(clientId);
       }
     })();
 
-    res.json({ success: true, started: true, missingCount: view.missingCount, takesNeeded: view.takesNeeded,
+    return { status: 200, body: { success: true, started: true, missingCount: view.missingCount, takesNeeded: view.takesNeeded,
       message: view.missingCount
         ? `🎙️ Charla en marcha: ${view.takesNeeded} toma(s) para ${view.missingCount} frases nuevas y después se une sola.`
-        : '🎙️ Todas las frases ya tenían clip: uniendo la charla…' });
+        : '🎙️ Todas las frases ya tenían clip: uniendo la charla…' } };
+  }
+
+  // ── Charla automática diaria de MI clon ─────────────────────────────────────
+  // Una vez por día por cliente: retoma la charla automática que quedó a medias (límite de Gemini) o
+  // escribe una nueva sobre un tema del nicho y la graba. Así el clon va sumando frases grabadas
+  // («vocabulario») hasta tener contexto para hablar natural. Un cliente por vez: comparten Chrome y cupo.
+  let autoTalkBusy = false;
+  const autoTalkStarting = new Set(); // clientId mientras la IA escribe el guion (antes de que arranque la charla)
+  async function startDailyCloneTalk(clientId, opts = {}) {
+    // Reserva sincrónica: un doble clic o el botón + el programador no escriben dos guiones a la vez.
+    if (autoTalkStarting.has(clientId) || cloneTalkRuns.has(clientId)) {
+      return { status: 409, body: { success: false, error: 'Ya hay una charla de este cliente generándose.' } };
+    }
+    autoTalkStarting.add(clientId);
+    try { return await startDailyCloneTalkInner(clientId, opts); } finally { autoTalkStarting.delete(clientId); }
+  }
+  async function startDailyCloneTalkInner(clientId, { manual = false } = {}) {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === clientId);
+    if (!client) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
+    const cfg = normalizeAutoTalks(client.cloneConfig?.autoTalks);
+    const saveCfg = (patch) => {
+      const d = readAgencyDB();
+      const c = (d.clients || []).find(x => x.id === clientId);
+      if (!c) return;
+      c.cloneConfig = { ...(c.cloneConfig || {}), autoTalks: normalizeAutoTalks({ ...normalizeAutoTalks(c.cloneConfig?.autoTalks), ...patch }) };
+      saveAgencyDB(d);
+    };
+    let talk = pendingAutoTalk(client);
+    if (talk) saveTalkPatch(clientId, talk.id, { autoAttempts: (Number(talk.autoAttempts) || 0) + 1 });
+    if (!talk) {
+      const topic = pickAutoTalkTopic(client, cfg.usedTopics);
+      const knownPhrases = talkCoverage(CLONE_DEFAULT_PHRASES, client.uploads || []).filter(c => c.uploadId && !c.multi).map(c => c.phrase);
+      let parsed = null;
+      try {
+        const ai = await callStudioAiJson({ prompt: buildAutoTalkPrompt({ client, topic, knownPhrases }), temperature: 0.8, maxOutputTokens: 1200 });
+        parsed = parseAutoTalkResponse(ai?.data, topic);
+      } catch (err) {
+        saveCfg({ lastError: `No se pudo escribir la charla: ${err.message}`, ...(manual ? {} : { lastRunDay: localDayKey() }) });
+        return { status: 502, body: { success: false, error: `No se pudo escribir la charla con IA: ${err.message}` } };
+      }
+      if (!parsed) {
+        saveCfg({ lastError: 'La IA devolvió un guion vacío.', ...(manual ? {} : { lastRunDay: localDayKey() }) });
+        return { status: 502, body: { success: false, error: 'La IA devolvió un guion vacío. Probá de nuevo.' } };
+      }
+      const d = readAgencyDB();
+      const c = (d.clients || []).find(x => x.id === clientId);
+      if (!c) return { status: 404, body: { success: false, error: 'Cliente no encontrado' } };
+      const available = new Set(talkCoverage(CLONE_DEFAULT_PHRASES, c.uploads || []).filter(x => x.uploadId && !x.multi).map(x => x.key));
+      // Conectores rioplatenses solo al arrancar y cerrar (las ideas ya vienen escritas como charla).
+      const phrases = buildTalkPhrases({ ideas: [parsed.phrases], availableKeys: available, withConnectors: true });
+      talk = { ...normalizeTalk({ title: parsed.title, phrases, joinMode: c.cloneConfig?.joinMode }), auto: true, topic };
+      c.cloneTalks = [talk, ...(Array.isArray(c.cloneTalks) ? c.cloneTalks : [])].slice(0, 60);
+      // Sobre la config fresca (si mientras tanto la pausaron desde el panel, no se pisa)
+      const freshCfg = normalizeAutoTalks(c.cloneConfig?.autoTalks);
+      c.cloneConfig = { ...(c.cloneConfig || {}), autoTalks: normalizeAutoTalks({ ...freshCfg, usedTopics: [...freshCfg.usedTopics, topic] }) };
+      saveAgencyDB(d);
+    }
+    const r = runCloneTalk(clientId, talk.id, {}, {
+      onFinish: (err) => saveCfg({ lastError: err ? err.message : '' })
+    });
+    if (r.status === 200) saveCfg({ lastRunDay: localDayKey(), lastTalkId: talk.id, lastError: '' });
+    return { status: r.status, body: { ...r.body, talkId: talk.id, title: talk.title } };
+  }
+
+  async function dailyCloneTalkTick() {
+    if (autoTalkBusy || cloneTalkRuns.size || autoTalkStarting.size) return;
+    autoTalkBusy = true;
+    let client = null;
+    try {
+      const now = new Date();
+      client = (readAgencyDB().clients || []).find(c => isAutoTalkDue(c, now) && !activeBrowsers.has(c.id));
+      if (!client) return;
+      const r = await startDailyCloneTalk(client.id);
+      console.log(`[CLON] Charla diaria ${client.businessName || client.id}: ${r.body?.message || r.body?.error || r.status}`);
+    } catch (err) {
+      console.warn(`[CLON] Charla diaria falló: ${err.message}`);
+    } finally {
+      autoTalkBusy = false;
+    }
+  }
+
+  app.post('/api/agency/admin/clients/:id/clone/auto-talks', async (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const b = req.body || {};
+    if (typeof b.enabled === 'boolean') {
+      client.cloneConfig = { ...(client.cloneConfig || {}), autoTalks: normalizeAutoTalks({ ...normalizeAutoTalks(client.cloneConfig?.autoTalks), enabled: b.enabled }) };
+      saveAgencyDB(db);
+    }
+    if (b.runNow === true) {
+      const r = await startDailyCloneTalk(client.id, { manual: true });
+      return res.status(r.status).json(r.body);
+    }
+    res.json({ success: true, autoTalks: normalizeAutoTalks(client.cloneConfig?.autoTalks) });
+  });
+
+  app.get('/api/agency/admin/clients/:id/clone/auto-talks', (req, res) => {
+    const db = readAgencyDB();
+    const client = (db.clients || []).find(c => c.id === req.params.id);
+    if (!client) return res.status(404).json({ success: false, error: 'Cliente no encontrado' });
+    const cfg = normalizeAutoTalks(client.cloneConfig?.autoTalks);
+    res.json({ success: true, autoTalks: cfg, vocabulary: cloneVocabularySize(client.uploads || []), contextGoal: AUTO_TALK_CONTEXT_GOAL,
+      hour: AUTO_TALK_HOUR, nextTopic: pickAutoTalkTopic(client, cfg.usedTopics), voiceCode: avatarVoiceCode(client.id) });
   });
 
   app.get('/api/agency/admin/clients/:id/meta-ai', (req, res) => {
@@ -10541,6 +10699,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 0. Chrome solo mientras hay una tarea: si quedó abierto sin bots trabajando, se cierra solo.
     startIdleChromeReaper({ log: m => console.log(`[CHROME] ${m}`) });
 
+    // 0b. Charla diaria de MI clon: cada 15 min se fija si a algún cliente le toca la de hoy (de a uno).
+    setInterval(() => { dailyCloneTalkTick().catch(err => console.warn(`[CLON] ${err.message}`)); }, 15 * 60_000).unref?.();
+
     // 1. Auto-publicador cada 60s para posts programados con autoPublish: true (escalonado por cliente)
     setInterval(() => {
       try {
@@ -10738,6 +10899,9 @@ export function mountAgencyRoutes(app, orchestrator) {
     // 9. Prospectos de la agencia: una búsqueda automática por día (nicho rotativo del plan de búsqueda)
     setTimeout(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 4 * 60_000).unref();
     setInterval(() => { try { runAgencyProspectAutoTick(); } catch (e) { console.warn('[PROSPECTOS]', e.message); } }, 20 * 60_000).unref();
+
+    // 10. 🔥 Virales: una vez por día (desde las 7) busca lo viral del nicho de cada cliente, sin IA
+    viralHunter.startScheduler();
 
     // 7. Crecimiento: cada 20 min mide las publicaciones de un cliente o, una vez por semana, Gemini saca conclusiones
     setTimeout(() => runGrowthTick().catch(e => console.warn('[CRECIMIENTO]', e.message)), 3 * 60_000).unref();

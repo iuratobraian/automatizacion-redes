@@ -14,6 +14,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@600;700&family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223p" />
+  <link rel="stylesheet" href="/agency-assets/faqs-agent.css?v=20261223b" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .panel-grid { display:grid; grid-template-columns: minmax(0,1fr) 320px; gap:24px; align-items:start; }
@@ -192,6 +193,8 @@
       #dashSection[data-mobile-tab="calendar"] [data-client-sec]:not([data-client-sec="calendar"]),
       #dashSection[data-mobile-tab="published"] [data-client-sec]:not([data-client-sec="published"]),
       #dashSection[data-mobile-tab="extras"] [data-client-sec]:not([data-client-sec="extras"]),
+      #dashSection[data-mobile-tab="faqs"] [data-client-sec]:not([data-client-sec="faqs"]),
+      #dashSection[data-mobile-tab="faqs"] .panel-grid,
       #dashSection[data-mobile-tab="ig"] [data-client-sec]:not([data-client-sec="ig"]),
       #dashSection[data-mobile-tab="ig"] .panel-grid > div:first-child {
         display:none !important;
@@ -227,6 +230,7 @@
           <button type="button" class="ks-chip desktop-only" data-top-go="clientAccountStatsSection">📊 Estadísticas</button>
           <button type="button" class="ks-chip desktop-only" data-top-go="clientGallerySection">📸 Galería</button>
           <button type="button" class="ks-chip desktop-only" data-top-go="clientCalendarSection">📅 Calendario</button>
+          <button type="button" class="ks-chip desktop-only" data-top-go="clientFaqsSection">❓ FAQS</button>
           <button type="button" class="ks-chip desktop-only" data-top-click="openClientDmBtn">💬 Mensajes</button>
         </nav>
         <div class="ks-top-group ks-top-right">
@@ -329,6 +333,7 @@
       <button type="button" class="mobile-section-pill" data-cmtab="published" onclick="setClientMobileTab('published')">✅ Publicados</button>
       <button type="button" class="mobile-section-pill" data-cmtab="ig" onclick="setClientMobileTab('ig')">📱 Vista IG</button>
       <button type="button" class="mobile-section-pill" data-cmtab="extras" onclick="setClientMobileTab('extras')">⚡ Extras</button>
+      <button type="button" class="mobile-section-pill" data-cmtab="faqs" onclick="setClientMobileTab('faqs')">❓ FAQS</button>
       <button type="button" class="mobile-section-pill" onclick="document.getElementById('openClientUploadBtn')?.click()" style="border-color:rgba(245,185,66,.45); color:var(--gold-light);">📤 Subir</button>
       <button type="button" class="mobile-section-pill" onclick="document.getElementById('openClientDmBtn')?.click()">💬 DMs <span id="clDmMobileBadge" class="badge badge-danger" style="font-size:9.5px; padding:1px 5px; margin-left:2px;">0</span></button>
     </nav>
@@ -981,6 +986,11 @@
         </button>
       </aside>
     </div>
+
+    <!-- SECTOR FAQS + ASISTENTE CHATBOT INTELIGENTE -->
+    <section id="clientFaqsSection" class="glass-card ks-faqs-section reveal-section is-visible" data-client-sec="faqs" style="margin-top:22px; padding:22px 24px;">
+      <noscript>Activá JavaScript para explorar las preguntas frecuentes y usar el asistente inteligente.</noscript>
+    </section>
 
     <!-- POPUP RECOMENDACIONES DE FOTOS, ÁNGULOS Y CALIDAD DE CÁMARA -->
     <dialog id="photoRecommendationsDialog" closedby="any" aria-labelledby="photoRecsTitle" style="width:min(780px,95vw); max-height:90dvh; overflow-y:auto; border:1px solid rgba(245,185,66,.35); border-radius:24px; background:linear-gradient(170deg, rgba(var(--ks-ground-rgb),.98), rgba(var(--ks-ground-rgb),.99)); color:var(--ks-text); padding:24px; box-shadow:0 30px 90px rgba(0,0,0,.92);">
@@ -4817,5 +4827,8 @@
   </script>
   <script src="/agency-assets/ks-templates.js?v=20261223a"></script>
   <script src="/agency-assets/client-design.js?v=20261223p"></script>
+  <script src="/agency-assets/faqs-data.js?v=20261223a"></script>
+  <script src="/agency-assets/faqs-agent.js?v=20261223b"></script>
+  <script>window.KSFaqsAgent && KSFaqsAgent.mount(document.getElementById('clientFaqsSection'), { pageSize: 5, title: 'FAQS · Preguntas Frecuentes', subtitle: 'Resolvé dudas sobre tu plan, calendario, fotos, pagos o soporte al instante con Karen Guía IA.' });</script>
 </body>
 </html>

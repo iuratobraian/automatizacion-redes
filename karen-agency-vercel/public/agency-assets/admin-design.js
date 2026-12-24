@@ -375,7 +375,7 @@
 
 
   // ── 2 · Ficha del cliente ─────────────────────────────────────────────────
-  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
+  const TABS = [['todo', 'Todo'], ['estrategia', 'Estrategia & Biblia'], ['contenido', 'Contenido'], ['publicados', 'Publicados'], ['calendario', 'Calendario'], ['virales', '🔥 Virales'], ['mensajes', 'Mensajes'], ['estadisticas', 'Estadísticas'], ['tienda', 'Tienda'], ['ajustes', 'Ajustes']];
   const LEGACY_TABS = ['mensajes', 'estadisticas', 'tienda'];
   const ymNow = () => new Date().toISOString().slice(0, 7);
   const publishedThisMonth = (c) => (c.posts || []).filter(p => p.status === 'published' && String(p.publishedAt || '').slice(0, 7) === ymNow());
@@ -1046,13 +1046,84 @@
   const isCloneUpload = (u) => Boolean(u && u.status !== 'trashed' && (u.category === 'mi_clon' || u.groupId === 'folder_mi_clon' || u.isCloneVideo));
   const CLONE_JOIN_MODES = { dinamico: 'Dinámico (micro-zoom + crossfade)', directo: 'Directo (corte limpio + crossfade)' };
   const CLONE_PHRASE_GROUPS = [
-    { key: 'arranques', label: 'Arranques', phrases: ['Mirá, te digo la verdad.', 'Escuchá esto.', 'Bueno, a ver...', 'La verdad que...', '¿Sabés qué pasa?', '¿Viste cuando pasa esto?'] },
-    { key: 'transiciones', label: 'Transiciones', phrases: ['Y aparte...', 'Encima...', 'Igual, ojo con esto.', 'El tema es que...', 'Pasa que...', 'O sea, para que te des una idea...', 'Básicamente funciona así.', 'Por eso mismo...', 'Entonces ahí...', 'Así que fijate.'] },
-    { key: 'enfasis', label: 'Énfasis', phrases: ['Posta que sí.', 'En serio te digo.', 'Esto es clave.', 'Es un golazo.', 'Literal, tal cual.', 'Olvidate.', 'Sirve un montón.', 'Es re fácil de aplicar.'] },
-    { key: 'suavizadores', label: 'Suavizadores', phrases: ['Por ahí te conviene esto.', 'Al principio abruma un poco, ¿viste?', 'Medio que cuesta arrancar.', '¿Me explico?', '¿Se entiende?'] },
-    { key: 'cierres', label: 'Cierres', phrases: ['Así que nada...', 'Probalo hoy y después me contás.', 'Fijate qué te parece y lo vemos.', 'Cualquier cosa me escribís.'] }
+    { key: 'arranques', label: 'Arranques', phrases: ['Mirá, te digo la verdad.', 'Escuchá esto.', 'Bueno, a ver...', 'La verdad que...', '¿Sabés qué pasa?', '¿Viste cuando pasa esto?', 'Te cuento algo que casi nadie dice.', 'Esto me lo preguntan todo el tiempo.', 'Prestá atención a esto.', 'Dejame que te explique.', 'Ojo con esto que te voy a decir.', 'Vamos al grano.', 'A ver, te lo hago fácil.', 'Esto te va a servir.', 'Hoy te quiero contar algo.', 'Che, ¿te pasó esto?', 'Te lo digo cortito.', 'Fijate esto.', 'Te voy a ser sincero.', 'Una cosa que tenés que saber.', 'Esto es lo que nadie te explica.', 'Arranco por lo más importante.', 'Pará, mirá esto.', 'Te hago una pregunta.', 'Antes de que sigas, escuchá.', 'Esto lo veo todo el tiempo.', 'Vamos con algo práctico.', 'Te muestro cómo es.', 'Hablemos de algo clave.', 'Una pregunta que me hacen mucho.'] },
+    { key: 'transiciones', label: 'Transiciones', phrases: ['Y aparte...', 'Encima...', 'Igual, ojo con esto.', 'El tema es que...', 'Pasa que...', 'O sea, para que te des una idea...', 'Básicamente funciona así.', 'Por eso mismo...', 'Entonces ahí...', 'Así que fijate.', 'Y acá viene lo importante.', 'Ahora, lo que sigue.', 'Por otro lado...', 'Lo segundo es esto.', 'Y lo tercero...', 'Pero ojo...', 'Ahora bien...', 'Y fijate una cosa.', 'Lo que pasa después es esto.', 'Te explico por qué.', 'Y lo mejor de todo...', 'Pero esperá, que hay más.', 'Además de eso...', 'Volviendo a lo anterior...', 'Y ahí está la clave.', 'Ahora, ¿qué hacés con esto?', 'Primero lo primero.', 'Después de eso...', 'Y no te olvides de esto.', 'Mirá lo que pasa.'] },
+    { key: 'enfasis', label: 'Énfasis', phrases: ['Posta que sí.', 'En serio te digo.', 'Esto es clave.', 'Es un golazo.', 'Literal, tal cual.', 'Olvidate.', 'Sirve un montón.', 'Es re fácil de aplicar.', 'Esto cambia todo el resultado.', 'No es un detalle menor.', 'Es la parte más importante.', 'Anotalo.', 'Esto marca la diferencia.', 'Te lo repito porque es clave.', 'Ni lo dudes.', 'Es así de simple.', 'Probalo y vas a ver.', 'Lo vas a notar enseguida.', 'Esto ahorra un montón de tiempo.', 'Creeme que vale la pena.', 'Es lo primero que revisaría.', 'Nadie lo hace y es clave.', 'Tal cual como te digo.', 'Esto no falla.', 'Es un antes y un después.'] },
+    { key: 'suavizadores', label: 'Suavizadores', phrases: ['Por ahí te conviene esto.', 'Al principio abruma un poco, ¿viste?', 'Medio que cuesta arrancar.', '¿Me explico?', '¿Se entiende?', 'Tranqui, es más fácil de lo que parece.', 'No pasa nada si te equivocaste.', 'A todos nos pasó.', 'Es normal que cueste al principio.', 'Paso a paso, sin apuro.', 'No te hagas drama.', 'Te entiendo perfecto.', 'Es lógico que dudes.', 'Con práctica sale solo.', '¿Viste que no era tan difícil?', 'Vamos de a poco.', 'No hace falta ser experto.', 'Cualquiera lo puede hacer.'] },
+    { key: 'reacciones', label: 'Reacciones', phrases: ['Sí, posta.', 'Exacto.', '¡Qué bueno!', 'Uf, pasa un montón.', 'Mmm, depende.', 'Claro que sí.', 'Obvio.', 'Ni hablar.', 'Increíble, ¿no?', 'Te juro que es así.', 'Jaja, sí, me pasó.', 'Bien ahí.', 'Para nada.', 'Buenísimo.', 'Ah, y otra cosa.', 'Nah, olvidate.', '¿En serio?', 'Mirá vos.', 'Qué sé yo, probalo.', 'Joya.'] },
+    { key: 'cierres', label: 'Cierres', phrases: ['Así que nada...', 'Probalo hoy y después me contás.', 'Fijate qué te parece y lo vemos.', 'Cualquier cosa me escribís.', 'Guardalo para tenerlo a mano.', 'Mandáselo a alguien que lo necesite.', 'Seguime para más de esto.', 'Escribime si tenés dudas.', 'Contame en comentarios cómo te fue.', 'Nos vemos en el próximo.', 'Dejame tu pregunta abajo.', 'Si te sirvió, compartilo.', 'El link está en mi perfil.', 'Te leo en comentarios.', 'Probalo y contame.', 'Mañana te cuento la segunda parte.', 'Cualquier duda, acá estoy.', 'Hasta la próxima.', 'Activá las notificaciones.', 'Dale, empezá hoy.', 'Ya sabés qué hacer.', 'Chau, nos vemos.', 'Pasá por el link de la bio.', 'Esto fue todo por hoy.'] }
   ];
   const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
+  /** Igual que cloneActivePhrases del puente: banco (menos las quitadas) + propias del cliente. */
+  function cloneActivePhrases(cfg = {}) {
+    const removed = new Set((cfg.removedPhrases || []).map(clonePhraseKey).filter(Boolean));
+    const seen = new Set();
+    return [...(cfg.customPhrases || []), ...CLONE_DEFAULT_PHRASES].filter(p => {
+      const k = clonePhraseKey(p);
+      if (!k || removed.has(k) || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
+  /** Agrega o quita una frase de MI clon. Las del banco que se quitan quedan anotadas para que no vuelvan. */
+  async function saveClonePhrase(c, text, mode) {
+    const val = String(text || '').replace(/×/g, '').trim();
+    if (!c || !val) return false;
+    const cfg = c.cloneConfig || {};
+    const key = clonePhraseKey(val);
+    let customPhrases = [...(cfg.customPhrases || [])];
+    let removedPhrases = [...(cfg.removedPhrases || [])];
+    if (mode === 'add') {
+      if (cloneActivePhrases(cfg).some(p => clonePhraseKey(p) === key)) { toast('Esa frase ya está en el listado.'); return false; }
+      customPhrases = [val, ...customPhrases].slice(0, 200);
+      removedPhrases = removedPhrases.filter(p => clonePhraseKey(p) !== key);
+    } else {
+      customPhrases = customPhrases.filter(p => clonePhraseKey(p) !== key);
+      if (CLONE_DEFAULT_PHRASES.some(p => clonePhraseKey(p) === key)) removedPhrases = [...removedPhrases, val].slice(-300);
+    }
+    try {
+      const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases, removedPhrases }) });
+      if (!res?.success) throw new Error(res?.error || 'No se pudo guardar la frase');
+      c.cloneConfig = res.cloneConfig;
+      toast(mode === 'add' ? '✅ Frase agregada a MI clon' : 'Frase quitada');
+      return true;
+    } catch (err) { toast(err.message); return false; }
+  }
+  /** Popup con todas las frases de MI clon por categoría (arranques, transiciones, énfasis…). */
+  function openClonePhrasesDialog(c) {
+    const d = document.createElement('dialog');
+    d.className = 'premium-dialog';
+    d.style.cssText = 'max-width:680px;width:94vw;max-height:84vh;padding:18px;background:var(--ks-card);color:var(--ks-text);border:1px solid rgba(139,92,246,.45);border-radius:16px;';
+    const paint = () => {
+      const fresh = clientById(c.id) || c;
+      const cfg = fresh.cloneConfig || {};
+      const active = cloneActivePhrases(cfg);
+      const usedKeys = new Set((cfg.usedPhrases || []).map(clonePhraseKey).filter(Boolean));
+      const groupOf = new Map();
+      CLONE_PHRASE_GROUPS.forEach(gr => gr.phrases.forEach(p => groupOf.set(clonePhraseKey(p), gr.key)));
+      const buckets = [...CLONE_PHRASE_GROUPS.map(gr => ({ label: gr.label, items: active.filter(p => groupOf.get(clonePhraseKey(p)) === gr.key) })),
+        { label: '★ Propias', items: active.filter(p => !groupOf.has(clonePhraseKey(p))) }].filter(b => b.items.length);
+      const unused = active.filter(p => !usedKeys.has(clonePhraseKey(p))).length;
+      const pill = p => { const used = usedKeys.has(clonePhraseKey(p)); return `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-raised);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.12)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-violet-text)'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-del="${esc(p)}" title="Quitar" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`; };
+      d.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:var(--ks-violet-text)">Frases de MI clon</h3>
+          <button type="button" data-close style="${T.btnGhost};height:32px;padding:0 10px;margin-left:auto">✕</button></div>
+        <div style="font-size:12px;color:var(--ks-text-soft)">${active.length} frases · <strong style="color:var(--ks-violet-text)">${unused} sin crear</strong> (≈ ${Math.ceil(unused / 3)} tomas más). Las tachadas ya están grabadas y el director las usa para armar videos.</div>
+        <div style="display:flex;gap:6px"><input data-new type="text" maxlength="140" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px"><button type="button" data-add style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Frase</button></div>
+        <div style="overflow:auto;max-height:58vh;display:flex;flex-direction:column;gap:10px">${buckets.map(b => `<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.04em">${esc(b.label)} (${b.items.length})</div><div style="display:flex;flex-wrap:wrap;gap:6px">${b.items.map(pill).join('')}</div></div>`).join('')}</div>
+      </div>`;
+      d.querySelector('[data-close]').onclick = () => d.close();
+      const inp = d.querySelector('[data-new]');
+      const add = async () => { if (await saveClonePhrase(fresh, inp.value, 'add')) paint(); };
+      d.querySelector('[data-add]').onclick = add;
+      inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+      d.querySelectorAll('[data-del]').forEach(b => { b.onclick = async () => { if (await saveClonePhrase(fresh, b.dataset.del, 'remove')) paint(); }; });
+    };
+    document.body.appendChild(d);
+    d.addEventListener('close', () => { d.remove(); renderScreen(); }, { once: true });
+    paint();
+    d.showModal();
+  }
   const clonePhraseKey = h => String(h || '').replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
   function sortCloneItems(items) {
     const firstSeen = new Map();
@@ -1073,10 +1144,81 @@
     const niche = c?.avatarConfig?.niche || c?.niche || 'general';
     if (avatarHooksCache.has(niche)) return avatarHooksCache.get(niche);
     try {
-      const r = await fetch(`/api/agency/avatar-hooks?niche=${encodeURIComponent(niche)}`).then(x => x.json());
-      if (r?.success && Array.isArray(r.hooks)) { avatarHooksCache.set(niche, r.hooks); return r.hooks; }
+      // Vía apiAdmin: va al puente (tiene el banco de 160+ por nicho); Vercel solo trae unos pocos.
+      const r = await g('apiAdmin')(`/api/agency/avatar-hooks?niche=${encodeURIComponent(niche)}`);
+      if (r?.success && Array.isArray(r.hooks)) {
+        avatarHooksCache.set(niche, r.hooks);
+        if (r.niche) avatarHooksCache.set(r.niche, r.hooks); // el avatarConfig guardado trae el nicho normalizado
+        return r.hooks;
+      }
     } catch {}
-    return ['¿Sabías que...?', 'Prestá mucha atención a esto', 'Nadie te está contando esto', 'El error que casi todos cometen'];
+    const fallback = ['¿Sabías que...?', 'Prestá mucha atención a esto', 'Nadie te está contando esto', 'El error que casi todos cometen'];
+    avatarHooksCache.set(niche, fallback); // así el panel no reintenta en bucle si el puente no responde
+    return fallback;
+  }
+  // Mismo código que avatarVoiceCode de avatar-hooks.mjs (puente): la voz fija de cada persona.
+  const avatarVoiceCode = (seed) => {
+    let h = 2166136261;
+    for (const ch of String(seed || 'avatar')) { h ^= ch.codePointAt(0); h = Math.imul(h, 16777619) >>> 0; }
+    return `VOZ-${h.toString(36).toUpperCase().slice(0, 6)}`;
+  };
+  /** Ganchos de la carpeta Avatar: los propios del cliente primero y después los del nicho (sin repetir). */
+  function avatarHookList(c) {
+    const cfg = c.avatarConfig || {};
+    const nicheKey = cfg.niche || c.niche || 'general';
+    const own = (cfg.customHooks || []).map(h => ({ text: h, own: true }));
+    const seen = new Set();
+    return [...own, ...(avatarHooksCache.get(nicheKey) || []).map(h => ({ text: h, own: false }))]
+      .filter(h => { const k = avatarHookKey(h.text); if (!k || seen.has(k)) return false; seen.add(k); return true; });
+  }
+  function openAvatarHooksDialog(c) {
+    const d = document.createElement('dialog');
+    d.className = 'premium-dialog';
+    d.style.cssText = 'max-width:640px;width:94vw;max-height:84vh;padding:18px;background:var(--ks-card);color:var(--ks-text);border:1px solid rgba(245,185,66,.35);border-radius:16px;';
+    const paint = () => {
+      const fresh = clientById(c.id) || c;
+      const usedKeys = new Set((fresh.avatarConfig?.usedHooks || []).map(avatarHookKey));
+      const list = avatarHookList(fresh);
+      const unused = list.filter(h => !usedKeys.has(avatarHookKey(h.text))).length;
+      d.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px">
+        <div style="display:flex;align-items:center;gap:8px"><h3 style="margin:0;font-family:'Playfair Display',serif;color:var(--ks-gold-text)">Ganchos fuertes de 3 s</h3>
+          <button type="button" data-close style="${T.btnGhost};height:32px;padding:0 10px;margin-left:auto">✕</button></div>
+        <div style="font-size:12px;color:var(--ks-text-soft)">${list.length} ganchos · <strong style="color:var(--ks-gold-text)">${unused} sin usar</strong> (≈ ${Math.floor(unused / 3)} videos más). Los tachados ya salieron en un video. Los ★ son propios del cliente.</div>
+        <div style="display:flex;gap:6px"><input data-new type="text" maxlength="120" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px"><button type="button" data-add style="${T.btnGold};height:36px;padding:0 12px;font-size:12px">+ Gancho</button></div>
+        <div style="overflow:auto;max-height:58vh;display:flex;flex-wrap:wrap;gap:6px;align-content:flex-start">${list.map(h => { const used = usedKeys.has(avatarHookKey(h.text)); return `<span style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-raised);border:1px solid ${h.own ? 'rgba(245,185,66,.5)' : 'rgba(var(--ks-ink-rgb),0.14)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-gold-text)'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${h.own ? '★ ' : ''}${used ? '✓ ' : ''}${esc(h.text)}${h.own ? `<button type="button" data-del="${esc(h.text)}" title="Quitar" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button>` : ''}</span>`; }).join('')}</div>
+      </div>`;
+      d.querySelector('[data-close]').onclick = () => d.close();
+      const inp = d.querySelector('[data-new]');
+      const add = async () => { if (await saveAvatarHook(fresh, inp.value, 'add')) paint(); };
+      d.querySelector('[data-add]').onclick = add;
+      inp.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); add(); } };
+      d.querySelectorAll('[data-del]').forEach(b => { b.onclick = async () => { if (await saveAvatarHook(fresh, b.dataset.del, 'remove')) paint(); }; });
+    };
+    document.body.appendChild(d);
+    d.addEventListener('close', () => { d.remove(); if (S.matFolder === 'folder_avatar') renderScreen(); }, { once: true });
+    ensureAvatarHooks(c).then(paint);
+    paint();
+    d.showModal();
+  }
+  /** Agrega o quita un gancho propio del cliente (los del nicho quedan siempre). */
+  async function saveAvatarHook(c, text, mode) {
+    const val = String(text || '').trim();
+    if (!c || !val) return false;
+    const own = [...(c.avatarConfig?.customHooks || [])];
+    let next;
+    if (mode === 'add') {
+      if (avatarHookList(c).some(h => avatarHookKey(h.text) === avatarHookKey(val))) { toast('Ese gancho ya está en la lista.'); return false; }
+      next = [val, ...own].slice(0, 100);
+    } else {
+      next = own.filter(h => avatarHookKey(h) !== avatarHookKey(val));
+    }
+    try {
+      const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ customHooks: next }) });
+      if (!res?.success) throw new Error(res?.error || 'No se pudo guardar el gancho');
+      c.avatarConfig = res.avatarConfig;
+      if (mode === 'add') toast('✅ Gancho agregado');
+      return true;
+    } catch (err) { toast(err.message); return false; }
   }
   // Misma clave que avatarHookKey de avatar-hooks.mjs (puente)
   const avatarHookKey = h => String(h || '').replace(/×/g, '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9%]+/g, ' ').trim();
@@ -1094,7 +1236,7 @@
   /** Cajita de cada clip de avatar con el texto que dice. */
   function avatarClipBox(u, i, sel) {
     const phrase = u.avatarPhrase || String(u.avatarHook || u.notes || '').replace(/^Avatar (Hook|frase \d+\/\d+):\s*/i, '');
-    const label = Number.isInteger(u.avatarPhraseIndex)
+    const label = u.avatarRole === 'closer' ? '👋 Cierre de escena' : Number.isInteger(u.avatarPhraseIndex)
       ? `Frase ${u.avatarPhraseIndex + 1}/${u.avatarPhraseCount || 3}`
       : (phrase.includes(' | ') ? 'Video entero (3 frases)' : 'Clip');
     const text = phrase.split(' | ').map(p => `“${esc(p)}”`).join('<br>');
@@ -1110,9 +1252,10 @@
     const cfg = c.avatarConfig || {};
     const photo = cfg.photoUrl || picOf(c);
     const nicheKey = cfg.niche || c.niche || 'general';
-    const hooks = (cfg.customHooks && cfg.customHooks.length) ? cfg.customHooks : (avatarHooksCache.get(nicheKey) || []);
+    const hookList = avatarHookList(c);
     const usedKeys = new Set((cfg.usedHooks || []).map(avatarHookKey));
-    if (!hooks.length && !avatarHooksCache.has(nicheKey)) {
+    const unusedHooks = hookList.filter(h => !usedKeys.has(avatarHookKey(h.text))).length;
+    if (!avatarHooksCache.has(nicheKey)) {
       ensureAvatarHooks(c).then(() => { if (S.matFolder === 'folder_avatar') renderScreen(); });
     }
     return `
@@ -1123,6 +1266,7 @@
           <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
             <label style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px;display:inline-flex;align-items:center;cursor:pointer">📷 ${photo ? 'Cambiar foto avatar' : 'Subir foto avatar'}<input id="ksdAvatarPhotoInput" type="file" accept="image/*" hidden></label>
             <button type="button" data-a="avatarGenerate" style="${T.btnGrad};height:36px;padding:0 14px;font-size:13px">🤖 Generar videos con Gemini</button>
+            <button type="button" data-a="avatarClosers" title="3 clips de cierre (mano a la cámara, saludo, señalar el botón…) para que el director termine los videos" style="${T.btnGhost};height:36px;padding:0 12px;font-size:13px">👋 Crear cierres de escena</button>
             <button type="button" data-a="openFabrica" style="${T.btnGold};height:36px;padding:0 14px;font-size:13px">🎬 Abrir en Fábrica</button>
           </div>
         </div>
@@ -1130,20 +1274,25 @@
           ${photo ? `<img src="${esc(photo)}" alt="Avatar" style="width:62px;height:62px;border-radius:50%;object-fit:cover;border:2px solid #f5b942">` : `<div style="width:62px;height:62px;border-radius:50%;background:var(--ks-raised);border:2px dashed rgba(245,185,66,0.5);display:flex;align-items:center;justify-content:center;font-size:22px">🧑</div>`}
           <div style="flex:1;min-width:220px">
             <div style="font-size:13px;font-weight:700;color:var(--ks-text)">Ganchos fuertes de 3s (nicho: ${esc(nicheKey)})</div>
-            <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Cada video dura ~10 s y dice 3 frases sin usar (las tachadas ya salieron y no se repiten) con una pausa entre cada una, para cortarlo en 3 clips · explicando con gestos de manos · estudio difuminado.</div>
-            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
-              <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
-                <select id="ksdAvatarVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-              </label>
-              <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
-                <select id="ksdAvatarLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
-              </label>
-            </div>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">
-              ${hooks.map((h, idx) => { const used = usedKeys.has(avatarHookKey(h)); return `<span title="${used ? 'Ya usado en un video: no se vuelve a pedir' : 'Sin usar'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.14);font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-gold-text)'};${used ? 'text-decoration:line-through;opacity:.65' : ''}">${used ? '✓ ' : ''}${esc(h)}<button type="button" data-a="avatarRemoveHook" data-idx="${idx}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`; }).join('')}
+            <div style="color:var(--ks-text-muted);font-size:12px;margin-top:2px">Cada video dura ~10 s y dice 3 frases sin usar (las que ya salieron no se repiten) con una pausa entre cada una, para cortarlo en 3 clips · gestos de manos · cada video cambia de ángulo (selfi a mano, de cerca, caminando, escritorio…).</div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+              <button type="button" data-a="avatarHooksDialog" style="${T.btnGold};height:34px;padding:0 12px;font-size:12px">📚 Ver ganchos (${hookList.length} · ${unusedHooks} sin usar)</button>
+              <span style="font-size:11px;color:var(--ks-text-muted)">≈ ${Math.floor(unusedHooks / 3)} videos más sin repetir</span>
+              <details style="font-size:12px;color:var(--ks-text-soft)">
+                <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:34px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="La voz queda fija para esta persona en todos los videos">🎙️ Voz fija · ${esc(avatarVoiceCode(c.id))}</summary>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+                  <span style="color:var(--ks-text-muted)">Todos los videos de este avatar usan la misma voz. Cambiala solo si suena mal:</span>
+                  <label style="display:inline-flex;align-items:center;gap:6px">Estilo
+                    <select id="ksdAvatarVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  </label>
+                  <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
+                    <select id="ksdAvatarLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
+                  </label>
+                </div>
+              </details>
             </div>
             <div style="display:flex;gap:6px;margin-top:8px;max-width:460px">
-              <input id="ksdAvatarNewHook" type="text" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
+              <input id="ksdAvatarNewHook" type="text" maxlength="120" placeholder="Agregar otro gancho (ej: ¿Sabías que...?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
               <button type="button" data-a="avatarAddHook" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Gancho</button>
             </div>
           </div>
@@ -1194,9 +1343,13 @@
     entry.loading = !quiet;
     cloneTalksCache.set(c.id, entry);
     try {
-      const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks`);
+      const [r, auto] = await Promise.all([
+        g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/talks`),
+        g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`).catch(() => null)
+      ]);
       if (!r?.success) throw new Error(r?.error || 'No se pudieron leer las charlas');
       entry.talks = r.talks || []; entry.error = '';
+      entry.auto = auto?.success ? auto : null;
     } catch (err) {
       entry.error = /404|not found|no encontr/i.test(err.message) ? 'Las charlas largas corren en el puente de la PC: abrí el panel en la PC y, si recién se actualizó, reiniciá el puente (./reiniciar-servidor.sh).' : err.message;
     }
@@ -1209,6 +1362,30 @@
     }
   }
   const TALK_STATUS = { draft: ['Borrador', 'var(--ks-text-muted)'], generating: ['⏳ Generando frases', 'var(--ks-gold-text)'], composing: ['🎞️ Uniendo', 'var(--ks-gold-text)'], done: ['✅ Lista', 'var(--ks-green-text)'], error: ['⚠️ Se frenó', 'var(--ks-rose-text)'] };
+  /** Estado del bot que crea una charla por día (activar, progreso del «vocabulario», hacer la de hoy). */
+  function autoTalksBox(c, entry) {
+    const a = entry?.auto;
+    if (!a) return '';
+    const cfg = a.autoTalks || {};
+    const pct = Math.min(100, Math.round((a.vocabulary / (a.contextGoal || 150)) * 100));
+    const today = new Date();
+    const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    const running = (entry.talks || []).some(t => t.running);
+    return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.4)">
+      <div style="display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px;color:var(--ks-text-soft)">
+        <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;font-weight:700;color:var(--ks-violet-text)"><input id="ksdAutoTalks" type="checkbox"${cfg.enabled ? ' checked' : ''}> 🤖 Charla diaria automática <span style="font-size:10px;padding:1px 6px;border-radius:999px;background:rgba(139,92,246,.2)">BETA</span></label>
+        <span>${cfg.lastRunDay === todayKey ? '✅ La de hoy ya arrancó' : cfg.enabled ? `Próxima: hoy desde las ${a.hour} h` : 'Pausada'}</span>
+        <button type="button" data-a="cloneAutoTalkNow" ${running ? 'disabled' : ''} style="${T.btnGrad};height:30px;padding:0 10px;font-size:12px;margin-left:auto;${running ? 'opacity:.5;cursor:not-allowed' : ''}">▶ Hacer una ahora</button>
+      </div>
+      <div style="font-size:12px;color:var(--ks-text-soft)">Próximo tema: <strong style="color:var(--ks-text)">${esc(a.nextTopic || '—')}</strong></div>
+      <div style="display:flex;align-items:center;gap:8px;font-size:11px;color:var(--ks-text-muted)">
+        <span>Contexto del clon: ${a.vocabulary} / ${a.contextGoal} frases grabadas</span>
+        <div style="flex:1;max-width:240px;height:6px;border-radius:999px;background:rgba(var(--ks-ink-rgb),0.12);overflow:hidden"><div style="width:${pct}%;height:100%;background:#8b5cf6"></div></div>
+      </div>
+      ${cfg.lastError ? `<div style="font-size:12px;color:var(--ks-rose-text)">Última vez: ${esc(cfg.lastError)}</div>` : ''}
+    </div>`;
+  }
+
   function renderCloneTalksSection(c) {
     const entry = cloneTalksCache.get(c.id);
     if (!entry) { loadCloneTalks(c); }
@@ -1222,7 +1399,7 @@
       const busy = t.running || t.status === 'generating' || t.status === 'composing';
       return `<div style="display:flex;flex-direction:column;gap:8px;padding:12px;border-radius:12px;background:var(--ks-card);border:1px solid rgba(139,92,246,0.3)">
         <div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px">
-          <strong style="font-size:14px;color:var(--ks-text)">🎙️ ${esc(t.title)}</strong>
+          <strong style="font-size:14px;color:var(--ks-text)">${t.auto ? '🤖' : '🎙️'} ${esc(t.title)}</strong>
           <span style="font-size:11px;font-weight:700;color:${stColor}">${stLabel}</span>
           <span style="font-size:11px;color:var(--ks-text-muted)">${(t.phrases || []).length} frases · ${withClip} con clip${t.missingCount ? ` · faltan ${t.missingCount} (≈ ${t.takesNeeded} toma${t.takesNeeded === 1 ? '' : 's'} de Gemini)` : ''}</span>
           <div style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap">
@@ -1240,9 +1417,12 @@
     return `<div style="display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.1),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.4)">
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
         <strong style="color:var(--ks-violet-text);font-size:15px">🎙️ Charlas largas con tu clon</strong>
-        <span style="font-size:12px;color:var(--ks-text-soft)">Escribí la charla, tocá «Crear charla» y se generan solas las frases que falten (de a 3) y se unen en un video largo. Las frases que ya tienen clip se reutilizan.</span>
+        <span style="font-size:12px;color:var(--ks-text-soft)">Automáticas: una por día, sobre un tema del nicho. La IA escribe el guion, se graban solas las frases que falten y se unen en un video largo. Cada charla suma frases grabadas para que el clon hable cada vez más natural.</span>
       </div>
-      <div style="display:flex;flex-direction:column;gap:6px">
+      ${autoTalksBox(c, entry)}
+      <details${editing ? ' open' : ''} style="display:flex;flex-direction:column;gap:6px">
+        <summary style="cursor:pointer;font-size:12px;font-weight:700;color:var(--ks-violet-text)">✏️ Escribir una charla a mano (opcional)</summary>
+      <div style="display:flex;flex-direction:column;gap:6px;margin-top:6px">
         <input id="ksdTalkTitle" type="text" maxlength="120" placeholder="Título (ej: 3 errores al vender por Instagram)" value="${esc(draft.title)}" style="height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
         <textarea id="ksdTalkScript" rows="5" placeholder="Escribí la charla: una idea por renglón o en párrafos. Las oraciones largas se cortan solas en frases de ~3 s." style="padding:8px 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px;line-height:1.4;resize:vertical">${esc(draft.script)}</textarea>
         <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
@@ -1253,6 +1433,7 @@
           </div>
         </div>
       </div>
+      </details>
       ${entry?.error ? `<div style="font-size:12px;color:var(--ks-rose-text)">${esc(entry.error)}</div>` : ''}
       ${entry?.loading && !talks.length ? '<div style="font-size:12px;color:var(--ks-text-muted)">Cargando charlas…</div>' : ''}
       ${talks.map(talkCard).join('')}
@@ -1266,33 +1447,11 @@
     const cfg = c.cloneConfig || {};
     // Usa siempre la foto del Avatar subida por el cliente
     const photo = c.avatarConfig?.photoUrl || picOf(c);
-    const activePhrases = (cfg.customPhrases && cfg.customPhrases.length) ? cfg.customPhrases : CLONE_DEFAULT_PHRASES;
+    const activePhrases = cloneActivePhrases(cfg);
     const usedKeys = new Set((cfg.usedPhrases || []).map(clonePhraseKey).filter(Boolean));
-    const activeKeys = new Set(activePhrases.map(clonePhraseKey).filter(Boolean));
     const createdCount = activePhrases.filter(p => usedKeys.has(clonePhraseKey(p))).length;
     const remainingCount = activePhrases.length - createdCount;
     const keepBg = cfg.keepBackground !== false;
-
-    const categoryByKey = new Map();
-    CLONE_PHRASE_GROUPS.forEach(g => g.phrases.forEach(p => categoryByKey.set(clonePhraseKey(p), g.key)));
-    const groupedBuckets = [
-      ...CLONE_PHRASE_GROUPS.map(g => ({
-        label: g.label,
-        items: activePhrases.filter(p => categoryByKey.get(clonePhraseKey(p)) === g.key)
-      })),
-      {
-        label: 'Personalizadas',
-        items: activePhrases.filter(p => !categoryByKey.has(clonePhraseKey(p)))
-      }
-    ].filter(b => b.items.length > 0);
-    // Asegurar que no queden frases huérfanas
-    const missingLabel = activePhrases.filter(p => !activeKeys.has(clonePhraseKey(p)));
-    if (missingLabel.length) groupedBuckets.push({ label: 'Otras', items: missingLabel });
-
-    const renderPill = (p) => {
-      const used = usedKeys.has(clonePhraseKey(p));
-      return `<span title="${used ? 'Ya creada: no se vuelve a generar' : 'Pendiente de crear'}" style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--ks-card);border:1px solid ${used ? 'rgba(var(--ks-ink-rgb),0.1)' : 'rgba(139,92,246,0.42)'};font-size:12px;color:${used ? 'var(--ks-text-muted)' : 'var(--ks-violet-text)'};${used ? 'text-decoration:line-through;opacity:.6' : ''}">${used ? '✓ ' : ''}${esc(p)}<button type="button" data-a="cloneRemovePhrase" data-phrase="${esc(p)}" style="border:0;background:transparent;color:var(--ks-rose-text);cursor:pointer;padding:0;font-weight:700">×</button></span>`;
-    };
 
     return `
       <div style="display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:16px;background:linear-gradient(135deg,rgba(139,92,246,0.14),rgba(var(--ks-ground-rgb),0.8));border:1px solid rgba(139,92,246,0.45)">
@@ -1314,12 +1473,17 @@
           <div style="flex:1;min-width:260px;display:flex;flex-direction:column;gap:10px">
             <div style="font-size:12px;color:var(--ks-text-soft);line-height:1.4">Igual que en <strong>Avatar</strong>: cada generación crea <strong>3 frases sin usar</strong> (las tachadas ya están creadas y no se repiten), las corta en clips y luego podés elegir 2 o más clips en orden para unirlos en un video completo.</div>
             <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center;font-size:12px;color:var(--ks-text-soft)">
-              <label style="display:inline-flex;align-items:center;gap:6px">🎙️ Voz
+              <details style="font-size:12px;color:var(--ks-text-soft)">
+                <summary style="cursor:pointer;list-style:none;${T.btnGhost};height:32px;padding:0 12px;display:inline-flex;align-items:center;font-size:12px" title="Tu clon habla siempre con la misma voz">🎙️ Voz fija · ${esc(avatarVoiceCode(c.id))}</summary>
+                <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;align-items:center">
+              <label style="display:inline-flex;align-items:center;gap:6px">Estilo
                 <select id="ksdCloneVoice" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_VOICES).map(([k, l]) => `<option value="${k}"${(cfg.voiceStyle || 'natural') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
               <label style="display:inline-flex;align-items:center;gap:6px">🌐 Idioma
                 <select id="ksdCloneLang" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(AVATAR_LANGS).map(([k, l]) => `<option value="${k}"${(cfg.language || 'es-AR') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
+                </div>
+              </details>
               <label style="display:inline-flex;align-items:center;gap:6px">🎞️ Unión
                 <select id="ksdCloneJoinMode" style="height:32px;padding:0 26px 0 10px;width:auto;line-height:30px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.16);background:var(--ks-navy);color:var(--ks-text);font-size:12px">${Object.entries(CLONE_JOIN_MODES).map(([k, l]) => `<option value="${k}"${(cfg.joinMode || 'dinamico') === k ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select>
               </label>
@@ -1329,8 +1493,10 @@
               </label>
             </div>
             <div style="display:flex;flex-direction:column;gap:8px">
-              <div style="font-size:12px;color:var(--ks-violet-text);font-weight:700">${createdCount} / ${activePhrases.length} frases creadas · quedan ${remainingCount} sin crear</div>
-              ${groupedBuckets.map(b => `<div style="display:flex;flex-direction:column;gap:5px"><div style="font-size:11px;font-weight:700;color:var(--ks-text-muted);text-transform:uppercase;letter-spacing:.04em">${esc(b.label)}</div><div style="display:flex;flex-wrap:wrap;gap:6px">${b.items.map(renderPill).join('')}</div></div>`).join('')}
+              <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+                <button type="button" data-a="clonePhrasesDialog" style="${T.btnGhost};height:34px;padding:0 12px;font-size:12px;border-color:rgba(139,92,246,0.55);color:var(--ks-violet-text)" title="Arranques, transiciones, énfasis, reacciones y cierres">📚 Ver frases (${activePhrases.length} · ${remainingCount} sin crear)</button>
+                <span style="font-size:12px;color:var(--ks-text-soft)">${createdCount} ya grabadas</span>
+              </div>
               <div style="display:flex;gap:6px;margin-top:4px;max-width:480px">
                 <input id="ksdCloneNewPhrase" type="text" placeholder="Agregar otra frase o conector (ej: ¿Sabés qué es clave?)" style="flex:1;height:36px;padding:0 10px;border-radius:9px;border:1px solid rgba(139,92,246,0.38);background:var(--ks-navy);color:var(--ks-text);font-size:13px">
                 <button type="button" data-a="cloneAddPhrase" style="${T.btnGhost};height:36px;padding:0 12px;font-size:12px">+ Frase</button>
@@ -1571,48 +1737,268 @@
   function renderAjustes(c) {
     const d = draftFor(c);
     const tt = c.socialAccounts?.tiktok || {};
-    const item = (title, ok, okText, noText, btn) => `<div style="padding:14px;border-radius:12px;background:var(--ks-navy)"><div style="font-weight:600">${title}</div><div style="color:${ok ? 'var(--ks-green-text)' : 'var(--ks-gold-text)'};font-size:13px;margin-top:4px">${ok ? okText : noText}</div>${btn || ''}</div>`;
-    const mini = (a, v, label) => `<button type="button" data-a="${a}" ${v ? `data-id="${v}"` : ''} style="margin-top:10px;height:36px;padding:0 12px;border-radius:8px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:transparent;color:var(--ks-text-soft);font-size:13px">${label}</button>`;
-    const modes = [['auto', 'Automático', 'Reels y fotos por API. Historias con stickers por tu Chrome.'], ['api', 'Solo API', 'No usa tu PC. Historias sin stickers.'], ['chrome', 'Solo tu Chrome', 'Todo con Playwriter. La PC tiene que estar prendida.']];
-    const modeCard = ([k, l, h]) => { const on = d.mode === k; return `<label style="padding:14px;border-radius:12px;display:flex;gap:10px;align-items:flex-start;cursor:pointer;${on ? 'background:rgba(245,185,66,0.14);border:2px solid #f5b942' : 'background:var(--ks-navy);border:1px solid rgba(var(--ks-ink-rgb),0.14)'}"><input type="radio" name="ksdMode" value="${k}" ${on ? 'checked' : ''} style="margin-top:3px"><span><strong>${l}</strong><br><span style="color:var(--ks-text-soft);font-size:13px">${h}</span></span></label>`; };
-    const box = (title, inner) => `<section style="padding:20px;border-radius:16px;background:var(--ks-card);border:1px solid rgba(var(--ks-ink-rgb),0.08);display:flex;flex-direction:column;gap:12px"><h2 style="margin:0;font-size:17px">${title}</h2>${inner}</section>`;
-    const info = (l, v) => `<div style="padding:14px;border-radius:12px;background:var(--ks-navy)"><div style="color:var(--ks-text-muted);font-size:13px">${l}</div><div style="font-weight:600;margin-top:4px">${v}</div></div>`;
-    const tool = (id, label) => $id(id) ? `<button type="button" data-a="click" data-id="${id}" style="height:44px;padding:0 14px;border-radius:10px;border:1px solid rgba(var(--ks-ink-rgb),0.14);background:var(--ks-navy);color:var(--ks-text);text-align:left">${label}</button>` : '';
-    const group = (title, btns) => btns.replace(/\s/g, '') ? `<div style="display:flex;flex-direction:column;gap:8px"><div style="color:var(--ks-gold-text);font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase">${title}</div>${btns}</div>` : '';
-    const toolsHtml = [
-      group('Instagram', tool('connectIgBotBtn', '🤖 Conectar con el bot') + tool('launchBrowserBtn', '🌐 Abrir su perfil') + tool('verifyBrowserBtn', '✅ Verificar sesión')),
-      group('TikTok', tool('launchTikTokBtn', '🔐 Iniciar sesión') + tool('verifyTikTokBtn', '✅ Verificar sesión') + tool('publishTikTokBtn', '🚀 Publicar último reel')),
-      group('Datos', tool('scrapeIgBtn', '🔍 Recolectar perfil') + tool('dailyStatsBtn', '📈 Estadísticas de hoy') + tool('openAdvisorBtn', '🧠 Asesor de crecimiento')),
-      group('Contenido con IA', tool('metaRunBtn', '🎥 Generar videos ahora') + tool('metaConfigBtn', '🗂️ Régimen y prompts')),
-      group('Contrato e integraciones', tool('openSettingsBtn', '⚙️ Redes, perfil y cobros') + tool('syncDriveNowBtn', '☁️ Sincronizar Google Drive'))
-    ].join('');
     const b = billingInfo(c);
-    return `<main class="ksd-main" style="max-width:1100px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px;display:flex;flex-direction:column;gap:18px">
-      <h1 style="margin:0;font-family:'Playfair Display',serif;font-size:28px">Ajustes de ${esc(handleOf(c))}</h1>
-      <p style="margin:0;color:var(--ks-text-muted);font-size:15px">Todo lo que decide cómo trabajan los bots en esta cuenta, en un solo lugar.</p>
-      ${box('1 · Conexión', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px">
-        ${item('API propia de Meta (Directa)', c.metaInstagramConnected, `Conectada${c.metaInstagramUsername ? ' · @' + esc(c.metaInstagramUsername) : ''}${c.metaInstagramExpiresAt ? ' · vence ' + new Date(c.metaInstagramExpiresAt).toLocaleDateString('es-AR') : ''}`, 'Sin conectar', mini('fn', 'openMetaApiDialog', 'Configurar / conectar'))}
-        ${item('API oficial (Composio)', c.composioConnected, 'Conectada · el cliente tocó «Conectar»', 'Sin conectar', mini('fn', 'openIgApiDialog', 'Revisar / conectar'))}
-        ${item('Clave de Instagram', c.igCredentialSaved || c.igCredential?.data, 'Guardada cifrada', 'El cliente no la cargó (la carga en su portal)')}
-        ${item('Perfil de Chrome', c.chromeProfile?.loggedInAt, `KS-${esc(String(c.igHandle || '').replace(/^@/, ''))} · sesión iniciada`, 'Sin preparar', mini('fn', 'openChromeProfileDialog', 'Preparar perfil'))}</div>`)}
-      ${box('2 · Cómo publica', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px">${modes.map(modeCard).join('')}</div>
-        <div style="display:flex;flex-wrap:wrap;gap:18px;font-size:14px">
-          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ksdFb" ${d.fb ? 'checked' : ''}> Compartir también en Facebook</label>
-          <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="ksdTh" ${d.th ? 'checked' : ''}> Compartir también en Threads</label>
-          <span style="${T.muted}">${c.crossPost?.answeredAt ? 'Elegido el ' + new Date(c.crossPost.answeredAt).toLocaleDateString('es-AR') : 'El cliente todavía no eligió: lo puede hacer en su portal.'}</span></div>`)}
-      ${box('3 · Ritmo y respuestas', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:14px">
-        ${info('Reparto según el plan', (c.plan?.postsPerMonth || c.plan?.reelsPerMonth) ? `${Number(c.plan.postsPerMonth || 0)} de feed y ${Number(c.plan.reelsPerMonth || 0)} reels al mes${c.plan?.storiesPerDay ? ` · ${Number(c.plan.storiesPerDay)} historias por día` : ''} <span style="${T.muted}">(≈${Math.max(1, Math.round((Number(c.plan.postsPerMonth || 0) + Number(c.plan.reelsPerMonth || 0)) / 4.33))} por semana, en los mejores días y horarios; nunca más de lo contratado)</span>` : 'Sin cupo cargado: el bot usa el régimen diario')}
-        ${info('Respuestas a mensajes', 'La IA sugiere, vos aprobás')}
-        ${info('Descripciones', 'Las escribe la IA')}</div>`)}
-      ${box('4 · Contrato y otras redes', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;font-size:14px">
-        ${info('Contrato y cobro', `Plan ${esc(c.plan?.name || 'Mensual')}${c.billing?.dueDate ? ' · vence ' + esc(c.billing.dueDate) : ''} · <span style="color:${b.color}">${b.text}</span>`)}
-        ${info('TikTok', tt.connected ? `Sesión guardada${tt.handle ? ' · @' + esc(String(tt.handle).replace(/^@/, '')) : ''}` : 'Sin sesión')}
-        ${info('Google Drive / Photos', c.driveFolderId ? 'Carpeta vinculada' : 'Sin vincular')}</div>`)}
-      ${toolsHtml.trim() ? box('5 · Herramientas de la cuenta', `<div class="ksd-g3" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 12px">${toolsHtml}</div>`) : ''}
-      <div style="display:flex;justify-content:flex-end;align-items:center;gap:10px">
-        ${d.dirty ? `<span style="${T.muted}">Hay cambios sin guardar</span>` : ''}
-        <button type="button" data-a="saveSettings" style="${T.btnGrad.replace('border-radius:12px', 'border-radius:10px')};${d.dirty ? '' : 'opacity:.7'}">Guardar</button>
-      </div></main>`;
+    const fmtDate = (iso) => {
+      if (!iso) return '';
+      const dt = new Date(iso);
+      return isNaN(dt) ? '' : dt.toLocaleDateString('es-AR');
+    };
+    const lastChangeRaw = c.igPublishModeUpdatedAt || c.crossPost?.answeredAt || '';
+    const lastChangeTxt = fmtDate(lastChangeRaw);
+    const chosenRaw = c.crossPost?.answeredAt || c.igPublishModeUpdatedAt || '';
+    const chosenTxt = fmtDate(chosenRaw);
+
+    const metaOk = Boolean(c.metaInstagramConnected);
+    const composioOk = Boolean(c.composioConnected);
+    const igPassOk = Boolean(c.igCredentialSaved || c.igCredential?.data);
+    const chromeOk = Boolean(c.chromeProfile?.loggedInAt);
+    const activeCount = [metaOk, composioOk, igPassOk, chromeOk].filter(Boolean).length;
+    const igClean = esc(String(c.igHandle || '').replace(/^@/, ''));
+
+    const metaDesc = metaOk
+      ? `Conectada${c.metaInstagramUsername ? ' · @' + esc(c.metaInstagramUsername) : ''}${c.metaInstagramExpiresAt ? ' · vence ' + fmtDate(c.metaInstagramExpiresAt) : ''}`
+      : 'Sin conectar';
+    const composioDesc = composioOk ? 'Conectada · el cliente tocó «Conectar»' : 'Sin conectar';
+    const igPassDesc = igPassOk ? 'Guardada cifrada' : 'Sin cargar (portal del cliente)';
+    const chromeDesc = chromeOk ? `KS-${igClean} · sesión iniciada` : 'Sin preparar';
+
+    const modes = [
+      ['auto', 'Automático', 'Reels y fotos por API. Historias con stickers por tu Chrome.'],
+      ['api', 'Solo API', 'No usa tu PC. Historias sin stickers.'],
+      ['chrome', 'Solo tu Chrome', 'Todo con Playwright. La PC tiene que estar prendida.']
+    ];
+    const modeCard = ([k, l, h]) => {
+      const on = d.mode === k;
+      return `<label class="ks-cfg-mode${on ? ' is-active' : ''}">
+        <div class="ks-cfg-mode-head">
+          <input type="radio" name="ksdMode" value="${k}" ${on ? 'checked' : ''}>
+          <span class="ks-cfg-sub-title">${l}</span>
+        </div>
+        <p class="ks-cfg-mode-desc">${h}</p>
+      </label>`;
+    };
+
+    const planText = (c.plan?.postsPerMonth || c.plan?.reelsPerMonth)
+      ? `${Number(c.plan.postsPerMonth || 0)} de feed y ${Number(c.plan.reelsPerMonth || 0)} reels al mes${c.plan?.storiesPerDay ? ` · ${Number(c.plan.storiesPerDay)} historia${Number(c.plan.storiesPerDay) === 1 ? '' : 's'} por día` : ''} (≈${Math.max(1, Math.round((Number(c.plan.postsPerMonth || 0) + Number(c.plan.reelsPerMonth || 0)) / 4.33))} por semana, en los mejores días y horarios; nunca más de lo contratado).`
+      : 'Sin cupo cargado: el bot usa el régimen diario.';
+
+    const billTone = b.days != null && b.days < 0 && c.billing?.paymentStatus !== 'paid'
+      ? 'err'
+      : (b.days != null && b.days >= 0 && b.days <= 7) ? 'sec' : (c.billing?.paymentStatus === 'paid' || !c.billing?.dueDate ? 'ter' : 'sec');
+    const billBadge = b.text === 'Al día' ? 'Plan al día' : b.text;
+
+    const toolBtn = (id, icon, tone, label, highlight = false) => $id(id)
+      ? `<button type="button" data-a="click" data-id="${id}" class="ks-cfg-tool${highlight ? ' is-highlight' : ''}">
+          ${ic(icon, tone)}
+          <span>${label}</span>
+        </button>`
+      : '';
+
+    const socialTools = [
+      toolBtn('connectIgBotBtn', 'smart_toy', 'c-pri', 'Conectar bot IG'),
+      toolBtn('launchBrowserBtn', 'open_in_new', 'c-var', 'Abrir perfil IG'),
+      toolBtn('verifyBrowserBtn', 'verified', 'c-ter', 'Verificar sesiones'),
+      toolBtn('publishTikTokBtn', 'rocket_launch', 'c-sec', 'Publicar último reel')
+    ].join('');
+
+    const aiTools = [
+      toolBtn('scrapeIgBtn', 'sync', 'c-var', 'Recolectar perfil'),
+      toolBtn('dailyStatsBtn', 'trending_up', 'c-ter', 'Estadísticas hoy'),
+      toolBtn('openAdvisorBtn', 'psychology', 'c-pri', 'Asesor crecimiento'),
+      toolBtn('metaRunBtn', 'movie_creation', 'c-pri', 'Generar videos', true),
+      toolBtn('metaConfigBtn', 'edit_note', 'c-sec', 'Régimen y prompts'),
+      toolBtn('openSettingsBtn', 'settings', 'c-var', 'Redes y cobros')
+    ].join('');
+
+    const hasTools = Boolean(socialTools.trim() || aiTools.trim());
+
+    return `<main class="ksd-main ksx-main ks-cfg-main">
+      <div class="ks-cfg-topbar">
+        <div>
+          <h2 class="ks-cfg-title">Configuración de la cuenta</h2>
+          <p class="ks-cfg-subtitle">Conexiones, modo de publicación, ritmo de IA y herramientas operativas.</p>
+        </div>
+        <div class="ks-cfg-topbar-actions">
+          ${d.dirty ? `<span class="ksx-pill sec">Cambios sin guardar</span>` : (lastChangeTxt ? `<span class="ks-cfg-date-pill">Último cambio: ${esc(lastChangeTxt)}</span>` : '')}
+          <button type="button" data-a="saveSettings" class="ks-cfg-save${d.dirty ? ' is-dirty' : ''}">
+            ${ic('check')}
+            <span>Guardar</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="ks-cfg-grid">
+        <div class="ks-cfg-col-left">
+          <section class="ksx-card ks-cfg-card">
+            <div class="ks-cfg-card-head">
+              <div class="ks-cfg-card-title-wrap">
+                <span class="ks-cfg-step">1</span>
+                <h3 class="ks-cfg-card-title">Conexión</h3>
+              </div>
+              <span class="ksx-pill ${activeCount > 0 ? 'ter' : 'sec'}">${activeCount} de 4 activas</span>
+            </div>
+
+            <div class="ks-cfg-conn-grid">
+              <div class="ks-cfg-sub ks-cfg-sub-col">
+                <div class="ks-cfg-sub-top">
+                  <div class="ks-cfg-min0">
+                    <p class="ks-cfg-sub-title">API propia de Meta</p>
+                    <p class="ks-cfg-sub-status ks-cfg-truncate ${metaOk ? 'c-ter' : 'c-sec'}" title="${esc(metaOk ? 'Conectada' + (c.metaInstagramUsername ? ' · @' + c.metaInstagramUsername : '') : 'Sin conectar')}">${metaDesc}</p>
+                  </div>
+                  <span class="ks-cfg-dot ${metaOk ? 'is-ok' : 'is-warn'}" aria-hidden="true"></span>
+                </div>
+                <div>
+                  <button type="button" data-a="fn" data-id="openMetaApiDialog" class="ks-cfg-btn">Configurar</button>
+                </div>
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-col">
+                <div class="ks-cfg-sub-top">
+                  <div class="ks-cfg-min0">
+                    <p class="ks-cfg-sub-title">API oficial (Composio)</p>
+                    <p class="ks-cfg-sub-status ${composioOk ? 'c-ter' : 'c-sec'}">${composioDesc}</p>
+                  </div>
+                  <span class="ks-cfg-dot ${composioOk ? 'is-ok' : 'is-warn'}" aria-hidden="true"></span>
+                </div>
+                <div>
+                  <button type="button" data-a="fn" data-id="openIgApiDialog" class="ks-cfg-btn is-sec">Revisar / conectar</button>
+                </div>
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-row">
+                <div class="ks-cfg-min0">
+                  <p class="ks-cfg-sub-title">Clave de Instagram</p>
+                  <p class="ks-cfg-sub-status ${igPassOk ? 'c-ter' : 'c-var'}">${igPassDesc}</p>
+                </div>
+                ${ic('lock', igPassOk ? 'c-ter' : 'c-var')}
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-row">
+                <div class="ks-cfg-min0">
+                  <p class="ks-cfg-sub-title">Perfil de Chrome</p>
+                  <p class="ks-cfg-sub-status ks-cfg-truncate ${chromeOk ? 'c-ter' : 'c-sec'}">${chromeDesc}</p>
+                </div>
+                <button type="button" data-a="fn" data-id="openChromeProfileDialog" class="ks-cfg-btn ks-cfg-shrink0">Preparar</button>
+              </div>
+            </div>
+          </section>
+
+          <section class="ksx-card ks-cfg-card">
+            <div class="ks-cfg-card-head">
+              <div class="ks-cfg-card-title-wrap">
+                <span class="ks-cfg-step">2</span>
+                <h3 class="ks-cfg-card-title">Cómo publica</h3>
+              </div>
+              <span class="ks-cfg-meta">${chosenTxt ? `Elegido el ${esc(chosenTxt)}` : 'Pendiente de elegir'}</span>
+            </div>
+
+            <div class="ks-cfg-mode-grid">
+              ${modes.map(modeCard).join('')}
+            </div>
+
+            <div class="ks-cfg-checks">
+              <label class="ks-cfg-check">
+                <input type="checkbox" id="ksdFb" ${d.fb ? 'checked' : ''}>
+                <span>Compartir también en Facebook</span>
+              </label>
+              <label class="ks-cfg-check">
+                <input type="checkbox" id="ksdTh" ${d.th ? 'checked' : ''}>
+                <span>Compartir también en Threads</span>
+              </label>
+            </div>
+          </section>
+
+          <section class="ksx-card ks-cfg-card">
+            <div class="ks-cfg-card-head">
+              <div class="ks-cfg-card-title-wrap">
+                <span class="ks-cfg-step">3</span>
+                <h3 class="ks-cfg-card-title">Ritmo, respuestas y contrato</h3>
+              </div>
+              <span class="ksx-pill ${billTone}">${esc(billBadge)}</span>
+            </div>
+
+            <div class="ks-cfg-sub ks-cfg-sub-stack">
+              <span class="ks-cfg-sub-label">Reparto según el plan</span>
+              <p class="ks-cfg-sub-val">${esc(planText)}</p>
+            </div>
+
+            <div class="ks-cfg-rhythm-grid">
+              <div class="ks-cfg-sub ks-cfg-sub-stack">
+                <span class="ks-cfg-sub-label">Respuestas a mensajes</span>
+                <div class="ks-cfg-static-field" title="Actualmente definido en la configuración global de IA">
+                  <span>La IA sugiere, vos aprobás</span>
+                  ${ic('expand_more', 'c-var')}
+                </div>
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-stack">
+                <span class="ks-cfg-sub-label">Descripciones</span>
+                <div class="ks-cfg-static-field" title="Actualmente definido en la configuración global de IA">
+                  <span>Las escribe la IA</span>
+                  ${ic('expand_more', 'c-var')}
+                </div>
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-col">
+                <span class="ks-cfg-sub-label">Contrato y cobro</span>
+                <p class="ks-cfg-sub-val ks-cfg-tabular">Plan ${esc(c.plan?.name || 'Mensual')}${c.billing?.dueDate ? ' · vence ' + esc(c.billing.dueDate) : ''}</p>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="ks-cfg-col-right">
+          <section class="ksx-card ks-cfg-card">
+            <div class="ks-cfg-card-head">
+              <div class="ks-cfg-card-title-wrap">
+                <span class="ks-cfg-step">4</span>
+                <h3 class="ks-cfg-card-title">Otras redes y Drive</h3>
+              </div>
+            </div>
+
+            <div class="ks-cfg-stack">
+              <div class="ks-cfg-sub ks-cfg-sub-row">
+                <div class="ks-cfg-min0">
+                  <p class="ks-cfg-sub-title">TikTok</p>
+                  <p class="ks-cfg-sub-status ks-cfg-truncate ${tt.connected ? 'c-ter' : 'c-var'}">${tt.connected ? `Sesión guardada${tt.handle ? ' · @' + esc(String(tt.handle).replace(/^@/, '')) : ''}` : 'Sin sesión activa'}</p>
+                </div>
+                <div class="ks-cfg-btn-group">
+                  ${$id('verifyTikTokBtn') ? `<button type="button" data-a="click" data-id="verifyTikTokBtn" class="ks-cfg-btn ks-cfg-shrink0" title="Verificar sesión de TikTok">Verificar</button>` : ''}
+                  ${$id('launchTikTokBtn') ? `<button type="button" data-a="click" data-id="launchTikTokBtn" class="ks-cfg-btn ks-cfg-shrink0">Iniciar sesión</button>` : ''}
+                </div>
+              </div>
+
+              <div class="ks-cfg-sub ks-cfg-sub-row">
+                <div class="ks-cfg-min0">
+                  <p class="ks-cfg-sub-title">Google Drive / Photos</p>
+                  <p class="ks-cfg-sub-status ${c.driveFolderId ? 'c-ter' : 'c-var'}">${c.driveFolderId ? 'Carpeta vinculada' : 'Sin vincular'}</p>
+                </div>
+                ${$id('syncDriveNowBtn') ? `<button type="button" data-a="click" data-id="syncDriveNowBtn" class="ks-cfg-btn ks-cfg-shrink0">Sincronizar</button>` : ''}
+              </div>
+            </div>
+          </section>
+
+          ${hasTools ? `<section class="ksx-card ks-cfg-card">
+            <div class="ks-cfg-card-head">
+              <div class="ks-cfg-card-title-wrap">
+                <span class="ks-cfg-step">5</span>
+                <h3 class="ks-cfg-card-title">Herramientas de la cuenta</h3>
+              </div>
+            </div>
+
+            ${socialTools.trim() ? `<div class="ks-cfg-tool-group">
+              <span class="ks-cfg-group-label">Redes y sesiones</span>
+              <div class="ks-cfg-tools-grid">${socialTools}</div>
+            </div>` : ''}
+
+            ${aiTools.trim() ? `<div class="ks-cfg-tool-group">
+              <span class="ks-cfg-group-label">Datos e Inteligencia Artificial</span>
+              <div class="ks-cfg-tools-grid">${aiTools}</div>
+            </div>` : ''}
+          </section>` : ''}
+        </div>
+      </div>
+    </main>`;
   }
 
   // ── 3, 4, 6 · Contenido · Prospectos · Agencia ────────────────────────────
@@ -1784,6 +2170,7 @@
       else if (S.tab === 'publicados') html += renderPublicados(c);
       else if (S.tab === 'calendario') html += renderCalendario(c);
       else if (S.tab === 'ajustes') html += renderAjustes(c);
+      else if (S.tab === 'virales') html += `<main class="ksd-main" style="max-width:1360px;width:100%;box-sizing:border-box;margin:0 auto;padding:18px 32px 28px"><section aria-label="Virales del nicho" id="ksViralesMount" style="${T.card};padding:18px 20px"></section></main>`;
     } else if (S.section === 'inicio') html = renderInicio();
     else if (S.section === 'clientes') html = renderClientes();
     else if (S.section === 'bots') html = renderBots();
@@ -1792,6 +2179,7 @@
     const hadFocus = document.activeElement?.id === 'ksdSearch';
     el.innerHTML = html;
     if (!S.clientId && S.section === 'prospectos') window.KSProspects?.mount($id('ksProspectsMount'));
+    if (S.clientId && S.tab === 'virales') window.KSVirales?.mount($id('ksViralesMount'), S.clientId);
     if (!S.clientId && S.section === 'publicidad') window.KSAds?.mount($id('ksAdsMount'));
     if (!S.clientId && S.section === 'agencia') { window.KSFinance?.mount($id('ksFinanceMount')); window.KSCatalog?.mount($id('ksCatalogMount')); }
     if (hadFocus) { const i = $id('ksdSearch'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
@@ -1907,76 +2295,57 @@
     matMore: () => { S.matLimit += 40; renderScreen(); },
     openFolder: (el) => { S.matFolder = el.dataset.gid || ''; renderScreen(); },
     closeFolder: () => { S.matFolder = ''; renderScreen(); },
+    avatarHooksDialog: () => { const c = clientById(S.clientId); if (c) openAvatarHooksDialog(c); },
     avatarAddHook: async () => {
       const c = clientById(S.clientId), inp = $id('ksdAvatarNewHook');
-      const val = inp?.value.trim();
-      if (!c || !val) return;
-      const base = (c.avatarConfig?.customHooks?.length ? c.avatarConfig.customHooks : await ensureAvatarHooks(c));
-      const next = [...base, val].slice(0, 15);
-      try {
-        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ customHooks: next }) });
-        if (res?.success) { c.avatarConfig = res.avatarConfig; inp.value = ''; renderScreen(); }
-      } catch (err) { toast(err.message); }
+      if (await saveAvatarHook(c, inp?.value, 'add')) { inp.value = ''; renderScreen(); }
     },
-    avatarRemoveHook: async (el) => {
-      const c = clientById(S.clientId), idx = Number(el.dataset.idx);
-      if (!c || !Number.isInteger(idx)) return;
-      const base = (c.avatarConfig?.customHooks?.length ? [...c.avatarConfig.customHooks] : [...(await ensureAvatarHooks(c))]);
-      base.splice(idx, 1);
+    avatarClosers: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
+      if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
       try {
-        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify({ customHooks: base }) });
-        if (res?.success) { c.avatarConfig = res.avatarConfig; renderScreen(); }
+        toast('👋 Generando 3 cierres de escena con Gemini...');
+        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
+          method: 'POST', body: JSON.stringify({ photoUrl, kind: 'closers', maxVideos: 1 })
+        }, true);
+        if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
+        toast(res.message || '👋 Cierres en marcha');
       } catch (err) { toast(err.message); }
     },
     avatarGenerate: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto del avatar (📷 Subir foto avatar).');
-      const hooks = c.avatarConfig?.customHooks?.length ? c.avatarConfig.customHooks : await ensureAvatarHooks(c);
+      // Los propios del cliente primero; el puente completa con los del nicho y salta los ya usados.
+      const hooks = c.avatarConfig?.customHooks || [];
       try {
         toast('🤖 Iniciando bot de Gemini para generar Avatares...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar/generate`, {
           method: 'POST',
           // Un video de ~10 s con las 3 primeras frases (pausas entre frases para cortarlas en 3 clips).
           // Van todos: el puente salta los ya usados y toma los 3 siguientes sin usar.
-          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 15), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR' })
+          body: JSON.stringify({ photoUrl, hooks: hooks.slice(0, 100), maxVideos: 1, voiceStyle: c.avatarConfig?.voiceStyle || 'natural', language: c.avatarConfig?.language || 'es-AR' })
         }, true);
         if (!res?.success) throw new Error(res?.error || 'No se pudo iniciar el bot de Gemini');
         toast(res.message || '🤖 Bot de Gemini Avatar iniciado');
       } catch (err) { toast(err.message); }
     },
+    clonePhrasesDialog: () => { const c = clientById(S.clientId); if (c) openClonePhrasesDialog(c); },
     cloneAddPhrase: async () => {
       const c = clientById(S.clientId), inp = $id('ksdCloneNewPhrase');
-      const val = inp?.value.trim();
-      if (!c || !val) return;
-      const base = (c.cloneConfig?.customPhrases?.length ? [...c.cloneConfig.customPhrases] : [...CLONE_DEFAULT_PHRASES]);
-      if (base.some(p => clonePhraseKey(p) === clonePhraseKey(val))) {
-        return toast('Esa frase ya está en el listado.');
-      }
-      const next = [...base, val].slice(0, 80);
-      try {
-        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases: next }) });
-        if (res?.success) { c.cloneConfig = res.cloneConfig; inp.value = ''; renderScreen(); toast('✅ Frase agregada a MI clon'); }
-        else throw new Error(res?.error || 'No se pudo agregar la frase');
-      } catch (err) { toast(err.message); }
+      if (!c || !inp?.value.trim()) return;
+      if (await saveClonePhrase(c, inp.value, 'add')) { inp.value = ''; renderScreen(); }
     },
     cloneRemovePhrase: async (el) => {
-      const c = clientById(S.clientId), phrase = el.dataset.phrase || '';
-      if (!c || !phrase) return;
-      const base = (c.cloneConfig?.customPhrases?.length ? [...c.cloneConfig.customPhrases] : [...CLONE_DEFAULT_PHRASES]);
-      const key = clonePhraseKey(phrase);
-      const next = base.filter(p => clonePhraseKey(p) !== key);
-      try {
-        const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone-config`, { method: 'PUT', body: JSON.stringify({ customPhrases: next }) });
-        if (res?.success) { c.cloneConfig = res.cloneConfig; renderScreen(); }
-        else throw new Error(res?.error || 'No se pudo quitar la frase');
-      } catch (err) { toast(err.message); }
+      const c = clientById(S.clientId);
+      if (c && await saveClonePhrase(c, el.dataset.phrase || '', 'remove')) renderScreen();
     },
     cloneGenerate: async () => {
       const c = clientById(S.clientId); if (!c) return;
       const photoUrl = c.avatarConfig?.photoUrl || picOf(c);
       if (!photoUrl) return toast('Subí primero la foto en la carpeta Avatar para usarla en MI clon.');
-      const phrases = (c.cloneConfig?.customPhrases?.length ? c.cloneConfig.customPhrases : CLONE_DEFAULT_PHRASES);
+      const phrases = cloneActivePhrases(c.cloneConfig || {});
       try {
         toast('🧬 Iniciando MI clon con las próximas 3 frases sin crear...');
         const res = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/generate`, {
@@ -2070,6 +2439,16 @@
           title
         });
       }
+    },
+    cloneAutoTalkNow: async () => {
+      const c = clientById(S.clientId); if (!c) return;
+      try {
+        toast('🤖 Escribiendo la charla del día con IA…');
+        const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`, { method: 'POST', body: JSON.stringify({ runNow: true }) }, true);
+        if (!r?.success) throw new Error(r?.error || 'No se pudo crear la charla');
+        toast(`🎙️ «${r.title || 'Charla'}»: ${r.message || 'en marcha'}`);
+      } catch (err) { toast(err.message); }
+      loadCloneTalks(c);
     },
     cloneTalkSave: async () => {
       const c = clientById(S.clientId); if (!c) return;
@@ -2633,7 +3012,8 @@
     saveSettings: async () => {
       const c = clientById(S.clientId), d = S.draft; if (!c || !d) return;
       try {
-        if (d.mode !== (c.igPublishMode || 'auto')) {
+        const currentMode = c.igPublishMode === 'browser' ? 'chrome' : (c.igPublishMode || 'auto');
+        if (d.mode !== currentMode) {
           await saveForClient(`/api/agency/admin/clients/${c.id}/ig-publish-mode`, { mode: d.mode });
           c.igPublishMode = d.mode; c.igPublishModeUpdatedAt = new Date().toISOString();
         }
@@ -2855,6 +3235,17 @@
           const saved = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/avatar-config`, { method: 'PUT', body: JSON.stringify(patch) });
           if (saved?.success) { c.avatarConfig = saved.avatarConfig; toast(e.target.id === 'ksdAvatarVoice' ? '🎙️ Estilo de voz guardado' : '🌐 Idioma guardado'); }
           else throw new Error(saved?.error || 'No se pudo guardar');
+        } catch (err) { toast(err.message); }
+        return;
+      }
+      if (e.target.id === 'ksdAutoTalks') {
+        const c = clientById(S.clientId);
+        if (!c) return;
+        try {
+          const r = await g('apiAdmin')(`/api/agency/admin/clients/${c.id}/clone/auto-talks`, { method: 'POST', body: JSON.stringify({ enabled: e.target.checked }) });
+          if (!r?.success) throw new Error(r?.error || 'No se pudo guardar');
+          toast(e.target.checked ? '🤖 Charla diaria activada' : '⏸️ Charla diaria pausada');
+          loadCloneTalks(c);
         } catch (err) { toast(err.message); }
         return;
       }

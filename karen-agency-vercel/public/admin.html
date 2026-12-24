@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet" />
-  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223p" />
+  <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223r" />
   <script src="/agency-assets/ks-loading.js"></script>
   <style>
     .sector-card { padding: 18px; border-radius: 18px; border: 1px solid var(--border-subtle); background: rgba(var(--ks-ground-rgb), 0.82); display: flex; flex-direction: column; gap: 12px; transition: border-color .25s; }
@@ -441,6 +441,7 @@
           <button type="button" id="topQueueBtn" class="ks-chip" title="Cola de creación automática y aprendizaje">🏭 Cola</button>
           <button type="button" id="topMetaBtn" class="ks-chip" title="Ronda de videos con Meta AI y régimen del día">🎥 Meta AI</button>
           <button type="button" id="topProspectsBtn" class="ks-chip" title="Clientes potenciales para la agencia">🎯 Prospectos</button>
+          <button type="button" id="topViralesBtn" class="ks-chip" title="Lo que se está viralizando en el nicho de cada cliente">🔥 Virales</button>
           <button type="button" id="topBotsBtn" class="ks-chip" title="Monitor de bots">🤖 Bots</button>
           <button type="button" id="topBridgePill" class="ks-chip ks-pc" title="Conexión con la PC (puente local)"><span id="topBridgeDot">⚪</span> <span id="topBridgeText">PC</span></button>
         </nav>
@@ -500,6 +501,7 @@
         <span class="ks-drawer-group-label">Herramientas de Agencia</span>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('newClientBtn')?.click()"><span>➕ Nuevo Cliente</span><span>+</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openFabricaReelsBtn')?.click()"><span>🎬 Fábrica de Reels</span><span>↗</span></button>
+        <button type="button" class="ks-drawer-link" data-drawer-close onclick="window.KSVirales?.open()"><span>🔥 Virales del nicho</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openGlobalConfigBtn')?.click()"><span>⚙️ Configuración Global</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('openBotMonitorBtn')?.click()"><span>🖥️ Monitor de Bots</span><span>↗</span></button>
         <button type="button" class="ks-drawer-link" data-drawer-close onclick="document.getElementById('floatingBridgePopover')?.classList.remove('hidden')"><span>🔌 Conexión PC Local</span><span>⚙</span></button>
@@ -2637,11 +2639,137 @@
       return localStorage.getItem('karen_admin_token') || '';
     }
 
-    function showToast(msg) {
+    let _toastState = { timer: 0, remaining: 0, startedAt: 0, hoverPaused: false, focusPaused: false, bound: false, onClick: null };
+
+    function isToastPaused() {
+      return _toastState.hoverPaused || _toastState.focusPaused;
+    }
+
+    function hideToast() {
       const t = $('toast');
-      t.textContent = msg;
+      if (!t) return;
+      clearTimeout(_toastState.timer);
+      _toastState.timer = 0;
+      _toastState.remaining = 0;
+      _toastState.hoverPaused = false;
+      _toastState.focusPaused = false;
+      _toastState.onClick = null;
+      t.classList.remove('show', 'is-clickable', 'is-paused');
+    }
+
+    function scheduleToastHide(ms) {
+      clearTimeout(_toastState.timer);
+      _toastState.remaining = Math.max(0, ms);
+      _toastState.startedAt = Date.now();
+      _toastState.timer = setTimeout(hideToast, _toastState.remaining);
+    }
+
+    function bindToastEvents(t) {
+      if (_toastState.bound) return;
+      _toastState.bound = true;
+      const pause = (kind) => {
+        if (!t.classList.contains('show')) return;
+        const wasPaused = isToastPaused();
+        if (kind === 'hover') _toastState.hoverPaused = true;
+        if (kind === 'focus') _toastState.focusPaused = true;
+        if (wasPaused || !_toastState.timer) return;
+        clearTimeout(_toastState.timer);
+        _toastState.timer = 0;
+        _toastState.remaining = Math.max(300, _toastState.remaining - (Date.now() - _toastState.startedAt));
+        t.classList.add('is-paused');
+      };
+      const resume = (kind) => {
+        if (kind === 'hover') _toastState.hoverPaused = false;
+        if (kind === 'focus') _toastState.focusPaused = false;
+        if (isToastPaused() || !t.classList.contains('show')) return;
+        t.classList.remove('is-paused');
+        scheduleToastHide(_toastState.remaining || 300);
+      };
+      t.addEventListener('mouseenter', () => pause('hover'));
+      t.addEventListener('mouseleave', () => resume('hover'));
+      t.addEventListener('focusin', () => pause('focus'));
+      t.addEventListener('focusout', (e) => {
+        if (!t.contains(e.relatedTarget)) resume('focus');
+      });
+      t.addEventListener('click', (e) => {
+        if (e.target.closest?.('.toast-close')) {
+          e.stopPropagation();
+          hideToast();
+          return;
+        }
+        const fn = _toastState.onClick;
+        if (typeof fn === 'function') {
+          hideToast();
+          try { fn(); } catch {}
+        }
+      });
+      t.addEventListener('keydown', (e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && typeof _toastState.onClick === 'function' && !e.target.closest?.('.toast-close')) {
+          e.preventDefault();
+          const fn = _toastState.onClick;
+          hideToast();
+          try { fn(); } catch {}
+        } else if (e.key === 'Escape') {
+          hideToast();
+        }
+      });
+    }
+
+    function showToast(msg, opts) {
+      const t = $('toast');
+      if (!t) return;
+      bindToastEvents(t);
+      const o = opts && typeof opts === 'object' ? opts : {};
+      const duration = Math.max(2500, Number(o.duration) || (o.onClick ? 12000 : 5500));
+      const onClick = typeof o.onClick === 'function' ? o.onClick : null;
+      const actionLabel = o.actionLabel || (onClick ? 'Ver →' : '');
+
+      t.innerHTML = '';
+      const body = document.createElement('div');
+      body.className = 'toast-body';
+      body.textContent = String(msg ?? '');
+      if (onClick) {
+        body.setAttribute('role', 'button');
+        body.setAttribute('tabindex', '0');
+      }
+      if (actionLabel) {
+        const act = document.createElement('span');
+        act.className = 'toast-action';
+        act.textContent = actionLabel;
+        body.appendChild(act);
+      }
+      t.appendChild(body);
+
+      if (onClick || duration >= 7000) {
+        const closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'toast-close';
+        closeBtn.setAttribute('aria-label', 'Cerrar aviso');
+        closeBtn.textContent = '×';
+        t.appendChild(closeBtn);
+      }
+
+      const bar = document.createElement('span');
+      bar.className = 'toast-progress';
+      bar.setAttribute('aria-hidden', 'true');
+      t.appendChild(bar);
+
+      _toastState.onClick = onClick;
+      _toastState.hoverPaused = t.matches(':hover');
+      _toastState.focusPaused = false;
+      t.style.setProperty('--toast-duration', `${duration}ms`);
+      t.classList.remove('is-paused');
+      t.classList.toggle('is-clickable', Boolean(onClick));
+      t.setAttribute('role', 'status');
+      t.setAttribute('aria-live', 'polite');
       t.classList.add('show');
-      setTimeout(() => t.classList.remove('show'), 4000);
+      if (isToastPaused()) {
+        _toastState.remaining = duration;
+        _toastState.timer = 0;
+        t.classList.add('is-paused');
+      } else {
+        scheduleToastHide(duration);
+      }
     }
 
     function explainFetchError(err) {
@@ -12470,8 +12598,9 @@
 <script src="/agency-assets/pwa.js?v=20261223a"></script>
 <script src="/agency-assets/photo-enhance.js"></script>
 <script src="/agency-assets/feed-photo-cropper.js"></script>
-<script src="/agency-assets/admin-design.js?v=20261223j"></script>
+<script src="/agency-assets/admin-design.js?v=20261223k"></script>
 <script src="/agency-assets/admin-prospects.js?v=20261222a"></script>
+<script src="/agency-assets/admin-virales.js?v=20261223d"></script>
 <script src="/agency-assets/admin-alerts.js"></script>
 <script src="/agency-assets/admin-finance.js?v=20261220g"></script>
 <script src="/agency-assets/admin-ads.js?v=20261223c"></script>

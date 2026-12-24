@@ -12,13 +12,15 @@ import {
   AVATAR_VOICE_STYLES,
   AVATAR_LANGUAGES,
   normalizeAvatarVoice,
-  normalizeAvatarLanguage
+  normalizeAvatarLanguage,
+  buildLockedVoiceLine
 } from './avatar-hooks.mjs';
 import {
   splitAvatarVideo,
   parseSilences,
   phraseSegmentsFromSilences
 } from './avatar-split.mjs';
+import { findAvatarAngle, angleInstruction } from './avatar-scenes.mjs';
 
 const execFileAsync = promisify(execFile);
 
@@ -33,7 +35,31 @@ export const CLONE_PHRASE_GROUPS = [
       'Bueno, a ver...',
       'La verdad que...',
       '¿Sabés qué pasa?',
-      '¿Viste cuando pasa esto?'
+      '¿Viste cuando pasa esto?',
+      'Te cuento algo que casi nadie dice.',
+      'Esto me lo preguntan todo el tiempo.',
+      'Prestá atención a esto.',
+      'Dejame que te explique.',
+      'Ojo con esto que te voy a decir.',
+      'Vamos al grano.',
+      'A ver, te lo hago fácil.',
+      'Esto te va a servir.',
+      'Hoy te quiero contar algo.',
+      'Che, ¿te pasó esto?',
+      'Te lo digo cortito.',
+      'Fijate esto.',
+      'Te voy a ser sincero.',
+      'Una cosa que tenés que saber.',
+      'Esto es lo que nadie te explica.',
+      'Arranco por lo más importante.',
+      'Pará, mirá esto.',
+      'Te hago una pregunta.',
+      'Antes de que sigas, escuchá.',
+      'Esto lo veo todo el tiempo.',
+      'Vamos con algo práctico.',
+      'Te muestro cómo es.',
+      'Hablemos de algo clave.',
+      'Una pregunta que me hacen mucho.'
     ]
   },
   {
@@ -49,7 +75,27 @@ export const CLONE_PHRASE_GROUPS = [
       'Básicamente funciona así.',
       'Por eso mismo...',
       'Entonces ahí...',
-      'Así que fijate.'
+      'Así que fijate.',
+      'Y acá viene lo importante.',
+      'Ahora, lo que sigue.',
+      'Por otro lado...',
+      'Lo segundo es esto.',
+      'Y lo tercero...',
+      'Pero ojo...',
+      'Ahora bien...',
+      'Y fijate una cosa.',
+      'Lo que pasa después es esto.',
+      'Te explico por qué.',
+      'Y lo mejor de todo...',
+      'Pero esperá, que hay más.',
+      'Además de eso...',
+      'Volviendo a lo anterior...',
+      'Y ahí está la clave.',
+      'Ahora, ¿qué hacés con esto?',
+      'Primero lo primero.',
+      'Después de eso...',
+      'Y no te olvides de esto.',
+      'Mirá lo que pasa.'
     ]
   },
   {
@@ -63,7 +109,24 @@ export const CLONE_PHRASE_GROUPS = [
       'Literal, tal cual.',
       'Olvidate.',
       'Sirve un montón.',
-      'Es re fácil de aplicar.'
+      'Es re fácil de aplicar.',
+      'Esto cambia todo el resultado.',
+      'No es un detalle menor.',
+      'Es la parte más importante.',
+      'Anotalo.',
+      'Esto marca la diferencia.',
+      'Te lo repito porque es clave.',
+      'Ni lo dudes.',
+      'Es así de simple.',
+      'Probalo y vas a ver.',
+      'Lo vas a notar enseguida.',
+      'Esto ahorra un montón de tiempo.',
+      'Creeme que vale la pena.',
+      'Es lo primero que revisaría.',
+      'Nadie lo hace y es clave.',
+      'Tal cual como te digo.',
+      'Esto no falla.',
+      'Es un antes y un después.'
     ]
   },
   {
@@ -74,7 +137,46 @@ export const CLONE_PHRASE_GROUPS = [
       'Al principio abruma un poco, ¿viste?',
       'Medio que cuesta arrancar.',
       '¿Me explico?',
-      '¿Se entiende?'
+      '¿Se entiende?',
+      'Tranqui, es más fácil de lo que parece.',
+      'No pasa nada si te equivocaste.',
+      'A todos nos pasó.',
+      'Es normal que cueste al principio.',
+      'Paso a paso, sin apuro.',
+      'No te hagas drama.',
+      'Te entiendo perfecto.',
+      'Es lógico que dudes.',
+      'Con práctica sale solo.',
+      '¿Viste que no era tan difícil?',
+      'Vamos de a poco.',
+      'No hace falta ser experto.',
+      'Cualquiera lo puede hacer.'
+    ]
+  },
+  {
+    key: 'reacciones',
+    label: 'Reacciones',
+    phrases: [
+      'Sí, posta.',
+      'Exacto.',
+      '¡Qué bueno!',
+      'Uf, pasa un montón.',
+      'Mmm, depende.',
+      'Claro que sí.',
+      'Obvio.',
+      'Ni hablar.',
+      'Increíble, ¿no?',
+      'Te juro que es así.',
+      'Jaja, sí, me pasó.',
+      'Bien ahí.',
+      'Para nada.',
+      'Buenísimo.',
+      'Ah, y otra cosa.',
+      'Nah, olvidate.',
+      '¿En serio?',
+      'Mirá vos.',
+      'Qué sé yo, probalo.',
+      'Joya.'
     ]
   },
   {
@@ -84,12 +186,49 @@ export const CLONE_PHRASE_GROUPS = [
       'Así que nada...',
       'Probalo hoy y después me contás.',
       'Fijate qué te parece y lo vemos.',
-      'Cualquier cosa me escribís.'
+      'Cualquier cosa me escribís.',
+      'Guardalo para tenerlo a mano.',
+      'Mandáselo a alguien que lo necesite.',
+      'Seguime para más de esto.',
+      'Escribime si tenés dudas.',
+      'Contame en comentarios cómo te fue.',
+      'Nos vemos en el próximo.',
+      'Dejame tu pregunta abajo.',
+      'Si te sirvió, compartilo.',
+      'El link está en mi perfil.',
+      'Te leo en comentarios.',
+      'Probalo y contame.',
+      'Mañana te cuento la segunda parte.',
+      'Cualquier duda, acá estoy.',
+      'Hasta la próxima.',
+      'Activá las notificaciones.',
+      'Dale, empezá hoy.',
+      'Ya sabés qué hacer.',
+      'Chau, nos vemos.',
+      'Pasá por el link de la bio.',
+      'Esto fue todo por hoy.'
     ]
   }
 ];
 
 export const CLONE_DEFAULT_PHRASES = CLONE_PHRASE_GROUPS.flatMap(g => g.phrases);
+
+/**
+ * Frases activas de MI clon: las del banco (menos las que el cliente quitó) + las propias del cliente.
+ * Así las frases nuevas del banco también les llegan a los clientes que ya tenían una lista propia.
+ */
+export function cloneActivePhrases(cfg = {}) {
+  const removed = new Set((Array.isArray(cfg?.removedPhrases) ? cfg.removedPhrases : []).map(clonePhraseKey).filter(Boolean));
+  const seen = new Set();
+  const out = [];
+  for (const p of [...(Array.isArray(cfg?.customPhrases) ? cfg.customPhrases : []), ...CLONE_DEFAULT_PHRASES]) {
+    const k = clonePhraseKey(p);
+    if (!k || removed.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    out.push(String(p).trim());
+  }
+  return out;
+}
 
 /** Conectores rápidos (alias compatible). */
 export const CLONE_CONNECTOR_CHIPS = [
@@ -206,7 +345,9 @@ export function buildCloneVideoPrompt({
   voiceStyle = 'natural',
   language = 'es-AR',
   keepBackground = true,
-  toneNotes = ''
+  toneNotes = '',
+  voiceSeed = '',
+  angle = ''
 } = {}) {
   const list = (Array.isArray(phrases) ? phrases : [phrases])
     .map(p => String(p || '').trim())
@@ -214,11 +355,14 @@ export function buildCloneVideoPrompt({
   if (!list.length) return '';
 
   const n = list.length;
-  const voice = AVATAR_VOICE_STYLES[normalizeAvatarVoice(voiceStyle)].prompt;
   const lang = AVATAR_LANGUAGES[normalizeAvatarLanguage(language)].prompt;
+  const voiceLine = buildLockedVoiceLine({ seed: voiceSeed, voiceStyle, language });
+  const cam = typeof angle === 'string' ? findAvatarAngle(angle) : angle;
   const approxSec = n === 1 ? '4 a 5 segundos' : n === 2 ? '6 a 8 segundos' : '8 a 10 segundos';
 
-  const bgInstruction = keepBackground
+  const bgInstruction = cam && keepBackground
+    ? 'manteniendo el mismo fondo, la misma luz y la misma ropa de la foto adjunta, y el mismo encuadre durante toda la toma (para unir clips con continuidad).'
+    : keepBackground
     ? 'manteniendo exactamente el mismo fondo difuminado, la misma iluminación suave, la misma ropa y el mismo encuadre fijo de la foto adjunta (NO cambies el fondo ni muevas la cámara ni el encuadre, para poder unir clips con continuidad total).'
     : 'con un fondo de estudio profesional moderno y suavemente difuminado, iluminación cálida y limpia, manteniendo el mismo fondo, ropa y encuadre fijo durante todo el video para poder unir clips con continuidad.';
 
@@ -239,10 +383,13 @@ export function buildCloneVideoPrompt({
 
   return [
     'Usá la foto adjunta como referencia exacta de la persona real (mismo rostro, rasgos, corte de pelo, ropa y señas particulares).',
-    `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
+    cam
+      ? `Creá un video vertical 9:16 de aproximadamente ${approxSec}, ${bgInstruction} ${angleInstruction(cam)}`
+      : `Creá un video vertical 9:16 de aproximadamente ${approxSec} en plano medio, ${bgInstruction}`,
     scriptInstruction,
     'Mientras habla hace movimientos sutiles y naturales de cabeza, parpadeo, mirada y gestos moderados. No agregues otras palabras, saludos ni frases entre medio.',
-    `Voz ${voice}, labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
+    voiceLine,
+    `Labios bien sincronizados, audio limpio, sin música de fondo, sin texto superpuesto, sin marcas de agua, calidad fotorrealista.${extraTone}`
   ].join(' ');
 }
 

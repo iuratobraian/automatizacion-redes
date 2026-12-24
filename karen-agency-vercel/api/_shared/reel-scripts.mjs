@@ -568,10 +568,10 @@ export function buildReelScriptPrompt({
   const dossierBlock = client ? formatDossierForPrompt(client) : '';
   const durKey = ['corto', 'medio', 'largo'].includes(String(targetDuration).toLowerCase()) ? String(targetDuration).toLowerCase() : 'medio';
   const durSpec = durKey === 'corto'
-    ? { label: '12 a 18 segundos', msgRange: '3 a 4', voWords: '35 a 55 palabras' }
+    ? { label: '20 a 30 segundos', msgRange: '3 a 4', voWords: '50 a 75 palabras', blocks: 3, blockWords: '14 a 22' }
     : durKey === 'largo'
-      ? { label: '40 a 60 segundos', msgRange: '5 a 7', voWords: '95 a 140 palabras' }
-      : { label: '25 a 38 segundos', msgRange: '4 a 6', voWords: '60 a 95 palabras' };
+      ? { label: '45 a 70 segundos', msgRange: '5 a 7', voWords: '120 a 170 palabras', blocks: 6, blockWords: '18 a 28' }
+      : { label: '25 a 38 segundos', msgRange: '4 a 6', voWords: '60 a 95 palabras', blocks: 4, blockWords: '16 a 24' };
   const clientLines = client ? [
     `Negocio: ${client.businessName || 'marca'}`,
     client.niche || client.industry ? `Rubro/Nicho: ${client.niche || client.industry}` : '',
@@ -623,6 +623,7 @@ ${KS_SCRIPT_RULES}
 CAMPOS DE APOYO PARA LA EDICIÓN:
 - "pantallas": 3 a 5 frases cortas (máx. 12 palabras, sin emojis) que resumen en pantalla el recorrido problema → causa → solución → acción; cada una es una ORACIÓN COMPLETA que se entiende sola y sin audio (nunca termina en "…", "..." ni en "de/para/que/y").
 - CLARIDAD EN PANTALLA: cada texto que aparece en el video dice una idea entera. Si no entra, escribí una frase más corta con el mismo sentido; jamás la dejes cortada. Cada pantalla conecta con la anterior (problema → por qué pasa → qué hacer → resultado → acción).
+- "explicacion": EXACTAMENTE ${durSpec.blocks} bloques { "titulo": "...", "voz": "..." } para el formato AVATAR + ASISTENTE: el avatar del cliente dice el gancho y cierra; entre medio una ASISTENTE (voz en off) explica todo sobre imágenes de apoyo. Cada "voz" tiene ${durSpec.blockWords} palabras, en segunda persona, y aporta UNA información nueva y concreta (qué pasa → por qué pasa → qué hacer, paso a paso → cómo aplicarlo hoy → qué resultado esperar → error común a evitar), sin repetir el gancho ni rellenar. Cada "titulo" (máx. 8 palabras, sin emojis) resume ese bloque en pantalla. Los bloques se leen en orden y cuentan una historia completa: el primero engancha con el problema y el último deja al avatar listo para cerrar.
 - "regalo" y "palabraClave": SOLO si el guion ofrece un recurso gratis concreto por DM (checklist, guía, plantilla, cupón de una oferta real); si no, dejalos vacíos. Nunca inventes precios ni porcentajes.
 - "descripcion": caption de 3 a 6 líneas que retoma el problema, resume la solución en pasos y cierra con el CTA y la pregunta; en 1 de cada 3 guiones podés dejar la solución completa SOLO en la descripción ("✅ La solución: 1… 2… 3…") para que el video se vea en loop mientras la leen.
 - "busquedaVideo": 2 a 4 palabras EN INGLÉS para buscar video vertical de apoyo en un banco de stock (escena real que acompañe el problema).
@@ -661,7 +662,7 @@ REGLAS ESTRICTAS DE CALIDAD EDITORIAL (autocontrol 1–10: si algún guion no re
 - PROHIBIDO usar relleno vacío ("lluvia de reacciones", "esto te va a cambiar la vida", "no vas a creer esto", "se volvió viral", "esto lo cambia todo", "fórmula mágica", "resultados garantizados", "el éxito comienza cuando").
 
 Entregá SOLO un array JSON válido con objetos que tengan las claves:
-"gancho", "pantallas", "regalo", "palabraClave", "busquedaVideo", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
+"gancho", "pantallas", "explicacion", "regalo", "palabraClave", "busquedaVideo", "puente", "tipoContenido", "problema", "desarrollo", "valor", "entrega", "aplicacion", "solucion", "porQueImporta", "mensajes", "revelacion", "preguntaInteraccion", "cta", "vozEnOff", "recursosVisuales", "estiloEdicion", "musicaEfectos", "escenas", "descripcion", "palabrasClave", "hashtags", "serie", "comentarioFijado", "textoPortada", "pilar", "formato", "formatoAudiovisual", "interaccion", "estiloVisual", "plantillaSugerida".`;
 }
 
 export function parseReelScripts(rawText, count, topic, opts = {}) {
@@ -771,6 +772,12 @@ export function parseReelScripts(rawText, count, topic, opts = {}) {
       // Formato retención: frases de pantalla (una por vez), regalo, palabra para comentar y B-roll
       screens: (Array.isArray(item.pantallas || item.screens) ? (item.pantallas || item.screens) : [])
         .map(s => screenPhrase(s, 90)).filter(Boolean).slice(0, 5),
+      // Formato Avatar + asistente: bloques que narra la asistente (título en pantalla + lo que dice)
+      assistantBlocks: (Array.isArray(item.explicacion || item.explicación || item.assistantBlocks) ? (item.explicacion || item.explicación || item.assistantBlocks) : [])
+        .map(b => (typeof b === 'string' ? { titulo: '', voz: b } : b || {}))
+        .map(b => ({ title: screenPhrase(String(b.titulo || b.title || b.voz || b.voice || ''), 70), voice: String(b.voz || b.voice || '').replace(/\s+/g, ' ').trim().slice(0, 320) }))
+        .filter(b => b.voice.split(' ').length >= 5)
+        .slice(0, 8),
       gift: String(item.regalo || item.gift || '').trim().slice(0, 90),
       commentKeyword: String(item.palabraClave || item.commentKeyword || '').replace(/[^A-Za-zÁÉÍÓÚÑáéíóúñ0-9]/g, '').toUpperCase().slice(0, 14),
       mediaQuery: String(item.busquedaVideo || item.mediaQuery || '').trim().slice(0, 60),

@@ -42,6 +42,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;0,700;1,500;1,600;1,700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/agency-assets/styles.css?v=20261223b" />
+  <link rel="stylesheet" href="/agency-assets/faqs-agent.css?v=20261223b" />
   <style>
     .story-chapter { padding: 78px 0; border-bottom: 1px solid rgba(var(--ks-ink-rgb),.06); }
     .story-chapter:last-of-type { border-bottom: 0; }
@@ -60,6 +61,13 @@
     }
     .ads-brand-pill { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 999px; background: rgba(var(--ks-ink-rgb),.05); border: 1px solid rgba(var(--ks-ink-rgb),.12); font-size: 12px; font-weight: 700; }
     .chapter-label { display:inline-flex; align-items:center; gap:8px; font-size:11px; font-weight:700; letter-spacing:.15em; text-transform:uppercase; color:var(--gold-light); margin-bottom:10px; }
+    .sector-title-link { color:inherit; text-decoration:none; text-shadow:0 0 10px rgba(245,185,66,.22), 0 0 22px rgba(255,77,178,.14); transition:color .25s ease, text-shadow .28s ease; }
+    .sector-title-link::after { content:" ↗"; font-size:.58em; color:var(--gold-light); opacity:.62; vertical-align:.14em; font-style:normal; font-family:var(--font-sans); transition:opacity .25s ease, text-shadow .28s ease; }
+    .sector-title-link:hover { color:var(--gold-light); text-decoration:none; text-shadow:0 0 8px rgba(253,230,138,.5), 0 0 20px rgba(245,185,66,.4), 0 0 36px rgba(255,77,178,.28); }
+    .sector-title-link:hover::after { opacity:1; text-shadow:0 0 10px rgba(245,185,66,.75); }
+    .sector-title-link:focus-visible { outline:2px solid var(--gold); outline-offset:4px; border-radius:6px; text-shadow:0 0 12px rgba(245,185,66,.5); }
+    html[data-theme="light"] .sector-title-link { text-shadow:0 0 10px rgba(245,185,66,.2), 0 0 18px rgba(225,29,137,.1); }
+    html[data-theme="light"] .sector-title-link:hover { color:#a16207; text-shadow:0 0 10px rgba(245,185,66,.42), 0 0 22px rgba(225,29,137,.2); }
     .chart-card { padding:26px; border-radius:26px; border:1px solid var(--border-gold); background:linear-gradient(160deg, rgba(var(--ks-ground-rgb),.9), rgba(var(--ks-ground-rgb),.96)); box-shadow:var(--shadow-premium); }
     .chart-svg path.line-anim { stroke-dasharray: 600; stroke-dashoffset: 600; transition: stroke-dashoffset 1.6s cubic-bezier(.22,1,.36,1); }
     .reveal-section.is-visible .chart-svg path.line-anim { stroke-dashoffset: 0; }
@@ -140,6 +148,7 @@
         <a href="#soluciones" class="btn btn-outline btn-sm">Web &amp; Tiendas</a>
         <a href="/servicios" class="btn btn-outline btn-sm">Servicios</a>
         <a href="#contratar" class="btn btn-outline btn-sm">Armar Plan</a>
+        <a href="#faqs" class="btn btn-outline btn-sm">FAQS</a>
         <a href="/soporte" class="btn btn-outline btn-sm">🛟 Soporte</a>
         <a href="/client" class="btn btn-gold btn-sm">Panel Clientes</a>
       </nav>
@@ -170,6 +179,7 @@
         <a href="#soluciones" class="ks-drawer-link"><span>05 · Tiendas &amp; Web</span><span>→</span></a>
         <a href="/servicios" class="ks-drawer-link"><span>✦ Todos los servicios</span><span>→</span></a>
         <a href="#contratar" class="ks-drawer-link is-primary"><span>✨ Armar Plan a Medida</span><span>→</span></a>
+        <a href="#faqs" class="ks-drawer-link"><span>❓ FAQS &amp; Asistente IA</span><span>→</span></a>
         <a href="#testimonios" class="ks-drawer-link"><span>★ Testimonios</span><span>→</span></a>
         <span class="ks-drawer-group-label">Accesos Directos</span>
         <a href="/client" class="ks-drawer-link is-accent" data-drawer-close><span>👤 Panel de Clientes</span><span>↗</span></a>
@@ -234,8 +244,8 @@
     <section id="equipo" class="story-chapter reveal-section">
       <div style="max-width:760px; margin-bottom:28px;">
         <span data-site-copy="teamEyebrow" class="chapter-label">02 · EQUIPO EN ESTUDIO &amp; TU TIEMPO LIBRE</span>
-        <h2 data-site-copy="teamTitle" class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.7rem); margin:0 0 12px;">
-          Recuperá tus horas mientras nuestro equipo cuida tus redes en oficina
+        <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.7rem); margin:0 0 12px;">
+          <a href="/servicios/community-manager" data-site-copy="teamTitle" class="sector-title-link">Recuperá tus horas mientras nuestro equipo cuida tus redes en oficina</a>
         </h2>
         <p data-site-copy="teamDescription" style="color:var(--text-soft); margin:0;">
           Sabemos lo agotador que es dirigir un negocio y además pensar qué subir cada día. Por una inversión mensual mínima frente al valor de tu tiempo, delegás toda la producción, orden y seguimiento en un equipo creativo completo.
@@ -244,7 +254,7 @@
 
       <div style="display:flex; gap:12px; flex-wrap:wrap; margin:-10px 0 24px;">
         <a href="#contratar" class="btn btn-gold btn-sm">Armar mi plan de redes →</a>
-        <a href="/servicios/community-manager" class="btn btn-outline btn-sm">Ver todo sobre gestión de redes</a>
+        <a href="/servicios/community-manager" class="btn btn-outline btn-sm">Quiero saber más →</a>
       </div>
       <div class="admin-mobile-stack" style="display:grid; grid-template-columns:1.15fr 0.85fr; gap:24px;">
         <div class="photo-frame" style="min-height:340px;">
@@ -266,10 +276,13 @@
     <section id="comparativa" class="story-chapter reveal-section">
       <div style="text-align:center; max-width:720px; margin:0 auto;">
         <span data-site-copy="comparisonEyebrow" class="chapter-label">03 · ORDEN VISUAL &amp; RESULTADOS</span>
-        <h2 data-site-copy="comparisonTitle" class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 10px;">
-          La diferencia entre improvisar y tener un equipo dedicado
+        <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 10px;">
+          <a href="/servicios/community-manager" data-site-copy="comparisonTitle" class="sector-title-link">La diferencia entre improvisar y tener un equipo dedicado</a>
         </h2>
         <p data-site-copy="comparisonDescription" style="color:var(--text-muted); margin:0;">Así se ve un perfil real dentro de Instagram cuando pasa de publicarse sin rumbo a tener dirección profesional.</p>
+        <div style="display:flex; justify-content:center; margin-top:16px;">
+          <a href="/servicios/community-manager" class="btn btn-outline btn-sm">Quiero saber más →</a>
+        </div>
       </div>
 
       <div class="mobile-seg-toggle" role="tablist" aria-label="Comparar perfiles" style="margin:18px auto 0; max-width:340px;">
@@ -449,8 +462,8 @@
       <div class="hero-split" style="padding:0;">
         <div>
           <span data-site-copy="solutionsEyebrow" class="chapter-label">05 · ECOSISTEMA DIGITAL · TU TIENDA VENDIENDO TODO EL DÍA</span>
-          <h2 data-site-copy="solutionsTitle" class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
-            Cuando tus seguidores quieren comprar a las 2 de la mañana, tu tienda responde por vos
+          <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
+            <a href="/servicios/tienda-online" data-site-copy="solutionsTitle" class="sector-title-link">Cuando tus seguidores quieren comprar a las 2 de la mañana, tu tienda responde por vos</a>
           </h2>
           <p data-site-copy="solutionsLead" style="color:var(--text-soft); font-size:15px; line-height:1.68; margin:0 0 14px;">
             Muchos negocios pierden ventas todos los días porque cada consulta requiere pasar precios, talles y alias a mano. Por eso diseñamos tu <strong>Tienda Online personalizada en TiendaCloud</strong> —o tomamos la <strong>administración integral de tu tienda y página web actual</strong>— para que cada persona que llega desde tus redes compre en tres toques, con stock actualizado y cobros directos en tu cuenta.
@@ -461,6 +474,7 @@
           <div style="display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
             <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_tiendacloud')">Crear mi Tienda Online →</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('srv_store_management')">Delegar administración mensual</button>
+            <a href="/servicios/tienda-online" class="btn btn-outline btn-sm">Quiero saber más →</a>
             <a href="/servicios/tienda-online" class="btn btn-outline btn-sm">¿Ya tenés tienda? Pasate con nosotros →</a>
             <span class="ks-novedad">🌐 NOVEDAD · Dominio propio de regalo con tu tienda</span>
           </div>
@@ -511,7 +525,7 @@
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3.3 17.5L9.8 6.2C10.5 5 12 4.6 13.2 5.3C14.4 6 14.8 7.5 14.1 8.7L7.6 20C6.9 21.2 5.4 21.6 4.2 20.9C3 20.2 2.6 18.7 3.3 17.5Z" fill="#FBBC04"/><path d="M20.7 17.5L14.2 6.2C13.5 5 12 4.6 10.8 5.3C9.6 6 9.2 7.5 9.9 8.7L16.4 20C17.1 21.2 18.6 21.6 19.8 20.9C21 20.2 21.4 18.7 20.7 17.5Z" fill="#4285F4"/><circle cx="5.4" cy="18.7" r="2.7" fill="#34A853"/></svg>
               GOOGLE ADS · INTENCIÓN DE COMPRA
             </div>
-            <strong style="font-size:14px; color:var(--text-main); display:block; margin-top:4px;">Tu marca primera cuando alguien busca tu servicio en Google</strong>
+            <strong style="font-size:14px; color:var(--text-main); display:block; margin-top:4px;"><a href="/servicios/publicidad" class="sector-title-link">Tu marca primera cuando alguien busca tu servicio en Google</a></strong>
             <span style="font-size:12px; color:var(--text-muted);">Landing page rápida con reseñas reales, diagnóstico claro y botón directo a WhatsApp.</span>
           </div>
           <div style="padding:14px; border-radius:12px; background:rgba(0,100,224,.09); border:1px solid rgba(56,189,248,.32);">
@@ -546,8 +560,8 @@
               Google Ads
             </span>
           </div>
-          <h2 data-site-copy="webTitle" class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
-            Una página web pensada para convertir visitas en clientes listos para contratar
+          <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
+            <a href="/servicios/landing-page" data-site-copy="webTitle" class="sector-title-link">Una página web pensada para convertir visitas en clientes listos para contratar</a>
           </h2>
           <p data-site-copy="webLead" style="color:var(--text-soft); font-size:15px; line-height:1.68; margin:0 0 14px;">
             Cuando un potencial cliente te busca en Google o hace clic en un anuncio de Instagram, tenés cinco segundos para transmitir autoridad. Creamos <strong>páginas web y landing pages a medida</strong> conectadas con campañas segmentadas en <strong>Meta Ads y Google Ads</strong> para que cada dólar invertido en pauta llegue a personas con intención real de compra.
@@ -558,7 +572,7 @@
           <div style="display:flex; gap:12px; flex-wrap:wrap;">
             <button type="button" class="btn btn-gold btn-sm" onclick="openOneTimeOrder('srv_landingpage')">Encargar mi Página Web →</button>
             <button type="button" class="btn btn-outline btn-sm" onclick="openOneTimeOrder('srv_meta_google_ads')">Lanzar campañas Meta &amp; Google</button>
-            <a href="/servicios/landing-page" class="btn btn-outline btn-sm">Todo sobre landing pages</a>
+            <a href="/servicios/landing-page" class="btn btn-outline btn-sm">Quiero saber más →</a>
             <span class="ks-novedad">🌐 NOVEDAD · Dominio propio de regalo con tu landing</span>
             <a href="/servicios/publicidad" class="btn btn-outline btn-sm">Todo sobre publicidad</a>
             <a href="/servicios/google-maps" class="btn btn-outline btn-sm">Aparecer en Google Maps</a>
@@ -572,8 +586,8 @@
       <div class="hero-split" style="padding:0;">
         <div>
           <span data-site-copy="systemsEyebrow" class="chapter-label">07 · DESARROLLO &amp; SISTEMAS A MEDIDA</span>
-          <h2 data-site-copy="systemsTitle" class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
-            Lo que hoy te quita horas, lo resolvemos con herramientas pensadas para tu negocio
+          <h2 class="font-serif" style="font-size:clamp(1.85rem,3.3vw,2.65rem); margin:0 0 14px;">
+            <a href="/servicios/sistemas-a-medida" data-site-copy="systemsTitle" class="sector-title-link">Lo que hoy te quita horas, lo resolvemos con herramientas pensadas para tu negocio</a>
           </h2>
           <p data-site-copy="systemsLead" style="color:var(--text-soft); font-size:15px; line-height:1.68; margin:0 0 14px;">
             Además de marketing, nuestro equipo de desarrollo arma <strong>herramientas a medida</strong> para resolver cuellos de botella reales: tu tienda conectada con WhatsApp, el stock siempre al día, los contactos ordenados en una planilla o CRM y reportes claros para decidir mejor.
@@ -582,7 +596,7 @@
             ¿Tenés un proceso distinto o una idea específica para tu empresa? <strong>Contanos qué necesitás: estamos dispuestos a trabajar en cualquier proyecto a medida</strong> para que tu operación sea más rápida, precisa y rentable que la de tu competencia.
           </p>
           <div style="display:flex; gap:12px; flex-wrap:wrap;"><button type="button" class="btn btn-primary btn-sm" onclick="openOneTimeOrder('srv_custom_automation')">Contarnos tu proyecto →</button>
-          <a href="/servicios/sistemas-a-medida" class="btn btn-outline btn-sm">Ver ejemplos y cómo trabajamos</a></div>
+          <a href="/servicios/sistemas-a-medida" class="btn btn-outline btn-sm">Quiero saber más →</a></div>
         </div>
 
         <div class="browser-mock" style="padding:20px; display:flex; flex-direction:column; gap:11px;">
@@ -608,6 +622,11 @@
     <!-- CAPÍTULO 6: ARMADOR DE PEDIDO (varios servicios juntos, compra en el mismo lugar) — agency-assets/ks-plan-builder.js -->
     <section id="contratar" class="story-chapter reveal-section">
       <div id="ksPlanBuilder" class="wizard-card"><noscript>Activá JavaScript para armar tu plan.</noscript></div>
+    </section>
+
+    <!-- SECTOR FAQS + ASISTENTE CHATBOT INTELIGENTE — agency-assets/faqs-agent.js -->
+    <section id="faqs" class="story-chapter reveal-section ks-faqs-section">
+      <noscript>Activá JavaScript para explorar las preguntas frecuentes y usar el asistente inteligente.</noscript>
     </section>
 
     <!-- CAPÍTULO 7: TESTIMONIOS DE CLIENTES -->
@@ -679,6 +698,7 @@
             <a href="#comparativa">Antes y Después</a>
             <a href="#soluciones">Tiendas, Landing &amp; Ads</a>
             <a href="#contratar">Diseñar Plan a Medida</a>
+            <a href="#faqs">FAQS &amp; Asistente IA</a>
             <a href="/servicios/tienda-online">Tienda Online</a>
             <a href="/servicios/community-manager">Gestión de Redes</a>
             <a href="/servicios/landing-page">Landing Pages</a>
@@ -1267,8 +1287,11 @@
   <script src="/agency-assets/ks-offers.js?v=20261223b"></script>
   <script src="/agency-assets/ks-checkout.js?v=20261223b"></script>
   <script src="/agency-assets/ks-plan-builder.js?v=20261223b"></script>
+  <script src="/agency-assets/faqs-data.js?v=20261223a"></script>
+  <script src="/agency-assets/faqs-agent.js?v=20261223b"></script>
   <script src="/agency-assets/pwa.js?v=20261223a"></script>
   <script>window.KSPlanBuilder && KSPlanBuilder.mount(document.getElementById('ksPlanBuilder'), { sector: 'portada' });</script>
+  <script>window.KSFaqsAgent && KSFaqsAgent.mount(document.getElementById('faqs'), { title: 'FAQS · Preguntas Frecuentes', subtitle: 'Filtrá por tema, buscá en segundos o preguntale directo a Karen Guía IA para encontrar la respuesta exacta.' });</script>
   <script>
     if (window.KarenDrawer) {
       window.KarenDrawer.bind('portalMobileDrawer', 'portalDrawerOpenBtn', 'portalDrawerCloseBtn');

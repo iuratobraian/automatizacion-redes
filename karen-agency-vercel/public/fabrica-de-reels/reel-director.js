@@ -367,10 +367,29 @@
     return avatarMediaCache;
   }
 
+  /** Clips sueltos del avatar y de MI clon (el «pie» del estilo asistente). */
+  let cueMediaCache = null;
+  const isCloneItem = it => Boolean(it && (it.category === 'mi_clon' || it.groupId === 'folder_mi_clon' || it.isCloneVideo) && it.cloneType !== 'complete');
+  async function listCueMedia(id) {
+    if (!cueMediaCache || cueMediaCache.clientId !== id) {
+      try {
+        const data = await apiJson(`/api/agency/admin/clients/${encodeURIComponent(id)}/media`);
+        cueMediaCache = (data.items || []).filter(x => x.kind === 'video' && x.url && x.status !== 'trashed' && (isAvatarItem(x) || isCloneItem(x)));
+      } catch { cueMediaCache = []; }
+      cueMediaCache.clientId = id;
+    }
+    return cueMediaCache;
+  }
+  const assistantCtx = () => ({ bridge: bridge(), listMedia: listCueMedia, blobFrom, gatherVideos, ownVideoIndexes });
+
   /** ¿El cliente tiene clon digital listo (3+ frases sueltas)? */
   async function hasAvatarClone() {
-    const items = await loadAvatarMedia(bridge()?.clientId?.()).catch(() => []);
-    return new Set(items.filter(x => x.avatarPhrase).map(x => String(x.avatarPhrase).trim().toLowerCase())).size >= 3;
+    const id = bridge()?.clientId?.();
+    const items = await loadAvatarMedia(id).catch(() => []);
+    if (new Set(items.filter(x => x.avatarPhrase).map(x => String(x.avatarPhrase).trim().toLowerCase())).size >= 3) return true;
+    // MI clon también cuenta: con 3+ frases sueltas el director ya puede armar videos con el clon
+    const clone = id ? await listCueMedia(id).catch(() => []) : [];
+    return new Set(clone.filter(x => isCloneItem(x) && x.clonePhrase && !String(x.clonePhrase).includes(' | ')).map(x => String(x.clonePhrase).trim().toLowerCase())).size >= 3;
   }
 
   async function avatarVideoIndexes(row, log) {
@@ -501,7 +520,8 @@
     if (!text) return;
     const row = opts.row || {};
     const ov = overrideOf(row, 'subtitle');
-    const y0 = H * 0.64;
+    const top = plan.style === 'asistente' && beat.kind === 'broll';
+    const y0 = top ? H * 0.12 : H * 0.64;
     ctx.save();
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
@@ -534,6 +554,7 @@
     const row = b?.row(i);
     if (!row) return { ok: false, reason: 'No existe el reel' };
     const plan = planFor(row);
+    if (!row.cfg?.reelLength && window.__reelsDirectorLength) row.cfg = { ...(row.cfg || {}), reelLength: window.__reelsDirectorLength() };
     // Estilo: «charla» si el reel tiene UN video propio de alguien hablando (como el ejemplo de referencia);
     // si no se escucha a nadie, sigue con el estilo de tarjetas sobre B-roll.
     const style = row.cfg?.directorStyle || 'auto';
@@ -542,6 +563,13 @@
     const ownAvatar = own.some(ix => window.AvatarAutopilot?.isAvatarVideo(b.videos()[ix]));
     // Clon digital: sin video propio, uno de cada dos reels sale con el avatar (frases distintas cada vez)
     const cloneTurn = style === 'auto' && !own.length && row.avatarMode !== false && i % 2 === 0 && await hasAvatarClone();
+    // Avatar + asistente: el avatar/clon abre y cierra, la asistente (voz gratis) explica sobre el apoyo
+    const useAssistant = window.AssistantDirector && (style === 'asistente' || (style === 'auto' && (row.cfg?.lastDirectorStyle === 'asistente' || (!ownAvatar && (row.avatarMode || cloneTurn)))));
+    if (useAssistant) {
+      const r = await window.AssistantDirector.prepare(i, row, plan, log, assistantCtx()).catch(err => ({ ok: false, reason: err.message }));
+      if (r.ok || style === 'asistente') return r;
+      log?.(`${r.reason} → sigo con Avatar + apoyo`);
+    }
     if (style === 'avatar' || (style === 'auto' && (ownAvatar || row.avatarMode || cloneTurn))) {
       const r = await prepareAvatar(i, row, plan, log).catch(err => ({ ok: false, reason: err.message }));
       if (r.ok || style === 'avatar') return r;
@@ -729,7 +757,7 @@
   function draw(ctx, row, t, W, H, opts = {}) {
     const plan = row?.directorPlan;
     if (!plan?.beats?.length) return;
-    if (plan.style === 'avatar') {
+    if (plan.style === 'avatar' || plan.style === 'asistente') {
       drawAvatar(ctx, plan, t, W, H, { ...opts, row });
       return;
     }
@@ -906,6 +934,26 @@
     if (tg) tg.onchange = () => { window.__reelsSetDirectorMode?.(tg.checked); if (!tg.checked) undirectAll(); };
     // Al abrir con el Director apagado se limpian piezas que hayan quedado de antes en el proyecto guardado
     if (tg && !tg.checked) setTimeout(undirectAll, 800);
+    const len = document.getElementById('directorLengthSelect');
+    if (len) {
+      const saved = localStorage.getItem('ks-director-length');
+      if (saved === 'corto' || saved === 'largo') len.value = saved;
+      const apply = () => {
+        const b = bridge();
+        try { localStorage.setItem('ks-director-length', len.value); } catch {}
+        for (let i = 0; b?.row(i); i++) {
+          const row = b.row(i);
+          if (row.cfg?.reelLength !== len.value) { row.cfg = { ...(row.cfg || {}), reelLength: len.value }; delete row.directorPlan; }
+        }
+        // Los guiones que crea la IA salen con el largo elegido
+        const dur = document.getElementById('aiTargetDuration');
+        if (dur) dur.value = len.value;
+        b?.refresh?.(0);
+      };
+      len.onchange = apply;
+      setTimeout(() => { const dur = document.getElementById('aiTargetDuration'); if (dur) dur.value = len.value; }, 0);
+      window.__reelsDirectorLength = () => len.value;
+    }
     const sel = document.getElementById('directorStyleSelect');
     if (sel) sel.onchange = () => {
       const b = bridge();

@@ -327,7 +327,7 @@ async function downloadSubtitles(url, track, dir) {
 
 // ───────────────────────── Gemini ─────────────────────────
 
-async function geminiJson({ apiKey, parts, temperature = 0.4, maxOutputTokens = 8192, fetchImpl = fetch, timeoutMs = 180_000, models = geminiTextModels() }) {
+export async function geminiJson({ apiKey, parts, temperature = 0.4, maxOutputTokens = 8192, fetchImpl = fetch, timeoutMs = 180_000, models = geminiTextModels() }) {
   if (!apiKey) throw new Error('Falta GEMINI_API_KEY (en .env.local) para la IA.');
   // Tope total: si varios modelos están saturados no queremos esperar timeoutMs × N.
   const deadline = Date.now() + timeoutMs * 2;
