@@ -1097,7 +1097,8 @@ function mergeObjectChanges(base = {}, working = {}, fresh = {}, { numericDelta 
     const f = fresh?.[key];
     if (sameJson(b, w)) continue; // este proceso no lo tocó: queda lo actual
     if (Array.isArray(w) && (listHasIds(w) || listHasIds(b) || listHasIds(f))) out[key] = mergeListById(Array.isArray(b) ? b : [], w, Array.isArray(f) ? f : []);
-    else if (numericDelta && typeof w === 'number' && typeof b === 'number' && typeof f === 'number') out[key] = f + (w - b);
+    // Métrica como diferencia; si no existía en la foto de este proceso cuenta como 0 (no se pisa lo que sumó otro).
+    else if (numericDelta && typeof w === 'number' && (b === undefined || typeof b === 'number') && (f === undefined || typeof f === 'number')) out[key] = (f ?? 0) + (w - (b ?? 0));
     else if (key === 'metrics' && w && typeof w === 'object' && !Array.isArray(w)) out[key] = mergeObjectChanges(b || {}, w, f || {}, { numericDelta: true });
     else if (w === undefined) delete out[key];
     else out[key] = w;
@@ -1126,20 +1127,10 @@ export function mergeAgencyDbChanges(base, working, fresh) {
   return out;
 }
 
-/** Relee la base y guarda solo los cambios de este proceso (ver arriba). Devuelve la base guardada. */
-export function saveAgencyDbChanges(base, working) {
-  const merged = mergeAgencyDbChanges(base, working, readAgencyDB());
-  saveAgencyDB(merged);
-  return merged;
-}
+const UNSAFE_FALLBACK_ERROR = 'Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.';
 
-export function saveAgencyDB(db) {
-  if (db && db.__unsafeFallback) {
-    throw new Error('Base de clientes ilegible: no se guardan datos de emergencia para no pisar los clientes reales. Revisá .agent/agency-db.json o restaurá una copia de .agent/backups/.');
-  }
-  compactAgencyDb(db);
-  const serialized = JSON.stringify(db, null, 2);
-  const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
+/** Corre `fn` con el candado de la base tomado (entre procesos: puente, bots, herramientas). */
+function withAgencyDbLock(fn) {
   const lockPath = `${AGENCY_DB_PATH}.lock`;
   const startedAt = Date.now();
   let lockFd;
@@ -1155,16 +1146,49 @@ export function saveAgencyDB(db) {
         Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
       }
     }
-    backupAgencyDBHourly();
-    fs.writeFileSync(tempPath, serialized, 'utf-8');
-    fs.renameSync(tempPath, AGENCY_DB_PATH);
+    return fn();
   } finally {
     if (lockFd !== undefined) {
       try { fs.closeSync(lockFd); } catch {}
       try { fs.unlinkSync(lockPath); } catch {}
     }
+  }
+}
+
+/** Escribe el archivo de forma atómica. Llamarla solo con el candado tomado. */
+function writeAgencyDbFile(serialized) {
+  const tempPath = `${AGENCY_DB_PATH}.${process.pid}.tmp`;
+  try {
+    backupAgencyDBHourly();
+    fs.writeFileSync(tempPath, serialized, 'utf-8');
+    fs.renameSync(tempPath, AGENCY_DB_PATH);
+  } finally {
     try { if (fs.existsSync(tempPath)) fs.unlinkSync(tempPath); } catch {}
   }
+}
+
+/**
+ * Relee la base y guarda solo los cambios de este proceso (ver arriba). Devuelve la base guardada.
+ * Releer, mezclar y escribir van dentro del candado: si no, dos guardados a la vez podían mezclar sobre la misma
+ * foto y el segundo pisaba al primero.
+ */
+export function saveAgencyDbChanges(base, working) {
+  return withAgencyDbLock(() => {
+    const fresh = readAgencyDB();
+    // La marca es no enumerable y la mezcla no la copia: sin este control se guardaba la copia de emergencia.
+    if (fresh?.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
+    const merged = mergeAgencyDbChanges(base, working, fresh);
+    compactAgencyDb(merged);
+    writeAgencyDbFile(JSON.stringify(merged, null, 2));
+    return merged;
+  });
+}
+
+export function saveAgencyDB(db) {
+  if (db && db.__unsafeFallback) throw new Error(UNSAFE_FALLBACK_ERROR);
+  compactAgencyDb(db);
+  const serialized = JSON.stringify(db, null, 2);
+  withAgencyDbLock(() => writeAgencyDbFile(serialized));
 }
 
 export function sanitizeClientForPublic(client) {

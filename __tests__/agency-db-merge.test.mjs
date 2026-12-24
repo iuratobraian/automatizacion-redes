@@ -51,3 +51,15 @@ test('mergeListById: lo agregado va al final en listas que crecen con push', () 
   const fresh = [{ id: 1 }, { id: 3 }];
   assert.deepEqual(mergeListById(base, working, fresh).map(i => i.id), [1, 3, 2]);
 });
+
+test('guardado sin pisar: una métrica nueva se suma a la que otro proceso ya creó', () => {
+  const base = { clients: [{ id: 'c1', metrics: {} }] };
+  const working = clone(base);
+  working.clients[0].metrics.commentsReplied = 2;
+  const fresh = clone(base);
+  fresh.clients[0].metrics.commentsReplied = 3;
+  const out = mergeAgencyDbChanges(base, working, fresh);
+  assert.equal(out.clients[0].metrics.commentsReplied, 5);
+  // Si nadie más la tocó, queda lo de este proceso
+  assert.equal(mergeAgencyDbChanges(base, working, clone(base)).clients[0].metrics.commentsReplied, 2);
+});
